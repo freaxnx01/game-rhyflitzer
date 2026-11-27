@@ -202,6 +202,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-11-28 17:09` Die **Hochrhein**-Karte **lädt rund 3 Sekunden schneller**: Das Gelände unter Unterführungen und Bahndämmen wird nicht mehr doppelt berechnet. Es sieht genau gleich aus wie vorher.
 - `2026-11-27 12:18` **Nitro** wirkt jetzt auch **unter Wasser** voll, und Du siehst dort Deine eigenen Flammen, so wie Deine Mitspieler sie schon sahen.
 - `2026-11-27 11:26` Im **Mehrspieler** ist das **Namensschild** über einem anderen Auto aus der Nähe kleiner und durchsichtiger, damit man das Auto darunter noch sieht.
+- `2026-11-27 10:47` Die Meldung beim Wechsel ins Jahr **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) verrät jetzt auch den **Schwarzweiss**-Look: <kbd>Ctrl</kbd>+<kbd>B</kbd>.
+  - en: The notice when switching to **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) now also mentions the **black and white** look: <kbd>Ctrl</kbd>+<kbd>B</kbd>.
 - `2026-11-26 15:34` Im **1952**-Modus (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist die **Südspange** samt Radweg und Baustellenschildern verschwunden; nur ihr **Einschnitt** bleibt.
 - `2026-11-25 22:09` Gebäude mit **Flachdach** am **Hang** stecken nicht mehr halb im Boden: Die **Schule Sisseln** steht jetzt ganz da, und wo ein Gebäude doch unter dem Boden liegt, gibt es keine **unsichtbare Wand** mehr.
 - `2026-11-25 09:46` **Bahnbrücken** und **Unterführungen** haben jetzt ihre echte Höhe aus **swissTLM3D**: Die Brücken liegen höher, die Strasse darunter taucht nicht mehr künstlich ab, zum Beispiel in **Stein** und am **Königsweg**.
