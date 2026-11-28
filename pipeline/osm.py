@@ -168,7 +168,7 @@ def build_world(pbf, mmh_path, bbox, origin, house_dist, big_area, anchors_path,
         "origin": {"lat": origin[0], "lon": origin[1], "E": frame.e0, "N": frame.n0, "crs": "EPSG:2056"},
         "bbox": list(bbox),
         "sources": ["\u00a9 OpenStreetMap contributors, ODbL"]
-                   + (["Water levels: swissALTI3D \u00a9 swisstopo"] if hdr else [])
+                   + world_water.sources(hdr)
                    + (["Fields: Landwirtschaftliche Nutzungsfl\u00e4chen \u00a9 Kanton Aargau, geodienste.ch"] if field_stats.get("lwb") else []),
         "params": {"houseDist": house_dist, "bigBuildingArea": big_area,
                    "built": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
