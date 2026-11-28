@@ -1745,7 +1745,7 @@ test('nearbyWaterLevel_NearestLargePolygonWithinRadius', () => {
   assert.equal(nearbyWaterLevel(water, 310, 10), -1.5);                          // inside counts as 0 m
 });
 const TERRAIN_HOCHRHEIN = new URL('../data/terrain_hochrhein.mmh', import.meta.url);
-test('roadUnderpassConditions_Hochrhein_TwoNoDataSitesAndLohgerbeOnly', { skip: !existsSync(WORLD_HOCHRHEIN) || !existsSync(TERRAIN_HOCHRHEIN) }, () => {
+test('roadUnderpassConditions_Hochrhein_AllMeasuredLohgerbeAndNewWet', { skip: !existsSync(WORLD_HOCHRHEIN) || !existsSync(TERRAIN_HOCHRHEIN) }, () => {
   const w = JSON.parse(readFileSync(WORLD_HOCHRHEIN)), buf = readFileSync(TERRAIN_HOCHRHEIN);   // MMH1, u32 header length, JSON header, Float32 samples
   assert.equal(buf.toString('latin1', 0, 4), 'MMH1');
   const n = buf.readUInt32LE(4), hdr = JSON.parse(buf.toString('utf8', 8, 8 + n));
@@ -1755,7 +1755,7 @@ test('roadUnderpassConditions_Hochrhein_TwoNoDataSitesAndLohgerbeOnly', { skip: 
     .filter((c) => ISSUE_1044_PAIRS.some(([b, r]) => decks[c.bridge].id === b && c.road.id === r));
   assert.equal(cs.length, 18);
   const noData = cs.filter((c) => !terrainHasData(mmh, c.x, c.z));
-  assert.deepEqual(noData.map((c) => decks[c.bridge].id).sort(), [25976772, 28810416]);
+  assert.deepEqual(noData, []);   // #1161: the German sites have DGM1 data now
   const wet = cs.filter((c) => terrainHasData(mmh, c.x, c.z)).map((c) => [decks[c.bridge].id, nearbyWaterLevel(w.water, c.x, c.z)]).filter(([, lv]) => lv !== null);
   // large water within 400 m at three sites; the floor is raised only at Lohgerbe (checked in Task 3)
   const want = new Map([[162987100, -1.49], [25976788, -2], [40388838, -2.36]]);
