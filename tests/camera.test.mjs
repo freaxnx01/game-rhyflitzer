@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRONE, droneSway, PULL, clearFraction, aheadHeadings, pullStep, SIDE, sideOffsets, sideTarget } from '../camera.js';
+import { DRONE, droneSway, PULL, clearFraction, aheadHeadings, pullStep, SIDE, sideOffsets, sideTarget, stepView } from '../camera.js';
 
 test('DRONE: the agreed camera constants (#93)', () => {
   assert.deepEqual(DRONE, { rate: 2.5, aimRate: 4, aimAhead: 4, aimUp: 1, swaySide: 0.5, swayUp: 0.3, swaySideHz: 0.33, swayUpHz: 0.21 });
@@ -137,4 +137,18 @@ test('at th = PI the left is +z', () => {
 test('the trailer shifts eye and look back', () => {
   const t = sideTarget({ x: 0, y: 0, z: 0, th: 0 }, { dist: 5, h: 3, back: 2, aimBack: 4 }, 1);
   assert.ok(near(t.at[0], -4) && near(t.eye[0], -6), JSON.stringify(t));
+});
+
+test('stepView_ForwardAndBack_WrapsAtBothEnds', () => {
+  assert.equal(stepView(0, 1, 6), 1);
+  assert.equal(stepView(5, 1, 6), 0, 'forward wraps last -> first');
+  assert.equal(stepView(3, -1, 6), 2);
+  assert.equal(stepView(0, -1, 6), 5, 'backward wraps first -> last');
+});
+
+test('stepView_SixForwardOrBackSteps_ReturnsToStart', () => {
+  let f = 2, b = 2;
+  for (let i = 0; i < 6; i++) { f = stepView(f, 1, 6); b = stepView(b, -1, 6); }
+  assert.equal(f, 2);
+  assert.equal(b, 2);
 });

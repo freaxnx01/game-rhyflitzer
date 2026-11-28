@@ -69,3 +69,8 @@ export function sideTarget(pose, off, s) {
     at: [pose.x - fx * off.aimBack, pose.y + SIDE.aimUp, pose.z - fz * off.aimBack],
   };
 }
+
+// #1182: step a view index by dir (+1 forwards, -1 backwards) through count views, wrapping at both ends
+export function stepView(index, dir, count) {
+  return ((index + dir) % count + count) % count;
+}
