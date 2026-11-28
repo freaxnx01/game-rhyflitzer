@@ -112,7 +112,7 @@ def test_download_dgm1_skips_404_and_retries(tmp_path):
     assert terrain.download_dgm1(["419_5266"], tmp_path, get=get) == ["419_5266"] and len(calls) == n   # cached
 
 
-def test_overlay_cli_fills_holes_from_a_dgm_folder(tmp_path):
+def overlay_fixture(tmp_path):
     E, N = 2639781.0, 1266787.0
     hdr = {"format": "MMH1", "w": 4, "h": 3, "step": 8.0, "x0": 0.0, "z0": 0.0,
            "origin": {"lat": 47.55, "lon": 7.97, "E": E, "N": N, "crs": "EPSG:2056"},
@@ -120,6 +120,11 @@ def test_overlay_cli_fills_holes_from_a_dgm_folder(tmp_path):
     rel = np.array([[0, 0, 0, 0], [5, 6, 7, 8], [9, 9, 9, 9]], np.float32)
     src = tmp_path / "t.mmh"
     write_mmh(src, hdr, rel)
+    return E, N, rel, src
+
+
+def test_overlay_cli_fills_holes_from_a_dgm_folder(tmp_path):
+    E, N, rel, src = overlay_fixture(tmp_path)
     dgm = tmp_path / "dgm"; dgm.mkdir()
     big = np.full((7, 8), 284.0 + 20.0 - 0.3, np.float32)            # 2-cell margin around the 4 x 3 grid
     big[3:5, 2:6] = 284.0 + rel[1:] - 0.3
@@ -135,3 +140,14 @@ def test_overlay_cli_fills_holes_from_a_dgm_folder(tmp_path):
     assert h2["sources"] == ["swissALTI3D (c) swisstopo", terrain.LGL_SOURCE]
     assert (h2["w"], h2["h"], h2["x0"], h2["z0"], h2["base"]) == (4, 3, 0.0, 0.0, 284.0)
     assert h2["max"] == pytest.approx(20.0, abs=1e-3)
+
+
+def test_overlay_cli_without_dgm_data_credits_nobody(tmp_path):
+    """#1161: nothing filled -> no LGL attribution and no dgmShift, or road_profiles/world_water credit LGL too."""
+    _, _, rel, src = overlay_fixture(tmp_path)
+    out = tmp_path / "o.mmh"
+    assert terrain.main(["--overlay", str(src), "--out", str(out)]) == 0
+    h2, r2 = read_mmh(out)
+    assert r2.tobytes() == rel.tobytes()
+    assert h2["sources"] == ["swissALTI3D (c) swisstopo"]
+    assert "dgmShift" not in h2

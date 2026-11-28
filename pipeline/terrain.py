@@ -318,8 +318,11 @@ def overlay_file(path: Path, dgm_dir: Path | None):
     out, shift, n = overlay(np.array(rel), hdr["base"], dgm_on_grid(hdr, german_datasets(dgm_dir)))
     log(f"overlay: {n} no-data samples filled from DGM1, shift {shift:+.2f} m, "
         f"{float((out == NODATA).mean()):.1%} of the grid still no-data")
-    sources = [s for s in hdr.get("sources", []) if s != LGL_SOURCE] + [LGL_SOURCE]
-    return {**hdr, "sources": sources, "dgmShift": shift, "min": float(out.min()), "max": float(out.max())}, out
+    header = {**hdr, "min": float(out.min()), "max": float(out.max())}
+    if n:                                              # nothing filled: no LGL attribution, no fabricated shift
+        header["sources"] = [s for s in hdr.get("sources", []) if s != LGL_SOURCE] + [LGL_SOURCE]
+        header["dgmShift"] = shift
+    return header, out
 
 
 def grid_header(bbox, origin, step) -> dict:
