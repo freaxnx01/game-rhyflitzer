@@ -1,3 +1,6 @@
+import io
+import zipfile
+
 import numpy as np
 import pytest
 
@@ -56,3 +59,51 @@ def test_overlay_keeps_every_measured_sample_bit_identical():
     assert out[0, 1] == 0.0                                   # no DGM1 there either: stays no-data
     assert out[1, 2] == pytest.approx(300.0 + 0.3 - 284.0, abs=1e-4)
     assert out.dtype == np.float32
+
+
+HOCHRHEIN_HDR = {"w": 1186, "h": 1010, "step": 8.0, "x0": -4696.0, "z0": -2416.0,
+                 "origin": {"E": 2639781.3458206826, "N": 1266787.080520644}}   # data/terrain_hochrhein.mmh, 2026-11-23
+
+
+def test_dgm1_tiles_hochrhein_grid_is_the_30_candidates():
+    ids = terrain.dgm1_tiles(HOCHRHEIN_HDR)
+    assert len(ids) == 30
+    assert ids[0] == "417_5260" and ids[-1] == "427_5268"
+    assert {"417_5266", "419_5268", "427_5266"} <= set(ids)
+    assert all(int(i.split("_")[0]) % 2 == 1 and int(i.split("_")[1]) % 2 == 0 for i in ids)
+
+
+class Resp:
+    def __init__(self, status, content=b""):
+        self.status_code, self.content = status, content
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise terrain.requests.HTTPError(str(self.status_code))
+
+
+def zip_bytes():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("dgm1_32_419_5266_2_bw/dgm1_32_419_5266_1_bw_2021.xyz", "419000.50 5266999.50 293.88\n")
+        z.writestr("dgm1_32_419_5266_2_bw/GOVDATA-Datenlizenz_Deutschland.pdf", "pdf")
+    return buf.getvalue()
+
+
+def test_download_dgm1_skips_404_and_retries(tmp_path):
+    calls = []
+
+    def get(url, timeout):
+        calls.append(url)
+        if "421_5266" in url:
+            return Resp(404)
+        if "419_5266" in url and calls.count(url) == 1:
+            raise terrain.requests.ConnectionError("timeout")
+        return Resp(200, zip_bytes())
+
+    have = terrain.download_dgm1(["419_5266", "421_5266"], tmp_path, get=get)
+    assert have == ["419_5266"]
+    files = sorted(p.name for p in (tmp_path / "dgm1_32_419_5266_2_bw").iterdir())
+    assert files == ["dgm1_32_419_5266_1_bw_2021.xyz"]                 # only the xyz, no pdf
+    n = len(calls)
+    assert terrain.download_dgm1(["419_5266"], tmp_path, get=get) == ["419_5266"] and len(calls) == n   # cached

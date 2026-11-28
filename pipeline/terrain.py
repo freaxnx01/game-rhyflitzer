@@ -27,7 +27,10 @@ Licences (attribution required in the game credits):
 from __future__ import annotations
 
 import argparse
+import io
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -36,7 +39,7 @@ import rasterio
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
-from pyproj import CRS
+from pyproj import CRS, Transformer
 
 from geo import DEFAULT_BBOX, DEFAULT_ORIGIN, Frame, grid_for
 from mmh import write_mmh
@@ -104,6 +107,67 @@ def swiss_tiles(bbox, cache: Path, gsd: float = 2.0, collection: str = "ch.swiss
 
 # ---------- Germany: LGL DGM1 from a local folder ----------
 
+DGM1_URL = "https://opengeodata.lgl-bw.de/data/dgm/dgm1_32_{}_2_bw.zip"   # 2 km tiles, south-west corner in km, E odd, N even
+_LV95_TO_UTM32 = None
+
+
+def dgm1_tiles(hdr: dict) -> list[str]:
+    """Ids 'E_N' of the LGL DGM1 2 km tiles that touch the grid of an .mmh header (tiles outside BW 404 later)."""
+    global _LV95_TO_UTM32
+    _LV95_TO_UTM32 = _LV95_TO_UTM32 or Transformer.from_crs(LV95, ETRS_UTM32, always_xy=True)
+    s = hdr["step"]
+    xs = np.linspace(hdr["x0"], hdr["x0"] + (hdr["w"] - 1) * s, 20)
+    zs = np.linspace(hdr["z0"], hdr["z0"] + (hdr["h"] - 1) * s, 20)
+    X, Z = np.meshgrid(xs, zs)
+    ue, un = _LV95_TO_UTM32.transform(hdr["origin"]["E"] + X.ravel(), hdr["origin"]["N"] - Z.ravel())
+    emin, emax, nmin, nmax = ue.min() / 1000, ue.max() / 1000, un.min() / 1000, un.max() / 1000
+    e0 = int(np.floor((emin - 1) / 2)) * 2 + 1
+    n0 = int(np.floor(nmin / 2)) * 2
+    return [f"{e}_{n}" for e in range(e0, int(np.floor(emax)) + 1, 2) for n in range(n0, int(np.floor(nmax)) + 1, 2)]
+
+
+def _fetch(get, url: str, tries: int):
+    """Bytes of url, None on 404 (outside Baden-Wuerttemberg); other errors retried, the last one raised."""
+    for k in range(tries):
+        try:
+            r = get(url, timeout=300)
+            if r.status_code == 404:
+                return None
+            r.raise_for_status()
+            return r.content
+        except requests.RequestException:
+            if k == tries - 1:
+                raise
+            log(f"  retry {url}")
+
+
+def _unpack_xyz(data: bytes, dst: Path) -> None:
+    part = dst.with_name(dst.name + ".part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for m in z.namelist():
+            if m.lower().endswith(".xyz"):
+                (part / Path(m).name).write_bytes(z.read(m))      # basename only: no paths from the archive
+    part.rename(dst)
+
+
+def download_dgm1(ids, folder: Path, get=requests.get, tries: int = 3) -> list[str]:
+    """Download and unpack each DGM1 tile once into folder/dgm1_32_<id>_2_bw/; returns the ids present."""
+    folder.mkdir(parents=True, exist_ok=True)
+    have = []
+    for tid in ids:
+        dst = folder / f"dgm1_32_{tid}_2_bw"
+        if not dst.is_dir():
+            data = _fetch(get, DGM1_URL.format(tid), tries)
+            if data is None:
+                continue
+            log(f"  DGM1 {tid}")
+            _unpack_xyz(data, dst)
+        have.append(tid)
+    return have
+
+
 def xyz_to_dataset(path: Path, crs: CRS):
     """Read a regular-grid XYZ file (x y z per line) into an in-memory raster."""
     arr = np.loadtxt(path, dtype=np.float64)
@@ -130,6 +194,8 @@ def german_datasets(folder: Path | None):
         return []
     out = []
     for p in sorted(folder.rglob("*")):
+        if any(part.endswith(".part") for part in p.parts):
+            continue
         suf = p.suffix.lower()
         if suf in (".tif", ".tiff", ".asc"):
             ds = rasterio.open(p)
