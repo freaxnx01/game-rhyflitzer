@@ -3,8 +3,11 @@ import zipfile
 
 import numpy as np
 import pytest
+import rasterio
+from rasterio.transform import from_origin
 
 import terrain
+from mmh import read_mmh, write_mmh
 
 
 def test_default_step_is_8_m(monkeypatch, tmp_path):
@@ -107,3 +110,28 @@ def test_download_dgm1_skips_404_and_retries(tmp_path):
     assert files == ["dgm1_32_419_5266_1_bw_2021.xyz"]                 # only the xyz, no pdf
     n = len(calls)
     assert terrain.download_dgm1(["419_5266"], tmp_path, get=get) == ["419_5266"] and len(calls) == n   # cached
+
+
+def test_overlay_cli_fills_holes_from_a_dgm_folder(tmp_path):
+    E, N = 2639781.0, 1266787.0
+    hdr = {"format": "MMH1", "w": 4, "h": 3, "step": 8.0, "x0": 0.0, "z0": 0.0,
+           "origin": {"lat": 47.55, "lon": 7.97, "E": E, "N": N, "crs": "EPSG:2056"},
+           "base": 284.0, "min": 0.0, "max": 9.0, "bbox": [7.9, 47.5, 8.0, 47.6], "sources": ["swissALTI3D (c) swisstopo"]}
+    rel = np.array([[0, 0, 0, 0], [5, 6, 7, 8], [9, 9, 9, 9]], np.float32)
+    src = tmp_path / "t.mmh"
+    write_mmh(src, hdr, rel)
+    dgm = tmp_path / "dgm"; dgm.mkdir()
+    big = np.full((7, 8), 284.0 + 20.0 - 0.3, np.float32)            # 2-cell margin around the 4 x 3 grid
+    big[3:5, 2:6] = 284.0 + rel[1:] - 0.3
+    with rasterio.open(dgm / "d.tif", "w", driver="GTiff", width=8, height=7, count=1, dtype="float32", crs="EPSG:2056",
+                       transform=from_origin(E - 4 - 16, N + 4 + 16, 8, 8), nodata=np.nan) as ds:
+        ds.write(big, 1)
+    out = tmp_path / "o.mmh"
+    assert terrain.main(["--overlay", str(src), "--dgm-dir", str(dgm), "--out", str(out)]) == 0
+    h2, r2 = read_mmh(out)
+    assert r2[1:].tobytes() == rel[1:].tobytes()
+    assert np.allclose(r2[0], 20.0, atol=1e-3)
+    assert h2["dgmShift"] == 0.3
+    assert h2["sources"] == ["swissALTI3D (c) swisstopo", terrain.LGL_SOURCE]
+    assert (h2["w"], h2["h"], h2["x0"], h2["z0"], h2["base"]) == (4, 3, 0.0, 0.0, 284.0)
+    assert h2["max"] == pytest.approx(20.0, abs=1e-3)

@@ -19,6 +19,7 @@ Game coordinates: x = east, z = south, in metres, origin at `--origin` (lat/lon)
 Usage:
     python terrain.py --out ../data/terrain_hochrhein.mmh
     python terrain.py --bbox 7.90 47.53 8.03 47.58 --step 8 --dgm-dir ~/geodata/lgl_dgm1
+    python terrain.py --overlay ../data/terrain_hochrhein.mmh --lgl --out ../data/terrain_hochrhein.mmh
 
 Licences (attribution required in the game credits):
     swissALTI3D: (c) swisstopo
@@ -42,7 +43,7 @@ from rasterio.warp import Resampling, reproject
 from pyproj import CRS, Transformer
 
 from geo import DEFAULT_BBOX, DEFAULT_ORIGIN, Frame, grid_for
-from mmh import write_mmh
+from mmh import read_mmh, write_mmh
 
 STAC = "https://data.geo.admin.ch/api/stac/v0.9/collections/{}/items"
 STAC_ITEMS = STAC.format("ch.swisstopo.swissalti3d")
@@ -302,6 +303,37 @@ def build(bbox, origin, step, base, cache: Path, dgm_dir: Path | None):
     return {**header, "base": base, "min": float(out.min()), "max": float(out.max())}, out
 
 
+def dgm_on_grid(hdr: dict, datasets) -> np.ndarray:
+    out = np.full((hdr["h"], hdr["w"]), np.nan, dtype=np.float32)
+    t = grid_transform(hdr)
+    for ds, crs in datasets:
+        paint(out, ds, crs, t)
+        ds.close()
+    return out
+
+
+def overlay_file(path: Path, dgm_dir: Path | None):
+    """#1161: the .mmh at path with its no-data samples filled from DGM1; every measured sample unchanged."""
+    hdr, rel = read_mmh(path)
+    out, shift, n = overlay(np.array(rel), hdr["base"], dgm_on_grid(hdr, german_datasets(dgm_dir)))
+    log(f"overlay: {n} no-data samples filled from DGM1, shift {shift:+.2f} m, "
+        f"{float((out == NODATA).mean()):.1%} of the grid still no-data")
+    sources = [s for s in hdr.get("sources", []) if s != LGL_SOURCE] + [LGL_SOURCE]
+    return {**hdr, "sources": sources, "dgmShift": shift, "min": float(out.min()), "max": float(out.max())}, out
+
+
+def grid_header(bbox, origin, step) -> dict:
+    frame = Frame(*origin)
+    return {**grid_for(bbox, frame, step), "step": step, "origin": {"E": frame.e0, "N": frame.n0}}
+
+
+def lgl_folder(hdr: dict, cache: Path) -> Path:
+    folder = cache / "lgl_dgm1"
+    have = download_dgm1(dgm1_tiles(hdr), folder)
+    log(f"LGL DGM1: {len(have)} tiles in {folder}")
+    return folder
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bbox", nargs=4, type=float, metavar=("W", "S", "E", "N"), default=DEFAULT_BBOX, help="lon/lat bounding box")
@@ -309,10 +341,18 @@ def main(argv=None) -> int:
     ap.add_argument("--step", type=float, default=8.0, help="grid spacing in metres (default 8; the game draws a 16 m mesh)")
     ap.add_argument("--base", type=float, default=DEFAULT_BASE, help="height that becomes 0 in the game (m a.s.l.)")
     ap.add_argument("--dgm-dir", type=Path, default=None, help="folder with LGL DGM1 tiles (German side)")
+    ap.add_argument("--lgl", action="store_true", help="#1161: download the LGL DGM1 tiles for the grid into CACHE/lgl_dgm1 and use them")
+    ap.add_argument("--overlay", type=Path, default=None,
+                    help="#1161: fill only the no-data samples of this .mmh with DGM1; every other sample stays bit-identical")
     ap.add_argument("--cache", type=Path, default=Path("cache"), help="download cache")
     ap.add_argument("--out", type=Path, default=Path("terrain_hochrhein.mmh"))
     a = ap.parse_args(argv)
-    header, heights = build(tuple(a.bbox), tuple(a.origin), a.step, a.base, a.cache, a.dgm_dir)
+    if a.overlay:
+        dgm = lgl_folder(read_mmh(a.overlay)[0], a.cache) if a.lgl else a.dgm_dir
+        header, heights = overlay_file(a.overlay, dgm)
+    else:
+        dgm = lgl_folder(grid_header(tuple(a.bbox), tuple(a.origin), a.step), a.cache) if a.lgl else a.dgm_dir
+        header, heights = build(tuple(a.bbox), tuple(a.origin), a.step, a.base, a.cache, dgm)
     write_mmh(a.out, header, heights)
     return 0
 
