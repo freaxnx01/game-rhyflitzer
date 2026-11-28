@@ -7,6 +7,7 @@ export const ABOUT_LINKS = Object.freeze({
   osm: 'https://www.openstreetmap.org/copyright',
   otd: 'https://opentransportdata.swiss/',   // #500: Postauto timetable (terms 5.1: cite as source)
   swisstopo: 'https://www.swisstopo.admin.ch/',
+  lgl: 'https://www.lgl-bw.de/Produkte/Open-Data/',   // #1161: DGM1 terrain of the German bank
   gwr: 'https://www.housing-stat.ch/',   // #530: building ages
   hist: 'https://map.geo.admin.ch/',   // #530: the 1952 houses, traced from the SWISSIMAGE HIST 1946 aerial and the Siegfriedkarte
   agis: 'https://geodienste.ch/services/lwb_nutzungsflaechen',   // #506: the Aargau farm parcels
