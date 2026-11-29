@@ -610,11 +610,17 @@ export function cellHeights(i, j, G, n, h) {
   return p;
 }
 
+// #1265: the same cell split along its a-c diagonal (u = v) instead of b-d
+export function triLerpFlip(ha, hb, hc, hd, u, v) { return u >= v ? ha + (hd - ha) * u + (hc - hd) * v : ha + (hb - ha) * v + (hc - hb) * u; }
+// #1265: whether a sub-cell beside a wall with unit normal (nx, nz) is split along a-c: the diagonal that reaches less across the
+// wall (|diagonal . n|); the cell's sides reach |nx| and |nz|, so a triangle never reaches more than 1 m across it
+export function splitFlip(nx, nz) { return Math.abs(nx + nz) < Math.abs(nx - nz); }
 export function triLerp(ha, hb, hc, hd, u, v) { return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v); }
 // height inside an n x n patch (row-major (n + 1)^2 heights) at cell fractions u, v, with the ground mesh's own split
-export function patchH(p, n, u, v) {
+// #1265: flips (n x n, row-major), where set, splits that sub-cell along its a-c diagonal instead
+export function patchH(p, n, u, v, flips = null) {
   const sx = u * n, sz = v * n, a = Math.min(Math.floor(sx), n - 1), b = Math.min(Math.floor(sz), n - 1), W = n + 1;
-  return triLerp(p[b * W + a], p[(b + 1) * W + a], p[(b + 1) * W + a + 1], p[b * W + a + 1], sx - a, sz - b);
+  return (flips && flips[b * n + a] ? triLerpFlip : triLerp)(p[b * W + a], p[(b + 1) * W + a], p[(b + 1) * W + a + 1], p[b * W + a + 1], sx - a, sz - b);
 }
 
 // #1152: a road's smooth height profile (zp, pipeline/road_profiles.py): heights every PROFILE_STEP m along the road, the

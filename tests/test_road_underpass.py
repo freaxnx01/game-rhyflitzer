@@ -280,9 +280,11 @@ def test_no_ground_spikes_under_road_decks(server):
             const road = window.__mm.ground(cx, cz, deck - 3); return [rid, d, s, side, o, road, window.__mm.ground(x, z, road + 1), +x.toFixed(2), +z.toFixed(2)]; })""", probes)
     r = run(server, script)
     # o 0.25 (what the wheels touch): the level floor, road + 0.3 at every crossing. o 0.5 / 0.75 (towards the wall foot, which
-    # troughPiece samples at 0.75): the cut lowers patch vertices only out to lat = hw + margin + wall - PATCH_BLEED (1.59 m past
-    # the road edge, #156), so a mesh point just past it keeps the bank's height and its 1 m triangles slope it inward, up to
-    # PATCH_BLEED. Every rail underpass shares this; bound = the worst rail value of this same probe (every __mm.crossings()
+    # troughPiece samples at 0.75): the cut lowered patch vertices only out to lat = hw + margin + wall - PATCH_BLEED (1.59 m past
+    # the road edge, #156), so a mesh point just past it kept the bank's height and its 1 m triangles sloped it inward, up to
+    # PATCH_BLEED. #1265: each sub-cell takes the diagonal that reaches at most 1 m across the wall and lat is mid-wall, so the
+    # band is level now; the bounds stay as they were. Every rail underpass shared this; bound = the worst rail value of this
+    # same probe (every __mm.crossings()
     # record with depth > 0, its rail deck and lower road, 2026-11-17) rounded up to 0.1 m:
     # 0.5: 0.854 (Königsweg, 4612.6 / 5567.8), 0.75: 1.434 (Hauptstrasse, 2389.9 / 2653.5). The road worst at 0.75, Fricktalstraße /
     # Mumpferfährstraße (-2249.3 / 77.8, +1.451), is the same mesh limit in a deeper cut.

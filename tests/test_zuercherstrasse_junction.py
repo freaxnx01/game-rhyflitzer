@@ -41,3 +41,35 @@ def test_eastbound_zuercherstrasse_stays_on_its_profile_beside_the_a3(server):
     assert len(east) > 12 and len(west) > 12
     assert over <= 0.5                                       # was 3.2 at x -657: the cut's ramp and tail climbed to the A3's embankment
     assert max(h - y for _, h, y in west) <= 0.5
+
+
+# per axis point of the way between x0 and x1, both sides: the highest ground in the band from the road edge to the wall face
+# (offsets past the edge) over the road there
+FOOT = """([id, x0, x1, offs]) => {
+  const r = window.__mm.profiled().find((o) => o.id === id), hw = r.w / 2, out = [];
+  for (let i = 0; i < r.pts.length - 1; i++) {
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l;
+    for (let u = 0; u < l; u += 0.5) { const x = ax + (bx - ax) * u / l, z = az + (bz - az) * u / l; if (x < Math.min(x0, x1) || x > Math.max(x0, x1)) continue;
+      const road = Math.max(...window.__mm.surfsAt(x, z).map((s) => s.h));
+      for (const side of [-1, 1]) out.push([x, side, Math.max(...offs.map((o) => window.__mm.terrainAt(x + nx * side * (hw + o), z + nz * side * (hw + o)))) - road]); }
+  }
+  return out;
+}"""
+
+
+def test_no_grass_stands_up_at_the_foot_of_the_trough_walls(server):
+    """#1265: along the Zürcherstrasse's trough under the A3 (w969542283 under w4985551) the 1 m terrain triangles sloped the
+    bank inward over the margin between the road edge and the wall face, up to 0.6 m: grass spikes along both walls. Each
+    sub-cell now takes the diagonal that reaches less across the wall, and the lowering ends mid-wall."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS); page = b.new_page()
+        errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{server}/index.html")
+        page.wait_for_selector("#mmhstatus.real", timeout=600000)
+        page.wait_for_function("() => window.__mm && window.__mm.surfsAt && window.__mm.profiled", timeout=600000)
+        foot = page.evaluate(FOOT, [EAST, -640, -615, [0.25, 0.5, 0.75, 0.95]]); b.close()
+    assert errors == [], errors
+    worst = max(foot, key=lambda f: f[2])
+    print("\n#1265 highest ground at the wall foot over the road", [round(v, 2) for v in worst])
+    assert len(foot) > 60
+    assert worst[2] <= 0.3
