@@ -442,10 +442,14 @@ export function cutFloorAt(c, x, z, u = UNDERPASS, ground = null, n = nearestOnP
   if (n.d > (c.lat ?? c.hw + u.margin + u.wall / 2)) return null;   // #156: lat, if set, keeps the patch bleed behind the wall
   const b = c.roundEnds ? 0 : beyondEnd(c.pts, x, z, n.t);     // roundEnds (the hideout's cuts): the corridor runs on as a level disc
   if (b !== 0 && Math.abs(s) < 1e-9) return null;                 // behind an anchor at the road end: the road it leaves covers that
-  if (past <= (c.tail?.[k] ?? 0)) return cutFloor(c, s + b, u);   // #1196: the ramp's tail runs on past the reach
+  // #1260: past the flat span never over the road's own profile (cap(t), a road cut's arm on a profiled road); under the profile it
+  // descends from f0 at the grade, so the floor leaves the flat span without a step. Only on a side that runs on into a tail: where
+  // the ramp ends at its reach, the ground past it is where the uncapped ramp met it, and a capped floor would stop short of it
+  const off = Math.abs(s + b) - c.flat, capped = (y) => off > 0 && c.cap && c.tail?.[k] > 0 ? Math.min(y, Math.max(c.cap(n.t), c.f0 - (c.grade ?? u.grade) * off)) : y;
+  if (past <= (c.tail?.[k] ?? 0)) return capped(cutFloor(c, s + b, u));   // #1196: the ramp's tail runs on past the reach
   const o = c.out?.[k];
   if (!o || !ground || past > o.len) return null;
-  return ground(...pointAtLength(c.pts, n.t)) - o.d * (1 - past / o.len);
+  return capped(ground(...pointAtLength(c.pts, n.t)) - o.d * (1 - past / o.len));
 }
 // #156: how far (x, z) lies past the polyline's end along its last segment (+), or behind its start along the first (-), when
 // the nearest road point t is that end; else 0
