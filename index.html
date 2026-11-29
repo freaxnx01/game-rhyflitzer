@@ -1853,7 +1853,8 @@ function carriageFloor(x, z) {
     const h = cutFloorAt(a, x, z, a.u ?? UNDERPASS, gradedH, n); if (h !== null) f = Math.min(f, h); }
   return f === Infinity ? -Infinity : f;
 }
-function cutDepth(x, z) { return uncutH(x, z) - terrainH(x, z); }
+// #1152: the cut's lowering only, against the ground before the road fit -- the fit beside a profiled road is not a cut (Lohgerbe 0.20 m, a bank road 3.4 m)
+function cutDepth(x, z) { return uncutH(x, z) - unfittedH(x, z); }
 // #477: 6c's porch and hall footprint. The EG is the terrain at the entrance (#445), but the ground a little further in can lie above it:
 // the pads lower the terrain patches there below the slab (stairhall.js terrainPads). '6c' = INT.house, which is declared further down.
 function hallTerrainPads() {
