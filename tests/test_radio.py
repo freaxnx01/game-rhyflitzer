@@ -174,6 +174,27 @@ def test_radio_off_ends_the_menu_song_at_the_run_start(server):
         b.close()
 
 
+def test_music_button_on_the_result_screen_switches_the_radio_and_says_so(server):
+    """#1118: after a finish the run is still on, so #musicbtn flips the radio; its label must follow."""
+    with sync_playwright() as p:
+        b, page, errors, music = open_game(p, server)
+        start_run(page)
+        page.keyboard.press("5")
+        page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
+        page.evaluate("() => window.__mm.finishNow()")
+        page.wait_for_function("() => !document.getElementById('overlay').hidden", timeout=T)
+        btn = lambda: page.evaluate("() => ({ text: document.getElementById('musicbtn').textContent, pressed: document.getElementById('musicbtn').getAttribute('aria-pressed') })")
+        assert btn() == {"text": "Music: off", "pressed": "false"}
+        page.click("#musicbtn")
+        page.wait_for_function("() => window.__mm.radio().on && window.__mm.radio().playing.fm", timeout=T)
+        assert btn() == {"text": "Music: on", "pressed": "true"}
+        page.click("#musicbtn")
+        page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
+        assert btn() == {"text": "Music: off", "pressed": "false"}
+        assert errors == [], errors
+        b.close()
+
+
 def test_keys_drive_the_radio_and_show_the_display(server):
     with sync_playwright() as p:
         b, page, errors, music = open_game(p, server)
