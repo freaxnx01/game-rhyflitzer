@@ -225,9 +225,9 @@ def test_rutistrasse_portal(server):
         return out
     r = run(server, script)
     for d, s in r["sites"].items():
-        print(d, "deck", round(s["deck"], 2), "stone", s["top"].get("stone"), "road", s["low"].get("roadOsm"), "walls", len(s["here"]))
-        assert s["top"]["stone"] is not None and s["low"]["roadOsm"] is not None, (d, s["top"], s["low"])
-        assert s["top"]["stone"] - s["low"]["roadOsm"] >= 1.2 + 4.45 - 0.1, (d, s["top"], s["low"])   # the drawn deck box clears the drawn road
+        print(d, "deck", round(s["deck"], 2), "retaining", s["top"].get("retaining"), "road", s["low"].get("roadOsm"), "walls", len(s["here"]))
+        assert s["top"]["retaining"] is not None and s["low"]["roadOsm"] is not None, (d, s["top"], s["low"])
+        assert s["top"]["retaining"] - s["low"]["roadOsm"] >= 1.2 + 4.45 - 0.1, (d, s["top"], s["low"])   # the drawn deck box clears the drawn road
         assert {w["side"] for w in s["here"] if w["under"]} == {-1, 1}, (d, s["here"])
         for p in s["pushes"]:
             assert math.hypot(p["trough"]["dx"], p["trough"]["dz"]) > 0.01, (d, p)                    # the wall stops a car in the trough
