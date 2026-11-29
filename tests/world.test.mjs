@@ -1900,3 +1900,19 @@ test('buriedSolid: only flagged building solids, with a 0.2 m margin', () => {
   assert.equal(buriedSolid({ bldg: true, h: 10 }, 9.7), false);
   assert.equal(buriedSolid({ h: 10 }, 20), false);
 });
+
+// #1260: past the flat span under the deck a road cut's ramp, tail and run-out never climb over its road's profile (cap): past the
+// A3 the Zürcherstrasse falls away while its cut ramped up to the mesh, which carries the A3's embankment, and the road rode 3 m over
+// its profile. Under the profile the floor descends from f0 at the cut's grade, so it leaves the flat span without a step
+test('cutFloorAt_aCappedRampFollowsTheProfile_theFlatSpanDoesNot', () => {
+  const arm = { pts: [[0, 0], [100, 0]], t: 50, hw: 2.75, flat: 5, f0: 10, grade: 0.1, reach: [10, 10], tail: [20, 20] };
+  const cap = (h) => ({ ...arm, cap: () => h }), close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  close(cutFloorAt(arm, 80, 0), 12.5);         // the tail, uncapped
+  close(cutFloorAt(cap(11), 80, 0), 11);       // capped at the profile
+  close(cutFloorAt(cap(11), 20, 1), 11);       // the other side too
+  close(cutFloorAt(cap(10), 58, 0), 10);       // the ramp inside the reach as well (10.3 uncapped)
+  close(cutFloorAt(cap(9), 53, 0), 10);        // the flat span under the deck keeps f0
+  close(cutFloorAt(cap(0), 80, 0), 7.5);       // under f0: down at the grade from the flat span's end, no step
+  close(cutFloorAt(cap(99), 80, 0), 12.5);     // a profile over the ramp changes nothing
+  close(cutFloorAt({ ...cap(10), tail: [20, 0] }, 58, 0), 10.3);   // a side without a tail ends at its reach: uncapped
+});

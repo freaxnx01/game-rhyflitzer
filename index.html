@@ -1884,6 +1884,8 @@ function buildCuts() {
     // disc; else neither the road nor the one leaving there lowers the junction's outer side and its disc and ribbons ride the bank
     cut.roundEnds = true;
     for (const a of cut.arms) { a.roadCut = true; a.guards = cut.guards; a.roundEnds = true; }
+    // #1260: past its reach no ramp climbs over the road's profile (the Zürcherstrasse beside the A3 rode the tail 3 m over it)
+    if (!NO_PROFILE) for (const a of [cut, ...cut.arms]) if (a.road.zp && a.pts === a.road.pts) a.cap = (t) => roadProfileH(a.road, t);
     ROAD_CUTS.push(cut);
   }
   for (const d of new Set(ROAD_CUTS.map((c) => c.deck))) ROAD_GUARDS.push(...ROAD_CUTS.find((c) => c.deck === d).guards);   // each kept deck's bank roads once
