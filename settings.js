@@ -10,3 +10,4 @@ export const soundGain = (on, vol) => (on ? (vol / SOUND_VOLUME.max) ** 2 : 0); 
 const PASS = new Set(['Tab', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 export function settingsKeyAction(e) { if (e.code === 'Escape') return 'back'; return PASS.has(e.code) ? 'pass' : 'ignore'; }
 export const musicCaptionKey = (inRun) => (inRun ? 'setMusicRadio' : 'setMusicMenu');
+export const musicShownOn = (r) => (r.inRun ? r.on : r.menuOn);   // #1118: the Music switch and #musicbtn both show what RADIO.cmd('power') flips
