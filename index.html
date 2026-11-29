@@ -5180,6 +5180,7 @@ const RADIO = (() => {
     if (action === 'down' || action === 'up') { S.vol = stepVolume(S.vol, action === 'up' ? 1 : -1); save(RADIO_STORE.vol, S.vol); }
     apply(); renderSettings(); renderMusicBtn();
     radioShow(action === 'down' || action === 'up' ? '📻 ' + tr('radioVolume', S.vol * 10) : nowText());
+  }
   SFX.onHold((held) => {   // pause menu, hidden tab: everything stops; on release FM goes on where it was, a live station reloads (live, not time-shifted)
     if (held === S.held) return;
     S.held = held;
