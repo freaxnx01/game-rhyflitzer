@@ -28,6 +28,13 @@
   "issue": null
  },
  {
+  "x": -2309.2,
+  "z": -42.0,
+  "n": "Fricktalstraße",
+  "d": 0.396,
+  "issue": null
+ },
+ {
   "x": -4687.6,
   "z": 9.7,
   "n": "Wolftürlistrasse",
@@ -70,13 +77,6 @@
   "issue": null
  },
  {
-  "x": -2229.8,
-  "z": 119.4,
-  "n": "Fricktalstraße",
-  "d": 0.075,
-  "issue": null
- },
- {
   "x": -4687.8,
   "z": -728.4,
   "n": "Oberdorfweg",
@@ -95,6 +95,20 @@
   "z": -784.0,
   "n": "(unnamed)",
   "d": 0.041,
+  "issue": null
+ },
+ {
+  "x": -2229.8,
+  "z": 119.4,
+  "n": "Fricktalstraße",
+  "d": 0.039,
+  "issue": null
+ },
+ {
+  "x": 2347.9,
+  "z": 2632.6,
+  "n": "Hauptstrasse",
+  "d": 0.031,
   "issue": null
  },
  {
