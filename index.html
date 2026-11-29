@@ -3104,15 +3104,15 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     ERA_COLLECT = !!b.modern;   // #530
     const pts = resample(b.r.pts, 5), hf = (x, z) => bridgeDeckAt(b, nearestOnPolyline(b.r.pts, x, z).t), hs = (x, z) => bridgeSurfaceAt(b, nearestOnPolyline(b.r.pts, x, z).t);
     strip(pts, b.r.w, 0, b.kind === 'wood' ? 'wood' : 'roadOsm', col('#ffffff'), 8, hs);
-    strip(pts, b.r.w + 1.2, -0.6, b.kind === 'wood' ? 'wood' : 'stone', col('#c8c2b6'), 4, hf);
-    for (const s of [-1, 1]) strip(offsetPolyline(pts, s * (b.r.w / 2 + 0.3)), 0.35, 0.9, b.kind === 'wood' ? 'wood' : 'stone', col('#d8d2c6'), 4, hs);
+    strip(pts, b.r.w + 1.2, -0.6, 'retaining', col('#c6c5c1'), 6, hf);   // #1260: a modern deck is concrete -- slab underside, parapets and seat pads (the stone chain and the Holzbrücke are heroes above)
+    for (const s of [-1, 1]) strip(offsetPolyline(pts, s * (b.r.w / 2 + 0.3)), 0.35, 0.9, 'retaining', col('#d4d3cf'), 6, hs);
     // #227: a lifted end gets a pad over its fill, laid on the physics ground itself so the car never floats over the drawn road
     for (const k of [0, 1]) { const p = b.r.pts, end = k ? p[p.length - 1] : p[0], prev = k ? p[p.length - 2] : p[1];
       if (!b['seat' + k]) continue;
       const run = Math.max(b.hw, b['reach' + k] || 0), d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1, ux = (end[0] - prev[0]) / d, uz = (end[1] - prev[1]) / d;
       const pad = resample([end, [end[0] + ux * run, end[1] + uz * run]], 1), gh = (x, z) => groundH(x, z, 1e4);
       strip(pad, b.r.w, 0.02, 'roadOsm', col('#ffffff'), 8, gh);
-      strip(pad, b.r.w + 1.2, -0.6, 'stone', col('#c8c2b6'), 4, gh); }
+      strip(pad, b.r.w + 1.2, -0.6, 'retaining', col('#c6c5c1'), 6, gh); }
   }
   ERA_COLLECT = false;
   // #76 rail decks: a stone box per <= 10 m piece with its top at the deck surface, the track on top
@@ -3124,13 +3124,13 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     }
     const g = ribbonGeo(b.r.pts, 2.5, 0.03, 4, false, (p) => hs(p[0], p[1])); colorize(g, col('#ffffff')); push('rail', g);
   }
-  // #1044: a road deck over a road cut gets the same stone box, as wide as its stone strip, its top 0.02 m under the road strip
+  // #1044: a road deck over a road cut gets the same box (#1260: in concrete, like the trough walls), as wide as its underside strip, its top 0.02 m under the road strip
   // -- under the lowest of the piece's ends and middle: the flat box would otherwise poke through a sloped or humped deck
   for (const b of ROAD_CUT_DECKS) {
     const hs = (x, z) => bridgeSurfaceAt(b, nearestOnPolyline(b.r.pts, x, z).t), pts = resample(b.r.pts, 10);
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, low = Math.min(hs(x0, z0), hs(mx, mz), hs(x1, z1));
-      box(Math.hypot(x1 - x0, z1 - z0) + 0.1, UNDERPASS.deck - 0.02, b.r.w + 1.2, mx, low - UNDERPASS.deck, mz, Math.atan2(z1 - z0, x1 - x0), col('#b8b2a6'), 'stone', [4, 3], 0);
+      box(Math.hypot(x1 - x0, z1 - z0) + 0.1, UNDERPASS.deck - 0.02, b.r.w + 1.2, mx, low - UNDERPASS.deck, mz, Math.atan2(z1 - z0, x1 - x0), col('#c6c5c1'), 'retaining', [6, 6], 0);
     }
   }
   // #119/#120 trough walls: along every road with a cut or an arm, a stone wall with its face at hw + margin, from the floor
