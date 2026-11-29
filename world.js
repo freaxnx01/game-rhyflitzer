@@ -437,8 +437,8 @@ export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = 
 }
 // the floor at (x, z), or null outside the corridor and the reach; past an end with a run-out (`out`, see cutNetwork) it rises
 // from the floor there to `ground` on the centre line, linearly in the depth left
-export function cutFloorAt(c, x, z, u = UNDERPASS, ground = null) {
-  const n = nearestOnPolyline(c.pts, x, z), s = n.t - c.t, k = s < 0 ? 0 : 1, past = Math.abs(s) - c.reach[k];
+export function cutFloorAt(c, x, z, u = UNDERPASS, ground = null, n = nearestOnPolyline(c.pts, x, z)) {   // n (#1234): the point's nearest road point, if the caller has it
+  const s = n.t - c.t, k = s < 0 ? 0 : 1, past = Math.abs(s) - c.reach[k];
   if (n.d > (c.lat ?? c.hw + u.margin + u.wall / 2)) return null;   // #156: lat, if set, keeps the patch bleed behind the wall
   const b = c.roundEnds ? 0 : beyondEnd(c.pts, x, z, n.t);     // roundEnds (the hideout's cuts): the corridor runs on as a level disc
   if (b !== 0 && Math.abs(s) < 1e-9) return null;                 // behind an anchor at the road end: the road it leaves covers that

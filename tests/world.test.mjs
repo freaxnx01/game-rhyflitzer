@@ -678,6 +678,13 @@ test('cutFloorAt: the floor inside the corridor (to the middle of the wall) and 
   assert.equal(cutFloorAt(CUT, 0, 40.5), null);
 });
 
+// #1234: a caller that already has the point's nearest road point passes it on; the floor is the same
+test('cutFloorAt_givenTheNearestPoint_returnsTheSameFloor', () => {
+  for (const [x, z] of [[0, 0], [6.5, 0], [6.6, 0], [0, 31], [0, -31], [0, 40], [0, 40.5]])
+    assert.equal(cutFloorAt(CUT, x, z, undefined, null, nearestOnPolyline(CUT.pts, x, z)), cutFloorAt(CUT, x, z));
+  assert.equal(cutFloorAt(CUT, 0, 0, undefined, null, { t: CUT.t, d: 99 }), null);   // it is used, not looked up again
+});
+
 // #156: past its road's end an arm's corridor is a half disc around the end point (the nearest road point is the end). Held
 // level there it lay under the next piece of the street, which ramps on from the same floor, and stepped up 0.3 m where the
 // disc ended (Rütistrasse); it goes on ramping instead, as if the road went on

@@ -1644,15 +1644,23 @@ function embankFill(x, z, ground) {
   let f = -Infinity;
   for (const { b, box } of EMBANK_DECKS) if (x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]) f = Math.max(f, embankAt(b, x, z));
   if (f === -Infinity) return f;
+  const arms = new Map();   // #1234: a road's walled arm once per point, not once per segment the grid returns
   for (const { r, i } of gridQuery(ROAD_GRID, x, z, 16)) { if (r.bridge) continue;
     const d = segDist(x, z, ...r.pts[i], ...r.pts[i + 1]);
-    const arm = walledArm(r, x, z); if (arm) { if (d < arm.lat) return -Infinity; continue; }
+    if (!arms.has(r)) arms.set(r, walledArm(r, x, z));
+    const arm = arms.get(r); if (arm) { if (d < arm.lat) return -Infinity; continue; }
     const off = d - (r.w / 2 + UNDERPASS.margin + UNDERPASS.wall); if (off < 0) return -Infinity;
     f = Math.min(f, ground + off * EMBANK.fall); }
   return f;
 }
 // the cut arm on road r whose span (ramps and tails) reaches the point's foot on r, if any
-const walledArm = (r, x, z) => ARMS.find((a) => { if (a.road !== r) return false; const t = nearestOnPolyline(a.pts, x, z).t, [t0, t1] = armSpan(a); return t >= t0 && t <= t1; });
+// #1234: ARMS by road, rebuilt when buildCuts has added arms (ARMS only grows), in ARMS order so find picks the same arm
+const ARMS_BY_ROAD = new Map(); let ARMS_INDEXED = -1;
+function armsOf(r) {
+  if (ARMS_INDEXED !== ARMS.length) { ARMS_BY_ROAD.clear(); for (const a of ARMS) { if (!ARMS_BY_ROAD.has(a.road)) ARMS_BY_ROAD.set(a.road, []); ARMS_BY_ROAD.get(a.road).push(a); } ARMS_INDEXED = ARMS.length; }
+  return ARMS_BY_ROAD.get(r) || [];
+}
+const walledArm = (r, x, z) => armsOf(r).find((a) => { const t = nearestOnPolyline(a.pts, x, z).t, [t0, t1] = armSpan(a); return t >= t0 && t <= t1; });
 
 // #42: inside a grade's band (the track fan over the Südspange cutting) a deck end lying on another deck is a switch: it
 // takes that deck's surface, not the ground's, so the fan is one level slab (two passes for a switch on a switch)
@@ -1711,9 +1719,10 @@ function addFineCentres(centres, r) {
   for (const [i, j] of fineCells(fresh, TGRID)) { const key = i + ',' + j; FINE_KEYS.add(key); CUT_CELLS.set(key, cellHeights(i, j, TGRID, CUT_N, patchGround)); }
 }
 // the centre that weighs most at (x, z) supplies the ground (the nearest, where a bank and a rail end overlap, would not match the weight)
-function fineGroundAt(x, z) { let best = null, bw = -1; for (const c of FINE_BANKS) { const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return best.ground(x, z); }
+// #1234: in one pass with its weight (fineWeight's max over all centres); a centre `outer` or more away on an axis weighs 0 and is skipped
+function fineAt(x, z) { let best = null, bw = 0; for (const c of FINE_BANKS) { if (Math.abs(x - c.x) >= c.outer || Math.abs(z - c.z) >= c.outer) continue; const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return { w: bw, best }; }
 // the ground a cut or wall measures as "before the cut": the grade-lowered mesh, with the fine patches' measured ground blended in
-function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const w = fineWeight(x, z, FINE_BANKS); if (!w) return g; const f = g + w * (fineGroundAt(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
+function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const { w, best } = fineAt(x, z); if (!w) return g; const f = g + w * (best.ground(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
 function terrainH(x, z) {
@@ -1808,18 +1817,20 @@ function roadCutPass(road) {
   if (!ROAD_CUT_PASS.has(road)) ROAD_CUT_PASS.set(road, new Set(ARMS.filter((b) => b.roadCut && b.road === road).flatMap((b) => [b.deck.r, ...b.guards.map((g) => g.road)])));
   return ROAD_CUT_PASS.get(road);
 }
-function wallBlocked(a, x, z) {
-  const n = nearestOnPolyline(a.pts, x, z), inner = a.hw + UNDERPASS.margin; if (n.d <= inner) return false;
+function wallBlocked(a, x, z, n = nearestOnPolyline(a.pts, x, z)) {
+  const inner = a.hw + UNDERPASS.margin; if (n.d <= inner) return false;
   const [qx, qz] = pointAtLength(a.pts, n.t), k = (inner + UNDERPASS.wall / 2) / n.d, wx = qx + (x - qx) * k, wz = qz + (z - qz) * k, pass = roadCutPass(a.road);
   return [...gridQuery(ROAD_GRID, wx, wz, 8)].some(({ r, i }) => r !== a.road && !pass.has(r) && segDist(wx, wz, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
 }
 function cutFloorMin(x, z) {
-  let f = Infinity;
+  let f = Infinity, bank, bleed;   // #1234: the bank-road tests don't depend on the arm: once per point, when an arm asks
+  const onAnyBank = () => bank ?? (bank = onBank(x, z, ROAD_GUARDS)), inAnyBleed = () => bleed ?? (bleed = inGuardBleed(x, z, ROAD_GUARDS));
   for (const a of patchCuts()) { const [x0, z0, x1, z1] = a.bounds; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     // #1044: a bank road outside the trough keeps its ground, and so does every patch vertex whose triangles reach its ribbon, inside the
     // trough too -- every road cut's bank roads, not just its own deck's (Zürcherstrasse's cut under w4988444 runs on under w4985551's bank)
-    if (a.roadCut && ((onBank(x, z, ROAD_GUARDS) && nearestOnPolyline(a.pts, x, z).d > a.hw + UNDERPASS.margin) || inGuardBleed(x, z, ROAD_GUARDS) || wallBlocked(a, x, z))) continue;
-    const h = cutFloorAt(a, x, z, a.u ?? UNDERPASS, gradedH); if (h !== null) f = Math.min(f, h); }
+    const n = nearestOnPolyline(a.pts, x, z);   // #1234: once per arm, for the bank, wall and floor tests
+    if (a.roadCut && ((onAnyBank() && n.d > a.hw + UNDERPASS.margin) || inAnyBleed() || wallBlocked(a, x, z, n))) continue;
+    const h = cutFloorAt(a, x, z, a.u ?? UNDERPASS, gradedH, n); if (h !== null) f = Math.min(f, h); }
   return f;
 }
 // #1202: under a TLM road deck the corridor lies level on the cut's floor, filled where the ground falls away below it across the road
@@ -1827,8 +1838,8 @@ function cutFloorMin(x, z) {
 function carriageFloor(x, z) {
   let f = Infinity;   // the lowest floor over the point, as cutFloorMin
   for (const a of ARMS) { if (!a.roadCut || !a.deck.tlm) continue; const [x0, z0, x1, z1] = a.bounds; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-    if (nearestOnPolyline(a.pts, x, z).d > a.hw + UNDERPASS.margin) continue;   // the corridor out to the wall face, as the floor is level
-    const h = cutFloorAt(a, x, z, a.u ?? UNDERPASS, gradedH); if (h !== null) f = Math.min(f, h); }
+    const n = nearestOnPolyline(a.pts, x, z); if (n.d > a.hw + UNDERPASS.margin) continue;   // the corridor out to the wall face, as the floor is level
+    const h = cutFloorAt(a, x, z, a.u ?? UNDERPASS, gradedH, n); if (h !== null) f = Math.min(f, h); }
   return f === Infinity ? -Infinity : f;
 }
 function cutDepth(x, z) { return uncutH(x, z) - terrainH(x, z); }
@@ -1874,13 +1885,14 @@ function buildCuts() {
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz; const floor = cutFloorMin(x, z); p[b * W + k] = Math.max(Math.min(patchGround(x, z), floor, padFloorAt(PADS, x, z) ?? Infinity), Math.min(carriageFloor(x, z), floor)); if (p[b * W + k] < meshH(x, z) - 1e-4) lowered = true; }
     return { p, lowered };
   };
-  for (const a of patchCuts()) for (const [i, j] of patchCells(a.bounds, G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) CUT_CELLS.set(key, fillCell(i, j).p); }
-  if (PADS.length) for (const [i, j] of patchCells(padBounds(PADS), G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) CUT_CELLS.set(key, fillCell(i, j).p); }
+  const filled = new Set(), fill = (key, i, j) => { filled.add(key); return fillCell(i, j); };   // #1234: the cells drawn here, ARMS complete
+  for (const a of patchCuts()) for (const [i, j] of patchCells(a.bounds, G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) CUT_CELLS.set(key, fill(key, i, j).p); }
+  if (PADS.length) for (const [i, j] of patchCells(padBounds(PADS), G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) CUT_CELLS.set(key, fill(key, i, j).p); }
   // #42: the grade cells are picked generously around the band; one nothing lowers keeps the coarse mesh (the same surface,
   // without 2 x CUT_N^2 more triangles to draw)
-  for (const gc of GRADE_CUTS) for (const [i, j] of gradeCells(gc, G)) { const key = i + ',' + j; if (CUT_CELLS.has(key) && !FINE_KEYS.has(key)) continue; const c = fillCell(i, j); if (c.lowered || FINE_KEYS.has(key)) CUT_CELLS.set(key, c.p); }
-  // #1202: the TLM embankment knows its walls only now (embankFill reads ARMS): its fine cells once more
-  for (const key of FINE_KEYS) { const [i, j] = key.split(',').map(Number), x0 = G.x0 + i * G.dx, z0 = G.z0 + j * G.dz;
+  for (const gc of GRADE_CUTS) for (const [i, j] of gradeCells(gc, G)) { const key = i + ',' + j; if (CUT_CELLS.has(key) && !FINE_KEYS.has(key)) continue; const c = fill(key, i, j); if (c.lowered || FINE_KEYS.has(key)) CUT_CELLS.set(key, c.p); }
+  // #1202: the TLM embankment knows its walls only now (embankFill reads ARMS): its fine cells once more (#1234: those not drawn above)
+  for (const key of FINE_KEYS) { if (filled.has(key)) continue; const [i, j] = key.split(',').map(Number), x0 = G.x0 + i * G.dx, z0 = G.z0 + j * G.dz;
     if (EMBANK_DECKS.some(({ box }) => x0 <= box[2] && x0 + G.dx >= box[0] && z0 <= box[3] && z0 + G.dz >= box[1])) CUT_CELLS.set(key, fillCell(i, j).p); }
 }
 if (L) buildCuts();
