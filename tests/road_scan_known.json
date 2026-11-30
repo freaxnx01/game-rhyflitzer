@@ -7,24 +7,17 @@
   "issue": null
  },
  {
-  "x": -123.2,
-  "z": 1067.3,
-  "n": "Rohrmatt",
-  "d": 0.559,
+  "x": -674.6,
+  "z": 1073.2,
+  "n": "(unnamed)",
+  "d": 0.529,
   "issue": null
  },
  {
-  "x": -2298.9,
-  "z": -2.9,
-  "n": "Fricktalstraße",
-  "d": 0.442,
-  "issue": null
- },
- {
-  "x": 1546.8,
-  "z": 469.9,
-  "n": "Laufenburgerstrasse",
-  "d": 0.408,
+  "x": -4688.6,
+  "z": 425.9,
+  "n": "Schöneggstrasse",
+  "d": 0.502,
   "issue": null
  },
  {
@@ -35,10 +28,10 @@
   "issue": null
  },
  {
-  "x": 2314.2,
-  "z": 2603.0,
-  "n": "Hauptstrasse",
-  "d": 0.375,
+  "x": -2309.2,
+  "z": -42.0,
+  "n": "Fricktalstraße",
+  "d": 0.396,
   "issue": null
  },
  {
@@ -49,38 +42,10 @@
   "issue": null
  },
  {
-  "x": 1520.4,
-  "z": 1759.9,
-  "n": "Dammstrasse",
-  "d": 0.329,
-  "issue": null
- },
- {
-  "x": 2916.0,
-  "z": 3295.9,
-  "n": "",
-  "d": 0.297,
-  "issue": null
- },
- {
-  "x": 1556.3,
-  "z": 713.4,
-  "n": "Laufenburgerstrasse",
-  "d": 0.295,
-  "issue": null
- },
- {
-  "x": -3397.1,
-  "z": 824.5,
-  "n": "Ankengasse",
-  "d": 0.28,
-  "issue": null
- },
- {
-  "x": 4264.2,
-  "z": 4411.4,
-  "n": "Oeschgerstrasse",
-  "d": 0.252,
+  "x": -582.5,
+  "z": 1051.2,
+  "n": "(unnamed)",
+  "d": 0.259,
   "issue": null
  },
  {
@@ -98,34 +63,6 @@
   "issue": null
  },
  {
-  "x": -693.6,
-  "z": 1049.4,
-  "n": "Zürcherstrasse",
-  "d": 0.155,
-  "issue": null
- },
- {
-  "x": 2473.6,
-  "z": 2692.5,
-  "n": "Hauptstrasse",
-  "d": 0.153,
-  "issue": null
- },
- {
-  "x": 1564.5,
-  "z": 555.0,
-  "n": "Laufenburgerstrasse",
-  "d": 0.12,
-  "issue": null
- },
- {
-  "x": 3288.3,
-  "z": 5227.6,
-  "n": "Dammstrasse",
-  "d": 0.113,
-  "issue": null
- },
- {
   "x": -4686.6,
   "z": 102.7,
   "n": "Bahnhofstrasse",
@@ -133,38 +70,17 @@
   "issue": null
  },
  {
-  "x": 1589.5,
-  "z": 1740.6,
-  "n": "Laufenburgerstrasse",
-  "d": 0.101,
+  "x": -4686.0,
+  "z": 258.0,
+  "n": "(unnamed)",
+  "d": 0.1,
   "issue": null
  },
  {
-  "x": -693.4,
-  "z": 1046.6,
-  "n": "",
-  "d": 0.092,
-  "issue": null
- },
- {
-  "x": 2791.3,
-  "z": 3178.5,
-  "n": "",
-  "d": 0.078,
-  "issue": null
- },
- {
-  "x": -2229.8,
-  "z": 119.4,
-  "n": "Fricktalstraße",
-  "d": 0.075,
-  "issue": null
- },
- {
-  "x": -123.8,
-  "z": 1144.8,
-  "n": "Hauptstrasse",
-  "d": 0.059,
+  "x": -4687.8,
+  "z": -728.4,
+  "n": "Oberdorfweg",
+  "d": 0.06,
   "issue": null
  },
  {
@@ -175,24 +91,24 @@
   "issue": null
  },
  {
-  "x": 1542.4,
-  "z": 1879.4,
-  "n": "Laufenburgerstrasse",
-  "d": 0.037,
+  "x": -4688.3,
+  "z": -784.0,
+  "n": "(unnamed)",
+  "d": 0.041,
   "issue": null
  },
  {
-  "x": 2468.9,
-  "z": 2678.7,
+  "x": -2229.8,
+  "z": 119.4,
+  "n": "Fricktalstraße",
+  "d": 0.039,
+  "issue": null
+ },
+ {
+  "x": 2347.9,
+  "z": 2632.6,
   "n": "Hauptstrasse",
-  "d": 0.034,
-  "issue": null
- },
- {
-  "x": 1511.7,
-  "z": 376.7,
-  "n": "Laufenburgerstrasse",
-  "d": 0.03,
+  "d": 0.031,
   "issue": null
  },
  {
@@ -203,17 +119,24 @@
   "issue": null
  },
  {
-  "x": 4360.1,
-  "z": 4413.2,
-  "n": "Kaistenbergstrasse",
+  "x": -4012.2,
+  "z": 493.1,
+  "n": "(unnamed)",
   "d": 0.013,
   "issue": null
  },
  {
-  "x": 3202.2,
-  "z": 5346.8,
-  "n": "Landstrasse",
+  "x": -867.1,
+  "z": 1236.3,
+  "n": "Bahndammstrasse",
   "d": 0.012,
+  "issue": null
+ },
+ {
+  "x": -4688.1,
+  "z": -1219.7,
+  "n": "Heidigrabenweg",
+  "d": 0.01,
   "issue": null
  }
 ]
