@@ -8,6 +8,11 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Added
+
+- `2026-11-30 15:37` In einer **im Editor erstellten Welt** zählt die anonyme Statistik jetzt auch die **Namen ihrer Gemeinden**, nie die Welt-ID oder den Link. So steht unter **Über → Anonyme Statistik**.
+- `2026-11-28 20:39` **Bad Säckingen** und der **Hotzenwald**-Hang haben jetzt echtes Gelände aus dem **DGM1** des LGL Baden-Württemberg statt einer flachen Ebene; der Bergsee liegt auf seiner richtigen Höhe.
+
 ### Fixed
 
 - `2026-11-30 23:09` Die **A3** führt bei Stein glatt über die **Zürcherstrasse**: Die beiden Brücken liegen auf ihrer gemessenen Höhe, statt an jedem Ende 2–3 m abzusacken, die Fahrbahnen steigen auf einem Damm zu ihnen an, und auf der Brücke laufen **Fahrstreifen** und Mittellinie ohne Überlappung oder Versatz weiter (auch bei den anderen vermessenen A3-Brückenpaaren).

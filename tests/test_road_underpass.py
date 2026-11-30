@@ -16,18 +16,18 @@ SEATS = {51687867: (21.50, 21.21), 51688069: (21.10, 21.49),   # #1151: real hei
          # #1272: a measured A3 deck pair keeps its measured ends, its bank roads ramp up to them (were (22.24, 23.31), (21.93, 22.22)
          # over the Zürcherstrasse and (54.89, 53.26), (53.54, 55.26) over the Gartenstrasse: 2-3 m under the measured decks)
          4985551: (24.62, 25.74), 4988444: (25.49, 24.35),
-         25976772: (0.04, 0.04),   # main, 2026-11-17
+         25976772: (10.59, 12.75),   # #1161, DGM1: the Hotzenwald slope under the Wallbacher Strasse deck (was (0.04, 0.04) on the flat no-data fill)
          107186388: (56.46, 55.65), 107186377: (55.61, 56.49)}
-EXPECTED = 13   # #1151: real heights (swissTLM3D) -- the service-road crossing (1797, 1010) is a kept cut now (was 12)
+# #1161: DGM1 on the German side makes the two German sites kept cuts too, Jurastraße under w25976772 (depth 2.87,
+# clearance 5.26) and Basler Straße under w28810416 (depth 4.88, clearance 4.57), neither capped (was 13)
+EXPECTED = 15
 # capped even with the deck and its bank roads kept out of the network: dropped, the site stays as on main
 DROPPED = {(345612508, 107186377): (3908.5, 4036.9), (345612508, 107186388): (3913.7, 4024.3),   # Gartenstrasse: footbridge w138786586 starts in the cut
            # (1238831069, 1382546970) at (1797.0, 1010.1) was dropped here; #1151: real heights (swissTLM3D) make it a kept cut (depth 1.48)
            (162941411, 162987100): (-1550.0, -324.2)}                                            # Lohgerbe: Werderstrasse meets its bank road's far end
-NO_TERRAIN = {331388063: (-2882.8, -238.0), 319322059: (-3530.7, -1955.9)}   # lower road id -> crossing (Jurastrasse, Basler Strasse)
 LOHGERBE = (-1550.0, -324.2)
 LOHGERBE_DECK_END = (-1571.2, -345.1)
 WERDER = (967940928, 153992480)   # Werderstrasse, at the far end of Lohgerbe's bank road w91453296
-OFFSETS = list(range(-30, 31, 5))
 needs_world = pytest.mark.skipif(not (WORLD.exists() and MMH.exists()), reason="run pipeline/osm.py build and terrain.py first")
 
 
@@ -113,24 +113,6 @@ def test_capped_crossings_are_dropped(server):
     for p, cd in zip(DROPPED.values(), r["cd"]):
         assert not [c for c in r["xs"] if near(c, p) and c["depth"] > 0], p
         assert cd < 1.0, (p, cd)   # #1152: road on its profile, the terrain fit lowers the ground by up to ~0.6 m here (was cd == 0); an underpass cut is metres deep
-
-
-@needs_world
-def test_no_cut_where_the_terrain_has_no_data(server):
-    probes = {rid: along(lower_road(rid, p), p, OFFSETS) for rid, p in NO_TERRAIN.items()}
-
-    def script(page):
-        return {"xs": page.evaluate("() => window.__mm.roadCrossings()"), "walls": page.evaluate("() => window.__mm.roadWalls()"),
-                "probes": {rid: page.evaluate("(ps) => ps.map(([x, z]) => [x, z, window.__mm.cutDepth(x, z), window.__mm.ground(x, z, -1e4)])", ps)
-                           for rid, ps in probes.items()}}
-    r = run(server, script)
-    print(json.dumps(r["probes"], indent=1))
-    for rid, p in NO_TERRAIN.items():
-        assert not [c for c in r["xs"] if near(c, p)], (rid, [c for c in r["xs"] if near(c, p)])
-        assert not [q for q in r["probes"][rid] if q[2] != 0], (rid, r["probes"][rid])
-        bad = [q for o, q in zip(OFFSETS, r["probes"][rid]) if abs(o) <= 15 and abs(q[3] - 0.04) > 0.02]   # past 15 m Jurastrasse reaches measured terrain
-        assert not bad, (rid, bad)
-        assert not [w for w in r["walls"] if math.hypot(w["x"] - p[0], w["z"] - p[1]) < 30], rid
 
 
 @needs_world

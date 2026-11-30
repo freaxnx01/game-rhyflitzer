@@ -15,6 +15,16 @@ import mmh
 # terrain.py fills missing DEM with `base`, which is exactly 0.0 after subtracting base.
 # Real measured heights are float32 values that are practically never exactly 0.0.
 NODATA = 0.0
+SWISS_LEVEL_SOURCE = "Water levels: swissALTI3D © swisstopo"
+LGL_LEVEL_SOURCE = "Water levels (German side): DGM1 Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0"
+
+
+def sources(hdr) -> list[str]:
+    """World-file source lines for the water levels measured from this terrain header (#1161)."""
+    if not hdr:
+        return []
+    lgl = any("LGL" in s for s in hdr.get("sources", []))
+    return [SWISS_LEVEL_SOURCE] + ([LGL_LEVEL_SOURCE] if lgl else [])
 # default widths of centre-line water without a width tag (the Sissle is ~8-10 m wide)
 LINE_WIDTH = {"river": 12.0, "canal": 10.0, "stream": 3.0}
 FLAT_WIDTH = 30.0   # wider centre-line water (gaps in the Rhine area) is nearly level: a flat polygon, not a stream

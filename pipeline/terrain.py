@@ -19,15 +19,19 @@ Game coordinates: x = east, z = south, in metres, origin at `--origin` (lat/lon)
 Usage:
     python terrain.py --out ../data/terrain_hochrhein.mmh
     python terrain.py --bbox 7.90 47.53 8.03 47.58 --step 8 --dgm-dir ~/geodata/lgl_dgm1
+    python terrain.py --overlay ../data/terrain_hochrhein.mmh --lgl --out ../data/terrain_hochrhein.mmh
 
 Licences (attribution required in the game credits):
     swissALTI3D: (c) swisstopo
-    DGM1: Datengrundlage: LGL, www.lgl-bw.de (dl-de/by-2-0)
+    DGM1: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0
 """
 from __future__ import annotations
 
 import argparse
+import io
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -36,15 +40,18 @@ import rasterio
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
-from pyproj import CRS
+from pyproj import CRS, Transformer
 
 from geo import DEFAULT_BBOX, DEFAULT_ORIGIN, Frame, grid_for
-from mmh import write_mmh
+from mmh import read_mmh, write_mmh
 
 STAC = "https://data.geo.admin.ch/api/stac/v0.9/collections/{}/items"
 STAC_ITEMS = STAC.format("ch.swisstopo.swissalti3d")
 LV95 = CRS.from_epsg(2056)      # Swiss grid, metric; used as the game's working frame
 ETRS_UTM32 = CRS.from_epsg(25832)  # LGL data
+
+NODATA = 0.0                                     # a no-data sample in an .mmh: filled with base, then base subtracted
+LGL_SOURCE = "DGM1 Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (resampled to 8 m)"
 
 # Defaults: the prototype's region and origin live in geo.py (shared with the OSM step).
 DEFAULT_BASE = 284.0                             # m above sea level, Rhine water level near Sisseln (approx.)
@@ -101,6 +108,67 @@ def swiss_tiles(bbox, cache: Path, gsd: float = 2.0, collection: str = "ch.swiss
 
 # ---------- Germany: LGL DGM1 from a local folder ----------
 
+DGM1_URL = "https://opengeodata.lgl-bw.de/data/dgm/dgm1_32_{}_2_bw.zip"   # 2 km tiles, south-west corner in km, E odd, N even
+_LV95_TO_UTM32 = None
+
+
+def dgm1_tiles(hdr: dict) -> list[str]:
+    """Ids 'E_N' of the LGL DGM1 2 km tiles that touch the grid of an .mmh header (tiles outside BW 404 later)."""
+    global _LV95_TO_UTM32
+    _LV95_TO_UTM32 = _LV95_TO_UTM32 or Transformer.from_crs(LV95, ETRS_UTM32, always_xy=True)
+    s = hdr["step"]
+    xs = np.linspace(hdr["x0"], hdr["x0"] + (hdr["w"] - 1) * s, 20)
+    zs = np.linspace(hdr["z0"], hdr["z0"] + (hdr["h"] - 1) * s, 20)
+    X, Z = np.meshgrid(xs, zs)
+    ue, un = _LV95_TO_UTM32.transform(hdr["origin"]["E"] + X.ravel(), hdr["origin"]["N"] - Z.ravel())
+    emin, emax, nmin, nmax = ue.min() / 1000, ue.max() / 1000, un.min() / 1000, un.max() / 1000
+    e0 = int(np.floor((emin - 1) / 2)) * 2 + 1
+    n0 = int(np.floor(nmin / 2)) * 2
+    return [f"{e}_{n}" for e in range(e0, int(np.floor(emax)) + 1, 2) for n in range(n0, int(np.floor(nmax)) + 1, 2)]
+
+
+def _fetch(get, url: str, tries: int):
+    """Bytes of url, None on 404 (outside Baden-Wuerttemberg); other errors retried, the last one raised."""
+    for k in range(tries):
+        try:
+            r = get(url, timeout=300)
+            if r.status_code == 404:
+                return None
+            r.raise_for_status()
+            return r.content
+        except requests.RequestException:
+            if k == tries - 1:
+                raise
+            log(f"  retry {url}")
+
+
+def _unpack_xyz(data: bytes, dst: Path) -> None:
+    part = dst.with_name(dst.name + ".part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for m in z.namelist():
+            if m.lower().endswith(".xyz"):
+                (part / Path(m).name).write_bytes(z.read(m))      # basename only: no paths from the archive
+    part.rename(dst)
+
+
+def download_dgm1(ids, folder: Path, get=requests.get, tries: int = 3) -> list[str]:
+    """Download and unpack each DGM1 tile once into folder/dgm1_32_<id>_2_bw/; returns the ids present."""
+    folder.mkdir(parents=True, exist_ok=True)
+    have = []
+    for tid in ids:
+        dst = folder / f"dgm1_32_{tid}_2_bw"
+        if not dst.is_dir():
+            data = _fetch(get, DGM1_URL.format(tid), tries)
+            if data is None:
+                continue
+            log(f"  DGM1 {tid}")
+            _unpack_xyz(data, dst)
+        have.append(tid)
+    return have
+
+
 def xyz_to_dataset(path: Path, crs: CRS):
     """Read a regular-grid XYZ file (x y z per line) into an in-memory raster."""
     arr = np.loadtxt(path, dtype=np.float64)
@@ -127,6 +195,8 @@ def german_datasets(folder: Path | None):
         return []
     out = []
     for p in sorted(folder.rglob("*")):
+        if any(part.endswith(".part") for part in p.parts):
+            continue
         suf = p.suffix.lower()
         if suf in (".tif", ".tiff", ".asc"):
             ds = rasterio.open(p)
@@ -139,7 +209,54 @@ def german_datasets(folder: Path | None):
     return out
 
 
+# ---------- merge: swissALTI3D first, DGM1 shifted onto it (#1161) ----------
+
+def dgm_shift(swiss_abs: np.ndarray, dgm_abs: np.ndarray) -> float:
+    """Median of swiss - dgm where both have data (LN02 vs NHN plus model difference, ~+0.3 m on the Hochrhein)."""
+    both = np.isfinite(swiss_abs) & np.isfinite(dgm_abs)
+    if not both.any():
+        return 0.0
+    return round(float(np.median(swiss_abs[both].astype(np.float64) - dgm_abs[both])), 2)
+
+
+def fill_holes(swiss_abs: np.ndarray, dgm_abs: np.ndarray):
+    """Swiss heights where present, else DGM1 + shift; NaN where neither has data."""
+    shift = dgm_shift(swiss_abs, dgm_abs)
+    out = swiss_abs.copy()
+    hole = np.isnan(out) & np.isfinite(dgm_abs)
+    out[hole] = dgm_abs[hole] + shift
+    return out, shift
+
+
+def overlay(rel: np.ndarray, base: float, dgm_abs: np.ndarray):
+    """Fill only the no-data samples (exactly 0.0) of an existing .mmh; every other sample stays bit-identical."""
+    measured = rel != NODATA
+    swiss_abs = np.where(measured, rel.astype(np.float64) + base, np.nan)
+    shift = dgm_shift(swiss_abs, dgm_abs)
+    out = rel.astype(np.float32, copy=True)
+    fill = ~measured & np.isfinite(dgm_abs)
+    out[fill] = (dgm_abs[fill].astype(np.float64) + shift - base).astype(np.float32)
+    return out, shift, int(fill.sum())
+
+
 # ---------- merge onto the game grid ----------
+
+def grid_transform(hdr: dict):
+    s = hdr["step"]
+    return from_origin(hdr["origin"]["E"] + hdr["x0"] - s / 2, hdr["origin"]["N"] - hdr["z0"] + s / 2, s, s)
+
+
+def paint(out: np.ndarray, src_ds, src_crs, dst_transform) -> bool:
+    """Reproject one tile onto the grid and fill the NaN cells of out with it; True if it filled any."""
+    tmp = np.full(out.shape, np.nan, dtype=np.float32)
+    reproject(source=rasterio.band(src_ds, 1), destination=tmp,
+              src_transform=src_ds.transform, src_crs=src_crs, src_nodata=src_ds.nodata,
+              dst_transform=dst_transform, dst_crs=LV95, dst_nodata=np.nan,
+              resampling=Resampling.bilinear)
+    hole = np.isnan(out) & ~np.isnan(tmp)
+    out[hole] = tmp[hole]
+    return bool(hole.any())
+
 
 def sample(bbox, origin, step, cache: Path, dgm_dir: Path | None):
     """Absolute heights (m a.s.l.) on the game grid, NaN where no source has data; base 0, min/max still unset."""
@@ -152,23 +269,13 @@ def sample(bbox, origin, step, cache: Path, dgm_dir: Path | None):
 
     out = np.full((h, w), np.nan, dtype=np.float32)
     sources = []
-
-    def paint(src_ds, src_crs, label):
-        tmp = np.full((h, w), np.nan, dtype=np.float32)
-        reproject(source=rasterio.band(src_ds, 1), destination=tmp,
-                  src_transform=src_ds.transform, src_crs=src_crs, src_nodata=src_ds.nodata,
-                  dst_transform=dst_transform, dst_crs=LV95, dst_nodata=np.nan,
-                  resampling=Resampling.bilinear)
-        hole = np.isnan(out) & ~np.isnan(tmp)
-        out[hole] = tmp[hole]
-        if hole.any() and label not in sources:
-            sources.append(label)
-
     for p in swiss_tiles(bbox, cache / "swissalti3d"):
         with rasterio.open(p) as ds:
-            paint(ds, ds.crs or LV95, "swissALTI3D (c) swisstopo")
+            if paint(out, ds, ds.crs or LV95, dst_transform) and "swissALTI3D (c) swisstopo" not in sources:
+                sources.append("swissALTI3D (c) swisstopo")
+    de = np.full((h, w), np.nan, dtype=np.float32)
     for ds, crs in german_datasets(dgm_dir):
-        paint(ds, crs, "DGM1 Datengrundlage: LGL, www.lgl-bw.de (dl-de/by-2-0)")
+        paint(de, ds, crs, dst_transform)
         ds.close()
 
     header = {
@@ -178,6 +285,11 @@ def sample(bbox, origin, step, cache: Path, dgm_dir: Path | None):
         "base": 0.0, "min": None, "max": None,
         "bbox": list(bbox), "sources": sources,
     }
+    if np.isfinite(de).any():
+        out, shift = fill_holes(out, de)
+        sources.append(LGL_SOURCE)
+        header["dgmShift"] = shift
+        log(f"DGM1 shifted by {shift:+.2f} m onto swissALTI3D")
     return header, out
 
 
@@ -191,6 +303,40 @@ def build(bbox, origin, step, base, cache: Path, dgm_dir: Path | None):
     return {**header, "base": base, "min": float(out.min()), "max": float(out.max())}, out
 
 
+def dgm_on_grid(hdr: dict, datasets) -> np.ndarray:
+    out = np.full((hdr["h"], hdr["w"]), np.nan, dtype=np.float32)
+    t = grid_transform(hdr)
+    for ds, crs in datasets:
+        paint(out, ds, crs, t)
+        ds.close()
+    return out
+
+
+def overlay_file(path: Path, dgm_dir: Path | None):
+    """#1161: the .mmh at path with its no-data samples filled from DGM1; every measured sample unchanged."""
+    hdr, rel = read_mmh(path)
+    out, shift, n = overlay(np.array(rel), hdr["base"], dgm_on_grid(hdr, german_datasets(dgm_dir)))
+    log(f"overlay: {n} no-data samples filled from DGM1, shift {shift:+.2f} m, "
+        f"{float((out == NODATA).mean()):.1%} of the grid still no-data")
+    header = {**hdr, "min": float(out.min()), "max": float(out.max())}
+    if n:                                              # nothing filled: no LGL attribution, no fabricated shift
+        header["sources"] = [s for s in hdr.get("sources", []) if s != LGL_SOURCE] + [LGL_SOURCE]
+        header["dgmShift"] = shift
+    return header, out
+
+
+def grid_header(bbox, origin, step) -> dict:
+    frame = Frame(*origin)
+    return {**grid_for(bbox, frame, step), "step": step, "origin": {"E": frame.e0, "N": frame.n0}}
+
+
+def lgl_folder(hdr: dict, cache: Path) -> Path:
+    folder = cache / "lgl_dgm1"
+    have = download_dgm1(dgm1_tiles(hdr), folder)
+    log(f"LGL DGM1: {len(have)} tiles in {folder}")
+    return folder
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bbox", nargs=4, type=float, metavar=("W", "S", "E", "N"), default=DEFAULT_BBOX, help="lon/lat bounding box")
@@ -198,10 +344,18 @@ def main(argv=None) -> int:
     ap.add_argument("--step", type=float, default=8.0, help="grid spacing in metres (default 8; the game draws a 16 m mesh)")
     ap.add_argument("--base", type=float, default=DEFAULT_BASE, help="height that becomes 0 in the game (m a.s.l.)")
     ap.add_argument("--dgm-dir", type=Path, default=None, help="folder with LGL DGM1 tiles (German side)")
+    ap.add_argument("--lgl", action="store_true", help="#1161: download the LGL DGM1 tiles for the grid into CACHE/lgl_dgm1 and use them")
+    ap.add_argument("--overlay", type=Path, default=None,
+                    help="#1161: fill only the no-data samples of this .mmh with DGM1; every other sample stays bit-identical")
     ap.add_argument("--cache", type=Path, default=Path("cache"), help="download cache")
     ap.add_argument("--out", type=Path, default=Path("terrain_hochrhein.mmh"))
     a = ap.parse_args(argv)
-    header, heights = build(tuple(a.bbox), tuple(a.origin), a.step, a.base, a.cache, a.dgm_dir)
+    if a.overlay:
+        dgm = lgl_folder(read_mmh(a.overlay)[0], a.cache) if a.lgl else a.dgm_dir
+        header, heights = overlay_file(a.overlay, dgm)
+    else:
+        dgm = lgl_folder(grid_header(tuple(a.bbox), tuple(a.origin), a.step), a.cache) if a.lgl else a.dgm_dir
+        header, heights = build(tuple(a.bbox), tuple(a.origin), a.step, a.base, a.cache, dgm)
     write_mmh(a.out, header, heights)
     return 0
 

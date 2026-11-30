@@ -8,7 +8,7 @@ Smoothed with a Gaussian by class, then pinned at shared ends, T-joins and at-gr
 Retrofit (idempotent, like cap_ridges.py; a CI runner has no OSM extract):
     python road_profiles.py --world ../data/world_hochrhein.json --mmh ../data/terrain_hochrhein.mmh --cache cache
 
-Licence: swissALTI3D (c) swisstopo.
+Licence: swissALTI3D (c) swisstopo. DGM1: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0.
 """
 from __future__ import annotations
 
@@ -37,6 +37,13 @@ FAST = {"motorway", "trunk"}
 RANK = ("motorway", "trunk", "motorway_link", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
         "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "pedestrian", "service")
 SOURCE = "Road heights: swissALTI3D © swisstopo"
+LGL_SOURCE = "Road heights (German side): DGM1 Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0"
+
+
+def sources(hdr) -> list[str]:
+    """World-file source lines for profiles measured against this terrain header (#1161: dl-de/by-2-0 asks to name LGL)."""
+    lgl = any("LGL" in s for s in hdr.get("sources", []))
+    return [SOURCE] + ([LGL_SOURCE] if lgl else [])
 
 
 def eligible(road) -> bool:
@@ -164,16 +171,17 @@ def _with_zp(road, zp) -> None:
             road["zp"] = zp
 
 
-def apply_world(world, sample, base) -> int:
-    """Set `zp` on every eligible road (right after `pts`), drop it from the rest, add the sources line. Idempotent."""
+def apply_world(world, sample, hdr) -> int:
+    """Set `zp` on every eligible road (right after `pts`), drop it from the rest, add the sources lines. Idempotent."""
     roads = [r for r in world["roads"] if eligible(r)]
     for r in world["roads"]:
         if not eligible(r):
             _with_zp(r, None)
     for r, h in zip(roads, pin(roads, smooth_all(roads, sample))):
-        _with_zp(r, [round(float(v) - base, 2) for v in h])
-    if roads and SOURCE not in world["sources"]:
-        world["sources"].append(SOURCE)
+        _with_zp(r, [round(float(v) - hdr["base"], 2) for v in h])
+    for s in sources(hdr) if roads else []:
+        if s not in world["sources"]:
+            world["sources"].append(s)
     return len(roads)
 
 
@@ -257,7 +265,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     world = json.loads(a.world.read_text(encoding="utf-8"))
     hdr, heights = mmh.read_mmh(a.mmh)
-    n = apply_world(world, sampler_for(world, hdr, heights, a.cache, a.dgm_dir), hdr["base"])
+    n = apply_world(world, sampler_for(world, hdr, heights, a.cache, a.dgm_dir), hdr)
     a.world.write_text(json.dumps(world, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"road_profiles: {n} roads profiled in {a.world}")
     return 0

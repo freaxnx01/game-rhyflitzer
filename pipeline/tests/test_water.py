@@ -172,3 +172,10 @@ def test_stream_has_no_repeated_points_after_rounding():
     pts = st[0]["pts"]
     assert pts[0] == [0.0, 50.0] and pts[-1] == [200.0, 50.0]
     assert all(a != b for a, b in zip(pts, pts[1:]))
+
+
+def test_sources_name_lgl_only_when_the_terrain_has_it():
+    assert Wt.sources(None) == []
+    assert Wt.sources({"sources": ["swissALTI3D (c) swisstopo"]}) == ["Water levels: swissALTI3D © swisstopo"]
+    assert Wt.sources({"sources": ["swissALTI3D (c) swisstopo", "DGM1 Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (resampled to 8 m)"]}) \
+        == ["Water levels: swissALTI3D © swisstopo", Wt.LGL_LEVEL_SOURCE]
