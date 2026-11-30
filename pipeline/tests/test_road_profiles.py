@@ -69,10 +69,17 @@ def test_main_road_is_not_bent_by_a_minor_one():
     assert np.allclose(out[0], sm[0])
 
 
+def test_sources_name_lgl_only_when_the_terrain_has_it():
+    """#1161: German profiles are measured on DGM1, so the world file credits LGL too -- dl-de/by-2-0 asks for it."""
+    assert R.sources({"sources": ["swissALTI3D (c) swisstopo"]}) == [R.SOURCE]
+    assert R.sources({"sources": ["swissALTI3D (c) swisstopo", terrain.LGL_SOURCE]}) == [R.SOURCE, R.LGL_SOURCE]
+
+
 def test_apply_world_sets_zp_after_pts_drops_stale_and_is_idempotent():
     w = {"sources": ["x"], "roads": [road(1, [[0.0, 0.0], [10.0, 0.0]], "service", modern=True),
                                      road(2, [[0.0, 5.0], [10.0, 5.0]], "footway", bridge=True, zp=[1, 2])]}
-    n = R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), 284.0)
+    hdr = {"base": 284.0, "sources": ["swissALTI3D (c) swisstopo"]}
+    n = R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), hdr)
     assert n == 1
     a, b = w["roads"]
     assert list(a)[list(a).index("pts") + 1] == "zp" and list(a)[-1] == "modern"
@@ -80,8 +87,17 @@ def test_apply_world_sets_zp_after_pts_drops_stale_and_is_idempotent():
     assert "zp" not in b
     assert w["sources"] == ["x", R.SOURCE]
     before = repr(w)
-    R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), 284.0)
+    R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), hdr)
     assert repr(w) == before
+
+
+def test_apply_world_adds_the_lgl_line_once_for_a_dgm1_terrain():
+    w = {"sources": ["x"], "roads": [road(1, [[0.0, 0.0], [10.0, 0.0]], "service")]}
+    hdr = {"base": 284.0, "sources": ["swissALTI3D (c) swisstopo", terrain.LGL_SOURCE]}
+    R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), hdr)
+    assert w["sources"] == ["x", R.SOURCE, R.LGL_SOURCE]
+    R.apply_world(w, lambda x, z: 290.0 + 0.0 * np.asarray(x, float), hdr)
+    assert w["sources"] == ["x", R.SOURCE, R.LGL_SOURCE]
 
 
 def mmh_flat(value, base=284.0):
@@ -124,6 +140,6 @@ def test_dgm1_only_when_the_terrain_has_it(tmp_path, monkeypatch):
     hdr, h = mmh_flat(290.0)
     R.sampler_for(w, hdr, h, tmp_path, tmp_path)
     assert seen == []
-    hdr["sources"].append("DGM1 Datengrundlage: LGL, www.lgl-bw.de (dl-de/by-2-0)")
+    hdr["sources"].append(terrain.LGL_SOURCE)
     R.sampler_for(w, hdr, h, tmp_path, tmp_path)
     assert seen == [tmp_path]

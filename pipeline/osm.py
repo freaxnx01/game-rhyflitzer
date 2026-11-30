@@ -168,7 +168,7 @@ def build_world(pbf, mmh_path, bbox, origin, house_dist, big_area, anchors_path,
         "origin": {"lat": origin[0], "lon": origin[1], "E": frame.e0, "N": frame.n0, "crs": "EPSG:2056"},
         "bbox": list(bbox),
         "sources": ["\u00a9 OpenStreetMap contributors, ODbL"]
-                   + (["Water levels: swissALTI3D \u00a9 swisstopo"] if hdr else [])
+                   + world_water.sources(hdr)
                    + (["Fields: Landwirtschaftliche Nutzungsfl\u00e4chen \u00a9 Kanton Aargau, geodienste.ch"] if field_stats.get("lwb") else []),
         "params": {"houseDist": house_dist, "bigBuildingArea": big_area,
                    "built": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -193,7 +193,7 @@ def build_world(pbf, mmh_path, bbox, origin, house_dist, big_area, anchors_path,
     if profile_cache:   # #1152: smooth road height profiles from the 2 m terrain (needs the .mmh: base and fallback)
         if hdr is None:
             raise ValueError("road profiles need the terrain (.mmh)")
-        n = road_profiles.apply_world(world, road_profiles.sampler_for(world, hdr, heights, profile_cache, dgm_dir), hdr["base"])
+        n = road_profiles.apply_world(world, road_profiles.sampler_for(world, hdr, heights, profile_cache, dgm_dir), hdr)
         log(f"road profiles {n}")
     tlm = tlm_structures.load() if hdr is not None else None
     if tlm is not None:   # #1151: deck and underpass heights from swissTLM3D; no extract or outside CH = no keys

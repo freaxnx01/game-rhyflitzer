@@ -116,7 +116,7 @@ The game and the region editor (`editor/`) count visits with **Umami**, self-hos
 - **Geodata** keeps its own license and requires attribution:
   - © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
   - © swisstopo
-  - Datengrundlage: LGL, www.lgl-bw.de ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0))
+  - Datenquelle: LGL, www.lgl-bw.de, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)
 - **Hand-made assets** (models, textures, sounds): license to be decided once the first ones exist
 - **Third-party 3D models** keep their own license, are credited here and in the game, and live under `assets/models/`:
   - „Eiffel Tower" ([skfb.ly/AIU9](https://skfb.ly/AIU9)) by Johnson Martin, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/); converted to metal/rough and compressed (meshopt), materials replaced in-game (see `assets/models/eiffel_tower.LICENSE.txt`)

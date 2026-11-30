@@ -370,7 +370,7 @@ A world built with the region editor opens as `?world=<12 hex>` (the id is lower
 
 ## Known limits
 
-- The German side is flat at the base height until LGL DGM1 is added to the terrain, so water can sit above flat German banks. Water levels ignore the DEM nodata fill for the same reason.
+- Water levels ignore the DEM nodata fill, so a water body over unmeasured ground keeps the fallback level `0.0`. The German side has LGL DGM1 heights since #1161; `relevel_water.py` measures every such entry again from the new terrain without a rebuild: `python relevel_water.py --world ../data/world_hochrhein.json --mmh ../data/terrain_hochrhein.mmh`.
 - A missing world file is one accepted 404 line in the browser console. Since 2026-10-01 `data/world_hochrhein.json` and `data/terrain_hochrhein.mmh` are committed and served on GitHub Pages (licences in `data/README.md`); the world file is offered under the ODbL. Rebuild and commit both after a pipeline change.
 - Ortstafeln are not from OSM yet. Roofs are flat or gable until step 3.
 - Generated worlds (`osm.py world`, #166) get OSM-fallback fields only: no `fields_ch.py fetch` step is wired there, and `osm_cut.RELATION_FILTERS` does not complete farmland relations (closed ways still work).

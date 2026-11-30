@@ -8,6 +8,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Added
+
+- `2026-11-28 20:39` **Bad Säckingen** und der **Hotzenwald**-Hang haben jetzt echtes Gelände aus dem **DGM1** des LGL Baden-Württemberg statt einer flachen Ebene; der Bergsee liegt auf seiner richtigen Höhe.
+
 ### Fixed
 
 - `2026-11-29 17:19` In **Unterführungen** stehen am Fuss der **Wände** keine **Grasspitzen** mehr: Zwischen Fahrbahnrand und Wand liegt der Boden flach, etwa an der **Zürcherstrasse** unter der A3 bei **Stein**.
