@@ -680,6 +680,16 @@ export function roadFitAt(cands, x, z, m, margin) {
 // taper: metres over which the crossfall comes in from an open end (dualEnds), so the tilt never jumps within a ribbon step.
 export const DUAL = { cos: 0.9, fade: 2, grade: 0.06, taper: 24 };
 const dualable = (r) => r.oneway && r.zp && !r.bridge;
+// #1272: one-way bridge decks paired the same way as the ground carriageways (the A3's two decks over the Zürcherstrasse): decks maps
+// each such deck to the decks and ground ways beside it, ground each ground way to the decks beside it (their strips clip at each other)
+export function deckTwins(roads) {
+  const as = roads.filter((r) => r.oneway && (r.bridge || r.zp)).map((r) => ({ ...r, bridge: false, zp: r.zp ?? [0], orig: r })), pairs = dualPartners(as);
+  const decks = new Map(), ground = new Map();
+  for (const [a, bs] of pairs) { const o = a.orig, ds = bs.filter((b) => b.orig.bridge).map((b) => b.orig);
+    if (o.bridge && ds.length) decks.set(o, bs.map((b) => b.orig)); else if (!o.bridge && ds.length) ground.set(o, ds); }
+  for (const [g, ds] of ground) { const keep = ds.filter((d) => decks.has(d)); if (keep.length) ground.set(g, keep); else ground.delete(g); }
+  return { decks, ground };
+}
 const DUAL_LEN = new WeakMap(), dualLen = (r) => { let l = DUAL_LEN.get(r); if (l === undefined) DUAL_LEN.set(r, l = polylineLength(r.pts)); return l; };   // the fit asks per lattice vertex
 function axisDir(pts, t) { const a = pointAtLength(pts, Math.max(0, t - 1)), b = pointAtLength(pts, t + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
 // b seen from the point (x, z) on a's axis at station s: its nearest point, or null where b is past its end or not parallel
@@ -701,9 +711,10 @@ export function dualPartners(roads) {
 }
 // per paired road, whether its start and end are open: no other paired way begins or ends there (a joint between two
 // OSM ways of one carriageway is not open; the start of a bridge deck, a merge or the end of the dual stretch is)
-export function dualEnds(pairs) {
+// joints (#1272): more points that close an end -- the ends of paired bridge decks, which carry the pair on
+export function dualEnds(pairs, joints = []) {
   const ends = [...pairs.keys()].flatMap((r) => [[r, r.pts[0]], [r, r.pts[r.pts.length - 1]]]);
-  const open = (r, p) => !ends.some(([o, q]) => o !== r && Math.hypot(q[0] - p[0], q[1] - p[1]) <= 0.5);
+  const open = (r, p) => !ends.some(([o, q]) => o !== r && Math.hypot(q[0] - p[0], q[1] - p[1]) <= 0.5) && !joints.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= 0.5);
   return new Map([...pairs.keys()].map((r) => [r, [open(r, r.pts[0]), open(r, r.pts[r.pts.length - 1])]]));
 }
 // 0 at an open end of r, rising to 1 over DUAL.taper metres; station t of a road len long

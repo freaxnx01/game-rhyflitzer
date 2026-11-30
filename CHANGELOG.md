@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-11-30 23:09` Die **A3** führt bei Stein glatt über die **Zürcherstrasse**: Die beiden Brücken liegen auf ihrer gemessenen Höhe, statt an jedem Ende 2–3 m abzusacken, die Fahrbahnen steigen auf einem Damm zu ihnen an, und auf der Brücke laufen **Fahrstreifen** und Mittellinie ohne Überlappung oder Versatz weiter (auch bei den anderen vermessenen A3-Brückenpaaren).
+- `2026-11-30 23:08` Die **Zürcherstrasse** bei Stein hat zwischen der Kreuzung und der Unterführung unter der A3 keinen **Knick** mehr: Die Fahrbahn bleibt auf ihrem Höhenprofil, statt bis zu 1,2 m darüber zu laufen.
 - `2026-11-29 17:19` In **Unterführungen** stehen am Fuss der **Wände** keine **Grasspitzen** mehr: Zwischen Fahrbahnrand und Wand liegt der Boden flach, etwa an der **Zürcherstrasse** unter der A3 bei **Stein**.
 - `2026-11-29 16:08` Der **Musik**-Knopf auf dem Startbildschirm zeigt nach einem **Rennen** (auch in der **Mehrspieler**-Lobby) wieder richtig an, ob das **Autoradio** läuft, und schaltet es sichtbar ein und aus.
 - `2026-11-29 14:59` Die **Zürcherstrasse** bei **Stein** hat neben der A3 keinen **Buckel** mehr: Die Fahrbahn Richtung Osten lag bis zu 3 m zu hoch und stand als Stufe über der Gegenfahrbahn.

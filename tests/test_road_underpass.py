@@ -12,10 +12,12 @@ MMH = ROOT / "data" / "terrain_hochrhein.mmh"
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 RUTI = [[-871.0, 1071.3], [-876.8, 1120.3], [-879.7, 1149.8]]        # w31970306 + w31970308
 RUTI_DECKS = {51687867: (-873.4, 1091.4), 51688069: (-874.8, 1103.1)}
-SEATS = {51687867: (21.50, 21.21), 51688069: (21.10, 21.49), 4985551: (22.24, 23.31), 4988444: (21.93, 22.22),   # #1151: real heights (swissTLM3D)
+SEATS = {51687867: (21.50, 21.21), 51688069: (21.10, 21.49),   # #1151: real heights (swissTLM3D)
+         # #1272: a measured A3 deck pair keeps its measured ends, its bank roads ramp up to them (were (22.24, 23.31), (21.93, 22.22)
+         # over the Zürcherstrasse and (54.89, 53.26), (53.54, 55.26) over the Gartenstrasse: 2-3 m under the measured decks)
+         4985551: (24.62, 25.74), 4988444: (25.49, 24.35),
          25976772: (0.04, 0.04),   # main, 2026-11-17
-         # #1152: road on its profile, the Gartenstrasse bank roads seat these decks (was (55.59, 54.56) and (54.33, 56.11))
-         107186388: (54.89, 53.26), 107186377: (53.54, 55.26)}   # #1151: real heights (swissTLM3D) for 107186377
+         107186388: (56.46, 55.65), 107186377: (55.61, 56.49)}
 EXPECTED = 13   # #1151: real heights (swissTLM3D) -- the service-road crossing (1797, 1010) is a kept cut now (was 12)
 # capped even with the deck and its bank roads kept out of the network: dropped, the site stays as on main
 DROPPED = {(345612508, 107186377): (3908.5, 4036.9), (345612508, 107186388): (3913.7, 4024.3),   # Gartenstrasse: footbridge w138786586 starts in the cut

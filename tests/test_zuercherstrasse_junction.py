@@ -73,3 +73,20 @@ def test_no_grass_stands_up_at_the_foot_of_the_trough_walls(server):
     print("\n#1265 highest ground at the wall foot over the road", [round(v, 2) for v in worst])
     assert len(foot) > 60
     assert worst[2] <= 0.3
+
+
+def test_zuercherstrasse_stays_on_its_profile_up_to_the_junction(server):
+    """#1265: between the junction (x -696) and the cut under the A3 both carriageways yielded to the 16 m mesh beside the 1 m
+    patches and rode it up to 1.2 m over their profiles: a kink in the drone view. A road a cut runs on keeps its fit there."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS); page = b.new_page()
+        errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{server}/index.html")
+        page.wait_for_selector("#mmhstatus.real", timeout=600000)
+        page.wait_for_function("() => window.__mm && window.__mm.surfsAt && window.__mm.profiled", timeout=600000)
+        east = page.evaluate(ALONG, [EAST, -696, -660]); west = page.evaluate(ALONG, [WEST, -696, -660]); b.close()
+    assert errors == [], errors
+    over = [max(h - y for _, h, y in s) for s in (east, west)]
+    print("\n#1265 over the profile up to the junction (east, west)", [round(o, 2) for o in over])
+    assert len(east) > 25 and len(west) > 25
+    assert max(over) <= 0.3                                  # was 1.24 (east) and 0.46 (west)
