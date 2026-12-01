@@ -51,6 +51,13 @@ export function pontoonAllowed(seen, slot, now) {
   return true;
 }
 
+// #1278: what the host does with a guest's pontoon message: a lay while a deck stands moves it (one bridge always); a take needs a deck; a sync is never an input
+export function pontoonHostOp(hasDeck, op) {
+  if (op === 'lay') return hasDeck ? 'move' : 'lay';
+  if (op === 'take') return hasDeck ? 'take' : null;
+  return null;
+}
+
 // ---- clock ----
 // addClockSample(samples, a, b, c) — one ping/pong round: a = send time, b = host clock, c = receive time (guest ms).
 // Returns a new array holding the last CLOCK_N offsets; never mutates the one it is given. A round trip longer than

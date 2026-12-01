@@ -115,8 +115,8 @@ export function nearDeck(d, x, z, cfg = PONTOON_CFG) {
   const [t, s] = pontoonLocal(d, x, z), tc = Math.max(0, Math.min(d.len, t));
   return Math.hypot(t - tc, s) <= cfg.removeReach;
 }
-// the HUD line: 'remove' while near a deck, 'build' at a bank, else nothing
-export function pontoonPrompt(deck, atBank, near) { return deck ? (near ? 'remove' : null) : atBank ? 'build' : null; }
+// the HUD line: 'remove' near a deck, 'move' at another bank while a deck stands (#1278), 'build' at a bank with none, else nothing
+export function pontoonPrompt(deck, atBank, near) { if (deck) return near ? 'remove' : atBank ? 'move' : null; return atBank ? 'build' : null; }
 
 // one frame per bay for the meshes: centre, surface heights at both ends, floating (a hull) or on the ramp (legs)
 export function bayFrames(d, cfg = PONTOON_CFG) {

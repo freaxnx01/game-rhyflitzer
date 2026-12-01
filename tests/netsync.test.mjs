@@ -1,7 +1,7 @@
 // #835 part a: clock offset, pose track and start column of netsync.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addClockSample, clockOffset, createTrack, pushPose, sampleRemote, gridPose, fadeAlpha, FADE, tagScale, tagOpacity, remoteLamps, FLAG, DELAY, EXTRAP, HIDE, RTT_MAX, HEAR_NEAR, HEAR_FAR, hearGain, KNOCK_GAP_MS, knockAllowed, PONTOON_GAP_MS, pontoonAllowed } from '../netsync.js';
+import { addClockSample, clockOffset, createTrack, pushPose, sampleRemote, gridPose, fadeAlpha, FADE, tagScale, tagOpacity, remoteLamps, FLAG, DELAY, EXTRAP, HIDE, RTT_MAX, HEAR_NEAR, HEAR_FAR, hearGain, KNOCK_GAP_MS, knockAllowed, PONTOON_GAP_MS, pontoonAllowed, pontoonHostOp } from '../netsync.js';
 const pose = (t, x, extra = {}) => ({ id: 1, seq: t, t, x, y: 0, z: 0, rx: 0, ry: 0, rz: 0, vx: 20, vz: 0, steer: 0, flags: 1, ...extra });
 
 test('clockOffset_fiveSamples_median', () => {
@@ -156,4 +156,13 @@ test('pontoonAllowed_otherSlot_gatedIndependently', () => {
 
 test('pontoonAllowed_nonFiniteTime_dropped', () => {
   assert.equal(pontoonAllowed({}, 1, NaN), false);
+});
+
+test('pontoonHostOp_LayWhileDeckStands_IsAMove', () => {
+  assert.equal(pontoonHostOp(false, 'lay'), 'lay');
+  assert.equal(pontoonHostOp(true, 'lay'), 'move');
+  assert.equal(pontoonHostOp(true, 'take'), 'take');
+  assert.equal(pontoonHostOp(false, 'take'), null);
+  assert.equal(pontoonHostOp(true, 'sync'), null);
+  assert.equal(pontoonHostOp(false, undefined), null);
 });
