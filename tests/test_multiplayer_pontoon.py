@@ -138,3 +138,57 @@ def test_a_bridge_one_player_lays_shows_and_toggles_for_everyone(pair_world):
 
     assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
     assert errors == []
+
+
+def _find_bank2(page):
+    """Find a second Rhine-bank spot at least 150 m from BANK where U lays a bridge (crossingLine succeeds)."""
+    candidates = [
+        (BANK[0] + dx, BANK[1]) for dx in (150, -150, 300, -300)
+    ]
+    for xz in candidates:
+        place(page, xz, NORTH)
+        press_u(page)
+        try:
+            page.wait_for_function("() => window.__mm.pontoon().on", polling=250, timeout=T)
+            pontoon_sim(page, 3.2)
+            press_u(page)
+            page.wait_for_function("() => !window.__mm.pontoon().on", polling=250, timeout=T)
+            return xz
+        except Exception:
+            pass
+    return None
+
+
+@needs_world
+def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
+    """#1278: a guest's U at a second Rhine bank moves the one bridge there -- the host decides, then syncs everyone."""
+    host, guest, errors = pair_world
+    connect(host, guest)
+    ready_both(host, guest)
+    start_session(host, guest)
+
+    BANK2 = _find_bank2(host)
+
+    place(guest, BANK, NORTH)
+    press_u(guest)
+    wait_on(host); wait_on(guest)
+    first = pontoon(host)
+    assert pontoon(guest)["prompt"] == "remove"
+
+    place(guest, BANK2, NORTH)
+    assert pontoon(guest)["prompt"] == "move"
+    guest.wait_for_function(
+        "() => /hierher verlegen|move the pontoon/.test(document.querySelector('#prompt').textContent)",
+        timeout=T,
+    )
+    press_u(guest)
+    host.wait_for_function(
+        "(a) => window.__mm.pontoon().on && Math.abs(window.__mm.pontoon().a.x - a) > 50",
+        arg=first["a"]["x"], polling=250, timeout=T,
+    )
+    assert same_ends(pontoon(host), pontoon(guest))
+    assert pontoon(host)["dir"] == 1
+
+    leave_session(guest)
+    leave_session(host)
+    assert errors == []
