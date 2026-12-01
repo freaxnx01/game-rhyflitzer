@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-01 09:41` Im **Debug-Panel** (<kbd>Ctrl</kbd> <kbd>D</kbd>) springt die neue Zeile **Kreuzungen** direkt zu den A3-Brücken bei Stein und den anderen vermessenen **Brückenpaaren**.
 - `2026-11-30 15:37` In einer **im Editor erstellten Welt** zählt die anonyme Statistik jetzt auch die **Namen ihrer Gemeinden**, nie die Welt-ID oder den Link. So steht unter **Über → Anonyme Statistik**.
 - `2026-11-28 20:39` **Bad Säckingen** und der **Hotzenwald**-Hang haben jetzt echtes Gelände aus dem **DGM1** des LGL Baden-Württemberg statt einer flachen Ebene; der Bergsee liegt auf seiner richtigen Höhe.
 
