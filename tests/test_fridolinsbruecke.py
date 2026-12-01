@@ -139,3 +139,24 @@ def test_no_wall_across_the_schaffhauserstrasse(page):
         trace = drive(page, x, z, math.atan2(tz - z, tx - x), 1.5, v=12)
         speed = [r["speed"] for r in trace]
         assert min(speed) >= 10, (x, z, trace[-1])
+
+
+# #1283: the Swiss ramp (OSM way 175815139, the tail of LINE) ends where the bare terrain reaches the bank top; it must meet the road the car drives on there
+RAMP_TIP = LINE[-1]
+_RX, _RZ = RAMP_TIP[0] - LINE[-2][0], RAMP_TIP[1] - LINE[-2][1]
+RAMP_DIR = (_RX / math.hypot(_RX, _RZ), _RZ / math.hypot(_RX, _RZ))   # unit vector along the ramp, towards its open end
+
+
+def test_no_dip_where_the_ramp_meets_the_junction(page):
+    """Crossing the T-junction the ground ran 14.95 -> 14.58 -> 14.89 (a 0.37 m dip), with 0.5-0.65 m steps at the ramp edges."""
+    ux, uz = RAMP_DIR
+    tx, tz = RAMP_TIP
+    g = profile(page, resample([LINE[-3], LINE[-2], RAMP_TIP, (tx + ux * 10, tz + uz * 10)], 0.5))
+    steps = [abs(b - a) for a, b in zip(g, g[1:])]
+    assert max(steps) <= 0.15, (max(range(len(steps)), key=steps.__getitem__), g)
+    dip = max(min(max(g[:i + 1]) - g[i], max(g[i:]) - g[i]) for i in range(len(g)))     # how far a sample sits below the higher ground on both sides
+    assert dip <= 0.15, dip                                                              # 2026-12-01: 0.23 at (-1202.5, 530.9), 0.13 with the end seated
+    for x, z in [(-1203.5, 527.5), (-1209.0, 540.0)]:                  # across the ramp edge, perpendicular to the last segment of way 175815139
+        across = profile(page, [(x - uz * d / 2, z + ux * d / 2) for d in range(-2, 3)])
+        # the edge of a deck stands DECK_OFFSET (0.3 m) over the road beside it; 2026-12-01: 0.37 and 0.53 before, 0 and 0.42 after
+        assert max(abs(b - a) for a, b in zip(across, across[1:])) <= 0.45, ((x, z), across)

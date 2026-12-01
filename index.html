@@ -1593,7 +1593,7 @@ function approachPieces(ends, H, seen) {
     q = next; }
   return out;
 }
-function addApproach({ r, pts, h1, joint }, H, modern = false) { const b = { r: { ...r, pts }, len: polylineLength(pts), hw: Math.max(4.2, r.w / 2), kind: 'stone', approach: true, modern, h0: H, h1, fade0: false, ...(joint ? { fade1: false } : {}) }; OSM_BRIDGES.push(b); for (let i = 0; i < pts.length - 1; i++) gridAddSegment(BRIDGE_GRID, ...pts[i], ...pts[i + 1], b.hw * 2, b); }
+function addApproach({ r, pts, h1, joint }, H, modern = false) { const b = { r: { ...r, pts }, len: polylineLength(pts), hw: Math.max(4.2, r.w / 2), kind: 'stone', approach: true, modern, h0: H, h1, fade0: false, ...(joint ? { fade1: false } : { open1: true }) }; OSM_BRIDGES.push(b); for (let i = 0; i < pts.length - 1; i++) gridAddSegment(BRIDGE_GRID, ...pts[i], ...pts[i + 1], b.hw * 2, b); }
 // #78: the stone chain gets one straight deck line between its two bank tops, plus flat abutments over the bank-climbing approach roads
 function buildStoneChain() {
   const chain = OSM_BRIDGES.filter(b => b.kind === 'stone' && !b.approach), end = (b, k) => k ? b.r.pts[b.r.pts.length - 1] : b.r.pts[0], near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= d;
@@ -1623,6 +1623,12 @@ function seatGenericEnds(surf = terrainH) {
       b['h' + k] = seat.h - (b['seat' + k] ? DECK_OFFSET : 0);   // the deck line; bridgeSurfaceAt puts the driven surface back on the bank top
       if (seat.reach > b.hw) { const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1, ux = (end[0] - prev[0]) / d, uz = (end[1] - prev[1]) / d;
         gridAddSegment(BRIDGE_GRID, end[0], end[1], end[0] + ux * seat.reach, end[1] + uz * seat.reach, b.hw * 2, b); } } }
+}
+// #1283: an approach's open end stops where the bare terrain reaches the bank top, but the car drives on the road ribbons there, which can lie
+// above it (the Stein junction: 14.72 m dip in a 14.95 -> 15.3 m run). Once the ribbons exist, seat the end on the surface the car drives on, like seatGenericEnds.
+function seatApproachEnds(surf) {
+  for (const b of OSM_BRIDGES) { if (!b.approach || !b.open1) continue;
+    const p = b.r.pts, tip = p[p.length - 1]; b.h1 = surf(tip[0], tip[1]) - DECK_OFFSET; b.seat1 = true; }
 }
 // #1196: a deck with swissTLM3D samples gets a height profile pinned to the surface it joins at each end: a switch end takes that
 // deck's surface, a road deck end `surf` at the end point (terrainH while laying out, roadTopH once the ribbons exist; a joint to another bridge piece keeps its end sample).
@@ -3065,7 +3071,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     return (p, nx, nz, t) => { const c = dual ? dual(p, nx, nz) : { l: Infinity, r: Infinity }, h = taper ? drawnHw(r, t) : Infinity; return { l: Math.min(c.l, h), r: Math.min(c.r, h) }; }; };
   const onProfile = (r) => !!r.zp && !!L && !NO_PROFILE;
   for (const r of ROADS) if (!(L && r.bridge)) { ERA_COLLECT = !!r.modern; let sf = ribbon(r.pts, r.w / 2, 0.04, r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', col('#ffffff'), r.tex === 'motorway' ? 12 : 8, true, onProfile(r) ? roadHeightFn(r) : null, roadClipFn(r)).userData; if (sf.drawn) DUAL_DRAWN.set(r.id, sf.drawn); sf = sf.surf; sf.modern = ERA_COLLECT; ERA_COLLECT = false; ROAD_SURF.set(r, registerSurface(sf)); }   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
-  if (L) { seatGenericEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); }   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
+  if (L) { seatGenericEnds(roadTopH); seatApproachEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); }   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
   await loadStage('markings');
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
     const mats = {}, geos = {}, geosModern = {};
