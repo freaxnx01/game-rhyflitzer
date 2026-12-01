@@ -35,3 +35,20 @@ def test_a3_runs_smooth_and_level_over_the_zuercherstrasse(server):
     assert apart <= 0.6     # was 3.27 on main (a deck end bent down 3 m beside the other deck)
     assert step <= 0.6      # was 1.69 on main (the dips at the deck ends)
     assert min(a + bb) >= 23.5, min(a + bb)   # the measured deck is 24.6-25.7 m; its ends sat at 22-23 m
+
+
+def test_debug_panel_jumps_to_every_crossing_spot(server):
+    """The Ctrl+D 'Crossings' row lists the A3 bridge spots; each lands on a road at its deck, not on the road under it."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS); page = b.new_page()
+        errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{server}/index.html?debug")
+        page.wait_for_selector("#mmhstatus.real", timeout=600000)
+        page.wait_for_function("() => window.__mm && window.__mm.crossingSpots && window.__mm.profiled", timeout=600000)
+        spots = page.evaluate("() => window.__mm.crossingSpots()")
+        options = page.eval_on_selector_all("#debugspotsel option", "os => os.length")
+        b.close()
+    assert errors == [], errors
+    assert len(spots) == 9 and options == 9, (len(spots), options)
+    stein = {s["name"]: s for s in spots}
+    assert all(abs(stein[k]["x"] - x) < 60 for k, x in (("dbgSpotA3SteinE", -696), ("dbgSpotA3SteinW", -567))), stein
