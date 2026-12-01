@@ -155,7 +155,15 @@ test('nearDeck: within removeReach of the segment a-b, on the deck included', ()
 test('pontoonPrompt: remove only near a deck, build only at a bank without one', () => {
   assert.equal(pontoonPrompt(null, false, false), null); assert.equal(pontoonPrompt(null, true, false), 'build');
   assert.equal(pontoonPrompt({}, true, true), 'remove'); assert.equal(pontoonPrompt({}, false, true), 'remove');
-  assert.equal(pontoonPrompt({}, true, false), null); assert.equal(pontoonPrompt({}, false, false), null);
+  assert.equal(pontoonPrompt({}, true, false), 'move'); assert.equal(pontoonPrompt({}, false, false), null);
+});
+
+test('pontoonPrompt_DeckElsewhereAtBank_ReadsMove', () => {
+  const deck = {};
+  assert.equal(pontoonPrompt(deck, true, false), 'move');    // a bridge stands, car at another bank
+  assert.equal(pontoonPrompt(deck, true, true), 'remove');   // near the deck: take it down, as before
+  assert.equal(pontoonPrompt(deck, false, false), null);     // not at a bank: nothing to offer
+  assert.equal(pontoonPrompt(null, true, false), 'build');
 });
 
 test('deckToWire/deckFromWire round-trip a crossingLine deck', () => {
