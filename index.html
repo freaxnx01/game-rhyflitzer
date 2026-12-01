@@ -6174,7 +6174,7 @@ function pressPontoon() {
   const standing = PONTOON.deck && nearDeck(PONTOON.deck, P.x, P.z);
   if (PONTOON.deck) {
     if (standing) { if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'take' }); return; } PONTOON.deck = togglePontoon(PONTOON.deck); toast(tr(PONTOON.deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event); }
-    else { const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null; if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; } if (PONTOON.deck) movePontoon(line); else { PONTOON.deck = line; buildPontoonMeshes(line); toast(tr('pontoonBuilding'), TOAST_S.event); } }
+    else { const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null; if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; } movePontoon(line); }
   } else {
     const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null; if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; } PONTOON.deck = line; buildPontoonMeshes(line); toast(tr('pontoonBuilding'), TOAST_S.event);
   }
@@ -6215,7 +6215,8 @@ function adoptPontoon(w) {
   const sameLine = had && had.a[0] === deck.a[0] && had.a[1] === deck.a[1] && had.b[0] === deck.b[0] && had.b[1] === deck.b[1];
   if (sameLine) { PONTOON.deck = { ...had, built: deck.built, dir: deck.dir }; updatePontoonMeshes(PONTOON.deck); }
   else { PONTOON.deck = deck; buildPontoonMeshes(deck); }
-  if (!had || had.dir !== deck.dir || !sameLine) toast(tr(deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event);   // a bridge appeared, or its direction flipped, or it moved (#1278)
+  if (!had || had.dir !== deck.dir) toast(tr(deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event);   // a bridge appeared, or its direction flipped
+  else if (!sameLine) { const where = roadNameAt(gridQuery(ROAD_GRID, had.a[0], had.a[1], 1), had.a[0], had.a[1]); toast(tr('pontoonMoved', where), TOAST_S.event); }   // #1278: it moved -- name where the old one stood (its near end's road); the sync is the only path guests take, so the move toast must land here too
 }
 // #1190: the host's pontoon state to everyone in the session -- at a lay, a take and the drive's start (A2: late joiners)
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
