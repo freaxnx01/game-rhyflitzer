@@ -97,7 +97,7 @@ test('markLines per mark type', () => {
   assert.equal(right[1].spec, MARK.centre); assert.deepEqual(right[1].pts, r('cycle-right').pts);
   assert.equal(markLines(r('cycle-left')).length, 2);
 });
-import { bridgeAccepts, waterSurface } from '../world.js';
+import { bridgeAccepts, waterSurface, snapSeamEdge } from '../world.js';
 test('an OSM bridge deck only counts as ground for queries at or above it (minus 1.5 m)', () => {
   assert.equal(bridgeAccepts(12, undefined), true);     // placement code passes no height: current behaviour
   assert.equal(bridgeAccepts(12, 12), true);            // car on the deck
@@ -109,8 +109,8 @@ test('an OSM bridge deck only counts as ground for queries at or above it (minus
 test('water surface is relative to the chunk level, null on land', () => {
   assert.equal(waterSurface(-5, 5.53), 5.53);           // Rhine above the Saeckingen weir
   assert.equal(waterSurface(-5, -1.5), -1.5);           // downstream
-  assert.equal(waterSurface(-5, null), 0);              // no level known -> 0 (hand path, or no .mmh)
-  assert.equal(waterSurface(-5, undefined), 0);
+  assert.equal(waterSurface(-5, null), null);           // no polygon level -> dry (#1243); the hand path passes 0 explicitly
+  assert.equal(waterSurface(-5, undefined), null);
   assert.equal(waterSurface(0, 5.53), null);            // the bank
   assert.equal(waterSurface(36.2, 5.53), null);
 });
@@ -1915,4 +1915,12 @@ test('cutFloorAt_aCappedRampFollowsTheProfile_theFlatSpanDoesNot', () => {
   close(cutFloorAt(cap(0), 80, 0), 7.5);       // under f0: down at the grade from the flat span's end, no step
   close(cutFloorAt(cap(99), 80, 0), 12.5);     // a profile over the ramp changes nothing
   close(cutFloorAt({ ...cap(10), tail: [20, 0] }, 58, 0), 10.3);   // a side without a tail ends at its reach: uncapped
+});
+
+test('snapSeamEdge keeps the coarse nodes and interpolates between them (#1243)', () => {
+  assert.deepEqual(snapSeamEdge([0, 5, 1, 7, 4], 4), [0, 1, 2, 3, 4]);
+  assert.deepEqual(snapSeamEdge([0, 9, 2, 9, 4], 2), [0, 1, 2, 3, 4]);
+  assert.deepEqual(snapSeamEdge([3, 8, 1], 1), [3, 8, 1]);
+  const input = [0, 5, 1, 7, 4]; snapSeamEdge(input, 4);
+  assert.deepEqual(input, [0, 5, 1, 7, 4]);
 });

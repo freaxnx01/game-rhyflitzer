@@ -636,6 +636,13 @@ export function roadProfileH(r, t) { return profileAt(r.zp, r.zpLen, (r.zpFrom |
 // profile within hw + margin (margin = one patch sub-cell diagonal + 0.5, so no drawn triangle reaching the carriageway
 // rises over it), then a 1:bank bank back to the mesh, the change capped so it is 0 at `outer`
 export const FIT = { bank: 2, maxBank: 12, eps: 0.01, ramp: 16 };
+// #1243: a fine patch side next to a coarser cell lies on the coarser cell's straight edge. `values` are the n+1 samples
+// along the side, `step` the fine segments per coarse segment; every step-th sample stays, the rest are interpolated
+export function snapSeamEdge(values, step) {
+  const out = values.slice(); if (step <= 1) return out;
+  for (let a = 0; a + step < values.length; a += step) for (let k = 1; k < step; k++) out[a + k] = values[a] + (values[a + step] - values[a]) * k / step;
+  return out;
+}
 export function fitMargin(n, cell = MESH_CELL) { return cell / n * Math.SQRT2 + 0.5; }
 export function fitRoad(r, h0, margin) {
   const pts = dropRepeats(r.pts), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -877,8 +884,9 @@ export function cutPolyline(pts, s) {
   for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (acc + L >= s) { const u = L ? (s - acc) / L : 0; out.push([x0 + (x1 - x0) * u, z0 + (z1 - z0) * u]); return out; } out.push(pts[i + 1]); acc += L; }
   return out;
 }
-// Water surface height at a point: the chunk's level (0 when unknown) inside the water, null on land. Callers test bridges first.
-export function waterSurface(riverDist, level) { return riverDist < 0 ? (level ?? 0) : null; }
+// Water surface height at a point: the chunk's level inside the water, null on land or where no polygon gives a level (#1243:
+// the old 0 fallback sank vertices up to 73 m; the hand path passes 0 explicitly). Callers test bridges first.
+export function waterSurface(riverDist, level) { return riverDist < 0 && level != null ? level : null; }
 
 // Road markings, metres. Dash/gap/width follow VSS SN 640 850a ("Markierungen: Ausgestaltung und Anwendungsbereiche") as quoted by
 // the cantonal guidelines Luzern vif 653.201 "Richtlinie Markierung" (2024, p. 8: Leitlinie innerorts 3.00 m / 3.00 m, ausserorts
