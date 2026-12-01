@@ -123,3 +123,19 @@ def test_jump_spot_lands_on_the_abutment(page):
     page.evaluate("() => window.__mm.place(-1211.0, 535.5)")
     c = page.evaluate("() => window.__mm.car()")
     assert c["y"] >= ch["h"] - 0.5 and not c["bridge"] and c["water"] is None, (c, ch)   # 2026-10-03: y 14.23 on the bank road
+
+
+# #1283: the Schaffhauserstrasse (OSM way 632437673) runs under the north parapet of the Swiss ramp (way 175815139)
+SCHAFF = [(-1196.2, 526.9), (-1203.9, 538.9), (-1209.7, 546.3)]
+
+
+def test_no_wall_across_the_schaffhauserstrasse(page):
+    """The ramp parapets used to stand across the road at deck height (invisible wall: 17.5 -> 11.1 m/s northbound)."""
+    for x, z in resample(SCHAFF, 0.5):
+        g = page.evaluate(f"() => window.__mm.ground({x}, {z}, 1e4)")
+        d = page.evaluate(f"() => window.__mm.pushAt({x}, {z}, {g + 0.3})")
+        assert math.hypot(d["dx"], d["dz"]) < 0.05, (x, z, d)
+    for (x, z), (tx, tz) in [(SCHAFF[0], SCHAFF[-1]), (SCHAFF[-1], SCHAFF[0])]:
+        trace = drive(page, x, z, math.atan2(tz - z, tx - x), 1.5, v=12)
+        speed = [r["speed"] for r in trace]
+        assert min(speed) >= 10, (x, z, trace[-1])

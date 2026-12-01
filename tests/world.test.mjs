@@ -50,7 +50,7 @@ test('layoutFromWorld maps tex and keeps anchors', () => {
   assert.equal(L.bridges.length, 1);
 });
 
-import { bridgeDeckAt } from '../world.js';
+import { bridgeDeckAt, parapetBlocksRoad, PARAPET_REACH } from '../world.js';
 test('bridge deck is linear between the end heights and continuous at the ends', () => {
   const b = { len: 40, h0: 12.8, h1: 11.0 };
   assert.equal(bridgeDeckAt(b, 0), 12.8);
@@ -1915,4 +1915,12 @@ test('cutFloorAt_aCappedRampFollowsTheProfile_theFlatSpanDoesNot', () => {
   close(cutFloorAt(cap(0), 80, 0), 7.5);       // under f0: down at the grade from the flat span's end, no step
   close(cutFloorAt(cap(99), 80, 0), 12.5);     // a profile over the ramp changes nothing
   close(cutFloorAt({ ...cap(10), tail: [20, 0] }, 58, 0), 10.3);   // a side without a tail ends at its reach: uncapped
+});
+
+test('parapetBlocksRoad: a ramp parapet that would stand across a carriageway is dropped (#1283)', () => {
+  assert.equal(PARAPET_REACH, 1.5);
+  assert.equal(parapetBlocksRoad(14.95, 15.2), true);          // road above the deck
+  assert.equal(parapetBlocksRoad(14.95, 14.42), true);         // road within the wall's reach
+  assert.equal(parapetBlocksRoad(25, 14), false);              // river-side wall high above the bank
+  assert.equal(parapetBlocksRoad(14.95, -Infinity), false);    // no road there
 });

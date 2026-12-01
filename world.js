@@ -832,6 +832,10 @@ export function gradeCells(gc, G) {
 // An OSM bridge is ground for a query at height y only from 1.5 m below its surface upward: a car on the road underneath an overpass
 // is not snapped onto the deck. Callers that pass no height (placement code) keep the plain 2D test.
 export function bridgeAccepts(surface, y) { return y === undefined || y >= surface - 1.5; }
+// #1283: a stone-chain parapet is a 2 m wall OBB that starts PARAPET_REACH below the deck. Where its wall point stands on a carriageway
+// whose surface lies within that reach (or above the deck) the wall would stop the car on that road, so the segment is dropped.
+export const PARAPET_REACH = 1.5;
+export function parapetBlocksRoad(deckY, roadY) { return roadY > -Infinity && deckY - roadY < PARAPET_REACH; }
 // #78: indices of the bridge pieces that join the hero piece `seed`: same non-empty name and an endpoint within 0.5 m of the group,
 // generic pieces only (so #76's rail decks never join). The Fridolinsbrücke is four OSM ways.
 export function bridgeChain(pieces, seed) {
