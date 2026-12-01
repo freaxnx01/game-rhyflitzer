@@ -45,7 +45,7 @@ The main-menu path does not ask either: `chooseMainMenu` (`index.html:8434`) ask
 - **A3** [med] In a session, Main menu from the pause menu shows only the leave question, not also "Abandon this run?". Rejected: two questions in a row. Leaving ends the run anyway (`toMainMenu`, `index.html:8432`).
 - **A4** [med] The host's focus stays on `#mprematch` after a race. Rejected: blur for everyone. Enter on Rematch is harmless and the host needs the quick path (`index.html:7826`).
 - **A5** [med] No question when the host disappears (`netHostGone`) or in the connect dialog without a session: nothing at stake, the guest is already out.
-- **A6** [low] Cancel on the guest's result screen leaves nothing focused (as step 1), rather than focusing the "Verlassen" button again.
+- **A6** [med] Cancel on the guest's result screen leaves nothing focused (as step 1), rather than focusing the "Verlassen" button again. Follows from the confirmed answer A1: after a race "Verlassen" gets no focus.
 
 ## Consequences
 
