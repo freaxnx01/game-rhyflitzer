@@ -1740,9 +1740,19 @@ function inWalledArm(x, z) { for (const { r, i } of gridQuery(ROAD_GRID, x, z, 1
 const LIFTED_DECKS = [];
 function underLiftedDeck(x, z) { let y = Infinity; for (const b of LIFTED_DECKS) { const n = nearestOnPolyline(b.r.pts, x, z); if (n.d <= b.hw + 2 && n.t > 0 && n.t < b.len) y = Math.min(y, bridgeSurfaceAt(b, n.t) - EMBANK.lip); } return y; }
 // #1231: each paired one-way carriageway's partners (dualPartners); none on the old drape
+const DECK_TWIN_LEVEL = 4;   // #1272: m a way may lie off a deck's measured height and still be its twin: a road under a deck lies 5 m+ lower (clearance and deck), a bank road's raw TLM profile up to 2.1 m (Stein)
 // #1272: the paired decks swissTLM3D measures (r.tlm): each keeps its height (liftBankProfiles), so its bank roads run on paired up
 // to it (closed ends: no taper back to their own profiles, which jogged the lines). An unmeasured pair is seated on its bank roads and stays as it was.
-const { decks: DECK_TWINS, ground: DECK_BESIDE } = L && !NO_PROFILE ? deckTwins(L.roads.filter((r) => !r.bridge || r.tlm)) : { decks: new Map(), ground: new Map() };
+const { decks: DECK_TWINS, ground: DECK_BESIDE } = L && !NO_PROFILE ? levelTwins(deckTwins(L.roads.filter((r) => !r.bridge || r.tlm))) : { decks: new Map(), ground: new Map() };
+// only ways at the deck's level are its twins: deckTwins pairs by plan alone, and took the slip road w60610916 passing 6 m under the
+// A3's pair at 1000/990 for one -- the deck was clipped at its share of the gap to it and broke off over the slip road
+function levelTwins({ decks, ground }) {
+  const deckY = (d) => d.tlm.reduce((s, [, y]) => s + y, 0) / d.tlm.length;
+  const level = (d, o) => { if (o.bridge) return Math.abs(deckY(o) - deckY(d)) <= DECK_TWIN_LEVEL; const m = pointAtLength(d.pts, polylineLength(d.pts) / 2); return !!o.zp && Math.abs(roadProfileH(o, nearestOnPolyline(dropRepeats(o.pts), ...m).t) - deckY(d)) <= DECK_TWIN_LEVEL; };
+  const keep = (m) => new Map([...m].map(([k, os]) => [k, os.filter((o) => k.bridge ? level(k, o) : level(o, k))]).filter(([, os]) => os.length));
+  const d = keep(decks), g = new Map([...keep(ground)].map(([k, os]) => [k, os.filter((o) => d.has(o))]).filter(([, os]) => os.length));
+  return { decks: new Map([...d].filter(([, os]) => os.some((o) => o.bridge))), ground: g };
+}
 const DUAL_PAIRS = L && !NO_PROFILE ? dualPartners(L.roads) : new Map(), DUAL_ENDS = dualEnds(DUAL_PAIRS, [...DECK_TWINS.keys()].flatMap((d) => [d.pts[0], d.pts[d.pts.length - 1]])), DUAL_DRAWN = new Map();   // road id -> its drawn edges { l, r }
 // #1231: a way that is wider than its one same-name continuation narrows to it at the joint (taperEnds); its drawn half width at arc length t
 const TAPER_ENDS = L ? taperEnds(L.roads) : new Map(), drawnHw = (r, t) => taperHalfWidth(r, TAPER_ENDS, t);
