@@ -16,6 +16,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-01 13:02` An den vermessenen **A3-Brücken** zeigt der Boden keine **Risse** mehr, durch die der Himmel schien (die orangen Striche neben der Brücke bei Rheinfelden), der Blumenrainweg liegt nicht mehr unter dem neuen **Damm** begraben, und am Brückenanfang bei 1000/990 wächst kein Gras mehr durch die Fahrbahn.
 - `2026-11-30 23:09` Die **A3** führt bei Stein glatt über die **Zürcherstrasse**: Die beiden Brücken liegen auf ihrer gemessenen Höhe, statt an jedem Ende 2–3 m abzusacken, die Fahrbahnen steigen auf einem Damm zu ihnen an, und auf der Brücke laufen **Fahrstreifen** und Mittellinie ohne Überlappung oder Versatz weiter (auch bei den anderen vermessenen A3-Brückenpaaren).
 - `2026-11-30 23:08` Die **Zürcherstrasse** bei Stein hat zwischen der Kreuzung und der Unterführung unter der A3 keinen **Knick** mehr: Die Fahrbahn bleibt auf ihrem Höhenprofil, statt bis zu 1,2 m darüber zu laufen.
 - `2026-11-29 17:19` In **Unterführungen** stehen am Fuss der **Wände** keine **Grasspitzen** mehr: Zwischen Fahrbahnrand und Wand liegt der Boden flach, etwa an der **Zürcherstrasse** unter der A3 bei **Stein**.

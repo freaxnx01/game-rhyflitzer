@@ -1720,15 +1720,25 @@ const CUT_FIT_ROADS = new Set();
 const RAMPED = new Map();   // road -> the ends (true: its start) that ramp up to a lifted deck
 // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km)
 function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const t = nearestOnPolyline(f.pts, x, z).t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
-function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const c = [...gridQuery(FIT_GRID, x, z, 0.5)].filter(({ f }) => CUT_FIT_ROADS.has(f.r) || onRamp(f, x, z)); if (!c.length) return 0;
+function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const all = [...gridQuery(FIT_GRID, x, z, 0.5)];
+  // where a ramp reaches, every fitted road takes part (lowest wins): a road passing under the deck end keeps its ground, not the
+  // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
+  const c = all.some(({ f }) => onRamp(f, x, z)) ? all : all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)); if (!c.length) return 0;
   const own = c.filter(({ f }) => onRamp(f, x, z) && nearestOnPolyline(f.pts, x, z).d <= f.hw + 1);   // the carriageway itself: with FIT_MARGIN (6 m) it took the Zürcherstrasse's edge
   if (!own.length || inWalledArm(x, z)) return roadFitAt(c, x, z, m, FIT_MARGIN);
-  return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m); }
+  return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m, besideLowerRoads(all, x, z) - m); }
+// the embankment's cap from the other roads near it: each one's profile, flat to 1 m past its edge, then a 1:FIT.bank bank up --
+// the Blumenrainweg runs 8 m beside the A3's west pair, 6 m under it, and the ramp's 4 m fit cells sloped over it
+function besideLowerRoads(cands, x, z) { let y = Infinity; for (const { f } of cands) { if (onRamp(f, x, z)) continue; const n = nearestOnPolyline(f.pts, x, z); if (n.d < f.outer) y = Math.min(y, f.h(n.t) + Math.max(0, n.d - f.hw - 1) / FIT.bank); } return y; }
+// how much a ramped road keeps to its profile at station s: 1 along its ramp, fading to 0 over FIT.ramp m past it -- the ground
+// under it may be cut back by a road beside it (besideLowerRoads), the carriageway is not
+function rampWeight(r, s) { const ends = RAMPED.get(r); if (!ends) return 0; const len = polylineLength(r.pts); return Math.max(...ends.map((atStart) => clamp((DECK_LIFT.ramp + FIT.ramp - (atStart ? s : len - s)) / FIT.ramp, 0, 1))); }
 // inside the walls of a road cut's arm (as embankFill tests it): the lowered road's ground, not an embankment's
 function inWalledArm(x, z) { for (const { r, i } of gridQuery(ROAD_GRID, x, z, 16)) { if (r.bridge) continue; const arm = walledArm(r, x, z); if (arm && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < arm.lat) return true; } return false; }
-// the embankment under a lifted deck stays EMBANK.lip under its surface (the other carriageway's ramp reached up through the deck)
+// the ground under a lifted deck (and 2 m past its edges, so the 4 m fit cannot lift an edge) stays EMBANK.lip under its surface
+// (the other carriageway's ramp reached up through the deck)
 const LIFTED_DECKS = [];
-function underLiftedDeck(x, z) { let y = Infinity; for (const b of LIFTED_DECKS) { const n = nearestOnPolyline(b.r.pts, x, z); if (n.d <= b.hw + 1 && n.t > 0 && n.t < b.len) y = Math.min(y, bridgeSurfaceAt(b, n.t) - EMBANK.lip); } return y; }
+function underLiftedDeck(x, z) { let y = Infinity; for (const b of LIFTED_DECKS) { const n = nearestOnPolyline(b.r.pts, x, z); if (n.d <= b.hw + 2 && n.t > 0 && n.t < b.len) y = Math.min(y, bridgeSurfaceAt(b, n.t) - EMBANK.lip); } return y; }
 // #1231: each paired one-way carriageway's partners (dualPartners); none on the old drape
 // #1272: the paired decks swissTLM3D measures (r.tlm): each keeps its height (liftBankProfiles), so its bank roads run on paired up
 // to it (closed ends: no taper back to their own profiles, which jogged the lines). An unmeasured pair is seated on its bank roads and stays as it was.
@@ -1776,13 +1786,14 @@ function unfittedH(x, z) {
   }
   return meshH(x, z);
 }
-// #1265: what a yielding road blends to: the drawn patch (fitCutRoads included), else the mesh with fitCutRoads -- the ground
+// #1265: what a yielding road blends to: the drawn ground (a 1 m patch or the 4 m fit, fitCutRoads included), else the mesh with fitCutRoads -- the ground
 // the fit cells start from at weight 0
 function yieldBaseH(x, z) {
   const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
-  if (CUT_CELLS.size && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
+  if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
     const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
     if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
+    const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // the drawn 4 m fit: fitCutRoads read exactly stood up to 0.3 m under its lattice in a cut (Hintere Dorfstrasse, Kaisten)
   }
   const m = meshH(x, z); return m + fitCutRoads(x, z, m);
 }
@@ -1967,7 +1978,8 @@ function buildCuts() {
     // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), g = patchGround(x, z); const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
       p[v] = Math.max(Math.min(g, floor, pad), carriage); if (p[v] < meshH(x, z) - 1e-4) lowered = true;
-      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(g + d, floor, pad), carriage); } else if (base) base[v] = p[v]; }
+      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(g + d, floor, pad), carriage); } else if (base) base[v] = p[v];
+      p[v] = Math.min(p[v], underLiftedDeck(x, z)); }   // #1272: never through a lifted deck (the A3 at 950/978 showed grass at its start)
     return { p, base, lowered, flips: cellFlips(i, j) };
   };
   const keep = (key, c) => { CUT_CELLS.set(key, c.p); if (c.base) CUT_BASE.set(key, c.base); else CUT_BASE.delete(key); if (c.flips) CUT_FLIPS.set(key, c.flips); else CUT_FLIPS.delete(key); };
@@ -1979,7 +1991,16 @@ function buildCuts() {
   for (const gc of GRADE_CUTS) for (const [i, j] of gradeCells(gc, G)) { const key = i + ',' + j; if (CUT_CELLS.has(key) && !FINE_KEYS.has(key)) continue; const c = fill(key, i, j); if (c.lowered || FINE_KEYS.has(key)) keep(key, c); }
   // #1202: the TLM embankment knows its walls only now (embankFill reads ARMS): its fine cells once more (#1234: those not drawn above)
   for (const key of FINE_KEYS) { if (filled.has(key)) continue; const [i, j] = key.split(',').map(Number), x0 = G.x0 + i * G.dx, z0 = G.z0 + j * G.dz;
-    if (EMBANK_DECKS.some(({ box }) => x0 <= box[2] && x0 + G.dx >= box[0] && z0 <= box[3] && z0 + G.dz >= box[1])) keep(key, fillCell(i, j)); }
+    if (EMBANK_DECKS.some(({ box }) => x0 <= box[2] && x0 + G.dx >= box[0] && z0 <= box[3] && z0 + G.dz >= box[1])) { filled.add(key); keep(key, fillCell(i, j)); } }
+  // #1272: a fine cell drawn before the cuts lacks fitCutRoads and the deck cap; where they reach it, its edge stood up to 5 m off its
+  // neighbour's (cracks to the sky beside the A3's west pair): those once more
+  for (const key of FINE_KEYS) { if (filled.has(key)) continue; const [i, j] = key.split(',').map(Number); if (fitReaches(i, j)) keep(key, fillCell(i, j)); }
+}
+// whether fitCutRoads or a lifted deck's cap moves any point of cell (i, j) (a 4 m sample, the cell's edges included)
+function fitReaches(i, j) {
+  const G = TGRID;
+  for (let b = 0; b <= 4; b++) for (let k = 0; k <= 4; k++) { const x = G.x0 + (i + k / 4) * G.dx, z = G.z0 + (j + b / 4) * G.dz, g = patchGround(x, z); if (fitCutRoads(x, z, g) || underLiftedDeck(x, z) < g) return true; }
+  return false;
 }
 // #1152: every profiled road's fit (FIT_ROADS); #1265: before the cuts, whose patches fit the roads in CUT_FIT_ROADS (fitCutRoads)
 function fitRoads() { for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); f.r = r; if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); } }
@@ -2004,13 +2025,24 @@ function buildFit() {
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) {
       const x = G.x0 + (i + k / FIT_N) * G.dx, z = G.z0 + (j + b / FIT_N) * G.dz, m = meshH(x, z);
       const w = free ? 1 : profileWeight(x, z), d = (w ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0) + (w < 1 ? (1 - w) * fitCutRoads(x, z, m) : 0);   // #1265: at the patch edge (w 0) what the patch took
-      p[b * W + k] = m + d; if (Math.abs(d) > FIT.eps) moved = true;
+      const y = Math.min(m + d, underLiftedDeck(x, z)); p[b * W + k] = y; if (Math.abs(y - m) > FIT.eps) moved = true;   // #1272: never through a lifted deck
     }
     if (moved) FIT_CELLS.set(key, p);
   }
   Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
 }
 if (L && !NO_PROFILE) buildFit();
+// #1272: a 1 m patch next to a 4 m fit cell takes the fit's straight edge on their shared side. The fit is no longer 0 there
+// (fitCutRoads reaches the patch edge), and between its 4 m nodes it is a straight line while the patch bends every metre:
+// the two edges parted up to 1.9 m beside the A3 at Stein (cracks to the sky)
+function sealFitEdges() {
+  const W = CUT_N + 1;
+  for (const [key, p] of CUT_CELLS) { const [i, j] = key.split(',').map(Number);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = (i + di) + ',' + (j + dj), q = FIT_CELLS.get(nk); if (!q || CUT_CELLS.has(nk)) continue;
+      for (let s = 0; s <= CUT_N; s++) { const u = s / CUT_N, k = di ? (di > 0 ? CUT_N : 0) : s, b = dj ? (dj > 0 ? CUT_N : 0) : s;
+        p[b * W + k] = patchH(q, FIT_N, di ? (di > 0 ? 0 : 1) : u, dj ? (dj > 0 ? 0 : 1) : u); } } }
+}
+if (L && !NO_PROFILE) sealFitEdges();
 const ROAD_CUT_DECKS = new Set(ROAD_CUTS.filter((c) => c.depth > 0).map((c) => c.deck));   // #1044: the road decks a kept road cut runs under
 // #102: under the lid? the ceiling height there (null elsewhere); the ground a helicopter sees (the hill, not the cavern floor)
 function roofedAt(x, z) { return !!HIDE && caveRoofed(x, z, HIDE.portal); }
@@ -3016,7 +3048,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // (8.5 m out on the A3 slip road w25015881), where the strip's station is unambiguous.
   // #1231: a paired carriageway's height is the shared crossfall (dualProfileH), off its axis by the point's distance to it
   // #1247: the yield blend goes to the ground before the fit (unfittedH): road − fitted ground = w·sag ≥ 0
-  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = profileWeight(p[0], p[1]); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * yieldBaseH(p[0], p[1]); }; }
+  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = Math.max(profileWeight(p[0], p[1]), rampWeight(r, s)); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * yieldBaseH(p[0], p[1]); }; }
   const dualClipFn = (r) => { const mates = DUAL_PAIRS.get(r) || DECK_BESIDE.get(r) ? [...(DUAL_PAIRS.get(r) ?? []), ...(DECK_BESIDE.get(r) ?? [])] : null; return mates ? (p, nx, nz) => dualClip(r, mates, p[0], p[1], nx, nz) : null; };
   // the drawn reach: a paired carriageway's share of the gap and (#1231) a tapered way's narrowing, whichever is less
   const roadClipFn = (r) => { const dual = onProfile(r) ? dualClipFn(r) : null, taper = TAPER_ENDS.has(r); if (!dual && !taper) return null;
