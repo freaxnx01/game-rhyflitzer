@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from test_multiplayer_cruise import pair_world_fixture, ready_both  # noqa: F401  (registers the `pair_world` fixture)
 from test_multiplayer_lobby import T, connect, net
@@ -148,14 +149,17 @@ def _find_bank2(page):
     for xz in candidates:
         place(page, xz, NORTH)
         press_u(page)
+        # A candidate that isn't a valid crossing leaves the pontoon off, so the
+        # wait times out (PlaywrightTimeout); anything else is a genuine page
+        # error and must surface rather than fall through to the next candidate.
         try:
             page.wait_for_function("() => window.__mm.pontoon().on", polling=250, timeout=T)
-            pontoon_sim(page, 3.2)
-            press_u(page)
-            page.wait_for_function("() => !window.__mm.pontoon().on", polling=250, timeout=T)
-            return xz
-        except Exception:
-            pass
+        except PlaywrightTimeout:
+            continue
+        pontoon_sim(page, 3.2)
+        press_u(page)
+        page.wait_for_function("() => !window.__mm.pontoon().on", polling=250, timeout=T)
+        return xz
     return None
 
 
