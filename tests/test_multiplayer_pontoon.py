@@ -186,10 +186,9 @@ def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
         timeout=T,
     )
     press_u(guest)
-    host.wait_for_function(
-        "(a) => window.__mm.pontoon().on && Math.abs(window.__mm.pontoon().a.x - a) > 50",
-        arg=first["a"]["x"], polling=250, timeout=T,
-    )
+    moved_far = "(a) => window.__mm.pontoon().on && Math.abs(window.__mm.pontoon().a.x - a) > 50"
+    host.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
+    guest.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
     assert same_ends(pontoon(host), pontoon(guest))
     assert pontoon(host)["dir"] == 1
 
