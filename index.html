@@ -1077,7 +1077,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor } from './trees.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, dualPartners, dualEnds, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
@@ -1631,7 +1631,7 @@ function seatGenericEnds(surf = terrainH) {
 function fillTlmDecks(decks, surf) {
   for (const b of decks) { if (!b.tlmSamples || b.kind === 'wood' || b.kind === 'stone' || b.approach) continue;
     const p = b.r.pts, end = (k) => k ? p[p.length - 1] : p[0], joint = (k) => b.kind === 'generic' && !roadsFrom(end(k), new Set()).length,   // joined only to another bridge piece: no bank road to meet, the ground below may be a gorge
-      at = (k) => { const sw = b.kind === 'rail' ? switchUnder(b, ...end(k)) : null; return sw ? bridgeSurfaceAt(sw.o, sw.t) : b.kind === 'rail' || joint(k) ? b.tlmSamples[k ? b.tlmSamples.length - 1 : 0][1] : surf(...end(k)); };
+      at = (k) => { const sw = b.kind === 'rail' ? switchUnder(b, ...end(k)) : null; return sw ? bridgeSurfaceAt(sw.o, sw.t) : b.kind === 'rail' || joint(k) || b.lift?.[k] ? b.tlmSamples[k ? b.tlmSamples.length - 1 : 0][1] : surf(...end(k)); };
     b.h0 = at(0); b.h1 = at(1); b.prof = tlmProfile(b.tlmSamples, b.len, b.h0, b.h1); b.tlmJoint = [joint(0), joint(1)]; b.tlm = true; }
 }
 // #1196: a TLM rail deck's ends lie on the measured embankment, not the 16 m mesh: one fine centre per end (ends closer than 4 m share one),
@@ -1706,13 +1706,34 @@ function meshH(x, z) {
 // #76: 16 m cells under a road cut are replaced by a CUT_N x CUT_N patch (1 m cells, so a trough wall's step stays behind its
 // face) (key 'i,j' -> heights, row-major (CUT_N+1)^2);
 // terrainH returns the patch surface there, with the mesh's own triangle split, so everything sits on what is drawn.
-const CUT_N = 16, CUT_CELLS = new Map(), CUT_FLIPS = new Map(), CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
+const CUT_N = 16, CUT_CELLS = new Map(), CUT_BASE = new Map(), CUT_FLIPS = new Map(), CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
 // #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
 const NO_PROFILE = new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement
 const FIT_N = 4, FIT_MARGIN = fitMargin(FIT_N), FIT_CELLS = new Map(), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
 const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0 };
+// #1265: the roads a road cut's capped ramp runs on into a tail (the cap applies only there) and their paired carriageways: their fit does not yield to
+// the 1 m patches, the patches take it in full instead (fitCutRoads), so the road stays on its profile from the cut on --
+// beside the Zürcherstrasse cut the mesh lay 1.2 m over it and the yielding road rode it (a kink)
+const CUT_FIT_ROADS = new Set();
+// #1272: within a ramped road's carriageway (RAMPED, from a lifted deck end) the ground is its embankment, whatever lies lower beside it,
+// unless a road cut's walls retain the point (the Zürcherstrasse beside the A3 stays in its trough)
+const RAMPED = new Map();   // road -> the ends (true: its start) that ramp up to a lifted deck
+// on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km)
+function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const t = nearestOnPolyline(f.pts, x, z).t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
+function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const c = [...gridQuery(FIT_GRID, x, z, 0.5)].filter(({ f }) => CUT_FIT_ROADS.has(f.r) || onRamp(f, x, z)); if (!c.length) return 0;
+  const own = c.filter(({ f }) => onRamp(f, x, z) && nearestOnPolyline(f.pts, x, z).d <= f.hw + 1);   // the carriageway itself: with FIT_MARGIN (6 m) it took the Zürcherstrasse's edge
+  if (!own.length || inWalledArm(x, z)) return roadFitAt(c, x, z, m, FIT_MARGIN);
+  return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m); }
+// inside the walls of a road cut's arm (as embankFill tests it): the lowered road's ground, not an embankment's
+function inWalledArm(x, z) { for (const { r, i } of gridQuery(ROAD_GRID, x, z, 16)) { if (r.bridge) continue; const arm = walledArm(r, x, z); if (arm && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < arm.lat) return true; } return false; }
+// the embankment under a lifted deck stays EMBANK.lip under its surface (the other carriageway's ramp reached up through the deck)
+const LIFTED_DECKS = [];
+function underLiftedDeck(x, z) { let y = Infinity; for (const b of LIFTED_DECKS) { const n = nearestOnPolyline(b.r.pts, x, z); if (n.d <= b.hw + 1 && n.t > 0 && n.t < b.len) y = Math.min(y, bridgeSurfaceAt(b, n.t) - EMBANK.lip); } return y; }
 // #1231: each paired one-way carriageway's partners (dualPartners); none on the old drape
-const DUAL_PAIRS = L && !NO_PROFILE ? dualPartners(L.roads) : new Map(), DUAL_ENDS = dualEnds(DUAL_PAIRS), DUAL_DRAWN = new Map();   // road id -> its drawn edges { l, r }
+// #1272: the paired decks swissTLM3D measures (r.tlm): each keeps its height (liftBankProfiles), so its bank roads run on paired up
+// to it (closed ends: no taper back to their own profiles, which jogged the lines). An unmeasured pair is seated on its bank roads and stays as it was.
+const { decks: DECK_TWINS, ground: DECK_BESIDE } = L && !NO_PROFILE ? deckTwins(L.roads.filter((r) => !r.bridge || r.tlm)) : { decks: new Map(), ground: new Map() };
+const DUAL_PAIRS = L && !NO_PROFILE ? dualPartners(L.roads) : new Map(), DUAL_ENDS = dualEnds(DUAL_PAIRS, [...DECK_TWINS.keys()].flatMap((d) => [d.pts[0], d.pts[d.pts.length - 1]])), DUAL_DRAWN = new Map();   // road id -> its drawn edges { l, r }
 // #1231: a way that is wider than its one same-name continuation narrows to it at the joint (taperEnds); its drawn half width at arc length t
 const TAPER_ENDS = L ? taperEnds(L.roads) : new Map(), drawnHw = (r, t) => taperHalfWidth(r, TAPER_ENDS, t);
 // #42: graded roads (the Südspange's cutting): one more source for the patches. gradedH is the uncut mesh brought down to
@@ -1727,7 +1748,7 @@ const FINE_KEYS = new Set();
 function addFineCentres(centres, r) {
   const fresh = centres.map((c) => ({ ...c, ground: smoothedGround(baseH, [c.x - c.outer, c.z - c.outer, c.x + c.outer, c.z + c.outer], r) }));
   FINE_BANKS.push(...fresh);
-  for (const [i, j] of fineCells(fresh, TGRID)) { const key = i + ',' + j; FINE_KEYS.add(key); CUT_CELLS.set(key, cellHeights(i, j, TGRID, CUT_N, patchGround)); CUT_FLIPS.delete(key); }
+  for (const [i, j] of fineCells(fresh, TGRID)) { const key = i + ',' + j; FINE_KEYS.add(key); CUT_BASE.delete(key); CUT_CELLS.set(key, cellHeights(i, j, TGRID, CUT_N, patchGround)); CUT_FLIPS.delete(key); }
 }
 // the centre that weighs most at (x, z) supplies the ground (the nearest, where a bank and a rail end overlap, would not match the weight)
 // #1234: in one pass with its weight (fineWeight's max over all centres); a centre `outer` or more away on an axis weighs 0 and is skipped
@@ -1750,10 +1771,20 @@ function terrainH(x, z) {
 function unfittedH(x, z) {
   const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
   if (CUT_CELLS.size && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
+    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_BASE.get(key) ?? CUT_CELLS.get(key);
     if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
   }
   return meshH(x, z);
+}
+// #1265: what a yielding road blends to: the drawn patch (fitCutRoads included), else the mesh with fitCutRoads -- the ground
+// the fit cells start from at weight 0
+function yieldBaseH(x, z) {
+  const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
+  if (CUT_CELLS.size && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
+    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
+    if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
+  }
+  const m = meshH(x, z); return m + fitCutRoads(x, z, m);
 }
 function baseH(x, z) {
   if (REAL) return L ? realH(x, z) : Math.max(0, realH(x, z)) * sm((riverDist(x, z) + 5) / 30);
@@ -1766,6 +1797,29 @@ function baseH(x, z) {
   const n = fbm(x * 0.0018, z * 0.0018) - 0.45; h += n * (3 + 45 * sm(h / 60));
   return h * sm((riverDist(x, z) - 40) / (SDF ? 80 : 160));         // flat towards the water; the SDF is clamped at 120 m, so blend shorter there
 }
+// #1272: swissTLM3D measures a paired road deck (DECK_TWINS) above the road profile that leaves it (the A3 over the Zürcherstrasse: deck end 25.7 m,
+// the carriageway's profile 23.6 m there), and pinning the deck to the bank road bent each end down 2-3 m. A deck end standing
+// more than DECK_LIFT.min over its bank roads keeps its measured height (lift); each bank road's profile ramps from it
+// to its own over DECK_LIFT.ramp m, and along that ramp its patches take its fit in full (RAMPED), so the ground under it becomes the embankment.
+const DECK_LIFT = { min: 1, ramp: 40 };
+function liftBankProfiles() {
+  for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || !b.tlmSamples || b.approach || !DECK_TWINS.has(b.r)) continue;
+    const p = b.r.pts; b.lift = [0, 1].map((k) => { const end = k ? p[p.length - 1] : p[0], y = b.tlmSamples[k ? b.tlmSamples.length - 1 : 0][1];
+      const banks = roadsFrom(end, new Set()).filter(({ r }) => r.zp); if (!banks.length) return false;
+      const up = banks.map(({ r, pts }) => ({ r, atStart: pts === r.pts, off: y - roadProfileH(r, pts === r.pts ? 0 : polylineLength(r.pts)) }));
+      if (!up.some((u) => u.off > DECK_LIFT.min)) return false;
+      for (const u of up) if (u.off > 0) { rampProfileEnd(u.r, u.atStart, y); RAMPED.set(u.r, [...(RAMPED.get(u.r) ?? []), u.atStart]); }
+      return true; }); if (b.lift.some(Boolean)) LIFTED_DECKS.push(b); }
+}
+// r's profile from its start (or end) at y, straight to its own profile DECK_LIFT.ramp m on and never under it (the TLM road
+// profile climbs on its own away from the deck: raising it there too humped the road); a copy, as split ways share one zp array
+function rampProfileEnd(r, atStart, y) {
+  const zp = r.zp.slice(), n = zp.length, from = r.zpFrom || 0, len = polylineLength(r.pts), R = Math.min(DECK_LIFT.ramp, len), yR = roadProfileH(r, atStart ? R : len - R);
+  for (let k = 0; k < n; k++) { const s = (k === n - 1 ? r.zpLen : k * PROFILE_STEP) - from, d = atStart ? s : len - s;
+    if (d > -PROFILE_STEP && d < R) zp[k] = Math.max(zp[k], y + (yR - y) * Math.max(0, d) / R); }
+  r.zp = zp;
+}
+if (L && !NO_PROFILE) liftBankProfiles();
 fillBridgeHeights();
 // #76/#119/#120: one cut per rail-deck/road crossing, an absolute floor sized on the uncut mesh (meshH): level across the
 // corridor, ramping out until it meets the ground. Side roads and the cut road's next piece joining inside it descend with
@@ -1901,7 +1955,7 @@ function buildCuts() {
     cut.roundEnds = true;
     for (const a of cut.arms) { a.roadCut = true; a.guards = cut.guards; a.roundEnds = true; }
     // #1260: past its reach no ramp climbs over the road's profile (the Zürcherstrasse beside the A3 rode the tail 3 m over it)
-    if (!NO_PROFILE) for (const a of [cut, ...cut.arms]) if (a.road.zp && a.pts === a.road.pts) a.cap = (t) => roadProfileH(a.road, t);
+    if (!NO_PROFILE) for (const a of [cut, ...cut.arms]) if (a.road.zp && a.pts === a.road.pts) { a.cap = (t) => roadProfileH(a.road, t); if (a.tail?.some((t) => t > 0)) for (const r of [a.road, ...(DUAL_PAIRS.get(a.road) ?? [])]) CUT_FIT_ROADS.add(r); }
     ROAD_CUTS.push(cut);
   }
   for (const d of new Set(ROAD_CUTS.map((c) => c.deck))) ROAD_GUARDS.push(...ROAD_CUTS.find((c) => c.deck === d).guards);   // each kept deck's bank roads once
@@ -1909,12 +1963,14 @@ function buildCuts() {
   const G = TGRID, W = CUT_N + 1;
   if (HIDE) for (const c of HIDE.cuts) c.bounds = cutBounds(c, c.u);
   const fillCell = (i, j) => {
-    const p = new Float32Array(W * W); let lowered = false;
+    const p = new Float32Array(W * W); let lowered = false, base = null;   // #1265: base, the cell without fitCutRoads (where that moved it)
     // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
-    for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz; const floor = cutFloorMin(x, z); p[b * W + k] = Math.max(Math.min(patchGround(x, z), floor, padFloorAt(PADS, x, z) ?? Infinity), Math.min(carriageFloor(x, z), floor)); if (p[b * W + k] < meshH(x, z) - 1e-4) lowered = true; }
-    return { p, lowered, flips: cellFlips(i, j) };
+    for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), g = patchGround(x, z); const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
+      p[v] = Math.max(Math.min(g, floor, pad), carriage); if (p[v] < meshH(x, z) - 1e-4) lowered = true;
+      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(g + d, floor, pad), carriage); } else if (base) base[v] = p[v]; }
+    return { p, base, lowered, flips: cellFlips(i, j) };
   };
-  const keep = (key, c) => { CUT_CELLS.set(key, c.p); if (c.flips) CUT_FLIPS.set(key, c.flips); else CUT_FLIPS.delete(key); };
+  const keep = (key, c) => { CUT_CELLS.set(key, c.p); if (c.base) CUT_BASE.set(key, c.base); else CUT_BASE.delete(key); if (c.flips) CUT_FLIPS.set(key, c.flips); else CUT_FLIPS.delete(key); };
   const filled = new Set(), fill = (key, i, j) => { filled.add(key); return fillCell(i, j); };   // #1234: the cells drawn here, ARMS complete
   for (const a of patchCuts()) for (const [i, j] of patchCells(a.bounds, G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) keep(key, fill(key, i, j)); }
   if (PADS.length) for (const [i, j] of patchCells(padBounds(PADS), G)) { const key = i + ',' + j; if (!CUT_CELLS.has(key) || FINE_KEYS.has(key)) keep(key, fill(key, i, j)); }
@@ -1925,6 +1981,9 @@ function buildCuts() {
   for (const key of FINE_KEYS) { if (filled.has(key)) continue; const [i, j] = key.split(',').map(Number), x0 = G.x0 + i * G.dx, z0 = G.z0 + j * G.dz;
     if (EMBANK_DECKS.some(({ box }) => x0 <= box[2] && x0 + G.dx >= box[0] && z0 <= box[3] && z0 + G.dz >= box[1])) keep(key, fillCell(i, j)); }
 }
+// #1152: every profiled road's fit (FIT_ROADS); #1265: before the cuts, whose patches fit the roads in CUT_FIT_ROADS (fitCutRoads)
+function fitRoads() { for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); f.r = r; if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); } }
+if (L && !NO_PROFILE) fitRoads();
 if (L) buildCuts();
 // #1152: every profiled road's fit, in FIT_N patches; cells the 1 m patches own (and the cave) yield
 let YIELD_IDX = null, YIELD_IDX_N = -1;   // the yield table, rebuilt when the cells change (buildFit adds them before any weight is read)
@@ -1936,7 +1995,6 @@ function buildFit() {
   const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5;
   for (const key of CUT_CELLS.keys()) YIELD_CELLS.add(key);
   if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), G)) YIELD_CELLS.add(i + ',' + j);
-  for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); }
   for (const f of FIT_ROADS) for (const [i, j] of gradeCells(f, G)) {   // gradeCells reads only pts and outer
     const key = i + ',' + j; if (seen.has(key) || YIELD_CELLS.has(key)) continue; seen.add(key);
     // one grid query and one yield scan for the whole cell: cellR covers it, so every vertex sees the same candidates
@@ -1945,7 +2003,7 @@ function buildFit() {
     const free = !yieldNear(i, j, G), p = new Float32Array(W * W); let moved = false;
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) {
       const x = G.x0 + (i + k / FIT_N) * G.dx, z = G.z0 + (j + b / FIT_N) * G.dz, m = meshH(x, z);
-      const w = free ? 1 : profileWeight(x, z), d = w ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0;
+      const w = free ? 1 : profileWeight(x, z), d = (w ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0) + (w < 1 ? (1 - w) * fitCutRoads(x, z, m) : 0);   // #1265: at the patch edge (w 0) what the patch took
       p[b * W + k] = m + d; if (Math.abs(d) > FIT.eps) moved = true;
     }
     if (moved) FIT_CELLS.set(key, p);
@@ -2958,8 +3016,8 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // (8.5 m out on the A3 slip road w25015881), where the strip's station is unambiguous.
   // #1231: a paired carriageway's height is the shared crossfall (dualProfileH), off its axis by the point's distance to it
   // #1247: the yield blend goes to the ground before the fit (unfittedH): road − fitted ground = w·sag ≥ 0
-  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = profileWeight(p[0], p[1]); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * unfittedH(p[0], p[1]); }; }
-  const dualClipFn = (r) => { const mates = DUAL_PAIRS.get(r); return mates ? (p, nx, nz) => dualClip(r, mates, p[0], p[1], nx, nz) : null; };
+  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = profileWeight(p[0], p[1]); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * yieldBaseH(p[0], p[1]); }; }
+  const dualClipFn = (r) => { const mates = DUAL_PAIRS.get(r) || DECK_BESIDE.get(r) ? [...(DUAL_PAIRS.get(r) ?? []), ...(DECK_BESIDE.get(r) ?? [])] : null; return mates ? (p, nx, nz) => dualClip(r, mates, p[0], p[1], nx, nz) : null; };
   // the drawn reach: a paired carriageway's share of the gap and (#1231) a tapered way's narrowing, whichever is less
   const roadClipFn = (r) => { const dual = onProfile(r) ? dualClipFn(r) : null, taper = TAPER_ENDS.has(r); if (!dual && !taper) return null;
     return (p, nx, nz, t) => { const c = dual ? dual(p, nx, nz) : { l: Infinity, r: Infinity }, h = taper ? drawnHw(r, t) : Infinity; return { l: Math.min(c.l, h), r: Math.min(c.r, h) }; }; };
@@ -3121,12 +3179,19 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
       const wl = REAL ? (WATER.levelAt(a[0] + hb.ux * best / 2, a[1] + hb.uz * best / 2) ?? hb.y0 - 4) : 0;
       heroBridge(hb, hAt, pierBase(wl)); ERA_COLLECT = false;
     } }
+  // #1272: the offsetPolyline side (-1 or 1) of pts that faces its twins
+  const innerSide = (pts, twins) => { const m = pts[Math.floor(pts.length / 2)], q = offsetPolyline(pts, 1)[Math.floor(pts.length / 2)], d = (p) => Math.min(...twins.map((o) => nearestOnPolyline(o.pts, p[0], p[1]).d)); return d(q) < d(m) ? 1 : -1; };
   for (const b of OSM_BRIDGES) if (b.kind === 'generic') {
     ERA_COLLECT = !!b.modern;   // #530
     const pts = resample(b.r.pts, 5), hf = (x, z) => bridgeDeckAt(b, nearestOnPolyline(b.r.pts, x, z).t), hs = (x, z) => bridgeSurfaceAt(b, nearestOnPolyline(b.r.pts, x, z).t);
-    strip(pts, b.r.w, 0, b.kind === 'wood' ? 'wood' : 'roadOsm', col('#ffffff'), 8, hs);
-    strip(pts, b.r.w + 1.2, -0.6, 'retaining', col('#c6c5c1'), 6, hf);   // #1260: a modern deck is concrete -- slab underside, parapets and seat pads (the stone chain and the Holzbrücke are heroes above)
-    for (const s of [-1, 1]) strip(offsetPolyline(pts, s * (b.r.w / 2 + 0.3)), 0.35, 0.9, 'retaining', col('#d4d3cf'), 6, hs);
+    // #1272: a paired deck is drawn like its carriageway on the ground -- the motorway asphalt with its lanes, clipped at its share of
+    // the gap to the deck and ground ways beside it -- and has no parapet on that inner side (two stood in the overlap, a step between)
+    const twins = DECK_TWINS.get(b.r), mot = b.r.tex === 'motorway', inner = twins ? innerSide(pts, twins) : 0;
+    if (twins) ribbon(b.r.pts, b.r.w / 2, 0, mot ? 'motorway' : 'roadOsm', col('#ffffff'), mot ? 12 : 8, false, (p) => hs(p[0], p[1]), (p, nx, nz) => dualClip(b.r, twins, p[0], p[1], nx, nz));
+    else strip(pts, b.r.w, 0, b.kind === 'wood' ? 'wood' : 'roadOsm', col('#ffffff'), 8, hs);
+    if (twins) ribbon(b.r.pts, b.r.w / 2 + 0.6, -0.6, 'retaining', col('#c6c5c1'), 6, false, (p) => hf(p[0], p[1]), (p, nx, nz) => dualClip(b.r, twins, p[0], p[1], nx, nz));   // its slab too: one under the twin's surface poked through
+    else strip(pts, b.r.w + 1.2, -0.6, 'retaining', col('#c6c5c1'), 6, hf);   // #1260: a modern deck is concrete -- slab underside, parapets and seat pads (the stone chain and the Holzbrücke are heroes above)
+    for (const s of [-1, 1]) if (s !== inner) strip(offsetPolyline(pts, s * (b.r.w / 2 + 0.3)), 0.35, 0.9, 'retaining', col('#d4d3cf'), 6, hs);
     // #227: a lifted end gets a pad over its fill, laid on the physics ground itself so the car never floats over the drawn road
     for (const k of [0, 1]) { const p = b.r.pts, end = k ? p[p.length - 1] : p[0], prev = k ? p[p.length - 2] : p[1];
       if (!b['seat' + k]) continue;
@@ -3151,7 +3216,10 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     const hs = (x, z) => bridgeSurfaceAt(b, nearestOnPolyline(b.r.pts, x, z).t), pts = resample(b.r.pts, 10);
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, low = Math.min(hs(x0, z0), hs(mx, mz), hs(x1, z1));
-      box(Math.hypot(x1 - x0, z1 - z0) + 0.1, UNDERPASS.deck - 0.02, b.r.w + 1.2, mx, low - UNDERPASS.deck, mz, Math.atan2(z1 - z0, x1 - x0), col('#c6c5c1'), 'retaining', [6, 6], 0);
+      // #1272: a paired deck's box ends at its share of the gap, as its strip does -- the higher twin's poked through the lower one's road
+      const l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l, nz = (x1 - x0) / l, half = b.r.w / 2 + 0.6, twins = DECK_TWINS.get(b.r);
+      const c = twins ? dualClip(b.r, twins, mx, mz, nx, nz) : { l: half, r: half }, reachL = Math.min(c.l, half), reachR = Math.min(c.r, half), off = (reachR - reachL) / 2;
+      box(l + 0.1, UNDERPASS.deck - 0.02, reachL + reachR, mx + nx * off, low - UNDERPASS.deck, mz + nz * off, Math.atan2(z1 - z0, x1 - x0), col('#c6c5c1'), 'retaining', [6, 6], 0);
     }
   }
   // #119/#120 trough walls: along every road with a cut or an arm, a stone wall with its face at hw + margin, from the floor
