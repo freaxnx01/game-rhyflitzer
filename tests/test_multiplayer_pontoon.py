@@ -156,8 +156,9 @@ def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
     assert pontoon(guest)["prompt"] == "remove"
 
     place(guest, BANK2, NORTH)
-    assert pontoon(guest)["prompt"] == "move"
+    guest.wait_for_function("() => window.__mm.pontoon().prompt === 'move'", polling=250, timeout=T)
     press_u(guest)
+    assert pontoon(guest)["error"] is None, pontoon(guest)   # a refused crossing at the guest never reaches the host
     moved_far = "(a) => window.__mm.pontoon().on && Math.abs(window.__mm.pontoon().a.x - a) > 50"
     host.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
     guest.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
