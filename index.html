@@ -466,10 +466,10 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 .mp-row .mp-flag{font-size:15px;font-weight:700;color:var(--steel-l)}
 .mp-row.ready .mp-flag{color:#8fd8e8}
 .mp-class{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mp-class[hidden]{display:none}
-#mpclassbtns{display:flex;gap:6px;flex-wrap:wrap}
-#mpclassbtns button{font:inherit;font-size:16px;font-weight:700;color:#f5efe0;background:none;border:2px solid #4a515e;padding:2px 9px;cursor:pointer}
-#mpclassbtns button[aria-pressed=true]{border-color:var(--sun);color:var(--sun);background:rgba(255,198,26,.12)}
-#mpclassbtns button:hover,#mpclassbtns button:focus-visible{border-color:var(--sun);outline:none}
+#mpclassbtns,#mpcoursebtns{display:flex;gap:6px;flex-wrap:wrap}
+#mpclassbtns button,#mpcoursebtns button{font:inherit;font-size:16px;font-weight:700;color:#f5efe0;background:none;border:2px solid #4a515e;padding:2px 9px;cursor:pointer}
+#mpclassbtns button[aria-pressed=true],#mpcoursebtns button[aria-pressed=true]{border-color:var(--sun);color:var(--sun);background:rgba(255,198,26,.12)}
+#mpclassbtns button:hover,#mpclassbtns button:focus-visible,#mpcoursebtns button:hover,#mpcoursebtns button:focus-visible{border-color:var(--sun);outline:none}
 @media (max-width:700px){.mp-roles{grid-template-columns:1fr}}
 /* #7 car selection: full-screen dialog without a background -- the stage is a see-through cut-out onto the live scene and its
    huge box-shadow dims everything around it; header, panel and footer sit above the dim (z-index 1) */
@@ -1009,6 +1009,11 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <span id="mpclassbtns"></span>
     </div>
     <p id="mpclasstext" class="mp-hint"></p>
+    <div id="mpcourserow" class="mp-class">
+      <span class="mp-label" data-i18n="mpCourseLabel">Course</span>
+      <span id="mpcoursebtns"></span>
+    </div>
+    <p id="mpcoursetext" class="mp-hint"></p>
     <!-- #837 part d: the race result, and the host's two ways on from it -->
     <div id="mpresult" hidden aria-live="polite"></div>
     <button id="mprematch" class="btn primary" type="button" hidden data-i18n="mpRematch">Rematch</button>
@@ -7296,7 +7301,7 @@ $('sethints').onclick = () => { setHintsOn(!HINTS_S.on); renderSettings(); };
 $('sethintsreset').onclick = () => { resetHints(); renderSettings(); };
 $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); renderSettings(); };
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
-$('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); };   // #1117
+$('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
 window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode() });
 function driveSelection() { const sel = WORLDS.sel; if (sameSel(sel, CURRENT_SEL)) { closeWorlds(); return; } location.search = sel.kind === 'region' ? regionSearch(location.search, sel.id) : worldSearch(location.search, sel.id); }
@@ -7699,7 +7704,7 @@ function netHostHello(peerId, name, custom) {
   openLobby(); netHostBroadcast();
 }
 function netHostBroadcast() {
-  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id));
+  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id, courseMode()));
   if (NET.session) syncNetCars();                        // #835: a new car, a new paint or a player gone
   renderLobby();
 }
@@ -7770,6 +7775,10 @@ function renderLobby() {
   $('mpclassrow').hidden = !host;
   if (host) $('mpclassbtns').innerHTML = ['all', ...CLASSES].map((c) => `<button type="button" data-cls="${c}" aria-pressed="${c === lobby.cls}">${esc(c === 'all' ? tr('mpClassAll') : tr('mpClassOne', c))}</button>`).join('');
   $('mpclasstext').textContent = host ? '' : tr('mpClassSetByHost');
+  const course = host ? courseMode() : courseModeFrom(lobby.course);
+  $('mpcourserow').hidden = !host;
+  if (host) $('mpcoursebtns').innerHTML = ['turn', 'random'].map((m) => `<button type="button" data-course="${m}" aria-pressed="${m === course}">${esc(tr(m === 'turn' ? 'mpCourseTurn' : 'mpCourseRandom'))}</button>`).join('');
+  $('mpcoursetext').textContent = host ? '' : tr('mpCourseIs', course);
   $('mpready').textContent = tr(me && me.ready ? 'mpUnready' : 'mpReady');
   $('mpready').setAttribute('aria-pressed', String(!!(me && me.ready)));
   $('mpready').disabled = !me || !me.car;
@@ -8315,6 +8324,11 @@ $('mpcopylink').onclick = () => {
 };
 $('mpregion').onclick = () => { try { sessionStorage.setItem(MP_JOIN_KEY, NET.pending); } catch (e) { /* no session storage: the code has to be pasted again */ } location.search = regionSearch(location.search, $('mpregion').dataset.region); };
 $('mpclassbtns').onclick = (e) => { const b = e.target.closest('button[data-cls]'); if (!b || NET.role !== 'H') return; NET.lobby = setClass(NET.lobby, b.dataset.cls, VEHICLES); netHostBroadcast(); };
+$('mpcoursebtns').onclick = (e) => {
+  const b = e.target.closest('button[data-course]'); if (!b || NET.role !== 'H' || !NET.lobby) return;
+  try { localStorage.setItem(COURSE_STORE.mode, courseModeFrom(b.dataset.course)); } catch (e2) { /* no storage: the mode stays */ }
+  renderSettings(); revertModeText(); renderLobby(); netHostBroadcast();
+};
 $('mppick').onclick = openLobbyCarSel;
 $('mpready').onclick = () => { const me = NET.lobby && NET.lobby.players.find((p) => p.id === NET.you); if (me) netSetReady(!me.ready); };
 $('mpgo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; NET.link.broadcast({ type: 'start', mode: 'cruise' }); netStartSession(); };
