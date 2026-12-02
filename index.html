@@ -3180,12 +3180,12 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // straight chord cannot carry it): deck, underside, parapets in 2 m wall OBBs dropped where they would stand on another piece of the
   // chain (they would block a carriageway), stone skirts under the abutments, and three piers along the river span.
   function heroStone(pcs) {
-    const main = pcs.filter(p => !p.approach);
+    const main = pcs.filter(p => !p.approach), minDrop = 1.0;   // #1283: an abutment parapet stands only over at least this much drop
     for (const p of pcs) {
       const pts = resample(p.r.pts, 2), hs = (x, z) => bridgeSurfaceAt(p, nearestOnPolyline(p.r.pts, x, z).t), onOther = (x, z) => pcs.some(o => o !== p && nearestOnPolyline(o.r.pts, x, z).d < o.hw);
       strip(pts, p.hw * 2, 0.06, 'road', col('#ffffff'), 8, hs); strip(pts, p.hw * 2 + 1.6, -1.0, 'stone', col('#c8c2b6'), 4, hs);
       for (const s of [-1, 1]) { const side = offsetPolyline(pts, s * (p.hw + 0.5)), pos = [], nrm = [], uv = [];
-        for (let i = 0; i < side.length - 1; i++) { const [x0, z0] = side[i], [x1, z1] = side[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) || 1; if (onOther(mx, mz)) continue;
+        for (let i = 0; i < side.length - 1; i++) { const [x0, z0] = side[i], [x1, z1] = side[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) || 1; if (onOther(mx, mz) || (p.approach && terrainH(mx, mz) > hs(mx, mz) - minDrop)) continue;   /* #1283: buried in the Stein junction it was an invisible wall on the road */
           strip([side[i], side[i + 1]], 0.5, 1.0, 'stone', col('#d8d2c6'), 4, hs); pushOBB({ x: mx, z: mz, hw: len / 2, hd: 0.4, c: (x1 - x0) / len, s: (z1 - z0) / len, h: 2, bridge: true, y0: hs(mx, mz) - 1.5 });
           if (!p.approach) continue;
           const A = [x0, hs(x0, z0) - 1, z0], B = [x1, hs(x1, z1) - 1, z1], C = [x1, terrainH(x1, z1) - 0.5, z1], D = [x0, terrainH(x0, z0) - 0.5, z0], nx = -(z1 - z0) / len * s, nz = (x1 - x0) / len * s;
