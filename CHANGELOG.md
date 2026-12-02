@@ -18,6 +18,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-02 14:10` The fire engine's **siren** now shows and sounds for the other players: **blue lights** flash on its car and the siren is heard, quieter with distance.
 - `2026-12-02 11:12` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist eben: keine unsichtbare **Mauer** mehr mitten auf der Schaffhauserstrasse und keine **Mulde** am Ende der Rampe.
 - `2026-12-02 11:09` Das **Verlassen** einer **Mehrspieler**-Sitzung fragt jetzt «Multiplayer wirklich verlassen?», und nach einem **Rennen** hat der Knopf **Verlassen** nicht mehr den **Fokus**, so dass <kbd>Enter</kbd> oder <kbd>Space</kbd> Dich nicht versehentlich abmeldet.
 - `2026-12-01 21:08` Keine **orangen Dreiecke** mehr am Ufer: der Boden entlang von Flüssen und Seen hat keine **Lücken** mehr, durch die der Abendhimmel schien.
