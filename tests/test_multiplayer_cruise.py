@@ -57,11 +57,18 @@ def pair_world_fixture(server):
         browser.close()
 
 
-def ready_both(host, guest):
-    """Both players take a car and say ready, until the host's start button comes alive."""
+def ready_both(host, guest, car=None):
+    """Both players take a car and say ready, until the host's start button comes alive. `car` (#1279) cycles the
+    carsel to that vehicle id first; omitted, each page keeps whichever car its carsel already shows."""
     for page in (host, guest):
         page.click("#mppick")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
+        if car:
+            for _ in range(40):
+                if page.evaluate("() => window.__mm.carsel().id") == car:
+                    break
+                page.click("#csnext")
+            page.wait_for_function(f"() => window.__mm.carsel().id === '{car}'", timeout=T)
         page.click("#csrace")
         page.wait_for_function("() => !document.querySelector('#mpready').disabled", timeout=T)
         page.click("#mpready")
@@ -196,6 +203,38 @@ def test_remote_horn_and_knock_are_heard_within_range(pair):
     assert heard["knock"] == 1, heard
     assert heard["last"]["kind"] == "glass" and heard["last"]["id"] == 0
     assert 0 < heard["last"]["g"] <= 1                     # the distance falloff, full on the shared start grid
+
+    assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
+    assert errors == []
+
+
+def test_remote_siren_lights_and_sounds_the_other_players_car(pair):
+    """#1279: the fire engine's siren (key 2) flashes the blue lights and sounds on the other player's screen too,
+    like the remote horn; both stop once the sender switches it off."""
+    host, guest, errors = pair
+    connect(host, guest)
+    ready_both(host, guest, car="blaze")
+    host.bring_to_front()   # the host takes a real key below: front it before the start, while hiding still cannot pause
+    host.click("#mpgo")
+    for page in (host, guest):
+        page.wait_for_function(
+            "() => window.__mm.net().session && document.querySelector('#mplobby').hidden", timeout=T)
+    guest.wait_for_function("() => window.__mm.net().offset !== null", timeout=T)
+    guest.wait_for_function(
+        "() => window.__mm.netCars().some(c => c.id === 0 && c.built && c.visible)", timeout=T)
+
+    # Pages draw about one frame a second, so poll for the state rather than a single sample: the siren is a level,
+    # not a one-shot, so it survives skipped frames. Lit = beaconGlow(1) 3, dark = beaconGlow(0) 0.1 (siren.js).
+    host.keyboard.press("Digit2")
+    guest.wait_for_function(
+        "() => { const c = window.__mm.netCars().find(c => c.id === 0); return c && c.siren && c.beacons.some(v => v > 1); }",
+        polling=250, timeout=T)
+    assert guest.evaluate("() => window.__mm.netHeard().siren") >= 1
+
+    host.keyboard.press("Digit2")
+    guest.wait_for_function(
+        "() => { const c = window.__mm.netCars().find(c => c.id === 0); return c && !c.siren && c.beacons.every(v => v < 1); }",
+        polling=250, timeout=T)
 
     assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
     assert errors == []
