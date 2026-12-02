@@ -1077,7 +1077,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor } from './trees.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
@@ -3010,6 +3010,22 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   const caveCells = new Set(); if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), TGRID)) caveCells.add(i + ',' + j);
   // (a sub-block of flat floor or of unlowered hill is planar on the grid's own split, so cellTris' 2 triangles are exact there)
   // one cell drawn as an n x n patch, heights and colours from groundVertex (so from terrainH): #76's cuts at CUT_N, #1152's fits at FIT_N
+  // #1243: a patch side next to a coarser cell lies on that cell's straight edge (height and colour), else the lowered riverbed
+  // leaves the coarse edge and a slit opens. Same or finer neighbours, grid-border sides and the shared corners stay as they are.
+  // (a cave cell is in CUT_CELLS, so it counts as CUT_N: it is drawn through cellTris and no patch snaps to it)
+  const cellRes = (i, j) => { const k = i + ',' + j; return CUT_CELLS.has(k) ? CUT_N : FIT_CELLS.has(k) ? FIT_N : 1; };
+  const snapSeams = (q, cArr, i, j, n) => {
+    const x0 = TGRID.x0 + i * TGRID.dx, z0 = TGRID.z0 + j * TGRID.dz, eps = 1e-3;
+    for (const [di, dj, along, edge, at] of [[-1, 0, 'z', 'x', x0], [1, 0, 'z', 'x', x0 + TGRID.dx], [0, -1, 'x', 'z', z0], [0, 1, 'x', 'z', z0 + TGRID.dz]]) {
+      const i2 = i + di, j2 = j + dj;
+      if (i2 < 0 || j2 < 0 || i2 >= TGRID.nx || j2 >= TGRID.nz) continue;
+      const res = cellRes(i2, j2); if (res >= n) continue;
+      const side = []; for (let v = 0; v < q.count; v++) if (Math.abs((edge === 'x' ? q.getX(v) : q.getZ(v)) - at) < eps) side.push(v);
+      side.sort((a, b) => (along === 'x' ? q.getX(a) - q.getX(b) : q.getZ(a) - q.getZ(b)));
+      const step = n / res, ys = snapSeamEdge(side.map(v => q.getY(v)), step), cs = [0, 1, 2].map(c => snapSeamEdge(side.map(v => cArr[v * 3 + c]), step));
+      side.forEach((v, k) => { q.setY(v, ys[k]); for (let c = 0; c < 3; c++) cArr[v * 3 + c] = cs[c][k]; });
+    }
+  };
   const patchGeo = (i, j, n, flips = null) => {
     const p = new THREE.PlaneGeometry(TGRID.dx, TGRID.dz, n, n);
     // #1265: a flipped sub-cell is drawn split along a-c, as patchH reads it (PlaneGeometry splits b-d: a b d, b c d)
@@ -3017,6 +3033,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     p.rotateX(-Math.PI / 2); p.translate(TGRID.x0 + (i + 0.5) * TGRID.dx, 0, TGRID.z0 + (j + 0.5) * TGRID.dz);
     const q = p.attributes.position, uv = p.attributes.uv, cArr = new Float32Array(q.count * 3);
     for (let v = 0; v < q.count; v++) { const x = q.getX(v), z = q.getZ(v), { h, c } = groundVertex(x, z); q.setY(v, h); uv.setXY(v, (x - TGRID.x0) / 20, (TGRID.z0 + GD - z) / 20); cArr[v * 3] = c.r; cArr[v * 3 + 1] = c.g; cArr[v * 3 + 2] = c.b; }
+    snapSeams(q, cArr, i, j, n);
     p.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); p.computeVertexNormals(); return p;
   };
   for (const key of CUT_CELLS.keys()) {
@@ -6419,6 +6436,7 @@ window.__mm.arms = () => CUTS.filter((c) => c.depth > 0).flatMap((c) => c.arms.m
   sides: [-1, 1].map((dir, k) => { const out = []; for (let s = 0; s <= a.reach[k]; s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z), x, z, cutFloor(a, dir * s)]); } return out; }),   // #1202: [2] the ground the cut is sized on (uncutH: the fine patches at TLM rail ends lie under the 16 m mesh)
   // review of #156: from 3 m before each end to 30 m past it (on the road, not past its end): [s, terrain, uncut ground]
   past: [-1, 1].map((dir, k) => { const out = [], room = dir < 0 ? a.t : polylineLength(a.pts) - a.t; for (let s = Math.max(0, a.reach[k] - 3); s <= Math.min(room, a.reach[k] + 30); s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z)]); } return out; }) })));
+ window.__mm.rayFirst = (ox, oy, oz, dx, dy, dz, maxDist = 100) => { const ray = new THREE.Raycaster(new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize(), 0, maxDist), hits = ray.intersectObject(MESH.grass, false); return hits.length ? { dist: hits[0].distance, x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z } : null; };
  window.__mm.rayHits = (x, z, from = 2000) => { const ray = new THREE.Raycaster(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0)), out = {}; for (const role of ['grass', 'field', 'meadow', 'road', 'roadOsm', 'stone', 'retaining', 'rail']) { const meshes = [MESH[role], ERA.group.visible ? ERA.mesh[role] : null].filter(Boolean); if (!meshes.length) continue; const ys = meshes.flatMap(m => ray.intersectObject(m, false).map(h => h.point.y)); out[role] = ys.length ? Math.max(...ys) : null; } return out; };
 window.__mm.depthOffsets = () => Object.fromEntries(Object.entries(MESH).map(([r, m]) => [r, m.material.polygonOffset ? m.material.polygonOffsetFactor : null]));   // #688: the applied per-role offsets, for the test
 window.__mm.project = (x, y, z) => { camera.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(camera); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 ? { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight } : null; };   // #688: a world point as screen pixels (null: behind the camera or off-frame)
