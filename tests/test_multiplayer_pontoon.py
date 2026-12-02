@@ -13,6 +13,7 @@ WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
 BANK = (1404.4, -425.5)            # Innermattstrasse, 20 m from the water, facing north (-z) -- tests/test_pontoon.py
 NORTH = -math.pi / 2
+BANK2 = (400.0, -432.0)            # #1278: the same south bank ~1 km west, where U lays a 246 m crossing (probed 2026-12-02)
 
 
 def pontoon(page):
@@ -137,4 +138,33 @@ def test_a_bridge_one_player_lays_shows_and_toggles_for_everyone(pair_world):
     assert same_ends(pontoon(host), pontoon(guest))
 
     assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
+    assert errors == []
+
+
+@needs_world
+def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
+    """#1278: a guest's U at a second Rhine bank moves the one bridge there -- the host decides, then syncs everyone."""
+    host, guest, errors = pair_world
+    connect(host, guest)
+    ready_both(host, guest)
+    start_session(host, guest)
+
+    place(guest, BANK, NORTH)
+    press_u(guest)
+    wait_on(host); wait_on(guest)
+    first = pontoon(host)
+    assert pontoon(guest)["prompt"] == "remove"
+
+    place(guest, BANK2, NORTH)
+    guest.wait_for_function("() => window.__mm.pontoon().prompt === 'move'", polling=250, timeout=T)
+    press_u(guest)
+    assert pontoon(guest)["error"] is None, pontoon(guest)   # a refused crossing at the guest never reaches the host
+    moved_far = "(a) => window.__mm.pontoon().on && Math.abs(window.__mm.pontoon().a.x - a) > 50"
+    host.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
+    guest.wait_for_function(moved_far, arg=first["a"]["x"], polling=250, timeout=T)
+    assert same_ends(pontoon(host), pontoon(guest))
+    assert pontoon(host)["dir"] == 1
+
+    leave_session(guest)
+    leave_session(host)
     assert errors == []
