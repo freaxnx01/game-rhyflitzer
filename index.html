@@ -7697,7 +7697,7 @@ function netHostMessage(peerId, msg) {
   netHostBroadcast();
 }
 function netHostHello(peerId, name, custom) {
-  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId))); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
+  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId), courseMode())); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
   const added = admitHello(NET.lobby, name, !!NET.session, { custom, pool: namePool() });   // #916: nobody joins a drive that already runs; #979: a colliding generated name is renamed
   if (added.deny) { NET.link.send(peerId, { type: 'deny', reason: added.deny }); NET.link.close(peerId); return; }
   NET.lobby = added.lobby; NET.slots.set(peerId, added.id);
