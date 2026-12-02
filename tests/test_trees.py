@@ -91,7 +91,8 @@ def test_fruit_trees_stand_alone_not_in_the_woods(server):
 @needs_world
 def test_winter_switch_bares_the_deciduous_trees(server):
     """#1302: ?season=winter -- the deciduous crowns are the 80-triangle twig fan, the spruce keeps its cone, the crown
-    material is double-sided and the original style's billboards sample the tree atlas."""
+    material is double-sided and the original style's billboards sample the tree atlas. ?season=green overrides the
+    December date back to summer, so the query wins over the calendar in both directions."""
     with sync_playwright() as p:
         b, page = open_world(p, server, "?season=winter")
         try:
@@ -99,11 +100,20 @@ def test_winter_switch_bares_the_deciduous_trees(server):
             look = page.evaluate("() => window.__mm.winterLook()")
         finally:
             b.close()
+        b, page = open_world(p, server, "?season=green")
+        try:
+            page.evaluate("() => window.__mm.setStyle('original')"); frames(page, 2)
+            green = page.evaluate("() => window.__mm.winterLook()")
+        finally:
+            b.close()
     assert look["season"] == "winter", look
     assert look["crownTris"]["deciduous"] == 80, look
     assert look["crownTris"]["spruce"] == 21, look   # 3 tiers x 7 segments, unchanged
     assert look["crownSide"] == 2, look   # THREE.DoubleSide: the bare blades are single-sided quads
     assert look["billMap"] == "atlas", look
+    assert green["season"] == "green", green   # the query overrides the date, even in December
+    assert green["crownTris"]["deciduous"] == 80 and green["crownTris"]["spruce"] == 21, green   # the leafy ball, unchanged
+    assert green["crownSide"] == 0 and green["billMap"] == "tree", green
 
 
 @needs_world
