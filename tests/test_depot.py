@@ -1,4 +1,4 @@
-"""#553: every vehicle stands on the DSM car park in Sisseln; drive or walk up to one, press E, drive on in it.
+"""#553: every vehicle stands on the depot meadow west of the DSM site (#1301); drive or walk up to one, press E, drive on in it.
 Hand-traced layout (world + terrain blocked): no data files needed, deterministic.
 Slow (Playwright): run in the foreground."""
 import math
@@ -8,7 +8,8 @@ from playwright.sync_api import sync_playwright
 from test_carselect import ARGS, MMH_ROUTE, T, wait_frames
 
 DEPOT_JS = "() => window.__mm.depot()"
-AT_DEPOT = "() => window.__mm.sim(832.3, -107.5, 0, 0, 0.1, [])"
+DEPOT_X, DEPOT_Z = 400.0, 170.0   # #1301: the quiet meadow site, far from every public road
+AT_DEPOT = f"() => window.__mm.sim({DEPOT_X}, {DEPOT_Z}, 0, 0, 0.1, [])"
 # #807: the depot keeps at most DEPOT.nearMax (6) real models alive; every other slot shows a box
 NEAR_BUILT = "() => { const d = window.__mm.depot(); return d.slots.length === window.__mm.carsel().count && d.real === Math.min(6, d.slots.filter(s => s.id !== window.__mm.carsel().id).length) && d.slots.every(s => s.model); }"
 # every slot placed means a box or a real model stands there; a slot's model arrives only when the player is near it
@@ -44,10 +45,11 @@ def test_depot_builds_only_the_nearest_models_and_frees_them(server):
         wait_frames(page)
         before = page.evaluate("() => window.__mm.carStats()")
         driven = page.evaluate("() => window.__mm.carsel().id")
-        # the baseline 232 m short of the depot, its slots laid out as boxes and no real model yet: the scenery east of the
+        # the baseline 175 m short of the depot (#1301: build is 190, and the nearest slot end is 110 m away, so the
+        # slots are laid out as boxes and no real model yet): the scenery east of the
         # depot (signs, posts) is first drawn when the camera looks that way and stays resident, so a start-screen baseline
         # would count it as a leak
-        page.evaluate("() => window.__mm.sim(600, -107.5, 0, 0, 0.1, [])")
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X - 175}, {DEPOT_Z}, 0, 0, 0.1, [])")
         page.wait_for_function("() => { const d = window.__mm.depot(); return d.slots.length > 0 && d.real === 0 && d.slots.every(s => s.model === 'box'); }", timeout=T)
         page.wait_for_function("() => { const d = window.__mm.cam().d; return d[0] < -6 && Math.abs(d[2]) < 0.5; }", timeout=120000)   # the chase cam is behind the car, looking east
         wait_frames(page, 5)
@@ -56,7 +58,7 @@ def test_depot_builds_only_the_nearest_models_and_frees_them(server):
         page.wait_for_function(NEAR_BUILT, timeout=240000)
         d = depot(page)
         assert d["covers"]["car"] > 12 and d["covers"]["long"] > 12, d["covers"]   # draped covers, not a 12-triangle box (#1045)
-        page.evaluate("() => window.__mm.sim(832.3 - 600, -107.5, 0, 0, 0.1, [])")
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X - 600}, {DEPOT_Z}, 0, 0, 0.1, [])")
         page.wait_for_function("() => window.__mm.depot().real === 0 && window.__mm.depot().cached.length === 0", timeout=T)
         wait_frames(page, 3)
         gpu1 = page.evaluate("() => window.__mm.gpu()")
@@ -79,10 +81,10 @@ def test_parked_cars_are_solid_and_far_ones_hidden(server):
         page.wait_for_function(ALL_PLACED, timeout=240000)
         d = depot(page)
         high = [s for s in d["slots"] if abs(s["th"] + math.pi / 2) < 1e-9 and s["id"] != "hatchback"]
-        target = min(high, key=lambda s: math.hypot(s["x"] - 832.3, s["z"] + 107.5))
-        th = math.atan2(target["z"] + 107.5, target["x"] - 832.3)
-        res = page.evaluate(f"() => window.__mm.sim(832.3, -107.5, {th}, 15, 2, [])")   # straight at the slot, no gas
-        page.evaluate("() => window.__mm.sim(832.3 - 350, -107.5, 0, 0, 0.1, [])")      # 350 m west: far
+        target = min(high, key=lambda s: math.hypot(s["x"] - DEPOT_X, s["z"] - DEPOT_Z))
+        th = math.atan2(target["z"] - DEPOT_Z, target["x"] - DEPOT_X)
+        res = page.evaluate(f"() => window.__mm.sim({DEPOT_X}, {DEPOT_Z}, {th}, 15, 2, [])")   # straight at the slot, no gas
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X - 350}, {DEPOT_Z}, 0, 0, 0.1, [])")    # 350 m west: far
         far = depot(page)
         b.close()
     # carReach from where the car ended: outside the slot's box (the collider pushed it back), but it reached the box
@@ -132,7 +134,7 @@ def test_a_depot_evicted_vehicle_loads_again_in_choose_car(server):
         hyper = slots_by_id(page)["hyper"]
         page.evaluate("(s) => window.__mm.sim(s.x + Math.cos(s.th) * (s.l / 2 + 2), s.z + Math.sin(s.th) * (s.l / 2 + 2), s.th + Math.PI, 0, 0.2, [])", hyper)
         page.wait_for_function(HYPER_GLTF, timeout=240000)
-        page.evaluate("() => window.__mm.sim(832.3 - 600, -107.5, 0, 0, 0.1, [])")
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X - 600}, {DEPOT_Z}, 0, 0, 0.1, [])")
         page.wait_for_function("() => window.__mm.depot().cached.length === 0", timeout=T)
         evicted = page.evaluate("() => window.__mm.gltfVehicle('hyper').state")
         page.click("#carbtn")
@@ -183,10 +185,10 @@ def test_boarding_on_foot(server):
         page.evaluate(AT_DEPOT)
         page.wait_for_function("() => window.__mm.depot().slots.some(s => s.model)", timeout=T)
         target = min((s for s in depot(page)["slots"] if s["id"] != "hatchback" and abs(s["th"] + math.pi / 2) < 1e-9),
-                     key=lambda s: math.hypot(s["x"] - 832.3, s["z"] + 107.5))
+                     key=lambda s: math.hypot(s["x"] - DEPOT_X, s["z"] - DEPOT_Z))
         nose = (target["x"] + math.cos(target["th"]) * target["l"] / 2, target["z"] + math.sin(target["th"]) * target["l"] / 2)
         q = (target["x"] + math.cos(target["th"]) * (target["l"] / 2 + 2), target["z"] + math.sin(target["th"]) * (target["l"] / 2 + 2))
-        page.evaluate(f"() => window.__mm.sim({target['x'] + 4}, -107.5, {-math.pi / 2}, 0, 0.1, [])")
+        page.evaluate(f"() => window.__mm.sim({target['x'] + 4}, {DEPOT_Z}, {-math.pi / 2}, 0, 0.1, [])")
         page.keyboard.press("KeyZ")                                  # get out on the aisle, clear of the rows
         page.wait_for_function("() => window.__mm.foot().on", timeout=T)
         f = page.evaluate("() => window.__mm.foot()")
@@ -247,7 +249,7 @@ def test_too_fast_shows_no_prompt(server):
         page.evaluate(AT_DEPOT)
         page.wait_for_function("() => window.__mm.depot().slots.some(s => s.model)", timeout=T)
         s = min((x for x in depot(page)["slots"] if x["id"] != "hatchback" and abs(x["th"] + math.pi / 2) < 1e-9),
-                key=lambda x: math.hypot(x["x"] - 832.3, x["z"] + 107.5))
+                key=lambda x: math.hypot(x["x"] - DEPOT_X, x["z"] - DEPOT_Z))
         qx, qz = s["x"] + math.cos(s["th"]) * (s["l"] / 2 + 2), s["z"] + math.sin(s["th"]) * (s["l"] / 2 + 2)
         th = math.atan2(s["z"] - qz, s["x"] - qx)
         # 10 m/s, 2 m off the nose; near is read in the same evaluate: every box is solid from the start (#807), so the
@@ -273,7 +275,7 @@ def test_j_list_jumps_to_the_depot(server):
         page.wait_for_function("() => document.querySelector('#jump').hidden", timeout=T)
         pos = page.evaluate("() => ({ x: window.__mm.car().x, z: window.__mm.car().z, on: window.__mm.depot().on })")
         b.close()
-    assert math.hypot(pos["x"] - 832.3, pos["z"] + 107.5) < 80, pos
+    assert math.hypot(pos["x"] - DEPOT_X, pos["z"] - DEPOT_Z) < 80, pos
     assert pos["on"] is True, pos
     assert not errors, errors
 
@@ -313,4 +315,20 @@ def test_depot_slab_covers_the_strip_trees_keep_out_and_1952_hides_it(server):
     assert free_mid is False, "trees and props keep out of the strip"
     assert hidden is False, hidden
     assert back is True, back
+    assert not errors, errors
+
+
+def test_passing_by_never_builds_the_depot_but_heading_there_does(server):
+    """#1301: the shrunk build radius (190 m): 195 m from the centre a pass-by lays no slots at all,
+    no collider, no cover -- 150 m in, heading for the depot, it builds."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        page.click("#startbtn", timeout=180000)
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X}, {DEPOT_Z + 195}, 0, 0, 0.1, [])")
+        wait_frames(page, 5)
+        passed = depot(page)
+        page.evaluate(f"() => window.__mm.sim({DEPOT_X}, {DEPOT_Z + 150}, 0, 0, 0.1, [])")
+        page.wait_for_function("() => window.__mm.depot().slots.length > 0", timeout=T)
+        b.close()
+    assert passed["slots"] == [], passed["slots"]
     assert not errors, errors

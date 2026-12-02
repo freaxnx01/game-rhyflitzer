@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 from test_carselect import open_page, wait_frames
 
-DEPOT_X, DEPOT_Z = 832.3, -107.5
+DEPOT_X, DEPOT_Z = 400.0, 170.0   # #1301: the depot's quiet meadow site
 
 
 def pick_tanker(page):
