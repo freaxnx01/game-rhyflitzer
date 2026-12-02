@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from test_multiplayer_cruise import pair_world_fixture, ready_both  # noqa: F401  (registers the `pair_world` fixture)
 from test_multiplayer_lobby import T, connect, net
@@ -14,6 +13,7 @@ WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
 BANK = (1404.4, -425.5)            # Innermattstrasse, 20 m from the water, facing north (-z) -- tests/test_pontoon.py
 NORTH = -math.pi / 2
+BANK2 = (400.0, -432.0)            # #1278: the same south bank ~1 km west, where U lays a 246 m crossing (probed 2026-12-02)
 
 
 def pontoon(page):
@@ -141,28 +141,6 @@ def test_a_bridge_one_player_lays_shows_and_toggles_for_everyone(pair_world):
     assert errors == []
 
 
-def _find_bank2(page):
-    """Find a second Rhine-bank spot at least 150 m from BANK where U lays a bridge (crossingLine succeeds)."""
-    candidates = [
-        (BANK[0] + dx, BANK[1]) for dx in (150, -150, 300, -300)
-    ]
-    for xz in candidates:
-        place(page, xz, NORTH)
-        press_u(page)
-        # A candidate that isn't a valid crossing leaves the pontoon off, so the
-        # wait times out (PlaywrightTimeout); anything else is a genuine page
-        # error and must surface rather than fall through to the next candidate.
-        try:
-            page.wait_for_function("() => window.__mm.pontoon().on", polling=250, timeout=T)
-        except PlaywrightTimeout:
-            continue
-        pontoon_sim(page, 3.2)
-        press_u(page)
-        page.wait_for_function("() => !window.__mm.pontoon().on", polling=250, timeout=T)
-        return xz
-    return None
-
-
 @needs_world
 def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
     """#1278: a guest's U at a second Rhine bank moves the one bridge there -- the host decides, then syncs everyone."""
@@ -170,8 +148,6 @@ def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
     connect(host, guest)
     ready_both(host, guest)
     start_session(host, guest)
-
-    BANK2 = _find_bank2(host)
 
     place(guest, BANK, NORTH)
     press_u(guest)
@@ -181,6 +157,7 @@ def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
 
     place(guest, BANK2, NORTH)
     assert pontoon(guest)["prompt"] == "move"
+    guest.bring_to_front()             # a background tab runs no frames, so hud() would never write #prompt
     guest.wait_for_function(
         "() => /hierher verlegen|move the pontoon/.test(document.querySelector('#prompt').textContent)",
         timeout=T,
