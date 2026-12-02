@@ -4,7 +4,7 @@
 
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 
-export const CODE_VERSION = 5;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course)
+export const CODE_VERSION = 6;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -48,7 +48,7 @@ export function encodePose(p) {
   v.setInt16(26, scaledInt16(p.vx, V_SCALE), true);
   v.setInt16(28, scaledInt16(p.vz, V_SCALE), true);
   v.setInt16(30, scaledInt16(wrapAngle(p.steer), ROT_SCALE), true);
-  v.setUint8(32, p.flags & 0x7f);   // bit 7 is reserved and must stay 0, also in what we send (bit 6 is the horn, #1112)
+  v.setUint8(32, p.flags & 0xff);   // bit 6 is the horn (#1112), bit 7 is the siren (#1279) -- no reserved bit is left
   // bytes 33–35: #836 part b hit relay — byte 33 = to (bits 0–1) | present (bit 2) | n (bits 3–7); bytes 34–35 = closing speed in cm/s
   if (p.hit) {
     v.setUint8(33, (p.hit.to & 3) | HIT_PRESENT | ((p.hit.n & 31) << 3));
@@ -58,13 +58,13 @@ export function encodePose(p) {
 }
 
 // parsePose(buf) — the pose as a fresh object, or null for anything this version refuses: not an ArrayBuffer of
-// exactly 36 bytes, a wrong kind, an id beyond MAX_PLAYERS, a non-finite float, a position or speed out of bounds,
-// or a set reserved flag bit. Never throws on peer input.
+// exactly 36 bytes, a wrong kind, an id beyond MAX_PLAYERS, a non-finite float, or a position or speed out of bounds.
+// Never throws on peer input.
 // The id inside the record is the sender's claim, not a verified fact: parsePose cannot know which peer the buffer
 // arrived from, so a guest could stuff another player's id into a relayed record. Whoever consumes poses (#835 parts
 // b/c) must take the player from netlink's peerId (onPose) and drop a record whose id disagrees with it — anything
 // else lets a guest steer another player's car.
-// #1112: bit 6 of the flags is the horn bit and accepted; bit 7 stays reserved and refused.
+// #1112: bit 6 of the flags is the horn bit. #1279: bit 7 is the siren bit -- no reserved bit is left, so every flags byte is valid.
 export function parsePose(buf) {
   if (!(buf instanceof ArrayBuffer) || buf.byteLength !== POSE_BYTES) return null;
   const v = new DataView(buf);
@@ -77,7 +77,6 @@ export function parsePose(buf) {
   const vx = v.getInt16(26, true) / V_SCALE, vz = v.getInt16(28, true) / V_SCALE;
   if (Math.hypot(vx, vz) > V_MAX) return null;
   const flags = v.getUint8(32);
-  if (flags & 0x80) return null;
   const hb = v.getUint8(33), hc = v.getUint16(34, true);
   let hit = null;
   if (hb & HIT_PRESENT) { hit = { to: hb & 3, n: hb >> 3, c: hc / V_SCALE }; if (hit.c > HIT_C_MAX) return null; }

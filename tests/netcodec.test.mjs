@@ -2,12 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeCode, decodeCode, CODE_TTL, parseMessage, cleanName, encodePose, parsePose, POSE_BYTES, joinLinkFor, readJoinHash, CP_MAX, COURSE_WIRE_MAX } from '../netcodec.js';
+import { FLAG } from '../netsync.js';
 
 const SDP = 'v=0\r\n' + 'a=candidate:1 1 udp 1 192.168.1.2 5000 typ host\r\n'.repeat(8);
 
 test('encodeCode_hostOffer_roundTripsWithRegion', async () => {
   const c = await encodeCode('H', SDP, 'hochrhein', 1000);
-  assert.match(c, /^R5H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
+  assert.match(c, /^R6H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
   assert.deepEqual(await decodeCode(c, 'H', 1010), { ok: true, t: 1000, g: 'hochrhein', sdp: SDP });
 });
 
@@ -24,13 +25,13 @@ test('encodeCode_noDeflateStream_null', async () => {
 test('decodeCode_wrongRoleVersionOrAge_namedError', async () => {
   const g = await encodeCode('G', SDP, null, 1000), h = await encodeCode('H', SDP, 'hochrhein', 1000);
   assert.equal((await decodeCode(g, 'H', 1000)).error, 'role'); assert.equal((await decodeCode(g, 'G', 1000)).ok, true);
-  assert.equal((await decodeCode(h.replace(/^R5/, 'R6'), 'H', 1000)).error, 'version');
+  assert.equal((await decodeCode(h.replace(/^R6/, 'R7'), 'H', 1000)).error, 'version');
   assert.equal(CODE_TTL, 600);
   assert.equal((await decodeCode(h, 'H', 1601)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 939)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 1600)).ok, true);
 });
 
 test('decodeCode_garbageOrHuge_formatOrSize', async () => {
-  for (const g of ['', 'hello', 'R5H.', 'R5H.!!!!', 'R5H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
+  for (const g of ['', 'hello', 'R5H.', 'R6H.!!!!', 'R6H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
   assert.equal((await decodeCode('R5H.' + 'A'.repeat(16001), 'H', 0)).error, 'size');
 });
 
@@ -102,13 +103,21 @@ test('parsePose_badRecords_null', () => {
   assert.equal(parsePose(bad((v) => v.setFloat32(16, 60000, true))), null);   // |z| > 50 km
   assert.equal(parsePose(bad((v) => v.setFloat32(12, -2000, true))), null);   // y below -1000
   assert.equal(parsePose(bad((v) => v.setInt16(26, 20000, true))), null);     // vx 200 m/s
-  assert.equal(parsePose(bad((v) => v.setUint8(32, 0b10000000))), null);       // reserved flag bit (7)
 });
 
 test('encodePose_hornBit_roundTrips', () => {
   const p = parsePose(encodePose({ ...POSE, flags: 1 | 64 }));
   assert.equal(p.flags, 65);
-  assert.equal(new DataView(encodePose({ ...POSE, flags: 0xff })).getUint8(32), 0x7f);   // bit 7 is still never sent
+});
+
+// #1279: bit 7 is the siren bit -- the last reserved bit, now valid and sent through
+test('pose_SirenBit_RoundTrips', () => {
+  const p = parsePose(encodePose({ ...POSE, flags: 1 | FLAG.siren }));
+  assert.equal(p.flags, 129);
+});
+
+test('encodePose_flags_0xff_roundTrips', () => {
+  assert.equal(parsePose(encodePose({ ...POSE, flags: 0xff })).flags, 0xff);
 });
 
 test('parseMessage_pingPongStart_validated', () => {

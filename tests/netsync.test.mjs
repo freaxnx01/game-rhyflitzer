@@ -104,6 +104,7 @@ test('hearGain_distance_fullNearSilentFar', () => {
   assert.ok(a > b && b > 0 && a < 1);
 });
 test('FLAG_horn_bit6', () => { assert.equal(FLAG.horn, 64); });
+test('FLAG_Siren_IsBit7', () => assert.equal(FLAG.siren, 128));
 test('remoteLamps_flags_headBrakeBlinkPhase', () => {
   const f = FLAG.visible | FLAG.head | FLAG.brake | FLAG.left;
   assert.deepEqual(remoteLamps(f, true), { head: true, brake: true, left: true, right: false });
