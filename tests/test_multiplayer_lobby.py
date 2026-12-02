@@ -163,6 +163,7 @@ def test_garbage_on_the_channel_is_counted_and_a_lost_host_sends_the_guest_home(
 
     # the host leaves: the guest reads why and is back on the start screen
     host.click("#mpleave")
+    host.click("#abandonok")                      # #1284: Leave asks first
     guest.wait_for_function("() => document.querySelector('#mplobby').hidden", timeout=T)
     assert guest.text_content("#toast") == "Lost the connection to the host."
     assert guest.evaluate("() => document.querySelector('#overlay').hidden") is False
