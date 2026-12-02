@@ -5219,6 +5219,7 @@ const SFX = (() => {
     whistle() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, WHISTLE, a.currentTime); },
     // the Rhy Blaze's siren: one voice that runs while it is switched on; sirenTo moves it to the next tone (the loop calls it every step)
     siren(on) { if (!on) { if (siren) { siren.stop(); siren = null; } return; } if (siren) return; const a = ctx(); siren = startSiren(a, a.master, SIREN); },
+    sirenVoice() { if (muted || holds.size) return null; const a = ctx(); return startSiren(a, a.master, SIREN); },   // #1279: the other player's siren -- one voice per remote car, level() follows its distance falloff
     sirenTo(freq) { if (siren && siren.freq !== freq) { siren.to(freq, ac.currentTime); } },
     sirenState() { return siren ? { freq: siren.freq } : null; },   // #462: the loco's two-tone whistle
     chuff() { burst(0.16, 380, 0.9, 0.18); },   // #462: one chuff of the cylinders, a short low steam burst
@@ -7937,7 +7938,8 @@ function poseFlags() {
   return (car.visible ? FLAG.visible : 0) | (LIGHTS.head ? FLAG.head : 0) | (LIGHTS.braking ? FLAG.brake : 0)
     | (hazard || HUD.blinker === 'left' ? FLAG.left : 0) | (hazard || HUD.blinker === 'right' ? FLAG.right : 0)
     | (P.nitro ? FLAG.nitro : 0)
-    | (performance.now() < HORN.until ? FLAG.horn : 0);
+    | (performance.now() < HORN.until ? FLAG.horn : 0)
+    | (SIREN_S.on ? FLAG.siren : 0);
 }
 // A6: the pose is read off the visible car, not off P -- roll and pitch live only on car.rotation, and a car parked
 // while its owner walks around stands where parkCarAt left it
@@ -7993,6 +7995,7 @@ function dropNetCar(id) {
 }
 function removeNetMesh(entry) {
   if (!entry.mesh) return;
+  netSirenOff(entry);   // #1279: a dropped car never leaves a siren voice running
   scene.remove(entry.mesh); disposeParked(entry.mesh); entry.mesh = null;
 }
 function dropNetTag(entry) {
@@ -8033,6 +8036,7 @@ function buildNetCar(entry) {
   entry.lamps = built.lamps; entry.trailer = rigTrailer(mesh, def);
   entry.blink = built.blink; entry.flames = built.flames;
   entry.wheels = built.wheels; entry.spin = 0; entry.wheelAt = null;   // #1108: the cloned wheel groups and their roll state
+  entry.beacon = built.beacon.filter(Boolean); for (const m of entry.beacon) m.emissiveIntensity = beaconGlow(0); entry.sirenT = 0; entry.siren = null;   // #1279: the Rhy Blaze's blue lights, dark until the siren runs
   entry.roof = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).y;   // part c: the tag floats above the roof
   if (entry.name && !entry.tag) { entry.tag = netTag(entry.name); scene.add(entry.tag); }
   return true;
@@ -8071,10 +8075,28 @@ function stepRemoteWheels(entry, pose) {
 // ---------- #1112: hearing the other player ----------
 // netGainTo — the distance falloff to a remote car, measured from the own car (on foot P is the walker) to the remote
 // car's sampled position; 0 while the model is not built (nothing is heard from a car this device cannot see).
-const NETHEARD = { horn: 0, knock: 0, last: null };
+const NETHEARD = { horn: 0, knock: 0, siren: 0, last: null };
 const netGainTo = (id) => { const e = NETCARS.get(id); return e && e.mesh ? hearGain(Math.hypot(e.mesh.position.x - P.x, e.mesh.position.z - P.z)) : 0; };
 function netHearHorn(entry, id) { const g = netGainTo(id); if (g < 0.02) return; SFX.hornAt(VEHICLES[entry.car]?.sound?.horn || VEH.sound.horn, g); NETHEARD.horn++; NETHEARD.last = { kind: 'horn', id, g }; }
 function netHearKnock(id, s, l) { const g = netGainTo(id); if (g < 0.02) return; SFX.knock(s, l * g); NETHEARD.knock++; NETHEARD.last = { kind: s, id, g }; }
+// #1279: the other player's siren -- lights always (a level, like the remote blinkers), sound only once in hearing range
+function stepRemoteSiren(entry, id, on, dt) {
+  if (!on) { netSirenOff(entry); return; }
+  entry.sirenT += dt;
+  const levels = beaconLevels(entry.sirenT);
+  entry.beacon.forEach((m, i) => { m.emissiveIntensity = beaconGlow(levels[i]); });
+  const g = netGainTo(id);
+  if (g < 0.02) { if (entry.siren) entry.siren.level(0); return; }
+  if (!entry.siren) entry.siren = SFX.sirenVoice();
+  if (!entry.siren) return;
+  entry.siren.to(sirenNote(entry.sirenT), 0); entry.siren.level(g);
+  NETHEARD.siren++; NETHEARD.last = { kind: 'siren', id, g };
+}
+function netSirenOff(entry) {
+  entry.sirenT = 0;
+  for (const m of entry.beacon || []) m.emissiveIntensity = beaconGlow(0);
+  if (entry.siren) { entry.siren.stop(); entry.siren = null; }
+}
 let knockSentAt = {};
 let knockSeen = {};   // #1179: the host's per-slot knock gate (#1191: keyed per sound, or per prop)
 let pontoonSeen = {};   // #1190: the host's per-slot pontoon lay/take gate
@@ -8090,14 +8112,17 @@ const knockMsg = (s, l, prop, id) => (prop && prop.k !== undefined ? { type: 'kn
 // #1191: the other player's prop falls here too, at any distance
 function netFallKnock(msg) { if (msg.k !== undefined && KNOCK) KNOCK.knockRemote(msg.k, msg.i, msg.a, msg.l); }
 // from the loop: at most one model is built per frame, then every remote car is put where its sender was DELAY ms ago
+let netStepAt = 0;
 function stepNetCars() {
   if (!NET.session) return;
   const now = hostNow();
   const flashOn = Math.floor(performance.now() / 350) % 2 === 0;   // the same 350 ms cadence the driven car's blinkers use
+  const nowMs = performance.now(), dt = Math.min((nowMs - (netStepAt || nowMs)) / 1000, 0.25); netStepAt = nowMs;
   let built = false;
   for (const id of [...NETCARS.keys()]) {
     const entry = NETCARS.get(id);
     if (entry.leaving != null) {   // part c: fade the car out over FADE ms, holding its last pose, then remove it
+      netSirenOff(entry);
       const a = fadeAlpha(performance.now() - entry.leaving);
       for (const m of netEntryMats(entry.mesh)) m.opacity = a;
       if (entry.tag) entry.tag.material.opacity = a;
@@ -8109,7 +8134,7 @@ function stepNetCars() {
     const pose = sampleRemote(entry.track, now);
     entry.mesh.visible = !!pose && !!(pose.flags & FLAG.visible);
     if (entry.tag) entry.tag.visible = entry.mesh.visible;
-    if (!pose) continue;
+    if (!pose) { netSirenOff(entry); continue; }
     entry.mesh.position.set(pose.x, pose.y, pose.z);
     entry.mesh.rotation.set(pose.rx, pose.ry, pose.rz);
     if (entry.trailer) swingRemoteTrailer(entry.trailer, pose);
@@ -8128,6 +8153,7 @@ function stepNetCars() {
     const horning = !!(pose.flags & FLAG.horn);   // #1112: fire on the rising edge only — the bit is a level, the honk a one-shot
     if (horning && !entry.horning) netHearHorn(entry, id);
     entry.horning = horning;
+    stepRemoteSiren(entry, id, !!(pose.flags & FLAG.siren) && entry.mesh.visible, dt);
     if (entry.tag) {
       const tx = pose.x, ty = pose.y + entry.roof + 1.2, tz = pose.z;
       const d = camera.position.distanceTo(new THREE.Vector3(tx, ty, tz)), s = tagScale(d);
@@ -8267,7 +8293,7 @@ window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: 
 window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netopp').textContent, result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the position line; #1119: the opponent list; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
-window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels
+window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights
 window.__mm.netHeard = () => ({ ...NETHEARD }); window.__mm.netKnock = (s, l) => netSendKnock(s, l);   // #1112 test hooks: what a remote horn/knock this device actually played (after the gain gate), and the real sender path
 window.__mm.netContacts = () => netContacts().map(({ id, hit }) => ({ id, pen: hit.pen }));   // #836: the overlaps the own car has now
 window.__mm.netDrawn = () => [...NETCARS].map(([id, e]) => ({ id, car: drawn(e.mesh), tag: drawn(e.tag) }));   // #1109: drawn up to the scene (surfaceRoot hides below ground)
@@ -8318,6 +8344,7 @@ function cloneStageVehicle(id, paint, remote) {
   let mesh = null, bodyPaint = null;
   const lamps = { head: [], tail: [] };
   const blink = { left: null, right: null };
+  const beacon = [];
   let wheels = [];
   let flameGroup = null;
   withStageVehicle(id, paint, (stage) => {
@@ -8334,12 +8361,12 @@ function cloneStageVehicle(id, paint, remote) {
     for (const i of dropIdx.sort((a, b) => b - a)) g.remove(g.children[i]);
     const headMats = new Set([carMats.lampHead, ...GLTF_LAMPS.head]);
     const tailMats = new Set([carMats.lampTail, ...GLTF_LAMPS.tail]);
-    g.traverse(o => { if (!o.isMesh) return; const src = Array.isArray(o.material) ? o.material : [o.material]; o.material = src.map(m => { const c = m.clone(); if (headMats.has(m)) lamps.head.push(c); if (tailMats.has(m)) lamps.tail.push(c); return c; }); if (src.length === 1) o.material = o.material[0]; });
+    g.traverse(o => { if (!o.isMesh) return; const src = Array.isArray(o.material) ? o.material : [o.material]; o.material = src.map(m => { const c = m.clone(); if (headMats.has(m)) lamps.head.push(c); if (tailMats.has(m)) lamps.tail.push(c); if (Number.isInteger(m.userData.beacon)) beacon[m.userData.beacon] = c; return c; }); if (src.length === 1) o.material = o.material[0]; });
     if (blink.left) blink.left.visible = false;
     if (blink.right) blink.right.visible = false;
     bodyPaint = stagePaint(g, def); mesh = g;
   });
-  return { mesh, paint: bodyPaint, lamps, blink, flames: flameGroup, wheels };
+  return { mesh, paint: bodyPaint, lamps, blink, flames: flameGroup, wheels, beacon };
 }
 function buildDepotSlot(s) {
   const def = VEHICLES[s.id];
