@@ -2287,7 +2287,10 @@ function railDist(x, z) { if (!RAIL_GRID) { RAIL_GRID = makeGrid(64); for (const
 function roadDist(x, z, reach = 32) { let m = 1e9; for (const { r, i } of gridQuery(ROAD_GRID, x, z, reach)) m = Math.min(m, segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) - r.w / 2); return m; }
 const YARD = L ? yardFor(REGION.id) : null;   // #415: the Crash-Platz keeps trees, fields and houses out
 const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: the ostrich paddock, Hochrhein world only (as DEPOT_S)
-function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
+const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
+let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
+function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
+window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 const PLASTER = ['#e9dfc8', '#e5cfa8', '#d9c2a0', '#f0e6d6', '#d8c9b8', '#e8d3b0', '#cdb894', '#f2e0c0', '#dfe3d8', '#e6d4c4'];
 const ROOFS = ['#8a3a2a', '#7a3f30', '#9a4a34', '#6e3a30', '#5a4a48', '#8a5a3a'];
 function house(x, z, rot, w, d, floors, style) { const b = terrainH(x, z), h = floors * 3 + 0.4, wc = col(PLASTER[Math.floor(rr(0, PLASTER.length))]), rc = col(ROOFS[Math.floor(rr(0, ROOFS.length))]); box(w, h + 3, d, x, b - 3, z, rot, wc, rnd() < 0.5 ? 'wall' : 'wallDoor', [4, 3], 3.1); const rh = style === 'oldtown' ? Math.min(w, d) * 0.55 : Math.min(w, d) * 0.4; if (w >= d) gable(w, d, b + h, rh, x, z, rot, rc, wc); else gable(d, w, b + h, rh, x, z, rot + Math.PI / 2, rc, wc); addOBB(x, z, w, d, rot, b + h); }
@@ -2879,6 +2882,18 @@ function yardGround(y) {
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
   window.__mm.counts.yardGround = { cells: nx * nz, x0: y.x0, z0: y.z0, length: y.length, width: y.width, lift: 0.04, polygonOffset: -3 };
 }
+// #1301: the depot's concrete slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park
+// (like the Crash-Platz's #426 slab: 4 cm over the terrain on a 5 m grid, polygonOffset -3 beats the field's -1)
+function depotGround() {
+  const x0 = DEPOT.x - DEPOT.len / 2 - 3, z0 = DEPOT.z - DEPOT.depth / 2 - 3, length = DEPOT.len + 6, width = DEPOT.depth + 6;
+  const nx = Math.ceil(length / 5), nz = Math.ceil(width / 5), pos = [], uv = [], idx = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + length * i / nx, z = z0 + width * j / nz; pos.push(x, terrainH(x, z) + 0.04, z); uv.push(x / 4, z / 4); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }   // face up (+y)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
+  DEPOT_GROUND = m;
+  window.__mm.counts.depotGround = { x0, z0, length, width, lift: 0.04, visible: true };
+}
 function crashSign() {
   const s = yardStart(YARD), x = s.x + 4, z = s.z - 5, b = terrainH(x, z), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }));
   pole.position.set(x, b + 1.4, z); signs.add(pole);
@@ -3417,7 +3432,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; osmBuilding(b); ERA_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
-  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); }   // #415, #426
+  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround();   // #415, #426; #1301: the depot's slab, built once with the world
   if (L && L.parking.length) parkingMeshes(L.parking);
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
     const lm = L.anchors.landmarks, at = (k) => lm[k];
@@ -8256,7 +8271,7 @@ window.__mm.netDrawn = () => [...NETCARS].map(([id, e]) => ({ id, car: drawn(e.m
 // materials deep-cloned so no later applyPaint reaches them), one solid per slot and the driven car's slot empty.
 // #807: only the nearest DEPOT.nearMax slots get a real model -- all 21 at once crashed a weak GPU. Every other slot
 // waits under a car cover (one InstancedMesh per kind, car and long); driving away frees the models and the files the depot fetched.
-const DEPOT_S = { on: REGION.id === 'hochrhein' && !REGION.generated, slots: null, built: new Map(), solids: new Map(), loadChain: Promise.resolve(),
+const DEPOT_S = { on: DEPOT_ON, slots: null, built: new Map(), solids: new Map(), loadChain: Promise.resolve(),
   boxes: null, boxAt: [], boxMats: [], boxHidden: [], owned: new Set(), queued: new Set(), wants: { load: [], keep: new Set() } };
 // the parked vehicle in reach of E: on foot within the walker's enterReach, in the car within reachCar and only nearly stopped
 function depotNear() {
@@ -8390,11 +8405,13 @@ function requestDepotModel(id) {
 function eraHideDepot() {   // #530: the lot is hidden, the slots stay laid out for the way back
   for (const sl of DEPOT_S.slots ?? []) { const b = DEPOT_S.built.get(sl.id), solid = DEPOT_S.solids.get(sl.id); if (solid) solid.off = true; if (b) b.mesh.visible = false; }
   for (const c of [DEPOT_S.boxes?.car, DEPOT_S.boxes?.long]) if (c) c.visible = false;
+  if (DEPOT_GROUND) { DEPOT_GROUND.visible = false; window.__mm.counts.depotGround.visible = false; }   // #1301: the slab goes with the lot
 }
 function stepDepot() {
   if (!DEPOT_S.on || WRECK_S.on) return;
   const dist = Math.hypot(P.x - DEPOT.x, P.z - DEPOT.z);
-  if (ERA.on) { eraHideDepot(); return; }   // #530: the car park is a field in 1952: vehicles, covers and colliders gone
+  if (ERA.on) { eraHideDepot(); return; }   // #530: the meadow is a field in 1952: vehicles, covers, slab and colliders gone
+  if (DEPOT_GROUND && !DEPOT_GROUND.visible) { DEPOT_GROUND.visible = true; window.__mm.counts.depotGround.visible = true; }   // #1301: the way back from 1952 shows the slab again
   if (!DEPOT_S.slots) {
     if (dist > DEPOT.build) return;
     try { DEPOT_S.slots = depotLayout(vehicleIds(), VEHICLES); } catch (e) { console.warn(e.message); DEPOT_S.slots = []; }

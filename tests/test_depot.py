@@ -289,3 +289,28 @@ def test_no_depot_row_in_ehrendingen(server):
     assert "Fahrzeug-Depot" not in got["names"], got
     assert got["on"] is False, got
     assert not errors, errors
+
+
+# ---------- the meadow site's ground (#1301) ----------
+def test_depot_slab_covers_the_strip_trees_keep_out_and_1952_hides_it(server):
+    """#1301: the meadow site carries a concrete slab (the strip plus a 3 m apron), trees and props keep out of the
+    strip, and the 1952 layer hides the slab with the rest of the depot -- the way back shows it again."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server, block_world=False)
+        page.click("#startbtn", timeout=180000)
+        g = page.evaluate("() => window.__mm.counts.depotGround")
+        free_mid = page.evaluate("() => window.__mm.free(400, 170, 1)")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.wait_for_function("() => window.__mm.counts.depotGround.visible === false", timeout=60000)
+        hidden = page.evaluate("() => window.__mm.counts.depotGround.visible")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        page.wait_for_function("() => window.__mm.counts.depotGround.visible === true", timeout=60000)
+        back = page.evaluate("() => window.__mm.counts.depotGround.visible")
+        b.close()
+    assert g and g["x0"] == 400 - 65 - 3 and g["length"] == 136 and g["width"] == 36, g
+    assert free_mid is False, "trees and props keep out of the strip"
+    assert hidden is False, hidden
+    assert back is True, back
+    assert not errors, errors
