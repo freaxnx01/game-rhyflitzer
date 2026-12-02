@@ -94,3 +94,50 @@ def test_host_toggle_and_guest_text_follow_one_setting(pair):
     guest.wait_for_function("() => window.__mm.net().lobby?.course === 'turn'")
 
     assert not errors
+
+
+def test_host_repeated_hello_with_non_default_course_preserves_mode(pair):
+    """When a guest resends hello (repeated hello), host sends back the lobby with the correct course mode."""
+    host, guest, errors = pair
+    connect(host, guest)
+
+    host.bring_to_front()
+    # Host sets course to random (non-default)
+    host.locator("#mpcoursebtns button[data-course=random]").click()
+    host.wait_for_function("() => window.__mm.settings().course === 'random'")
+
+    guest.bring_to_front()
+    guest.wait_for_function("() => window.__mm.net().lobby?.course === 'random'")
+
+    # Test the repeated-hello code path: inject a hello message to simulate the guest resending the hello
+    # (e.g., because the first response was lost due to network issues)
+    host.bring_to_front()
+
+    # Set up message capture before sending the repeated hello
+    host.evaluate("""
+      () => {
+        window.__capturedLobbyMessages = [];
+        const originalSend = window.__mm.net().link.send;
+        window.__mm.net().link.send = function(peerId, msg) {
+          if (msg.type === 'lobby') {
+            window.__capturedLobbyMessages.push({ peerId, msg });
+          }
+          return originalSend.call(this, peerId, msg);
+        };
+      }
+    """)
+
+    # Send a hello message from the guest (simulating a resent hello if the first response was lost)
+    guest.evaluate("() => { window.__mm.net().link.send('host', { type: 'hello', name: 'Ben', custom: undefined }); }")
+
+    # Give the host time to process and respond
+    host.wait_for_function(
+        "() => window.__capturedLobbyMessages.length > 0 && window.__capturedLobbyMessages[window.__capturedLobbyMessages.length - 1].msg.course === 'random'",
+        timeout=T
+    )
+
+    # Verify the most recent lobby message sent includes the correct course mode
+    latest_msg = host.evaluate("() => window.__capturedLobbyMessages[window.__capturedLobbyMessages.length - 1].msg")
+    assert latest_msg["course"] == "random", f"Expected course='random', got {latest_msg.get('course')}"
+
+    assert not errors
