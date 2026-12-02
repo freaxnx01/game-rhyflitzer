@@ -1075,7 +1075,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor } from './trees.js';
+import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { crownFor } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
@@ -1286,6 +1286,10 @@ const VP = (arr) => arr.map(p => V(p[0], p[1]));
 // ---------- procedural textures ----------
 function makeTex(w, h, draw, opts = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = opts.alpha ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function noise(g, w, h, base, amt, n = 1800) { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = Math.floor(rr(-amt, amt)); g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},.35)`; g.fillRect(rr(0, w), rr(0, h), rr(2, 8), rr(2, 8)); } }
+// #1062/#1302: the season, once at world build -- September to November the deciduous crowns wear autumn colours, December to
+// February they stand bare and the ground is dull. ?season=autumn|winter|green overrides the date, for screenshots. It lives
+// above the texture build: the winter tree texture and atlas (below TEX.tree) are drawn only when it is winter.
+const SEASON = (() => { const q = new URLSearchParams(location.search).get('season'); return q === 'autumn' || q === 'winter' || q === 'green' ? q : seasonFor(new Date()); })();
 const TEX = {};
 // asphalt photographed on the Sisseln Hauptstrasse (rectified, tiled); drawn over the noise so the seeded RNG sequence stays the same
 const ASPHALT = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = 'textures/asphalt_sisseln.jpg'; });
@@ -1326,6 +1330,39 @@ TEX.retaining = makeTex(512, 512, (g, w, h) => { let s = 1260; const lr = (a, b)
   for (let i = 0; i < 14; i++) { const x = lr(0, w), y0 = lr(0, h * 0.6); g.fillStyle = `rgba(${lr(0, 1) < 0.4 ? '225,225,215' : '55,58,52'},${lr(.05, .12)})`; g.fillRect(x, y0, lr(2, 7), lr(h * 0.2, h - y0)); }   // a few streaks, some lime, some dirt
 });
 TEX.tree = makeTex(128, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#5a3a22'; g.fillRect(58, 150, 12, 106); const blobs = [[64, 90, 44], [40, 120, 34], [88, 118, 34], [64, 50, 30], [50, 80, 30], [80, 76, 30]]; for (const [x, y, r] of blobs) { g.fillStyle = `rgb(${40 + rr(0, 30)},${90 + rr(0, 50)},${30 + rr(0, 25)})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(140,200,90,.35)'; g.beginPath(); g.arc(rr(30, 98), rr(40, 140), rr(3, 8), 0, 7); g.fill(); } }, { alpha: true });
+// #1302: the bare-tree texture, drawn only in winter with a local LCG (seed 1302, the TEX.concrete pattern), never rr(): the
+// texture is built on every page load and must not shift the seeded hand layout (#439). The trunk as in TEX.tree (#5a3a22,
+// 12 px from y 150 down) carried up to y ~70 tapering to 4 px; 8 primary branches 4..6 px forking twice into 2..3 px twigs in
+// #5a4634..#3e2e22, then ~200 fine 2 px twig strokes (1 px lines would be dropped by the mip chain plus alphaTest 0.5).
+// The crown stays sparse -- the sky shows through, it is a bare tree, not a brown blob.
+if (SEASON === 'winter') {
+  TEX.treeBare = makeTex(128, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    let s = 1302; const lr = (a, b) => a + (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * (b - a);
+    const cols = ['#5a4634', '#4e3c2c', '#443327', '#3e2e22'], segs = [];
+    g.lineCap = 'round';
+    const limb = (x0, y0, x1, y1, wd, ci) => { g.strokeStyle = cols[ci]; g.lineWidth = wd; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); segs.push([x0, y0, x1, y1, Math.atan2(y1 - y0, x1 - x0)]); };
+    const fork = (x, y, ang, len, wd, depth, ci) => {
+      const x1 = x + Math.cos(ang) * len, y1 = y + Math.sin(ang) * len;
+      limb(x, y, x1, y1, wd, ci);
+      if (!depth) return;
+      for (let f = 0; f < 2; f++) fork(x1, y1, ang + lr(-0.75, 0.75), len * lr(0.4, 0.6), Math.max(2, wd - 3), depth - 1, Math.min(3, ci + 1));
+    };
+    g.strokeStyle = '#5a3a22';
+    g.lineWidth = 12; g.beginPath(); g.moveTo(64, 256); g.lineTo(64, 150); g.stroke();   // the trunk as in TEX.tree
+    g.lineWidth = 9; g.beginPath(); g.moveTo(64, 150); g.lineTo(64, 112); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(64, 112); g.lineTo(64, 88); g.stroke();
+    g.lineWidth = 4; g.beginPath(); g.moveTo(64, 88); g.lineTo(64, 70); g.stroke();   // carried up to y ~70, tapering to 4 px
+    for (let i = 0; i < 8; i++) fork(64, 118 - (i % 3) * 14, -Math.PI / 2 + (i / 7 - 0.5) * 2.5 + lr(-0.15, 0.15), lr(34, 50), Math.floor(lr(4, 6)), 2, 0);
+    for (let i = 0; i < 200; i++) {   // fine twig strokes anchored on the limbs, 2 px so the mip chain keeps them
+      const [x0, y0, x1, y1, a] = segs[Math.floor(lr(0, segs.length))], t = lr(0.3, 1);
+      const px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t, ta = a + lr(-0.9, 0.9), tl = lr(5, 12);
+      limb(px, py, px + Math.cos(ta) * tl, py + Math.sin(ta) * tl, 2, Math.floor(lr(1, 4)));
+    }
+  }, { alpha: true });
+  // the atlas: today's leafy texture in the left half, the bare one in the right -- drawImage only, no redraw, no RNG
+  TEX.treeAtlas = makeTex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); g.drawImage(TEX.tree.image, 0, 0); g.drawImage(TEX.treeBare.image, 128, 0); }, { alpha: true });
+}
 // ribbon UVs: u runs across the track, v along it -> sleepers are bars across (u), the two rails run along (v)
 TEX.rail = makeTex(256, 64, (g, w, h) => { noise(g, w, h, '#7a7468', 20, 500); g.fillStyle = '#5a4a3a'; for (let y = 0; y < h; y += 16) g.fillRect(w * 0.14, y + 4, w * 0.72, 7); g.fillStyle = '#b8b8b8'; g.fillRect(w * 0.3 - 3, 0, 6, h); g.fillRect(w * 0.7 - 3, 0, 6, h); });
 TEX.check = makeTex(128, 128, (g, w, h) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#14171d' : '#f5efe0'; g.fillRect(x * 32, y * 32, 32, 32); } });
@@ -3788,7 +3825,7 @@ if (NATLINES) {
 // fine tier (80-triangle balls, 3-tier spruce), 'forest' = the coarse tier (today's 20-triangle ball and 6-triangle cone).
 // Trunks: 6-segment closed (fine) or 4-segment open (coarse) cylinders; the birch trunk is white with dark marks on a few faces.
 function crownGeometry(species, tier) {
-  const c = crownFor(species, tier), g = new THREE.BufferGeometry();
+  const c = crownFor(species, tier, SEASON), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(c.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(c.normal, 3)); g.setAttribute('color', new THREE.BufferAttribute(c.color, 3));
   return g;
 }
@@ -3803,6 +3840,7 @@ function treeGeometries(detail) {
 }
 const TREE_GEO = { single: treeGeometries('single'), forest: treeGeometries('forest') };
 const TREE_MAT = { crown: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, flatShading: true, roughness: 1 }), bark: new THREE.MeshStandardMaterial({ color: 0x6a4a30, flatShading: true, roughness: 1 }), birch: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, flatShading: true, roughness: 1 }) };
+if (SEASON === 'winter') TREE_MAT.crown.side = THREE.DoubleSide;   // #1302: a bare blade is a single-sided quad; the spruce cones draw their insides too, harmless
 // #734: the wind. The crown's vertex shader bends the unit crown by its height (the base stands, the top moves uWind crown
 // radii) with a phase from the tree's position, so neighbours are out of step. uTime is advanced by the loop while playing.
 const TREE_WIND = { time: { value: 0 }, amp: { value: 0.035 }, patched: false };
@@ -3819,25 +3857,30 @@ TREE_MAT.crown.onBeforeCompile = (shader) => {
 };
 TREE_MAT.crown.customProgramCacheKey = () => 'tree-wind';
 const TREE_UP = new THREE.Vector3(0, 1, 0);
-// #1062: the season, once at world build -- September to November the deciduous crowns wear autumn colours. ?season=autumn|green
-// overrides the date, for screenshots.
-const SEASON = (() => { const q = new URLSearchParams(location.search).get('season'); return q === 'autumn' || q === 'green' ? q : seasonFor(new Date()); })();
 // #1062: in autumn a billboard's vertex tint colours its crown texels only; the trunk texels (brown: red over green in the one
-// tree texture) keep the species' green-season tint, carried per tree in a trunkTint attribute. Green season: no patch, no attribute.
-function autumnBillboardShader(m) {
-  if (SEASON !== 'autumn') return m;
+// tree texture) keep the species' green-season tint, carried per tree in a trunkTint attribute. #1302: in winter the map is the
+// tree atlas (leafy left half, bare right half) and a per-tree `bare` attribute shifts u into the bare half -- on the bare half
+// every texel is brown (r >= g), so the shader's trunk branch tints the twigs with the species' green-season tint. Green
+// season: no patch, no attribute.
+function seasonBillboardShader(m) {
+  if (SEASON === 'green') return m;
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 trunkTint;\nvarying vec3 vTrunkTint;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvTrunkTint = trunkTint;');
+    if (SEASON === 'winter') shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float bare;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vMapUv.x * 0.5 + bare * 0.5;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTrunkTint;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vTrunkTint, vColor, step(diffuseColor.r, diffuseColor.g));');
   };
-  m.customProgramCacheKey = () => 'tree-autumn';
+  m.customProgramCacheKey = () => 'tree-' + SEASON;
   return m;
 }
 function trunkTintAttribute(count, tint, instanced) { const arr = new Float32Array(count * 3); for (let i = 0; i < count; i++) arr.set(tint, i * 3); return instanced ? new THREE.InstancedBufferAttribute(arr, 3) : new THREE.BufferAttribute(arr, 3); }
+// #1302: the per-tree flag that picks the bare half of the winter atlas (0/1; per vertex on the merged treeBill, per instance on a forest tile)
+function bareAttribute(count, bare, instanced) { const arr = new Float32Array(count); for (let i = 0; i < count; i++) arr[i] = bare; return instanced ? new THREE.InstancedBufferAttribute(arr, 1) : new THREE.BufferAttribute(arr, 1); }
 // one InstancedMesh per species and part for trees [x, z, h, y, kind]; jitter[i] = [u1, u2] is the tree's colour jitter (the caller's rng, in its order)
 function speciesMeshes(trees, G, jitter, shadows) {
   const by = new Map(SPECIES.map(s => [s, []])); trees.forEach((t, i) => by.get(treeSpecies(t[0], t[1], t[4])).push(i));
@@ -3856,7 +3899,7 @@ function speciesMeshes(trees, G, jitter, shadows) {
   }
   return out;
 }
-const treeGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON === 'autumn') g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); treeGeos.push(g); } }
+const treeGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON !== 'green') { g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); g.setAttribute('bare', bareAttribute(g.attributes.position.count, isBare(sp, SEASON) ? 1 : 0, false)); } treeGeos.push(g); } }
 const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.userData.role = 'tree'; scene.add(treeBill);
 const TREE_SOLID = speciesMeshes(window.__TREES, TREE_GEO.single, window.__TREES.map(() => [rnd(), rnd()]), true); scene.add(...TREE_SOLID);
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
@@ -3865,13 +3908,14 @@ const FOREST_MESHES = [];
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
   for (const list of tiles.values()) {
-    const autumn = SEASON === 'autumn', trunk = autumn ? trunkTintAttribute(list.length, [1, 1, 1], true) : null;   // #1062: per tile its own geometry carries the per-tree trunk tint
-    const bill = new THREE.InstancedMesh(autumn ? fbill.clone().setAttribute('trunkTint', trunk) : fbill, new THREE.MeshBasicMaterial(), list.length), jitter = [];
+    const seasonal = SEASON !== 'green', trunk = seasonal ? trunkTintAttribute(list.length, [1, 1, 1], true) : null, bare = seasonal ? bareAttribute(list.length, 0, true) : null;   // #1062/#1302: per tile its own geometry carries the per-tree trunk tint and the atlas-half flag
+    const bill = new THREE.InstancedMesh(seasonal ? fbill.clone().setAttribute('trunkTint', trunk).setAttribute('bare', bare) : fbill, new THREE.MeshBasicMaterial(), list.length), jitter = [];
     list.forEach(([x, z, h, ty, kind], i) => {
       jitter.push([frnd(), frnd()]);
       const sp = treeSpecies(x, z, kind), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x));
       q.setFromAxisAngle(TREE_UP, (frnd() - 0.5) * 0.4); m.compose(new THREE.Vector3(x, ty, z), q, new THREE.Vector3(h * b.w, h, h * b.w)); bill.setMatrixAt(i, m); bill.setColorAt(i, c.setRGB(...tints.crown));
       if (trunk) trunk.set(tints.trunk, i * 3);
+      if (bare) bare.setX(i, isBare(sp, SEASON) ? 1 : 0);
     });
     bill.computeBoundingSphere(); scene.add(bill);
     const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false); scene.add(...coarse);
@@ -3894,6 +3938,9 @@ function stepTreeLod() {
 }
 window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, fineTrees: 0, coarseTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
 window.__mm.season = SEASON;
+// #1302: what the winter look actually built -- the bare crown (twig fan) against the spruce cone, the crown material's
+// side and which map the original style's billboards sample
+window.__mm.winterLook = () => ({ season: SEASON, crownTris: { deciduous: TREE_GEO.single.crowns.deciduous.attributes.position.count / 3, spruce: TREE_GEO.single.crowns.spruce.attributes.position.count / 3 }, crownSide: TREE_MAT.crown.side, billMap: treeBill.material.map === TEX.treeAtlas ? 'atlas' : 'tree' });
 window.__mm.treeWind = () => ({ time: TREE_WIND.time.value, amp: TREE_WIND.amp.value, patched: TREE_WIND.patched });
 window.__mm.treeSpecies = () => { const n = { single: {}, forest: {} }, add = (to, im) => { if (im.userData.part === 'crown') to[im.userData.species] = (to[im.userData.species] || 0) + im.count; }; for (const im of TREE_SOLID) add(n.single, im); for (const f of FOREST_MESHES) for (const im of f.coarse) add(n.forest, im); return n; };
 // checkpoints and finish
@@ -4354,7 +4401,7 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 // full-strength sky reflection clips to white, so it is toned down; smooth has ACES to roll the highlights off and gets 1.0.
 const STYLES = {
   original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320, 1400), hemi: 0.95, sunI: 0.75, shadows: false, carShadow: 0.55, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
-    mat: (role) => { const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; autumnBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
+    mat: (role) => { const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
   smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095), hemi: 0.55, sunI: 1.6, shadows: true, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: '#7aa356', field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', stone: '#b6b0a4', retaining: '#b3b2ae', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role]; if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
