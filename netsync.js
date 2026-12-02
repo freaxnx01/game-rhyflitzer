@@ -16,7 +16,8 @@ export const FADE = 1000;        // ms: a leaving player's car fades out over th
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // The pose record's flag bits, shared by part b's encoder and part c's lamps. #1112: bit 6 is the horn.
-export const FLAG = { visible: 1, head: 2, brake: 4, left: 8, right: 16, nitro: 32, horn: 64 };
+// #1279: bit 7 is the siren -- the last free bit, so no reserved bit is left after this one.
+export const FLAG = { visible: 1, head: 2, brake: 4, left: 8, right: 16, nitro: 32, horn: 64, siren: 128 };
 
 // ---- #1112: hearing the other player ----
 export const HEAR_NEAR = 12;       // m: a remote sound is at full volume up to here
