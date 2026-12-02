@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { GEMEINDEN, GEMEINDEN_DE, LANDMARK_INFO, GEMEINDEN_EHRENDINGEN, LANDMARK_INFO_EHRENDINGEN, chipRows, foldText, landmarkEntries, filterLandmarks, gemeindenOf, faceToward, rampApproach } from '../landmarks.js';
+import { depotStart } from '../depot.js';   // #1301: the landmark's jump target and depotStart stay one
 
 const ANCHORS = { muenster: { x: -1331, z: -172.7 }, smileKreisel: { x: 1270, z: -148 } };
 const BUILDINGS = [{ id: '171822634', ring: [[0, 0], [10, 0], [10, 20], [0, 20]] }];
@@ -117,12 +118,12 @@ test('landmarkEntries passes a jump spot through as j (#79)', () => {
   assert.deepEqual(landmarkEntries(info, ANCHORS, []), [{ n: 'Brücke', g: 'Stein', x: -1331, z: -172.7, j: [10, 20] }]);
 });
 
-test('LANDMARK_INFO has the vehicle depot at the DSM car park, in Eiken (#553)', () => {
+test('LANDMARK_INFO has the vehicle depot on the depot meadow, in Eiken (#553)', () => {
   const d = LANDMARK_INFO.find(l => l.name === 'Fahrzeug-Depot');
-  assert.deepEqual([d.gemeinde, d.at], ['Eiken', [832.3, -107.5]]);
-  assert.ok(Array.isArray(d.jump) && d.jump.length === 2);
+  assert.deepEqual([d.gemeinde, d.at], ['Eiken', [400, 170]]);
+  assert.deepEqual(d.jump, [depotStart().x, depotStart().z]);   // #1301: the strip's west end, facing east down the rows
   const e = landmarkEntries(LANDMARK_INFO, {}, []).find(x => x.n === 'Fahrzeug-Depot');
-  assert.deepEqual(e, { n: 'Fahrzeug-Depot', g: 'Eiken', x: 832.3, z: -107.5, modern: true, j: [770, -107.5], depot: true });
+  assert.deepEqual(e, { n: 'Fahrzeug-Depot', g: 'Eiken', x: 400, z: 170, modern: true, j: [337.7, 170], depot: true });
 });
 
 test('faceToward keeps a heading towards the target and flips one away from it (#79)', () => {

@@ -356,11 +356,11 @@ def test_style_switch_while_today_restyles_the_1952_fields(server):
 
 @needs_world
 def test_1952_hides_the_depot(server):
-    """#530: the vehicle depot stands on a DSM car park inside the Sisslerfeld site: in 1952 its vehicles, covers and colliders are gone, no J entry, no boarding."""
+    """#530: the vehicle depot stands on the meadow west of the Sisslerfeld site (#1301): in 1952 its vehicles, covers and colliders are gone, no J entry, no boarding."""
     depot = "() => window.__mm.depot()"
     with sync_playwright() as p:
         b, page = open_game(p, server)
-        page.evaluate("() => window.__mm.sim(780, -107.5, 0, 0, 0.1, [])")
+        page.evaluate("() => window.__mm.sim(345, 170, 0, 0, 0.1, [])")   # #1301: 55 m short of the new depot centre, within show
         page.wait_for_function("() => { const d = window.__mm.depot(); return d.slots.length > 0 && d.slots.some(s => s.shown && s.solid); }", timeout=240000)
         page.keyboard.press("j")
         page.wait_for_function("() => window.__mm.jumpList().length > 0", timeout=60000)
