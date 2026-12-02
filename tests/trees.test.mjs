@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPECIES, KINDS, SPECIES_WEIGHTS, SPECIES_SHAPE, LOD, lodTier, treeHash, treeSpecies, treeParts, treeColour, billShape, billTints, seasonFor } from '../trees.js';
+import { SPECIES, KINDS, SPECIES_WEIGHTS, SPECIES_SHAPE, LOD, lodTier, treeHash, treeSpecies, treeParts, treeColour, billShape, billTints, seasonFor, isBare } from '../trees.js';
 import { rng } from '../world.js';
 
 const samples = (kind, n, seed = 7) => { const r = rng(seed), out = {}; for (const s of SPECIES) out[s] = 0; for (let i = 0; i < n; i++) out[treeSpecies(-3000 + r() * 6000, -3000 + r() * 6000, kind)]++; return out; };
@@ -119,14 +119,16 @@ test('billShape: per-species width and tint for the billboard style', () => {
 const AUTUMN_SPECIES = ['deciduous', 'birch', 'poplar', 'fruit'];
 const hsl2rgb = (h, s, l) => { const f = (n) => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
 
-test('seasonFor: September to November are autumn, every other month is green (local time)', () => {
+test('seasonFor: September to November are autumn, December to February winter, the rest green (local time)', () => {
   for (let m = 0; m < 12; m++) {
     const season = seasonFor(new Date(2026, m, 15, 12));
-    assert.equal(season, m >= 8 && m <= 10 ? 'autumn' : 'green', `month ${m + 1}`);
+    assert.equal(season, m >= 8 && m <= 10 ? 'autumn' : m === 11 || m <= 1 ? 'winter' : 'green', `month ${m + 1}`);
   }
   assert.equal(seasonFor(new Date(2026, 8, 1, 0, 0, 1)), 'autumn', 'the first second of September');
-  assert.equal(seasonFor(new Date(2026, 11, 1, 0, 0, 0)), 'green', 'the first second of December');
+  assert.equal(seasonFor(new Date(2026, 11, 1, 0, 0, 0)), 'winter', 'the first second of December');
   assert.equal(seasonFor(new Date(2026, 10, 30, 23, 59)), 'autumn', 'the last minute of November');
+  assert.equal(seasonFor(new Date(2027, 1, 28, 23, 59)), 'winter', 'the last minute of February');
+  assert.equal(seasonFor(new Date(2027, 2, 1)), 'green', 'the first of March');
 });
 
 test('treeColour in the green season (and without a season) is exactly what it was', () => {
@@ -192,4 +194,42 @@ test('billTints: the crown takes the season tint, the trunk keeps the species ti
   }
   assert.deepEqual(billTints('spruce', 'autumn', 0.5), billTints('spruce', 'green', 0.5));
   assert.notDeepEqual(billTints('deciduous', 'autumn', 0).crown, billTints('deciduous', 'autumn', 0).trunk);
+});
+
+// #1302: winter, December to February -- the deciduous species are bare (a winter palette marks them, as autumn does),
+// the spruce stays green; the twigs are grey-brown
+const WINTER_SPECIES = ['deciduous', 'birch', 'poplar', 'fruit'];
+
+test('isBare: the four deciduous species in winter, the spruce and the other seasons never', () => {
+  for (const s of SPECIES) {
+    assert.equal(isBare(s, 'winter'), WINTER_SPECIES.includes(s), s);
+    for (const season of ['autumn', 'green', undefined]) assert.equal(isBare(s, season), false, `${s} ${season}`);
+  }
+});
+
+test('the deciduous species have a winter twig palette, the spruce has none', () => {
+  for (const s of WINTER_SPECIES) assert.ok(Array.isArray(SPECIES_SHAPE[s].winter) && SPECIES_SHAPE[s].winter.length >= 2, s);
+  assert.equal(SPECIES_SHAPE.spruce.winter, undefined);
+  for (const s of WINTER_SPECIES) for (const [h, sat, l] of SPECIES_SHAPE[s].winter) {
+    assert.ok(h >= 0.05 && h <= 0.12, `${s}: hue ${h} is grey-brown`);
+    assert.ok(sat >= 0.05 && sat <= 0.2, `${s}: saturation ${sat}`);
+    assert.ok(l >= 0.25 && l <= 0.46, `${s}: lightness ${l}`);
+  }
+});
+
+test('treeColour in winter: grey-brown twigs per species, the spruce unchanged', () => {
+  for (const s of WINTER_SPECIES) for (let i = 0; i < 200; i++) {
+    const [h, sat] = treeColour(s, (i % 7) / 7, (i % 11) / 11, i / 200, 'winter');
+    assert.ok(h < 0.15, `${s}: hue ${h}`);
+    assert.ok(sat <= 0.26, `${s}: saturation ${sat}`);
+  }
+  for (const [u1, u2, u3] of [[0, 0, 0], [0.5, 0.5, 0.5], [0.9, 0.1, 0.999]]) assert.deepEqual(treeColour('spruce', u1, u2, u3, 'winter'), treeColour('spruce', u1, u2, u3));
+});
+
+test('billShape in winter is the green-season shape; billTints whitens the trunk tint of the bare species', () => {
+  for (const s of SPECIES) for (const u of [0, 0.3, 0.6, 0.999]) assert.deepEqual(billShape(s, 'winter', u), billShape(s), s);
+  for (const s of WINTER_SPECIES) for (const u of [0, 0.5, 0.999]) {
+    assert.deepEqual(billTints(s, 'winter', u), { crown: billShape(s).tint, trunk: [1, 1, 1] }, s);
+  }
+  for (const u of [0, 0.5, 0.999]) assert.deepEqual(billTints('spruce', 'winter', u), billTints('spruce', 'green', u));
 });
