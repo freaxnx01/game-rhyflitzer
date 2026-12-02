@@ -4,6 +4,8 @@ import re
 import pytest
 from playwright.sync_api import sync_playwright
 
+from test_multiplayer_lobby import connect   # one copy of the code handshake: its R<version> prefix follows CODE_VERSION
+
 ARGS = [
     "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
     "--disable-features=WebRtcHideLocalIpsWithMdns",
@@ -35,29 +37,6 @@ def open_page(browser, server, init=None, relay=None):
 
 def net(page):
     return page.evaluate("() => window.__mm.net()")
-
-
-def connect(host, guest):
-    """Host Anna invites, guest Ben answers."""
-    host.click("#mpbtn")
-    host.fill("#mpname", "Anna")
-    host.click("#mphostbtn")
-    host.click("#mpmanual")
-    host.wait_for_function("() => document.querySelector('#mpcode').value.startsWith('R5H.')", timeout=T)
-    host_code = host.input_value("#mpcode")
-
-    guest.click("#mpbtn")
-    guest.fill("#mpname", "Ben")
-    guest.click("#mpguestbtn")
-    guest.click("#mpmanual")
-    guest.fill("#mpin", host_code)
-    guest.click("#mpmake")
-    guest.wait_for_function("() => document.querySelector('#mpcode').value.startsWith('R5G.')", timeout=T)
-
-    host.fill("#mpanswerin", guest.input_value("#mpcode"))
-    host.click("#mpaccept")
-    for page in (host, guest):
-        page.wait_for_function("() => !document.querySelector('#mplobby').hidden && window.__mm.net().lobby", timeout=T)
 
 
 @pytest.fixture(name="pair")
@@ -109,35 +88,10 @@ def test_host_repeated_hello_with_non_default_course_preserves_mode(pair):
     guest.bring_to_front()
     guest.wait_for_function("() => window.__mm.net().lobby?.course === 'random'")
 
-    # Test the repeated-hello code path: inject a hello message to simulate the guest resending the hello
-    # (e.g., because the first response was lost due to network issues)
-    host.bring_to_front()
-
-    # Set up message capture before sending the repeated hello
-    host.evaluate("""
-      () => {
-        window.__capturedLobbyMessages = [];
-        const originalSend = window.__mm.net().link.send;
-        window.__mm.net().link.send = function(peerId, msg) {
-          if (msg.type === 'lobby') {
-            window.__capturedLobbyMessages.push({ peerId, msg });
-          }
-          return originalSend.call(this, peerId, msg);
-        };
-      }
-    """)
-
-    # Send a hello message from the guest (simulating a resent hello if the first response was lost)
-    guest.evaluate("() => { window.__mm.net().link.send('host', { type: 'hello', name: 'Ben', custom: undefined }); }")
-
-    # Give the host time to process and respond
-    host.wait_for_function(
-        "() => window.__capturedLobbyMessages.length > 0 && window.__capturedLobbyMessages[window.__capturedLobbyMessages.length - 1].msg.course === 'random'",
-        timeout=T
-    )
-
-    # Verify the most recent lobby message sent includes the correct course mode
-    latest_msg = host.evaluate("() => window.__capturedLobbyMessages[window.__capturedLobbyMessages.length - 1].msg")
-    assert latest_msg["course"] == "random", f"Expected course='random', got {latest_msg.get('course')}"
+    # #1019's repeated-hello path: the host answers a second hello with the lobby again, and that answer must carry the
+    # course too. Mark the guest's copy stale, resend the hello through the test hook, and wait for a fresh lobby.
+    guest.evaluate("() => { window.__mm.net().lobby.course = 'stale'; }")
+    guest.evaluate("() => window.__mm.netSend(0, { type: 'hello', name: 'Ben' })")
+    guest.wait_for_function("() => window.__mm.net().lobby?.course === 'random'", timeout=T)
 
     assert not errors
