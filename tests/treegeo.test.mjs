@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirHash, lumpyBall, tieredCone, crownFor, CROWN_BUDGET, SPRUCE_TIERS } from '../treegeo.js';
+import { dirHash, lumpyBall, tieredCone, crownFor, bareCrown, CROWN_BUDGET, SPRUCE_TIERS } from '../treegeo.js';
 import { SPECIES } from '../trees.js';
 
 const TIERS = ['fine', 'coarse'];
@@ -80,4 +80,36 @@ test('crownFor: every species and tier within the budget, the cone for the spruc
   }
   assert.notDeepEqual(crownFor('deciduous', 'fine').position, crownFor('birch', 'fine').position, 'each species lumps its own way');
   assert.throws(() => crownFor('hedge', 'fine'), /species/); assert.throws(() => crownFor('birch', 'medium'), /tier/);
+});
+
+// #1302: the bare winter crown -- a twig fan in the leafy ball's unit frame and budget, deterministic per seed
+test('bareCrown: the budget of the leafy ball, the unit frame, the ball brightness, deterministic', () => {
+  assert.equal(bareCrown('fine', 1).tris, CROWN_BUDGET.fine);
+  assert.equal(bareCrown('coarse', 1).tris, CROWN_BUDGET.coarse);
+  for (const c of [bareCrown('fine', 1), bareCrown('coarse', 1)]) {
+    assert.equal(c.position.length, c.tris * 9); assert.equal(c.normal.length, c.tris * 9); assert.equal(c.color.length, c.tris * 9);
+    for (let f = 0; f < c.tris; f++) {
+      const n = vec(c.normal, f * 3); assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-5, `face ${f} normal length`);
+      for (let k = 1; k < 3; k++) assert.deepEqual(vec(c.normal, f * 3 + k), n, 'one normal per face');
+    }
+    const [y0, y1] = minMax(c, 1); assert.ok(Math.abs(y0) < 1e-6 && Math.abs(y1 - 1) < 1e-6, `y ${y0}..${y1}`);
+    assert.ok(maxRadius(c) <= 1 + 1e-6);
+    let wide = 0;
+    for (let i = 0; i < c.position.length / 3; i++) {
+      const y = c.position[i * 3 + 1], br = c.color[i * 3];
+      assert.ok(Math.abs(br - (0.74 + 0.26 * y)) <= 0.05, `vertex ${i}: ${br} at y ${y}`);
+      if (Math.hypot(c.position[i * 3], c.position[i * 3 + 2]) > 0.6) wide++;
+    }
+    assert.ok(wide > 0, 'at least one vertex out at the crown shell');
+  }
+  assert.deepEqual(bareCrown('fine', 2).position, bareCrown('fine', 2).position);
+  assert.notDeepEqual(bareCrown('fine', 1).position, bareCrown('fine', 2).position, 'another seed fans otherwise');
+});
+
+test('crownFor in winter: the bare fan for the bare species, the cone for the spruce, the other seasons unchanged', () => {
+  for (const t of TIERS) {
+    for (const s of ['deciduous', 'birch', 'poplar', 'fruit']) assert.deepEqual(crownFor(s, t, 'winter'), bareCrown(t, SPECIES.indexOf(s)), s);
+    assert.deepEqual(crownFor('spruce', t, 'winter'), crownFor('spruce', t));
+    for (const s of SPECIES) for (const season of ['green', 'autumn']) assert.deepEqual(crownFor(s, t, season), crownFor(s, t), `${s} ${season}`);
+  }
 });
