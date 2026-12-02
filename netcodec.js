@@ -3,6 +3,7 @@
 // Nothing here ever throws and nothing is ever eval'd: a bad code or a bad message comes back as a named error or null.
 
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
+import { COURSE_MODES } from './courses.js';
 
 export const CODE_VERSION = 6;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
@@ -309,7 +310,8 @@ function parseLobby(m, ctx) {
   if (players.some((p) => p === null)) return null;
   const ids = players.map((p) => p.id);
   if (new Set(ids).size !== ids.length || !ids.includes(m.you)) return null;
-  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players };
+  if (m.course !== undefined && !COURSE_MODES.includes(m.course)) return null;
+  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players, ...(m.course !== undefined && { course: m.course }) };
 }
 
 // parseMessage(raw, ctx) — the normalised message, or null for anything this version does not accept.

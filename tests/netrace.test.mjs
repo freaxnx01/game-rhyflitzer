@@ -39,6 +39,12 @@ test('lobbyMessage_perPeer_carriesYou', () => {
   assert.deepEqual([m.type, m.you, m.region, m.cls, m.players.length], ['lobby', 1, 'hochrhein', 'all', 2]);
 });
 
+test('lobbyMessage_courseArg_carriedAndDefaultsToTurn', () => {
+  const lobby = createLobby('hochrhein', 'Host');
+  assert.equal(lobbyMessage(lobby, 0).course, 'turn');
+  assert.equal(lobbyMessage(lobby, 0, 'random').course, 'random');
+});
+
 test('admitHello_sessionRunning_deniesStarted', () => {
   const l = createLobby('hochrhein', 'Host');
   assert.deepEqual(admitHello(l, 'B', true), { deny: 'started' });

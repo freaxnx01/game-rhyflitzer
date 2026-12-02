@@ -64,9 +64,9 @@ export function canStart(lobby) {
 }
 
 // lobbyMessage(lobby, you) — the `lobby` message as one peer sees it; `you` tells that peer which row is its own
-export function lobbyMessage(lobby, you) {
+export function lobbyMessage(lobby, you, course = 'turn') {
   return {
-    type: 'lobby', you, region: lobby.region, cls: lobby.cls,
+    type: 'lobby', you, region: lobby.region, cls: lobby.cls, course,
     players: lobby.players.map((p) => ({ id: p.id, name: p.name, car: p.car, paint: p.paint, ready: p.ready })),
   };
 }

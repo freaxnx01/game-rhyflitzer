@@ -58,6 +58,14 @@ test('parseMessage_invalid_null', () => {
 
 test('cleanName_badInput_null', () => { assert.equal(cleanName('x'.repeat(30)), null); assert.equal(cleanName(7), null); });
 
+test('parseLobby_course_validAbsentAndInvalid', () => {
+  assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 'random' }).course, 'random');
+  assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 'turn' }).course, 'turn');
+  assert.equal('course' in P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }] }), false);
+  assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 'zigzag' }), null);
+  assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 3 }), null);
+});
+
 // #835 part a: the binary pose record and the ping/pong/start messages.
 const POSE = { id: 2, seq: 65535, t: 4294967000, x: 1234.5, y: 312.25, z: -876.125, rx: 0.05, ry: -3.1, rz: -0.2, vx: 30.12, vz: -4.5, steer: 0.31, flags: 0b100011 };
 
