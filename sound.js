@@ -167,6 +167,7 @@ export function startSiren(ac, dest, siren) {
   const voice = {
     freq: siren.notes[0],
     to(freq, when) { for (const o of oscs) o.frequency.setTargetAtTime(freq, when, 0.012); voice.freq = freq; },
+    level(g) { env.gain.setTargetAtTime(siren.gain * Math.max(0, Math.min(1, g)), ac.currentTime, 0.05); },   // #1279: a remote siren's volume follows the distance falloff
     stop() { const t = ac.currentTime; env.gain.setTargetAtTime(0, t, 0.03); for (const o of oscs) o.stop(t + 0.25); },
   };
   return voice;
