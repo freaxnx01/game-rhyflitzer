@@ -6,7 +6,7 @@ import { borderCrossing, BORDER } from '../holzbruecke.js';
 import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
-import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET } from '../world.js';
+import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
 
 test('grid finds segments near a point only', () => {
   const g = makeGrid(32);
@@ -1558,6 +1558,28 @@ const PIPELINE_KINDS = ['cereal', 'maize', 'rapeseed', 'root', 'fallow', 'bare',
 test('FIELD_KINDS covers every kind the pipeline emits, with a colour and a ground role', () => {
   for (const k of PIPELINE_KINDS) { assert.ok(FIELD_KINDS[k], k); assert.match(FIELD_KINDS[k].color, /^#[0-9a-f]{6}$/); assert.ok(['field', 'meadow'].includes(FIELD_KINDS[k].role), k); }
   assert.deepEqual(Object.keys(FIELD_KINDS).sort(), [...PIPELINE_KINDS].sort());
+});
+
+// #1302: the winter ground -- dull yellow-brown terrain, stubble and bare fields; every other season keeps today's values
+test('groundColours and fieldColour: today\'s values outside winter, the winter table inside, unknown kinds undefined', () => {
+  assert.deepEqual(groundColours('green'), { lo: '#6f8a4a', mid: '#5d7a40', hi: '#3f5a35', floor: '#2f4a2c' });
+  assert.deepEqual(groundColours(undefined), { lo: '#6f8a4a', mid: '#5d7a40', hi: '#3f5a35', floor: '#2f4a2c' });
+  assert.deepEqual(groundColours('autumn'), { lo: '#6f8a4a', mid: '#5d7a40', hi: '#3f5a35', floor: '#2f4a2c' });
+  assert.deepEqual(groundColours('winter'), { lo: '#9a8f5e', mid: '#857c52', hi: '#6b6648', floor: '#5a4e3a' });
+  assert.equal(WINTER_GRASS, '#9a9460');
+  for (const k of PIPELINE_KINDS) {
+    assert.equal(fieldColour(k, 'green'), FIELD_KINDS[k].color, k);
+    assert.equal(fieldColour(k, undefined), FIELD_KINDS[k].color, k);
+    const w = fieldColour(k, 'winter');
+    assert.match(w, /^#[0-9a-f]{6}$/, k);
+    assert.notEqual(w, FIELD_KINDS[k].color, k);
+  }
+  assert.equal(fieldColour('cereal', 'winter'), '#9a8a62', 'stubble');
+  assert.equal(fieldColour('bare', 'winter'), '#8a6e4c', 'wet soil');
+  assert.equal(fieldColour('meadow', 'winter'), '#9d9a5e');
+  assert.equal(fieldColour('rapeseed', 'winter'), '#7d925a', 'young winter rape stays dull green');
+  assert.equal(fieldColour('nope', 'winter'), undefined);
+  assert.equal(fieldColour('nope', 'green'), undefined);
 });
 
 test('fieldUV runs u along dir and v across it', () => {
