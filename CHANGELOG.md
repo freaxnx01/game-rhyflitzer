@@ -16,7 +16,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
-- `2026-12-01 22:23` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist eben: keine unsichtbare **Mauer** mehr mitten auf der Schaffhauserstrasse und keine **Mulde** am Ende der Rampe.
+- `2026-12-02 11:12` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist eben: keine unsichtbare **Mauer** mehr mitten auf der Schaffhauserstrasse und keine **Mulde** am Ende der Rampe.
+- `2026-12-02 11:09` Das **Verlassen** einer **Mehrspieler**-Sitzung fragt jetzt «Multiplayer wirklich verlassen?», und nach einem **Rennen** hat der Knopf **Verlassen** nicht mehr den **Fokus**, so dass <kbd>Enter</kbd> oder <kbd>Space</kbd> Dich nicht versehentlich abmeldet.
 - `2026-12-01 21:08` Keine **orangen Dreiecke** mehr am Ufer: der Boden entlang von Flüssen und Seen hat keine **Lücken** mehr, durch die der Abendhimmel schien.
 - `2026-12-01 13:02` An den vermessenen **A3-Brücken** zeigt der Boden keine **Risse** mehr, durch die der Himmel schien (die orangen Striche neben der Brücke bei −3372/706), der Blumenrainweg liegt nicht mehr unter dem neuen **Damm** begraben, bei 1000/990 wächst kein Gras mehr durch die Fahrbahn, und die Brücke bricht dort nicht mehr über der **Ausfahrt** ab, die unter ihr durchführt.
 - `2026-11-30 23:09` Die **A3** führt bei Stein glatt über die **Zürcherstrasse**: Die beiden Brücken liegen auf ihrer gemessenen Höhe, statt an jedem Ende 2–3 m abzusacken, die Fahrbahnen steigen auf einem Damm zu ihnen an, und auf der Brücke laufen **Fahrstreifen** und Mittellinie ohne Überlappung oder Versatz weiter (auch bei den anderen vermessenen A3-Brückenpaaren).

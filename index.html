@@ -1139,7 +1139,7 @@ import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautode
 import { PA_SPEEDS, wallClock, clockNow, setTime, setFactor, parseFactor, clockQuery, clockFromQuery, fleetSteps, jumpLimit } from './paclock.js';   // #726
 import { newNaviState, naviStep, afterReplan, describe as naviDescribe } from './navi.js';
 import { DELIV, DEPOTS, mulberry32, nearestPlace, buildAddresses, resolveDepots, homeDepots, pickOrder, newShift, beginOrder, tick as delivTick, applyImpact as delivImpact, applyPenalty as delivPenalty, isNewBest } from './delivery.js';
-import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace } from './pause.js';
+import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule } from './pause.js';
 import { SETTINGS_STORE, soundOnFrom, soundVolFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn } from './settings.js';   // #842
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from './about.js';   // #509, #564, #853
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
@@ -7402,7 +7402,7 @@ function openMp() {
 }
 // Back: while guests are already in the lobby it is the lobby that is behind this dialog, otherwise the start screen
 function netBack() { if (NET.lobby && NET.slots.size > 0) { stopCodeClock(); openLobby(); return; } netLeave(); }
-function netKey(e) { if (e.code === 'Escape') { e.preventDefault(); netBack(); } }
+function netKey(e) { if (!$('abandon').hidden && ABANDON.from === 'lobby') { if (e.code === 'Escape') { e.preventDefault(); closeAbandon(); } return; } if (e.code === 'Escape') { e.preventDefault(); netBack(); } }
 
 function netTakeName() {
   const typed = cleanName($('mpname').value);
@@ -7847,7 +7847,7 @@ function showNetResult(rows) {
   $('mpback').hidden = !host;
   $('mplobby').hidden = false; renderLobby();
   if (!host) $('mplobbystatus').textContent = tr('mpWaitHost');
-  (host ? $('mprematch') : $('mpleave')).focus();
+  if (host) $('mprematch').focus(); else document.activeElement?.blur();
 }
 function hideNetResult() { for (const id of ['mpresult', 'mprematch', 'mpback']) $(id).hidden = true; }
 
@@ -8217,7 +8217,7 @@ $('mprace').onclick = () => {
 $('mprematch').onclick = netRematch;
 $('mpback').onclick = netHostToLobby;
 $('pauselobby').onclick = netHostToLobby;
-$('mpleave').onclick = netLeave;
+$('mpleave').onclick = () => askLeave('lobby');
 // A5: a guest would need the same world file, and the code cannot carry one
 if (REGION.generated) $('mpbtn').hidden = true;
 // the join the region switch parked: reopen the guest screen with the code already in the field
@@ -8444,6 +8444,8 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 });
 // #83: pause menu (Esc / P / the II button; automatic on a hidden tab). Rules in pause.js; loop() skips every step while PAUSE.on.
 const PAUSE = { on: false, confirm: false, frame: 0 };
+// #1284: the abandon/leave question dialog state: kind is 'run' or 'mp', from is 'pause' or 'lobby'
+const ABANDON = { kind: 'run', from: null };
 const inRun = () => canPause($('overlay').hidden, R.state);
 const holdSound = (on) => SFX.hold('menu', on);   // #14: one of several hold reasons -- a hidden tab holds 'tab' and must not release this one
 const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), 'pauselobby'])];
@@ -8455,15 +8457,31 @@ function restartRace() { closePause(); if (R.mode === 'delivery') { startDeliver
 function resetMode() { R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); }   // #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
-function chooseMainMenu() { if (needsAbandonConfirm(R.state)) openAbandon(); else toMainMenu(); }
-function openAbandon() { PAUSE.confirm = true; $('pause').hidden = true; $('abandon').hidden = false; $(ABANDON_BUTTONS[0]).focus(); }
-function closeAbandon() { PAUSE.confirm = false; $('abandon').hidden = true; $('pause').hidden = false; $('pausemenu').focus(); }   // Cancel: back to the menu, on the button that asked
+function chooseMainMenu() { const rule = leaveRule(!!NET.session, R.state); if (rule === 'leave') askLeave('pause'); else if (rule === 'abandon') openAbandon(); else toMainMenu(); }
+// #1284: set the dialog texts for 'run' (abandon) or 'mp' (leave)
+function setAbandonTexts(kind) {
+  if (kind === 'mp') {
+    $('abandontitle').textContent = tr('mpLeaveTitle');
+    $('abandoncancel').textContent = tr('mpLeaveStay');
+    $('abandonok').textContent = tr('mpLeaveOk');
+    document.querySelector('#abandon small').textContent = tr('mpLeaveHint');
+  } else {
+    $('abandontitle').textContent = tr('abandonTitle');
+    $('abandoncancel').textContent = tr('abandonCancel');
+    $('abandonok').textContent = tr('abandonOk');
+    document.querySelector('#abandon small').textContent = tr('abandonHint');
+  }
+}
+// #1284: ask to leave a multiplayer session (from result screen or pause menu)
+function askLeave(from) { ABANDON.kind = 'mp'; ABANDON.from = from; setAbandonTexts('mp'); if (from === 'pause') { PAUSE.confirm = true; $('pause').hidden = true; } $('abandon').hidden = false; $('abandoncancel').focus(); }
+function openAbandon() { PAUSE.confirm = true; $('pause').hidden = true; $('abandon').hidden = false; setAbandonTexts('run'); $(ABANDON_BUTTONS[0]).focus(); }
+function closeAbandon() { PAUSE.confirm = false; $('abandon').hidden = true; if (ABANDON.from === 'lobby') { setAbandonTexts('run'); document.activeElement?.blur(); return; } $('pause').hidden = false; setAbandonTexts('run'); $('pausemenu').focus(); }   // Cancel: back to the menu, on the button that asked
 function movePauseFocus(step) { $(nextFocus(PAUSE.confirm ? ABANDON_BUTTONS : pauseIds(), document.activeElement?.id || '', step)).focus(); }
 const PAUSE_KEYS = { pause: openPause, resume: closePause, cancel: closeAbandon, next: () => movePauseFocus(1), prev: () => movePauseFocus(-1), debug: () => toggleDebug(), photo: () => { photoPending = true; }, record: () => { if (REC.state !== 'idle') stopRecord(); } };
 // true = the key is the pause menu's; 'ignore' keeps the browser default so Enter / Space press the focused button
 function pauseKey(e) { const a = pauseKeyAction(e, { paused: PAUSE.on, canPause: inRun(), confirm: PAUSE.confirm }); if (a === 'pass') return false; if (a !== 'ignore') { e.preventDefault(); PAUSE_KEYS[a](); } return true; }
 $('pausebtn').onclick = () => openPause(); $('pauseresume').onclick = () => closePause(); $('pauserestart').onclick = restartRace; $('pausemenu').onclick = chooseMainMenu; $('pausereload').onclick = () => location.reload();   // #1076
- $('pausetutorial').onclick = quitTutorial; $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = toMainMenu; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
+ $('pausetutorial').onclick = quitTutorial; $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = () => { if (ABANDON.kind === 'mp' && ABANDON.from === 'lobby') { $('abandon').hidden = true; setAbandonTexts('run'); netLeave(); } else toMainMenu(); }; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
 // #735: the phone's radio -- 📻 opens six buttons that run what 5-0 do; it closes on a second tap, on pause and after 6 s untouched
 const RADIO_PANEL = { closeAt: 0 };
 function setRadioPanel(open) { $('radiopanel').hidden = !open; $('radiobtn').setAttribute('aria-expanded', String(open)); RADIO_PANEL.closeAt = open ? performance.now() + 6000 : 0; }
