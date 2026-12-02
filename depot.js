@@ -1,4 +1,4 @@
-// depot.js — #553: the vehicle depot's home slots on the DSM car park. Pure module: no DOM, no three.js.
+// depot.js — #553: the vehicle depot's home slots on a meadow west of the DSM site (#1301: moved off the car park, so driving past never loads it). Pure module: no DOM, no three.js.
 // index.html keeps the glue: building the parked meshes, the solids and the boarding.
 import { VEHICLE_TYPES, galleryOrder } from './carselect.js';
 import { parkedBox, carReach } from './foot.js';
@@ -6,7 +6,8 @@ import { parkedBox, carReach } from './foot.js';
 // the strip: centre, usable length along +x, depth along z; a slot is the footprint plus the gap beside it
 // #807: near/nearMax = how many real models live at once (the rest are boxes boxH high, boxHLong for a long vehicle),
 // keep/keepMax = the looser set a built model may stay in, so a step over the edge does not flicker
-export const DEPOT = { x: 832.3, z: -107.5, len: 130, depth: 30, gap: 1.2, inset: 0.5, longL: 7, build: 400, show: 300, reachCar: 4, reachSpeed: 2, near: 100, nearMax: 6, keep: 130, keepMax: 8, boxH: 1.5, boxHLong: 3 };
+// #1301: the strip lies on open ground with no public road within build + 20 m, so a pass-by never builds it
+export const DEPOT = { x: 400, z: 170, len: 130, depth: 30, gap: 1.2, inset: 0.5, longL: 7, build: 190, show: 180, reachCar: 4, reachSpeed: 2, near: 100, nearMax: 6, keep: 130, keepMax: 8, boxH: 1.5, boxHLong: 3 };
 
 // the footprint from the collision entry (pure data, known before any model loads): 2r square, a capsule 2(hl + r) long.
 // #1103: a drawbar trailer adds hitch + length + tail behind the origin; then `body` is the truck's own length (the solid and
@@ -46,6 +47,16 @@ export function depotLayout(ids, defs, cfg = DEPOT) {
   for (const v of rows.low) { const slot = v.w + cfg.gap; loX -= slot; slots.push(placed(v, loX + slot / 2, zLow + cfg.inset + v.l / 2, Math.PI / 2)); }
   if (hiX > loX) throw new Error('depotLayout: the rows meet');
   return slots;
+}
+
+// #1301: where J and the minimap jump land: the strip's west end, mid-depth, facing east down the rows
+export function depotStart(cfg = DEPOT) {
+  return { x: cfg.x - cfg.len / 2 + 2.7, z: cfg.z, th: 0 };
+}
+
+// #1301: the strip grown by `pad` — keeps trees and props off the depot's ground
+export function inDepot(x, z, pad = 0, cfg = DEPOT) {
+  return Math.abs(x - cfg.x) <= cfg.len / 2 + pad && Math.abs(z - cfg.z) <= cfg.depth / 2 + pad;
 }
 
 // #807: which slots get a real model: `load` the nearest nearMax within near (nearest first), `keep` the looser set a

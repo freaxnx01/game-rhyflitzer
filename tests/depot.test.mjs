@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPOT, footprint, depotLayout, nearestSlot, depotWants } from '../depot.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { DEPOT, footprint, depotLayout, nearestSlot, depotWants, depotStart, inDepot } from '../depot.js';
 import { selectableIds } from '../carselect.js';
 import { TANKER } from '../tanker.js';
 
@@ -16,13 +17,14 @@ test('footprint: a circle is 2r square, a capsule 2(hl + r) long', () => {
 test('depotLayout: short vehicles on the high-z edge from the west, long ones on the low-z edge from the east, noses inwards', () => {
   const defs = { compact: car('everyday', 1.3), hyper: car('sport', 1.3, 0.8, 83.3, 21), bus: car('utility', 1.3, 4.8, 27.8, 4), mini: car('screen', 1.0) };
   const s = Object.fromEntries(depotLayout(Object.keys(defs), defs).map(v => [v.id, v]));
+  const x0 = DEPOT.x - DEPOT.len / 2, x1 = DEPOT.x + DEPOT.len / 2, zHigh = DEPOT.z + DEPOT.depth / 2, zLow = DEPOT.z - DEPOT.depth / 2;
   // types in VEHICLE_TYPES order: everyday (compact), sport (hyper), screen (mini) on the high row; bus alone on the low row
   assert.equal(s.compact.th, -Math.PI / 2); assert.equal(s.bus.th, Math.PI / 2);
-  assert.ok(Math.abs(s.compact.x - (767.3 + 3.8 / 2)) < 1e-9, s.compact.x);            // slot = w + gap, from x = 767.3
-  assert.ok(Math.abs(s.hyper.x - (767.3 + 3.8 + 3.8 / 2)) < 1e-9, s.hyper.x);
-  assert.ok(Math.abs(s.mini.x - (767.3 + 7.6 + 3.2 / 2)) < 1e-9, s.mini.x);
-  assert.ok(Math.abs(s.compact.z - (-92.5 - 0.5 - 2.6 / 2)) < 1e-9, s.compact.z);      // rear 0.5 m inside the edge
-  assert.ok(Math.abs(s.bus.x - (897.3 - 3.8 / 2)) < 1e-9 && Math.abs(s.bus.z - (-122.5 + 0.5 + 12.2 / 2)) < 1e-9, s.bus);
+  assert.ok(Math.abs(s.compact.x - (x0 + 3.8 / 2)) < 1e-9, s.compact.x);            // slot = w + gap, from the strip's west end
+  assert.ok(Math.abs(s.hyper.x - (x0 + 3.8 + 3.8 / 2)) < 1e-9, s.hyper.x);
+  assert.ok(Math.abs(s.mini.x - (x0 + 7.6 + 3.2 / 2)) < 1e-9, s.mini.x);
+  assert.ok(Math.abs(s.compact.z - (zHigh - DEPOT.inset - 2.6 / 2)) < 1e-9, s.compact.z);   // rear 0.5 m inside the edge
+  assert.ok(Math.abs(s.bus.x - (x1 - 3.8 / 2)) < 1e-9 && Math.abs(s.bus.z - (zLow + DEPOT.inset + 12.2 / 2)) < 1e-9, s.bus);
 });
 
 test('depotLayout: fails fast when the rows would meet or a vehicle is longer than the strip is deep', () => {
@@ -78,4 +80,49 @@ test('depotLayout: a trailer combination keeps its origin off the middle of its 
   assert.ok(Math.abs(s.tanker.z - (zLow + DEPOT.inset + f.l / 2 + f.off * Math.sin(s.tanker.th))) < 1e-9, s.tanker);   // the tail 0.5 m inside the edge
   assert.equal(s.tanker.l, f.body); assert.equal(s.tanker.span, f.l);   // the solid and the reach stay the truck's
   for (const v of Object.values(s)) assert.ok(v.z - Math.sin(v.th) * (v.off ?? 0) - v.span / 2 >= zLow - 1e-9 && v.z - Math.sin(v.th) * (v.off ?? 0) + v.span / 2 <= DEPOT.z + DEPOT.depth / 2 + 1e-9, v);
+});
+
+// #1301: the depot stands on a quiet meadow, far from every road a driver passes by
+const WORLD_URL = new URL('../data/world_hochrhein.json', import.meta.url);
+const segDist = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+
+test('DEPOT: the quiet site at (400, 170), radii that never build on a pass-by (#1301)', () => {
+  assert.deepEqual([DEPOT.x, DEPOT.z], [400, 170]);
+  assert.equal(DEPOT.build, 190);
+  assert.equal(DEPOT.show, 180);
+  assert.ok(DEPOT.show >= DEPOT.near + DEPOT.len / 2, 'show reaches every slot a model is wanted for');   // the farthest slot end is near + len/2 out
+  assert.ok(DEPOT.build >= DEPOT.show, 'building it always shows it');
+});
+
+test('depotStart: the strip\'s west end, mid-depth, facing east down the rows (#1301)', () => {
+  assert.deepEqual(depotStart(), { x: DEPOT.x - DEPOT.len / 2 + 2.7, z: DEPOT.z, th: 0 });
+  assert.deepEqual(depotStart(), { x: 337.7, z: 170, th: 0 });
+});
+
+test('inDepot: true inside the strip plus the pad, false just outside on every side (#1301)', () => {
+  const x0 = DEPOT.x - DEPOT.len / 2, x1 = DEPOT.x + DEPOT.len / 2, z0 = DEPOT.z - DEPOT.depth / 2, z1 = DEPOT.z + DEPOT.depth / 2;
+  assert.ok(inDepot(DEPOT.x, DEPOT.z, 0), 'the centre');
+  assert.ok(inDepot(x0 + 0.1, z0 + 0.1, 0) && inDepot(x1 - 0.1, z1 - 0.1, 0), 'just inside the corners');
+  assert.ok(!inDepot(x0 - 0.1, DEPOT.z, 0), 'just out west');
+  assert.ok(!inDepot(x1 + 0.1, DEPOT.z, 0), 'just out east');
+  assert.ok(!inDepot(DEPOT.x, z0 - 0.1, 0), 'just out south');
+  assert.ok(!inDepot(DEPOT.x, z1 + 0.1, 0), 'just out north');
+  assert.ok(inDepot(x0 - 2.9, DEPOT.z, 3) && !inDepot(x0 - 3.1, DEPOT.z, 3), 'the pad reaches out');
+  assert.ok(inDepot(x0 - 2.9, z1 + 2.9, 3) && !inDepot(x0 - 3.1, z1 + 3.1, 3), 'the pad reaches out diagonally');
+});
+
+test('depot site: every public road stays clear of the build radius, nothing stands on the strip (#1301)', { skip: !existsSync(WORLD_URL) }, () => {
+  const w = JSON.parse(readFileSync(WORLD_URL, 'utf8'));
+  // a public road = every class a driver passes by, except the six quiet ones
+  const quiet = ['service', 'footway', 'path', 'steps', 'cycleway', 'pedestrian'];
+  for (const r of w.roads) {
+    if (quiet.includes(r.cls)) continue;
+    const d = Math.min(...r.pts.slice(1).map((b, i) => segDist(DEPOT.x, DEPOT.z, ...r.pts[i], ...b)));
+    assert.ok(d > DEPOT.build + 20, `road ${r.id} (${r.cls}) is only ${d.toFixed(1)} m from the depot centre`);
+  }
+  const g = 20, x0 = DEPOT.x - DEPOT.len / 2 - g, x1 = DEPOT.x + DEPOT.len / 2 + g, z0 = DEPOT.z - DEPOT.depth / 2 - g, z1 = DEPOT.z + DEPOT.depth / 2 + g;
+  const touches = (ring) => (ring ?? []).some(([px, pz]) => px >= x0 && px <= x1 && pz >= z0 && pz <= z1);
+  for (const b of w.buildings) assert.ok(!touches(b.ring), `building w${b.id} touches the depot strip`);
+  for (const f of w.forests) assert.ok(!touches(f.ring), 'a forest touches the depot strip');
+  for (const p of w.parking) assert.ok(!touches(p.ring), `car park w${p.id} touches the depot strip`);
 });
