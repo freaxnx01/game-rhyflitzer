@@ -1077,7 +1077,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor } from './trees.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
@@ -1139,7 +1139,7 @@ import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautode
 import { PA_SPEEDS, wallClock, clockNow, setTime, setFactor, parseFactor, clockQuery, clockFromQuery, fleetSteps, jumpLimit } from './paclock.js';   // #726
 import { newNaviState, naviStep, afterReplan, describe as naviDescribe } from './navi.js';
 import { DELIV, DEPOTS, mulberry32, nearestPlace, buildAddresses, resolveDepots, homeDepots, pickOrder, newShift, beginOrder, tick as delivTick, applyImpact as delivImpact, applyPenalty as delivPenalty, isNewBest } from './delivery.js';
-import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace } from './pause.js';
+import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule } from './pause.js';
 import { SETTINGS_STORE, soundOnFrom, soundVolFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn } from './settings.js';   // #842
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from './about.js';   // #509, #564, #853
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
@@ -1593,7 +1593,7 @@ function approachPieces(ends, H, seen) {
     q = next; }
   return out;
 }
-function addApproach({ r, pts, h1, joint }, H, modern = false) { const b = { r: { ...r, pts }, len: polylineLength(pts), hw: Math.max(4.2, r.w / 2), kind: 'stone', approach: true, modern, h0: H, h1, fade0: false, ...(joint ? { fade1: false } : {}) }; OSM_BRIDGES.push(b); for (let i = 0; i < pts.length - 1; i++) gridAddSegment(BRIDGE_GRID, ...pts[i], ...pts[i + 1], b.hw * 2, b); }
+function addApproach({ r, pts, h1, joint }, H, modern = false) { const b = { r: { ...r, pts }, len: polylineLength(pts), hw: Math.max(4.2, r.w / 2), kind: 'stone', approach: true, modern, h0: H, h1, fade0: false, ...(joint ? { fade1: false } : { open1: true }) }; OSM_BRIDGES.push(b); for (let i = 0; i < pts.length - 1; i++) gridAddSegment(BRIDGE_GRID, ...pts[i], ...pts[i + 1], b.hw * 2, b); }
 // #78: the stone chain gets one straight deck line between its two bank tops, plus flat abutments over the bank-climbing approach roads
 function buildStoneChain() {
   const chain = OSM_BRIDGES.filter(b => b.kind === 'stone' && !b.approach), end = (b, k) => k ? b.r.pts[b.r.pts.length - 1] : b.r.pts[0], near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= d;
@@ -1623,6 +1623,12 @@ function seatGenericEnds(surf = terrainH) {
       b['h' + k] = seat.h - (b['seat' + k] ? DECK_OFFSET : 0);   // the deck line; bridgeSurfaceAt puts the driven surface back on the bank top
       if (seat.reach > b.hw) { const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1, ux = (end[0] - prev[0]) / d, uz = (end[1] - prev[1]) / d;
         gridAddSegment(BRIDGE_GRID, end[0], end[1], end[0] + ux * seat.reach, end[1] + uz * seat.reach, b.hw * 2, b); } } }
+}
+// #1283: an approach's open end stops where the bare terrain reaches the bank top, but the car drives on the road ribbons there, which can lie
+// above it (the Stein junction: 14.72 m dip in a 14.95 -> 15.3 m run). Once the ribbons exist, seat the end on the surface the car drives on, like seatGenericEnds.
+function seatApproachEnds(surf) {
+  for (const b of OSM_BRIDGES) { if (!b.approach || !b.open1) continue;
+    const p = b.r.pts, tip = p[p.length - 1]; b.h1 = surf(tip[0], tip[1]) - DECK_OFFSET; b.seat1 = true; }
 }
 // #1196: a deck with swissTLM3D samples gets a height profile pinned to the surface it joins at each end: a switch end takes that
 // deck's surface, a road deck end `surf` at the end point (terrainH while laying out, roadTopH once the ribbons exist; a joint to another bridge piece keeps its end sample).
@@ -3082,7 +3088,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     return (p, nx, nz, t) => { const c = dual ? dual(p, nx, nz) : { l: Infinity, r: Infinity }, h = taper ? drawnHw(r, t) : Infinity; return { l: Math.min(c.l, h), r: Math.min(c.r, h) }; }; };
   const onProfile = (r) => !!r.zp && !!L && !NO_PROFILE;
   for (const r of ROADS) if (!(L && r.bridge)) { ERA_COLLECT = !!r.modern; let sf = ribbon(r.pts, r.w / 2, 0.04, r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', col('#ffffff'), r.tex === 'motorway' ? 12 : 8, true, onProfile(r) ? roadHeightFn(r) : null, roadClipFn(r)).userData; if (sf.drawn) DUAL_DRAWN.set(r.id, sf.drawn); sf = sf.surf; sf.modern = ERA_COLLECT; ERA_COLLECT = false; ROAD_SURF.set(r, registerSurface(sf)); }   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
-  if (L) { seatGenericEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); }   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
+  if (L) { seatGenericEnds(roadTopH); seatApproachEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); }   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
   await loadStage('markings');
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
     const mats = {}, geos = {}, geosModern = {};
@@ -3202,8 +3208,8 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
       const pts = resample(p.r.pts, 2), hs = (x, z) => bridgeSurfaceAt(p, nearestOnPolyline(p.r.pts, x, z).t), onOther = (x, z) => pcs.some(o => o !== p && nearestOnPolyline(o.r.pts, x, z).d < o.hw);
       strip(pts, p.hw * 2, 0.06, 'road', col('#ffffff'), 8, hs); strip(pts, p.hw * 2 + 1.6, -1.0, 'stone', col('#c8c2b6'), 4, hs);
       for (const s of [-1, 1]) { const side = offsetPolyline(pts, s * (p.hw + 0.5)), pos = [], nrm = [], uv = [];
-        for (let i = 0; i < side.length - 1; i++) { const [x0, z0] = side[i], [x1, z1] = side[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) || 1; if (onOther(mx, mz)) continue;
-          strip([side[i], side[i + 1]], 0.5, 1.0, 'stone', col('#d8d2c6'), 4, hs); pushOBB({ x: mx, z: mz, hw: len / 2, hd: 0.4, c: (x1 - x0) / len, s: (z1 - z0) / len, h: 2, bridge: true, y0: hs(mx, mz) - 1.5 });
+        for (let i = 0; i < side.length - 1; i++) { const [x0, z0] = side[i], [x1, z1] = side[i + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) || 1; if (onOther(mx, mz) || parapetBlocksRoad(hs(mx, mz), roadSurfH(mx, mz))) continue;   // #1283: no wall across a carriageway under the ramp
+          strip([side[i], side[i + 1]], 0.5, 1.0, 'stone', col('#d8d2c6'), 4, hs); pushOBB({ x: mx, z: mz, hw: len / 2, hd: 0.4, c: (x1 - x0) / len, s: (z1 - z0) / len, h: 2, bridge: true, y0: hs(mx, mz) - PARAPET_REACH });
           if (!p.approach) continue;
           const A = [x0, hs(x0, z0) - 1, z0], B = [x1, hs(x1, z1) - 1, z1], C = [x1, terrainH(x1, z1) - 0.5, z1], D = [x0, terrainH(x0, z0) - 0.5, z0], nx = -(z1 - z0) / len * s, nz = (x1 - x0) / len * s;
           for (const v of [A, B, C, A, C, D, A, C, B, A, D, C]) { pos.push(...v); nrm.push(nx, 0, nz); }   // both windings: the skirt shows from either side
@@ -7396,7 +7402,7 @@ function openMp() {
 }
 // Back: while guests are already in the lobby it is the lobby that is behind this dialog, otherwise the start screen
 function netBack() { if (NET.lobby && NET.slots.size > 0) { stopCodeClock(); openLobby(); return; } netLeave(); }
-function netKey(e) { if (e.code === 'Escape') { e.preventDefault(); netBack(); } }
+function netKey(e) { if (!$('abandon').hidden && ABANDON.from === 'lobby') { if (e.code === 'Escape') { e.preventDefault(); closeAbandon(); } return; } if (e.code === 'Escape') { e.preventDefault(); netBack(); } }
 
 function netTakeName() {
   const typed = cleanName($('mpname').value);
@@ -7841,7 +7847,7 @@ function showNetResult(rows) {
   $('mpback').hidden = !host;
   $('mplobby').hidden = false; renderLobby();
   if (!host) $('mplobbystatus').textContent = tr('mpWaitHost');
-  (host ? $('mprematch') : $('mpleave')).focus();
+  if (host) $('mprematch').focus(); else document.activeElement?.blur();
 }
 function hideNetResult() { for (const id of ['mpresult', 'mprematch', 'mpback']) $(id).hidden = true; }
 
@@ -8211,7 +8217,7 @@ $('mprace').onclick = () => {
 $('mprematch').onclick = netRematch;
 $('mpback').onclick = netHostToLobby;
 $('pauselobby').onclick = netHostToLobby;
-$('mpleave').onclick = netLeave;
+$('mpleave').onclick = () => askLeave('lobby');
 // A5: a guest would need the same world file, and the code cannot carry one
 if (REGION.generated) $('mpbtn').hidden = true;
 // the join the region switch parked: reopen the guest screen with the code already in the field
@@ -8438,6 +8444,8 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 });
 // #83: pause menu (Esc / P / the II button; automatic on a hidden tab). Rules in pause.js; loop() skips every step while PAUSE.on.
 const PAUSE = { on: false, confirm: false, frame: 0 };
+// #1284: the abandon/leave question dialog state: kind is 'run' or 'mp', from is 'pause' or 'lobby'
+const ABANDON = { kind: 'run', from: null };
 const inRun = () => canPause($('overlay').hidden, R.state);
 const holdSound = (on) => SFX.hold('menu', on);   // #14: one of several hold reasons -- a hidden tab holds 'tab' and must not release this one
 const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), 'pauselobby'])];
@@ -8449,15 +8457,31 @@ function restartRace() { closePause(); if (R.mode === 'delivery') { startDeliver
 function resetMode() { R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); }   // #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
-function chooseMainMenu() { if (needsAbandonConfirm(R.state)) openAbandon(); else toMainMenu(); }
-function openAbandon() { PAUSE.confirm = true; $('pause').hidden = true; $('abandon').hidden = false; $(ABANDON_BUTTONS[0]).focus(); }
-function closeAbandon() { PAUSE.confirm = false; $('abandon').hidden = true; $('pause').hidden = false; $('pausemenu').focus(); }   // Cancel: back to the menu, on the button that asked
+function chooseMainMenu() { const rule = leaveRule(!!NET.session, R.state); if (rule === 'leave') askLeave('pause'); else if (rule === 'abandon') openAbandon(); else toMainMenu(); }
+// #1284: set the dialog texts for 'run' (abandon) or 'mp' (leave)
+function setAbandonTexts(kind) {
+  if (kind === 'mp') {
+    $('abandontitle').textContent = tr('mpLeaveTitle');
+    $('abandoncancel').textContent = tr('mpLeaveStay');
+    $('abandonok').textContent = tr('mpLeaveOk');
+    document.querySelector('#abandon small').textContent = tr('mpLeaveHint');
+  } else {
+    $('abandontitle').textContent = tr('abandonTitle');
+    $('abandoncancel').textContent = tr('abandonCancel');
+    $('abandonok').textContent = tr('abandonOk');
+    document.querySelector('#abandon small').textContent = tr('abandonHint');
+  }
+}
+// #1284: ask to leave a multiplayer session (from result screen or pause menu)
+function askLeave(from) { ABANDON.kind = 'mp'; ABANDON.from = from; setAbandonTexts('mp'); if (from === 'pause') { PAUSE.confirm = true; $('pause').hidden = true; } $('abandon').hidden = false; $('abandoncancel').focus(); }
+function openAbandon() { PAUSE.confirm = true; $('pause').hidden = true; $('abandon').hidden = false; setAbandonTexts('run'); $(ABANDON_BUTTONS[0]).focus(); }
+function closeAbandon() { PAUSE.confirm = false; $('abandon').hidden = true; if (ABANDON.from === 'lobby') { setAbandonTexts('run'); document.activeElement?.blur(); return; } $('pause').hidden = false; setAbandonTexts('run'); $('pausemenu').focus(); }   // Cancel: back to the menu, on the button that asked
 function movePauseFocus(step) { $(nextFocus(PAUSE.confirm ? ABANDON_BUTTONS : pauseIds(), document.activeElement?.id || '', step)).focus(); }
 const PAUSE_KEYS = { pause: openPause, resume: closePause, cancel: closeAbandon, next: () => movePauseFocus(1), prev: () => movePauseFocus(-1), debug: () => toggleDebug(), photo: () => { photoPending = true; }, record: () => { if (REC.state !== 'idle') stopRecord(); } };
 // true = the key is the pause menu's; 'ignore' keeps the browser default so Enter / Space press the focused button
 function pauseKey(e) { const a = pauseKeyAction(e, { paused: PAUSE.on, canPause: inRun(), confirm: PAUSE.confirm }); if (a === 'pass') return false; if (a !== 'ignore') { e.preventDefault(); PAUSE_KEYS[a](); } return true; }
 $('pausebtn').onclick = () => openPause(); $('pauseresume').onclick = () => closePause(); $('pauserestart').onclick = restartRace; $('pausemenu').onclick = chooseMainMenu; $('pausereload').onclick = () => location.reload();   // #1076
- $('pausetutorial').onclick = quitTutorial; $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = toMainMenu; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
+ $('pausetutorial').onclick = quitTutorial; $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = () => { if (ABANDON.kind === 'mp' && ABANDON.from === 'lobby') { $('abandon').hidden = true; setAbandonTexts('run'); netLeave(); } else toMainMenu(); }; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
 // #735: the phone's radio -- 📻 opens six buttons that run what 5-0 do; it closes on a second tap, on pause and after 6 s untouched
 const RADIO_PANEL = { closeAt: 0 };
 function setRadioPanel(open) { $('radiopanel').hidden = !open; $('radiobtn').setAttribute('aria-expanded', String(open)); RADIO_PANEL.closeAt = open ? performance.now() + 6000 : 0; }
