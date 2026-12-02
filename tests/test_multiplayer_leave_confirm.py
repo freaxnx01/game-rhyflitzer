@@ -44,6 +44,7 @@ def test_guest_result_focus_and_keys_do_not_leave(pair):
     host, guest, errors = pair
     finish_race(host, guest)
     assert active(guest) != "mpleave"
+    guest.bring_to_front()
     for key in ("Enter", "Space"):
         guest.keyboard.press(key)
     guest.wait_for_timeout(1000)
@@ -61,6 +62,7 @@ def test_leave_button_asks_then_cancel_keeps_then_ok_leaves(pair):
     # Check that the dialog title contains the leave question (de or en).
     title = guest.inner_text("#abandontitle").lower()
     assert "verlassen" in title or "leave" in title
+    guest.bring_to_front()
     guest.keyboard.press("Escape")
     assert not guest.is_visible("#abandon") and session(guest)
     # Click Leave again, then confirm.
@@ -71,20 +73,19 @@ def test_leave_button_asks_then_cancel_keeps_then_ok_leaves(pair):
     assert errors == []
 
 
-def test_host_leave_button_asks_too(pair):
-    """#1284 A2: even the host's #mpleave (if they had one on the result screen, which
-    they don't per A4, but through Main menu) asks the leave question."""
+def test_host_main_menu_asks_too(pair):
+    """#1284 A2: the way through the main menu asks the host as well, and Stay keeps the session."""
     host, guest, errors = pair
-    finish_race(host, guest)
-    # The host has #mprematch, not #mpleave (A4). Try Main menu instead,
-    # which should ask if in a session.
+    start_race(host, guest)
+    host.bring_to_front()
     host.click("#pausebtn")
     host.click("#pausemenu")
-    # This triggers chooseMainMenu -> toMainMenu which calls netLeave,
-    # which should now ask first.
-    if host.is_visible("#abandon"):
-        # The dialog is shown.
-        assert session(host)
-        host.click("#abandoncancel")
-        assert session(host)
+    assert host.is_visible("#abandon")
+    title = host.inner_text("#abandontitle").lower()
+    assert "verlassen" in title or "leave" in title
+    host.click("#abandoncancel")
+    assert not host.is_visible("#abandon") and session(host)
+    host.click("#pausemenu")
+    host.click("#abandonok")
+    host.wait_for_function("() => !window.__mm.net().session", timeout=T)
     assert errors == []
