@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-02 13:43` Von **Dezember bis Februar** zeigt die Landschaft **Winter**: Laubbäume stehen kahl, Tannen bleiben grün, Wiesen und Felder sind fahl gelbbraun. Zum Testen `?season=winter`.
 - `2026-12-01 22:15` Press <kbd>U</kbd> at another Rhine bank to **move the pontoon bridge** there; the old one comes down, in multiplayer too.
 - `2026-12-01 09:41` Im **Debug-Panel** (<kbd>Ctrl</kbd> <kbd>D</kbd>) springt die neue Zeile **Kreuzungen** direkt zu den A3-Brücken bei Stein und den anderen vermessenen **Brückenpaaren**.
 - `2026-11-30 15:37` In einer **im Editor erstellten Welt** zählt die anonyme Statistik jetzt auch die **Namen ihrer Gemeinden**, nie die Welt-ID oder den Link. So steht unter **Über → Anonyme Statistik**.

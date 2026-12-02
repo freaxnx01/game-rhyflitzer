@@ -1479,6 +1479,14 @@ export const FIELD_KINDS = Object.freeze({
   orchard: { color: '#5a8a46', role: 'field' }, vine: { color: '#6d8f4a', role: 'field' },
 });
 
+// #1302: the winter ground, December to February -- dull yellow-brown meadows and bare fields, read once at world build
+// (index.html) like the autumn tree palette. Pure tables; the green values are today's, so every other season is bit-identical.
+export const WINTER_GRASS = '#9a9460';
+const GROUND_COLOURS = Object.freeze({ green: Object.freeze({ lo: '#6f8a4a', mid: '#5d7a40', hi: '#3f5a35', floor: '#2f4a2c' }), winter: Object.freeze({ lo: '#9a8f5e', mid: '#857c52', hi: '#6b6648', floor: '#5a4e3a' }) });
+export function groundColours(season) { return GROUND_COLOURS[season] || GROUND_COLOURS.green; }
+const WINTER_FIELD = Object.freeze({ cereal: '#9a8a62', maize: '#8a7652', rapeseed: '#7d925a', root: '#8d7b58', fallow: '#a39a6a', bare: '#8a6e4c', meadow: '#9d9a5e', meadowDry: '#a89e62', pasture: '#99985c', orchard: '#8f8f58', vine: '#8b7d5a' });   // stubble, bare soil, young winter rape (dull green), root-crop ground, fallow, wet soil
+export function fieldColour(kind, season) { return season === 'winter' ? WINTER_FIELD[kind] : FIELD_KINDS[kind]?.color; }
+
 // #688: the ground layers are a few cm apart (fields 0.02 m, roads 0.04 m over the terrain); from the helicopter the depth
 // buffer cannot resolve that and the terrain flickers through. A polygon offset per role keeps the order at any range:
 // terrain, then fields and meadows, then roads (more negative = drawn nearer). The Crash-Platz slab uses -3 (yardGround).
