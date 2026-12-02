@@ -38,6 +38,12 @@ export function needsAbandonConfirm(raceState) {
   return raceState === 'racing' || raceState === 'delivery';
 }
 
+// #1284: in a multiplayer session every way out asks the leave question (it also covers a running race); else the old rule
+export function leaveRule(inSession, raceState) {
+  if (inSession) return 'leave';
+  return needsAbandonConfirm(raceState) ? 'abandon' : 'none';
+}
+
 const TOGGLE = new Set(['Escape', 'KeyP']);
 const NEXT = new Set(['ArrowDown', 'ArrowRight']);
 const PREV = new Set(['ArrowUp', 'ArrowLeft']);

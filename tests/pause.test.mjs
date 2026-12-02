@@ -1,7 +1,7 @@
 // #83: the pause menu's key and focus rules. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace } from '../pause.js';
+import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule } from '../pause.js';
 
 const key = (code, extra = {}) => ({ code, shiftKey: false, repeat: false, ...extra });
 const RUN = { paused: false, canPause: true };
@@ -70,6 +70,19 @@ test('nextFocus wraps both ways and starts at the first button from anywhere els
   assert.equal(nextFocus(PAUSE_BUTTONS, 'pauseresume', -1), 'pausemenu');
   assert.equal(nextFocus(PAUSE_BUTTONS, '', 1), 'pauseresume');
   assert.equal(nextFocus(PAUSE_BUTTONS, 'gl', -1), 'pauseresume');
+});
+
+test('leaveRule: a session always asks the leave question', () => {
+  assert.equal(leaveRule(true, 'finished'), 'leave');
+  assert.equal(leaveRule(true, 'armed'), 'leave');
+  assert.equal(leaveRule(true, 'racing'), 'leave');
+});
+
+test('leaveRule: outside a session the old abandon rule holds', () => {
+  assert.equal(leaveRule(false, 'racing'), 'abandon');
+  assert.equal(leaveRule(false, 'delivery'), 'abandon');
+  assert.equal(leaveRule(false, 'armed'), 'none');
+  assert.equal(leaveRule(false, 'finished'), 'none');
 });
 
 test('the abandon question only while the race clock runs (A3)', () => {
