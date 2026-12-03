@@ -345,3 +345,11 @@ test('the race course strings exist in both languages (#1117)', () => {
   assert.equal(translate('de', 'setCourseRandom'), 'Zufällig');
   assert.equal(translate('de', 'setCourse'), 'Strecke');
 });
+
+// #1281: the standings panel's own-place text and the finished marker
+test('mpPlace_ordinals', () => {
+  assert.equal(STRINGS.en.mpPlace(2, 3), '2nd/3');
+  assert.equal(STRINGS.en.mpPlace(1, 4), '1st/4');
+  assert.equal(STRINGS.de.mpPlace(2, 3), '2./3');
+  for (const lang of ['en', 'de']) assert.equal(typeof STRINGS[lang].mpFinish, 'string', lang);
+});
