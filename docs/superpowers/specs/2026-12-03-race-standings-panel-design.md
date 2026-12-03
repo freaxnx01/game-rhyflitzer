@@ -16,7 +16,7 @@ A tester finds it too small and all on one line, hard to read while driving. Rel
   Rejected: a new plate. `#tr` already is the race plate (`index.html:563-569`), every hide rule (`hud-off` `:21`,
   overlays `:306-309`, `body.cruise` `:130`) and the phone offsets (`--trdrop` `:340`) already apply to it, and a net
   race runs in trial mode (`netStartSession`, `:7981`), so the plate is shown.
-- **A3** [med] The right column is per row: an opponent's row shows the metres to its next checkpoint (as #1119
+- **A3** [confirmed] ("Gegner: Meter, ich: Abstand", 2026-12-03) The right column is per row: an opponent's row shows the metres to its next checkpoint (as #1119
   does today); the own row shows the gap to the car ahead (as `#netpos` does today, `:908`, `gapText`). Rejected:
   gap for every row. The own distance is already on the arrow row (`#dist`), and #1119 asked for the opponents'
   distance on purpose; the gap is the only thing the own row can add.

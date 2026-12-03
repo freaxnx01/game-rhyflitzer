@@ -99,11 +99,11 @@ sound of its own beyond the hiss, the race standings HUD (#1281, enriched in par
   refused flare counts `NET.bad` like a refused pontoon press (`index.html:7681`).
 - **A4** [med] Sizes and timing: rise 1.2 s to 80 m over the car, hang 5 s sinking 3 m/s, fade 1 s, 24 smoke puffs,
   a 6 m additive sprite without fog so it reads from far away. Numbers live in `FLARE` for tuning.
-- **A5** [med] The minimap ping is an expanding ring at the launch spot for 10 s in the sender's colour, drawn on
+- **A5** [confirmed] ("Pulsierender Ring 10 s", 2026-12-03) The minimap ping is an expanding ring at the launch spot for 10 s in the sender's colour, drawn on
   the minimap and the Tab map; the own flare makes no ping (you know where you are).
 - **A6** [med] Launch sound: the existing `SFX.hiss` (`index.html:5277`), remote through the knock's distance gate.
   Rejected: a new synthesised rocket sound (more scope than the issue asks).
-- **A7** [med] Outside a session key 3 (outside the Ferris room) shows the toast `flareOnlyMp` instead of doing
+- **A7** [confirmed] ("Hinweis «Nur im Multiplayer»", 2026-12-03) Outside a session key 3 (outside the Ferris room) shows the toast `flareOnlyMp` instead of doing
   nothing, so the help row does not look broken in single player.
 - **A8** [med] No touch button in this issue; the keys row and help text only.
 
