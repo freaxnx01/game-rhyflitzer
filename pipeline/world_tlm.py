@@ -121,12 +121,13 @@ def _sample_distances(length: float):
     return ds
 
 
-def _match_sample(piece: LineString, s: float, axes, tree: STRtree):
-    """(axis index, TLM z) of the nearest parallel bridge axis within MATCH_DIST of the sample, or None. A sample past
-    the end of an axis does not match it: an axis covering 40 % of a piece must not match 60 % of it."""
+def _candidates(piece: LineString, s: float, axes, tree: STRtree):
+    """Every parallel bridge axis within MATCH_DIST of the sample at arc length s: [(dist, axis index, TLM z, d)] with d
+    the arc length of the sample's foot point on the axis. A sample past the end of an axis does not match it: an axis
+    covering 40 % of a piece must not match 60 % of it."""
     p = piece.interpolate(s)
     u = _direction(piece, s)
-    best = None
+    out = []
     for k in tree.query(p.buffer(MATCH_DIST)):
         axis = axes[k]
         d = axis.project(p)
@@ -138,12 +139,51 @@ def _match_sample(piece: LineString, s: float, axes, tree: STRtree):
         if abs(u[0] * v[0] + u[1] * v[1]) < MATCH_COS:
             continue
         if d <= 0.0 or d >= axis.length:
-            out = (p.x - q.x) * v[0] + (p.y - q.y) * v[1]
-            if (out if d > 0 else -out) > END_SLACK:
+            overshoot = (p.x - q.x) * v[0] + (p.y - q.y) * v[1]
+            if (overshoot if d > 0 else -overshoot) > END_SLACK:
                 continue
-        if best is None or dist < best[0]:
-            best = (dist, k, q.z)
-    return None if best is None else (best[1], best[2])
+        out.append((dist, int(k), q.z, d))
+    return out
+
+
+def _match_sample(piece: LineString, s: float, axes, tree: STRtree, skip=frozenset()):
+    """(axis index, TLM z) of the nearest parallel bridge axis within MATCH_DIST of the sample, or None; axes in
+    `skip` (owned by another piece) are ignored."""
+    cands = [c for c in _candidates(piece, s, axes, tree) if c[1] not in skip]
+    if not cands:
+        return None
+    best = min(cands, key=lambda c: c[0])
+    return best[1], best[2]
+
+
+def _claims(line: LineString, axes, tree: STRtree) -> dict:
+    """{axis index: (first d, last d)}: where along each axis the piece's samples fall, each sample counted for its
+    nearest axis only (the one it would read)."""
+    spans = {}
+    for s in _sample_distances(line.length):
+        cands = _candidates(line, s, axes, tree)
+        if cands:
+            _, k, _, d = min(cands, key=lambda c: c[0])
+            lo, hi = spans.get(k, (d, d))
+            spans[k] = (min(lo, d), max(hi, d))
+    return spans
+
+
+def _foreign_axes(claims: list, widths: list) -> list:
+    """Per piece, the axes it must not read (#1326). A piece whose stretch of an axis lies inside the stretch of a longer
+    and wider piece (plus END_SLACK) is only running under that deck, e.g. a footbridge leg skewed 8 degrees beneath a
+    motorway, and the axis is the wider deck's. Pieces that meet end to end along one axis cover disjoint stretches and
+    keep it, and so do equally wide neighbours (parallel tracks or carriageways, which share a bank height)."""
+    skip = [set() for _ in claims]
+    for i, mine in enumerate(claims):
+        for k, (lo, hi) in mine.items():
+            for j, theirs in enumerate(claims):
+                if j == i or k not in theirs:
+                    continue
+                t_lo, t_hi = theirs[k]
+                if widths[j] > widths[i] and t_hi - t_lo > hi - lo and t_lo - END_SLACK <= lo and hi <= t_hi + END_SLACK:
+                    skip[i].add(k)
+    return skip
 
 
 def _under(piece: LineString, matched_axes, all_lines, all_tree: STRtree, base: float) -> list:
@@ -187,13 +227,21 @@ def apply(world: dict, doc: dict, base: float) -> dict:
         axes = [ln["line"] for ln in all_lines if ln["structure"] and ln["layer"] == layer and ln["kind"] in BRIDGE_KINDS]
         bridge_axes[layer] = (axes, STRtree(axes) if axes else None)
     hero = _hero_ids(world)
-    for piece, layer, pts in pieces:
+    lines = [LineString(pts) for _, _, pts in pieces]
+    skips = {}
+    for layer in ("rail", "road"):
         axes, tree = bridge_axes[layer]
-        line = LineString(pts)
+        idx = [i for i, (_, lay, _) in enumerate(pieces) if lay == layer and tree is not None and lines[i].length > 0]
+        claims = [_claims(lines[i], axes, tree) for i in idx]
+        for i, skip in zip(idx, _foreign_axes(claims, [pieces[i][0].get("w", 0.0) for i in idx])):
+            skips[i] = skip
+    for i, (piece, layer, pts) in enumerate(pieces):
+        axes, tree = bridge_axes[layer]
+        line = lines[i]
         if tree is None or line.length == 0 or id(piece) in hero:
             continue
         samples = _sample_distances(line.length)
-        hits = [(s, _match_sample(line, s, axes, tree)) for s in samples]
+        hits = [(s, _match_sample(line, s, axes, tree, skips[i])) for s in samples]
         hits = [(s, m) for s, m in hits if m is not None]
         if len(hits) < MATCH_SHARE * len(samples):
             continue

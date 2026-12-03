@@ -23,6 +23,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-03 15:37` Der **Fussgängersteg** unter der **A3** an der Gartenstrasse führt nicht mehr in die Autobahn hinauf: das Auto sinkt dort nicht mehr unter die graue Fahrbahn, der **Weg** bleibt auf Bodenhöhe.
 - `2026-12-03 14:02` Die **Karte** bleibt beim **Hineinzoomen** scharf: Strassen, **Beschriftungen** und Grenzen werden auf der grossen Karte (<kbd>Tab</kbd>) und der Minikarte (<kbd>+</kbd> / <kbd>-</kbd>) in Bildschirmauflösung gezeichnet statt vergrössert.
 - `2026-12-03 12:20` Die **Kreuzung** am Schweizer Ende der **Fridolinsbrücke** hat keine **Rippen** mehr: wo sich schräge Strassen überlappen, fährt man jetzt glatt drüber.
 - `2026-12-02 14:10` The fire engine's **siren** now shows and sounds for the other players: **blue lights** flash on its car and the siren is heard, quieter with distance.
