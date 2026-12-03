@@ -3,7 +3,7 @@ recent poses and broadcasts a board; every device shows its position and gap. A 
 refuses (a far-away claim) gets `cpno` and the checkpoint opens again on that device.
 
 Reuses the lobby handshake and the cruise pair fixture: the only new surfaces are the board,
-the #netpos line and the cpno reopen (#1119 adds the #netopp opponent list).
+the #netpos line and the cpno reopen (#1281 adds the #netboard standings table).
 
 Slow (Playwright, two heavy pages): run in the foreground."""
 from test_multiplayer_cruise import pair_fixture, ready_both  # noqa: F401  (fixture)
