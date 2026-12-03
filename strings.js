@@ -5,6 +5,11 @@
 
 const small = (s) => `<span style="font-size:17px">${s}</span>`;
 
+// The English ordinal of a place: 11th/12th/13th are the exceptions, otherwise the last digit decides. Only places 1–4
+// occur today (MAX_PLAYERS in netcodec.js), but indexing the suffixes by the place itself would read '21th' the day
+// that number grows.
+const ordinal = (p) => `${p}${p % 100 >= 11 && p % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][p % 10] || 'th')}`;
+
 const en = {
   // ---- start / result screen ----
   region: 'Region',
@@ -927,9 +932,8 @@ const en = {
   mpRaceGo: 'Go!',
   mpRaceFinished: 'Finished! Waiting for the others',
   mpNoSwitch: 'Not possible during the race',
-   mpPos: (p, n, gap) => `P ${p}/${n} · ${gap}`,
-   mpOpp: (name, done, total, dist) => `${name} · ${done}/${total} · ${dist}`,
-   mpOppFin: (name) => `${name} · Finish`,
+  mpPlace: (p, n) => `${ordinal(p)}/${n}`,
+  mpFinish: 'Finish',
   mpResultTitle: 'Race result',
   mpRematch: 'Rematch',
   mpBackLobby: 'Back to lobby',
@@ -1857,9 +1861,8 @@ const de = {
   mpRaceGo: 'Los!',
   mpRaceFinished: 'Im Ziel! Warte auf die anderen',
   mpNoSwitch: 'Im Rennen nicht möglich',
-   mpPos: (p, n, gap) => `Platz ${p}/${n} · ${gap}`,
-   mpOpp: (name, done, total, dist) => `${name} · ${done}/${total} · ${dist}`,
-   mpOppFin: (name) => `${name} · im Ziel`,
+  mpPlace: (p, n) => `${p}./${n}`,
+  mpFinish: 'im Ziel',
   mpResultTitle: 'Rennergebnis',
   mpRematch: 'Revanche',
   mpBackLobby: 'Zurück zur Lobby',

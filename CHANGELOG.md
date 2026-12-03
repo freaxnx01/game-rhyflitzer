@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-03 14:21` Im Rennen zeigt die Uhr-Tafel oben rechts eine **Rangliste**: dein Platz gross, darunter eine Zeile pro Spieler mit Checkpoints und Abstand, deine Zeile hervorgehoben.
 - `2026-12-02 16:01` The host picks **Strecken der Reihe nach** or **Zufällige Checkpoints** in the multiplayer lobby; guests see the mode.
 - `2026-12-02 13:43` Von **Dezember bis Februar** zeigt die Landschaft **Winter**: Laubbäume stehen kahl, Tannen bleiben grün, Wiesen und Felder sind fahl gelbbraun. Zum Testen `?season=winter`.
 - `2026-12-01 22:15` Press <kbd>U</kbd> at another Rhine bank to **move the pontoon bridge** there; the old one comes down, in multiplayer too.
