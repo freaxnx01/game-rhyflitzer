@@ -7,7 +7,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&display=swap">
 <link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="./editor.css">
-<header id="top"><h1 data-i18n="title">Region editor</h1><p class="tag" data-i18n="tagline"></p></header>
+<header id="top"><h1 data-i18n="title">Region editor</h1><p class="tag" data-i18n="tagline"></p>
+  <form id="search" role="search" autocomplete="off" onsubmit="return false"><input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" enterkeyhint="search" data-i18n-aria="searchLabel" data-i18n-placeholder="searchPlaceholder" disabled><ul id="results" role="listbox" hidden></ul><p id="searchmsg" class="hint" role="status" hidden></p></form></header>
 <main id="main">
   <div id="mapwrap"><div id="map" role="application" aria-label="Map of Switzerland" data-i18n-aria="mapLabel"></div><div id="frame" hidden></div></div>
   <aside id="panel" aria-live="polite">
