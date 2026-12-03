@@ -24,6 +24,8 @@ const en = {
   errServer: 'The server is not reachable. Check your connection and try again.',
   verifying: "Checking you're human…", humanNote: 'Pressing Build runs a short check on your device that you are not a bot (ALTCHA): no cookies, no third party, no puzzle. A world that already exists skips it.',
   errHuman: 'The human check did not work. Please try again.',
+  searchLabel: 'Search for a place or postcode', searchPlaceholder: 'Place or postcode', searchNone: 'No place found.',
+  searchError: 'The search is not available right now. Try again later.',
 };
 const de = {
   title: 'Region-Editor', tagline: 'Zieh einen Rahmen irgendwo in der Schweiz auf — in zwei Minuten fährst Du dort.',
@@ -50,6 +52,8 @@ const de = {
   errServer: 'Der Server ist nicht erreichbar. Prüf Deine Verbindung und versuch es noch einmal.',
   verifying: 'Wir prüfen, ob Du ein Mensch bist…', humanNote: 'Beim Bauen läuft kurz eine Prüfung auf Deinem Gerät, dass Du kein Bot bist (ALTCHA): ohne Cookies, ohne Dritte, ohne Rätsel. Bei einer Welt, die es schon gibt, entfällt sie.',
   errHuman: 'Die Prüfung, ob Du ein Mensch bist, hat nicht geklappt. Versuch es noch einmal.',
+  searchLabel: 'Ort oder Postleitzahl suchen', searchPlaceholder: 'Ort oder PLZ', searchNone: 'Kein Ort gefunden.',
+  searchError: 'Die Suche ist gerade nicht verfügbar. Versuch es später noch einmal.',
 };
 
 export const STRINGS = { en, de };
