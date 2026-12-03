@@ -406,7 +406,7 @@ def test_phone_layout_de(server):
         b.close()
     assert errs == []
     assert got["scrollW"] <= 360 and got["panelBelowMap"] and got["build"] >= 44 and got["handle"] >= 44
-    assert got["lang"] == "de" and got["build_t"] == "Bauen" and "Grösse" in got["hint"] and got["toggle"] == "DE"
+    assert got["lang"] == "de" and got["build_t"] == "Bauen" and "Grösse" in got["hint"] and "Karte" in got["hint"] and got["toggle"] == "DE"
     assert en == "Build"
 
 
