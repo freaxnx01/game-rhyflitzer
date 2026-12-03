@@ -305,10 +305,8 @@ test('the settings dialog has its texts in both languages (#842)', () => {
   assert.equal(translate('de', 'setMusicRadio'), 'Autoradio');
   assert.equal(translate('en', 'setShuffle'), 'Shuffle');
   assert.equal(translate('de', 'setShuffle'), 'Zufallswiedergabe');
-  assert.equal(translate('en', 'setOn'), 'on');
-  assert.equal(translate('de', 'setOn'), 'ein');
-  assert.equal(translate('en', 'setOff'), 'off');
-  assert.equal(translate('de', 'setOff'), 'aus');
+  for (const k of ['setOn', 'setOff', 'chairOn', 'chairOff']) assert.equal(k in STRINGS.en, false);
+  for (const k of ['setOn', 'setOff', 'chairOn', 'chairOff']) assert.equal(k in STRINGS.de, false);
   assert.equal(translate('en', 'setHint'), 'Esc: back');
   assert.equal(translate('de', 'setHint'), 'Esc: zurück');
   assert.equal(translate('en', 'keyMute'), 'sound off · on (effects)');
