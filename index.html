@@ -1139,7 +1139,7 @@ import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindo
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
-import { FLARE, flareReady, flareAllowed, flareAt, smokeAt, pingAt } from './flare.js';   // #1280
+import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
 import { pickVoices, ledCurrent, groundStale } from './postautofx.js';   // #709
 import { DISPLAY_TEX, displayLayout, REAR_TEX, REAR_GRID, REAR_CELL, rearFrame, stretchRearQuad, quadSize, splitRearTriangles, normalizeUv } from './busdisplay.js';   // #713, #800
 import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautodebug.js';   // #707
@@ -8250,7 +8250,7 @@ function stepFlares() {
     const scale = FLARE.size * (0.5 + 0.5 * at.glow); f.ball.scale.set(scale, scale, 1);
     const pos = f.smoke.geometry.attributes.position;
     let alpha = 0, size = 0;
-    for (let k = 0; k < FLARE.smoke; k++) { const puff = smokeAt(age, k); pos.setXYZ(k, f.x, f.y + puff.dy, f.z); alpha += puff.alpha; size += puff.size; }
+    for (let k = 0; k < FLARE.smoke; k++) { const puff = flareSmokeAt(age, k); pos.setXYZ(k, f.x, f.y + puff.dy, f.z); alpha += puff.alpha; size += puff.size; }
     pos.needsUpdate = true;
     f.smoke.material.opacity = alpha / FLARE.smoke; f.smoke.material.size = size / FLARE.smoke;   // one material per cloud, so the trail fades as a whole
   }
