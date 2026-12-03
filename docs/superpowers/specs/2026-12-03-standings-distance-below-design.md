@@ -25,7 +25,7 @@ thousands separator ("1'250 m" / "1,250 m").
 - **A4** [med] The second line also carries "Finish"/"DNF" (`mpFinish`/`mpDnf`) and "—" when an opponent's pose is
   unknown (`nbRight`, `:7915-7920`), as the right cell does today. Rejected: leaving those on the first line; the
   right cell is one element and moves as a whole.
-- **A5** [med] Phone (`pointer:coarse`, `max-width:600px`): the second line is shown. The plate is 140 px wide
+- **A5** [confirmed] ("Ja, auch am Handy", 2026-12-03) Phone (`pointer:coarse`, `max-width:600px`): the second line is shown. The plate is 140 px wide
   (`index.html:161`), `.plate` padding is 14 px + 4 px border each side (`:18`), the row has 6 px padding and a 4 px
   border (`:46`), so a row's content is 140 - 36 - 16 = 88 px wide. The old line had to fit place (~14 px), name,
   `x/y` (~24 px) and the distance (~50 px) plus three 8 px gaps into 88 px, which is why the column was hidden. On its
