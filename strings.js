@@ -214,6 +214,8 @@ const en = {
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
   futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, and imagined production halls on the Bachem plot. Two stations, no clock, no score. The buildings are an illustration, not official plans.',
+  ribbonText: 'Südspange open',
+  boardText: 'Bachem · production from 2030 · illustration, not a plan',
   /* #1090 discovery hints: one short sentence per feature, shown while the game runs. The card puts the key cap next to it. */
   hintHeli: 'There is a helicopter — it takes off right where you stand',
   hintJumpTo: 'Jump straight to any place in the world',
@@ -1153,6 +1155,8 @@ const de = {
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
   futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange und erdachte Produktionshallen auf dem Bachem-Areal. Zwei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
+  ribbonText: 'Südspange eröffnet',
+  boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
   /* #1090 Hinweise */
   hintHeli: 'Es gibt einen Helikopter — er hebt dort ab, wo Du stehst',
   hintJumpTo: 'Spring direkt zu jedem Ort der Welt',
