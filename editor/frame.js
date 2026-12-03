@@ -1,8 +1,8 @@
 // #169: the frame overlay. A DOM box above the Leaflet container (sibling of #map, so dragging it never pans the map) with a
 // draggable body and four 44 px corner handles. Positions follow the projected LV95 corners on every map move.
-import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize, handlesFit } from './geo.js';
+import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize, handlesFit, centreRectAt } from './geo.js';
 
-export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit }) {
+export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit, canPlace = () => true }) {
   let rect = null, drag = null;
   el.innerHTML = '';   // own static markup only, built once
   const body = document.createElement('div'); body.className = 'body'; body.tabIndex = 0; body.setAttribute('role', 'group'); el.appendChild(body);
@@ -58,6 +58,11 @@ export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onComm
     e.preventDefault();
     const r = e.shiftKey ? resizeRect(rect, 'ne', d[0], d[1]) : moveRect(rect, d[0], d[1]);   // Shift: the south-west corner stays
     commit(clampRect(snapRect(r), 'sw'));
+  });
+
+  map.on('click', (e) => {   // #1306: a click or tap, never after a pan: put the frame (same size) where the user pointed
+    if (!rect || !canPlace()) return;
+    commit(clampRect(centreRectAt(rect, toLv95(e.latlng)), 'sw'));
   });
 
   map.on('move zoom viewreset resize', refresh);

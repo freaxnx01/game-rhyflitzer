@@ -94,6 +94,7 @@ async function loadOutline() {
 const frame = createFrame(map, $('frame'), { toLv95: (ll) => wgsToLv95(ll.lat, ll.lng), toLatLng,
   labels: { body: () => t('frameLabel'), handle: (c) => t('handle', c.toUpperCase()) },
   onGhost: (r) => { poly.setLatLngs(corners(r).map(toLatLng)); polyClass({ out: S.inside === false, ghost: true }); },
+  canPlace: () => S.state === 'edit',
   onCommit: (r) => commit(r) });
 frame.setRect(S.rect);
 

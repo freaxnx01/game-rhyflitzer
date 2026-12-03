@@ -162,6 +162,22 @@ def test_zoomed_out_the_handles_hide_and_the_frame_can_be_moved(server):   # #13
     assert r1 != r0 and r1[2] - r1[0] == r0[2] - r0[0]   # moved, not resized
 
 
+def test_clicking_the_map_puts_the_frame_there_and_keeps_its_size(server):   # #1306
+    with sync_playwright() as p:
+        b, page, errs = open_page(p, server, Api())
+        mb = page.locator("#map").bounding_box(); fb = frame_box(page)
+        x, y = (mb["x"] + 40, mb["y"] + 40) if fb["x"] > mb["x"] + 120 else (mb["x"] + mb["width"] - 40, mb["y"] + mb["height"] - 40)
+        before = page.evaluate("() => window.__ed.rect()")
+        page.mouse.click(x, y)
+        after = page.evaluate("() => window.__ed.rect()")
+        page.mouse.move(mb["x"] + mb["width"] / 2, mb["y"] + mb["height"] / 2); page.mouse.down(); page.mouse.move(mb["x"] + mb["width"] / 2 + 80, mb["y"] + mb["height"] / 2 + 60, steps=4); page.mouse.up()
+        panned = page.evaluate("() => window.__ed.rect()")
+        b.close()
+    assert errs == []
+    assert after != before and after[2] - after[0] == 2000 and all(v % 250 == 0 for v in after)
+    assert panned == after   # a drag pans the map, it does not place the frame
+
+
 def test_outside_switzerland_and_the_hole_disable_build(server):
     with sync_playwright() as p:
         b, page, errs = open_page(p, server, Api())
