@@ -385,7 +385,7 @@ CHAIR_JS = "() => window.__mm.chair()"
 
 def chair_state(page):
     return page.evaluate("""() => ({ hidden: document.querySelector('#cschairrow').hidden,
-        pressed: document.querySelector('#cschair').getAttribute('aria-pressed'), text: document.querySelector('#cschair').textContent,
+        checked: document.querySelector('#cschair').getAttribute('aria-checked'), role: document.querySelector('#cschair').getAttribute('role'),
         label: document.querySelector('#cschairrow .cs-label').textContent })""")
 
 
@@ -433,8 +433,8 @@ def test_chair_persists_and_lifts_the_cockpit_eye(server):
         page.reload(timeout=240000, wait_until="commit"); page.wait_for_function(READY, timeout=240000)
         reloaded = page.evaluate(CHAIR_JS)
         b.close()
-    assert off["hidden"] is False and off["pressed"] == "false" and off["text"] == "Off"
-    assert on["pressed"] == "true" and on["text"] == "On"
+    assert off["hidden"] is False and off["checked"] == "false"
+    assert on["checked"] == "true" and on["role"] == "switch"
     assert chair["on"] is True and chair["visible"] is True, chair
     assert 2.4 <= chair["eye"][1] <= 2.5, chair
     assert stored["id"] == "mini" and stored["chair"] is True
