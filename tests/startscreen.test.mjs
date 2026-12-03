@@ -5,8 +5,8 @@ import { MODES, startModeFrom, lastModeFrom, modeTextKey, hasCheckpoints, editio
 
 const key = (code) => ({ code, repeat: false });
 
-test('MODES are cruise, the three race modes, the viewpoint hunt and the tutorial in bar order', () => {
-  assert.deepEqual(MODES, ['cruise', 'trial', 'blitz', 'hunt', 'view', 'tutorial']);
+test('MODES are cruise, the three race modes, the viewpoint hunt, the tutorial and the future tour in bar order', () => {
+  assert.deepEqual(MODES, ['cruise', 'trial', 'blitz', 'hunt', 'view', 'tutorial', 'future']);
 });
 
 test('startModeFrom: ?mode= picks a known mode, anything else is cruise', () => {
@@ -110,4 +110,24 @@ test('lastModeFrom_NeverReopensTheTutorial', () => {
 test('modeTextKey_Tutorial_HasItsIntro_AndNoCheckpoints', () => {
   assert.equal(modeTextKey('tutorial', { intro: 'introHochrhein' }), 'tutorialIntro');
   assert.equal(hasCheckpoints('tutorial'), false);
+});
+
+// #582: „Sisslerfeld morgen" -- the guided tour of the future, Hochrhein only
+test('startModeFrom_ModeFuture_WinsOverTheFirstVisitTutorial_WhereThereAreViewpoints', () => {
+  assert.equal(startModeFrom('?mode=future', false, true, false), 'future');
+  assert.equal(startModeFrom('?mode=future', false, true, true), 'future');
+  assert.equal(startModeFrom('?mode=future', false, false, true), 'cruise', 'no viewpoints, no future tour');
+  assert.equal(startModeFrom('?mode=future', true, false), 'cruise', 'a raceless world has no future tour');
+  assert.equal(startModeFrom('?mode=future', true, true), 'cruise');
+});
+
+test('lastModeFrom_NeverReopensTheFutureTour', () => {
+  assert.equal(lastModeFrom('future', false, true), 'cruise');
+  assert.equal(lastModeFrom('future', false, false), 'cruise');
+});
+
+test('modeTextKey_Future_HasItsIntro_AndNoCheckpoints', () => {
+  assert.equal(modeTextKey('future', {}), 'futureIntro');
+  assert.equal(modeTextKey('future', { intro: 'introHochrhein' }), 'futureIntro');
+  assert.equal(hasCheckpoints('future'), false);
 });
