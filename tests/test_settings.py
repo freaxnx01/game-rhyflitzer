@@ -52,7 +52,7 @@ def test_m_and_the_dialog_share_the_sound_switch(server):
         b, page, errors = boot(p, server)
         page.keyboard.press("KeyM")                                  # dialog closed: M mutes the effects
         page.click("#settingsbtn")
-        muted = page.evaluate("() => ({ checked: document.getElementById('setsound').getAttribute('aria-checked'), text: document.getElementById('setsound').textContent })")
+        muted = page.evaluate("() => ({ checked: document.getElementById('setsound').getAttribute('aria-checked') })")
         page.click("#setsound")                                      # the switch turns the sound back on
         on = page.evaluate("() => window.__mm.settings().sound")
         set_range(page, "#setsoundvol", 4)
@@ -61,7 +61,7 @@ def test_m_and_the_dialog_share_the_sound_switch(server):
         page.wait_for_function(READY, timeout=240000)
         kept = page.evaluate("() => window.__mm.settings().sound")   # D4: the sound level survives a reload
         b.close()
-    assert muted == {"checked": "false", "text": "off"}, muted       # the dialog shows what M did
+    assert muted == {"checked": "false"}, muted       # the dialog shows what M did
     assert on == {"on": True, "vol": 10}, on
     assert slid == {"sound": {"on": True, "vol": 4}, "pct": "Volume 40 %", "ls": {"on": "1", "vol": "4"}}, slid
     assert kept == {"on": True, "vol": 4}, kept

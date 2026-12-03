@@ -91,3 +91,20 @@ def test_track_colour_on_hover_and_reduced_motion(server):
     assert colour == "rgb(127, 224, 160)", colour
     assert motion == "0s", motion
     assert errors == []
+
+
+def test_settings_switches_are_sliding_switches_with_names(server):
+    """The five Settings switches use the .sw component, show no state text and reach 56 x 44 px at phone width."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=(390, 844), touch=True)
+        page.click("#settingsbtn")
+        dialog = page.evaluate(AUDIT)
+        shapes = page.evaluate("(ids) => ids.map(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, sw: e.classList.contains('sw'), w: r.width, h: r.height }; })", SETTINGS_SWITCHES)
+        b.close()
+    assert {s["id"] for s in dialog} >= {"setsound", "setmusic", "setshuffle", "sethints"}, dialog
+    check_names(dialog)
+    for s in shapes:
+        if s["id"] == "setkeybar":
+            continue   # desktop only, hidden on touch
+        assert s["sw"] and s["h"] >= 44 and s["w"] >= 55.5, s
+    assert errors == []
