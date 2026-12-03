@@ -80,11 +80,14 @@ def open_page(p, server, api, query=f"?bbox={','.join(map(str, EHR))}", viewport
     page.route("**/wmts.geo.admin.ch/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
     page.route("**/fonts.googleapis.com/**", lambda r: r.fulfill(status=200, content_type="text/css", body=""))
     page.route("**/api3.geo.admin.ch/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(IDENTIFY)))
-    page.route("**/pipeline/ch_outline.geojson", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(outline)) if outline else r.fulfill(status=404, body=""))
+    if outline == "hold":   # never answered: the editor stays in `loading`
+        page.route("**/pipeline/ch_outline.geojson", lambda r: None)
+    else:
+        page.route("**/pipeline/ch_outline.geojson", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(outline)) if outline else r.fulfill(status=404, body=""))
     page.route("**/stats.freaxnx01.ch/**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=""))
     page.route(f"{API}/**", api.route)
     page.goto(f"{server}/editor/{query}")
-    page.wait_for_function("() => window.__ed && window.__ed.state() === 'edit'", timeout=60000)
+    page.wait_for_function(f"() => window.__ed && window.__ed.state() === '{'loading' if outline == 'hold' else 'edit'}'", timeout=60000)
     return b, page, errs
 
 
@@ -162,20 +165,54 @@ def test_zoomed_out_the_handles_hide_and_the_frame_can_be_moved(server):   # #13
     assert r1 != r0 and r1[2] - r1[0] == r0[2] - r0[0]   # moved, not resized
 
 
+def clear_map_point(page):
+    """A point on the map away from the frame and the zoom/attribution controls: the right edge, vertically centred."""
+    mb = page.locator("#map").bounding_box()
+    return mb, mb["x"] + mb["width"] - 80, mb["y"] + mb["height"] / 2
+
+
 def test_clicking_the_map_puts_the_frame_there_and_keeps_its_size(server):   # #1306
     with sync_playwright() as p:
         b, page, errs = open_page(p, server, Api())
-        mb = page.locator("#map").bounding_box(); fb = frame_box(page)
-        x, y = (mb["x"] + 40, mb["y"] + 40) if fb["x"] > mb["x"] + 120 else (mb["x"] + mb["width"] - 40, mb["y"] + mb["height"] - 40)
+        mb, x, y = clear_map_point(page)
         before = page.evaluate("() => window.__ed.rect()")
         page.mouse.click(x, y)
+        page.wait_for_function("(r) => JSON.stringify(window.__ed.rect()) !== JSON.stringify(r)", arg=before, timeout=5000)
         after = page.evaluate("() => window.__ed.rect()")
         page.mouse.move(mb["x"] + mb["width"] / 2, mb["y"] + mb["height"] / 2); page.mouse.down(); page.mouse.move(mb["x"] + mb["width"] / 2 + 80, mb["y"] + mb["height"] / 2 + 60, steps=4); page.mouse.up()
+        page.wait_for_timeout(600)
         panned = page.evaluate("() => window.__ed.rect()")
         b.close()
     assert errs == []
     assert after != before and after[2] - after[0] == 2000 and all(v % 250 == 0 for v in after)
     assert panned == after   # a drag pans the map, it does not place the frame
+
+
+def test_clicking_the_map_does_not_move_the_frame_while_the_editor_is_not_editing(server):   # #1306
+    with sync_playwright() as p:
+        b, page, errs = open_page(p, server, Api(), outline="hold")   # the outline never arrives: the editor stays in `loading`
+        mb, x, y = clear_map_point(page)
+        before, state = page.evaluate("() => window.__ed.rect()"), page.evaluate("() => window.__ed.state()")
+        page.mouse.click(x, y)
+        page.wait_for_timeout(700)   # longer than the placement delay
+        after = page.evaluate("() => window.__ed.rect()")
+        b.close()
+    assert errs == []
+    assert state == "loading" and after == before
+
+
+def test_a_double_click_zooms_without_first_moving_the_frame(server):   # #1306
+    with sync_playwright() as p:
+        b, page, errs = open_page(p, server, Api())
+        mb, x, y = clear_map_point(page)
+        before, zoom0 = page.evaluate("() => window.__ed.rect()"), page.evaluate("() => window.__ed.map.getZoom()")
+        page.mouse.dblclick(x, y)
+        page.wait_for_function("(z) => window.__ed.map.getZoom() > z", arg=zoom0, timeout=5000)
+        page.wait_for_timeout(500)
+        after, zoom1 = page.evaluate("() => window.__ed.rect()"), page.evaluate("() => window.__ed.map.getZoom()")
+        b.close()
+    assert errs == []
+    assert zoom1 > zoom0 and after == before
 
 
 def test_outside_switzerland_and_the_hole_disable_build(server):
@@ -397,6 +434,8 @@ def test_no_usable_preview_means_no_warning_before_the_build(server, preview):
 def test_phone_layout_de(server):
     with sync_playwright() as p:
         b, page, errs = open_page(p, server, Api(), viewport=(360, 740), lang="de")
+        page.evaluate("() => window.__ed.map.setZoom(14, { animate: false })")   # #1306: zoomed out the handles are hidden; the touch target counts once they show
+        page.wait_for_function("() => !document.querySelector('#frame').classList.contains('compact')")
         got = page.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
             return { scrollW: document.documentElement.scrollWidth, panelBelowMap: r('#panel').top >= r('#mapwrap').bottom - 1, build: r('#buildbtn').height,
                      handle: r('#frame .h.nw').width, lang: document.documentElement.lang, build_t: document.querySelector('#buildbtn').textContent,

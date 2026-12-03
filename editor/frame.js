@@ -2,6 +2,8 @@
 // draggable body and four 44 px corner handles. Positions follow the projected LV95 corners on every map move.
 import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize, handlesFit, centreRectAt } from './geo.js';
 
+const PLACE_DELAY_MS = 250;   // a bit more than a typical double-click gap
+
 export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit, canPlace = () => true }) {
   let rect = null, drag = null;
   el.innerHTML = '';   // own static markup only, built once
@@ -60,10 +62,15 @@ export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onComm
     commit(clampRect(snapRect(r), 'sw'));
   });
 
+  let placeTimer = 0;
   map.on('click', (e) => {   // #1306: a click or tap, never after a pan: put the frame (same size) where the user pointed
-    if (!rect || !canPlace()) return;
-    commit(clampRect(centreRectAt(rect, toLv95(e.latlng)), 'sw'));
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(() => {   // delayed so a double-click (which zooms) cancels it instead of jerking the frame under the cursor first
+      if (!rect || !canPlace()) return;
+      commit(clampRect(centreRectAt(rect, toLv95(e.latlng)), 'sw'));
+    }, PLACE_DELAY_MS);
   });
+  map.on('dblclick', () => clearTimeout(placeTimer));
 
   map.on('move zoom viewreset resize', refresh);
   return { setRect(r) { rect = r; refresh(); }, refresh, relabel, element: el, focus: () => body.focus() };
