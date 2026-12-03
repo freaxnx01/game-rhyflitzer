@@ -1,6 +1,6 @@
 // #169: the frame overlay. A DOM box above the Leaflet container (sibling of #map, so dragging it never pans the map) with a
 // draggable body and four 44 px corner handles. Positions follow the projected LV95 corners on every map move.
-import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize } from './geo.js';
+import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize, handlesFit } from './geo.js';
 
 export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit }) {
   let rect = null, drag = null;
@@ -23,6 +23,7 @@ export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onComm
     const pts = corners(rect).map((c) => map.latLngToContainerPoint(toLatLng(c)));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
     el.hidden = false; el.style.left = `${x0}px`; el.style.top = `${y0}px`; el.style.width = `${Math.max(...xs) - x0}px`; el.style.height = `${Math.max(...ys) - y0}px`;
+    el.classList.toggle('compact', !handlesFit(Math.max(...xs) - x0, Math.max(...ys) - y0));   // #1306: handles hidden while the frame is small on screen
     ['nw', 'ne', 'se', 'sw'].forEach((c, i) => { handles[c].style.left = `${pts[i].x - x0}px`; handles[c].style.top = `${pts[i].y - y0}px`; });
   }
 

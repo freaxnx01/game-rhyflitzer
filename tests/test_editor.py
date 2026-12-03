@@ -145,6 +145,23 @@ def test_a_corner_dragged_past_the_opposite_one_keeps_the_fixed_corner(server):
     assert r[2] == EHR[0] and r[3] == EHR[3] and r[2] - r[0] == 4000   # the old nw point stays as the ne corner
 
 
+def test_zoomed_out_the_handles_hide_and_the_frame_can_be_moved(server):   # #1306
+    with sync_playwright() as p:
+        b, page, errs = open_page(p, server, Api())
+        zoomed_in = page.evaluate("() => getComputedStyle(document.querySelector('#frame .h.ne')).display")
+        page.evaluate("() => window.__ed.map.setZoom(9, { animate: false })")
+        page.wait_for_function("() => document.querySelector('#frame').classList.contains('compact')")
+        hidden = page.evaluate("() => getComputedStyle(document.querySelector('#frame .h.ne')).display")
+        bx = frame_box(page); cx, cy = bx["x"] + bx["width"] / 2, bx["y"] + bx["height"] / 2
+        r0 = page.evaluate("() => window.__ed.rect()")
+        drag(page, cx, cy, cx + 60, cy + 40)
+        r1 = page.evaluate("() => window.__ed.rect()")
+        b.close()
+    assert errs == []
+    assert zoomed_in != "none" and hidden == "none"
+    assert r1 != r0 and r1[2] - r1[0] == r0[2] - r0[0]   # moved, not resized
+
+
 def test_outside_switzerland_and_the_hole_disable_build(server):
     with sync_playwright() as p:
         b, page, errs = open_page(p, server, Api())
