@@ -19,6 +19,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
 - `2026-12-03 14:02` Die **Karte** bleibt beim **Hineinzoomen** scharf: Strassen, **Beschriftungen** und Grenzen werden auf der grossen Karte (<kbd>Tab</kbd>) und der Minikarte (<kbd>+</kbd> / <kbd>-</kbd>) in Bildschirmauflösung gezeichnet statt vergrössert.
 - `2026-12-03 12:20` Die **Kreuzung** am Schweizer Ende der **Fridolinsbrücke** hat keine **Rippen** mehr: wo sich schräge Strassen überlappen, fährt man jetzt glatt drüber.
 - `2026-12-02 14:10` The fire engine's **siren** now shows and sounds for the other players: **blue lights** flash on its car and the siren is heard, quieter with distance.
