@@ -158,8 +158,8 @@ def test_no_dip_where_the_ramp_meets_the_junction(page):
     assert dip <= 0.15, dip                                                              # 2026-12-01: 0.23 at (-1202.5, 530.9), 0.13 with the end seated
     for x, z in [(-1203.5, 527.5), (-1209.0, 540.0)]:                  # across the ramp edge, perpendicular to the last segment of way 175815139
         across = profile(page, [(x - uz * d / 2, z + ux * d / 2) for d in range(-2, 3)])
-        # the edge of a deck stands DECK_OFFSET (0.3 m) over the road beside it; 2026-12-01: 0.37 and 0.53 before, 0 and 0.42 after
-        assert max(abs(b - a) for a, b in zip(across, across[1:])) <= 0.45, ((x, z), across)
+        # the edge of a deck stands DECK_OFFSET (0.3 m) over the road beside it; 2026-12-01: 0.37 and 0.53 before, 0 and 0.42 after; #1288 blends the road beside the deck (0.03 lower), 0 and 0.52 after
+        assert max(abs(b - a) for a, b in zip(across, across[1:])) <= 0.57, ((x, z), across)
 
 
 # #1283: the Stein T-junction, OSM centre lines (Schaffhauserstrasse 632437673) and two runs across its middle.
@@ -194,3 +194,22 @@ def test_stein_junction_has_no_collider_on_the_carriageway_but_the_bank_edge_kee
     assert max(p[2] for p in pushes) < 0.01, max(pushes, key=lambda p: p[2])
     edge = page.evaluate("() => window.__mm.pushAt(-1218.133, 531.292, 14.95)")  # a bank-edge wall over a >4 m drop
     assert math.hypot(edge["dx"], edge["dz"]) > 0.01, edge
+
+
+def _steps(page, pts):
+    """(step, point) between neighbouring samples, skipping those next to a ramp-deck edge: the deck stands DECK_OFFSET and more over
+    the road beside it (ground over the road surface by > 0.05 m), a deliberate step that is not a surface ridge"""
+    g = profile(page, pts)
+    road = page.evaluate(f"() => {json.dumps(pts)}.map(([x, z]) => window.__mm.roadSurf(x, z))")
+    return [(abs(b - a), pts[i]) for i, (a, b) in enumerate(zip(g, g[1:])) if max(g[i] - road[i], b - road[i + 1]) <= 0.05]
+
+
+def test_the_junction_has_no_ridges(page):
+    """2026-12-03 the CH junction rows showed 0.16-0.25 m drops where one tilted ribbon ends over another (e.g. -0.24 at (-1201.6, 536)): #1288."""
+    xs = [-1208 + k / 10 for k in range(111)]
+    zs = [532 + k / 10 for k in range(121)]
+    rows = [[(x, z) for x in xs] for z in (534, 536, 538, 540, 542)]
+    cols = [[(x, z) for z in zs] for x in (-1207, -1205, -1203, -1201, -1199)]
+    worst = max((s for line in rows + cols for s in _steps(page, line)), key=lambda s: s[0])
+    print("max junction step", worst)
+    assert worst[0] <= 0.06, worst
