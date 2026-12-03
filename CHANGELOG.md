@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-03 17:12` Im **Region-Editor** sucht das neue Feld oben nach **Ort** oder **PLZ**: <kbd>↓</kbd> und <kbd>Enter</kbd> wählen ein Ergebnis, die Karte springt dorthin und der Rahmen sitzt in der Mitte.
 - `2026-12-03 15:49` Im **Editor** setzt ein Tipp oder Klick auf die Karte den Rahmen dorthin, und weit herausgezoomt verschwinden die Eck-Griffe, damit sich der **Rahmen** wieder verschieben lässt. Mit <kbd>Shift</kbd> und den Pfeiltasten änderst Du die Grösse.
 - `2026-12-03 14:21` Im Rennen zeigt die Uhr-Tafel oben rechts eine **Rangliste**: Dein Platz gross, darunter eine Zeile pro Spieler mit Checkpoints und Abstand, Deine Zeile hervorgehoben.
 - `2026-12-03 14:18` Im Mehrspieler zündet <kbd>3</kbd> eine **Leuchtrakete** über dem Auto: in der eigenen Farbe, mit Rauchspur und einem Ring auf der Karte der anderen (10 s Abklingzeit); ein Hinweis zeigt die Taste. Im Riesenrad-Raum bleibt <kbd>3</kbd> das Feuerwerk.

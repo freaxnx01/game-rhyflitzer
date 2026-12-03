@@ -46,3 +46,13 @@ body{min-height:100vh;display:flex;flex-direction:column}
 #game-nav #gg-lang-toggle{min-height:44px;min-width:44px}
 @media (max-width:899px){#main{grid-template-columns:1fr;padding:0 16px 12px}#mapwrap{height:52vh;min-height:300px}.big{font-size:28px}}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+/* #1312: the place / postcode search in the page header (above the map, desktop and phone) */
+#search{position:relative;flex:1 1 260px;max-width:420px}
+#q{width:100%;height:44px;box-sizing:border-box;margin:0;padding:0 10px;font-family:inherit;font-size:16px;font-weight:600;color:var(--cream);background:var(--ink);border:3px solid #4a515e}
+#q:focus-visible{outline:3px solid var(--sun)}
+#results,#searchmsg{position:absolute;left:0;right:0;top:calc(100% + 2px);margin:0;background:var(--ink);border:3px solid #4a515e;z-index:1000}
+#results{padding:0;list-style:none}
+#results li{min-height:44px;padding:6px 10px;display:flex;align-items:center;font-size:16px;font-weight:600;color:var(--cream);cursor:pointer}
+#results li[aria-selected="true"],#results li:hover{background:var(--sun);color:var(--ink)}
+#searchmsg{padding:10px;font-size:16px;font-weight:600;color:var(--steel-l);line-height:1.3}
+@media (max-width:899px){#search{flex-basis:100%;max-width:none}}

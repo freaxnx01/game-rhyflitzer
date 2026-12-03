@@ -79,3 +79,31 @@ export function gemeindeName(json) {
   const hit = rows.find((r) => r && r.attributes && r.attributes.is_current_jahr) || rows[0];
   return hit && hit.attributes ? str(hit.attributes.gemname) : null;
 }
+
+// #1312: the place / postcode search. With sr=2056 the SearchServer's x is the NORTHING and y the EASTING (probed: Sisseln x 1266924, y 2641074).
+export const SEARCH_MIN = 2, SEARCH_LIMIT = 8;
+const SEARCH_ORIGINS = ['zipcode', 'gg25', 'gazetteer'];   // no filter: "4334" also returns cadastral parcels, "Basel" bus stops
+
+export function searchUrl(text, lang) {
+  const u = new URL('https://api3.geo.admin.ch/rest/services/api/SearchServer');
+  u.search = new URLSearchParams({ searchText: String(text).trim(), type: 'locations',
+    origins: SEARCH_ORIGINS.join(','), sr: '2056', limit: String(SEARCH_LIMIT), lang: lang === 'de' ? 'de' : 'en' }).toString();
+  return u.toString();
+}
+
+export const stripLabel = (s) => s.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();   // the label carries <b>/<i> and newlines
+
+const inLv95Ch = (E, N) => E >= 2485000 && E <= 2834000 && N >= 1075000 && N <= 1296000;
+
+export function parseSearch(json) {   // -> [{label, E, N, origin}], the frame can be centred on
+  const rows = json && Array.isArray(json.results) ? json.results : [];
+  const seen = new Set(), out = [];
+  for (const r of rows) {
+    const a = r && r.attrs;
+    if (!a || typeof a.label !== 'string' || !SEARCH_ORIGINS.includes(a.origin)) continue;
+    const label = stripLabel(a.label), E = a.y, N = a.x;
+    if (!label || seen.has(label) || typeof E !== 'number' || typeof N !== 'number' || !inLv95Ch(E, N)) continue;
+    seen.add(label); out.push({ label, E, N, origin: a.origin });
+  }
+  return out;
+}
