@@ -843,6 +843,10 @@ export function bridgeAccepts(surface, y) { return y === undefined || y >= surfa
 // whose surface lies within that reach (or above the deck) the wall would stop the car on that road, so the segment is dropped.
 export const PARAPET_REACH = 1.5;
 export function parapetBlocksRoad(deckY, roadY) { return roadY > -Infinity && deckY - roadY < PARAPET_REACH; }
+// #1288: tilted road ribbons overlap in a junction; "highest wins" leaves a ridge where the higher one ends. Hits within BLEND_GAP of the top are
+// averaged, each weighted by how far inside its own edge the point lies (`room`, fading over BLEND_FADE); a bridge metres above a road keeps its height.
+export const BLEND_GAP = 1.0, BLEND_FADE = 1.0;
+export function blendSurfaces(hits) { let top = -Infinity; for (const k of hits) top = Math.max(top, k.h); let sw = 0, sh = 0; for (const { h, room } of hits) { const w = Math.min(Math.max(room / BLEND_FADE, 0), 1) * Math.min(Math.max((BLEND_GAP - (top - h)) / (BLEND_GAP / 2), 0), 1); sw += w; sh += w * (h - top); } return sw > 0 ? top + sh / sw : top; }
 // #78: indices of the bridge pieces that join the hero piece `seed`: same non-empty name and an endpoint within 0.5 m of the group,
 // generic pieces only (so #76's rail decks never join). The Fridolinsbrücke is four OSM ways.
 export function bridgeChain(pieces, seed) {
