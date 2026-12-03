@@ -18,6 +18,7 @@ def test_flare_reaches_the_other_player_once_per_cooldown(pair):
     assert guest.evaluate("() => window.__mm.flares().find(f => f.id === 0).color") == host.evaluate("() => window.__mm.flares()[0].color")
     assert guest.evaluate("() => window.__mm.flarePings().filter(p => p.id === 0).length") == 1
     assert host.evaluate("() => window.__mm.pressFlare()") is False            # cooling down
+    assert "Flare ready in" in host.inner_html("#toast")                       # with the seconds left
     assert host.evaluate("() => window.__mm.flarePings().length") == 0         # the own flare makes no ping
     assert guest.evaluate("() => window.__mm.pressFlare()") is True
     host.wait_for_function("() => window.__mm.flares().some(f => f.id === 1)", polling=250, timeout=T)
