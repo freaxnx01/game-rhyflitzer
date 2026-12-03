@@ -154,3 +154,31 @@ def test_uncovered_crossings_are_really_uncovered():
     for x, z in UNCOVERED:
         d = min(math.hypot(u[0] - x, u[1] - z) for r in pieces for u in r["tlmUnder"])
         assert d > UNDER_REACH, ((x, z), d)
+
+
+FOOTBRIDGE = "138786586"      # #1326: the path footbridge under the A3 at the Gartenstrasse (game x 3907.7 / z 4039.2)
+A3_UNDERSIDE = 54.9
+GARTENSTRASSE = (3907.7, 4039.2, 75)   # x, z, heading in degrees: the car drives up the footbridge here
+
+
+@needs_world
+def test_footbridge_under_the_a3_does_not_climb_into_the_deck(server):
+    x0, z0, heading = GARTENSTRASSE
+    dx, dz = math.sin(math.radians(heading)), -math.cos(math.radians(heading))
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS); page = b.new_page(viewport={"width": 480, "height": 270})
+        errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{server}/index.html")
+        page.wait_for_selector("#mmhstatus.real", timeout=240000)
+        page.wait_for_function("() => window.__mm && window.__mm.ground && window.__mm.tlmDecks", timeout=240000)
+        page.click("#startbtn", timeout=180000)
+        ground = [page.evaluate(f"() => window.__mm.ground({x0 + dx * s}, {z0 + dz * s}, 52.8)") for s in range(0, 11)]
+        decks = page.evaluate("() => window.__mm.tlmDecks()")
+        b.close()
+    assert errors == [], errors
+    print("\n#1326 ground along the footbridge:", [round(g, 2) for g in ground])
+    assert all(51.7 <= g <= 52.9 for g in ground), ground      # the service road / footbridge, not the A3 deck (55.9-56.3)
+    assert max(abs(q - p) for p, q in zip(ground, ground[1:])) <= 0.5, ground   # a path grade, no ramp into the deck
+    for d in decks:
+        if str(d["id"]) == FOOTBRIDGE:
+            assert max(h for _, h in d["prof"]) < A3_UNDERSIDE, d["prof"]
