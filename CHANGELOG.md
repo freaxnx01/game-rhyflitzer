@@ -10,6 +10,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-03 15:49` Im **Editor** setzt ein Tipp oder Klick auf die Karte den Rahmen dorthin, und weit herausgezoomt verschwinden die Eck-Griffe, damit sich der **Rahmen** wieder verschieben lässt. Mit <kbd>Shift</kbd> und den Pfeiltasten änderst Du die Grösse.
+- `2026-12-03 14:21` Im Rennen zeigt die Uhr-Tafel oben rechts eine **Rangliste**: Dein Platz gross, darunter eine Zeile pro Spieler mit Checkpoints und Abstand, Deine Zeile hervorgehoben.
+- `2026-12-03 14:18` Im Mehrspieler zündet <kbd>3</kbd> eine **Leuchtrakete** über dem Auto: in der eigenen Farbe, mit Rauchspur und einem Ring auf der Karte der anderen (10 s Abklingzeit); ein Hinweis zeigt die Taste. Im Riesenrad-Raum bleibt <kbd>3</kbd> das Feuerwerk.
 - `2026-12-02 16:01` The host picks **Strecken der Reihe nach** or **Zufällige Checkpoints** in the multiplayer lobby; guests see the mode.
 - `2026-12-02 13:43` Von **Dezember bis Februar** zeigt die Landschaft **Winter**: Laubbäume stehen kahl, Tannen bleiben grün, Wiesen und Felder sind fahl gelbbraun. Zum Testen `?season=winter`.
 - `2026-12-01 22:15` Press <kbd>U</kbd> at another Rhine bank to **move the pontoon bridge** there; the old one comes down, in multiplayer too.
@@ -19,6 +22,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-03 14:02` Die **Karte** bleibt beim **Hineinzoomen** scharf: Strassen, **Beschriftungen** und Grenzen werden auf der grossen Karte (<kbd>Tab</kbd>) und der Minikarte (<kbd>+</kbd> / <kbd>-</kbd>) in Bildschirmauflösung gezeichnet statt vergrössert.
 - `2026-12-03 12:20` Die **Kreuzung** am Schweizer Ende der **Fridolinsbrücke** hat keine **Rippen** mehr: wo sich schräge Strassen überlappen, fährt man jetzt glatt drüber.
 - `2026-12-02 14:10` The fire engine's **siren** now shows and sounds for the other players: **blue lights** flash on its car and the siren is heard, quieter with distance.
 - `2026-12-02 11:12` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist eben: keine unsichtbare **Mauer** mehr mitten auf der Schaffhauserstrasse und keine **Mulde** am Ende der Rampe.

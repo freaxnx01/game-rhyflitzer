@@ -345,3 +345,15 @@ test('the race course strings exist in both languages (#1117)', () => {
   assert.equal(translate('de', 'setCourseRandom'), 'Zufällig');
   assert.equal(translate('de', 'setCourse'), 'Strecke');
 });
+
+// #1281: the standings panel's own-place text and the finished marker
+test('mpPlace_ordinals', () => {
+  assert.equal(STRINGS.en.mpPlace(2, 3), '2nd/3');
+  assert.equal(STRINGS.en.mpPlace(1, 4), '1st/4');
+  assert.equal(STRINGS.en.mpPlace(4, 4), '4th/4');
+  // Out of reach with four players, but the suffix follows the last digit, with 11th–13th as the exceptions.
+  assert.equal(STRINGS.en.mpPlace(11, 21), '11th/21');
+  assert.equal(STRINGS.en.mpPlace(21, 22), '21st/22');
+  assert.equal(STRINGS.de.mpPlace(2, 3), '2./3');
+  for (const lang of ['en', 'de']) assert.equal(typeof STRINGS[lang].mpFinish, 'string', lang);
+});

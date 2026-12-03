@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HINTS, HINT_CFG, pickHint, hintScope, hintStoreFrom, hintStoreAfter, hintSeen, hintsOnFrom,
+  HINTS, HINT_CFG, pickHint, hintScope, hintAllowed, hintStoreFrom, hintStoreAfter, hintSeen, hintsOnFrom,
   newHintSession, hintSessionAfter, hintTick, hintEvent, playTimeFrom, hintTap, hintCap,
 } from '../hints.js';
 import { entriesFor } from '../controls.js';
 import { translate } from '../strings.js';
 
 const H = (id) => HINTS.find(h => h.id === id), eq = assert.equal;
-const ctx = (o) => ({ mode: 'cruise', multiplayer: false, coarse: false, region: 'hochrhein', hideoutFound: false, near: [], playTime: 0, ...o });
+const ctx = (o) => ({ mode: 'cruise', multiplayer: false, racing: false, coarse: false, region: 'hochrhein', hideoutFound: false, near: [], playTime: 0, ...o });
 const ripe = (o) => ({ ...newHintSession(), cruiseS: 1000, ...o });
 const pick = (c = {}, s = ripe(), st = {}) => pickHint(st, s, ctx(c))?.id ?? null;
 const after = (id, how, st = {}) => hintStoreAfter(st, H(id), how)[id];
@@ -31,9 +31,19 @@ test('Store_BadInputIsEmpty_BlockedSeesAll', () => {
 });
 test('pickHint_Modes', () => {
   for (const m of ['trial', 'blitz', 'delivery', 'tutorial']) eq(hintScope(m, false), 'none');
-  eq(pick({ multiplayer: true }), null);
+  eq(pick({ multiplayer: true }), 'flare');   // #1280: a session shows exactly the hints of kind 'mp'
   eq(pick({ mode: 'view' }), null); eq(pick({ mode: 'view', near: ['pontoon'] }), null);
   eq(pick({ mode: 'hunt', near: ['holz'] }), 'holz');
+});
+// #1280 (A9): in a shared drive the flare hint is the one hint there is -- in free drive, not while a race runs
+test('pickHint_Multiplayer_FlareInFreeDriveOnly', () => {
+  eq(hintScope('cruise', true), 'mp'); eq(hintScope('trial', true), 'mp');
+  eq(pick({ multiplayer: true, near: ['crash'] }), 'flare');            // no other kind reaches a session
+  eq(pick({ multiplayer: true, racing: true }), null);                   // a race (countdown or running) has no hints
+  eq(pick({ multiplayer: true, coarse: true }), null);                   // desktop only, like the key
+  eq(pick({ multiplayer: true }, ripe(), { flare: { shown: 1, seen: true } }), null);
+  eq(pick({}), 'heli'); eq(pick({ racing: true }), 'heli');              // single player never picks the flare
+  for (const scope of ['all', 'place', 'none']) eq(hintAllowed(H('flare'), ctx(), scope), false);
 });
 test('pickHint_PaceTouchRegionEventsHideout', () => {
   const busy = ripe({ sinceLast: HINT_CFG.paceS - 1 }), now = ripe({ sinceLast: 0 });

@@ -5,7 +5,7 @@
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
 
-export const CODE_VERSION = 6;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit)
+export const CODE_VERSION = 7;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -271,6 +271,15 @@ function parsePontoon(m) {
   return null;
 }
 
+// #1280: one signal flare. x/y/z is where it was launched (the sender's car), inside the pose bounds; the id is the
+// host's stamp of the sender's slot, absent in a guest's own message (like parseKnock).
+function parseFlare(m) {
+  if (![m.x, m.y, m.z].every(finite)) return null;
+  if (Math.abs(m.x) > POS_MAX || Math.abs(m.z) > POS_MAX || m.y < Y_MIN || m.y > Y_MAX) return null;
+  if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id < MAX_PLAYERS)) return null;
+  return m.id === undefined ? { type: 'flare', x: m.x, y: m.y, z: m.z } : { type: 'flare', x: m.x, y: m.y, z: m.z, id: m.id };
+}
+
 const VALIDATORS = {
   hello: (m) => { const name = cleanName(m.name); return name ? { type: 'hello', name, custom: m.custom === true } : null; },
   pick: (m, ctx) => (ctx.carIds.has(m.car) && ctx.paintIds.has(m.paint) ? { type: 'pick', car: m.car, paint: m.paint } : null),
@@ -290,6 +299,8 @@ const VALIDATORS = {
   knock: parseKnock,
   // #1190: one pontoon bridge action -- a guest's lay/take request or the host's sync.
   pontoon: parsePontoon,
+  // #1280: one signal flare over the sender's car.
+  flare: parseFlare,
 };
 
 function parsePlayer(raw, ctx) {

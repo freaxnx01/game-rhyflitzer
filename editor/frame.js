@@ -1,8 +1,10 @@
 // #169: the frame overlay. A DOM box above the Leaflet container (sibling of #map, so dragging it never pans the map) with a
 // draggable body and four 44 px corner handles. Positions follow the projected LV95 corners on every map move.
-import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize } from './geo.js';
+import { GRID, snapRect, clampRect, moveRect, resizeRect, corners, fixedCornerAfterResize, handlesFit, centreRectAt } from './geo.js';
 
-export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit }) {
+const PLACE_DELAY_MS = 250;   // a bit more than a typical double-click gap
+
+export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onCommit, canPlace = () => true }) {
   let rect = null, drag = null;
   el.innerHTML = '';   // own static markup only, built once
   const body = document.createElement('div'); body.className = 'body'; body.tabIndex = 0; body.setAttribute('role', 'group'); el.appendChild(body);
@@ -23,6 +25,7 @@ export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onComm
     const pts = corners(rect).map((c) => map.latLngToContainerPoint(toLatLng(c)));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
     el.hidden = false; el.style.left = `${x0}px`; el.style.top = `${y0}px`; el.style.width = `${Math.max(...xs) - x0}px`; el.style.height = `${Math.max(...ys) - y0}px`;
+    el.classList.toggle('compact', !handlesFit(Math.max(...xs) - x0, Math.max(...ys) - y0));   // #1306: handles hidden while the frame is small on screen
     ['nw', 'ne', 'se', 'sw'].forEach((c, i) => { handles[c].style.left = `${pts[i].x - x0}px`; handles[c].style.top = `${pts[i].y - y0}px`; });
   }
 
@@ -58,6 +61,16 @@ export function createFrame(map, el, { toLv95, toLatLng, labels, onGhost, onComm
     const r = e.shiftKey ? resizeRect(rect, 'ne', d[0], d[1]) : moveRect(rect, d[0], d[1]);   // Shift: the south-west corner stays
     commit(clampRect(snapRect(r), 'sw'));
   });
+
+  let placeTimer = 0;
+  map.on('click', (e) => {   // #1306: a click or tap, never after a pan: put the frame (same size) where the user pointed
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(() => {   // delayed so a double-click (which zooms) cancels it instead of jerking the frame under the cursor first
+      if (!rect || !canPlace()) return;
+      commit(clampRect(centreRectAt(rect, toLv95(e.latlng)), 'sw'));
+    }, PLACE_DELAY_MS);
+  });
+  map.on('dblclick', () => clearTimeout(placeTimer));
 
   map.on('move zoom viewreset resize', refresh);
   return { setRect(r) { rect = r; refresh(); }, refresh, relabel, element: el, focus: () => body.focus() };

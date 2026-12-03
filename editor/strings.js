@@ -2,7 +2,7 @@
 const en = {
   title: 'Region editor', tagline: 'Drag a frame anywhere in Switzerland — drive there in two minutes.',
   frame: 'Frame', sizeKm: (w, h) => `${w} × ${h} km`, nameLoading: '…', nameNone: '—',
-  hint: 'Drag the frame, pull a corner to resize. Arrow keys move it, Shift + arrows resize it.',
+  hint: 'Drag the frame, pull a corner to resize, or tap the map to put the frame there. Arrow keys move it, Shift + arrows resize it.',
   frameLabel: 'World frame on the map', mapLabel: 'Map of Switzerland', docTitle: 'Region editor · Map Madness',
   navLabel: 'Game navigation', navMore: 'More Games…', navSource: 'Source', navFeedback: 'Feedback', handle: (c) => `Resize corner ${c}`,
   outsideCh: 'The frame must lie entirely inside Switzerland.', outlineLoading: 'Loading the map of Switzerland…',
@@ -28,7 +28,7 @@ const en = {
 const de = {
   title: 'Region-Editor', tagline: 'Zieh einen Rahmen irgendwo in der Schweiz auf — in zwei Minuten fährst Du dort.',
   frame: 'Rahmen', sizeKm: (w, h) => `${w} × ${h} km`, nameLoading: '…', nameNone: '—',
-  hint: 'Verschiebe den Rahmen, zieh an einer Ecke, um die Grösse zu ändern. Pfeiltasten verschieben, Shift + Pfeile ändern die Grösse.',
+  hint: 'Verschiebe den Rahmen, zieh an einer Ecke, um die Grösse zu ändern, oder tippe auf die Karte, um den Rahmen dorthin zu setzen. Pfeiltasten verschieben, Shift + Pfeile ändern die Grösse.',
   frameLabel: 'Welt-Rahmen auf der Karte', mapLabel: 'Karte der Schweiz', docTitle: 'Region-Editor · Map Madness',
   navLabel: 'Spielnavigation', navMore: 'Weitere Spiele…', navSource: 'Quellcode', navFeedback: 'Feedback', handle: (c) => `Ecke ${c} ziehen`,
   outsideCh: 'Der Rahmen muss ganz in der Schweiz liegen.', outlineLoading: 'Die Schweizer Karte wird geladen…',

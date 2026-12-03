@@ -40,8 +40,12 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #time b{color:var(--sun);font-weight:800}
 #time.low{color:#ff5a3c}
 #best{font-size:16px;font-weight:600;color:var(--steel)}
-#netpos{font-size:16px;font-weight:600;color:var(--steel)}
-#netopp{font-size:14px;font-weight:600;color:var(--steel);text-align:right}
+/* #1281: the own place, large under the clock, then the standings table — one row per player, the own row highlighted */
+#netpos{margin-top:4px;font-size:32px;font-weight:800;font-style:italic;line-height:1;color:var(--sun)}
+#netboard{display:flex;flex-direction:column;gap:2px;margin-top:4px;min-width:200px;font-size:15px;font-weight:600;color:var(--steel-l)}#netboard[hidden]{display:none}
+.nb-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:0 8px;align-items:baseline;padding:1px 6px;border-left:4px solid transparent}
+.nb-row.you{color:var(--cream);background:rgba(255,198,26,.18);border-left-color:var(--sun)}
+.nb-pos{font-weight:800}.nb-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nb-cp,.nb-right{font-variant-numeric:tabular-nums}
 #toast{margin-top:10px;max-width:calc(100vw - 48px);box-sizing:border-box;padding:8px 18px;background:linear-gradient(#ffe27a,#ffc61a 50%,#ff9a1a);border:4px solid var(--ink);box-shadow:5px 5px 0 var(--ink);transform:rotate(-3deg);color:var(--ink);font-size:24px;font-weight:800;font-style:italic;text-transform:uppercase;line-height:1.05;text-align:center;opacity:0;transition:opacity .2s}
 #toast.big{font-size:34px;padding:12px 24px}
 #toast.show{opacity:1}
@@ -155,6 +159,8 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
   #tl{min-width:0;max-width:calc(100vw - 32px - 8px - 140px)}
   #tl .mode{font-size:13px;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #tr{min-width:0;max-width:140px}#best{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* #1281: the standings table fits the narrow plate — no distance column, names ellipsize (.nb-name above) */
+  #netboard{min-width:0;font-size:13px}.nb-right{display:none}#netpos{font-size:24px}
 }
 /* the arrow row only has to step below the plates where the touch column (#pausebtn, #radiobtn) holds the right side;
    a narrow desktop window keeps the top-centre column where the mirror puts it */
@@ -572,7 +578,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="time">00:00<b>.0</b></div>
     <div id="best">Best —</div>
     <div id="netpos" hidden></div>
-    <div id="netopp" hidden></div>
+    <div id="netboard" hidden></div>
   </div>
   <div id="rec" hidden><i></i><span id="recout">0:00</span></div>
   <div id="navi" hidden><svg id="navarrow" viewBox="0 0 160 120" aria-hidden="true"><polygon points="80,4 156,84 118,84 118,116 42,116 42,84 4,84" fill="#3ddcff" stroke="#1c1f26" stroke-width="6" stroke-linejoin="round"/></svg><div id="navdist"></div><div id="navtext"></div><div id="navdest"></div></div>
@@ -598,6 +604,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyI">I</kbd><span data-i18n="keyNavi">navigation: route, turn arrow and directions to a street or landmark (O drives it too)</span>
       <kbd data-cmd="none">·</kbd><span data-i18n="keyDelivery">delivery: pizza to a street address, with the Navi (Delivery on the start screen)</span>
       <kbd data-cmd="Digit3">3</kbd><span data-i18n="keyFerrisFireworks">Ferris wheel room: fire a firework salvo</span>
+      <kbd data-cmd="Digit3">3</kbd><span data-i18n="keyFlare">multiplayer: fire a signal flare over your car (10 s cooldown)</span>
       <kbd data-cmd="Digit4">4</kbd><span data-i18n="keyFerrisShow">Ferris wheel room: next light show</span>
       <kbd data-cmd="KeyF">F</kbd><span data-i18n="keyHeli">helicopter: take off · land (Space climbs, Shift sinks)</span>
       <kbd data-cmd="KeyZ">Z</kbd><span data-i18n="keyFoot">get out · back in. On foot: W/S walk, A/D sidestep, ←/→ or the mouse turn, F hover on/off, Space up (hover) or jump, Shift down</span>
@@ -1104,7 +1111,7 @@ import { worldIdFromQuery, worldSearch, worldHost, loadGenerated, savedKey, unpa
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
 import { offerJoin, listenForJoin } from './joinhandoff.js';   // #1111: an invite link clicked in a second tab joins in the open one
-import { createLobby, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, opponentRows, nearPoint, finishHeld, raceLocksSwitch } from './netrace.js';
+import { createLobby, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, standingsRows, nearPoint, finishHeld, raceLocksSwitch } from './netrace.js';
 import { funnyName, parsePool, rerollName } from './netnames.js';   // #979: funny default player names; #1002: reroll a fresh funny name
 import { createLink, STUN, HOST_ID } from './netlink.js';
 import { openRelay, normalizeRoom } from './relayclient.js';   // #1198: one room code for everyone, through our own signaling relay
@@ -1145,6 +1152,7 @@ import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindo
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
+import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
 import { pickVoices, ledCurrent, groundStale } from './postautofx.js';   // #709
 import { DISPLAY_TEX, displayLayout, REAR_TEX, REAR_GRID, REAR_CELL, rearFrame, stretchRearQuad, quadSize, splitRearTriangles, normalizeUv } from './busdisplay.js';   // #713, #800
 import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautodebug.js';   // #707
@@ -1170,6 +1178,7 @@ import { actionFor, contextKeyAction, barEntries, menuEntries, contextLabel, KEY
 import { HINT_CFG, HINTS_KEY, HINTS_ON_KEY, PLAY_TIME_KEY, hintStoreFrom, hintsOnFrom, playTimeFrom, newHintSession, hintTick, hintEvent, hintSessionAfter, hintStoreAfter, pickHint, hintTap, hintCap } from './hints.js';   // #1090 the rules, #1093 the card
 import { FADED, createFader, resetFader, sample, phase, phases, createKeybar, keybarPhase, visibleInMode, headingText } from './hudfade.js';   // #773
 import { clampCentre, zoomAt } from './mapzoom.js';   // #843
+import { backingScale, needsRebuild, blitSrc, bboxOverlap } from './mapcrisp.js';   // #1063
 import { capsRow, capsCross } from './keycaps.js';   // #700
 import { bindStick, TOUCH_LOOK, touchFaded } from './touch.js';   // #535 phase 2
 import { TRAIN_CFG, buildTrackGraph, nearestOnGraph, stepTrain, poseAt, trainInput, nextSwitch, distToEnd, chuffEmit, trainKeyAction, divergingApproaches, TURNTABLE, onTurntable, turnAngle, turnedState } from './train.js';   // #462, #496
@@ -5210,7 +5219,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy) { if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat) pressFerrisFx(e.code); if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden) { e.preventDefault(); openJump('jump'); } if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy) { if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden) { e.preventDefault(); openJump('jump'); } if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5872,7 +5881,7 @@ const HINT_SPOTS = {
   freight: () => !$('freightpad').hidden,
 };
 const hintNear = () => Object.keys(HINT_SPOTS).filter(id => HINT_SPOTS[id]());
-const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.race, coarse: TUT_COARSE, region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play });
+const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.session, racing: !!NET.race, coarse: TUT_COARSE,   /* #1280: a session shows its own hints (the flare), a race inside it none */ region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play });
 function stepHints(dt) {
   const blocked = hintsBlocked();
   if (HINTS_S.on && HINTS_S.store && performance.now() - HINT_CARD.nearT > 250) { HINT_CARD.nearT = performance.now(); HINT_CARD.near = hintNear(); }
@@ -6334,7 +6343,7 @@ window.__mm.carLamps = () => LOCAL_LAMPS.map(l => ({ head: [l.head.color.r, l.he
 window.__mm.boundaries = () => ({ on: HUD.bounds, lines: L ? L.boundaries.length : 0, verts: BOUNDS.children[0]?.geometry.attributes.position.count || 0, groupVisible: BOUNDS.visible, color: BOUNDS.children[0]?.material.color.getHexString() || '' });
 window.__mm.borders = () => ({ on: HUD.borders, groupVisible: NATB.visible, meshes: NATB.children.map(m => ({ color: m.material.color.getHexString(), verts: m.geometry.attributes.position.count })), newPts: NATLINES ? NATLINES.new.length : 0, oldPts: NATLINES ? NATLINES.old.length : 0, apartRuns: NATLINES ? NATLINES.apart.length : 0 });
 window.__mm.natLines = () => NATLINES;
-window.__mm.mapBorderPixels = () => { const d = mapBorders.getContext('2d').getImageData(0, 0, mapBorders.width, mapBorders.height).data; let yellow = 0, white = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; if (d[i] > 230 && d[i + 1] > 190 && d[i + 2] < 60) yellow++; else if (d[i] > 230 && d[i + 1] > 230 && d[i + 2] > 230) white++; } return { yellow, white }; };
+window.__mm.mapBorderPixels = () => { const cv = { z: 1, cx: MW / 2, cy: MH / 2, ow: MW, oh: MH }, g = MAPBASE.scratch.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, MW, MH); paintBorders(g, cv); const d = g.getImageData(0, 0, MW, MH).data; let yellow = 0, white = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; if (d[i] > 230 && d[i + 1] > 190 && d[i + 2] < 60) yellow++; else if (d[i] > 230 && d[i + 1] > 230 && d[i + 2] > 230) white++; } return { yellow, white }; };   // #1063: painted on demand, the baked border canvas is gone
 window.__mm.boundaryY = (x, z) => boundaryY(x, z);
 window.__mm.labels = () => LABELS.shown.map(l => ({ t: l.t, x: l.x, z: l.z, y: l.y, rotY: l.rotY, d: +l.d.toFixed(1) }));
 window.__mm.plateSpots = (t) => LABELS.all.filter(l => l.t === t && eraShown(l, ERA.on)).map(l => ({ x: l.x, z: l.z, rotY: l.rotY }));   // #520: where a number's plate hangs (tests drive there)
@@ -6487,7 +6496,7 @@ window.__mm.profileW = (x, z) => profileWeight(x, z); window.__mm.fitKeys = () =
 window.__mm.surfsAt = (x, z) => { const hits = [], seen = new Set(), out = []; surfH(SURF_GRID, x, z, hits); for (const { sf, h } of hits) { if (seen.has(sf)) continue; seen.add(sf); out.push({ h, hw: sf.hw }); } return out; };
 window.__mm.gridX0 = TGRID.x0; window.__mm.gridZ0 = TGRID.z0; window.__mm.gridNx = TGRID.nx; window.__mm.gridNz = TGRID.nz;
 window.__mm.profiled = () => L ? L.roads.filter((r) => r.zp && !r.bridge).map((r) => ({ id: r.id, cls: r.cls, w: r.w, pts: r.pts, zp: r.zp, zpFrom: r.zpFrom || 0, zpLen: r.zpLen })) : [];
-window.__mm.mapPixel = (x, z) => Array.from(mapStatic.getContext('2d').getImageData(Math.round(MX(x)), Math.round(MZ(z)), 1, 1).data).join(',');
+window.__mm.mapPixel = (x, z) => { const cv = { z: 1, cx: MW / 2, cy: MH / 2, ow: MW, oh: MH }, g = MAPBASE.scratch.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, MW, MH); paintScene(g, cv); return Array.from(g.getImageData(Math.round(MX(x)), Math.round(MZ(z)), 1, 1).data).join(','); };   // #1063: painted on demand at 1x, the baked map canvas is gone
 window.__mm.motorwayLabels = () => MOTORWAY_LABELS.map(l => ({ ...l }));   // #226
 window.__mm.minimapNames = () => MAP_NAMES.map(l => ({ ...l }));
 window.__mm.cutDepth = (x, z) => cutDepth(x, z);
@@ -7684,6 +7693,7 @@ function netHostMessage(peerId, msg) {
   if (msg.type === 'bye') { netHostDrop(peerId); return; }
   if (msg.type === 'ping') { NET.link.send(peerId, { type: 'pong', a: msg.a, b: performance.now() }); return; }   // #835: the host's clock is the session's clock
   if (msg.type === 'knock') { if (!knockAllowed(knockSeen, id, msg.k !== undefined ? msg.k + '#' + msg.i : msg.s, performance.now())) { NET.bad++; return; } netFallKnock(msg); netHearKnock(id, msg.s, msg.l); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, knockMsg(msg.s, msg.l, msg, id)); return; }   // #1112: the host stamps the sender's slot, an id in the guest's message is never trusted (like netPose); #1179: the host's own per-slot, per-sound gate drops a flood before it is played or relayed; #1191: gated per prop, so a pile reaches everyone
+  if (msg.type === 'flare') { if (!flareAllowed(flareSeen, id, performance.now())) { NET.bad++; return; } netFlare(id, msg); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, { type: 'flare', x: msg.x, y: msg.y, z: msg.z, id }); return; }   // #1280: the host stamps the sender's slot (an id in a guest's message is never trusted) and gates one flare per slot per hostGap
   if (msg.type === 'pontoon') {   // #1190: the host holds the truth -- one lay while none stands (as locally), one take while one stands (anyone's, A1), a guest's sync is never an input; #1278: a lay while a deck stands moves it
     if (msg.op === 'sync' || !pontoonAllowed(pontoonSeen, id, performance.now())) { NET.bad++; return; }
     const op = pontoonHostOp(!!PONTOON.deck, msg.op);
@@ -7726,6 +7736,7 @@ function netHostDrop(peerId) {
 }
 function netGuestMessage(msg) {
   if (msg.type === 'knock') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) { netFallKnock(msg); netHearKnock(msg.id, msg.s, msg.l); } else NET.bad++; return; }   // #1112: a knock arrives only through the host, and only with its stamped id of another player
+  if (msg.type === 'flare') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) netFlare(msg.id, msg); else NET.bad++; return; }   // #1280: a flare arrives only through the host, and only with its stamped id of another player
   if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.d ?? null); else NET.bad++; return; }   // #1190: the pontoon bridge arrives only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
@@ -7882,8 +7893,8 @@ const hostNow = () => performance.now() + (NET.role === 'H' ? 0 : NET.offset ?? 
 const netHeld = () => !!NET.race && !NET.race.go && hostNow() < NET.race.t0;
 // from the loop: 3-2-1 in big toasts, then Go! -- the race clock starts at T0, not at the first movement
 function stepNetRace() {
-  // #1119: the opponent list refreshes from the loop (throttled to 4 Hz), so the metres follow the remote poses
-  if (NET.race?.board && performance.now() - (NET.oppAt ?? 0) > 250) { NET.oppAt = performance.now(); renderNetOpp(); }
+  // #1119: the standings table refreshes from the loop (throttled to 4 Hz), so the metres follow the remote poses
+  if (NET.race?.board && performance.now() - (NET.oppAt ?? 0) > 250) { NET.oppAt = performance.now(); renderNetBoard(); }
   // #837 part d: 60 s after the first finish the host writes off everyone still running
   if (NET.role === 'H' && NET.race?.state && !NET.race.state.over) {
     const r = tickRace(NET.race.state, performance.now());
@@ -7904,30 +7915,35 @@ function netRaceBoard() {
   NET.link.broadcast(msg);
   netApplyBoard(msg.rows, msg.over);
 }
-function netApplyBoard(rows, over) { NET.race.board = rows; NET.race.over = over; renderNetPos(); renderNetOpp(); if (over) showNetResult(rows); }
+function netApplyBoard(rows, over) { NET.race.board = rows; NET.race.over = over; renderNetBoard(); if (over) showNetResult(rows); }
 const gapText = (ms) => (ms === null ? '—' : `${(ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'always' })} s`);
-function renderNetPos() {
-  const el = $('netpos'), rows = NET.race?.board;
-  el.hidden = !rows;
-  if (!rows) return;
-  const me = standings(rows).find((r) => r.id === NET.you);
-  el.textContent = me ? tr('mpPos', me.pos, rows.length, gapText(me.gap)) : '';
-}
-
-// #1119: one HUD row per opponent: passed checkpoints and metres to their next one; text only, names via textContent
 const oppDist = (m) => `${m.toLocaleString(undefined, { maximumFractionDigits: 0 })} m`;
-function oppText(r) {
-  if (r.st === 'fin') return tr('mpOppFin', r.name);
-  if (r.st === 'dnf') return `${r.name} · ${tr('mpDnf')}`;
-  return tr('mpOpp', r.name, r.done, r.total, r.dist === null ? '—' : oppDist(r.dist));
+
+// #1281: the own place large, then one row per player in standings order. The right cell is the gap to the car ahead on
+// the own row and the metres to the next checkpoint on an opponent's (#1119); names via textContent, they come from peers.
+function nbRight(r) {
+  if (r.st === 'fin') return tr('mpFinish');
+  if (r.st === 'dnf') return tr('mpDnf');
+  return r.you ? gapText(r.gap) : r.dist === null ? '—' : oppDist(r.dist);
 }
-function renderNetOpp() {
-  const el = $('netopp'), rows = NET.race?.board;
-  el.hidden = !rows;
-  if (!rows) return;
+function nbRow(r) {
+  const d = document.createElement('div');
+  d.className = r.you ? 'nb-row you' : 'nb-row';
+  for (const [cls, text] of [['nb-pos', `${r.pos}.`], ['nb-name', r.name], ['nb-cp', `${r.done}/${r.total}`], ['nb-right', nbRight(r)]]) {
+    const s = document.createElement('span'); s.className = cls; s.textContent = text; d.appendChild(s);
+  }
+  return d;
+}
+function renderNetBoard() {
+  const rows = NET.race?.board, pos = $('netpos'), board = $('netboard');
+  pos.hidden = board.hidden = !rows;
+  if (!rows) { document.body.style.removeProperty('--trdrop'); return; }
   const posOf = (id) => { const p = NETCARS.get(id)?.track.poses; const q = p && p[p.length - 1]; return q ? { x: q.x, z: q.z } : null; };
-  const lines = opponentRows(rows, NET.you, CPS, FINISH, posOf).map((r) => { const d = document.createElement('div'); d.textContent = oppText(r); return d; });
-  el.replaceChildren(...lines);
+  const list = standingsRows(rows, NET.you, CPS, FINISH, posOf), me = list.find((r) => r.you);
+  pos.textContent = me ? tr('mpPlace', me.pos, rows.length) : '';
+  board.replaceChildren(...list.map(nbRow));
+  // the minimap and the pause/radio column follow the taller plate on a phone (#1181 pinned them to --trdrop)
+  if (matchMedia('(pointer:coarse)').matches) document.body.style.setProperty('--trdrop', `${$('tr').offsetHeight + 8}px`);
 }
 
 // #837 part d, A8/A11: the ranking every device shows is standings() of the host's final board, so the order is the
@@ -7999,12 +8015,12 @@ function netStartSession(mode = 'cruise', t0 = null, course = null) {
 function netEndSession() {
   clearInterval(NET.poseTimer);
   for (const id of [...NETCARS.keys()]) dropNetCar(id);
-  knockSentAt = {}; knockSeen = {}; pontoonSeen = {};   // #1112/#1179/#1190: a fresh session does not inherit the last drive's knock and pontoon gates
+  knockSentAt = {}; knockSeen = {}; pontoonSeen = {}; flareSeen = {}; flareSentAt = null;   // #1112/#1179/#1190/#1280: a fresh session does not inherit the last drive's knock, pontoon and flare gates
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
   Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
-  $('netopp').hidden = true;   // #1119: and so does the opponent list
+  $('netboard').hidden = true; document.body.style.removeProperty('--trdrop');   // #1281: and so does the standings table, so the minimap moves back up
   hideNetResult();             // #837 part d: and so do the result and the host's two buttons
 }
 function netPing() { NET.link.send(HOST_ID, { type: 'ping', a: performance.now() }); }
@@ -8191,6 +8207,74 @@ function netSendKnock(s, l, prop) {
 const knockMsg = (s, l, prop, id) => (prop && prop.k !== undefined ? { type: 'knock', s, l, k: prop.k, i: prop.i, a: prop.a, id } : { type: 'knock', s, l, id });
 // #1191: the other player's prop falls here too, at any distance
 function netFallKnock(msg) { if (msg.k !== undefined && KNOCK) KNOCK.knockRemote(msg.k, msg.i, msg.a, msg.l); }
+// ---------- #1280: the signal flare ----------
+// A live flare is { id, color, x, y, z, t0, ball, smoke }; a ping is the ring on the map at a remote flare's spot.
+// flare.js holds every number and every phase; this is the scene, the wire and the two toasts.
+const FLARES = [], FLARE_PINGS = [];
+let flareSeen = {};        // the host's per-slot flare gate
+let flareSentAt = null;    // seconds (performance clock) this device last fired, null = never
+const flareTexture = () => SMOKE.pool[0].material.map;   // #105's white radial puff, tinted per flare by the material's colour
+// the key: outside a session it says so, while cooling down it counts the seconds down, else it launches and sends
+function pressFlare() {
+  if (!NET.session) { toast(tr('flareOnlyMp')); return false; }
+  const now = performance.now();
+  const wait = flareReady(flareSentAt, now / 1000);
+  if (wait > 0) { toast(tr('flareWait', Math.ceil(wait))); return false; }
+  if (NET.role === 'H' && !flareAllowed(flareSeen, NET.you, now)) return false;   // the host's own key goes through its own gate
+  flareSentAt = now / 1000;
+  launchFlare(NET.you, netPaintHex(CHOICE.paint), P.x, P.y, P.z, false);   // the own flare makes no ping: you know where you are
+  SFX.hiss(0.6);
+  toast(tr('flareFired'));
+  netSendFlare();
+  return true;
+}
+function netSendFlare() {
+  if (!NET.link) return;
+  const msg = { type: 'flare', x: P.x, y: P.y, z: P.z };
+  if (NET.role === 'H') { for (const peerId of NET.slots.keys()) NET.link.send(peerId, { ...msg, id: NET.you }); }
+  else NET.link.send(HOST_ID, msg);                      // a guest never stamps an id -- the host does that
+}
+// another player's flare: in that player's paint, with a ping on the map; the hiss only within hearing range (like a knock)
+function netFlare(id, msg) {
+  const player = NET.lobby?.players.find((p) => p.id === id);
+  launchFlare(id, netPaintHex(player?.paint), msg.x, msg.y, msg.z, true);
+  if (netGainTo(id) >= 0.02) SFX.hiss(0.6);
+}
+// one live flare per player: a fresh one takes the old one's place, so nothing piles up
+function launchFlare(id, color, x, y, z, ping) {
+  for (const old of FLARES.filter((f) => f.id === id)) removeFlare(old);
+  const ball = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  ball.scale.set(FLARE.size, FLARE.size, 1); ball.frustumCulled = false; scene.add(ball);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(FLARE.smoke * 3), 3));
+  const smoke = new THREE.Points(geo, new THREE.PointsMaterial({ map: flareTexture(), color: 0x9a9a9a, size: 2, sizeAttenuation: true, transparent: true, depthWrite: false }));
+  smoke.frustumCulled = false; scene.add(smoke);
+  const t0 = performance.now();
+  FLARES.push({ id, color, x, y, z, t0, ball, smoke });
+  if (ping) FLARE_PINGS.push({ id, color, x, z, t0 });
+}
+function removeFlare(f) {
+  scene.remove(f.ball); scene.remove(f.smoke);
+  f.ball.material.dispose(); f.smoke.geometry.dispose(); f.smoke.material.dispose();
+  FLARES.splice(FLARES.indexOf(f), 1);
+}
+// from the loop: every live flare's ball and trail, and the pings that have run out
+function stepFlares() {
+  const now = performance.now();
+  for (const f of [...FLARES]) {
+    const age = (now - f.t0) / 1000, at = flareAt(age);
+    if (!at) { removeFlare(f); continue; }
+    f.ball.position.set(f.x, f.y + at.dy, f.z);
+    f.ball.material.opacity = at.alpha * at.glow;
+    const scale = FLARE.size * (0.5 + 0.5 * at.glow); f.ball.scale.set(scale, scale, 1);
+    const pos = f.smoke.geometry.attributes.position;
+    let alpha = 0, size = 0;
+    for (let k = 0; k < FLARE.smoke; k++) { const puff = flareSmokeAt(age, k); pos.setXYZ(k, f.x, f.y + puff.dy, f.z); alpha += puff.alpha; size += puff.size; }
+    pos.needsUpdate = true;
+    f.smoke.material.opacity = alpha / FLARE.smoke; f.smoke.material.size = size / FLARE.smoke;   // one material per cloud, so the trail fades as a whole
+  }
+  for (let i = FLARE_PINGS.length - 1; i >= 0; i--) if (!pingAt((now - FLARE_PINGS[i].t0) / 1000)) FLARE_PINGS.splice(i, 1);
+}
 // from the loop: at most one model is built per frame, then every remote car is put where its sender was DELAY ms ago
 let netStepAt = 0;
 function stepNetCars() {
@@ -8375,10 +8459,11 @@ openJoinLinkAtLoad();
 window.addEventListener('hashchange', openJoinLink);
 listenForJoin({ id: TAB_ID, open: () => new BroadcastChannel('rhyflitzer-join'), canAccept: () => !REGION.generated && !NET.role, onJoin: (code) => { if (joinWithCode(code)) toast(tr('mpJoinReceived')); } });   // no toast when NET.role appeared between this tab's ready and the go: nothing visibly changed
 window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null });
-window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netopp').textContent, result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the position line; #1119: the opponent list; part d: the ranked result lines
+window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netboard').textContent, rows: [...document.querySelectorAll('#netboard .nb-row')].map((d) => ({ you: d.classList.contains('you'), text: d.textContent })), result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the place; #1281: the standings table's rows; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
 window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights
+window.__mm.pressFlare = () => pressFlare(); window.__mm.flares = () => FLARES.map(f => ({ id: f.id, color: f.color, age: (performance.now() - f.t0) / 1000 })); window.__mm.flarePings = () => FLARE_PINGS.map(p => ({ id: p.id, color: p.color }));   // #1280 test hooks: the real key path, the live flares and the map pings
 window.__mm.netHeard = () => ({ ...NETHEARD }); window.__mm.netKnock = (s, l) => netSendKnock(s, l);   // #1112 test hooks: what a remote horn/knock this device actually played (after the gain gate), and the real sender path
 window.__mm.netContacts = () => netContacts().map(({ id, hit }) => ({ id, pen: hit.pen }));   // #836: the overlaps the own car has now
 window.__mm.netDrawn = () => [...NETCARS].map(([id, e]) => ({ id, car: drawn(e.mesh), tag: drawn(e.tag) }));   // #1109: drawn up to the scene (surfaceRoot hides below ground)
@@ -8919,7 +9004,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); }
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetPos(); renderNetOpp(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -8955,40 +9040,68 @@ window.__mm.tutorial = () => ({ step: tutorialStepId(TUT_RUN.st), done: TUT_RUN.
 
 // ---------- HUD & map ----------
 const mapC = $('map'), mg = mapC.getContext('2d');
-const MB = L ? (() => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const r of ROADS) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; })() : { x0: W(0, 0)[0], x1: W(1920, 0)[0], z0: W(0, 60)[1], z1: W(0, 989)[1] }; const MS = Math.min(mapC.width / (MB.x1 - MB.x0), mapC.height / (MB.z1 - MB.z0)); const MX = (x) => (x - MB.x0) * MS + (mapC.width - (MB.x1 - MB.x0) * MS) / 2, MZ = (z) => (z - MB.z0) * MS + (mapC.height - (MB.z1 - MB.z0) * MS) / 2;
-const mapStatic = document.createElement('canvas'); mapStatic.width = mapC.width; mapStatic.height = mapC.height;
+const MW = 800, MH = 400;   // #1063: the logical map space, unchanged by the backing size below
+const MB = L ? (() => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const r of ROADS) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); } return { x0, x1, z0, z1 }; })() : { x0: W(0, 0)[0], x1: W(1920, 0)[0], z0: W(0, 60)[1], z1: W(0, 989)[1] }; const MS = Math.min(MW / (MB.x1 - MB.x0), MH / (MB.z1 - MB.z0)); const MX = (x) => (x - MB.x0) * MS + (MW - (MB.x1 - MB.x0) * MS) / 2, MZ = (z) => (z - MB.z0) * MS + (MH - (MB.z1 - MB.z0) * MS) / 2;
+const mapShade = document.createElement('canvas'); mapShade.width = MW; mapShade.height = MH;
+// #1063: the canvas backing follows the css size x min(DPR, 2), capped at 2.4 Mpx, never below the logical 800x400 (mapcrisp.js)
+let mapK = 1, mapWant = null;
+const MAPBASE = { c: null, cv: document.createElement('canvas'), scratch: document.createElement('canvas'), ver: 0, rebuilds: 0 };   // #1063: the cached vector base layer
+MAPBASE.scratch.width = MW; MAPBASE.scratch.height = MH;
+const readMapScale = () => { const r = mapC.getBoundingClientRect(); if (!r.width || !r.height) return; mapWant = backingScale(r.width, r.height, devicePixelRatio || 1, MW, MH, 2.4e6); };
+new ResizeObserver(readMapScale).observe(mapC);
+addEventListener('resize', readMapScale);
 const MAP_NAMES = L ? minimapNames(REGION.villages, L.anchors.labels) : [];
 const MOTORWAY_LABELS = L && REGION.motorwayRef ? motorwayLabelSpots(ROADS).map(s => ({ t: REGION.motorwayRef, x: s.x, z: s.z })) : [];   // #226
-function paintMapStatic() { const g = mapStatic.getContext('2d'); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, mapC.width, mapC.height); for (let cx = 0; cx < mapC.width; cx += 8) for (let cy = 0; cy < mapC.height; cy += 8) { const x = (cx + 4 - (mapC.width - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 4 - (mapC.height - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 8, 8); } } g.lineCap = 'round'; g.lineJoin = 'round'; if (L) { g.fillStyle = '#2f6a96'; for (const w of L.water) { g.beginPath(); w.rings[0].forEach(([x, z], i) => i ? g.lineTo(MX(x), MZ(z)) : g.moveTo(MX(x), MZ(z))); g.closePath(); g.fill(); } g.strokeStyle = '#2f6a96'; for (const st of L.streams) { g.lineWidth = Math.max(1.5, st.w * MS); g.beginPath(); st.pts.forEach(([x, z], i) => i ? g.lineTo(MX(x), MZ(z)) : g.moveTo(MX(x), MZ(z))); g.stroke(); } } else { g.strokeStyle = '#2f6a96'; g.lineWidth = RIVER.hw * 2 * MS; g.beginPath(); RIVER.pts.forEach((p, i) => i ? g.lineTo(MX(p[0]), MZ(p[1])) : g.moveTo(MX(p[0]), MZ(p[1]))); g.stroke(); } g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past) && o.off)) continue; g.save(); g.translate(MX(o.x), MZ(o.z)); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS, -o.hd * MS, o.hw * 2 * MS, o.hd * 2 * MS); g.restore(); } for (const r of ROADS) { if (r.modern && ERA.on) continue; g.strokeStyle = r.n === 'A3' || r.cls === 'motorway' ? '#b05050' : r.trail ? '#c9bda6' : '#8d96a3'; g.lineWidth = Math.max(2, r.w * MS); g.beginPath(); r.pts.forEach((p, i) => i ? g.lineTo(MX(p[0]), MZ(p[1])) : g.moveTo(MX(p[0]), MZ(p[1]))); g.stroke(); } for (const b of BRIDGES) { g.strokeStyle = b.kind === 'wood' ? '#c08a4a' : '#d0d6de'; g.lineWidth = Math.max(3, b.hw * 2 * MS + 1); g.beginPath(); g.moveTo(MX(b.a[0]), MZ(b.a[1])); g.lineTo(MX(b.b[0]), MZ(b.b[1])); g.stroke(); } g.strokeStyle = '#6a6458'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); for (const pts of (L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS])) pts.forEach((p, i) => i ? g.lineTo(MX(p[0]), MZ(p[1])) : g.moveTo(MX(p[0]), MZ(p[1]))); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(245,239,224,.9)'; g.font = '700 15px "Barlow Condensed", sans-serif'; if (L) { for (const lb of MAP_NAMES) g.fillText(lb.t, MX(lb.x), MZ(lb.z)); g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { g.strokeText(lb.t, MX(lb.x), MZ(lb.z)); g.fillText(lb.t, MX(lb.x), MZ(lb.z)); } } else for (const [t, px, py] of [['BAD SÄCKINGEN', 300, 395], ['STEIN', 600, 770], ['SISSELN', 1640, 350], ['SISSLERFELD', 1000, 520], ['RHEIN', 1450, 240], ['RHEIN', 200, 740], ['HOLZBRÜCKE', 520, 440], ['A3', 1500, 830]]) { const [x, z] = W(px, py); g.fillText(t, MX(x), MZ(z)); } }
-paintMapStatic();   // #530: also repainted by toggleEra()
-// #48: the Gemeinde boundaries as a dashed overlay, pre-rendered like mapStatic and drawn over it only while G is on
-const mapBounds = document.createElement('canvas'); mapBounds.width = mapC.width; mapBounds.height = mapC.height;
-if (L) { const g = mapBounds.getContext('2d'); g.strokeStyle = '#ff3fb4'; g.lineWidth = 2; g.lineCap = 'round'; g.setLineDash([6, 4]); for (const b of L.boundaries) { g.beginPath(); b.pts.forEach(([x, z], i) => i ? g.lineTo(MX(x), MZ(z)) : g.moveTo(MX(x), MZ(z))); g.stroke(); } }
-// #397: the national borders on the minimap, solid yellow (new) and white (old, only where it leaves the new one), drawn over mapStatic only while Y is on
-const mapBorders = document.createElement('canvas'); mapBorders.width = mapC.width; mapBorders.height = mapC.height;
-if (NATLINES) { const g = mapBorders.getContext('2d'); g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [lines, color] of [[[NATLINES.new], '#ffd400'], [NATLINES.apart, '#ffffff']]) { g.strokeStyle = color; for (const pts of lines) { g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(MX(x), MZ(z)) : g.moveTo(MX(x), MZ(z))); g.stroke(); } } }
-// minimap zoom (#11): 1x = the whole region; zoomed in, the view follows the car but stays on the map. The view is a crop of mapStatic (base 1x canvas px ox/oy = its centre). Tab held (#77): MAP.full shows the whole region big; #843: the big map has its own zoom MAP.fz, reset to 1x on open
+// #1063: the terrain tint is the map's only raster -- 4 px cells, smoothed when drawn into the cache; repainted by toggleEra()
+function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
+paintMapShade();   // #530: also repainted by toggleEra()
+// #1063: the scene as vectors at cache resolution -- base map px through cp(), line widths in screen px (they keep their
+// true world width once wider than the floor), features outside the cache rect skipped by a bbox computed once
+const FEATURE_BBOX = new WeakMap();
+function featureBBox(f, pts) { let b = FEATURE_BBOX.get(f); if (b) return b; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of pts) { const px = MX(p[0]), py = MZ(p[1]); x0 = Math.min(x0, px); z0 = Math.min(z0, py); x1 = Math.max(x1, px); z1 = Math.max(z1, py); } b = [x0, z0, x1, z1]; FEATURE_BBOX.set(f, b); return b; }
+const mapCp = (cv) => (bx, by) => [(bx - cv.cx) * cv.z + cv.ow / 2, (by - cv.cy) * cv.z + cv.oh / 2];
+const mapSeenBox = (cv) => [cv.cx - (cv.ow / 2 + 8) / cv.z, cv.cy - (cv.oh / 2 + 8) / cv.z, cv.cx + (cv.ow / 2 + 8) / cv.z, cv.cy + (cv.oh / 2 + 8) / cv.z];
+function paintScene(g, cv) { const cp = mapCp(cv), box = mapSeenBox(cv), seen = (f, pts) => bboxOverlap(featureBBox(f, pts), box);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.imageSmoothingEnabled = true;
+  const sx0 = Math.max(0, box[0]), sy0 = Math.max(0, box[1]), sx1 = Math.min(MW, box[2]), sy1 = Math.min(MH, box[3]);
+  if (sx1 > sx0 && sy1 > sy0) { const [dx, dy] = cp(sx0, sy0); g.drawImage(mapShade, sx0, sy0, sx1 - sx0, sy1 - sy0, dx, dy, (sx1 - sx0) * cv.z, (sy1 - sy0) * cv.z); }
+  if (L) { g.fillStyle = '#2f6a96'; for (const w of L.water) { if (!seen(w, w.rings[0])) continue; g.beginPath(); w.rings[0].forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill(); }
+    g.strokeStyle = '#2f6a96'; for (const st of L.streams) { if (!seen(st, st.pts)) continue; g.lineWidth = Math.max(1.5, st.w * MS * cv.z); g.beginPath(); st.pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } }
+  else { g.strokeStyle = '#2f6a96'; g.lineWidth = RIVER.hw * 2 * MS * cv.z; g.beginPath(); RIVER.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+  g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past) && o.off)) continue; if (!seen(o, [[o.x - o.hw - o.hd, o.z - o.hd - o.hw], [o.x + o.hw + o.hd, o.z + o.hd + o.hw]])) continue; const [ox, oy] = cp(MX(o.x), MZ(o.z)); g.save(); g.translate(ox, oy); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS * cv.z, -o.hd * MS * cv.z, o.hw * 2 * MS * cv.z, o.hd * 2 * MS * cv.z); g.restore(); }
+  for (const r of ROADS) { if (r.modern && ERA.on) continue; if (!seen(r, r.pts)) continue; g.strokeStyle = r.n === 'A3' || r.cls === 'motorway' ? '#b05050' : r.trail ? '#c9bda6' : '#8d96a3'; g.lineWidth = Math.max(2, r.w * MS * cv.z); g.beginPath(); r.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+  for (const b of BRIDGES) { if (!seen(b, [b.a, b.b])) continue; g.strokeStyle = b.kind === 'wood' ? '#c08a4a' : '#d0d6de'; g.lineWidth = Math.max(3, b.hw * 2 * MS * cv.z + 1); g.beginPath(); const A = cp(MX(b.a[0]), MZ(b.a[1])), B = cp(MX(b.b[0]), MZ(b.b[1])); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); }
+  g.strokeStyle = '#6a6458'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); for (const pts of (L ? [...L.rail, ...L.railBridges.map(br => br.pts)] : [RAIL_PTS])) pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.setLineDash([]);
+  g.fillStyle = 'rgba(245,239,224,.9)'; g.font = '700 15px "Barlow Condensed", sans-serif';
+  if (L) { for (const lb of MAP_NAMES) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.fillText(lb.t, px, py); } g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.strokeText(lb.t, px, py); g.fillText(lb.t, px, py); } }
+  else for (const [t, lx, ly] of [['BAD SÄCKINGEN', 300, 395], ['STEIN', 600, 770], ['SISSELN', 1640, 350], ['SISSLERFELD', 1000, 520], ['RHEIN', 1450, 240], ['RHEIN', 200, 740], ['HOLZBRÜCKE', 520, 440], ['A3', 1500, 830]]) { const [x, z] = W(lx, ly), [px, py] = cp(MX(x), MZ(z)); g.fillText(t, px, py); } }
+// #48: the Gemeinde boundaries as a dashed vector overlay, painted into the cache only while G is on
+function paintBounds(g, cv) { if (!L) return; const cp = mapCp(cv), box = mapSeenBox(cv); g.strokeStyle = '#ff3fb4'; g.lineWidth = 2; g.lineCap = 'round'; g.setLineDash([6, 4]); for (const b of L.boundaries) { if (!bboxOverlap(featureBBox(b, b.pts), box)) continue; g.beginPath(); b.pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } g.setLineDash([]); }
+// #397: the national borders, solid yellow (new) and white (old, only where it leaves the new one), painted into the cache only while Y is on
+function paintBorders(g, cv) { if (!NATLINES) return; const cp = mapCp(cv); g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [lines, color] of [[[NATLINES.new], '#ffd400'], [NATLINES.apart, '#ffffff']]) { g.strokeStyle = color; for (const pts of lines) { g.beginPath(); pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } } }
+// minimap zoom (#11): 1x = the whole region; zoomed in, the view follows the car but stays on the map. The view is a crop of the cached base layer (base 1x canvas px ox/oy = its centre). Tab held (#77): MAP.full shows the whole region big; #843: the big map has its own zoom MAP.fz, reset to 1x on open
 const MAP = { zoom: 1, full: false, wheel: 0, tapT: 0, tapX: 0, tapY: 0, placedT: 0, fz: 1, fx: 0, fy: 0 }, ZOOMS = [1, 2, 4, 8];
-function mapView() { const w = mapC.width, h = mapC.height; if (MAP.full) return { z: MAP.fz, ox: clampCentre(MAP.fx, w, MAP.fz), oy: clampCentre(MAP.fy, h, MAP.fz) }; const z = MAP.zoom; return { z, ox: clamp(MX(P.x), w / 2 / z, w - w / 2 / z), oy: clamp(MZ(P.z), h / 2 / z, h - h / 2 / z) }; }
-const mapPt = (v, x, z) => [(MX(x) - v.ox) * v.z + mapC.width / 2, (MZ(z) - v.oy) * v.z + mapC.height / 2];
+function mapView() { const w = MW, h = MH; if (MAP.full) return { z: MAP.fz, ox: clampCentre(MAP.fx, w, MAP.fz), oy: clampCentre(MAP.fy, h, MAP.fz) }; const z = MAP.zoom; return { z, ox: clamp(MX(P.x), w / 2 / z, w - w / 2 / z), oy: clamp(MZ(P.z), h / 2 / z, h - h / 2 / z) }; }
+const mapPt = (v, x, z) => [(MX(x) - v.ox) * v.z + MW / 2, (MZ(z) - v.oy) * v.z + MH / 2];
 const worldToMap = (x, z) => mapPt(mapView(), x, z);
-const mapToWorld = (px, py) => { const v = mapView(), bx = (px - mapC.width / 2) / v.z + v.ox, by = (py - mapC.height / 2) / v.z + v.oy; return [(bx - (mapC.width - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, (by - (mapC.height - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0]; };
+const mapToWorld = (px, py) => { const v = mapView(), bx = (px - MW / 2) / v.z + v.ox, by = (py - MH / 2) / v.z + v.oy; return [(bx - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, (by - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0]; };
 function stepMapZoom(dir) { MAP.zoom = ZOOMS[clamp(ZOOMS.indexOf(MAP.zoom) + dir, 0, ZOOMS.length - 1)]; renderMapZoom(); }
 function renderMapZoom() { $('mapzoom').textContent = (MAP.full ? MAP.fz : MAP.zoom) + '×'; }
 // #77: hold Tab = full map; #br gets the class `full` (CSS centres and enlarges it), only on a change
-function setFullMap(full) { if (full === MAP.full || (full && !LEVELS.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = mapC.width / 2; MAP.fy = mapC.height / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
+function setFullMap(full) { if (full === MAP.full || (full && !LEVELS.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = MW / 2; MAP.fy = MH / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
 function wheelStep(e, dir) {
   if (!MAP.full) return stepMapZoom(dir);
-  const r = mapC.getBoundingClientRect(), v = zoomAt(mapView(), dir, (e.clientX - r.left) * mapC.width / r.width, (e.clientY - r.top) * mapC.height / r.height, mapC.width, mapC.height, ZOOMS);
+  const r = mapC.getBoundingClientRect(), v = zoomAt(mapView(), dir, (e.clientX - r.left) * MW / r.width, (e.clientY - r.top) * MH / r.height, MW, MH, ZOOMS);
   MAP.fz = v.z; MAP.fx = v.ox; MAP.fy = v.oy; renderMapZoom();   // #843: the big map has its own zoom, the minimap's MAP.zoom stays
 }
 mapC.addEventListener('wheel', e => { e.preventDefault(); MAP.wheel += e.deltaY * (e.deltaMode ? 40 : 1); if (Math.abs(MAP.wheel) < 100) return; wheelStep(e, MAP.wheel < 0 ? 1 : -1); MAP.wheel = 0; }, { passive: false });   // one notch (100) = one step; trackpad deltas add up
 // double-click (mouse) on the map: the car goes onto the nearest jumpable road there, like J (a jump during a race). Placements < 500 ms apart are one gesture
-function placeFromMap(e) { if (performance.now() - MAP.placedT < 500) return; MAP.placedT = performance.now(); const r = mapC.getBoundingClientRect(), [x, z] = mapToWorld((e.clientX - r.left) * mapC.width / r.width, (e.clientY - r.top) * mapC.height / r.height); jumpTo({ n: tr('fromMap'), x, z }); }
+function placeFromMap(e) { if (performance.now() - MAP.placedT < 500) return; MAP.placedT = performance.now(); const r = mapC.getBoundingClientRect(), [x, z] = mapToWorld((e.clientX - r.left) * MW / r.width, (e.clientY - r.top) * MH / r.height); jumpTo({ n: tr('fromMap'), x, z }); }
 mapC.addEventListener('dblclick', placeFromMap);
 // double-tap (touch): mobile browsers do not fire dblclick reliably, so two taps < 300 ms and < 30 px apart
 mapC.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; const t = performance.now(); if (t - MAP.tapT < 300 && Math.hypot(e.clientX - MAP.tapX, e.clientY - MAP.tapY) < 30) { MAP.tapT = 0; placeFromMap(e); return; } MAP.tapT = t; MAP.tapX = e.clientX; MAP.tapY = e.clientY; });
-window.__mm.map = () => { const [cx, cz] = mapToWorld(mapC.width / 2, mapC.height / 2); return { zoom: MAP.zoom, full: MAP.full, fullZoom: MAP.fz, cx, cz }; }; window.__mm.mapToWorld = mapToWorld; window.__mm.worldToMap = worldToMap;
+window.__mm.map = () => { const [cx, cz] = mapToWorld(MW / 2, MH / 2); return { zoom: MAP.zoom, full: MAP.full, fullZoom: MAP.fz, cx, cz }; }; window.__mm.mapToWorld = mapToWorld; window.__mm.worldToMap = worldToMap;
+window.__mm.mapCrisp = () => ({ k: mapK, w: mapC.width, h: mapC.height, rebuilds: MAPBASE.rebuilds });   // #1063
 window.__mm.mapBuses = () => { const v = mapView(); return { full: MAP.full, marks: postautoMapMarks().map(m => { const [px, py] = mapPt(v, m.x, m.z); return { key: m.key, line: m.line, px, py, th: m.th, label: markLabel(m, MAP.full) }; }) }; };   // #711: read-only, for the test
 window.__mm.mapNetCars = () => { const v = mapView(); return { full: MAP.full, marks: netMapMarkList().map(m => { const [px, py] = mapPt(v, m.x, m.z); return { id: m.id, px, py, th: m.th, color: m.color, label: netMarkLabel(m, MAP.full) }; }) }; };   // #1113: read-only, for the test
 // #165: double-click (mouse) or double-tap (touch) on the 3D view beams the car to the ground point under the pointer; a blocked spot (water, a building) snaps to the nearest road within 30 m. Through placeOnRoad, so a race is flagged as a jump
@@ -9035,7 +9148,7 @@ function enterableMapMarks() {   // #409: ready, visible entrances on the surfac
   return marks;
 }
 function drawEnterableDoor(v, m) {   // a small door: dark plate, light frame, a dot for the handle
-  const [x, y] = mapPt(v, m.x, m.z); if (x < -8 || y < -8 || x > mapC.width + 8 || y > mapC.height + 8) return;
+  const [x, y] = mapPt(v, m.x, m.z); if (x < -8 || y < -8 || x > MW + 8 || y > MH + 8) return;
   mg.fillStyle = '#1c1f26'; mg.fillRect(x - 3.5, y - 5, 7, 10); mg.strokeStyle = '#f5efe0'; mg.lineWidth = 1; mg.strokeRect(x - 3, y - 4.5, 6, 9);
   mg.fillStyle = '#ffc61a'; mg.fillRect(x + 1, y, 1.5, 1.5);
 }
@@ -9057,7 +9170,7 @@ function drawPostautoMarks(v) {
     mg.restore();
   }
   for (const m of postautoMapMarks()) {
-    const [x, y] = mapPt(v, m.x, m.z); if (!onCanvas(x, y, mapC.width, mapC.height)) continue;
+    const [x, y] = mapPt(v, m.x, m.z); if (!onCanvas(x, y, MW, MH)) continue;
     mg.save(); mg.translate(x, y); mg.rotate(m.th); mg.scale(BUS_MARK.scale, BUS_MARK.scale); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath();
     mg.fillStyle = BUS_MARK.fill; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = BUS_MARK.ink; mg.stroke(); mg.restore();
     const label = markLabel(m, MAP.full); if (!label) continue;
@@ -9073,14 +9186,25 @@ function netMapMarkList() {
 }
 function drawNetMarks(v) {
   for (const m of netMapMarkList()) {
-    const [x, y] = mapPt(v, m.x, m.z); if (!onCanvas(x, y, mapC.width, mapC.height)) continue;
+    const [x, y] = mapPt(v, m.x, m.z); if (!onCanvas(x, y, MW, MH)) continue;
     mg.save(); mg.translate(x, y); mg.rotate(m.th); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath();
     mg.fillStyle = m.color; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#f5efe0'; mg.stroke(); mg.restore();
     const label = netMarkLabel(m, MAP.full); if (!label) continue;
     mg.font = '800 12px "Barlow Condensed", sans-serif'; mg.textAlign = 'center'; mg.lineWidth = 3; mg.strokeStyle = '#1c1f26'; mg.strokeText(label, x, y - 10); mg.fillStyle = '#f5efe0'; mg.fillText(label, x, y - 10); mg.textAlign = 'left';
   }
 }
-function drawMap() { const raceMarks = () => hasCheckpoints(R.mode) && !document.body.classList.contains('mpdone'); const v = mapView(), w = mapC.width, h = mapC.height; mg.drawImage(mapStatic, v.ox - w / 2 / v.z, v.oy - h / 2 / v.z, w / v.z, h / v.z, 0, 0, w, h); if (HUD.bounds) mg.drawImage(mapBounds, v.ox - w / 2 / v.z, v.oy - h / 2 / v.z, w / v.z, h / v.z, 0, 0, w, h); if (HUD.borders) mg.drawImage(mapBorders, v.ox - w / 2 / v.z, v.oy - h / 2 / v.z, w / v.z, h / v.z, 0, 0, w, h); { const cr = currentRoute(); if (cr) drawRoute(v, cr.route, cr.s); } if (PONTOON.deck) { const d = PONTOON.deck, A = mapPt(v, d.a[0], d.a[1]), B = mapPt(v, d.b[0], d.b[1]); mg.lineCap = 'round'; mg.beginPath(); mg.moveTo(A[0], A[1]); mg.lineTo(B[0], B[1]); mg.strokeStyle = '#1e2414'; mg.lineWidth = 5; mg.stroke(); mg.strokeStyle = '#8a8f5a'; mg.lineWidth = 3; mg.stroke(); } if (raceMarks()) { CPS.forEach((c, i) => { const d = cpObjs[i].done, [cx, cy] = mapPt(v, c.x, c.z); mg.beginPath(); mg.arc(cx, cy, 7, 0, 7); mg.fillStyle = d ? '#7fe0a0' : (R.target && R.target.i === i ? '#ffc61a' : '#4a515e'); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = d ? '#1c1f26' : '#ffc61a'; mg.stroke(); if (!d) { mg.fillStyle = R.target && R.target.i === i ? '#1c1f26' : '#ffc61a'; mg.font = '800 11px "Barlow Condensed", sans-serif'; mg.textAlign = 'center'; mg.fillText(String(i + 1), cx, cy + 4); mg.textAlign = 'left'; } }); } else if (R.mode === 'hunt') { HUNT_RUN.spots.forEach((s, i) => { if (HUNT_RUN.found[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.arc(cx, cy, 6, 0, 7); mg.fillStyle = '#ff5fb0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); } else if (R.mode === 'view') drawViewMarks(v); if (deliveryActive() && DEL.depot) drawDelivMarks(v); MAP_MARKS.list = enterableMapMarks(); for (const m of MAP_MARKS.list) drawEnterableDoor(v, m); drawPostautoMarks(v); drawNetMarks(v); const [px, py] = mapPt(v, P.x, P.z); if (raceMarks()) { const [fx, fy] = mapPt(v, FINISH.x, FINISH.z); mg.fillStyle = R.done === 5 ? '#e0322d' : '#6a2a2a'; mg.fillRect(fx - 6, fy - 6, 12, 12); mg.strokeStyle = '#1c1f26'; mg.strokeRect(fx - 6, fy - 6, 12, 12); } mg.save(); mg.translate(px, py); mg.rotate(P.th); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath(); mg.fillStyle = '#f5efe0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#1c1f26'; mg.stroke(); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(22, 0); mg.lineWidth = 2; mg.strokeStyle = '#ffc61a'; mg.stroke();   /* #773: the heading needle, the compass lives here now */ mg.restore(); }
+// #1280: one expanding ring per live flare ping, in the sender's colour -- on the minimap and the full map
+function drawFlarePings(v) {
+  const now = performance.now();
+  for (const m of FLARE_PINGS) {
+    const ring = pingAt((now - m.t0) / 1000); if (!ring) continue;
+    const [x, y] = mapPt(v, m.x, m.z); if (!onCanvas(x, y, MW, MH)) continue;
+    mg.beginPath(); mg.arc(x, y, ring.r, 0, 7); mg.lineWidth = 3; mg.strokeStyle = m.color; mg.globalAlpha = ring.alpha; mg.stroke(); mg.globalAlpha = 1;
+  }
+}
+function drawMap() { const raceMarks = () => hasCheckpoints(R.mode) && !document.body.classList.contains('mpdone'); if (mapWant && (mapC.width !== mapWant.w || mapC.height !== mapWant.h)) { mapK = mapWant.k; mapC.width = mapWant.w; mapC.height = mapWant.h; }   /* #1063: backing follows css x DPR; drawing stays in logical 800x400 px */ mg.setTransform(mapK, 0, 0, mapK, 0, 0); const v = mapView(), w = MW, h = MH, flags = (HUD.bounds ? '1' : '0') + (HUD.borders ? '1' : '0'), over = MAP.full ? 1 : 1.5;   /* #1063: the big map caches exactly its view (no pan exists), the minimap 1.5x so following the car rebuilds rarely */
+  if (needsRebuild(MAPBASE.c, v, mapK, flags, MAPBASE.ver, w, h)) { const cv = { z: v.z, cx: v.ox, cy: v.oy, ow: w * over, oh: h * over }; MAPBASE.cv.width = Math.round(cv.ow * mapK); MAPBASE.cv.height = Math.round(cv.oh * mapK); const g = MAPBASE.cv.getContext('2d'); g.setTransform(mapK, 0, 0, mapK, 0, 0); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, cv.ow, cv.oh); paintScene(g, cv); if (HUD.bounds) paintBounds(g, cv); if (HUD.borders) paintBorders(g, cv); MAPBASE.c = { z: v.z, cx: v.ox, cy: v.oy, over, k: mapK, flags, ver: MAPBASE.ver }; MAPBASE.rebuilds++; }
+  const s = blitSrc(v, MAPBASE.c, w, h, MAPBASE.c.k); mg.setTransform(1, 0, 0, 1, 0, 0); mg.drawImage(MAPBASE.cv, s.sx, s.sy, s.sw, s.sh, 0, 0, mapC.width, mapC.height); mg.setTransform(mapK, 0, 0, mapK, 0, 0); { const cr = currentRoute(); if (cr) drawRoute(v, cr.route, cr.s); } if (PONTOON.deck) { const d = PONTOON.deck, A = mapPt(v, d.a[0], d.a[1]), B = mapPt(v, d.b[0], d.b[1]); mg.lineCap = 'round'; mg.beginPath(); mg.moveTo(A[0], A[1]); mg.lineTo(B[0], B[1]); mg.strokeStyle = '#1e2414'; mg.lineWidth = 5; mg.stroke(); mg.strokeStyle = '#8a8f5a'; mg.lineWidth = 3; mg.stroke(); } if (raceMarks()) { CPS.forEach((c, i) => { const d = cpObjs[i].done, [cx, cy] = mapPt(v, c.x, c.z); mg.beginPath(); mg.arc(cx, cy, 7, 0, 7); mg.fillStyle = d ? '#7fe0a0' : (R.target && R.target.i === i ? '#ffc61a' : '#4a515e'); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = d ? '#1c1f26' : '#ffc61a'; mg.stroke(); if (!d) { mg.fillStyle = R.target && R.target.i === i ? '#1c1f26' : '#ffc61a'; mg.font = '800 11px "Barlow Condensed", sans-serif'; mg.textAlign = 'center'; mg.fillText(String(i + 1), cx, cy + 4); mg.textAlign = 'left'; } }); } else if (R.mode === 'hunt') { HUNT_RUN.spots.forEach((s, i) => { if (HUNT_RUN.found[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.arc(cx, cy, 6, 0, 7); mg.fillStyle = '#ff5fb0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); } else if (R.mode === 'view') drawViewMarks(v); if (deliveryActive() && DEL.depot) drawDelivMarks(v); MAP_MARKS.list = enterableMapMarks(); for (const m of MAP_MARKS.list) drawEnterableDoor(v, m); drawPostautoMarks(v); drawNetMarks(v); drawFlarePings(v); const [px, py] = mapPt(v, P.x, P.z); if (raceMarks()) { const [fx, fy] = mapPt(v, FINISH.x, FINISH.z); mg.fillStyle = R.done === 5 ? '#e0322d' : '#6a2a2a'; mg.fillRect(fx - 6, fy - 6, 12, 12); mg.strokeStyle = '#1c1f26'; mg.strokeRect(fx - 6, fy - 6, 12, 12); } mg.save(); mg.translate(px, py); mg.rotate(P.th); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath(); mg.fillStyle = '#f5efe0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#1c1f26'; mg.stroke(); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(22, 0); mg.lineWidth = 2; mg.strokeStyle = '#ffc61a'; mg.stroke();   /* #773: the heading needle, the compass lives here now */ mg.restore(); }
 // #508: the open viewpoints as cyan squares, the arrow's target ringed yellow
 function drawViewMarks(v) { const skip = viewSkip(); VIEWPOINTS.forEach((s, i) => { if (skip[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.rect(cx - 6, cy - 6, 12, 12); mg.fillStyle = '#5fd0ff'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.view && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); }
 // compass bearing: 0 = north (-z), 90 = east (+x)
@@ -9113,7 +9237,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
-  paintMapStatic();   // the minimap drops the hidden buildings and roads
+  paintMapShade(); MAPBASE.ver++;   // the minimap drops the hidden buildings and roads
   toast(tr(ERA.on ? (moved ? 'eraRoadGone' : 'eraOn') : 'eraOff'));
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
@@ -9552,7 +9676,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
