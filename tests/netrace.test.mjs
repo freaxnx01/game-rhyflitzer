@@ -1,7 +1,7 @@
 // #834: the lobby state of the multiplayer race. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLobby, addPlayer, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, nextCheckpoint, opponentRows, nearPoint, finishHeld, raceLocksSwitch } from '../netrace.js';
+import { createLobby, addPlayer, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, nextCheckpoint, opponentRows, standingsRows, nearPoint, finishHeld, raceLocksSwitch } from '../netrace.js';
 import { CP_MAX } from '../netcodec.js';
 
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
@@ -148,6 +148,22 @@ test('opponentRows_runningFinishedDnfNoPose', () => {
 test('opponentRows_finished_noDistance', () => {
   const out = opponentRows([{ id: 1, name: 'A', times: [1, 2, 3, 4], st: 'fin', mask: 7 }], 0, CPS3, { x: 0, z: 0 }, () => ({ x: 0, z: 0 }));
   assert.equal(out[0].dist, null);
+});
+
+// #1281: the standings panel — every player in standings order, the own row marked, with gap and checkpoint progress
+test('standingsRows_orderPlaceYouAndProgress', () => {
+  const rows = [{ id: 0, name: 'Me', times: [1], st: 'run', mask: 1 }, { id: 1, name: 'B', times: [1, 2], st: 'run', mask: 3 },
+    { id: 2, name: 'C', times: [], st: 'dnf', mask: 0 }];
+  const posOf = (id) => (id === 0 ? { x: 0, z: 0 } : { x: 0, z: 20 });
+  const out = standingsRows(rows, 0, CPS3, { x: 0, z: 50 }, posOf);
+  assert.deepEqual(out.map((r) => [r.pos, r.id, r.you]), [[1, 1, false], [2, 0, true], [3, 2, false]]);
+  assert.deepEqual(out.map((r) => [r.done, r.total]), [[2, 3], [1, 3], [0, 3]]);
+  assert.equal(out[1].gap, standings(rows)[1].gap);
+  assert.equal(typeof out[0].dist, 'number'); assert.equal(out[2].dist, null);
+});
+test('standingsRows_single_isYouFirst', () => {
+  const out = standingsRows([{ id: 3, name: 'Solo', times: [], st: 'run', mask: 0 }], 3, CPS3, { x: 0, z: 0 }, () => null);
+  assert.deepEqual([out.length, out[0].pos, out[0].you, out[0].dist], [1, 1, true, null]);
 });
 
 test('nearPoint_xzOnly_withinRadiusSlack_trueBeyondFalse', () => {

@@ -168,16 +168,26 @@ export function nextCheckpoint(mask, cps, pos) {
 // straight-line metres to the next target (the nearest open checkpoint, the finish once all are passed). dist is null for a racer
 // who is not running or whose pose is unknown. posOf(id) returns { x, z } or null.
 export function opponentRows(rows, you, cps, finish, posOf) {
-  return [...rows].filter((r) => r.id !== you).sort((a, b) => a.id - b.id).map((r) => {
-    const mask = r.mask ?? 0, pos = r.st === 'run' ? posOf(r.id) : null;
-    const done = cps.filter((_, i) => mask & (1 << i)).length;
-    let dist = null;
-    if (pos) {
-      const i = nextCheckpoint(mask, cps, pos), target = i < 0 ? finish : cps[i];
-      dist = Math.round(Math.hypot(target.x - pos.x, target.z - pos.z));
-    }
-    return { id: r.id, name: r.name, st: r.st, done, total: cps.length, dist };
-  });
+  return [...rows].filter((r) => r.id !== you).sort((a, b) => a.id - b.id)
+    .map((r) => ({ id: r.id, name: r.name, st: r.st, ...progress(r, cps, finish, posOf) }));
+}
+
+// progress(r, cps, finish, posOf) — how far a racer has come: passed checkpoints and the straight-line metres to the next target.
+function progress(r, cps, finish, posOf) {
+  const mask = r.mask ?? 0, pos = r.st === 'run' ? posOf(r.id) : null;
+  const done = cps.filter((_, i) => mask & (1 << i)).length;
+  let dist = null;
+  if (pos) {
+    const i = nextCheckpoint(mask, cps, pos), target = i < 0 ? finish : cps[i];
+    dist = Math.round(Math.hypot(target.x - pos.x, target.z - pos.z));
+  }
+  return { done, total: cps.length, dist };
+}
+
+// standingsRows(rows, you, cps, finish, posOf) — #1281: every player in standings order with place, gap and checkpoint
+// progress for the standings panel; `you` marks the own row. Same dist rule as opponentRows.
+export function standingsRows(rows, you, cps, finish, posOf) {
+  return standings(rows).map((r) => ({ id: r.id, name: r.name, pos: r.pos, st: r.st, gap: r.gap, you: r.id === you, ...progress(r, cps, finish, posOf) }));
 }
 
 // boardRows(race) — the rows of a `board` message: id, name, times, st, mask (which checkpoints were passed, for the opponent list #1119).
