@@ -60,6 +60,8 @@ export function centreRectAt([e0, n0, e1, n1], [E, N]) {   // #1306: same size, 
   return moveRect([e0, n0, e1, n1], snap(E - w / 2) - e0, snap(N - h / 2) - n0);
 }
 
+export const rectAround = (point, rect) => centreRectAt(rect, point);   // #1312: a search hit (E, N) becomes the frame
+
 export function resizeRect([e0, n0, e1, n1], corner, dE, dN) {
   const west = corner === 'nw' || corner === 'sw', north = corner === 'nw' || corner === 'ne';
   return [west ? e0 + dE : e0, north ? n0 : n0 + dN, west ? e1 : e1 + dE, north ? n1 + dN : n1];
