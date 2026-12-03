@@ -38,15 +38,30 @@ def test_guest_pass_counts_on_host_and_far_claim_is_refused(pair):
     for page in (host, guest):
         page.wait_for_function(
             "() => (window.__mm.netRace().board || []).some(r => r.id === 1 && r.times.length === 1)", timeout=T)
-    # 1st of 2 on the guest, who has one pass and the host none
-    assert guest.evaluate("() => window.__mm.netRace().pos").startswith(("P 1/2", "Platz 1/2"))
-    # #1119: each page's opponent list shows the other car's passes / checkpoint count
+    # 1st of 2 on the guest, who has one pass and the host none (#1281 renamed the place text)
+    assert guest.evaluate("() => window.__mm.netRace().pos") in ("1st/2", "1./2")
+    # #1119: each page's standings table shows the other car's passes / checkpoint count
     for page in (host, guest):
         page.wait_for_function(
             "() => window.__mm.netRace().opp.includes('/' + window.__mm.netRace().cps.length)", timeout=T)
     guest.evaluate("() => window.__mm.netSend(0, { type: 'cp', i: 1, t: 1000 })")   # far from checkpoint 1
     guest.wait_for_function("() => window.__mm.netRace().cpno === 1", timeout=T)
     assert host.evaluate("() => window.__mm.netRace().board.find(r => r.id === 1).times.length") == 1
+    assert errors == []
+
+
+def test_standings_panel_lists_every_player_with_the_own_row_first_after_a_pass(pair):
+    """#1281: two rows in standings order, the guest (one pass) first and marked as own on its own page."""
+    host, guest, errors = pair
+    start_race(host, guest)
+    guest.wait_for_function("() => window.__mm.netRace().pos.length > 0", timeout=T)
+    guest_pass(host, guest, 0)
+    for page in (host, guest):
+        page.wait_for_function(
+            "() => (window.__mm.netRace().rows || []).length === 2 && window.__mm.netRace().rows[0].text.includes('1/')", timeout=T)
+    rows = guest.evaluate("() => window.__mm.netRace().rows")
+    assert rows[0]["you"] and not rows[1]["you"] and rows[0]["text"].startswith("1.")
+    assert host.evaluate("() => window.__mm.netRace().rows")[1]["you"]
     assert errors == []
 
 
