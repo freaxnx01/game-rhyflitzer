@@ -50,7 +50,7 @@ test('layoutFromWorld maps tex and keeps anchors', () => {
   assert.equal(L.bridges.length, 1);
 });
 
-import { bridgeDeckAt, parapetBlocksRoad, PARAPET_REACH } from '../world.js';
+import { bridgeDeckAt, parapetBlocksRoad, PARAPET_REACH, blendSurfaces } from '../world.js';
 test('bridge deck is linear between the end heights and continuous at the ends', () => {
   const b = { len: 40, h0: 12.8, h1: 11.0 };
   assert.equal(bridgeDeckAt(b, 0), 12.8);
@@ -1945,6 +1945,15 @@ test('parapetBlocksRoad: a ramp parapet that would stand across a carriageway is
   assert.equal(parapetBlocksRoad(14.95, 14.42), true);         // road within the wall's reach
   assert.equal(parapetBlocksRoad(25, 14), false);              // river-side wall high above the bank
   assert.equal(parapetBlocksRoad(14.95, -Infinity), false);    // no road there
+});
+
+test('blendSurfaces: overlapping junction ribbons blend, a bridge over a road does not (#1288)', () => {
+  assert.equal(blendSurfaces([]), -Infinity);
+  assert.equal(blendSurfaces([{ h: 15.3, room: 0.01 }]), 15.3);                       // a single ribbon keeps its height even at its edge
+  assert.ok(Math.abs(blendSurfaces([{ h: 15.4, room: 2 }, { h: 15.2, room: 2 }]) - 15.3) < 1e-9);
+  assert.equal(blendSurfaces([{ h: 15.4, room: 0 }, { h: 15.2, room: 2 }]), 15.2);    // a ribbon at its own edge contributes nothing
+  assert.equal(blendSurfaces([{ h: 20, room: 0.1 }, { h: 14, room: 3 }]), 20);        // deck 6 m over a road
+  assert.ok(Math.abs(blendSurfaces([{ h: 15.4, room: 0.01 }, { h: 15.2, room: 2 }]) - 15.2) < 0.005);   // continuous at the edge
 });
 
 test('snapSeamEdge keeps the coarse nodes and interpolates between them (#1243)', () => {
