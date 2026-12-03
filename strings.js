@@ -227,6 +227,7 @@ const en = {
   hintOstriches: 'Real ostriches live on the farm in Sisseln',
   hintBodenacker: 'Bodenackerstrasse 6 — you can walk right in',
   hintFerris: 'The Ferris wheel lights the fireworks: 3 and 4',
+  hintFlare: 'Press 3 to fire a flare so the others can find you',
   hintFreight: 'The freight lift takes a whole car down',
   hintWink: 'They say there is something in the Hübel …',
   hintTapCap: 'Tap',                       /* #1093: on a phone the card says what a tap does instead of naming a key */
@@ -1166,6 +1167,7 @@ const de = {
   hintOstriches: 'Auf dem Hof in Sisseln leben echte Strausse',
   hintBodenacker: 'Bodenackerstrasse 6 — hier kannst Du hineingehen',
   hintFerris: 'Das Riesenrad zündet das Feuerwerk: 3 und 4',
+  hintFlare: 'Zünde mit 3 eine Leuchtrakete, damit die anderen Dich finden',
   hintFreight: 'Der Lastenlift bringt ein ganzes Auto nach unten',
   hintWink: 'Im Hübel soll es etwas geben …',
   hintTapCap: 'Tippen',

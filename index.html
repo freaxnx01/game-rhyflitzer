@@ -5867,7 +5867,7 @@ const HINT_SPOTS = {
   freight: () => !$('freightpad').hidden,
 };
 const hintNear = () => Object.keys(HINT_SPOTS).filter(id => HINT_SPOTS[id]());
-const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.race, coarse: TUT_COARSE, region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play });
+const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.session, racing: !!NET.race, coarse: TUT_COARSE,   /* #1280: a session shows its own hints (the flare), a race inside it none */ region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play });
 function stepHints(dt) {
   const blocked = hintsBlocked();
   if (HINTS_S.on && HINTS_S.store && performance.now() - HINT_CARD.nearT > 250) { HINT_CARD.nearT = performance.now(); HINT_CARD.near = hintNear(); }
