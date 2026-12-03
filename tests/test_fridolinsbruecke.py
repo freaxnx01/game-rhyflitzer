@@ -158,7 +158,7 @@ def test_no_dip_where_the_ramp_meets_the_junction(page):
     assert dip <= 0.15, dip                                                              # 2026-12-01: 0.23 at (-1202.5, 530.9), 0.13 with the end seated
     for x, z in [(-1203.5, 527.5), (-1209.0, 540.0)]:                  # across the ramp edge, perpendicular to the last segment of way 175815139
         across = profile(page, [(x - uz * d / 2, z + ux * d / 2) for d in range(-2, 3)])
-        # the edge of a deck stands DECK_OFFSET (0.3 m) over the road beside it; 2026-12-01: 0.37 and 0.53 before, 0 and 0.42 after; #1288 blends the road beside the deck (0.03 lower), 0 and 0.52 after
+        # the edge of a deck stands DECK_OFFSET (0.3 m) over the road beside it; 2026-12-01: 0.37 and 0.53 before, 0 and 0.42 after; #1288 blends the road beside the deck (0.03 lower), 0 and 0.52 after; the flat ramp pieces there are #1332
         assert max(abs(b - a) for a, b in zip(across, across[1:])) <= 0.57, ((x, z), across)
 
 
@@ -198,7 +198,7 @@ def test_stein_junction_has_no_collider_on_the_carriageway_but_the_bank_edge_kee
 
 def _steps(page, pts):
     """(step, point) between neighbouring samples, skipping those next to a ramp-deck edge: the deck stands DECK_OFFSET and more over
-    the road beside it (ground over the road surface by > 0.05 m), a deliberate step that is not a surface ridge"""
+    the road beside it (ground over the road surface by > 0.05 m), a deliberate step that is not a surface ridge (#1332: drop the skip once the ramp meets the road flush)"""
     g = profile(page, pts)
     road = page.evaluate(f"() => {json.dumps(pts)}.map(([x, z]) => window.__mm.roadSurf(x, z))")
     return [(abs(b - a), pts[i]) for i, (a, b) in enumerate(zip(g, g[1:])) if max(g[i] - road[i], b - road[i + 1]) <= 0.05]
