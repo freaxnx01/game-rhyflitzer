@@ -6,7 +6,8 @@ export const HINT_CFG = { paceS: 150, firstS: 90, stayS: 20, maxShows: 3, winkPl
 export const HINTS_KEY = 'mm.hints', HINTS_ON_KEY = 'mm.hintsOn', PLAY_TIME_KEY = 'mm.playTime';
 
 // kind: 'time' (after some Cruise minutes, in catalogue order) | 'mode' | 'event' (sess.events holds `event`) |
-//       'place' (the player is at the spot: ctx.near holds the id) | 'wink' (the one hideout nudge)
+//       'place' (the player is at the spot: ctx.near holds the id) | 'wink' (the one hideout nudge) |
+//       'mp' (#1280: only in a shared drive, where no other kind shows)
 // keys: what the card shows as a cap; empty = a statement, nothing to press. tap: false for a key that must be held.
 // touch: false while the action has no touch route at all (heli flight, loco, nitro, full map -- #1091).
 // touchSel: the on-screen button a tap clicks instead of pressing the key. region / hideout: where the spot is.
@@ -47,6 +48,7 @@ export const HINTS = [
   place('bodenacker', [], { icon: '🚪' }),
   place('ferris', ['Digit3'], { touch: false, hideout: true, icon: '🎡' }),
   place('freight', [], { hideout: true, icon: '🛗' }),
+  entry('mp', 'flare', ['Digit3'], { touch: false, icon: '🎆' }),
   entry('wink', 'wink', [], { icon: '🤫' }),
 ];
 
@@ -100,10 +102,13 @@ export function hintSessionAfter(sess, hint) {
 
 // ---------- which hints a mode allows ----------
 const SCOPES = { cruise: 'all', view: 'place', hunt: 'place' };   // Viewpoints and the Surprise hunt: statements only -- flying or boarding would taint the run
-export const hintScope = (mode, multiplayer) => (multiplayer ? 'none' : SCOPES[mode] ?? 'none');
+// #1280: a shared drive has its own scope 'mp' -- the hints of kind 'mp' and nothing else, in whatever mode the session runs
+export const hintScope = (mode, multiplayer) => (multiplayer ? 'mp' : SCOPES[mode] ?? 'none');
 
 export function hintAllowed(hint, ctx, scope) {
   if (scope === 'none') return false;
+  if ((hint.kind === 'mp') !== (scope === 'mp')) return false;   // #1280: a session's hints show only there, and nothing else shows there
+  if (scope === 'mp' && ctx.racing) return false;                 // free drive only: a race (countdown or running) keeps the screen
   if (scope === 'place' && (hint.kind !== 'place' || hint.keys.length > 0 || hint.hideout)) return false;
   if (ctx.coarse && !hint.touch) return false;
   if (hint.region && hint.region !== ctx.region) return false;
@@ -120,6 +125,8 @@ export function pickHint(store, sess, ctx) {
   const atSpot = open.find(h => h.kind === 'place' && ctx.near.includes(h.id) && !sess.waitLeave.includes(h.id));
   if (atSpot) return atSpot;
   if (sess.sinceLast < HINT_CFG.paceS) return null;
+  const inSession = open.find(h => h.kind === 'mp');
+  if (inSession) return inSession;
   const happened = open.find(h => h.kind === 'event' && sess.events.includes(h.event));
   if (happened) return happened;
   if (sess.cruiseS >= HINT_CFG.firstS) {

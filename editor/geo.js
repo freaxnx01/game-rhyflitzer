@@ -51,6 +51,17 @@ export function moveRect([e0, n0, e1, n1], dE, dN) {
   return [e0 + dE, n0 + dN, e1 + dE, n1 + dN];
 }
 
+// #1306: below this on-screen size the 44 px corner handles would cover the body — hide them instead (compact mode)
+export const HANDLE_MIN_PX = 132;   // 3 x the 44 px touch target
+export const handlesFit = (wPx, hPx) => Math.min(wPx, hPx) >= HANDLE_MIN_PX;
+
+export function centreRectAt([e0, n0, e1, n1], [E, N]) {   // #1306: same size, centred on the point, on the grid
+  const w = e1 - e0, h = n1 - n0;
+  return moveRect([e0, n0, e1, n1], snap(E - w / 2) - e0, snap(N - h / 2) - n0);
+}
+
+export const rectAround = (point, rect) => centreRectAt(rect, point);   // #1312: a search hit (E, N) becomes the frame
+
 export function resizeRect([e0, n0, e1, n1], corner, dE, dN) {
   const west = corner === 'nw' || corner === 'sw', north = corner === 'nw' || corner === 'ne';
   return [west ? e0 + dE : e0, north ? n0 : n0 + dN, west ? e1 : e1 + dE, north ? n1 + dN : n1];

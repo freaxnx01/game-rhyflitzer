@@ -1,9 +1,10 @@
 // #169: the region editor page. State machine edit → submitting → queued/building → done | failed; renders with textContent only.
-import { DEFAULT_RECT, parseBbox, formatBbox, sizeKm, centre, lv95ToWgs, wgsToLv95, corners, rectInside } from './geo.js';
+import { DEFAULT_RECT, parseBbox, formatBbox, sizeKm, centre, lv95ToWgs, wgsToLv95, corners, rectInside, rectAround } from './geo.js';
 import { WMTS_URL, WMTS_ATTRIBUTION, STEPS, previewUrl, identifyUrl, gemeindeName, parsePreview,
   jobsUrl, jobUrl, fileUrl, metaUrl, shareUrl, driveUrl, parseJob, JobFormatError, parseMeta, errorKey, failKey, pollDelay } from './api.js';
 import { translate, formatKm } from './strings.js';
 import { createFrame } from './frame.js';
+import { createSearch } from './search.js';
 import { solveHuman, HumanCheckError } from './human.js';
 import { frameData, track, trackPageview, createPreviewReporter } from './analytics.js';
 import { packWorldZip } from '../worlds.js';   // #167
@@ -37,6 +38,7 @@ function applyStaticStrings() {
   document.documentElement.lang = window.GG_LANG; document.title = t('docTitle');
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  for (const el of document.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
 }
 
 function renderEdit() {
@@ -80,6 +82,7 @@ function render() {
   show('edit', ['loading', 'edit', 'verifying', 'submitting'].includes(S.state));
   show('progress', S.state === 'queued' || S.state === 'building');
   show('result', S.state === 'done'); show('fail', S.state === 'failed');
+  search.setEnabled(S.state === 'edit');   // #1312: no search under a running build
   renderEdit(); if (S.job) { renderProgress(); renderResult(); } if (S.state === 'failed') renderFail();
 }
 
@@ -94,8 +97,19 @@ async function loadOutline() {
 const frame = createFrame(map, $('frame'), { toLv95: (ll) => wgsToLv95(ll.lat, ll.lng), toLatLng,
   labels: { body: () => t('frameLabel'), handle: (c) => t('handle', c.toUpperCase()) },
   onGhost: (r) => { poly.setLatLngs(corners(r).map(toLatLng)); polyClass({ out: S.inside === false, ghost: true }); },
+  canPlace: () => S.state === 'edit',
   onCommit: (r) => commit(r) });
 frame.setRect(S.rect);
+
+// ---- the place / postcode search (#1312) ----
+const search = createSearch({ input: $('q'), list: $('results'), message: $('searchmsg'), t,
+  lang: () => window.GG_LANG,
+  onPick: (row) => {   // centre the frame on the hit (same size, on the grid) and follow it with the map
+    if (S.state !== 'edit') return;
+    commit(rectAround([row.E, row.N], S.rect));
+    map.fitBounds(poly.getBounds().pad(0.6));
+    track('editor-search', { origin: row.origin });   // the hit kind only, never the typed text or coordinates
+  } });
 
 let previewSeq = 0, previewTimer = 0;
 function schedulePreview() {

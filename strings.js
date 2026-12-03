@@ -5,6 +5,11 @@
 
 const small = (s) => `<span style="font-size:17px">${s}</span>`;
 
+// The English ordinal of a place: 11th/12th/13th are the exceptions, otherwise the last digit decides. Only places 1–4
+// occur today (MAX_PLAYERS in netcodec.js), but indexing the suffixes by the place itself would read '21th' the day
+// that number grows.
+const ordinal = (p) => `${p}${p % 100 >= 11 && p % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][p % 10] || 'th')}`;
+
 const en = {
   // ---- start / result screen ----
   region: 'Region',
@@ -227,6 +232,7 @@ const en = {
   hintOstriches: 'Real ostriches live on the farm in Sisseln',
   hintBodenacker: 'Bodenackerstrasse 6 — you can walk right in',
   hintFerris: 'The Ferris wheel lights the fireworks: 3 and 4',
+  hintFlare: 'Press 3 to fire a flare so the others can find you',
   hintFreight: 'The freight lift takes a whole car down',
   hintWink: 'They say there is something in the Hübel …',
   hintTapCap: 'Tap',                       /* #1093: on a phone the card says what a tap does instead of naming a key */
@@ -490,6 +496,10 @@ const en = {
   ferrisSignFireworks: 'Fireworks: {3}',
   ferrisSignShow: 'Switch light show: {4}',
   keyFerrisFireworks: 'Ferris wheel room: fire a firework salvo',
+  keyFlare: 'multiplayer: fire a signal flare over your car (10 s cooldown)',
+  flareFired: 'Flare!',
+  flareWait: (s) => `Flare ready in ${s} s`,
+  flareOnlyMp: 'The flare is for multiplayer',
   keyFerrisShow: 'Ferris wheel room: next light show',
   ferrisFireworks: 'Fireworks!',
   ferrisShowChase: 'Light show: rainbow chase',
@@ -570,8 +580,6 @@ const en = {
   courseNext: (name) => `Next race: course «${name}».`,
   courseNextRandom: 'Next race: a random course.',
   courseNoBest: 'no best time on a random course',
-  setOn: 'on',
-  setOff: 'off',
   setHint: 'Esc: back',
   aboutTitle: 'About Rhyflitzer',
   aboutDedication: 'This game is dedicated to Juliska',
@@ -673,8 +681,6 @@ const en = {
   paintLabel: 'Paint',
   paintFixed: 'fixed',
   chairLabel: 'Armchair on the roof',
-  chairOn: 'On',
-  chairOff: 'Off',
   paintNavy: 'Navy',
   paintSunflower: 'Sunflower',
   paintSignal: 'Signal orange',
@@ -927,9 +933,8 @@ const en = {
   mpRaceGo: 'Go!',
   mpRaceFinished: 'Finished! Waiting for the others',
   mpNoSwitch: 'Not possible during the race',
-   mpPos: (p, n, gap) => `P ${p}/${n} · ${gap}`,
-   mpOpp: (name, done, total, dist) => `${name} · ${done}/${total} · ${dist}`,
-   mpOppFin: (name) => `${name} · Finish`,
+  mpPlace: (p, n) => `${ordinal(p)}/${n}`,
+  mpFinish: 'Finish',
   mpResultTitle: 'Race result',
   mpRematch: 'Rematch',
   mpBackLobby: 'Back to lobby',
@@ -1162,6 +1167,7 @@ const de = {
   hintOstriches: 'Auf dem Hof in Sisseln leben echte Strausse',
   hintBodenacker: 'Bodenackerstrasse 6 — hier kannst Du hineingehen',
   hintFerris: 'Das Riesenrad zündet das Feuerwerk: 3 und 4',
+  hintFlare: 'Zünde mit 3 eine Leuchtrakete, damit die anderen Dich finden',
   hintFreight: 'Der Lastenlift bringt ein ganzes Auto nach unten',
   hintWink: 'Im Hübel soll es etwas geben …',
   hintTapCap: 'Tippen',
@@ -1423,6 +1429,10 @@ const de = {
   ferrisSignFireworks: 'Feuerwerk: {3}',
   ferrisSignShow: 'Lichtshow wechseln: {4}',
   keyFerrisFireworks: 'Riesenrad-Raum: ein Feuerwerk zünden',
+  keyFlare: 'Mehrspieler: eine Leuchtrakete über dem Auto zünden (10 s Abklingzeit)',
+  flareFired: 'Leuchtrakete!',
+  flareWait: (s) => `Leuchtrakete bereit in ${s} s`,
+  flareOnlyMp: 'Die Leuchtrakete gibt es nur im Mehrspieler',
   keyFerrisShow: 'Riesenrad-Raum: nächste Lichtshow',
   ferrisFireworks: 'Feuerwerk!',
   ferrisShowChase: 'Lichtshow: Regenbogen-Lauflicht',
@@ -1503,8 +1513,6 @@ const de = {
   courseNext: (name) => `Nächstes Rennen: Strecke «${name}».`,
   courseNextRandom: 'Nächstes Rennen: eine zufällige Strecke.',
   courseNoBest: 'keine Bestzeit auf einer zufälligen Strecke',
-  setOn: 'ein',
-  setOff: 'aus',
   setHint: 'Esc: zurück',
   aboutTitle: 'Über Rhyflitzer',
   aboutDedication: 'Dieses Spiel ist Juliska gewidmet',
@@ -1604,8 +1612,6 @@ const de = {
   paintLabel: 'Lack',
   paintFixed: 'fest',
   chairLabel: 'Sessel auf dem Dach',
-  chairOn: 'An',
-  chairOff: 'Aus',
   paintNavy: 'Marine',
   paintSunflower: 'Sonnenblume',
   paintSignal: 'Signalorange',
@@ -1857,9 +1863,8 @@ const de = {
   mpRaceGo: 'Los!',
   mpRaceFinished: 'Im Ziel! Warte auf die anderen',
   mpNoSwitch: 'Im Rennen nicht möglich',
-   mpPos: (p, n, gap) => `Platz ${p}/${n} · ${gap}`,
-   mpOpp: (name, done, total, dist) => `${name} · ${done}/${total} · ${dist}`,
-   mpOppFin: (name) => `${name} · im Ziel`,
+  mpPlace: (p, n) => `${p}./${n}`,
+  mpFinish: 'im Ziel',
   mpResultTitle: 'Rennergebnis',
   mpRematch: 'Revanche',
   mpBackLobby: 'Zurück zur Lobby',

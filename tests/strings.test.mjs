@@ -305,10 +305,10 @@ test('the settings dialog has its texts in both languages (#842)', () => {
   assert.equal(translate('de', 'setMusicRadio'), 'Autoradio');
   assert.equal(translate('en', 'setShuffle'), 'Shuffle');
   assert.equal(translate('de', 'setShuffle'), 'Zufallswiedergabe');
-  assert.equal(translate('en', 'setOn'), 'on');
-  assert.equal(translate('de', 'setOn'), 'ein');
-  assert.equal(translate('en', 'setOff'), 'off');
-  assert.equal(translate('de', 'setOff'), 'aus');
+  for (const k of ['setOn', 'setOff', 'chairOn', 'chairOff']) {   // #1061: switches show aria-checked, no on/off text
+    assert.equal(k in STRINGS.en, false, k);
+    assert.equal(k in STRINGS.de, false, k);
+  }
   assert.equal(translate('en', 'setHint'), 'Esc: back');
   assert.equal(translate('de', 'setHint'), 'Esc: zurück');
   assert.equal(translate('en', 'keyMute'), 'sound off · on (effects)');
@@ -344,4 +344,16 @@ test('the race course strings exist in both languages (#1117)', () => {
   assert.equal(translate('de', 'setCourseTurn'), 'Im Wechsel');
   assert.equal(translate('de', 'setCourseRandom'), 'Zufällig');
   assert.equal(translate('de', 'setCourse'), 'Strecke');
+});
+
+// #1281: the standings panel's own-place text and the finished marker
+test('mpPlace_ordinals', () => {
+  assert.equal(STRINGS.en.mpPlace(2, 3), '2nd/3');
+  assert.equal(STRINGS.en.mpPlace(1, 4), '1st/4');
+  assert.equal(STRINGS.en.mpPlace(4, 4), '4th/4');
+  // Out of reach with four players, but the suffix follows the last digit, with 11th–13th as the exceptions.
+  assert.equal(STRINGS.en.mpPlace(11, 21), '11th/21');
+  assert.equal(STRINGS.en.mpPlace(21, 22), '21st/22');
+  assert.equal(STRINGS.de.mpPlace(2, 3), '2./3');
+  for (const lang of ['en', 'de']) assert.equal(typeof STRINGS[lang].mpFinish, 'string', lang);
 });

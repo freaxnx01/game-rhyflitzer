@@ -85,7 +85,7 @@ def test_menu_music_starts_during_loading(server):
         page.click("#musicbtn")
         page.wait_for_function("() => !window.__mm.radio().menuOn", timeout=T)
         assert page.evaluate("() => localStorage.getItem('mm.menuMusic')") == "0"
-        assert "Music: off" in page.inner_text("#musicbtn") or "Musik: aus" in page.inner_text("#musicbtn")
+        assert page.get_attribute("#musicbtn", "aria-checked") == "false"
         assert errors == [], errors
         b.close()
 
@@ -183,14 +183,14 @@ def test_music_button_on_the_result_screen_switches_the_radio_and_says_so(server
         page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
         page.evaluate("() => window.__mm.finishNow()")
         page.wait_for_function("() => !document.getElementById('overlay').hidden", timeout=T)
-        btn = lambda: page.evaluate("() => ({ text: document.getElementById('musicbtn').textContent, pressed: document.getElementById('musicbtn').getAttribute('aria-pressed') })")
-        assert btn() == {"text": "Music: off", "pressed": "false"}
+        btn = lambda: page.evaluate("() => ({ checked: document.getElementById('musicbtn').getAttribute('aria-checked') })")
+        assert btn() == {"checked": "false"}
         page.click("#musicbtn")
         page.wait_for_function("() => window.__mm.radio().on && window.__mm.radio().playing.fm", timeout=T)
-        assert btn() == {"text": "Music: on", "pressed": "true"}
+        assert btn() == {"checked": "true"}
         page.click("#musicbtn")
         page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
-        assert btn() == {"text": "Music: off", "pressed": "false"}
+        assert btn() == {"checked": "false"}
         assert errors == [], errors
         b.close()
 

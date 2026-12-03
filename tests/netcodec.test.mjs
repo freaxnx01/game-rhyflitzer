@@ -1,14 +1,14 @@
 // #834: connection codes and lobby messages. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeCode, decodeCode, CODE_TTL, parseMessage, cleanName, encodePose, parsePose, POSE_BYTES, joinLinkFor, readJoinHash, CP_MAX, COURSE_WIRE_MAX } from '../netcodec.js';
+import { encodeCode, decodeCode, CODE_TTL, parseMessage, cleanName, CODE_VERSION, encodePose, parsePose, POSE_BYTES, joinLinkFor, readJoinHash, CP_MAX, COURSE_WIRE_MAX } from '../netcodec.js';
 import { FLAG } from '../netsync.js';
 
 const SDP = 'v=0\r\n' + 'a=candidate:1 1 udp 1 192.168.1.2 5000 typ host\r\n'.repeat(8);
 
 test('encodeCode_hostOffer_roundTripsWithRegion', async () => {
   const c = await encodeCode('H', SDP, 'hochrhein', 1000);
-  assert.match(c, /^R6H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
+  assert.match(c, /^R7H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
   assert.deepEqual(await decodeCode(c, 'H', 1010), { ok: true, t: 1000, g: 'hochrhein', sdp: SDP });
 });
 
@@ -25,13 +25,13 @@ test('encodeCode_noDeflateStream_null', async () => {
 test('decodeCode_wrongRoleVersionOrAge_namedError', async () => {
   const g = await encodeCode('G', SDP, null, 1000), h = await encodeCode('H', SDP, 'hochrhein', 1000);
   assert.equal((await decodeCode(g, 'H', 1000)).error, 'role'); assert.equal((await decodeCode(g, 'G', 1000)).ok, true);
-  assert.equal((await decodeCode(h.replace(/^R6/, 'R7'), 'H', 1000)).error, 'version');
+  assert.equal((await decodeCode(h.replace(/^R7/, 'R8'), 'H', 1000)).error, 'version');
   assert.equal(CODE_TTL, 600);
   assert.equal((await decodeCode(h, 'H', 1601)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 939)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 1600)).ok, true);
 });
 
 test('decodeCode_garbageOrHuge_formatOrSize', async () => {
-  for (const g of ['', 'hello', 'R5H.', 'R6H.!!!!', 'R6H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
+  for (const g of ['', 'hello', 'R6H.', 'R7H.!!!!', 'R7H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
   assert.equal((await decodeCode('R5H.' + 'A'.repeat(16001), 'H', 0)).error, 'size');
 });
 
@@ -222,3 +222,11 @@ test('parseMessage_boardMask', () => {
   for (const bad of [-1, 1.5, 1 << CP_MAX, 'x', null])
     assert.equal(P({ type: 'board', over: false, rows: [{ ...row, mask: bad }] }), null);
 });
+// #1280: the signal flare -- the launch position inside the pose bounds, the host's stamped id optional
+test('parseMessage_flare_positionBoundsAndOptionalId', () => {
+  assert.deepEqual(parseMessage(JSON.stringify({ type: 'flare', x: 1, y: 2, z: 3, junk: 1 }), CTX), { type: 'flare', x: 1, y: 2, z: 3 });
+  assert.deepEqual(parseMessage(JSON.stringify({ type: 'flare', x: 1, y: 2, z: 3, id: 2 }), CTX), { type: 'flare', x: 1, y: 2, z: 3, id: 2 });
+  for (const bad of [{ x: 60000, y: 0, z: 0 }, { x: 0, y: -2000, z: 0 }, { x: 0, y: 0, z: 'a' }, { x: 0, y: 0, z: 0, id: 4 }, { x: 0, y: 0, z: 0, id: 1.5 }])
+    assert.equal(parseMessage(JSON.stringify({ type: 'flare', ...bad }), CTX), null);
+});
+test('codeVersion_is7', () => assert.equal(CODE_VERSION, 7));

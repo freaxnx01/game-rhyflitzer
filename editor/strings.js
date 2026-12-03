@@ -2,7 +2,7 @@
 const en = {
   title: 'Region editor', tagline: 'Drag a frame anywhere in Switzerland — drive there in two minutes.',
   frame: 'Frame', sizeKm: (w, h) => `${w} × ${h} km`, nameLoading: '…', nameNone: '—',
-  hint: 'Drag the frame, pull a corner to resize. Arrow keys move it, Shift + arrows resize it.',
+  hint: 'Drag the frame, pull a corner to resize, or tap the map to put the frame there. Arrow keys move it, Shift + arrows resize it.',
   frameLabel: 'World frame on the map', mapLabel: 'Map of Switzerland', docTitle: 'Region editor · Map Madness',
   navLabel: 'Game navigation', navMore: 'More Games…', navSource: 'Source', navFeedback: 'Feedback', handle: (c) => `Resize corner ${c}`,
   outsideCh: 'The frame must lie entirely inside Switzerland.', outlineLoading: 'Loading the map of Switzerland…',
@@ -24,11 +24,13 @@ const en = {
   errServer: 'The server is not reachable. Check your connection and try again.',
   verifying: "Checking you're human…", humanNote: 'Pressing Build runs a short check on your device that you are not a bot (ALTCHA): no cookies, no third party, no puzzle. A world that already exists skips it.',
   errHuman: 'The human check did not work. Please try again.',
+  searchLabel: 'Search for a place or postcode', searchPlaceholder: 'Place or postcode', searchNone: 'No place found.',
+  searchError: 'The search is not available right now. Try again later.',
 };
 const de = {
   title: 'Region-Editor', tagline: 'Zieh einen Rahmen irgendwo in der Schweiz auf — in zwei Minuten fährst Du dort.',
   frame: 'Rahmen', sizeKm: (w, h) => `${w} × ${h} km`, nameLoading: '…', nameNone: '—',
-  hint: 'Verschiebe den Rahmen, zieh an einer Ecke, um die Grösse zu ändern. Pfeiltasten verschieben, Shift + Pfeile ändern die Grösse.',
+  hint: 'Verschiebe den Rahmen, zieh an einer Ecke, um die Grösse zu ändern, oder tippe auf die Karte, um den Rahmen dorthin zu setzen. Pfeiltasten verschieben, Shift + Pfeile ändern die Grösse.',
   frameLabel: 'Welt-Rahmen auf der Karte', mapLabel: 'Karte der Schweiz', docTitle: 'Region-Editor · Map Madness',
   navLabel: 'Spielnavigation', navMore: 'Weitere Spiele…', navSource: 'Quellcode', navFeedback: 'Feedback', handle: (c) => `Ecke ${c} ziehen`,
   outsideCh: 'Der Rahmen muss ganz in der Schweiz liegen.', outlineLoading: 'Die Schweizer Karte wird geladen…',
@@ -50,6 +52,8 @@ const de = {
   errServer: 'Der Server ist nicht erreichbar. Prüf Deine Verbindung und versuch es noch einmal.',
   verifying: 'Wir prüfen, ob Du ein Mensch bist…', humanNote: 'Beim Bauen läuft kurz eine Prüfung auf Deinem Gerät, dass Du kein Bot bist (ALTCHA): ohne Cookies, ohne Dritte, ohne Rätsel. Bei einer Welt, die es schon gibt, entfällt sie.',
   errHuman: 'Die Prüfung, ob Du ein Mensch bist, hat nicht geklappt. Versuch es noch einmal.',
+  searchLabel: 'Ort oder Postleitzahl suchen', searchPlaceholder: 'Ort oder PLZ', searchNone: 'Kein Ort gefunden.',
+  searchError: 'Die Suche ist gerade nicht verfügbar. Versuch es später noch einmal.',
 };
 
 export const STRINGS = { en, de };
