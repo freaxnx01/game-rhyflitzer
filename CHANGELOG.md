@@ -23,6 +23,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
 - `2026-12-03 16:21` Bei der **A3-Brücke** bei Stein hängen keine **grauen Platten** mehr am Hang: die Strassenscheiben an den **Brückenenden** ragen nicht mehr unter die Fahrbahn.
 - `2026-12-03 15:37` Der **Fussgängersteg** unter der **A3** an der Gartenstrasse führt nicht mehr in die Autobahn hinauf: das Auto sinkt dort nicht mehr unter die graue Fahrbahn, der **Weg** bleibt auf Bodenhöhe.
 - `2026-12-03 14:02` Die **Karte** bleibt beim **Hineinzoomen** scharf: Strassen, **Beschriftungen** und Grenzen werden auf der grossen Karte (<kbd>Tab</kbd>) und der Minikarte (<kbd>+</kbd> / <kbd>-</kbd>) in Bildschirmauflösung gezeichnet statt vergrössert.
