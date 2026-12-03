@@ -41,6 +41,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.
 - `2026-12-02 14:15` Das **Fahrzeug-Depot** steht jetzt auf einer **ruhigen Wiese** westlich des DSM-Areals, weit weg von der Strasse: Wer vorbeifährt, ruckelt nicht mehr. Mit <kbd>J</kbd> kommst Du trotzdem direkt hin.
 - `2026-11-28 17:09` Die **Hochrhein**-Karte **lädt rund 3 Sekunden schneller**: Das Gelände unter Unterführungen und Bahndämmen wird nicht mehr doppelt berechnet. Es sieht genau gleich aus wie vorher.
 - `2026-11-27 12:18` **Nitro** wirkt jetzt auch **unter Wasser** voll, und Du siehst dort Deine eigenen Flammen, so wie Deine Mitspieler sie schon sahen.
