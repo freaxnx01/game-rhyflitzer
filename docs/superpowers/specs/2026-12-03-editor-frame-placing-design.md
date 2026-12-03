@@ -40,7 +40,7 @@ There is also no way to put the frame somewhere far away short of panning and dr
 - **A5** [high] No new strings keys: only the two existing `hint` values change, so de/en key parity
   (`tests/editor-strings.test.mjs`) holds. The German hint test (`tests/test_editor.py:376`, "Grösse") stays valid.
 - **A6** [med] Placing outside Switzerland is allowed; the frame turns red and Build stays disabled, as after a drag.
-- **A7** [low] A double-click on the map also zooms (Leaflet) and fires two clicks first; the frame hops twice then the map zooms. Rejected: disabling `doubleClickZoom`; harmless.
+- **A7** [med] A double-click on the map zooms (Leaflet) after two clicks. Placement is delayed 250 ms and cancelled by `dblclick`, so the frame does not hop under the cursor first (the second click would otherwise land on the frame, not the map, and the zoom would be lost).
 
 ## Consequences
 
