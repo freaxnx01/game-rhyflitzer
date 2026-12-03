@@ -106,6 +106,12 @@ sound of its own beyond the hiss, the race standings HUD (#1281, enriched in par
 - **A7** [confirmed] ("Hinweis «Nur im Multiplayer»", 2026-12-03) Outside a session key 3 (outside the Ferris room) shows the toast `flareOnlyMp` instead of doing
   nothing, so the help row does not look broken in single player.
 - **A8** [med] No touch button in this issue; the keys row and help text only.
+- **A9** [confirmed] ("Feuerwerk soll als Hinweis in MP erscheinen", 2026-12-03) In a multiplayer session the discovery-hint card
+  (#1090, `hints.js`) shows one hint, `flare`: cap <kbd>3</kbd>, icon 🎆, text `hintFlare` (de 'Zünde mit 3 eine Leuchtrakete,
+  damit die anderen Dich finden' / en 'Press 3 to fire a flare so the others can find you'). Today `hintScope` returns 'none'
+  in multiplayer (`hints.js:103`), so no hint ever shows there; a new scope 'mp' allows exactly the hints of the new kind 'mp',
+  and every other scope rejects kind 'mp'. It shows in free drive only, not while a race runs (countdown or racing), once per
+  device until seen (the normal seen store, `maxShows`). Desktop only, like the flare itself (`touch: false`, A8).
 
 ## Consequences
 

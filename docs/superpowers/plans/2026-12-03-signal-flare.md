@@ -152,10 +152,25 @@ def test_flare_reaches_the_other_player_once_per_cooldown(pair):
 
 - [ ] Commit, push the branch, then `pytest tests/test_multiplayer_flare.py` in the foreground; fix until green.
 
-### Task 5: changelog
+### Task 5: the multiplayer hint (A9)
+
+**Files:** `hints.js`, `tests/hints.test.mjs`, `strings.js`, `index.html` (only where `pickHint` gets its ctx)
+
+- [ ] **Step 1: failing tests** in `tests/hints.test.mjs`: `hintScope('cruise', true) === 'mp'`; with ctx `{ multiplayer: true, racing: false }`
+  `pickHint` returns the `flare` hint on a fresh store and session; with `racing: true` it returns null; in single player
+  (`multiplayer: false`) `flare` is never picked; in scope 'mp' no other hint is picked. An existing assertion that multiplayer
+  gives scope 'none' changes with this request (A9), it is not bent to go green.
+- [ ] **Step 2:** `hints.js`: kind 'mp' in the kind comment; `entry('mp', 'flare', ['Digit3'], { touch: false, icon: '🎆' })`;
+  `hintScope` returns 'mp' when `multiplayer`; `hintAllowed` rejects kind 'mp' outside scope 'mp', and in scope 'mp' allows only
+  kind 'mp' and only while `!ctx.racing`; `pickHint` returns an open kind-'mp' hint right after the pace check.
+- [ ] **Step 3:** `strings.js` en/de `hintFlare` (texts in A9). `index.html`: pass `racing` (a race in countdown or running) into
+  the ctx `pickHint` already gets; grep that the name is free in that object. Pressing 3 marks the hint acted as for any key cap.
+- [ ] **Step 4:** `node --test tests/*.test.mjs` green. Commit `feat(multiplayer): a hint for the flare key in a session (#1280)`.
+
+### Task 6: changelog
 
 **Files:** `CHANGELOG.md`, under `[Unreleased]` / `Added`, newest first, time from `TZ=Europe/Zurich date '+%F %H:%M'`:
 
-`` - `YYYY-MM-DD HH:MM` Im Mehrspieler zündet <kbd>3</kbd> eine **Leuchtrakete** über dem Auto: in der eigenen Farbe, mit Rauchspur und einem Ring auf der Karte der anderen (10 s Abklingzeit). Im Riesenrad-Raum bleibt <kbd>3</kbd> das Feuerwerk. ``
+`` - `YYYY-MM-DD HH:MM` Im Mehrspieler zündet <kbd>3</kbd> eine **Leuchtrakete** über dem Auto: in der eigenen Farbe, mit Rauchspur und einem Ring auf der Karte der anderen (10 s Abklingzeit); ein Hinweis zeigt die Taste. Im Riesenrad-Raum bleibt <kbd>3</kbd> das Feuerwerk. ``
 
 - [ ] Commit `docs(changelog): signal flare (#1280)`.
