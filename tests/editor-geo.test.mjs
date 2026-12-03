@@ -2,7 +2,7 @@
 // move/resize, ?bbox=, rectangle inside the Switzerland outline. Pure module, node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRID, MIN_SIDE, MAX_SIDE, DEFAULT_RECT, wgsToLv95, lv95ToWgs, snapRect, clampRect, moveRect, resizeRect, sizeKm, centre, corners, parseBbox, formatBbox, rectInside, fixedCornerAfterResize } from '../editor/geo.js';
+import { GRID, MIN_SIDE, MAX_SIDE, DEFAULT_RECT, HANDLE_MIN_PX, handlesFit, centreRectAt, rectAround, wgsToLv95, lv95ToWgs, snapRect, clampRect, moveRect, resizeRect, sizeKm, centre, corners, parseBbox, formatBbox, rectInside, fixedCornerAfterResize } from '../editor/geo.js';
 
 const EHR = [2667000, 1259750, 2669000, 1261750];   // 2 x 2 km around Ehrendingen, LV95 (the #166 test frame)
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
@@ -82,4 +82,24 @@ test('flipped drag over 4 km keeps the fixed corner where it was', () => {
   const flipped = [2660000, 1259750, 2667000, 1261750];
   const fixed = fixedCornerAfterResize(EHR, 'se', flipped);
   assert.deepEqual(clampRect(snapRect(flipped), fixed), [2663000, 1259750, 2667000, 1261750]);   // east edge 2667000 stays; today's 'nw' gives 2660000..2664000
+});
+
+test('handlesFit: handles show only when the shorter on-screen side is at least 132 px', () => {   // #1306
+  assert.equal(HANDLE_MIN_PX, 132);
+  assert.equal(handlesFit(400, 400), true); assert.equal(handlesFit(132, 500), true);
+  assert.equal(handlesFit(131, 500), false); assert.equal(handlesFit(500, 20), false); assert.equal(handlesFit(0, 0), false);
+});
+
+test('centreRectAt: centres on the point, keeps the size, snaps to the 250 m grid', () => {   // #1306
+  const r = centreRectAt(EHR, [2680010, 1270010]);
+  assert.deepEqual(r, [2679000, 1269000, 2681000, 1271000]);
+  const big = centreRectAt([0, 0, 4000, 3000], [2680110, 1270130]);
+  assert.equal(big[2] - big[0], 4000); assert.equal(big[3] - big[1], 3000);
+  assert.ok(big.every((v) => v % GRID === 0));
+});
+
+test('rectAround keeps the size, centres on the point, sits on the grid', () => {   // #1312: a search hit becomes the frame
+  assert.deepEqual(rectAround([2641072.5, 1266924.5], [2667000, 1259750, 2669000, 1261750]), [2640000, 1266000, 2642000, 1268000]);
+  const r = rectAround([2641072, 1266924], [0, 0, 4000, 3000]); assert.deepEqual([r[2] - r[0], r[3] - r[1]], [4000, 3000]);
+  assert.ok(r.every((v) => v % GRID === 0));
 });

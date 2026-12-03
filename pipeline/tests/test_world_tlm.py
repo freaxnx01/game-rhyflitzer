@@ -82,6 +82,32 @@ def test_road_bridge_matched_against_road_layer_only():
     assert "tlm" not in skipped["roads"][0]
 
 
+def test_narrow_piece_under_a_wide_deck_keeps_off_its_axis():
+    """#1326: a footbridge whose second leg runs ~8 deg off a motorway right under it must not take the motorway's
+    heights; the motorway still matches its own axis."""
+    wide = [[0.0, 0.0], [60.0, 0.0]]
+    narrow = [[0.0, -10.0], [10.0, -1.0], [50.0, 3.0]]
+    w = world(roads=[("", wide), ("", narrow)])
+    w["roads"][0]["w"], w["roads"][1]["w"] = 14.0, 3.0
+    stats = world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (60, 0)]], z=320.0)]), BASE)
+    assert w["roads"][0]["tlm"][0] == [0.0, 20.0]
+    assert "tlm" not in w["roads"][1]
+    assert stats["road"] == 1
+
+
+def test_equally_wide_neighbour_does_not_take_the_axis():
+    """Parallel tracks / carriageways of one width keep reading the nearest axis even where one runs along the other."""
+    w = world(roads=[("", [[0.0, 0.0], [60.0, 0.0]]), ("", [[0.0, -10.0], [10.0, -1.0], [50.0, 3.0]])])
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (60, 0)]], z=320.0)]), BASE)
+    assert "tlm" in w["roads"][0] and "tlm" in w["roads"][1]
+
+
+def test_split_pieces_along_one_axis_both_match():
+    w = world(roads=[("", [[0.0, 0.0], [30.0, 0.0]]), ("", [[30.0, 0.0], [60.0, 0.0]])])
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (60, 0)]], z=320.0)]), BASE)
+    assert "tlm" in w["roads"][0] and "tlm" in w["roads"][1]
+
+
 def test_under_point_from_partner():
     deck = feature("rail", "Bruecke", [[(0, 0), (40, 0)]], z=310.0)
     low = feature("road", "Keine", [[(20, -20), (20, 20)]], z=304.0)

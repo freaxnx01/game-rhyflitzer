@@ -110,3 +110,9 @@ The mockups are the visual spec for all menus and the HUD. They come from a Clau
 
 - Autopilot (O) and Navi were not tried below; `resetCar` stops the autopilot, nothing else is special-cased.
 - Surface colliders (forest edge walls, buildings) over the cave still exist underground; #277 only skips non-secret ones while the car is under the hill (`collide`, chase camera).
+
+## #1312 follow-ups (editor place search, found in review, not fixed)
+
+- [ ] Enter within the 300 ms debounce picks a stale hit: `pick()` in `editor/search.js` neither clears the pending timer nor bumps `seq`, so the first result of the previous text is taken, and the timer then reopens the list for the new text. Fix: `clearTimeout(timer); bump()` in `pick()`, and drop `rows` once the input no longer matches.
+- [ ] The result list and the "no place found" message only close with Escape (which leaves `#searchmsg` visible); close both on blur or an outside click.
+- [ ] `#results` shares `z-index:1000` with Leaflet's controls, so the zoom control may paint over the dropdown on narrow layouts; give `#search` its own stacking level (e.g. 1100) or check visually.
