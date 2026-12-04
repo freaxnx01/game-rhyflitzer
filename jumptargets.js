@@ -18,21 +18,23 @@ export function parseTarget(text) {
 
 export const encodeTargets = (list) => list.map((t) => `${t.street} ${t.no}`).join('|');
 
+// loose on the street ('bahnhofstr.' == 'Bahnhofstrasse') and the house-number case ('36a' == '36A'); the stored spelling is kept
+export const sameTarget = (a, b) => normStreet(a.street) === normStreet(b.street) && a.no.toLowerCase() === b.no.toLowerCase();
+
 // drops invalid entries and duplicates, caps at MAX_TARGETS
 export function decodeTargets(str) {
-  const seen = new Set(), out = [];
+  const out = [];
   for (const part of String(str ?? '').split('|')) {
     const t = parseTarget(part);
     if (!t) continue;
-    const key = `${t.street}|${t.no}`;
-    if (seen.has(key)) continue;
-    seen.add(key); out.push(t);
+    if (out.some((o) => sameTarget(o, t))) continue;
+    out.push(t);
     if (out.length >= MAX_TARGETS) break;
   }
   return out;
 }
 
-// loose on the street ('bahnhofstr.' == 'Bahnhofstrasse'), exact on the house number
+// loose on the street ('bahnhofstr.' == 'Bahnhofstrasse'), case-insensitive on the house number
 function normStreet(s) {
   let n = String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
   if (n.endsWith('.')) n = n.slice(0, -1);
@@ -44,7 +46,7 @@ function normStreet(s) {
 export function resolveTargets(targets, addresses) {
   const found = [], missing = [];
   for (const t of targets) {
-    const match = addresses.find((a) => normStreet(a.street) === normStreet(t.street) && a.no === t.no);
+    const match = addresses.find((a) => sameTarget(a, t));
     if (match) found.push({ n: `${match.street} ${match.no}`, g: null, x: match.x, z: match.z, kind: 'address' });
     else missing.push(t);
   }

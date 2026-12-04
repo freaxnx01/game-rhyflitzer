@@ -2,7 +2,7 @@
 // the game's own address list. Pure: node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTarget, encodeTargets, decodeTargets, resolveTargets, targetsKey, MAX_TARGETS, loadTargets } from '../jumptargets.js';
+import { parseTarget, encodeTargets, decodeTargets, resolveTargets, targetsKey, MAX_TARGETS, loadTargets, sameTarget } from '../jumptargets.js';
 
 test('parseTarget accepts street + plain number only', () => {
   assert.deepEqual(parseTarget('Bahnhofstrasse 12'), { street: 'Bahnhofstrasse', no: '12' });
@@ -29,4 +29,13 @@ test('loadTargets prefers the link, saves it, falls back to storage', () => {
   assert.deepEqual(loadTargets('?world=x&jt=Dorfweg%203', s, 'x'), [{ street: 'Dorfweg', no: '3' }]);
   assert.deepEqual(loadTargets('?world=x', s, 'x'), [{ street: 'Dorfweg', no: '3' }]);
   assert.deepEqual(loadTargets('?world=x', { getItem() { throw new Error('blocked'); } }, 'x'), []);
+});
+
+test('house numbers compare case-insensitively, the first spelling is kept (#1313)', () => {
+  assert.ok(sameTarget({ street: 'Hauptstr.', no: '36a' }, { street: 'hauptstrasse', no: '36A' }));
+  assert.ok(!sameTarget({ street: 'Hauptstr.', no: '36a' }, { street: 'Hauptstr.', no: '36b' }));
+  assert.deepEqual(decodeTargets('Dorfweg 36a|Dorfweg 36A'), [{ street: 'Dorfweg', no: '36a' }]);
+  const addr = [{ street: 'Dorfweg', no: '36A', x: 1, z: 2 }];
+  const r = resolveTargets([{ street: 'Dorfweg', no: '36a' }], addr);
+  assert.equal(r.found.length, 1); assert.equal(r.missing.length, 0);
 });

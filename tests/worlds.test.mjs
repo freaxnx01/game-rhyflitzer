@@ -139,3 +139,7 @@ test('unpackWorldZip refuses a too big file, missing parts and bad content', asy
   const evil = await writeZip([{ name: 'world.json', data: enc(f['world.json']) }, { name: 'terrain.mmh', data: new Uint8Array(f['terrain.mmh']) }, { name: 'meta.json', data: enc(JSON.stringify(meta({ id: '../x' }))) }]);
   assert.equal(await code2(W.unpackWorldZip(evil)), 'bad-meta');
 });
+
+test('worldSearch drops the old link\'s jt so jump targets stay with their world (#1313)', () => {
+  assert.equal(W.worldSearch('?world=aaaaaaaaaaaa&jt=Weg%201&vehicle=delorean', ID), `?vehicle=delorean&world=${ID}`);
+});

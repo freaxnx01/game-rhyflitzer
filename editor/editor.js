@@ -8,7 +8,7 @@ import { createSearch } from './search.js';
 import { solveHuman, HumanCheckError } from './human.js';
 import { frameData, track, trackPageview, createPreviewReporter } from './analytics.js';
 import { packWorldZip } from '../worlds.js';   // #167
-import { parseTarget, MAX_TARGETS } from '../jumptargets.js';   // #1313
+import { parseTarget, sameTarget, MAX_TARGETS } from '../jumptargets.js';   // #1313
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => translate(window.GG_LANG, key, ...args);
@@ -62,7 +62,7 @@ function addTarget(text) {
   const target = parseTarget(text);
   if (S.targets.length >= MAX_TARGETS) S.targetErr = 'targetsFull';
   else if (!target) S.targetErr = 'targetInvalid';
-  else { S.targetErr = null; if (!S.targets.some((x) => x.street === target.street && x.no === target.no)) S.targets.push(target); }
+  else { S.targetErr = null; if (!S.targets.some((x) => sameTarget(x, target))) S.targets.push(target); }
   renderTargets();
 }
 function removeTarget(i) { S.targets.splice(i, 1); S.targetErr = null; renderTargets(); }
