@@ -38,6 +38,18 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 
 **Baking**: pre-computing expensive information (lighting, detail from a high-poly model) into a texture, so it doesn't have to be calculated at runtime.
 
+**PBR (physically based rendering)**: materials described by physical properties (base colour, roughness, metalness) instead of hand-tuned shininess, so they look right under any light. In three.js: `MeshStandardMaterial`.
+
+**Normal map**: a texture that stores small surface bumps (joints between bricks, plaster grain) as directions, so a flat wall catches light as if it had relief.
+
+**Roughness map**: a texture saying how matt or glossy each spot of a surface is, e.g. glass smooth, plaster rough.
+
+**Trim sheet**: one texture holding many strips of repeated detail (window frames, cornices, gutters) that many buildings share.
+
+**Triplanar / world-aligned mapping**: projecting a texture onto a mesh from the three axes instead of using UVs. Useful for meshes without UVs, such as imported building shells.
+
+**KTX2 / Basis Universal**: a texture format that stays compressed on the GPU, so it uses about 4–6× less video memory than a JPG or PNG, which the GPU unpacks in full. Loaded with three.js' `KTX2Loader`.
+
 ## Lighting and look
 
 **Vertex lighting / Lambert**: simple, cheap lighting that only considers the angle between surface and light. Typical of late-90s games.
@@ -45,6 +57,20 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 **Flat shading**: each triangle gets one uniform color, so the faceted low-poly shape stays visible. Typical of the slowroads look.
 
 **Shadow map**: shadows computed by rendering the scene from the light's point of view. Looks good, costs performance.
+
+**AO (ambient occlusion)**: darkening where little light from the surroundings reaches: where a wall meets the ground, in inner corners, under eaves. Without it buildings seem to float. **Baked AO** is computed once at build time and stored, e.g. in vertex colours (no run-time cost, fits the MM2 look); **SSAO / GTAO** compute it every frame as post-processing (modern look, costs performance).
+
+**HDRI (high dynamic range image)**: a 360° photo of sky and surroundings with real brightness values (the sun far brighter than a cloud). Used as an **environment map**, it lights the scene from every direction and shows up in reflections. Its **diffuse** part alone (no reflections) gives each side of a building a slightly different tint and suits a flat-lit style.
+
+**Environment map**: an image of the surroundings that materials use for ambient light and reflections; in three.js prepared with `PMREMGenerator` and set as `scene.environment`.
+
+**Light probe**: a compact description of the light arriving from every direction at a point (spherical harmonics), derived e.g. from an HDRI. Cheap, and works with Lambert materials.
+
+**Cascaded shadow maps (CSM)**: several shadow maps of growing size around the camera, so shadows stay sharp near the player and still reach far in a large world.
+
+**Tone mapping**: squeezing the scene's wide range of brightness into what a screen can show. ACES filmic tone mapping gives a cinematic look; Smooth uses it, Original does not.
+
+**Bloom**: a glow around very bright spots (sun, lamps, reflections), added as post-processing.
 
 **Fog**: objects fade into a color with distance. Hides where the world stops loading, and sets the mood.
 
@@ -98,6 +124,10 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 
 **Photogrammetry**: building a 3D model from many photos taken from different angles.
 
+**Street-level imagery**: photos taken from the street along driving or walking routes. **Mapillary** offers them under CC BY-SA 4.0 with an open API (camera position and viewing direction per image); Google Street View's terms forbid reuse.
+
+**Rectification**: turning a photo of a facade taken at an angle into a straight-on view (a homography from the facade's four corners), so it can be cut into texture tiles.
+
 ## Game terms
 
 **Hero asset**: a hand-made, detailed model of an important landmark (Holzbrücke, Fridolinsmünster), as opposed to procedurally generated buildings.
@@ -117,6 +147,10 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 **WebGLRenderer**: the three.js renderer that draws through WebGL. The game uses it (`new THREE.WebGLRenderer` in `index.html`, three.js 0.170.0).
 
 **WebGPURenderer**: the newer three.js renderer, imported from `three/webgpu`. It uses WebGPU and falls back to a WebGL 2 backend where WebGPU is missing. Its materials are node materials, and custom shaders are written in TSL (Three Shading Language). Plain `ShaderMaterial` and `onBeforeCompile` do not work there. A switch would mean rewriting the game's own shaders: the sky and backdrop, the car's environment, the tree crowns and the tyres (`tyres.js`).
+
+**TSL (Three Shading Language)**: three.js' way of writing shaders as JavaScript node graphs. It compiles to WebGPU's shader language (and to GLSL for WebGL), and replaces `ShaderMaterial` / `onBeforeCompile` on the `WebGPURenderer`.
+
+**Unreal Engine / Nanite / Lumen / PCG**: Epic's desktop game engine, the reference for photorealistic open worlds. **Nanite** renders millions of triangles via virtualised geometry, **Lumen** computes indirect light and reflections in real time, **PCG** (procedural content generation) places content by rules in node graphs. Not used by this browser game; named here because they come up when comparing looks.
 
 **WASM (WebAssembly)**: a fast binary format running in the browser. Rapier's physics engine is compiled to it.
 
