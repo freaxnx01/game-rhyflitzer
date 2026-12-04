@@ -60,7 +60,8 @@ export function vehicleSource(search, stored, ids) {
   return stored ? 'stored' : 'default';
 }
 export const vehicleData = (value, previous) => ({ vehicle: text(value), previous: text(previous) || 'none' });
-export const jumpData = (name) => ({ target: text(name) || 'unknown' });
+// #1313: an address jump (editor-defined target) reports only the constant, never the street (#1094)
+export const jumpData = (name, kind) => (kind === 'address' ? { target: 'address' } : { target: text(name) || 'unknown' });
 
 // how the player moves right now; a building carries its id after the colon
 export function activityOf({ train, level, indoors, house, foot, fly }) {
