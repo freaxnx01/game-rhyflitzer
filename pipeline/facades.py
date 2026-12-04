@@ -14,6 +14,11 @@ next to this file and win over the automatic choice on a re-run.
 Camera pose: Mapillary's altitude is not reliable, so the camera sits CAM_HEIGHT over the terrain under it; its
 computed_rotation tilts about +3 deg up on the Sisseln sequences (2019 dashcams), which put every facade outline too
 low. The camera is levelled to the yaw of computed_rotation instead (checked by eye on the 2026-12-04 test run).
+Positions are a few metres off, so before cutting, the pose is searched in a small box (along / across the heading,
+yaw) for the best brightness step across the projected wall outline; a fit at the box edge is a runaway onto a
+neighbour and is dropped. The crop is the wall from the ground to the eaves; a gable triangle is only reported
+(gameGableEnd), because the game's ridge direction is often wrong on near-square houses.
+Occlusion: footprints (other buildings) by sight lines, vegetation (hedges, trees) by the share of green hues.
 Images: Mapillary, CC BY-SA 4.0 (https://www.mapillary.com/terms); crops are derived works and stay CC BY-SA.
 """
 from __future__ import annotations
@@ -25,7 +30,7 @@ import json
 import math
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -44,9 +49,20 @@ GRID_U, GRID_V = 12, 6     # facade sample points for the visibility share
 ACCEPT_SCORE = 0.45        # auto-accept at or above (and ACCEPT_VISIBLE, ACCEPT_COVERAGE); else review
 ACCEPT_VISIBLE = 0.8       # share of the facade inside the image and not behind another footprint
 ACCEPT_COVERAGE = 0.9      # share of the rectified crop that has source pixels
-ACCEPT_GREEN = 0.2         # at most this share of vegetation pixels in the crop (hedges, trees in front)
-GREEN_EXCESS = 20          # excess green 2G - R - B over this marks a vegetation pixel
+ACCEPT_GREEN = 0.25        # at most this share of vegetation pixels in the crop (hedges, trees in front)
+VEG_HUE = (55.0, 200.0)    # deg: yellow-green to blue-green; dark hedges keep their hue when excess green fails
+VEG_MIN_SAT = 0.18
+VEG_MIN_VAL = 0.06
 MIN_SCORE = 0.08           # no candidate at all below this
+ACCEPT_ANGLE = 70.0        # deg to the facade normal; more oblique views never rectified well
+GABLE_ROOFS = {"gable"}    # roofs with a gable triangle over the end walls (hipped roofs have none)
+GABLE_MIN_RISE = 0.6       # m: a lower ridge is a flat roof in the game too
+ALIGN_ALONG = np.arange(-4.0, 4.01, 0.5)     # m along the camera's heading (GPS error runs mostly along the road)
+ALIGN_LATERAL = np.arange(-1.5, 1.51, 0.5)   # m across it
+ALIGN_YAW = np.arange(-2.0, 2.01, 0.5)       # deg
+ALIGN_PRIOR = 0.15         # fit penalty at the edge of the search box; keeps the pose near Mapillary's without edges
+ALIGN_MIN_GAIN = 1.3       # the aligned fit must beat the unaligned one by this factor to be used
+ALIGN_STEP = 8             # px to either side of the outline for the brightness step
 OUT_PX_PER_M = 40          # rectified crop resolution
 OUT_MAX_PX = 1024
 
@@ -284,16 +300,28 @@ def rank_candidates(cams, facade, y0, h, blockers, top=3):
 
 # ---------- rectification ----------
 
+def game_gable_end(building, facade):
+    """True if the game draws a gable triangle over this wall: a gable roof whose ridge (along rect[2], as in
+    index.html gable()) runs across the wall. Reported only, not cut: on near-square houses the game's ridge is
+    often turned by 90 deg against the real one (Hauptstrasse 11, 29), so a cut triangle would show sky."""
+    if building.get("roof") not in GABLE_ROOFS or float(building.get("rh") or 0.0) < GABLE_MIN_RISE:
+        return False
+    a, b, _ = facade
+    angle = building["rect"][4]
+    ridge = np.array([math.cos(angle), math.sin(angle)])
+    along = (b - a) / np.linalg.norm(b - a)
+    return abs(float(along @ ridge)) < 0.5
+
+
 def rectify(image, cam, facade, y0, h, px_per_m=OUT_PX_PER_M, max_px=OUT_MAX_PX):
-    """Front-on facade image (H, W, 3) uint8 sampled from image (h, w, 3) uint8 through the camera model.
+    """Front-on wall image (H, W, 3) uint8, ground to eaves, sampled from image (h, w, 3) uint8 through the camera.
 
     Pixels outside the source image are black; the mask (H, W) says which are real."""
     a, b, _ = facade
     width = float(np.linalg.norm(b - a))
     scale = min(px_per_m, max_px / max(width, h))
     W, H = max(8, round(width * scale)), max(8, round(h * scale))
-    grid = facade_grid(a, b, y0, h, W, H).reshape(-1, 3)
-    px, ok = cam.project(grid)
+    px, ok = cam.project(facade_grid(a, b, y0, h, W, H).reshape(-1, 3))
     ok = cam.inside(px, ok)
     return bilinear(image, px, ok).reshape(H, W, 3), ok.reshape(H, W)
 
@@ -303,9 +331,14 @@ def green_share(crop, mask):
     and trees, which the footprints don't know."""
     if not mask.any():
         return 0.0
-    c = crop.astype(np.int32)
-    exg = 2 * c[..., 1] - c[..., 0] - c[..., 2]
-    return float((exg[mask] > GREEN_EXCESS).mean())
+    c = crop[mask].astype(np.float64) / 255.0
+    mx, mn = c.max(axis=1), c.min(axis=1)
+    span = np.where(mx > mn, mx - mn, 1.0)
+    r, g, b = c[:, 0], c[:, 1], c[:, 2]
+    hue = np.select([mx == r, mx == g], [(g - b) / span % 6, (b - r) / span + 2], (r - g) / span + 4) * 60.0
+    sat = np.where(mx > 0, (mx - mn) / np.where(mx > 0, mx, 1.0), 0.0)
+    veg = (hue > VEG_HUE[0]) & (hue < VEG_HUE[1]) & (sat > VEG_MIN_SAT) & (mx > VEG_MIN_VAL)
+    return float(veg.mean())
 
 
 def bilinear(image, px, ok):
@@ -322,17 +355,87 @@ def bilinear(image, px, ok):
     return out.astype(np.uint8)
 
 
-def outline_px(cam, facade, y0, h, steps=24):
-    """The facade's outline in image pixels (a distorted polyline), for the review sheet."""
+def outline_lines(facade, y0, h, steps=24):
+    """The wall outline in 3D as polylines: bottom, right side, eaves, left side."""
     a, b, _ = facade
     t = np.linspace(0, 1, steps)
-    bottom = [(a[0] + (b[0] - a[0]) * s, y0, a[1] + (b[1] - a[1]) * s) for s in t]
-    top = [(a[0] + (b[0] - a[0]) * s, y0 + h, a[1] + (b[1] - a[1]) * s) for s in t[::-1]]
-    side_b = [(b[0], y0 + h * s, b[1]) for s in t]
-    side_a = [(a[0], y0 + h * (1 - s), a[1]) for s in t]
-    pts = np.array(bottom + side_b + top + side_a)
-    px, ok = cam.project(pts)
+    at = lambda u, y: (a[0] + (b[0] - a[0]) * u, y, a[1] + (b[1] - a[1]) * u)
+    bottom = [at(s, y0) for s in t]
+    side_b = [at(1.0, y0 + h * s) for s in t]
+    top_edge = [at(s, y0 + h) for s in t[::-1]]
+    side_a = [at(0.0, y0 + h * (1 - s)) for s in t]
+    return [np.array(x) for x in (bottom, side_b, top_edge, side_a)]
+
+
+def outline_px(cam, facade, y0, h):
+    """The facade's outline in image pixels (a distorted polyline), for the review sheet."""
+    px, ok = cam.project(np.concatenate(outline_lines(facade, y0, h)))
     return [(float(p[0]), float(p[1])) for p, k in zip(px, ok) if k]
+
+
+# ---------- pose refinement ----------
+
+def smoothed_gray(image, k=3):
+    """Box-blurred brightness of an RGB image (float32), for edge_fit."""
+    g = image.astype(np.float32).mean(axis=2)
+    c = np.pad(np.pad(g, k, mode="edge").cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    n = 2 * k + 1
+    return (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / (n * n)
+
+
+def edge_fit(cam, lines, gray):
+    """Mean brightness step across the projected outline (sides and eaves), measured ALIGN_STEP px to either side:
+    high when the outline separates wall from sky, roof or neighbour. A step over a few pixels, not the local
+    gradient, so window frames and shutters inside the wall don't pull the outline onto themselves.
+
+    The bottom line is left out: parked cars, hedges and kerbs make it the least reliable edge."""
+    hgt, wid = gray.shape
+    total, count, n_all = 0.0, 0, 0
+    for line in lines[1:]:
+        px, ok = cam.project(line)
+        ok = cam.inside(px, ok)
+        n_all += len(line)
+        if ok.sum() < 2:
+            continue
+        d = np.gradient(px, axis=0)
+        norm = np.linalg.norm(d, axis=1)
+        normal = np.stack([-d[:, 1], d[:, 0]], axis=1) / np.where(norm > 0, norm, 1.0)[:, None]
+        side = lambda k: gray[np.clip((px[:, 1] + k * normal[:, 1]).round().astype(int), 0, hgt - 1),
+                              np.clip((px[:, 0] + k * normal[:, 0]).round().astype(int), 0, wid - 1)]
+        step = np.abs(side(ALIGN_STEP) - side(-ALIGN_STEP))
+        total += float(step[ok].sum())
+        count += int(ok.sum())
+    return total / count if count >= 0.5 * n_all else 0.0
+
+
+def moved(cam, along, lateral, dyaw_deg):
+    """The camera shifted along / across its heading (m) and turned by dyaw (deg, clockwise seen from above)."""
+    fwd = cam.R.T @ np.array([0.0, 0.0, 1.0])
+    heading = np.array([fwd[0], fwd[1]]) / max(float(np.hypot(fwd[0], fwd[1])), 1e-9)
+    right = np.array([heading[1], -heading[0]])
+    east, north = along * heading + lateral * right
+    t = math.radians(dyaw_deg)
+    turn = np.array([[math.cos(t), math.sin(t), 0], [-math.sin(t), math.cos(t), 0], [0, 0, 1]])
+    return replace(cam, pos=cam.pos + np.array([east, 0.0, -north]), R=cam.R @ turn)
+
+
+def align(cam, lines, gray):
+    """Search a small box of pose offsets for the best outline-to-edge fit; returns (camera, info)."""
+    base = edge_fit(cam, lines, gray)
+    best, best_val = (0.0, 0.0, 0.0), base
+    for along in ALIGN_ALONG:
+        for lateral in ALIGN_LATERAL:
+            for dyaw in ALIGN_YAW:
+                prior = (along / ALIGN_ALONG[-1]) ** 2 + (lateral / ALIGN_LATERAL[-1]) ** 2 + (dyaw / ALIGN_YAW[-1]) ** 2
+                val = edge_fit(moved(cam, along, lateral, dyaw), lines, gray) * (1 - ALIGN_PRIOR * prior / 3)
+                if val > best_val:
+                    best, best_val = (float(along), float(lateral), float(dyaw)), val
+    runaway = abs(best[0]) >= ALIGN_ALONG[-1]           # the best fit at the box edge: chasing another house
+    used = best_val > 0 and best_val >= ALIGN_MIN_GAIN * base and not runaway
+    info = {"along": best[0], "lateral": best[1], "yaw": best[2], "fit0": round(float(base), 1),
+            "fit": round(float(best_val), 1), "runaway": bool(runaway),
+            "used": bool(used)}
+    return (moved(cam, *best) if used else cam), info
 
 
 # ---------- Mapillary I/O ----------
@@ -522,23 +625,24 @@ def process_building(b, world, axes, ground, cams, by_id, decisions, cache, out,
         return {**rec, "status": "no-image"}
     img, cam = by_id[pick]
     src = np.asarray(Image.open(download_image(img, cache, download)).convert("RGB"))
-    if src.shape[1] != cam.width or src.shape[0] != cam.height:
-        cam.width, cam.height = src.shape[1], src.shape[0]
-    crop, mask = rectify(src, cam, facade, y0, h)
+    cam = replace(cam, width=src.shape[1], height=src.shape[0])
+    cam, aligned = align(cam, outline_lines(facade, y0, h), smoothed_gray(src))
+    crop, real = rectify(src, cam, facade, y0, h)
     Image.fromarray(crop).save(out / f"{fid}.jpg", quality=90)
     draw_source(src, outline_px(cam, facade, y0, h), out / f"{fid}_src.jpg", Image)
-    chosen = next((c for c in cands if c["id"] == pick), score_view(cam, facade, y0, h, blockers) or {})
-    coverage = round(float(mask.mean()), 2)
-    green = round(green_share(crop, mask), 2)
+    chosen = score_view(cam, facade, y0, h, blockers) or next((c for c in cands if c["id"] == pick), {})
+    coverage = round(float(real.mean()), 2)
+    green = round(green_share(crop, real), 2)
     status = decision.get("status") or auto_status(chosen, coverage, green)
     return {**rec, "status": status, "image": pick, "chosen": chosen, "coverage": coverage, "green": green,
+            "gameGableEnd": game_gable_end(b, facade), "aligned": aligned,
             "creator": (img.get("creator") or {}).get("username"), "captured_at": img.get("captured_at"),
             "decided": bool(decision)}
 
 
 def auto_status(chosen, coverage, green):
     sure = (chosen.get("score", 0) >= ACCEPT_SCORE and chosen.get("visible", 0) >= ACCEPT_VISIBLE
-            and coverage >= ACCEPT_COVERAGE and green <= ACCEPT_GREEN)
+            and chosen.get("angle", 90) <= ACCEPT_ANGLE and coverage >= ACCEPT_COVERAGE and green <= ACCEPT_GREEN)
     return "accepted" if sure else "review"
 
 
@@ -550,6 +654,15 @@ def draw_source(src, outline, path, Image):
         d.line(outline + outline[:1], fill=(255, 40, 200), width=5)
     im.thumbnail((1024, 1024))
     im.save(path, quality=85)
+
+
+def align_note(aligned):
+    if not aligned:
+        return "align -"
+    if not aligned["used"]:
+        return "align kept (runaway)" if aligned.get("runaway") else f"align kept ({aligned['fit0']})"
+    return (f"align {aligned['along']:+.1f}/{aligned['lateral']:+.1f} m {aligned['yaw']:+.1f}&deg; "
+            f"({aligned['fit0']}&rarr;{aligned['fit']})")
 
 
 def write_sheet(out, results, street, gemeinde):
@@ -572,6 +685,7 @@ def write_sheet(out, results, street, gemeinde):
             f'<td>{imgs}</td><td>score <b>{c.get("score", "-")}</b><br>visible {c.get("visible", "-")}<br>'
             f'blocked {c.get("blocked", "-")}<br>angle {c.get("angle", "-")}&deg;<br>dist {c.get("dist", "-")} m<br>'
             f'{c.get("ppm", "-")} px/m<br>coverage {r.get("coverage", "-")}<br>green {r.get("green", "-")}<br>'
+            f'{align_note(r.get("aligned"))}{" game gable end" if r.get("gameGableEnd") else ""}<br>'
             f'img {html.escape(str(r.get("image") or "-"))}<br>{html.escape(str(r.get("creator") or ""))} {date}<br>'
             f'<small>alt: {html.escape(alt) or "-"}</small></td></tr>')
     page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Facades {html.escape(street)} {html.escape(gemeinde)}</title>

@@ -126,8 +126,21 @@ def test_green_share_counts_vegetation_only_inside_the_mask():
     assert F.green_share(crop, mask) == 0.0
 
 
+def test_green_share_catches_a_dark_hedge():
+    crop = np.zeros((4, 4, 3), np.uint8)
+    crop[:] = (30, 55, 35)                                  # dark hedge in shade: little excess green
+    assert F.green_share(crop, np.ones((4, 4), bool)) == 1.0
+
+
+def test_green_share_ignores_a_grey_wall_and_red_shutters():
+    crop = np.zeros((4, 4, 3), np.uint8)
+    crop[:, :2] = (180, 182, 178)
+    crop[:, 2:] = (150, 30, 40)
+    assert F.green_share(crop, np.ones((4, 4), bool)) == 0.0
+
+
 def test_auto_status_needs_score_visibility_coverage_and_no_hedge():
-    good = {"score": 0.7, "visible": 0.95}
+    good = {"score": 0.7, "visible": 0.95, "angle": 40.0}
     assert F.auto_status(good, 1.0, 0.0) == "accepted"
     assert F.auto_status(good, 1.0, 0.5) == "review"
     assert F.auto_status(good, 0.7, 0.0) == "review"
@@ -159,3 +172,82 @@ def test_main_refuses_without_token(monkeypatch):
     monkeypatch.delenv("MAPILLARY_TOKEN", raising=False)
     with pytest.raises(SystemExit, match="MAPILLARY_TOKEN"):
         F.main([])
+
+
+def south_wall():
+    return (np.array([0.0, 0.0]), np.array([10.0, 0.0]), np.array([0.0, 1.0]))
+
+
+def test_game_gable_end_when_the_ridge_runs_across_the_wall():
+    wall = south_wall()                                     # runs east-west
+    ridge_north_south = {"roof": "gable", "rh": 3.0, "rect": [5, -4, 12, 10, math.pi / 2]}
+    assert F.game_gable_end(ridge_north_south, wall)
+    assert not F.game_gable_end({**ridge_north_south, "rect": [5, -4, 12, 10, 0.0]}, wall)
+    assert not F.game_gable_end({**ridge_north_south, "roof": "flat"}, wall)
+    assert not F.game_gable_end({**ridge_north_south, "rh": 0.3}, wall)
+
+
+def synthetic_view(cam, facade, h):
+    """A dark image with a bright facade where cam sees it: edges exactly on the true outline."""
+    img = np.full((cam.height, cam.width, 3), 30, np.uint8)
+    crop_grid = F.facade_grid(facade[0], facade[1], 0.0, h, 200, 120).reshape(-1, 3)
+    px, ok = cam.project(crop_grid)
+    ok = cam.inside(px, ok)
+    i, j = px[ok, 0].astype(int), px[ok, 1].astype(int)
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            img[np.clip(j + dj, 0, cam.height - 1), np.clip(i + di, 0, cam.width - 1)] = 220
+    return img
+
+
+def test_moved_shifts_along_the_heading():
+    cam = level_camera([0, 1.4, 0], 90)                     # heading east
+    m = F.moved(cam, 2.0, 0.0, 0.0)
+    assert np.allclose(m.pos, [2.0, 1.4, 0.0])
+    m = F.moved(cam, 0.0, 1.0, 0.0)                         # right of east is south = +z
+    assert np.allclose(m.pos, [0.0, 1.4, 1.0])
+
+
+def test_align_recovers_a_gps_shift_along_the_road():
+    facade = south_wall()
+    true_cam = level_camera([5, 1.4, 14], 0, w=1024, h=576)
+    img = synthetic_view(true_cam, facade, 6.0)
+    off_cam = F.moved(true_cam, -2.0, 0.0, 0.0)             # Mapillary put it 2 m behind
+    lines = F.outline_lines(facade, 0.0, 6.0)
+    gray = F.smoothed_gray(img)
+    fixed, info = F.align(off_cam, lines, gray)
+    assert info["used"] and info["along"] == pytest.approx(2.0)
+    assert F.edge_fit(fixed, lines, gray) > F.edge_fit(off_cam, lines, gray)
+
+
+def test_align_keeps_the_pose_without_edges():
+    facade = south_wall()
+    cam = level_camera([5, 1.4, 14], 0, w=1024, h=576)
+    flat = np.full((576, 1024, 3), 100, np.uint8)
+    fixed, info = F.align(cam, F.outline_lines(facade, 0.0, 6.0), F.smoothed_gray(flat))
+    assert not info["used"] and fixed is cam
+
+
+def test_auto_status_rejects_a_too_oblique_view():
+    assert F.auto_status({"score": 0.7, "visible": 1.0, "angle": 80.0}, 1.0, 0.0) == "review"
+
+
+def test_align_is_not_pulled_onto_windows_inside_the_wall():
+    facade = south_wall()
+    cam = level_camera([5, 1.4, 14], 0, w=1024, h=576)
+    img = synthetic_view(cam, facade, 6.0)
+    for wx in (2.0, 4.5, 7.0):                              # dark windows in the bright wall
+        win = F.facade_grid(np.array([wx, 0.0]), np.array([wx + 1.2, 0.0]), 2.5, 1.5, 20, 20).reshape(-1, 3)
+        px, ok = cam.project(win)
+        img[px[ok, 1].astype(int), px[ok, 0].astype(int)] = 40
+    fixed, info = F.align(cam, F.outline_lines(facade, 0.0, 6.0), F.smoothed_gray(img))
+    assert not info["used"] and fixed is cam
+
+
+def test_align_rejects_a_fit_at_the_edge_of_the_search_box():
+    facade = south_wall()
+    true_cam = level_camera([5, 1.4, 14], 0, w=1024, h=576)
+    img = synthetic_view(true_cam, facade, 6.0)
+    far_off = F.moved(true_cam, -F.ALIGN_ALONG[-1], 0.0, 0.0)   # the true pose sits on the box edge
+    fixed, info = F.align(far_off, F.outline_lines(facade, 0.0, 6.0), F.smoothed_gray(img))
+    assert info["runaway"] and not info["used"] and fixed is far_off
