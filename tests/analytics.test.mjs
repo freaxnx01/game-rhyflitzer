@@ -117,6 +117,11 @@ test('vehicleData / jumpData: cut to MAX_TEXT, empty means none / unknown', () =
   assert.deepEqual(jumpData(''), { target: 'unknown' });
 });
 
+test('jumpData: an address jump reports only the constant (#1313, #1094)', () => {
+  assert.deepEqual(jumpData('Bahnhofstrasse 12', 'address'), { target: 'address' });
+  assert.deepEqual(jumpData('Kirche'), { target: 'Kirche' });
+});
+
 test('activityOf: train beats hideout beats building beats foot beats heli, else car', () => {
   const base = { train: false, level: 'surface', indoors: false, house: '6c', foot: false, fly: false };
   assert.equal(activityOf(base), 'car');

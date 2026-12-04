@@ -56,3 +56,9 @@ body{min-height:100vh;display:flex;flex-direction:column}
 #results li[aria-selected="true"],#results li:hover{background:var(--sun);color:var(--ink)}
 #searchmsg{padding:10px;font-size:16px;font-weight:600;color:var(--steel-l);line-height:1.3}
 @media (max-width:899px){#search{flex-basis:100%;max-width:none}}
+/* #1313: the jump targets card */
+.targets{display:flex;flex-direction:column;gap:6px}.targets h3{margin:0;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
+#tform{display:flex;gap:8px}#tinput{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 10px;font:inherit;font-size:16px;font-weight:600;color:var(--cream);background:var(--ink);border:3px solid #4a515e}
+#tinput:focus-visible{outline:3px solid var(--sun)}
+#tlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}#tlist li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+#tlist button{flex:none;min-width:44px;min-height:44px}
