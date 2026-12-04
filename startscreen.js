@@ -1,12 +1,12 @@
 // startscreen.js (#346): pure helpers of the start screen and the Worlds dialog.
 // No DOM, no three.js, so node --test imports it.
 
-export const MODES = ['cruise', 'trial', 'blitz', 'hunt', 'view', 'tutorial'];
+export const MODES = ['cruise', 'trial', 'blitz', 'hunt', 'view', 'tutorial', 'future'];
 // #551: a generated world without a race has no checkpoints, so only these two make sense there
 const RACELESS_MODES = ['cruise', 'hunt'];
 
-// #508: the viewpoint hunt needs a world with hand-picked viewpoints (viewpoints.js); #534: so does the tutorial (it climbs the Plattform viewpoint)
-const NEEDS_VIEWPOINTS = new Set(['view', 'tutorial']);
+// #508: the viewpoint hunt needs a world with hand-picked viewpoints (viewpoints.js); #534: so does the tutorial (it climbs the Plattform viewpoint); #582: the future tour is Hochrhein's own, so it rides the same gate
+const NEEDS_VIEWPOINTS = new Set(['view', 'tutorial', 'future']);
 const allowedModes = (raceless, hasViewpoints) => (raceless ? RACELESS_MODES : MODES).filter(m => !NEEDS_VIEWPOINTS.has(m) || hasViewpoints);
 
 // #551: the preselected mode: ?mode= when it names an allowed mode, else cruise (the default); #534: on a first visit the tutorial
@@ -16,15 +16,17 @@ export function startModeFrom(search, raceless, hasViewpoints = false, tutorialD
   return !tutorialDone && allowed.includes('tutorial') ? 'tutorial' : 'cruise';
 }
 
-// the mode the slot shows when nothing is focused: the last played one (localStorage mm.lastMode), validated; never the tutorial (#534)
+// the mode the slot shows when nothing is focused: the last played one (localStorage mm.lastMode), validated; never the tutorial (#534) and never the future tour (#582 -- a returning player is not dropped into it)
+const NEVER_RESTORED = new Set(['tutorial', 'future']);
 export function lastModeFrom(stored, raceless, hasViewpoints = false) {
-  return stored !== 'tutorial' && allowedModes(raceless, hasViewpoints).includes(stored) ? stored : 'cruise';
+  return !NEVER_RESTORED.has(stored) && allowedModes(raceless, hasViewpoints).includes(stored) ? stored : 'cruise';
 }
 
 export function modeTextKey(mode, regionStrings) {
   if (mode === 'cruise') return 'cruiseIntro';
   if (mode === 'view') return 'viewIntro';
   if (mode === 'tutorial') return 'tutorialIntro';
+  if (mode === 'future') return 'futureIntro';
   if (mode === 'blitz') return 'blitzIntro';
   if (mode === 'hunt') return 'huntIntro';
   return regionStrings.intro;
