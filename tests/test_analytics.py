@@ -110,3 +110,17 @@ def test_a_generated_world_sends_its_gemeinde_names_but_never_its_id(server, wor
     assert not errors
     assert len(ready) == 1 and ready[0]["region"] == "world" and ready[0]["world"] == "Testdorf"
     assert ANALYTICS_WID not in everything
+
+
+def test_a_minute_of_play_sends_one_playing_event(server):
+    """#1365: with the tab visible and input every few seconds, one 'playing' event arrives after a minute of play."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        for i in range(16):   # 80 s of mouse moves over the canvas, one every 5 s
+            page.mouse.move(400 + (i % 2) * 20, 300)
+            page.wait_for_timeout(5000)
+            if named(page, "playing"):
+                break
+        playing = named(page, "playing"); b.close()
+    assert not errors
+    assert playing and playing[0] == {"minute": 1}
