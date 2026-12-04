@@ -8,12 +8,13 @@ import { createSearch } from './search.js';
 import { solveHuman, HumanCheckError } from './human.js';
 import { frameData, track, trackPageview, createPreviewReporter } from './analytics.js';
 import { packWorldZip } from '../worlds.js';   // #167
+import { parseTarget, MAX_TARGETS } from '../jumptargets.js';   // #1313
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => translate(window.GG_LANG, key, ...args);
 const CH_BOUNDS = [[45.6, 5.7], [47.95, 10.6]], OUTLINE_URL = '../pipeline/ch_outline.geojson';
 
-const S = { state: 'loading', rect: parseBbox(location.search) || DEFAULT_RECT, fromUrl: !!parseBbox(location.search), outline: null, inside: null, name: undefined, race: null, exists: false, gemeinden: [], job: null, dlFailed: false, errKey: null };
+const S = { state: 'loading', rect: parseBbox(location.search) || DEFAULT_RECT, fromUrl: !!parseBbox(location.search), outline: null, inside: null, name: undefined, race: null, exists: false, gemeinden: [], job: null, dlFailed: false, errKey: null, targets: [], targetErr: null };
 const reporter = createPreviewReporter();
 
 // ---- map ----
@@ -56,6 +57,26 @@ function renderEdit() {
   $('frame').classList.toggle('out', S.inside === false);
 }
 
+// ---- jump targets (#1313): addresses the game's J search lists; only in the share/drive links, never sent to the build service or Umami ----
+function addTarget(text) {
+  const target = parseTarget(text);
+  if (S.targets.length >= MAX_TARGETS) S.targetErr = 'targetsFull';
+  else if (!target) S.targetErr = 'targetInvalid';
+  else { S.targetErr = null; if (!S.targets.some((x) => x.street === target.street && x.no === target.no)) S.targets.push(target); }
+  renderTargets();
+}
+function removeTarget(i) { S.targets.splice(i, 1); S.targetErr = null; renderTargets(); }
+function renderTargets() {
+  const ul = $('tlist'); ul.textContent = '';
+  S.targets.forEach((target, i) => {
+    const label = `${target.street} ${target.no}`, li = document.createElement('li'), btn = document.createElement('button');
+    li.appendChild(document.createElement('span')).textContent = label;
+    btn.type = 'button'; btn.className = 'btn small'; btn.textContent = '×'; btn.setAttribute('aria-label', t('targetRemove', label));
+    btn.addEventListener('click', () => removeTarget(i)); li.appendChild(btn); ul.appendChild(li);
+  });
+  show('terr', !!S.targetErr); if (S.targetErr) setText('terr', t(S.targetErr));
+}
+
 function renderProgress() {
   const job = S.job; if (!job) return;
   setText('pname', S.name || t('nameNone'));
@@ -71,7 +92,7 @@ function renderProgress() {
 function renderResult() {
   const job = S.job; if (!job) return;
   setText('rname', S.name || t('nameNone'));
-  $('drivebtn').href = driveUrl(job.id); $('sharein').value = shareUrl(job.id);
+  $('drivebtn').href = driveUrl(job.id, S.targets); $('sharein').value = shareUrl(job.id, S.targets);
   show('rwarn', S.race === false);
   show('dlmsg', S.dlFailed); if (S.dlFailed) setText('dlmsg', t('dlError'));
 }
@@ -83,7 +104,7 @@ function render() {
   show('progress', S.state === 'queued' || S.state === 'building');
   show('result', S.state === 'done'); show('fail', S.state === 'failed');
   search.setEnabled(S.state === 'edit');   // #1312: no search under a running build
-  renderEdit(); if (S.job) { renderProgress(); renderResult(); } if (S.state === 'failed') renderFail();
+  renderEdit(); renderTargets(); if (S.job) { renderProgress(); renderResult(); } if (S.state === 'failed') renderFail();
 }
 
 // ---- outline ----
@@ -219,6 +240,8 @@ function fail(key) { track('editor-build-failed', facts({ reason: key })); S.sta
 function backToEdit() { S.state = 'edit'; S.job = null; S.errKey = null; S.dlFailed = false; S.startedAt = 0; stopPolling(); show('lost', false); commit(S.rect); }
 
 $('buildbtn').addEventListener('click', build);
+$('tadd').addEventListener('click', () => { addTarget($('tinput').value); if (!S.targetErr) $('tinput').value = ''; });
+$('tinput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('tadd').click(); } });
 $('newbtn').addEventListener('click', backToEdit); $('changebtn').addEventListener('click', backToEdit);
 $('dlbtn').addEventListener('click', downloadWorld);
 $('dlbtn').addEventListener('keydown', (e) => { if (e.key === ' ') e.preventDefault(); });   // no page scroll; a button acts on keyup
