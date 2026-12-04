@@ -25,10 +25,6 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 - `2026-11-30 15:37` In einer **im Editor erstellten Welt** zählt die anonyme Statistik jetzt auch die **Namen ihrer Gemeinden**, nie die Welt-ID oder den Link. So steht unter **Über → Anonyme Statistik**.
 - `2026-11-28 20:39` **Bad Säckingen** und der **Hotzenwald**-Hang haben jetzt echtes Gelände aus dem **DGM1** des LGL Baden-Württemberg statt einer flachen Ebene; der Bergsee liegt auf seiner richtigen Höhe.
 
-### Changed
-
-- `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
-
 ### Fixed
 
 - `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
@@ -52,6 +48,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.
 - `2026-12-02 14:15` Das **Fahrzeug-Depot** steht jetzt auf einer **ruhigen Wiese** westlich des DSM-Areals, weit weg von der Strasse: Wer vorbeifährt, ruckelt nicht mehr. Mit <kbd>J</kbd> kommst Du trotzdem direkt hin.
 - `2026-11-28 17:09` Die **Hochrhein**-Karte **lädt rund 3 Sekunden schneller**: Das Gelände unter Unterführungen und Bahndämmen wird nicht mehr doppelt berechnet. Es sieht genau gleich aus wie vorher.
