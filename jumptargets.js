@@ -52,3 +52,17 @@ export function resolveTargets(targets, addresses) {
 }
 
 export const targetsKey = (id) => `mm.jt.${id}`;
+
+// the targets of a world: the link's jt= (saved for the next visit), else what this device saved for the world. Untrusted input: always decodeTargets.
+export function loadTargets(search, storage, id) {
+  const key = targetsKey(id);
+  try {
+    const fromLink = new URLSearchParams(search).get('jt');
+    if (fromLink !== null) {
+      const list = decodeTargets(fromLink);
+      if (list.length) try { storage.setItem(key, encodeTargets(list)); } catch (e) { /* a blocked store only loses the next-visit memory */ }
+      return list;
+    }
+    return decodeTargets(storage.getItem(key));
+  } catch (e) { return []; }
+}

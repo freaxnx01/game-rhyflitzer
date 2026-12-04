@@ -2,7 +2,7 @@
 // the game's own address list. Pure: node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTarget, encodeTargets, decodeTargets, resolveTargets, targetsKey, MAX_TARGETS } from '../jumptargets.js';
+import { parseTarget, encodeTargets, decodeTargets, resolveTargets, targetsKey, MAX_TARGETS, loadTargets } from '../jumptargets.js';
 
 test('parseTarget accepts street + plain number only', () => {
   assert.deepEqual(parseTarget('Bahnhofstrasse 12'), { street: 'Bahnhofstrasse', no: '12' });
@@ -23,4 +23,10 @@ test('resolveTargets matches street loosely, number exactly', () => {
   assert.deepEqual(r.found, [{ n: 'Bahnhofstrasse 12', g: null, x: 5, z: 6, kind: 'address' }]);
   assert.deepEqual(r.missing, [{ street: 'Bahnhofstrasse', no: '99' }]);
   assert.equal(targetsKey('0123456789ab'), 'mm.jt.0123456789ab');
+});
+test('loadTargets prefers the link, saves it, falls back to storage', () => {
+  const store = new Map(), s = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.deepEqual(loadTargets('?world=x&jt=Dorfweg%203', s, 'x'), [{ street: 'Dorfweg', no: '3' }]);
+  assert.deepEqual(loadTargets('?world=x', s, 'x'), [{ street: 'Dorfweg', no: '3' }]);
+  assert.deepEqual(loadTargets('?world=x', { getItem() { throw new Error('blocked'); } }, 'x'), []);
 });

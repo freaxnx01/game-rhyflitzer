@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-04 15:32` In the region editor, add **jump targets** (street and house number); they travel in the share link and show up by name when you press <kbd>J</kbd> in your world.
 - `2026-12-03 21:15` In der **Rangliste** im Rennen steht die **Distanz** zum nächsten Checkpoint jedes Gegners auf einer zweiten Zeile unter dem Namen, mit **Tausendertrennzeichen** (1’250 m) — auch am Handy; in Deiner Zeile steht dort der Abstand nach vorne.
 - `2026-12-03 17:12` Im **Region-Editor** sucht das neue Feld oben nach **Ort** oder **PLZ**: <kbd>↓</kbd> und <kbd>Enter</kbd> wählen ein Ergebnis, die Karte springt dorthin und der Rahmen sitzt in der Mitte.
 - `2026-12-03 15:49` Im **Editor** setzt ein Tipp oder Klick auf die Karte den Rahmen dorthin, und weit herausgezoomt verschwinden die Eck-Griffe, damit sich der **Rahmen** wieder verschieben lässt. Mit <kbd>Shift</kbd> und den Pfeiltasten änderst Du die Grösse.
