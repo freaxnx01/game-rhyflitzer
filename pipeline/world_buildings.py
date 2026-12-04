@@ -62,11 +62,13 @@ def _num(s):
     return float(m.group(1).replace(",", ".")) if m else None
 
 
-def height(tags) -> float:
+def height(tags, rise=None, kind=None) -> float:
+    """Wall height. A tagged roof rise comes off an OSM height only when a pitched roof draws it (#1381)."""
     h = _num(tags.get("height"))
     if h:
-        rise = roof_rise(tags)
-        return round(max(2.5, h - rise), 2) if rise else round(h * ROOF_SHARE, 2)
+        if not rise:
+            return round(h * ROOF_SHARE, 2)
+        return round(h, 2) if kind == "flat" else round(max(2.5, h - rise), 2)
     lv = _num(tags.get("building:levels"))
     if lv:
         return lv * FLOOR_H
@@ -191,8 +193,8 @@ def build(areas, roads, clip, house_dist=30.0, big_area=1000.0, exclude_ids=froz
             kind = tagged
         pal = "industrial" if sites is not None and sites.contains(p.centroid) else "village"
         ring = [[round(x, 1), round(z, 1)] for x, z in p.exterior.coords[:-1]]
-        rec = {"id": a.id, "h": height(t), "roof": kind, "palette": pal, "rect": rect, "ring": ring, **colours(t)}
         rise = roof_rise(t)
+        rec = {"id": a.id, "h": height(t, rise, kind), "roof": kind, "palette": pal, "rect": rect, "ring": ring, **colours(t)}
         if rise and kind != "flat":
             rec["rh"] = round(rise, 1)
         out.append(rec); polys.append(p); own.append(join_numbers([t.get("addr:housenumber", "")]))
