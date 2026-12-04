@@ -5,6 +5,7 @@
 import { powerClass } from './carselect.js';
 import { MAX_PLAYERS, CP_MAX } from './netcodec.js';
 import { uniqueFunnyName } from './netnames.js';
+import { numberLocale } from './loading.js';
 
 // carFits(cls, def) — may this vehicle be driven in this class? 'all' takes every one.
 export function carFits(cls, def) { return cls === 'all' || powerClass(def) === cls; }
@@ -181,6 +182,11 @@ function progress(r, cps, finish, posOf) {
 // unknown; posOf(id) returns { x, z } or null.
 export function standingsRows(rows, you, cps, finish, posOf) {
   return standings(rows).map((r) => ({ id: r.id, name: r.name, pos: r.pos, st: r.st, gap: r.gap, you: r.id === you, ...progress(r, cps, finish, posOf) }));
+}
+
+// #1337: the metres to a rival's next checkpoint, grouped by the OS region (de without a region: de-CH, "1’250 m")
+export function formatMetres(metres, lang, navLang) {
+  return `${new Intl.NumberFormat(numberLocale(lang, navLang), { maximumFractionDigits: 0 }).format(metres)} m`;
 }
 
 // boardRows(race) — the rows of a `board` message: id, name, times, st, mask (which checkpoints were passed, for the opponent list #1119).
