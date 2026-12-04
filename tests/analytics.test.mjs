@@ -6,6 +6,7 @@ import {
   activityOf, activityData, modeData, modeEndData, jumpData, MAX_TEXT, campaignSource, hideoutData, createOnceReporter, regionData, MAX_WORLD_NAMES,
   createPlayClock, PLAY_MS, IDLE_MS, MAX_PLAY_MINUTES,
 } from '../analytics.js';
+import { STRINGS } from '../strings.js';
 
 const MODES = ['trial', 'blitz', 'hunt'];
 const fakeUmami = () => { const calls = [], ids = []; return { calls, ids, track: (...a) => calls.push(a), identify: (...a) => ids.push(a) }; };
@@ -291,4 +292,9 @@ test('play clock: capped at MAX_PLAY_MINUTES events', () => {
   play(clock, 0, 10 * PLAY_MS);
   assert.equal(sent.length, 3);
   assert.equal(MAX_PLAY_MINUTES, 480);
+});
+
+test('privacy text: both languages say that played minutes are counted (#1365)', () => {
+  assert.match(STRINGS.en.aboutPrivacy, /how many minutes are played/);
+  assert.match(STRINGS.de.aboutPrivacy, /wie viele Minuten gespielt werden/);
 });
