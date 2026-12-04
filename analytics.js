@@ -120,3 +120,20 @@ export function createOnceReporter({ send = track } = {}) {
   }
   return { see };
 }
+
+// #1365: Umami measures a visit from its first to its last event, so free driving after the last event was lost. One 'playing'
+// event per minute of play fixes that: time counts while the tab is visible and the last input is at most idleMs old. Driven by
+// the caller's clock (no timers); a gap is capped at maxTickMs, so a throttled interval or a laptop waking from sleep adds no jump.
+export const PLAY_MS = 60000, IDLE_MS = 300000, MAX_TICK_MS = 2000, MAX_PLAY_MINUTES = 480;
+export function createPlayClock({ send = track, playMs = PLAY_MS, idleMs = IDLE_MS, maxTickMs = MAX_TICK_MS, max = MAX_PLAY_MINUTES } = {}) {
+  let lastTick = null, lastInput = -Infinity, played = 0, minutes = 0;
+  const input = (nowMs) => { lastInput = nowMs; };
+  function tick(nowMs, visible) {
+    const dt = lastTick === null ? 0 : Math.min(Math.max(nowMs - lastTick, 0), maxTickMs);
+    lastTick = nowMs;
+    if (!visible || nowMs - lastInput > idleMs || minutes >= max) return;
+    played += dt;
+    if (played >= (minutes + 1) * playMs) { minutes++; send('playing', { minute: minutes }); }
+  }
+  return { input, tick };
+}

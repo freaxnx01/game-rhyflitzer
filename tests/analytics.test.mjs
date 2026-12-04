@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   createTracker, pageUrl, pageviewProps, createChangeReporter, roundSeconds, regionId, vehicleSource, vehicleData,
   activityOf, activityData, modeData, modeEndData, jumpData, MAX_TEXT, campaignSource, hideoutData, createOnceReporter, regionData, MAX_WORLD_NAMES,
+  createPlayClock, PLAY_MS, IDLE_MS, MAX_PLAY_MINUTES,
 } from '../analytics.js';
+import { STRINGS } from '../strings.js';
 
 const MODES = ['trial', 'blitz', 'hunt'];
 const fakeUmami = () => { const calls = [], ids = []; return { calls, ids, track: (...a) => calls.push(a), identify: (...a) => ids.push(a) }; };
@@ -242,4 +244,57 @@ test('once reporter: a room seen before its ring was sampled counts the ring fir
   const sent = [], once = createOnceReporter({ send: (...a) => sent.push(a) });
   once.see('eiffel', RINGS);
   assert.deepEqual(sent, [['hideout-ring', { ring: 1 }], ['hideout-room', { ring: 1, room: 'La Tour Eiffel' }]]);
+});
+
+// #1365: one 'playing' event per minute of play, driven by the caller's clock
+const playClock = (opts = {}) => { const sent = []; return { sent, clock: createPlayClock({ send: (n, d) => sent.push([n, d]), ...opts }) }; };
+const play = (clock, fromMs, toMs, { visible = true, inputEveryMs = 5000 } = {}) => {
+  for (let t = fromMs; t <= toMs; t += 1000) { if (inputEveryMs && (t - fromMs) % inputEveryMs === 0) clock.input(t); clock.tick(t, visible); }
+};
+
+test('play clock: one playing event per full minute of play', () => {
+  const { sent, clock } = playClock();
+  play(clock, 0, 2 * PLAY_MS);
+  assert.deepEqual(sent, [['playing', { minute: 1 }], ['playing', { minute: 2 }]]);
+});
+
+test('play clock: nothing counts before the first input', () => {
+  const { sent, clock } = playClock();
+  play(clock, 0, 10 * PLAY_MS, { inputEveryMs: 0 });
+  assert.deepEqual(sent, []);
+});
+
+test('play clock: a hidden tab adds no time', () => {
+  const { sent, clock } = playClock();
+  play(clock, 0, 5 * PLAY_MS, { visible: false });
+  assert.deepEqual(sent, []);
+});
+
+test('play clock: no input for IDLE_MS stops counting, the next input resumes', () => {
+  const { sent, clock } = playClock();
+  clock.input(0);
+  for (let t = 0; t <= IDLE_MS + 5 * PLAY_MS; t += 1000) clock.tick(t, true);
+  assert.equal(sent.length, Math.floor(IDLE_MS / PLAY_MS));
+  const t0 = IDLE_MS + 5 * PLAY_MS + 1000;
+  play(clock, t0, t0 + PLAY_MS);
+  assert.equal(sent.length, Math.floor(IDLE_MS / PLAY_MS) + 1);
+});
+
+test('play clock: a tick after a long gap adds at most two seconds', () => {
+  const { sent, clock } = playClock();
+  clock.input(0); clock.tick(0, true);
+  clock.input(10 * PLAY_MS); clock.tick(10 * PLAY_MS, true);
+  assert.deepEqual(sent, []);
+});
+
+test('play clock: capped at MAX_PLAY_MINUTES events', () => {
+  const { sent, clock } = playClock({ max: 3 });
+  play(clock, 0, 10 * PLAY_MS);
+  assert.equal(sent.length, 3);
+  assert.equal(MAX_PLAY_MINUTES, 480);
+});
+
+test('privacy text: both languages say that played minutes are counted (#1365)', () => {
+  assert.match(STRINGS.en.aboutPrivacy, /how many minutes are played/);
+  assert.match(STRINGS.de.aboutPrivacy, /wie viele Minuten gespielt werden/);
 });
