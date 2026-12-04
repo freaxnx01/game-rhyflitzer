@@ -42,7 +42,7 @@ Expected: AssertionError listing the pair `a: 175815130, b: 175815131`.
 
 ### Task 2: Keep hero chains out of the twin pass
 
-**Files:** Modify `index.html:1832-1835` (the `DECK_TWINS` declaration). `ROAD_DECKS` is declared at `index.html:1641`, earlier in the same module scope, so it is initialised by then.
+**Files:** Modify `index.html:1832-1835` (the `DECK_TWINS` declaration). `ROAD_DECKS` is declared at `index.html:1640`, earlier in the same module scope, so it is initialised by then.
 
 - [ ] **Step 1: Change the declaration**
 

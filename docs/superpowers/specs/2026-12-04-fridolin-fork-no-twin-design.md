@@ -50,7 +50,7 @@ stone chain into it was a side effect, and no test change in PR#1347 touched `te
 
 ## Design
 
-Only generic road decks (`ROAD_DECKS`, `index.html:1641`, already "generic only, the hero chains never do") take part in the
+Only generic road decks (`ROAD_DECKS`, `index.html:1640`, already "generic only, the hero chains never do") take part in the
 unmeasured twin pass. Measured (`r.tlm`) decks and non-bridge ways stay as before:
 
 ```js
@@ -73,7 +73,7 @@ A regression guard in `tests/test_fridolinsbruecke.py` asserts that no stone cha
 
 - **A1** [confirmed] One enrichment for all nine: #1353 is the umbrella; its AC lists all nine tests green. #1354–#1361 get a comment pointing at #1353 but are not edited otherwise. (maintainer chose this group as one wave, 2026-12-04)
 - **A2** [high] Fix the code, not the tests. Rejected: loosening the bounds. The tests were green at `2ad0e6f3`, and the one-line exclusion makes them green on today's main without touching #1328's own test.
-- **A3** [high] The criterion is "generic road deck" (`ROAD_DECKS`, `index.html:1641`). Rejected: excluding the way ids or the name. Hero chains (stone and wood) have their own deck line, and `ROAD_DECKS` already encodes the same rule for underpasses (#1044).
+- **A3** [high] The criterion is "generic road deck" (`ROAD_DECKS`, `index.html:1640`). Rejected: excluding the way ids or the name. Hero chains (stone and wood) have their own deck line, and `ROAD_DECKS` already encodes the same rule for underpasses (#1044).
 - **A4** [high] Not determined whether `matchTwinDecks` or `shareTwinEnds` alone causes the re-seat. Rejected: guarding each separately. Both read `DECK_TWINS`, and removing the pair from it fixes all ten (measured).
 - **A5** [high] The tenth red, `test_no_dip_where_the_ramp_meets_the_junction`, is in the AC although no nightly issue exists for it: same file, same commit, same cause.
 - **A6** [med] The PR closes #1353 and also lists `Closes #1354` … `Closes #1361`. Rejected: leaving them for the nightly run to close. Nine open duplicates of one fixed cause are noise in `/issues`.
