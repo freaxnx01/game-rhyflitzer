@@ -133,3 +133,21 @@ def test_default_season_follows_the_date(server):
         assert look["crownTris"]["deciduous"] == 80 and look["crownTris"]["spruce"] == 21, look   # the leafy ball and the cone
     else:
         assert look["billMap"] == "atlas" and look["crownSide"] == 2, look
+
+
+@needs_world
+def test_snow_switch_dusts_ground_and_roofs(server):
+    """#1318: ?snow=1 lightens ground and roofs; ?snow=0 and a forced ?season=green stay as today."""
+    looks = {}
+    with sync_playwright() as p:
+        for q in ("?season=winter&snow=1", "?season=winter&snow=0", "?season=green"):
+            b, page = open_world(p, server, q)
+            try:
+                looks[q] = page.evaluate("() => ({ snow: window.__mm.snow, look: window.__mm.snowLook() })")
+            finally:
+                b.close()
+    on, off, green = looks["?season=winter&snow=1"], looks["?season=winter&snow=0"], looks["?season=green"]
+    assert on["snow"] is True and off["snow"] is False and green["snow"] is False, looks
+    assert on["look"]["ground"] != off["look"]["ground"], looks
+    assert int(on["look"]["roof"][1:], 16) > int(off["look"]["roof"][1:], 16), looks
+    assert off["look"]["roof"] == "#8a3a2a", looks   # ROOFS[0] untouched
