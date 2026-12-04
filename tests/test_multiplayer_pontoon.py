@@ -156,8 +156,8 @@ def test_u_at_a_second_bank_moves_the_one_bridge_for_everyone(pair_world):
     assert pontoon(guest)["prompt"] == "remove"
     # the host takes one pontoon press per slot per PONTOON_GAP_MS (netsync.js) and drops a faster one as a flood; a
     # player needs minutes to drive 1 km to BANK2, the teleport takes ~130 ms -- so let the gap pass on the host's clock
-    host.wait_for_function("async (t0) => performance.now() - t0 > (await import('./netsync.js')).PONTOON_GAP_MS",
-                           arg=host.evaluate("() => performance.now()"), polling=50, timeout=T)
+    gap = host.evaluate("async () => (await import('./netsync.js')).PONTOON_GAP_MS")   # wait_for_function takes no async predicate: its Promise is truthy at once
+    host.wait_for_function("([t0, gap]) => performance.now() - t0 > gap", arg=[host.evaluate("() => performance.now()"), gap], polling=50, timeout=T)
 
     place(guest, BANK2, NORTH)
     guest.wait_for_function("() => window.__mm.pontoon().prompt === 'move'", polling=250, timeout=T)
