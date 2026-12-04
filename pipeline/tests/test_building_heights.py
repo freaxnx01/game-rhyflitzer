@@ -215,3 +215,17 @@ def test_apply_caps_a_canopy_ridge_but_not_a_listed_tall_building(tiles):
     assert canopy["rh"] == 2.4 and stats["ridge_capped"] == 1            # 0.4 * 6 m
     stats = BH.apply([church], FRAME, *tiles, tall_ok_ids={21})
     assert church["rh"] > 6.0 and stats["ridge_capped"] == 0
+
+
+def test_measured_pitched_roof_keeps_a_tagged_hipped(tiles):
+    """#1316: the surface decides pitched vs flat, the OSM tag which pitched roof it is."""
+    b = [bld(20, 40, 0, 10, 8, "hipped"), bld(21, -40, 0, 12, 10, "hipped")]
+    BH.apply(b, FRAME, *tiles)
+    assert b[0]["roof"] == "hipped" and b[0]["rh"] == pytest.approx(3.2, abs=0.9)
+    assert b[0]["h"] == pytest.approx(6.0, abs=0.9)      # eaves slope correction as for a gable
+    assert b[1]["roof"] == "flat"                          # measured flat wins
+
+
+def test_cap_ridge_caps_a_hipped_canopy_ridge():
+    b = {"hsrc": "dsm", "roof": "hipped", "rh": 18.0, "rect": [0, 0, 10, 6, 0]}
+    assert BH.cap_ridge(b) and b["rh"] == 2.4
