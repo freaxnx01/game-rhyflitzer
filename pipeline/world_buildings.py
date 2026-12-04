@@ -20,16 +20,55 @@ FIXED = {"industrial": 9.0, "warehouse": 9.0, "church": 12.0, "chapel": 12.0}
 FLOOR_H = 3.0
 ROOF_SHARE = 0.8        # an OSM height includes the roof; walls get 80 %
 
+# #1316: OSM roof:shape / colour / material tags a generated house is drawn from. The client knows gable, hipped
+# and flat; gambrel, half-hipped and saltbox become a gable, pyramidal and mansard a hipped roof, skillion a flat one.
+ROOF_KIND = {"gabled": "gable", "half-hipped": "gable", "gambrel": "gable", "saltbox": "gable",
+             "hipped": "hipped", "pyramidal": "hipped", "mansard": "hipped", "flat": "flat", "skillion": "flat"}
+NAMED = {"white": "#f2f0ea", "grey": "#9a9a96", "gray": "#9a9a96", "black": "#2e2e30", "red": "#9a3a2a",
+         "brown": "#7a5a3e", "beige": "#e3d6b8", "yellow": "#e8d48a", "green": "#6f8a5a", "blue": "#5a7898", "orange": "#d08a4a"}
+FACADE_MATERIAL = {"wood": "#a0703c", "brick": "#a5523a", "stone": "#bdb5a6", "concrete": "#c4c2bc",
+                   "glass": "#9fb4c0", "metal": "#b8bec4"}
+ROOF_MATERIAL = {"solar_panels": "#23303f", "metal": "#7d858c", "copper": "#5f9a86", "slate": "#4a4f55",
+                 "concrete": "#9aa0a8", "gravel": "#9a958c", "grass": "#6f8a4a", "wood": "#6e5236", "eternit": "#6c6f72"}
+
+
+def roof_tag(tags):
+    return ROOF_KIND.get((tags.get("roof:shape") or "").strip().lower())
+
+
+def roof_rise(tags):
+    rh = _num(tags.get("roof:height"))
+    if rh:
+        return rh
+    lv = _num(tags.get("roof:levels"))
+    return lv * FLOOR_H if lv else None
+
+
+def _hex(v):
+    v = (v or "").strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{3}", v):
+        return "#" + "".join(c * 2 for c in v[1:])
+    return v if re.fullmatch(r"#[0-9a-f]{6}", v) else NAMED.get(v)
+
+
+def colours(tags):
+    out = {"fc": _hex(tags.get("building:colour")) or FACADE_MATERIAL.get(tags.get("building:material", "")),
+           "rc": _hex(tags.get("roof:colour")) or ROOF_MATERIAL.get(tags.get("roof:material", ""))}
+    return {k: v for k, v in out.items() if v}
+
 
 def _num(s):
     m = re.match(r"\s*([0-9]+(?:[.,][0-9]+)?)", s or "")
     return float(m.group(1).replace(",", ".")) if m else None
 
 
-def height(tags) -> float:
+def height(tags, rise=None, kind=None) -> float:
+    """Wall height. A tagged roof rise comes off an OSM height only when a pitched roof draws it (#1381)."""
     h = _num(tags.get("height"))
     if h:
-        return round(h * ROOF_SHARE, 2)
+        if not rise:
+            return round(h * ROOF_SHARE, 2)
+        return round(h, 2) if kind == "flat" else round(max(2.5, h - rise), 2)
     lv = _num(tags.get("building:levels"))
     if lv:
         return lv * FLOOR_H
@@ -149,9 +188,15 @@ def build(areas, roads, clip, house_dist=30.0, big_area=1000.0, exclude_ids=froz
         if not near and not in_quarter and not listed and not public and (big_area <= 0 or p.area < big_area):
             continue
         kind, rect = roof(p)
+        tagged = roof_tag(t)
+        if tagged == "flat" or (tagged and p.area / (rect[2] * rect[3]) > 0.85):
+            kind = tagged
         pal = "industrial" if sites is not None and sites.contains(p.centroid) else "village"
         ring = [[round(x, 1), round(z, 1)] for x, z in p.exterior.coords[:-1]]
-        rec = {"id": a.id, "h": height(t), "roof": kind, "palette": pal, "rect": rect, "ring": ring}
+        rise = roof_rise(t)
+        rec = {"id": a.id, "h": height(t, rise, kind), "roof": kind, "palette": pal, "rect": rect, "ring": ring, **colours(t)}
+        if rise and kind != "flat":
+            rec["rh"] = round(rise, 1)
         out.append(rec); polys.append(p); own.append(join_numbers([t.get("addr:housenumber", "")]))
         own_street.append(t.get("addr:street", "").strip())
         stats["kept_near" if near else "kept_area" if in_quarter else "kept_landmark" if listed else "kept_public" if public else "kept_big"] += 1
