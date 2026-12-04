@@ -26,6 +26,15 @@ test('URLs: everything hangs off the one API_BASE; the share link is the game ro
   assert.equal(u.searchParams.get('returnGeometry'), 'false'); assert.equal(u.searchParams.get('tolerance'), '0');
 });
 
+test('shareUrl / driveUrl: the targets ride along as jt=, only when there are some (#1313)', () => {
+  const t = [{ street: 'Bahnhofstrasse', no: '12' }];
+  assert.equal(new URL(shareUrl(ID, t)).searchParams.get('jt'), 'Bahnhofstrasse 12');
+  assert.equal(new URLSearchParams(driveUrl(ID, t).split('?')[1]).get('jt'), 'Bahnhofstrasse 12');
+  assert.equal(shareUrl(ID, []), `https://rhyflitzer.ch/?world=${ID}`);
+  assert.equal(driveUrl(ID, []), `../?world=${ID}`);
+  assert.equal(shareUrl(ID), `https://rhyflitzer.ch/?world=${ID}`);
+});
+
 test('isWorldId: 12 lowercase hex, nothing else goes into a URL', () => {
   assert.equal(isWorldId(ID), true);
   for (const s of ['', '0123456789AB', '0123456789a', '0123456789abc', '../x', '0123456789a<', null, undefined, 12]) assert.equal(isWorldId(s), false, String(s));
