@@ -70,6 +70,13 @@ def test_chain_and_banks(page):
     assert 6.5 < de["h"] < 8.5 and 14.5 < ch["h"] < 16.5, c          # dry run 2026-10-03: about 7.34 and 15.43
 
 
+def test_the_stone_chain_is_no_twin_deck_pair(page):
+    """#1353: #1328 paired the two one-way stone pieces at the Swiss fork (w175815130/131) as twin decks; matchTwinDecks and
+    shareTwinEnds then re-seated the Stein junction (ground at (-1202.5, 530.9) 14.76 -> 13.38). Only generic road decks pair."""
+    pairs = page.evaluate("() => window.__mm.deckTwins()")
+    assert not [p for p in pairs if {p["a"], p["b"]} & CHAIN], pairs
+
+
 def test_deck_profile_has_no_steps(page):
     g = profile(page, resample(DECK))
     steps = [abs(b - a) for a, b in zip(g, g[1:])]

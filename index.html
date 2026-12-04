@@ -1832,7 +1832,9 @@ const DECK_TWIN_LEVEL = 4;   // #1272: m a way may lie off a deck's measured hei
 // #1272: the paired decks swissTLM3D measures (r.tlm): each keeps its height (liftBankProfiles), so its bank roads run on paired up
 // to it (closed ends: no taper back to their own profiles, which jogged the lines). An unmeasured pair is seated on its bank roads.
 // #1328: it is a twin pair too (only another unmeasured deck pairs with it), clipped at its share of the gap, and matchTwinDecks levels its ends.
-const { decks: DECK_TWINS, ground: DECK_BESIDE } = L && !NO_PROFILE ? levelTwins(deckTwins(L.roads)) : { decks: new Map(), ground: new Map() };
+// #1353: generic road decks only (ROAD_DECKS): the Fridolinsbrücke forks into two one-way stone pieces (w175815130/131) that keep the
+// stone chain's deck line; paired, matchTwinDecks and shareTwinEnds re-seated the Stein junction up to 1.37 m off.
+const { decks: DECK_TWINS, ground: DECK_BESIDE } = L && !NO_PROFILE ? levelTwins(deckTwins(L.roads.filter((r) => !r.bridge || r.tlm || ROAD_DECKS.some((b) => b.r === r)))) : { decks: new Map(), ground: new Map() };
 // only ways at the deck's level are its twins: deckTwins pairs by plan alone, and took the slip road w60610916 passing 6 m under the
 // A3's pair at 1000/990 for one -- the deck was clipped at its share of the gap to it and broke off over the slip road
 function levelTwins({ decks, ground }) {
