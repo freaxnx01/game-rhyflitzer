@@ -116,3 +116,11 @@ The mockups are the visual spec for all menus and the HUD. They come from a Clau
 - [ ] Enter within the 300 ms debounce picks a stale hit: `pick()` in `editor/search.js` neither clears the pending timer nor bumps `seq`, so the first result of the previous text is taken, and the timer then reopens the list for the new text. Fix: `clearTimeout(timer); bump()` in `pick()`, and drop `rows` once the input no longer matches.
 - [ ] The result list and the "no place found" message only close with Escape (which leaves `#searchmsg` visible); close both on blur or an outside click.
 - [ ] `#results` shares `z-index:1000` with Leaflet's controls, so the zoom control may paint over the dropdown on narrow layouts; give `#search` its own stacking level (e.g. 1100) or check visually.
+
+## #1313 follow-ups (editor jump targets, found in review, not fixed)
+
+- [ ] `tests/test_jump_targets.py`: the missing-target toast check `"1" in toast` is loose; assert the exact `tr('jumpTargetsMissing', 1)` text.
+- [ ] No test that a second <kbd>J</kbd> open adds no duplicate target rows, or that `ensureTargets()` retries when the road graph is not ready yet.
+- [ ] `resolveTargets` takes the first match, so a street name that exists in two villages resolves to an arbitrary house; at least a one-line comment (spec assumption A8).
+- [ ] `editor/index.html`: the `aria-label="Jump target"` fallback is redundant, `data-i18n-aria` overwrites it at boot.
+- [ ] `tests/test_jump_targets.py::test_without_jt_the_stored_targets_of_the_world_are_used` failed once locally under load (161 s run) and passed alone; watch for flakiness.
