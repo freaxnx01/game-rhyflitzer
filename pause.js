@@ -47,6 +47,21 @@ export function leaveRule(inSession, raceState) {
   return needsAbandonConfirm(raceState) ? 'abandon' : 'none';
 }
 
+// #1391: what loop() runs this frame. A pause / timetable / border info freezes single player; in a multiplayer
+// session the world runs on under it ('run'), except the vehicle change's showroom, which only keeps the net steps ('net')
+export function loopMode({ paused, dialog, carsel, inSession }) {
+  if (!paused && !dialog) return 'run';
+  if (!inSession) return 'frozen';
+  return carsel ? 'net' : 'run';
+}
+
+// #1391: the own car under the menu in a session brakes to a standstill. The brake key would reverse below 0.5 m/s,
+// so a car rolling backwards gets gas instead, and at or below 0.5 m/s it is stopped (held at rest by stepCar)
+const REST = 0.5;
+export function menuHoldInput(vf) {
+  return { gas: vf < -REST ? 1 : 0, brake: vf > REST ? 1 : 0, stopped: Math.abs(vf) <= REST };
+}
+
 const TOGGLE = new Set(['Escape', 'KeyP']);
 const NEXT = new Set(['ArrowDown', 'ArrowRight']);
 const PREV = new Set(['ArrowUp', 'ArrowLeft']);
