@@ -26,7 +26,7 @@ In a race with four players the standings panel (`#tr` with `#netpos` + `#netboa
 - **A2** [high] A new variable `--trbottom` instead of reusing `--trdrop`. Rejected: reuse. `--trdrop` is only written on a coarse pointer (`index.html:8014`) and means "offset for the minimap/pause column" (`index.html:358-364`, `416-417`); on desktop it is unset, and repurposing it would move the minimap on desktop.
 - **A3** [high] The measurement is taken in `renderNetBoard`, which runs on every board update and at most every 250 ms in the frame loop (`index.html:7965`, `7986`). Rejected: a ResizeObserver, more machinery for a panel that only changes through that function.
 - **A4** [med] The `max-width:900px` Navi position (`top:50vh + 8px`, `index.html:89`) gets the same `max()` so a phone in landscape also clears the panel. Rejected: desktop only; the same overlap is possible there with a short viewport. Not measured on a device.
-- **A5** [med] `#pausebtn` sits at `top:208px` on non-coarse pointers too (`index.html:406`) and could also lie under the panel; it is not touched here. The issue and the confirmed answer name only the Navi. Rejected: fixing it in this change (scope); it is recorded as a discovery in the plan's notes.
+- **A5** [confirmed] ("Eigenes Issue", 2026-12-05; follow-up #1392) `#pausebtn` sits at `top:208px` on non-coarse pointers too (`index.html:406`) and could also lie under the panel; it is not touched here. The issue and the confirmed answer name only the Navi. Rejected: fixing it in this change (scope); it is recorded as a discovery in the plan's notes.
 
 ## Consequences
 
