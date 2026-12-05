@@ -31,10 +31,6 @@ def checkerboard(quad, w, h, cell_w, cell_h, img_w=W, img_h=H, ss=4):
     return img
 
 
-def edge_columns(out, x_expected, span=4):
-    """The measured sub-pixel column of each vertical checker edge: per row, the linearly interpolated
-    mid-grey crossing near x_expected. Rows that sit exactly on a horizontal cell boundary are uniform
-    mid-grey (no x-edge to measure) and are skipped."""
 def edge_columns(out, x_expected, rows, span=4):
     """The measured sub-pixel column of the vertical checker edge near x_expected, one per given row:
     the linearly interpolated mid-grey crossing. Rows that straddle a horizontal cell boundary are the
