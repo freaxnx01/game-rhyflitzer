@@ -501,3 +501,23 @@ def test_1952_hides_special_objects(server):
     assert today["hallenbad"] == {"solidOff": False, "shown": True} and today["radar"]["shown"]
     assert past["hallenbad"] == {"solidOff": True, "shown": False} and not past["radar"]["shown"]
     assert page.errors == []
+
+
+@needs_world
+def test_1952_hides_the_straussenfarm(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.evaluate("() => window.__mm.place(2345, -318)")
+        page.wait_for_function("() => window.__mm.eraSpecials().ostriches.steps > 0", timeout=60000)
+        today = (specials(page)["ostriches"], jnames(page))
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on && !window.__mm.eraSpecials().ostriches.visible", timeout=60000)
+        s1 = specials(page)["ostriches"]; page.wait_for_timeout(3000); s2 = specials(page)["ostriches"]
+        past = jnames(page)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.eraSpecials().ostriches.fenceOff === 0", timeout=60000)
+        b.close()
+    assert today[0]["fenceTotal"] > 0 and today[0]["fenceOff"] == 0 and "Straussenfarm Sisseln" in today[1]
+    assert s1["fenceOff"] == s1["fenceTotal"] and s2["steps"] == s1["steps"]
+    assert "Straussenfarm Sisseln" not in past
+    assert page.errors == []

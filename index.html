@@ -3736,7 +3736,7 @@ buildUnderwater();
 // every run is solid (addSolid, registered here after the tree scatter, so free() above never sees it); the eight
 // ostriches are four InstancedMeshes (body / neck / legL / legR) posed per frame by stepOstriches, the way stepFish
 // poses its school. All geometry is three.js primitives: no file, no credit.
-const OST = { on: OSTRICHES_ON, group: new THREE.Group(), parts: {}, flock: OSTRICHES_ON ? makeFlock(31) : null, rnd: rng(31), solids: 0, visible: true };
+const OST = { on: OSTRICHES_ON, group: new THREE.Group(), parts: {}, flock: OSTRICHES_ON ? makeFlock(31) : null, rnd: rng(31), solids: 0, visible: true, fence: [], steps: 0 };   // #1240: fence -- the addSolid objects, switched off in 1952; steps -- flock ticks, frozen in 1952
 // one box along a to b with its ends at ya / yb (the rails and the gate's diagonal brace follow the slope)
 function padRail(geos, ax, az, bx, bz, ya, yb, c) {
   const dx = bx - ax, dz = bz - az, dy = yb - ya, len = Math.hypot(dx, dy, dz) || 1e-6;
@@ -3770,7 +3770,9 @@ function buildPaddock() {
       for (const rh of OSTRICH.rails) padRail(geos, ax, az, bx, bz, ha + rh, hb + rh, rail);
     }
     const len = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bz - az, bx - ax);
-    addSolid({ x: (ax + bx) / 2, z: (az + bz) / 2, hw: len / 2, hd: 0.1, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(ha, hb) + OSTRICH.postH });   // addSolid, not addOBB: no minimap box, not a building
+    const fenceSolid = { x: (ax + bx) / 2, z: (az + bz) / 2, hw: len / 2, hd: 0.1, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(ha, hb) + OSTRICH.postH };   // addSolid, not addOBB: no minimap box, not a building
+    addSolid(fenceSolid);
+    OST.fence.push(fenceSolid);   // #1240: toggleEra switches these off in 1952
     OST.solids++;
   }
   const fence = new THREE.Mesh(mergeGeometries(geos, false), new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -3829,11 +3831,12 @@ function poseOstriches() {
 }
 function stepOstriches(dt) {
   if (!OST.on) return;
-  const show = Math.hypot(P.x - OSTRICH.centre[0], P.z - OSTRICH.centre[1]) < OSTRICH.show;
+  const show = !ERA.on && Math.hypot(P.x - OSTRICH.centre[0], P.z - OSTRICH.centre[1]) < OSTRICH.show;
   if (show !== OST.visible) { OST.visible = show; OST.group.visible = show; }
-  if (!show) return;   // beyond the radius nothing is simulated: the birds freeze where they are
+  if (!show) return;   // beyond the radius, or in 1952, nothing is simulated: the birds freeze where they are
   stepFlock(OST.flock, dt, { x: P.x, z: P.z }, OST.rnd);   // #6: the walker and the car are the same P
   poseOstriches();
+  OST.steps++;
 }
 if (OST.on) buildPaddock();
 // #323: the merged roles exist twice, on the GPU and as typed arrays in the tab (~365 MB on the full world, plus
@@ -5943,7 +5946,7 @@ const HINT_SPOTS = {
   plattform: () => !!PLAT && Math.hypot(P.x - PLAT.frame.x, P.z - PLAT.frame.z) <= 40,
   holz: () => onBridge(P.x, P.z, P.y)?.b.kind === 'wood',
   crash: () => !!YARD && inYard(P.x, P.z, 15, YARD),
-  ostriches: () => OSTRICHES_ON && inPaddock(P.x, P.z, 30),
+  ostriches: () => OSTRICHES_ON && !ERA.on && inPaddock(P.x, P.z, 30),   // #1240: no hint inside the paddock in 1952
   bodenacker: () => HUD.enter?.entry.id === 'bodenackerstrasse-6c',
   ferris: () => rideNow().do === 'board',
   freight: () => !$('freightpad').hidden,
@@ -8737,7 +8740,7 @@ window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm 
   return {
     hallenbad: { solidOff: !!hbSolid?.off, shown: HALLENBAD_LABEL ? chainVisible(HALLENBAD_LABEL) : false },
     radar: { shown: SPEEDSIGN ? chainVisible(SPEEDSIGN.group) : false },
-    ostriches: { fenceOff: 0, fenceTotal: 0, visible: false, steps: 0 },
+    ostriches: { fenceOff: OST.fence.filter(o => o.off).length, fenceTotal: OST.fence.length, visible: OST.visible, steps: OST.steps },
   };
 };
 // #83: pause menu (Esc / P / the II button; automatic on a hidden tab). Rules in pause.js; loop() skips every step while PAUSE.on.
@@ -9310,7 +9313,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (!eraAvailable(WORLD)) { toast(tr('eraNone')); return; }
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
   const wasGone = !ERA.on && goneUnderCar(); stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
-  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on;
+  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
   if (!FLY.on && LEVELS.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
