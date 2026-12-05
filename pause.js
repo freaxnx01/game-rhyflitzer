@@ -47,6 +47,14 @@ export function leaveRule(inSession, raceState) {
   return needsAbandonConfirm(raceState) ? 'abandon' : 'none';
 }
 
+// #1391: what loop() runs this frame. A pause / timetable / border info freezes single player; in a multiplayer
+// session the world runs on under it ('run'), except the vehicle change's showroom, which only keeps the net steps ('net')
+export function loopMode({ paused, dialog, carsel, inSession }) {
+  if (!paused && !dialog) return 'run';
+  if (!inSession) return 'frozen';
+  return carsel ? 'net' : 'run';
+}
+
 const TOGGLE = new Set(['Escape', 'KeyP']);
 const NEXT = new Set(['ArrowDown', 'ArrowRight']);
 const PREV = new Set(['ArrowUp', 'ArrowLeft']);

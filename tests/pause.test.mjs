@@ -1,7 +1,7 @@
 // #83: the pause menu's key and focus rules. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule } from '../pause.js';
+import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode } from '../pause.js';
 
 const key = (code, extra = {}) => ({ code, shiftKey: false, repeat: false, ...extra });
 const RUN = { paused: false, canPause: true };
@@ -195,4 +195,29 @@ test('canPause_FinishedInNetRaceBehindAnOverlay_False', () => {
 
 test('canPause_ReadyInNetRace_StillFalse', () => {
   assert.equal(canPause(true, 'ready', { over: false }), false);
+});
+
+// #1391: in a multiplayer session the pause menu is only an overlay -- the world keeps running under it
+const LM = { paused: false, dialog: false, carsel: false, inSession: false };
+
+test('loopMode_NothingHolds_Run', () => {
+  assert.equal(loopMode(LM), 'run');
+  assert.equal(loopMode({ ...LM, carsel: true }), 'run');                 // the start screen's car select is not a hold
+  assert.equal(loopMode({ ...LM, inSession: true, carsel: true }), 'run');
+});
+
+test('loopMode_SinglePlayerHold_Frozen', () => {
+  assert.equal(loopMode({ ...LM, paused: true }), 'frozen');
+  assert.equal(loopMode({ ...LM, dialog: true }), 'frozen');
+  assert.equal(loopMode({ ...LM, paused: true, carsel: true }), 'frozen');
+});
+
+test('loopMode_SessionHold_Run', () => {
+  assert.equal(loopMode({ ...LM, inSession: true, paused: true }), 'run');
+  assert.equal(loopMode({ ...LM, inSession: true, dialog: true }), 'run');
+  assert.equal(loopMode({ ...LM, inSession: true, paused: true, dialog: true }), 'run');
+});
+
+test('loopMode_SessionVehicleChange_Net', () => {
+  assert.equal(loopMode({ ...LM, inSession: true, paused: true, carsel: true }), 'net');
 });
