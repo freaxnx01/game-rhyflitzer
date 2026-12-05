@@ -1,7 +1,7 @@
 // #83: the pause menu's key and focus rules. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode } from '../pause.js';
+import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode, menuHoldInput } from '../pause.js';
 
 const key = (code, extra = {}) => ({ code, shiftKey: false, repeat: false, ...extra });
 const RUN = { paused: false, canPause: true };
@@ -220,4 +220,17 @@ test('loopMode_SessionHold_Run', () => {
 
 test('loopMode_SessionVehicleChange_Net', () => {
   assert.equal(loopMode({ ...LM, inSession: true, paused: true, carsel: true }), 'net');
+});
+
+// #1391: the own car under the menu in a session brakes to a standstill
+test('menuHoldInput_RollingForward_Brakes', () => {
+  assert.deepEqual(menuHoldInput(12), { gas: 0, brake: 1, stopped: false });
+});
+
+test('menuHoldInput_RollingBackward_GasStopsIt', () => {
+  assert.deepEqual(menuHoldInput(-3), { gas: 1, brake: 0, stopped: false });
+});
+
+test('menuHoldInput_Slow_Stopped', () => {
+  for (const vf of [0, 0.5, -0.5, 0.2]) assert.deepEqual(menuHoldInput(vf), { gas: 0, brake: 0, stopped: true }, String(vf));
 });
