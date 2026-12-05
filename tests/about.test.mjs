@@ -4,7 +4,7 @@ import { PAGE_SOURCE } from './source.mjs';
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from '../about.js';
 
 test('ABOUT_LINKS: every link https, the agreed set, frozen', () => {
-  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'copernicus', 'crashcat', 'fonts', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'midtown', 'nfz', 'osm', 'otd', 'plattform', 'privacy', 'source', 'swisstopo', 'threejs', 'youtube']);
+  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'copernicus', 'crashcat', 'fonts', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'mapillary', 'midtown', 'nfz', 'osm', 'otd', 'plattform', 'privacy', 'source', 'swisstopo', 'threejs', 'youtube']);
   for (const [id, url] of Object.entries(ABOUT_LINKS)) assert.match(url, /^https:\/\/[^\s]+$/, id);
   assert.equal(ABOUT_LINKS.plattform, 'https://www.plattform-sisslerfeld.com/');
   assert.equal(ABOUT_LINKS.privacy, 'https://github.com/freaxnx01/game-rhyflitzer#datenschutz--privacy');
