@@ -123,7 +123,8 @@ def test_placeholder_church_is_gone():
     """#715: the hand-made 'Kirche Stein' at (-812.8, 406.4) is not built any more."""
     root = Path(__file__).parents[1]
     assert "steinChurch" not in json.loads((root / "pipeline" / "anchors.json").read_text(encoding="utf-8"))["landmarks"]
-    assert "steinChurch" not in (root / "index.html").read_text(encoding="utf-8")
+    source = "".join((root / f).read_text(encoding="utf-8") for f in ("index.html", "game.js"))
+    assert "steinChurch" not in source
 
 
 @needs_world
