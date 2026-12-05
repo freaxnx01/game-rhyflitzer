@@ -92,7 +92,7 @@ export function worldIdFromQuery(search) {
 }
 export function worldSearch(search, id) {
   const p = new URLSearchParams(search);
-  p.delete('region'); p.delete('world'); p.set('world', id);
+  p.delete('region'); p.delete('world'); p.delete('jt'); p.set('world', id);
   return `?${p}`;
 }
 

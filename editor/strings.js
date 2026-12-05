@@ -26,6 +26,9 @@ const en = {
   errHuman: 'The human check did not work. Please try again.',
   searchLabel: 'Search for a place or postcode', searchPlaceholder: 'Place or postcode', searchNone: 'No place found.',
   searchError: 'The search is not available right now. Try again later.',
+  targetsTitle: 'Jump targets', targetsHint: 'Addresses you can jump to with J in the game. The share and drive links carry them, so whoever opens the link sees these addresses.',
+  targetAdd: 'Add', targetRemove: (label) => `Remove ${label}`, targetInvalid: 'Enter a street and a house number, for example Bahnhofstrasse 12.',
+  targetsFull: 'At most 10 targets.', targetsPlaceholder: 'Street and number',
 };
 const de = {
   title: 'Region-Editor', tagline: 'Zieh einen Rahmen irgendwo in der Schweiz auf — in zwei Minuten fährst Du dort.',
@@ -54,6 +57,9 @@ const de = {
   errHuman: 'Die Prüfung, ob Du ein Mensch bist, hat nicht geklappt. Versuch es noch einmal.',
   searchLabel: 'Ort oder Postleitzahl suchen', searchPlaceholder: 'Ort oder PLZ', searchNone: 'Kein Ort gefunden.',
   searchError: 'Die Suche ist gerade nicht verfügbar. Versuch es später noch einmal.',
+  targetsTitle: 'Sprungziele', targetsHint: 'Adressen, zu denen Du im Spiel mit J springen kannst. Der Teilen- und der Losfahren-Link enthalten sie, wer den Link öffnet, sieht also diese Adressen.',
+  targetAdd: 'Hinzufügen', targetRemove: (label) => `${label} entfernen`, targetInvalid: 'Gib eine Strasse und eine Hausnummer ein, zum Beispiel Bahnhofstrasse 12.',
+  targetsFull: 'Höchstens 10 Ziele.', targetsPlaceholder: 'Strasse und Nummer',
 };
 
 export const STRINGS = { en, de };

@@ -1,0 +1,144 @@
+{
+ "171822639": {
+  "addr": "Hauptstrasse 5",
+  "status": "accepted",
+  "image": "518292029540658",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822861": {
+  "addr": "Hauptstrasse 6",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge and tree"
+ },
+ "171822926": {
+  "addr": "Hauptstrasse 8",
+  "status": "accepted",
+  "image": "1193842324465543",
+  "note": "vision review 2026-12-05: usable, car and second house part in view"
+ },
+ "171822813": {
+  "addr": "Hauptstrasse 9",
+  "status": "accepted",
+  "image": "1193842324465543",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822842": {
+  "addr": "Hauptstrasse 11",
+  "status": "accepted",
+  "image": "325831345632395",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822773": {
+  "addr": "Hauptstrasse 14",
+  "status": "accepted",
+  "image": "892852811446751",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822702": {
+  "addr": "Hauptstrasse 15",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: spruce in front"
+ },
+ "171822889": {
+  "addr": "Hauptstrasse 16",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: wrong wall (neighbour garage)"
+ },
+ "171822900": {
+  "addr": "Hauptstrasse 17",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: outline off, shop canopy"
+ },
+ "171822940": {
+  "addr": "Hauptstrasse 18",
+  "status": "accepted",
+  "image": "4079045315450851",
+  "note": "vision review 2026-12-05: usable, parked car in front"
+ },
+ "1385735580": {
+  "addr": "Hauptstrasse 20",
+  "status": "accepted",
+  "image": "201062741860926",
+  "note": "vision review 2026-12-05: usable, very oblique (74 deg)"
+ },
+ "171822892": {
+  "addr": "Hauptstrasse 22",
+  "status": "accepted",
+  "image": "2670231756600243",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822816": {
+  "addr": "Hauptstrasse 24",
+  "status": "accepted",
+  "image": "465198431406313",
+  "note": "vision review 2026-12-05: usable, fence in front of the ground floor"
+ },
+ "171822734": {
+  "addr": "Hauptstrasse 25",
+  "status": "accepted",
+  "image": "914347372677589",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822839": {
+  "addr": "Hauptstrasse 26",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822929": {
+  "addr": "Hauptstrasse 27",
+  "status": "accepted",
+  "image": "4246220238776819",
+  "note": "vision review 2026-12-05: good"
+ },
+ "171822832": {
+  "addr": "Hauptstrasse 29",
+  "status": "accepted",
+  "image": "369651754490364",
+  "note": "vision review 2026-12-05: usable, low annex, mostly eaves"
+ },
+ "171822922": {
+  "addr": "Hauptstrasse 30",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822809": {
+  "addr": "Hauptstrasse 36",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822743": {
+  "addr": "Hauptstrasse 37",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: tree, wrong house"
+ },
+ "171822845": {
+  "addr": "Hauptstrasse 38",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822686": {
+  "addr": "Hauptstrasse 40",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge, mostly off image"
+ },
+ "171822772": {
+  "addr": "Hauptstrasse 44",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822886": {
+  "addr": "Hauptstrasse 46",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822715": {
+  "addr": "Hauptstrasse 48",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ },
+ "171822904": {
+  "addr": "Hauptstrasse 50",
+  "status": "rejected",
+  "note": "vision review 2026-12-05: hedge in front"
+ }
+}

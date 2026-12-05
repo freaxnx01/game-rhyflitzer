@@ -146,6 +146,42 @@ def test_join_numbers():
     assert B.join_numbers(["", "  "]) is None
 
 
+@pytest.mark.parametrize("v,kind", [("gabled", "gable"), ("half-hipped", "gable"), ("hipped", "hipped"),
+                                    ("pyramidal", "hipped"), ("flat", "flat"), ("skillion", "flat"), ("dome", None)])
+def test_roof_tag(v, kind):
+    assert B.roof_tag({"roof:shape": v}) == kind
+
+
+def test_roof_rise_and_walls():
+    assert B.roof_rise({"roof:height": "3.5"}) == 3.5
+    assert B.roof_rise({"roof:levels": "1"}) == 3.0
+    assert B.roof_rise({}) is None
+    assert B.height({"height": "10"}, 4.0) == 6.0                 # a drawn rise comes off the OSM height
+    assert B.height({"height": "10"}, 4.0, "flat") == 10.0        # #1381: an undrawn rise stays in the walls
+
+
+def test_colours_colour_beats_material():
+    assert B.colours({"building:material": "wood", "roof:material": "solar_panels"}) == {"fc": B.FACADE_MATERIAL["wood"], "rc": B.ROOF_MATERIAL["solar_panels"]}
+    assert B.colours({"building:colour": "#ABC", "building:material": "wood"}) == {"fc": "#aabbcc"}
+    assert B.colours({"roof:colour": "red"}) == {"rc": B.NAMED["red"]}
+    assert B.colours({"building:material": "plaster", "roof:material": "roof_tiles", "roof:colour": "nope"}) == {}
+
+
+def test_tagged_roof_in_build():
+    hip = house(1, 0, 10, tags={"height": "10", "roof:shape": "hipped", "roof:height": "4", "building:material": "wood"})
+    ell = Area(2, True, {"building": "house", "height": "10", "roof:shape": "hipped", "roof:height": "4"},
+               shapely.Polygon([(30, 5), (50, 5), (50, 25), (40, 25), (40, 15), (30, 15)]))
+    slab = house(3, 0, 10, tags={"height": "10", "roof:shape": "flat", "roof:height": "1"})
+    out, _ = B.build([hip, ell, slab], MAIN, CLIP)
+    a, b, c = sorted(out, key=lambda r: r["id"])
+    assert a["roof"] == "hipped" and a["rh"] == 4.0 and a["fc"] == B.FACADE_MATERIAL["wood"]
+    assert a["h"] == 6.0                                   # the drawn rise comes off the OSM height
+    assert b["roof"] == "flat" and "fc" not in b            # L-shape: the pitched tag is not honoured
+    assert c["roof"] == "flat"
+    assert b["h"] == 10.0 and "rh" not in b                 # #1381: a rise no roof draws stays in the walls
+    assert c["h"] == 10.0 and "rh" not in c
+
+
 def test_keep_ids_keep_far_small_buildings_but_not_excluded_sheds_or_outside():
     far = [house(1, 0, 400),                                                   # far, 108 m2: kept by id
            house(2, 0, 500),                                                   # kept by id but also excluded

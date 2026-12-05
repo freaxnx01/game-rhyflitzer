@@ -31,6 +31,7 @@ ROOF_MAJORITY = 0.5       # share of the footprint samples that must be roof for
 
 RIDGE_CAP_PER_SIDE = 1.0      # #630: a gable rises at most its short side (a 63 degree pitch); more is tree canopy
 RIDGE_DEFAULT_PER_SIDE = 0.4  # the rise the prototype draws for a gable without a measurement (world.js roofTop)
+PITCHED = {"gable", "hipped"}  # #1316: roof kinds with a ridge; a tagged hipped roof stays pitched through the measurement
 TALL_BUILDINGS = {"church", "cathedral", "tower"}   # not chapel: the one tall chapel is canopy (#630)
 TALL_MAN_MADE = {"tower", "chimney", "silo", "water_tower"}
 
@@ -45,7 +46,7 @@ def cap_ridge(b):
     """#630: swissSURFACE3D also measures tree crowns, so a shed under bank trees came out with a 20 m gable. A gable
     measured higher than its short side gets the default rise 0.4 * short side; the eaves stay. Flat roofs and
     buildings without a measurement are not touched. True when b changed."""
-    if b.get("hsrc") != "dsm" or b["roof"] != "gable":
+    if b.get("hsrc") != "dsm" or b["roof"] not in PITCHED:
         return False
     short = min(b["rect"][2], b["rect"][3])
     if b["rh"] <= RIDGE_CAP_PER_SIDE * short:
@@ -130,10 +131,12 @@ def apply(buildings, frame, dsm_paths, dtm_paths, min_samples=8, max_h=150.0, ta
             # the roof shape comes first (#43), judged on the ridge a pitched roof would have, so a footprint the ridge
             # promotes to gable gets the same eaves as one the heuristic already called gable (review of #68)
             shape = roof_shape(b["roof"], round(max(0.0, hi - lo_pitched), 1), poly.area / (b["rect"][2] * b["rect"][3]), poly.area)
+            if shape == "gable" and b["roof"] == "hipped":
+                shape = "hipped"                       # #1316: OSM says which pitched roof; the surface says pitched or flat
             if shape != b["roof"]:
                 stats["ridge_" + shape] += 1
                 b["roof"] = shape
-            if b["roof"] == "gable":
+            if b["roof"] in PITCHED:
                 lo = lo_pitched
             b["h"] = round(float(np.clip(lo - ground, MIN_H, max_h)), 1)
             b["rh"] = round(max(0.0, hi - lo), 1)

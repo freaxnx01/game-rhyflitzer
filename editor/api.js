@@ -2,6 +2,7 @@
 // API_BASE is the game's WORLD_HOST (#167, worlds.js): the ONE place that knows the host, shared with the game.
 import { formatBbox } from './geo.js';
 import { WORLD_HOST, isWorldId } from '../worlds.js';
+import { encodeTargets } from '../jumptargets.js';
 
 export { isWorldId };
 export const API_BASE = WORLD_HOST;
@@ -19,8 +20,10 @@ export const jobUrl = (id) => `${API_BASE}/api/jobs/${checkId(id)}`;   // progre
 export const fileUrl = (id, name) => `${API_BASE}/worlds/${checkId(id)}/${name}`;   // world.json, terrain.mmh, meta.json; #168 has no zip route
 export const metaUrl = (id) => fileUrl(id, 'meta.json');   // {name, race} for the done card
 export const previewUrl = (rect) => `${API_BASE}/api/preview?bbox=${formatBbox(rect)}`;
-export const shareUrl = (id) => `${GAME_URL}?world=${checkId(id)}`;
-export const driveUrl = (id) => `../?world=${checkId(id)}`;
+// #1313: editor-defined jump targets ride along as jt=, only when there are some
+const jtQuery = (targets) => (targets.length ? `&jt=${encodeURIComponent(encodeTargets(targets))}` : '');
+export const shareUrl = (id, targets = []) => `${GAME_URL}?world=${checkId(id)}${jtQuery(targets)}`;
+export const driveUrl = (id, targets = []) => `../?world=${checkId(id)}${jtQuery(targets)}`;
 
 export function identifyUrl([E, N], year) {
   const u = new URL('https://api3.geo.admin.ch/rest/services/api/MapServer/identify');

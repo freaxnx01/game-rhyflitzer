@@ -970,7 +970,14 @@ export function roadNameAt(cands, x, z, margin = 1) {
   return best;
 }
 // roof top above the base, as osmBuilding draws it (roughly); shared by the house-number (#12) and debug height (#39) labels
-export function roofTop(b) { return typeof b.rh === 'number' ? b.h + b.rh : b.roof === 'gable' ? b.h + 0.4 * Math.min(b.rect[2], b.rect[3]) : Math.max(b.h, 3); }
+export const PITCHED = new Set(['gable', 'hipped']);   // #1316: roof kinds with a ridge
+export function roofTop(b) { return typeof b.rh === 'number' ? b.h + b.rh : PITCHED.has(b.roof) ? b.h + 0.4 * Math.min(b.rect[2], b.rect[3]) : Math.max(b.h, 3); }
+// #1316: hipped roof over w x d (w along x), eaves y 0, ridge rh, equal pitch; local tris, CCW from outside
+export function hipFaces(w, d, rh, over = 0.45) {
+  const hw = w / 2 + over, hd = d / 2 + over, r = Math.max(0, hw - hd);
+  const A = [-hw, 0, hd], B = [hw, 0, hd], C = [hw, 0, -hd], D = [-hw, 0, -hd], P = [r, rh, 0], Q = [-r, rh, 0];
+  return [[A, B, P], [A, P, Q], [C, D, Q], [C, Q, P], [B, C, P], [D, A, Q]];
+}
 // #45: the Bodenackerstrasse row houses in Sisseln, by OSM way id -- the six-unit blocks 3-21 plus the three-unit block 16a-16c.
 // Picked by id, not by addr: 6a-6d and 1a-1d share the a-x pattern and are the big blocks next door.
 export const ROW_HOUSE_IDS = new Set([512632899, 171822953, 171822664, 171822908, 171822930, 171822939, 171822935, 171822913, 171822943, 171822937, 171822949, 171822938, 171822934, 171822932, 171822933, 171822799]);

@@ -1,7 +1,7 @@
 // #834: the lobby state of the multiplayer race. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLobby, addPlayer, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, nextCheckpoint, standingsRows, nearPoint, finishHeld, raceLocksSwitch } from '../netrace.js';
+import { createLobby, addPlayer, removePlayer, setClass, pickCar, setReady, canStart, carFits, lobbyMessage, admitHello, raceGrid, RACE, createRace, acceptCp, acceptFinish, dropRacer, tickRace, standings, boardRows, nextCheckpoint, standingsRows, nearPoint, finishHeld, raceLocksSwitch, formatMetres } from '../netrace.js';
 import { CP_MAX } from '../netcodec.js';
 
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
@@ -190,4 +190,21 @@ test('finishHeld_heldInsideRadius_staysHeld_leavingReleases', () => {
   assert.equal(finishHeld(true, RACE.radius), false);         // left the radius: the gate opens again
   assert.equal(finishHeld(true, 50), false);
   assert.equal(finishHeld(false, 0), false);                  // never held: nothing to hold
+});
+
+// #1337: metres with the thousands separator of the OS region; German without a region counts the Swiss way
+test('formatMetres_regionDecidesTheSeparator_notTheUiLanguage', () => {
+  const ch = new Intl.NumberFormat('de-CH').format(1250), gb = new Intl.NumberFormat('en-GB').format(1250);
+  assert.equal(formatMetres(1250, 'de', 'de'), `${ch} m`);          // de without a region -> de-CH
+  assert.equal(formatMetres(1250, 'de', 'de-CH'), `${ch} m`);
+  assert.equal(formatMetres(1250, 'en', 'en-GB'), `${gb} m`);
+  assert.equal(formatMetres(1250, 'de', 'en-GB'), `${gb} m`);       // the OS region wins over the UI language
+  assert.notEqual(ch, gb);
+});
+
+test('formatMetres_smallAndLargeValues', () => {
+  assert.equal(formatMetres(0, 'en', 'en-GB'), '0 m');
+  assert.equal(formatMetres(310, 'en', 'en-GB'), '310 m');
+  assert.equal(formatMetres(12345, 'en', 'en-GB'), '12,345 m');
+  assert.equal(formatMetres(310.6, 'en', 'en-GB'), '311 m');        // whole metres, as progress() rounds
 });

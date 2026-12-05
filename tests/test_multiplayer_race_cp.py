@@ -6,6 +6,8 @@ Reuses the lobby handshake and the cruise pair fixture: the only new surfaces ar
 the #netpos line and the cpno reopen (#1281 adds the #netboard standings table).
 
 Slow (Playwright, two heavy pages): run in the foreground."""
+import re
+
 from test_multiplayer_cruise import pair_fixture, ready_both  # noqa: F401  (fixture)
 from test_multiplayer_lobby import T, connect
 
@@ -62,6 +64,9 @@ def test_standings_panel_lists_every_player_with_the_own_row_first_after_a_pass(
     rows = guest.evaluate("() => window.__mm.netRace().rows")
     assert rows[0]["you"] and not rows[1]["you"] and rows[0]["text"].startswith("1.")
     assert host.evaluate("() => window.__mm.netRace().rows")[1]["you"]
+    # #1337: every row carries its second line -- the own row a gap, an opponent the metres (or "—" while its pose is unknown)
+    assert all(r["right"] for r in rows), rows
+    assert re.fullmatch(r"[\d.,’'   ]+ m|—", rows[1]["right"]), rows[1]
     assert errors == []
 
 

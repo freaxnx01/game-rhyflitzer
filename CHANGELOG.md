@@ -10,6 +10,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-04 16:08` Generated worlds: houses with an OSM **roof shape**, **colour** or **material** now look like it, **hipped roofs** included.
+- `2026-12-04 15:32` Im **Region-Editor** legst Du **Sprungziele** fest (Strasse und Hausnummer). Sie reisen im Teilen-Link mit und erscheinen in Deiner Welt mit Namen, wenn Du <kbd>J</kbd> drückst.
+- `2026-12-04 14:25` An manchen **Wintertagen** liegt eine dünne **Schneedecke** auf Wiesen, Feldern und Hausdächern; Strassen, Wasser und Kies bleiben frei. Zum Testen `?snow=1` (immer an) bzw. `?snow=0` (immer aus).
+- `2026-12-03 21:15` In der **Rangliste** im Rennen steht die **Distanz** zum nächsten Checkpoint jedes Gegners auf einer zweiten Zeile unter dem Namen, mit **Tausendertrennzeichen** (1’250 m) — auch am Handy; in Deiner Zeile steht dort der Abstand nach vorne.
 - `2026-12-03 17:12` Im **Region-Editor** sucht das neue Feld oben nach **Ort** oder **PLZ**: <kbd>↓</kbd> und <kbd>Enter</kbd> wählen ein Ergebnis, die Karte springt dorthin und der Rahmen sitzt in der Mitte.
 - `2026-12-03 15:49` Im **Editor** setzt ein Tipp oder Klick auf die Karte den Rahmen dorthin, und weit herausgezoomt verschwinden die Eck-Griffe, damit sich der **Rahmen** wieder verschieben lässt. Mit <kbd>Shift</kbd> und den Pfeiltasten änderst Du die Grösse.
 - `2026-12-03 14:21` Im Rennen zeigt die Uhr-Tafel oben rechts eine **Rangliste**: Dein Platz gross, darunter eine Zeile pro Spieler mit Checkpoints und Abstand, Deine Zeile hervorgehoben.
@@ -23,6 +27,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-04 20:57` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist wieder eben: keine unsichtbare **Wand** mehr, das Auto fährt ohne Sprung von der Brücke auf die Schaffhauserstrasse.
+- `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
+- `2026-12-03 16:21` Bei der **A3-Brücke** bei Stein hängen keine **grauen Platten** mehr am Hang: die Strassenscheiben an den **Brückenenden** ragen nicht mehr unter die Fahrbahn.
+- `2026-12-03 15:37` Der **Fussgängersteg** unter der **A3** an der Gartenstrasse führt nicht mehr in die Autobahn hinauf: das Auto sinkt dort nicht mehr unter die graue Fahrbahn, der **Weg** bleibt auf Bodenhöhe.
 - `2026-12-03 14:02` Die **Karte** bleibt beim **Hineinzoomen** scharf: Strassen, **Beschriftungen** und Grenzen werden auf der grossen Karte (<kbd>Tab</kbd>) und der Minikarte (<kbd>+</kbd> / <kbd>-</kbd>) in Bildschirmauflösung gezeichnet statt vergrössert.
 - `2026-12-03 12:20` Die **Kreuzung** am Schweizer Ende der **Fridolinsbrücke** hat keine **Rippen** mehr: wo sich schräge Strassen überlappen, fährt man jetzt glatt drüber.
 - `2026-12-02 14:10` The fire engine's **siren** now shows and sounds for the other players: **blue lights** flash on its car and the siren is heard, quieter with distance.
@@ -41,6 +49,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.
 - `2026-12-02 14:15` Das **Fahrzeug-Depot** steht jetzt auf einer **ruhigen Wiese** westlich des DSM-Areals, weit weg von der Strasse: Wer vorbeifährt, ruckelt nicht mehr. Mit <kbd>J</kbd> kommst Du trotzdem direkt hin.
 - `2026-11-28 17:09` Die **Hochrhein**-Karte **lädt rund 3 Sekunden schneller**: Das Gelände unter Unterführungen und Bahndämmen wird nicht mehr doppelt berechnet. Es sieht genau gleich aus wie vorher.
