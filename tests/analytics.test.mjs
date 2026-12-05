@@ -6,6 +6,7 @@ import {
   activityOf, activityData, modeData, modeEndData, jumpData, MAX_TEXT, campaignSource, hideoutData, createOnceReporter, regionData, MAX_WORLD_NAMES,
   createPlayClock, PLAY_MS, IDLE_MS, MAX_PLAY_MINUTES,
 } from '../analytics.js';
+import { entryKind } from '../jumptargets.js';
 import { STRINGS } from '../strings.js';
 
 const MODES = ['trial', 'blitz', 'hunt'];
@@ -122,6 +123,11 @@ test('vehicleData / jumpData: cut to MAX_TEXT, empty means none / unknown', () =
 test('jumpData: an address jump reports only the constant (#1313, #1094)', () => {
   assert.deepEqual(jumpData('Bahnhofstrasse 12', 'address'), { target: 'address' });
   assert.deepEqual(jumpData('Kirche'), { target: 'Kirche' });
+});
+
+test('jumpData with entryKind: an address-shaped landmark reports only the constant', () => {
+  assert.deepEqual(jumpData('Bodenackerstrasse 6', entryKind({ n: 'Bodenackerstrasse 6' })), { target: 'address' });
+  assert.deepEqual(jumpData('Bahnhof Mumpf', entryKind({ n: 'Bahnhof Mumpf' })), { target: 'Bahnhof Mumpf' });
 });
 
 test('activityOf: train beats hideout beats building beats foot beats heli, else car', () => {

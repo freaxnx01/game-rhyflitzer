@@ -27,6 +27,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-05 18:27` Sprünge zu einer **Adresse** zählt die **Statistik** nur noch als „Adresse“, nie mit Strasse und Hausnummer, auch wenn Du das Ziel mit <kbd>J</kbd> wählst.
 - `2026-12-05 18:16` In einem **Rennen mit vier Spielern** liegt die **Rangliste** nicht mehr über dem **Navi** (<kbd>I</kbd>): das Navi rutscht automatisch unter die Tafel.
 - `2026-12-04 20:57` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist wieder eben: keine unsichtbare **Wand** mehr, das Auto fährt ohne Sprung von der Brücke auf die Schaffhauserstrasse.
 - `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
