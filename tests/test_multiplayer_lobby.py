@@ -28,8 +28,8 @@ def refuse_relay(ws):
     ws.on_message(lambda _frame: ws.close())
 
 
-def open_page(browser, server, init=None, relay=None):
-    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
+def open_page(browser, server, init=None, relay=None, **context):
+    ctx = browser.new_context(**({"viewport": {"width": 1280, "height": 900}, "locale": "en-US"} | context))
     if init:
         ctx.add_init_script(init)
     ctx.route_web_socket(RELAY, relay or refuse_relay)   # #1198: no test ever talks to the real relay

@@ -79,14 +79,14 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #prompt:not(:empty)+#vereinplate{margin-top:0;border-top:1px dashed #d8e8a0}
 #vereinplate a{color:#eaffb0;text-decoration:underline;pointer-events:auto;white-space:nowrap}
 /* #106 Navi panel: right edge, under the pause button, above the minimap */
-#navi{position:fixed;right:16px;top:max(calc(260px + env(safe-area-inset-top,0px)),var(--trbottom,0px));width:180px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}#navi[hidden]{display:none}
+#navi{position:fixed;right:16px;top:max(calc(260px + env(safe-area-inset-top,0px)),calc(var(--trbottom,0px) + var(--pausegap,0px)));width:180px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}#navi[hidden]{display:none}
 #navarrow{width:56px;height:42px;transition:transform .12s linear}
 #navdist{background:rgba(20,23,29,.82);border:3px solid #3ddcff;padding:0 12px;font-size:24px;font-weight:800;font-style:italic;color:#3ddcff;line-height:1.15}
 #navtext{font-size:15px;font-weight:700;letter-spacing:1px;color:#f5efe0;text-shadow:2px 2px 0 var(--ink)}
 #navdest{font-size:13px;font-weight:700;color:var(--steel-l)}
 /* narrow screens: a centred toast can fill the upper half (#75), so the panel drops below it and stays above the small minimap
    and the Ctrl+D debug panel (taller since its map links, #160): a smaller arrow and distance keep it short enough */
-@media (max-width:900px){#navi{top:max(calc(50vh + 8px),var(--trbottom,0px));gap:0}#navarrow{width:40px;height:30px}#navdist{font-size:20px}}
+@media (max-width:900px){#navi{top:max(calc(50vh + 8px),calc(var(--trbottom,0px) + var(--pausegap,0px)));gap:0}#navarrow{width:40px;height:30px}#navdist{font-size:20px}}
 #debug{position:fixed;left:16px;bottom:calc(232px + env(safe-area-inset-bottom,0px));z-index:5;padding:6px 10px;background:rgba(20,23,29,.82);border:2px solid #3a404b;font:600 13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#b6ff7a;white-space:pre;pointer-events:auto;cursor:copy}#debug[hidden]{display:none}
 @media (max-width:900px){#debug{bottom:calc(162px + env(safe-area-inset-bottom,0px))}}
 @media (pointer:coarse){#debug{bottom:auto;top:calc(120px + env(safe-area-inset-top,0px))}}
@@ -354,8 +354,13 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #touch button#tMenu{width:48px;height:48px;border-radius:0;font-size:24px;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
+/* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
+   on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
+   is set in the (pointer:coarse) block below, not by a negated query: `not (pointer:coarse)` is Media Queries 4
+   syntax that Safari only parses from 16.4, and an engine that drops the rule would leave the desktop gap at 0 */
+:root{--pausegap:56px}
 @media (pointer:coarse){
-  :root{--trdrop:88px;--tlbottom:110px}   /* below the clock plate #tr / the mission plate #tl */
+  :root{--trdrop:88px;--tlbottom:110px;--pausegap:0px}   /* below the clock plate #tr / the mission plate #tl; the pause button is in the thumb column, not above the Navi */
   #tr .lbl{display:none}   /* the clock needs no caption on a phone, and the map moves up by its height */
   #speedo{display:none}
   /* stacked number over "km/h", centred in the gap between the stick (right edge 120) and the brake (left edge 100vw - 152) */
@@ -403,7 +408,7 @@ body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,b
   #hintcard{position:absolute;left:50%;top:136px;transform:translateX(-50%);width:calc(100vw - 32px);margin:0;font-size:15px}
   #hintcard .hc-close{min-width:44px;min-height:44px;margin:-6px -6px 0 auto;font-size:28px}
 }
-#pausebtn{position:fixed;right:16px;top:calc(208px + env(safe-area-inset-top,0px));width:48px;height:48px;padding:0;pointer-events:auto;cursor:pointer;background:rgba(20,23,29,.82);border:3px solid var(--steel-l);color:var(--cream);font-family:inherit;font-size:22px;font-weight:800;letter-spacing:2px}
+#pausebtn{position:fixed;right:16px;top:max(calc(208px + env(safe-area-inset-top,0px)),var(--trbottom,0px));width:48px;height:48px;padding:0;pointer-events:auto;cursor:pointer;background:rgba(20,23,29,.82);border:3px solid var(--steel-l);color:var(--cream);font-family:inherit;font-size:22px;font-weight:800;letter-spacing:2px}
 #pausebtn:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 /* #735: the phone's car radio -- one small button left of #pausebtn, a 3x2 panel under the pair; desktop has keys only */
 #radiobtn{display:none;position:fixed;right:72px;top:calc(208px + env(safe-area-inset-top,0px));width:48px;height:48px;padding:0;pointer-events:auto;cursor:pointer;background:rgba(20,23,29,.82);border:3px solid var(--steel-l);color:var(--cream);font-size:22px}
