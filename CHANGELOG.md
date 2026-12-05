@@ -28,6 +28,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-05 19:18` Im **Mehrspieler** öffnet <kbd>Esc</kbd> nach Deinem **Zieleinlauf** wieder das **Pausenmenü**, auch solange die anderen noch fahren; Einstellungen und Musik sind erreichbar. Neu starten gibt es im Mehrspieler-Rennen weiterhin nicht.
 - `2026-12-05 18:27` Sprünge zu einer **Adresse** zählt die **Statistik** nur noch als „Adresse“, nie mit Strasse und Hausnummer, auch wenn Du das Ziel mit <kbd>J</kbd> wählst.
 - `2026-12-05 18:16` In einem **Rennen mit vier Spielern** liegt die **Rangliste** nicht mehr über dem **Navi** (<kbd>I</kbd>): das Navi rutscht automatisch unter die Tafel.
 - `2026-12-04 20:57` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist wieder eben: keine unsichtbare **Wand** mehr, das Auto fährt ohne Sprung von der Brücke auf die Schaffhauserstrasse.

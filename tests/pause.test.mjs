@@ -175,3 +175,24 @@ test('withoutRestartInNetRace_DoesNotChangeItsInput', () => {
   withoutRestartInNetRace(ids, { over: false });
   assert.deepEqual(ids, pauseButtonsFor('trial'));
 });
+
+test('canPause_FinishedInRunningNetRace_True', () => {
+  assert.equal(canPause(true, 'finished', { over: false }), true);
+});
+
+test('canPause_FinishedInOverNetRace_False', () => {
+  assert.equal(canPause(true, 'finished', { over: true }), false);
+});
+
+test('canPause_FinishedWithoutNetRace_False', () => {
+  assert.equal(canPause(true, 'finished', null), false);
+  assert.equal(canPause(true, 'finished'), false);
+});
+
+test('canPause_FinishedInNetRaceBehindAnOverlay_False', () => {
+  assert.equal(canPause(false, 'finished', { over: false }), false);
+});
+
+test('canPause_ReadyInNetRace_StillFalse', () => {
+  assert.equal(canPause(true, 'ready', { over: false }), false);
+});

@@ -28,9 +28,12 @@ export function withoutRestartInNetRace(ids, netRace) {
   return ids.filter(id => id !== 'pauserestart');
 }
 
-// a pause only makes sense during a run: start / result screen hidden, race armed or running, or a delivery shift (#107)
-export function canPause(overlayHidden, raceState) {
-  return overlayHidden && (raceState === 'armed' || raceState === 'racing' || raceState === 'delivery');
+// a pause only makes sense during a run: start / result screen hidden, race armed or running, or a delivery shift (#107);
+// #1262: and the own finish in a multiplayer race that is not over yet (the car keeps driving, the single-player result screen never opens)
+export function canPause(overlayHidden, raceState, netRace = null) {
+  if (!overlayHidden) return false;
+  if (raceState === 'finished') return !!netRace && !netRace.over;
+  return raceState === 'armed' || raceState === 'racing' || raceState === 'delivery';
 }
 
 // Main menu asks first only while something is at stake: the race clock (A3), or a shift's orders and tip (#107)
