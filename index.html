@@ -79,14 +79,14 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #prompt:not(:empty)+#vereinplate{margin-top:0;border-top:1px dashed #d8e8a0}
 #vereinplate a{color:#eaffb0;text-decoration:underline;pointer-events:auto;white-space:nowrap}
 /* #106 Navi panel: right edge, under the pause button, above the minimap */
-#navi{position:fixed;right:16px;top:calc(260px + env(safe-area-inset-top,0px));width:180px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}#navi[hidden]{display:none}
+#navi{position:fixed;right:16px;top:max(calc(260px + env(safe-area-inset-top,0px)),var(--trbottom,0px));width:180px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}#navi[hidden]{display:none}
 #navarrow{width:56px;height:42px;transition:transform .12s linear}
 #navdist{background:rgba(20,23,29,.82);border:3px solid #3ddcff;padding:0 12px;font-size:24px;font-weight:800;font-style:italic;color:#3ddcff;line-height:1.15}
 #navtext{font-size:15px;font-weight:700;letter-spacing:1px;color:#f5efe0;text-shadow:2px 2px 0 var(--ink)}
 #navdest{font-size:13px;font-weight:700;color:var(--steel-l)}
 /* narrow screens: a centred toast can fill the upper half (#75), so the panel drops below it and stays above the small minimap
    and the Ctrl+D debug panel (taller since its map links, #160): a smaller arrow and distance keep it short enough */
-@media (max-width:900px){#navi{top:calc(50vh + 8px);gap:0}#navarrow{width:40px;height:30px}#navdist{font-size:20px}}
+@media (max-width:900px){#navi{top:max(calc(50vh + 8px),var(--trbottom,0px));gap:0}#navarrow{width:40px;height:30px}#navdist{font-size:20px}}
 #debug{position:fixed;left:16px;bottom:calc(232px + env(safe-area-inset-bottom,0px));z-index:5;padding:6px 10px;background:rgba(20,23,29,.82);border:2px solid #3a404b;font:600 13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#b6ff7a;white-space:pre;pointer-events:auto;cursor:copy}#debug[hidden]{display:none}
 @media (max-width:900px){#debug{bottom:calc(162px + env(safe-area-inset-bottom,0px))}}
 @media (pointer:coarse){#debug{bottom:auto;top:calc(120px + env(safe-area-inset-top,0px))}}
@@ -1111,7 +1111,7 @@ import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chape
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
-import { loadTargets, resolveTargets } from './jumptargets.js';   // #1313
+import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
 import { worldIdFromQuery, worldSearch, worldHost, loadGenerated, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -5544,7 +5544,7 @@ function leaveBelow() { const wasBelow = LEVELS.onJump(); LIFT_RIDE.abort(); LIF
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
 function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
 function nearestJumpable(px, pz) { let best = null; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1), x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, x, z, th: Math.atan2(dz, dx) }; } } return best; }
-function jumpTo(p) { const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, p.kind); }   // #79: a landmark's own jump spot (j), facing the landmark
+function jumpTo(p) { const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, entryKind(p)); }   // #79: a landmark's own jump spot (j), facing the landmark
 const jumpToDepot = (name) => { const s = depotStart(); placeOnRoad(s.x, s.z, s.th, name); };   // #553: off road like the ramp -- the meadow is no road; the strip's west end, mid-depth, facing east down the rows (#1301: one start spot with the landmark's jump)
 // along the road, turned towards the landmark (#79); a look point (#102) turns the car straight at it, off the road's line
 function jumpHeading(p, best) { if (p.look) return Math.atan2(p.look[1] - best.z, p.look[0] - best.x); return p.j ? faceToward(best.th, best.x, best.z, p.x, p.z) : best.th; }
@@ -8005,11 +8005,13 @@ function nbRow(r) {
 function renderNetBoard() {
   const rows = NET.race?.board, pos = $('netpos'), board = $('netboard');
   pos.hidden = board.hidden = !rows;
-  if (!rows) { document.body.style.removeProperty('--trdrop'); return; }
+  if (!rows) { document.body.style.removeProperty('--trdrop'); document.body.style.removeProperty('--trbottom'); return; }
   const posOf = (id) => { const p = NETCARS.get(id)?.track.poses; const q = p && p[p.length - 1]; return q ? { x: q.x, z: q.z } : null; };
   const list = standingsRows(rows, NET.you, CPS, FINISH, posOf), me = list.find((r) => r.you);
   pos.textContent = me ? tr('mpPlace', me.pos, rows.length) : '';
   board.replaceChildren(...list.map(nbRow));
+  // #1351: the Navi (#navi, key I) reads --trbottom in its top rule, so four rows of standings never lie over it
+  document.body.style.setProperty('--trbottom', `${Math.ceil($('tr').getBoundingClientRect().bottom) + 8}px`);
   // the minimap and the pause/radio column follow the taller plate on a phone (#1181 pinned them to --trdrop)
   if (matchMedia('(pointer:coarse)').matches) document.body.style.setProperty('--trdrop', `${$('tr').offsetHeight + 8}px`);
 }
@@ -8088,7 +8090,7 @@ function netEndSession() {
   Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
-  $('netboard').hidden = true; document.body.style.removeProperty('--trdrop');   // #1281: and so does the standings table, so the minimap moves back up
+  $('netboard').hidden = true; document.body.style.removeProperty('--trdrop'); document.body.style.removeProperty('--trbottom');   // #1281: and so does the standings table, so the minimap moves back up; #1351: and the Navi back up to its own top edge
   hideNetResult();             // #837 part d: and so do the result and the host's two buttons
 }
 function netPing() { NET.link.send(HOST_ID, { type: 'ping', a: performance.now() }); }
@@ -8530,6 +8532,7 @@ window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: 
 window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netboard').textContent, rows: [...document.querySelectorAll('#netboard .nb-row')].map((d) => ({ you: d.classList.contains('you'), text: d.textContent, right: d.querySelector('.nb-right')?.textContent ?? null })), result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the place; #1281: the standings table's rows; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
+window.__mm.netBoardPreview = (n) => { NET.race = n ? { board: Array.from({ length: n }, (_, i) => ({ id: i, name: `Player ${i + 1}`, times: [], st: 'run', mask: 0 })), over: false } : null; NET.you = 0; renderNetBoard(); };   // #1351 test hook: a standings plate of n rows without a live session, to measure what it covers
 window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights
 window.__mm.pressFlare = () => pressFlare(); window.__mm.flares = () => FLARES.map(f => ({ id: f.id, color: f.color, age: (performance.now() - f.t0) / 1000 })); window.__mm.flarePings = () => FLARE_PINGS.map(p => ({ id: p.id, color: p.color }));   // #1280 test hooks: the real key path, the live flares and the map pings
 window.__mm.netHeard = () => ({ ...NETHEARD }); window.__mm.netKnock = (s, l) => netSendKnock(s, l);   // #1112 test hooks: what a remote horn/knock this device actually played (after the gain gate), and the real sender path

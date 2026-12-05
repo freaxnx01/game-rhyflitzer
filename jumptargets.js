@@ -18,6 +18,9 @@ export function parseTarget(text) {
 
 export const encodeTargets = (list) => list.map((t) => `${t.street} ${t.no}`).join('|');
 
+// #1094: one rule for "is this destination an address": an editor target, or any name that parses as street + number
+export const entryKind = (entry) => (entry.kind === 'address' || parseTarget(entry.n) ? 'address' : entry.kind);
+
 // loose on the street ('bahnhofstr.' == 'Bahnhofstrasse') and the house-number case ('36a' == '36A'); the stored spelling is kept
 export const sameTarget = (a, b) => normStreet(a.street) === normStreet(b.street) && a.no.toLowerCase() === b.no.toLowerCase();
 
