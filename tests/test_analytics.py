@@ -112,6 +112,21 @@ def test_a_generated_world_sends_its_gemeinde_names_but_never_its_id(server, wor
     assert ANALYTICS_WID not in everything
 
 
+@needs_world
+def test_a_jump_to_an_address_named_landmark_sends_only_address(server):
+    """#1094: Bodenackerstrasse 6 is a landmark whose name is also a street address; Umami must never see the house number."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, real_world=True)
+        page.click("#startbtn", timeout=180000)
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("Bodenackerstrasse 6")
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => window.__umami.some((c) => c.name === 'jump')", timeout=30000)
+        jumps = named(page, "jump")
+        b.close()
+    assert jumps == [{"target": "address"}] and not errors
+
+
 def test_a_minute_of_play_sends_one_playing_event(server):
     """#1365: with the tab visible and input every few seconds, one 'playing' event arrives after a minute of play."""
     with sync_playwright() as p:
