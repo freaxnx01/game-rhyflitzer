@@ -552,7 +552,7 @@ const en = {
   creditArgovia: 'Radio Argovia: the live stream of Radio Argovia, played unchanged',
   creditKnight: '3D model „KITT - Knight Rider" by thenerdybirdy (Sketchfab), CC BY 4.0; rescaled, plain interior materials, the number plate removed, the scanner light rebuilt to sweep',
   creditPlattform: 'Plattform Sisslerfeld: measurements courtesy of Verein Plattform Sisslerfeld (construction Häring AG)',
-  creditFuture: 'NFZ, „Keine Seilbahn über den Rhein", 18.06.2026',   // #582: the link; the line below names the other sources
+  creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582: the link; the line below names the other sources
   creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan.',
   // ---- #509 About ----
   aboutBtn: 'About',

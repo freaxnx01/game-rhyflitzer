@@ -43,20 +43,25 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         b, page, errors = boot(p, server)
         bachem = page.evaluate(BACHEM)
         before = page.evaluate("() => window.__mm.future()")
+        boxes_before = page.evaluate("() => window.__mm.mapBoxes()")
         signs_before = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         start_cruise(page)
         page.evaluate("() => window.__mm.setFuture(true)")
         after = page.evaluate("() => window.__mm.future()")
+        boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         signs_after = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         inside_hall = page.evaluate("([x, z]) => { window.__mm.place(x, z, 0); return window.__mm.future().inside; }",
                                     [bachem["halls"][0]["x"], bachem["halls"][0]["z"]])
         blocked = drive_north(page, 720.0, 612.0)
         page.evaluate("() => window.__mm.setFuture(false)")
         back = page.evaluate("() => window.__mm.future()")
+        boxes_back = page.evaluate("() => window.__mm.mapBoxes()")
         signs_back = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         through = drive_north(page, 720.0, 612.0)
         b.close()
     assert before["on"] is False and before["visible"] is False and before["solidsOn"] == 0, before
+    assert boxes_on == boxes_before + after["solidsOn"] and after["solidsOn"] > 0, (boxes_before, boxes_on, after)   # the halls show on the minimap during the tour only
+    assert boxes_back == boxes_before, (boxes_before, boxes_back)
     assert before["available"] is True and before["halls"] == len(bachem["halls"]), before
     assert signs_before == [True] * 4, signs_before            # #42: the four Südspange site signs stand today
     assert after["on"] is True and after["visible"] is True, after
@@ -109,6 +114,7 @@ def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
         keys = page.evaluate("() => Object.keys(localStorage)")
+        values = page.evaluate("() => Object.values(localStorage)")
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
@@ -126,6 +132,7 @@ def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
     assert after["overlay"] is True and after["future"]["on"] is False and after["future"]["visible"] is False, after
     assert after["future"]["signsVisible"] == 4 and after["future"]["solidsOn"] == 0, after
     assert not any("future" in k.lower() for k in keys), keys                # the future state is never stored
+    assert not any("future" in str(v).lower() for v in values), values       # neither as a key nor as a value (mm.lastMode)
     assert errors == []
 
 
