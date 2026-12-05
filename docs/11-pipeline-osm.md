@@ -368,6 +368,22 @@ A world built with the region editor opens as `?world=<12 hex>` (the id is lower
 - **Storage keys** derive from the id: saved file `world:<id>` and terrain override `terrain:world:<id>` (IndexedDB), best time `mm.best2.world.<id>` (localStorage).
 - **No race.** A world without checkpoints hides the trial and Blitz; the surprise hunt works and the car starts at `anchors.start` (or the frame centre).
 
+## Facade photos from Mapillary (#1367)
+
+`pipeline/facades.py` cuts rectified wall photos (ground to eaves) for the buildings of one street in one Gemeinde from Mapillary street-level images (CC BY-SA 4.0). It is a maintainer step on agent-dev, never CI: it needs the Mapillary access token (Passbolt resource `c97a0094-2a65-404a-b581-1e8cab3f8ced`) in `MAPILLARY_TOKEN`, and the token is never committed or printed.
+
+```bash
+cd pipeline
+MAPILLARY_TOKEN=... ./.venv/bin/python facades.py --street Hauptstrasse --gemeinde Sisseln
+```
+
+- **Buildings.** Those with `st` = the street whose centre lies inside the Gemeinde (polygonised from `boundaries`). The street facade is the footprint edge of at least 4 m that faces a road of that name within 40 m; a building with a postal address but no such edge (the Sisslerfeld industrial site) is `off-street`.
+- **Images.** Fetched per bbox tile (< 0.01 deg², a full answer of 2000 is split) and cached with the 2048 px thumbnails under `pipeline/cache/mapillary` (git-ignored). Each image is a level camera (Mapillary's `computed_rotation` tilts about +3 deg up on the 2019 dashcam sequences) 1.4 m over the terrain, with the OpenSfM radial distortion. Per facade the best of all images within 45 m wins by visible share (sight lines against other footprints), view angle, distance and pixels per metre; the pose is then refined by up to 4 m / 1.5 m / 2 deg for the best brightness step across the wall outline (a fit at the edge of that box is dropped).
+- **Review.** `pipeline/cache/facades/<gemeinde>-<street>/index.html` shows each source image with the projected outline and the crop. Auto-accepted only at score ≥ 0.45, visible ≥ 0.8, angle ≤ 70 deg, coverage ≥ 0.9 and vegetation (green hues) ≤ 0.25; the rest is reviewed. Decisions live in the committed `pipeline/facades_<gemeinde>.json`, keyed by OSM building id: `status` `accepted` / `rejected`, optional `image` to pin a Mapillary image id, `note`. A re-run keeps them.
+- **Output.** Accepted crops `<building id>.jpg` plus `facades.json` with the image id, creator and capture date of each, as input for #1368. Not shipped as such; shipped textures stay CC BY-SA and need attribution in `CREDITS.md` and the start screen.
+- **Gables.** Only reported (`gameGableEnd`), not cut: the game's ridge runs along `rect[2]`, which on near-square houses is often turned against the real ridge, so the triangle showed sky.
+- **Sisseln, 2026-12-05.** Mapillary has two 2019 dashcam sequences along the Hauptstrasse, looking along the road, so every facade is seen at 35-80 deg. Of 49 addresses 21 are off-street, 2 have no image, 12 are accepted (7 good, 5 usable with a car, fence or steep angle) and 14 rejected (mostly hedges at the east end).
+
 ## Known limits
 
 - Water levels ignore the DEM nodata fill, so a water body over unmeasured ground keeps the fallback level `0.0`. The German side has LGL DGM1 heights since #1161; `relevel_water.py` measures every such entry again from the new terrain without a rebuild: `python relevel_water.py --world ../data/world_hochrhein.json --mmh ../data/terrain_hochrhein.mmh`.
