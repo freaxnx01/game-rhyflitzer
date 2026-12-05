@@ -29,6 +29,18 @@ ERA = "() => window.__mm.era()"
 BORDERS = "() => window.__mm.borders().on"
 
 
+def specials(page):
+    return page.evaluate("() => window.__mm.eraSpecials()")
+
+
+def jnames(page):   # the J list is filled while the dialog is open (as in test_suedspange_and_its_signs_are_gone_in_1952)
+    page.keyboard.press("j")
+    page.wait_for_function("() => window.__mm.jumpList().length > 0", timeout=60000)
+    rows = [r["n"] for r in page.evaluate("() => window.__mm.jumpList()")]
+    page.keyboard.press("Escape")
+    return rows
+
+
 def test_help_lists_ctrl_y_with_the_era_label(server):
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS)
@@ -474,4 +486,38 @@ def test_suedspange_and_its_signs_are_gone_in_1952(server):
     assert all(not s["shown"] and s["modern"] for s in past[1]), past[1]
     car, era = past[2], past[3]
     assert math.hypot(car["x"] - SUEDSPANGE_AT[0], car["z"] - SUEDSPANGE_AT[1]) > 3 and not era["goneHere"], (car, era)
+    assert page.errors == []
+
+
+@needs_world
+def test_1952_hides_special_objects(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        today = specials(page)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = specials(page)
+        b.close()
+    assert today["hallenbad"] == {"solidOff": False, "shown": True} and today["radar"]["shown"]
+    assert past["hallenbad"] == {"solidOff": True, "shown": False} and not past["radar"]["shown"]
+    assert page.errors == []
+
+
+@needs_world
+def test_1952_hides_the_straussenfarm(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.evaluate("() => window.__mm.place(2345, -318)")
+        page.wait_for_function("() => window.__mm.eraSpecials().ostriches.steps > 0", timeout=60000)
+        today = (specials(page)["ostriches"], jnames(page))
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on && !window.__mm.eraSpecials().ostriches.visible", timeout=60000)
+        s1 = specials(page)["ostriches"]; page.wait_for_timeout(3000); s2 = specials(page)["ostriches"]
+        past = jnames(page)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.eraSpecials().ostriches.fenceOff === 0", timeout=60000)
+        b.close()
+    assert today[0]["fenceTotal"] > 0 and today[0]["fenceOff"] == 0 and "Straussenfarm Sisseln" in today[1]
+    assert s1["fenceOff"] == s1["fenceTotal"] and s2["steps"] == s1["steps"]
+    assert "Straussenfarm Sisseln" not in past
     assert page.errors == []

@@ -43,7 +43,7 @@ export const LANDMARK_INFO = [
   { name: 'Fahrzeug-Depot', gemeinde: 'Eiken', at: [400, 170], jump: [337.7, 170], depot: true, modern: true },   // #553: every vehicle on the depot meadow west of the DSM site (#1301; #530: modern, not there in 1952); J lands at the strip's west end, mid-depth, facing east
   { name: 'DSM-Wasserturm', gemeinde: 'Sisseln', anchor: 'dsmWaterTower' },
   { name: 'Smile-Kreisel', gemeinde: 'Sisseln', anchor: 'smileKreisel' },
-  { name: 'Hallenbad Sissila', gemeinde: 'Sisseln', anchor: 'hallenbad' },
+  { name: 'Hallenbad Sissila', gemeinde: 'Sisseln', anchor: 'hallenbad', modern: true },   // #1240: built long after 1952
   { name: 'Bodenackerstrasse 6', gemeinde: 'Sisseln', building: 171822634 },
   { name: 'Bodenackerstrasse 10B', gemeinde: 'Sisseln', building: 171822943 },
   { name: 'Sprungschanze', gemeinde: 'Sisseln', anchor: 'jumpRamp', ramp: true },     // J puts the car on its run-up, not on a road (#80)
@@ -51,7 +51,7 @@ export const LANDMARK_INFO = [
   { name: 'Schulhaus Sisseln', gemeinde: 'Sisseln', building: 171822721 },
   { name: 'Neues Schulhaus Sisseln', gemeinde: 'Sisseln', building: 282842878 },   // #507
   { name: 'Volg Sisseln', gemeinde: 'Sisseln', building: 171822900 },               // #507: Hauptstrasse 17
-  { name: 'Straussenfarm Sisseln', gemeinde: 'Sisseln', at: [2345, -318], look: [2385, -400] },   // #846: the ostrich paddock beside the farm; J snaps to the Hauptstrasse in front, looking at the fence
+  { name: 'Straussenfarm Sisseln', gemeinde: 'Sisseln', at: [2345, -318], look: [2385, -400], modern: true },   // #846: the ostrich paddock beside the farm; J snaps to the Hauptstrasse in front, looking at the fence; #1240: not there in 1952
   // #782: village centre = OSM place node, J snaps to the nearest road
   { name: 'Dorfzentrum Oeschgen', gemeinde: 'Oeschgen', at: [3788.1, 3471.3] },
   // #782: village centre = OSM place node; the station building w164951714
