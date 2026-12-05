@@ -3,10 +3,10 @@
 // strings that carry markup go through toastHtml().
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { STRINGS, translate } from '../strings.js';
+import { PAGE_SOURCE } from './source.mjs';
 
-const HTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const HTML = PAGE_SOURCE;
 const MARKUP = /<[a-z/]|&[a-z#0-9]+;/i;
 
 function textToastKeys() {
