@@ -8,10 +8,13 @@ export const ABANDON_BUTTONS = ['abandoncancel', 'abandonok'];
 
 // #534: the tutorial has no race to restart and leaves through "End tutorial" instead of Main menu
 const TUTORIAL_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausetutorial'];
+// #582: the future tour, likewise -- "End tour" takes the place of Main menu and puts the world back to today
+const TOUR_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausetour'];
 
 // #551: cruise has no race to restart, so its menu drops "Restart race"
 export function pauseButtonsFor(mode) {
   if (mode === 'tutorial') return TUTORIAL_PAUSE;
+  if (mode === 'future') return TOUR_PAUSE;
   return mode === 'cruise' ? PAUSE_BUTTONS.filter(id => id !== 'pauserestart') : PAUSE_BUTTONS;
 }
 

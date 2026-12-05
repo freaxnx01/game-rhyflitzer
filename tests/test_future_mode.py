@@ -70,3 +70,88 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
     assert back == before, (back, before)
     assert signs_back == [True] * 4, signs_back
     assert errors == []
+
+
+TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
+
+
+def start_tour(page):
+    page.wait_for_function(MODES_OPEN, timeout=T)
+    page.click("#futurebtn")
+    page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+
+
+def arrive(page, station, k):
+    """Put the car on a station; the tour ticks it off on the next frame and its toast names it."""
+    page.evaluate("([x, z]) => window.__mm.place(x, z, 0)", [station["x"], station["z"]])
+    page.wait_for_function("(k) => window.__mm.tour().station === k", arg=k, timeout=T)
+    return page.text_content("#tuthint")
+
+
+def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        tour = page.evaluate(TOUR)
+        start_tour(page)
+        begin = page.evaluate("""() => ({ ...window.__mm.car(), future: window.__mm.future().on, tour: window.__mm.tour(),
+            line: document.querySelector('#tl .mode').textContent, pips: document.querySelector('#pips').children.length,
+            clock: getComputedStyle(document.querySelector('#tr')).display })""")
+        hints = [arrive(page, tour["stations"][0], 1)]
+        toast1 = page.evaluate("() => window.__mm.toast().text")
+        hints.append(arrive(page, tour["stations"][1], 2))
+        done = page.evaluate("() => window.__mm.tour()")
+        page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
+        result = page.evaluate("""() => ({ text: document.querySelector('#result').textContent,
+            link: document.querySelector('#result a')?.href, focus: document.activeElement.id,
+            future: window.__mm.future().on })""")
+        page.click("#tourmenubtn")
+        page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
+        after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
+        keys = page.evaluate("() => Object.keys(localStorage)")
+        b.close()
+    assert begin["future"] is True, begin
+    assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
+    assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 2, begin
+    assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
+    assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 2 and begin["clock"] == "none", begin
+    assert "Südspange" in hints[0], hints                                    # tourHintSuedspange
+    assert "Bachem" in hints[1] and "2030" in hints[1] and "illustration" in hints[1], hints   # tourHintBachem (spec, My calls)
+    assert toast1 == "Station 1/2", toast1
+    assert done["done"] is True and done["target"] is None, done
+    assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result
+    assert "The buildings in this tour are imagined, not official plans." in result["text"], result
+    assert "plattform-sisslerfeld.com" in result["text"] and result["link"] == "https://www.plattform-sisslerfeld.com/", result
+    assert "Back to main menu" in result["text"] and result["focus"] == "tourmenubtn", result
+    assert after["overlay"] is True and after["future"]["on"] is False and after["future"]["visible"] is False, after
+    assert after["future"]["signsVisible"] == 4 and after["future"]["solidsOn"] == 0, after
+    assert not any("future" in k.lower() for k in keys), keys                # the future state is never stored
+    assert errors == []
+
+
+def test_during_the_tour_ctrl_y_stays_today_and_end_tour_restores_the_present(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future", locale="de-CH")
+        start_tour(page)
+        page.keyboard.press("Control+y")
+        during = page.evaluate("() => ({ ...window.__mm.future(), toast: window.__mm.toast().text })")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        shown = page.evaluate("() => Object.fromEntries(['pauserestart', 'pausemenu', 'pausetutorial', 'pausetour'].map(i => [i, !document.getElementById(i).hidden]))")
+        label = page.text_content("#pausetour")
+        page.click("#pausetour")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=T)
+        after = page.evaluate("() => ({ ...window.__mm.future(), abandon: !document.querySelector('#abandon').hidden })")
+        page.click("#cruisebtn")
+        page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+        page.keyboard.press("Control+y")
+        cruise = page.evaluate("() => window.__mm.future()")
+        b.close()
+    assert during["on"] is True and during["era"] is False, during           # future and 1952 are never on together
+    assert "1952" in during["toast"] or "Tour" in during["toast"], during
+    assert shown == {"pauserestart": False, "pausemenu": False, "pausetutorial": False, "pausetour": True}, shown
+    assert label == "Tour beenden", label
+    assert after["on"] is False and after["visible"] is False and after["solidsOn"] == 0 and after["signsVisible"] == 4, after
+    assert after["abandon"] is False, after                                  # no clock, so no abandon question
+    assert cruise["on"] is False and cruise["era"] is True, cruise           # outside the tour Ctrl+Y works as before
+    assert errors == []

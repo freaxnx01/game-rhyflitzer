@@ -135,6 +135,11 @@ test('pauseButtonsFor_Tutorial_EndsTheTutorialInsteadOfRestartOrMainMenu', () =>
   assert.ok(!PAUSE_BUTTONS.includes('pausetutorial'), 'the other modes never show it');
 });
 
+test('pauseButtonsFor_FutureTour_EndsTheTourInsteadOfRestartOrMainMenu', () => {   // #582
+  assert.deepEqual(pauseButtonsFor('future'), ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausetour']);
+  assert.ok(!PAUSE_BUTTONS.includes('pausetour'), 'the other modes never show it');
+});
+
 test('withLobbyButton_WithMainMenu_InsertsChangeModeBeforeIt', () => {
   assert.deepEqual(withLobbyButton(pauseButtonsFor('cruise')),
     ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pauselobby', 'pausemenu']);
