@@ -12,7 +12,7 @@
 
 - Use Test-Driven Development for every task: write a failing test first, watch it fail, implement minimally to pass, verify green.
 - Bus stops only; no #1240 objects. Both plans edit `index.html` near `ERA_COLLECT`.
-- Buildless: edit `index.html` directly; no new files except none; keep tests in `tests/test_era_toggle.py`.
+- Buildless: edit `index.html` directly; no new files; keep tests in `tests/test_era_toggle.py`.
 - Run only the affected tests: `python -m pytest tests/test_era_toggle.py -k bus_stops -x` in the foreground (needs `data/world_hochrhein.json`).
 - Never `--no-verify`.
 
