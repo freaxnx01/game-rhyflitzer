@@ -521,3 +521,29 @@ def test_1952_hides_the_straussenfarm(server):
     assert s1["fenceOff"] == s1["fenceTotal"] and s2["steps"] == s1["steps"]
     assert "Straussenfarm Sisseln" not in past
     assert page.errors == []
+
+
+@needs_world
+def test_1952_hides_bus_stops_and_their_prompt(server):
+    """#1242: the Postautos are off in 1952, so their stops -- pole, shelter, board, zigzag, collider, E prompt -- go too."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => window.__mm.busStops && window.__mm.postauto().ready", timeout=240000)
+        stop = page.evaluate("() => window.__mm.busStops()[0]")
+        today = page.evaluate(ERA)
+        page.evaluate("([x, z]) => window.__mm.place(x, z)", [stop["pole"][0], stop["pole"][1]])
+        near0 = page.evaluate("() => window.__mm.timetable().near")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = page.evaluate(ERA)
+        near1 = page.evaluate("() => window.__mm.timetable().near")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        back = page.evaluate(ERA)
+        b.close()
+    assert today["busStopGroups"] > 0 and today["visible"] and today["busStopSolidsOff"] == 0, today
+    assert near0 == stop["uic"], near0
+    assert not past["visible"] and past["busStopSolidsOff"] == past["busStopSolids"] > 0, past
+    assert near1 is None, near1
+    assert back["visible"] and back["busStopSolidsOff"] == 0, back
+    assert page.errors == []
