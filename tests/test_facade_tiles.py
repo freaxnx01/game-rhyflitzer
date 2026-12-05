@@ -1,4 +1,4 @@
-"""#1368: photo facade tiles -- with the shipped empty FACADE_TILES no photo role exists and nothing
+"""#1368: photo facade tiles -- with an empty FACADE_TILES no photo role exists and nothing
 changes; a test manifest served through page.route turns the roles on in both styles. Slow
 (Playwright): run in the foreground."""
 import json
@@ -25,9 +25,9 @@ def open_page(p, server, manifest=None):
     page = b.new_page(viewport={"width": 640, "height": 360})
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
     if manifest is not None:
-        src = re.sub(r"export const FACADE_TILES = \{[^}]*\};",
+        src = re.sub(r"export const FACADE_TILES = \{.*?\n\};",   # the shipped manifest nests one object per type
                      f"export const FACADE_TILES = {json.dumps(manifest)};",
-                     TILES_JS.read_text(encoding="utf-8"))
+                     TILES_JS.read_text(encoding="utf-8"), count=1, flags=re.S)
         assert json.dumps(manifest) in src, "the manifest replacement did not apply"
         page.route("**/facadetiles.js", lambda r: r.fulfill(content_type="text/javascript", body=src))
         page.route("**/textures/facades/*", lambda r: r.fulfill(path=str(FIXTURES / Path(r.request.url).name)))
@@ -39,7 +39,7 @@ def open_page(p, server, manifest=None):
 @needs_world
 def test_emptyManifest_noPhotoRoles(server):
     with sync_playwright() as p:
-        br, page = open_page(p, server)
+        br, page = open_page(p, server, {})
         ft = page.evaluate("() => window.__mm.facadeTypes()")
         assert ft["photo"] == 0
         assert sum(ft["byType"].values()) > 0
@@ -63,7 +63,7 @@ def test_houseManifest_rolesInBothStyles(server):
 @needs_world
 def test_publicTileWithoutDoor_keepsCanvasDoor(server):
     with sync_playwright() as p:
-        br, page = open_page(p, server)      # the shipped empty manifest: today's canvas doors
+        br, page = open_page(p, server, {})  # an empty manifest: today's canvas doors
         doors = page.evaluate("() => window.__mm.counts.houseDoors")
         br.close()
         br, page = open_page(p, server, {"public": {"variants": 1, "door": False}})

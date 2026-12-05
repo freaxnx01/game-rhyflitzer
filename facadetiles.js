@@ -5,8 +5,9 @@
 // The helpers it needs from index.html (PITCHED, isRowHouse, isBodenacker6) are passed in, so this module
 // stays testable under node.
 
-// empty until the photos exist (#1396): { farm: { variants: 2, door: true }, ... }
+// farm: Hauptstrasse 20 Sisseln from Mapillary (CC BY-SA 4.0, textures/facades/LICENSE.md); the rest waits for photos (#1396)
 export const FACADE_TILES = {
+  farm: { variants: 1, door: false },
 };
 
 // the types, in classifier order (first match wins)

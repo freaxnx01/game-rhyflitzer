@@ -2,6 +2,7 @@
 // role only when the manifest lists that type. Pure module, no imports from index.html.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { FACADE_TYPES, FACADE_TILES, facadeType, facadeVariant, tileFor } from '../facadetiles.js';
 
 const H = { pitched: new Set(['gable', 'hipped']), isRowHouse: () => false, isBodenacker6: () => false };
@@ -37,4 +38,12 @@ test('tileFor_listedType_variantAndDoor', () =>
 test('FACADE_TYPES_shipped_isTheSixTypes', () =>
   assert.deepEqual(FACADE_TYPES, ['public', 'industrial', 'farm', 'house', 'block', 'low']));
 
-test('FACADE_TILES_shipped_isEmpty', () => assert.deepEqual(FACADE_TILES, {}));
+test('FACADE_TILES_shipped_isFarmOnly', () => assert.deepEqual(FACADE_TILES, { farm: { variants: 1, door: false } }));
+
+test('FACADE_TILES_shipped_everyTileFileExists', () => {
+  for (const [type, entry] of Object.entries(FACADE_TILES)) for (let n = 1; n <= entry.variants; n++) {
+    const names = [`${type}_${n}`, ...(entry.door ? [`${type}_${n}_door`] : [])];
+    for (const name of names) for (const suffix of ['', '@2x'])
+      assert.ok(existsSync(new URL(`../textures/facades/${name}${suffix}.png`, import.meta.url)), `${name}${suffix}.png`);
+  }
+});
