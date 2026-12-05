@@ -7983,7 +7983,7 @@ function netRaceBoard() {
   NET.link.broadcast(msg);
   netApplyBoard(msg.rows, msg.over);
 }
-function netApplyBoard(rows, over) { NET.race.board = rows; NET.race.over = over; renderNetBoard(); if (over) showNetResult(rows); }
+function netApplyBoard(rows, over) { NET.race.board = rows; NET.race.over = over; renderNetBoard(); if (over) { closePause(); showNetResult(rows); } }
 const gapText = (ms) => (ms === null ? '—' : `${(ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'always' })} s`);
 
 // #1281: the own place large, then one row per player in standings order. #1337: the right cell sits on a second line
@@ -8733,7 +8733,7 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 const PAUSE = { on: false, confirm: false, frame: 0 };
 // #1284: the abandon/leave question dialog state: kind is 'run' or 'mp', from is 'pause' or 'lobby'
 const ABANDON = { kind: 'run', from: null };
-const inRun = () => canPause($('overlay').hidden, R.state);
+const inRun = () => canPause($('overlay').hidden, R.state, NET.race);
 const holdSound = (on) => SFX.hold('menu', on);   // #14: one of several hold reasons -- a hidden tab holds 'tab' and must not release this one
 const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), 'pauselobby'])];
 const netHostDriving = () => NET.role === 'H' && NET.session;   // #1110: only the host, only while the shared drive runs
