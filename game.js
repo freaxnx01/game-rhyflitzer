@@ -1968,10 +1968,11 @@ function busStop(layout, name, rows) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(S.w, S.h, 0.06), glass); back.position.set(0, S.h / 2, S.back - 0.05); g.add(back);
     for (const sd of [-1, 1]) { const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, S.h, S.d), glass); side.position.set(sd * (S.w / 2 - 0.03), S.h / 2, mid); g.add(side); }
     for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, S.h, 6), new THREE.MeshLambertMaterial({ color: 0x4a515e })); post.position.set(sd * (S.w / 2 - 0.1), S.h / 2, S.front + 0.1); g.add(post); }
-    addSolid(shelterCollider(layout, b));   // #760: solid for the car, heli floor and camera; carOnly, so on foot you step in under the roof
+    const shelterSolid = shelterCollider(layout, b);   // #760: solid for the car, heli floor and camera; carOnly, so on foot you step in under the roof
+    shelterSolid.modern = true; shelterSolid.busStop = true; ERA.solids.push(shelterSolid); addSolid(shelterSolid);   // #1242: off in 1952, like the stop above it; not in OBB, so foot collision is unchanged
   }
   g.position.set(layout.pole[0], b, layout.pole[1]); g.rotation.y = -layout.yaw;
-  signs.add(g);
+  g.userData.busStop = true; ERA.group.add(g);   // #1242: the Postautos are off in 1952, so their stops go with them
 }
 // #712: the yellow zigzag (SSV 6.21) along the kerb, 16 m centred on the stand point, on the road surface
 let ZIGZAG_TEX = null;
@@ -1980,7 +1981,8 @@ function stopZigzag(route, s, roadW) {
   if (line.length < 2) return;
   ZIGZAG_TEX ??= zigzagTex();
   const geo = ribbonGeo(line, STOP.zigzag.w / 2, 0.05, 2, true);
-  decals.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: ZIGZAG_TEX, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET })));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: ZIGZAG_TEX, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }));
+  mesh.userData.busStop = true; ERA.group.add(mesh);   // #1242: the marking belongs to the stop, so it is gone in 1952 too
 }
 // #712: the width of the road nearest a point (the stop's road), 6 m when none is within reach
 function roadWidthAt(x, z) { let best = null; for (const { r, i } of gridQuery(ROAD_GRID, x, z, 8)) { const d = segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) - r.w / 2; if (!best || d < best.d) best = { d, w: r.w }; } return best ? best.w : 6; }
@@ -5365,7 +5367,7 @@ window.__mm.blitz = () => ({ mode: R.mode, left: R.left, timeUp: !!R.timeUp, don
 window.__mm.blitzSetLeft = (s) => { R.left = s; };
 window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null, len: AUTOP.st ? AUTOP.st.route.len : 0, left: AUTOP.st ? AUTOP.st.route.len - AUTOP.st.s : 0, signals: AUTOP.st ? AUTOP.st.signals.length : 0, signalList: AUTOP.st ? AUTOP.st.signals : [], blinker: HUD.blinker, last: AUTOP.last });
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
-window.__mm.stopSignFaces = () => { signs.updateMatrixWorld(true); const n = new THREE.Vector3(); return signs.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
+window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
 window.__mm.postauto = () => ({ ready: POSTAUTO.ready, clock: postautoClock(), model: gltfState('bus'), follow: POSTAUTO.follow,   // #500: read-only, for the test; #707: the followed bus key and the panel's DOM state
   floor: gltfState('bus') === 'ready' ? { faces: GLTF_CARS.bus.floorFaces, shellSide: GLTF_CARS.bus.mats.all.find((m) => m.name === 'Plain_7')?.side ?? null } : null,   // #709: the floor copy; the shell stays THREE.FrontSide = 0 (#723)
@@ -5436,7 +5438,7 @@ window.__mm.setFootY = (y) => { P.y = y; FOOT.vy = 0; FOOT.eye = null; FOOT.mv =
 window.__mm.footSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) { stepOnFoot(1 / 60); stepInterior(1 / 60); stepRace(1 / 60); } for (const k of hold) keys[k] = false; stepCamera(1 / 60); return window.__mm.foot(); };
 window.__mm.footLook = (dx, dy) => { footMouse(dx, dy); FOOT.view = null; return window.__mm.foot(); };   // #895: tests and screenshot scripts read the new pitch at once
 // tests: the nearest plain building box (no bridge, ring, circle, low or hideout wall) to (x, z)
-window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a, o) => !a || o.hw * o.hd > a.hw * a.hd ? o : a, null); return { pastHouses: (window.__mm.counts.eraHouses || 0), pastModernBoxes: ERA.solids.filter(o => !o.bridge).length, pastHouseSolidsOn: ERA.pastSolids.filter(o => !o.off).length, pastSample: ph ? [ph.x, ph.z] : null, insidePast: ERA.pastSolids.some(o => solidHolds(o, P.x, P.z)), pastVisible: ERA.past.visible, pastFields: (window.__mm.counts.eraFields || {}).n || 0, pastMaterials: Object.fromEntries(Object.entries(ERA.pastMesh).map(([r, m]) => [r, m.material.uuid])), landmarkSolidsOff: ERA.solids.filter(o => o.landmark && o.off).length, parkingHidden: ERA.on ? ERA.lots : 0, available: eraAvailable(WORLD), on: ERA.on, solids: ERA.solids.length, off: ERA.solids.filter(o => o.off).length, visible: ERA.group.visible, sample: s ? [s.x, s.z] : null, inside: ERA.solids.some(o => solidHolds(o, P.x, P.z)), materials: Object.fromEntries(Object.entries(ERA.mesh).map(([r, m]) => [r, m.material.uuid])), goneHere: goneUnderCar(), jumpableRoads: ROADS.filter(jumpable).length, jumpsOnGone: eraJumpEntries(JUMP_ENTRIES).filter(landsOnGoneRoad).length, buses: POSTAUTO.buses.filter(b => b.phase !== 'done').length, ...eraRoadProbe() }; };   // #530
+window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a, o) => !a || o.hw * o.hd > a.hw * a.hd ? o : a, null); return { pastHouses: (window.__mm.counts.eraHouses || 0), pastModernBoxes: ERA.solids.filter(o => !o.bridge && !o.busStop).length, /* #1242: a stop's shelter collider is not in OBB, so the minimap never painted it */ pastHouseSolidsOn: ERA.pastSolids.filter(o => !o.off).length, pastSample: ph ? [ph.x, ph.z] : null, insidePast: ERA.pastSolids.some(o => solidHolds(o, P.x, P.z)), pastVisible: ERA.past.visible, pastFields: (window.__mm.counts.eraFields || {}).n || 0, pastMaterials: Object.fromEntries(Object.entries(ERA.pastMesh).map(([r, m]) => [r, m.material.uuid])), landmarkSolidsOff: ERA.solids.filter(o => o.landmark && o.off).length, busStopGroups: ERA.group.children.filter(c => c.userData.busStop).length, busStopSolids: ERA.solids.filter(o => o.busStop).length, busStopSolidsOff: ERA.solids.filter(o => o.busStop && o.off).length, parkingHidden: ERA.on ? ERA.lots : 0, available: eraAvailable(WORLD), on: ERA.on, solids: ERA.solids.length, off: ERA.solids.filter(o => o.off).length, visible: ERA.group.visible, sample: s ? [s.x, s.z] : null, inside: ERA.solids.some(o => solidHolds(o, P.x, P.z)), materials: Object.fromEntries(Object.entries(ERA.mesh).map(([r, m]) => [r, m.material.uuid])), goneHere: goneUnderCar(), jumpableRoads: ROADS.filter(jumpable).length, jumpsOnGone: eraJumpEntries(JUMP_ENTRIES).filter(landsOnGoneRoad).length, buses: POSTAUTO.buses.filter(b => b.phase !== 'done').length, ...eraRoadProbe() }; };   // #530
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
@@ -7909,6 +7911,7 @@ window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BOR
 const TTV = { open: false, from: 'world', view: 'stop', uic: null, name: '', line: null, dir: 0, page: 0 };
 // the stop whose board is in reach: on foot the walker's own reach, in the car further out but only while nearly standing
 function stopNear() {
+  if (ERA.on) return null;   // #1242: no stop stands in 1952, so no board is ever in reach
   if (!POSTAUTO.ready || TRAIN.on || FLY.on || WRECK_S.on || !LEVELS.isSurface()) return null;
   if (FOOT.on) return INT.indoors ? null : stopInReach(POSTAUTO.stops, P.x, P.z, TIMETABLE.reachFoot);
   if (Math.hypot(P.vx, P.vz) >= TIMETABLE.reachSpeed) return null;
