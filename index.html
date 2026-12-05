@@ -355,11 +355,12 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
-   on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly */
-:root{--pausegap:0px}
-@media not (pointer:coarse){:root{--pausegap:56px}}
+   on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
+   is set in the (pointer:coarse) block below, not by a negated query: `not (pointer:coarse)` is Media Queries 4
+   syntax that Safari only parses from 16.4, and an engine that drops the rule would leave the desktop gap at 0 */
+:root{--pausegap:56px}
 @media (pointer:coarse){
-  :root{--trdrop:88px;--tlbottom:110px}   /* below the clock plate #tr / the mission plate #tl */
+  :root{--trdrop:88px;--tlbottom:110px;--pausegap:0px}   /* below the clock plate #tr / the mission plate #tl; the pause button is in the thumb column, not above the Navi */
   #tr .lbl{display:none}   /* the clock needs no caption on a phone, and the map moves up by its height */
   #speedo{display:none}
   /* stacked number over "km/h", centred in the gap between the stick (right edge 120) and the brake (left edge 100vw - 152) */
