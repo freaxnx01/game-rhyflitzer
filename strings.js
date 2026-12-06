@@ -210,6 +210,24 @@ const en = {
   tutResultTitle: 'Tutorial done',
   tutResultNext: 'Next: Viewpoints or Cruise',
   tutPause: 'End tutorial',
+  /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
+  future: 'Sisslerfeld tomorrow',
+  modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
+  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, and imagined production halls on the Bachem plot. Two stations, no clock, no score. The buildings are an illustration, not official plans.',
+  ribbonText: 'Südspange open',
+  boardText: 'Bachem · production from 2030 · illustration, not a plan',
+  tourStationsLabel: 'stations',
+  tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
+  tourTarget: (n, of) => `Station ${n}/${of}`,
+  tourStationOk: (n, of) => `Station ${n}/${of}`,
+  tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
+  tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
+  tourEndTitle: 'Sisslerfeld tomorrow: tour complete!',
+  tourEndText: 'This is how the Sisslerfeld could look in a few years: the Südspange takes traffic out of the villages, and new halls bring jobs to the Fricktal. The buildings in this tour are imagined, not official plans.',
+  tourEndMore: 'More about the future of the Sisslerfeld:',
+  tourBackToMenu: 'Back to main menu',
+  pauseEndTour: 'End tour',
+  eraNoFuture: 'No 1952 during the tour',
   /* #1090 discovery hints: one short sentence per feature, shown while the game runs. The card puts the key cap next to it. */
   hintHeli: 'There is a helicopter — it takes off right where you stand',
   hintJumpTo: 'Jump straight to any place in the world',
@@ -534,6 +552,8 @@ const en = {
   creditArgovia: 'Radio Argovia: the live stream of Radio Argovia, played unchanged',
   creditKnight: '3D model „KITT - Knight Rider" by thenerdybirdy (Sketchfab), CC BY 4.0; rescaled, plain interior materials, the number plate removed, the scanner light rebuilt to sweep',
   creditPlattform: 'Plattform Sisslerfeld: measurements courtesy of Verein Plattform Sisslerfeld (construction Häring AG)',
+  creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582: the link; the line below names the other sources
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan.',
   // ---- #509 About ----
   aboutBtn: 'About',
   // ---- #842 Settings ----
@@ -603,6 +623,7 @@ const en = {
   aboutModels: '3D models',
   aboutCredits: 'Credits',
   aboutData: 'Data',
+  aboutFuture: 'Sisslerfeld tomorrow',
   aboutOsm: '© OpenStreetMap contributors, ODbL',
   aboutSwisstopo: 'Terrain swissALTI3D, building heights swissSURFACE3D, Swiss border swissBOUNDARIES3D, Holzbrücke reference swissBUILDINGS3D © swisstopo',
   aboutLgl: 'Terrain of the German bank: DGM1, Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (resampled to 8 m)',
@@ -1147,6 +1168,24 @@ const de = {
   tutResultTitle: 'Tutorial geschafft',
   tutResultNext: 'Weiter: Aussichtspunkte oder Herumfahren',
   tutPause: 'Tutorial beenden',
+  /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
+  future: 'Sisslerfeld morgen',
+  modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
+  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange und erdachte Produktionshallen auf dem Bachem-Areal. Zwei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
+  ribbonText: 'Südspange eröffnet',
+  boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
+  tourStationsLabel: 'Stationen',
+  tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
+  tourTarget: (n, of) => `Station ${n}/${of}`,
+  tourStationOk: (n, of) => `Station ${n}/${of}`,
+  tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
+  tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
+  tourEndTitle: 'Sisslerfeld morgen: Tour geschafft!',
+  tourEndText: 'So könnte das Sisslerfeld in ein paar Jahren aussehen: Die Südspange entlastet die Dörfer, und neue Hallen bringen Arbeitsplätze ins Fricktal. Die Gebäude in dieser Tour sind Fantasie und keine offizielle Planung.',
+  tourEndMore: 'Mehr zur Zukunft des Sisslerfelds:',
+  tourBackToMenu: 'Zurück ins Hauptmenü',
+  pauseEndTour: 'Tour beenden',
+  eraNoFuture: 'Kein 1952 während der Tour',
   /* #1090 Hinweise */
   hintHeli: 'Es gibt einen Helikopter — er hebt dort ab, wo Du stehst',
   hintJumpTo: 'Spring direkt zu jedem Ort der Welt',
@@ -1469,6 +1508,8 @@ const de = {
   creditArgovia: 'Radio Argovia: der Livestream von Radio Argovia, unverändert abgespielt',
   creditKnight: '3D-Modell „KITT - Knight Rider" von thenerdybirdy (Sketchfab), CC BY 4.0; neu skaliert, schlichte Materialien im Innenraum, Nummernschild entfernt, das Lauflicht neu aufgebaut, damit es hin und her läuft',
   creditPlattform: 'Plattform Sisslerfeld: Masse freundlicherweise zur Verfügung gestellt vom Verein Plattform Sisslerfeld (Bau Häring AG)',
+  creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung.',
   // ---- #509 Über ----
   aboutBtn: 'Über',
   // ---- #842 Einstellungen ----
@@ -1538,6 +1579,7 @@ const de = {
   aboutModels: '3D-Modelle',
   aboutCredits: 'Credits',
   aboutData: 'Daten',
+  aboutFuture: 'Sisslerfeld morgen',
   aboutOsm: '© OpenStreetMap-Mitwirkende, ODbL',
   aboutSwisstopo: 'Gelände swissALTI3D, Gebäudehöhen swissSURFACE3D, Landesgrenze swissBOUNDARIES3D, Massstab Holzbrücke swissBUILDINGS3D © swisstopo',
   aboutLgl: 'Gelände deutsches Rheinufer: DGM1, Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (auf 8 m umgerechnet)',

@@ -7,6 +7,7 @@ import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid,
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
+import { FUTURE_TOUR, tourFor, futureShown, BACHEM } from './future.js';   // #582
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -1132,6 +1133,8 @@ let FINISH = mk('Münsterplatz Bad Säckingen', 452, 464);
 let START = { x: V(1140, 685)[0], z: V(1140, 685)[1], th: Math.PI };
 // OSM world: race points come from the anchors, snapped onto the nearest drivable (non-motorway, non-bridge) road within 60 m
 const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0 };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today
+// #582: the future state -- group = what exists only in „Sisslerfeld morgen" (hidden today), present = what stands only today (the Südspange's site signs)
+const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], ribbon: null, board: null };
 const snapRoad = (x, z) => { let best = null; for (const r of ROADS) { if (r.bridge || r.cls === 'motorway' || !eraShown(r, ERA.on)) continue; const n = nearestOnPolyline(r.pts, x, z); if (!best || n.d < best.n.d) best = { r, n }; } if (!best || best.n.d > 60) return [x, z]; const { r, n } = best, p = r.pts; let acc = 0; for (let i = 0; i < p.length - 1; i++) { const L2 = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc + L2 >= n.t) { const u = (n.t - acc) / (L2 || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * u, p[i][1] + (p[i + 1][1] - p[i][1]) * u]; } acc += L2; } return [x, z]; };
 if (L && L.anchors.cps.length) {
   CPS = L.anchors.cps.map(c => { const [x, z] = snapRoad(c.x, c.z); return { n: c.n, x, z }; });
@@ -1148,11 +1151,12 @@ else if (L) RAMP = null;   // #127: a region without a Sprungschanze anchor has 
 // ---------- geometry builders ----------
 const parts = {};
 const partsModern = {}, partsPast = {}; let ERA_COLLECT = false, ERA_PAST = false;   // #530: while a modern (post-1952) building is built, push() and pushOBB() file it under the time layer
+const partsFuture = {}; let FUTURE_COLLECT = false;   // #582: the same for a building that stands only in the future state
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { ((ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not
+function push(role, geo) { ((FUTURE_COLLECT ? partsFuture : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer
 function colorize(geo, c, darkBottom = 0) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { let f = 1; if (darkBottom && p.getY(i) < darkBottom) f = 0.72; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? y + dark : 0); push(role, g); }
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -1300,7 +1304,7 @@ function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(
 // ---------- placement bookkeeping ----------
 const OBB = [];
 function addOBB(x, z, w, d, rot, h) { pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h }); }
-function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on
+function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one
 // solid for the car, the helicopter floor and the camera, but not a building: not in OBB, so not on the minimap (#131 trees)
 function addSolid(o) { const e = o.hw + o.hd; gridAdd(OBB_GRID, o.x - e, o.z - e, o.x + e, o.z + e, o); }
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
@@ -1605,11 +1609,14 @@ function signPanel(g, tex, w, h, y) {
     m.position.set(0, y, signPanelZ(back)); if (back) m.rotation.y = Math.PI; g.add(m);
   }
 }
+// #582: the Südspange is a building site today; once it is finished these two signs are gone, so they are present-only
+const PRESENT_SIGN_KINDS = new Set(['baustelle', 'fahrverbot']);
 function roadSign(kind, x, z, rot, build, panel, modern = false) {   // #822: panel = the main panel's shape for poleTop; #1150: modern signs go to the time layer
   const top = poleTop(panel), g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(POLE_R, POLE_R, top, 8), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }));
   pole.position.y = top / 2; g.add(pole); build(g, signTextures());
   g.position.set(x, terrainH(x, z), z); g.rotation.y = Math.PI / 2 - rot; g.traverse(o => o.castShadow = true); (modern ? ERA.group : signs).add(g);
-  ROAD_SIGNS.push({ kind, x, z, ...(modern ? { modern: true } : {}) });
+  const present = PRESENT_SIGN_KINDS.has(kind); if (present) FUTURE.present.push(g);   // #582
+  ROAD_SIGNS.push({ kind, x, z, ...(modern ? { modern: true } : {}), ...(present ? { present: true } : {}) });
 }
 function baustelleSign(x, z, rot, modern = false) {
   roadSign('baustelle', x, z, rot, (g, T) => {
@@ -1619,6 +1626,101 @@ function baustelleSign(x, z, rot, modern = false) {
 }
 function fahrverbotSign(x, z, rot, modern = false) {
   roadSign('fahrverbot', x, z, rot, (g, T) => { signPanel(g, T.disc, 0.9, 0.9, 2.1); signPanel(g, T.fahrverbot, 1.2, 0.4, 1.4); }, { shape: 'disc', y: 2.1, d: 0.9 * 248 / 256 }, modern);   // #822: 4/256 border gap each side
+}
+// ---------- #582 „Sisslerfeld morgen": everything the future state adds to the world. Built hidden with the world
+// (into FUTURE.group / FUTURE.solids) and switched on by setFuture(); today's world is untouched while it is off.
+const FUTURE_SIGNS = [];   // the boards carry translated text, so a language switch redraws their canvases (like relabelFerrisSign)
+function futureSignTex(w, h, draw) { const tex = makeTex(w, h, (g) => draw(g, w, h), { alpha: true }); FUTURE_SIGNS.push({ tex, draw }); return tex; }
+function relabelFuture() { for (const s of FUTURE_SIGNS) { const im = s.tex.image; s.draw(im.getContext('2d'), im.width, im.height); s.tex.needsUpdate = true; } }
+// a board's text, one line per „ · " part, so the long sentence stays readable from the road
+function drawBoardText(g, w, h, text, bg, fg, border) {
+  const lines = text.split(' · ');
+  g.clearRect(0, 0, w, h); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = border; g.lineWidth = h * 0.035; g.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${Math.floor(h / (lines.length + 1.1))}px "Barlow Condensed", sans-serif`;
+  lines.forEach((t, i) => g.fillText(t, w / 2, h * (i + 1) / (lines.length + 1), w * 0.9));
+}
+const futureSurfaceY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z) + 0.01);   // as disc(): on the road where there is one, else on the ground
+// the heading a named road runs at where it passes (x, z), and how wide it is there
+function roadRunAt(x, z, name) {
+  let best = null;
+  for (const r of ROADS) { if (r.n !== name) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) { const d = segDist(x, z, ...r.pts[i], ...r.pts[i + 1]);
+      if (!best || d < best.d) best = { d, a: Math.atan2(r.pts[i + 1][1] - r.pts[i][1], r.pts[i + 1][0] - r.pts[i][0]), w: r.w }; } }
+  return best;
+}
+// spec decision 8: the finished road reads as finished -- a bright centre dash line and two edge lines over today's markings
+function futureFreshMarkings() {
+  const geos = [];
+  for (const r of ROADS) {
+    if (r.n !== 'Südspange' || r.bridge) continue;
+    const pts = resample(dropRepeats(r.pts), 2);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 0.2) continue;
+      const a = Math.atan2(z1 - z0, x1 - x0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      const strips = [[-(r.w / 2 - 0.4), 0.12], [r.w / 2 - 0.4, 0.12]];   // the two edge lines, continuous
+      if (i % 3 === 0) strips.push([0, 0.14]);                            // the centre line, 2 m painted per 6 m
+      for (const [off, wid] of strips) {
+        const px = mx - Math.sin(a) * off, pz = mz + Math.cos(a) * off;
+        const g = new THREE.PlaneGeometry(len, wid, Math.max(1, Math.round(len)), 1);
+        g.rotateX(-Math.PI / 2); g.rotateY(-a); g.translate(px, 0, pz);
+        const p = g.attributes.position;
+        for (let k = 0; k < p.count; k++) p.setY(k, futureSurfaceY(p.getX(k), p.getZ(k)) + 0.035);
+        geos.push(g);
+      }
+    }
+  }
+  if (!geos.length) return;
+  const off = DECAL_DEPTH_OFFSET * 2;   // over today's markings, which already sit at DECAL_DEPTH_OFFSET
+  FUTURE.group.add(new THREE.Mesh(mergeGeometries(geos, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off })));
+}
+// spec decision 8: the opening scene at station 1 -- a ribbon across the road, its banner, and flags along both shoulders
+function futureOpening(x, z) {
+  const run = roadRunAt(x, z, 'Südspange');
+  if (!run) return;
+  const a = run.a, nx = -Math.sin(a), nz = Math.cos(a), span = run.w / 2 + 1.6, y0 = futureSurfaceY(x, z);
+  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), cloth = new THREE.MeshLambertMaterial({ color: 0xd42a20, side: THREE.DoubleSide });
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.4, 8), steel); p.position.set(x + nx * span * s, y0 + 2.7, z + nz * span * s); FUTURE.group.add(p); }
+  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(span * 2, 0.5, 0.1), new THREE.MeshLambertMaterial({ color: 0xd42a20 }));
+  ribbon.position.set(x, y0 + 1.15, z); ribbon.rotation.y = -(a + Math.PI / 2); FUTURE.group.add(ribbon);
+  const banner = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 256, (g, w, h) => drawBoardText(g, w, h, tr('ribbonText'), '#f5efe0', '#1f2a22', '#d42a20')), transparent: true });
+  for (const back of [false, true]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(span * 2, span / 2), banner); m.position.set(x, y0 + 4.4, z); m.rotation.y = Math.PI / 2 - a + (back ? Math.PI : 0); FUTURE.group.add(m); }
+  for (const along of [-26, -13, 13, 26]) for (const s of [-1, 1]) {
+    const fx = x + Math.cos(a) * along + nx * (span + 0.9) * s, fz = z + Math.sin(a) * along + nz * (span + 0.9) * s, fy = futureSurfaceY(fx, fz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 6, 6), steel); pole.position.set(fx, fy + 3, fz); FUTURE.group.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), cloth); flag.position.set(fx + Math.cos(a) * 0.7, fy + 5.1, fz + Math.sin(a) * 0.7); flag.rotation.y = -a; FUTURE.group.add(flag);
+  }
+  FUTURE.ribbon = [x, z];
+}
+// the imagined Bachem halls: plain light-grey boxes with a flat roof, no logo (future.js BACHEM says why), solid while the future is on
+function futureHalls(halls) {
+  FUTURE_COLLECT = true;
+  for (const h of halls) {
+    const b = terrainH(h.x, h.z);
+    box(h.w, h.h, h.d, h.x, b, h.z, h.rot, col('#cfd4d8'), 'hall', [8, 8], 0);
+    box(h.w + 1.6, 0.7, h.d + 1.6, h.x, b + h.h, h.z, h.rot, col('#aeb4ba'), 'stone', [8, 8], 0);
+    addOBB(h.x, h.z, h.w, h.d, h.rot, b + h.h);
+  }
+  FUTURE_COLLECT = false;
+}
+// spec decision 9: a plain construction board by the road in front of the halls -- no logo, so it cannot read as official
+function futureBoard(b) {
+  const y0 = futureSurfaceY(b.x, b.z), th = Math.PI / 2 - b.rot;
+  const frame = new THREE.MeshLambertMaterial({ color: 0x8a8f96 });
+  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => drawBoardText(g, w, h, tr('boardText'), '#f5efe0', '#1f2a22', '#8a8f96')) });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(7, 1.8, 0.12), [frame, frame, frame, frame, face, frame]);
+  board.position.set(b.x, y0 + 2.6, b.z); board.rotation.y = th; FUTURE.group.add(board);
+  for (const s of [-2.7, 2.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 6), frame); p.position.set(b.x + Math.sin(b.rot) * s, y0 + 1.7, b.z - Math.cos(b.rot) * s); FUTURE.group.add(p); }
+  FUTURE.board = [b.x, b.z];
+}
+function futureBuild(tour) {
+  if (!tour) return;   // no tour, no future content: a generated world and the other regions stay as they are
+  futureFreshMarkings();
+  futureOpening(tour.stations[0].x, tour.stations[0].z);
+  futureHalls(BACHEM.halls);
+  futureBoard(BACHEM.board);
 }
 function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on four wheels, red cab in front (local +x), serving hatch and awning on the local -z side, hand-painted roof board; generic look, no logo (docs/07); solid
   const b = terrainH(x, z), c = Math.cos(rot), s = Math.sin(rot), R = (ox, oz) => [x + ox * c - oz * s, z + ox * s + oz * c];
@@ -2497,6 +2599,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
     if (at('plattform')) plattformTower(at('plattform').x, at('plattform').z);
     if (HIDE) hideoutBuild();   // #102
     for (const s of Object.values(lm)) { const m = !!s.modern; if (s.kind === 'baustelle') baustelleSign(s.x, s.z, s.rot, m); else if (s.kind === 'fahrverbot') fahrverbotSign(s.x, s.z, s.rot, m); }   // #42, #1150: the Südspange's site signs go with the road into the time layer
+    futureBuild(tourFor(REGION));   // #582: the finished Südspange and the imagined Bachem halls, all hidden until setFuture(true)
   }
   await loadStage('trees');
   // trees along both banks and scattered
@@ -2819,8 +2922,9 @@ function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.use
 for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m); MESH[role] = m; freeCpuCopy(m); delete parts[role]; }
 for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
 for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
-ERA.past.visible = false; scene.add(ERA.group, ERA.past);
-const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown
+for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); FUTURE.group.add(m); FUTURE.mesh[role] = m; freeCpuCopy(m); delete partsFuture[role]; }   // #582: what exists only in the future state
+ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group);
+const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
   INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; scene.add(INT.housing);
   const h = INT.hall, rd = STAIRHALL.roofDoor;   // the dark roof-door panel on the housing's left face
@@ -3444,7 +3548,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); hemi.intensity = St.hemi; sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); hemi.intensity = St.hemi; sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -5440,6 +5544,8 @@ window.__mm.footLook = (dx, dy) => { footMouse(dx, dy); FOOT.view = null; return
 // tests: the nearest plain building box (no bridge, ring, circle, low or hideout wall) to (x, z)
 window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a, o) => !a || o.hw * o.hd > a.hw * a.hd ? o : a, null); return { pastHouses: (window.__mm.counts.eraHouses || 0), pastModernBoxes: ERA.solids.filter(o => !o.bridge && !o.busStop).length, /* #1242: a stop's shelter collider is not in OBB, so the minimap never painted it */ pastHouseSolidsOn: ERA.pastSolids.filter(o => !o.off).length, pastSample: ph ? [ph.x, ph.z] : null, insidePast: ERA.pastSolids.some(o => solidHolds(o, P.x, P.z)), pastVisible: ERA.past.visible, pastFields: (window.__mm.counts.eraFields || {}).n || 0, pastMaterials: Object.fromEntries(Object.entries(ERA.pastMesh).map(([r, m]) => [r, m.material.uuid])), landmarkSolidsOff: ERA.solids.filter(o => o.landmark && o.off).length, busStopGroups: ERA.group.children.filter(c => c.userData.busStop).length, busStopSolids: ERA.solids.filter(o => o.busStop).length, busStopSolidsOff: ERA.solids.filter(o => o.busStop && o.off).length, parkingHidden: ERA.on ? ERA.lots : 0, available: eraAvailable(WORLD), on: ERA.on, solids: ERA.solids.length, off: ERA.solids.filter(o => o.off).length, visible: ERA.group.visible, sample: s ? [s.x, s.z] : null, inside: ERA.solids.some(o => solidHolds(o, P.x, P.z)), materials: Object.fromEntries(Object.entries(ERA.mesh).map(([r, m]) => [r, m.material.uuid])), goneHere: goneUnderCar(), jumpableRoads: ROADS.filter(jumpable).length, jumpsOnGone: eraJumpEntries(JUMP_ENTRIES).filter(landsOnGoneRoad).length, buses: POSTAUTO.buses.filter(b => b.phase !== 'done').length, ...eraRoadProbe() }; };   // #530
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
+window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
+window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
   const longest = (list, pts) => list.reduce((a, c) => !a || polylineLength(pts(c)) > polylineLength(pts(a)) ? c : a, null), mid = (p) => pointAtLength(p, polylineLength(p) / 2);
@@ -5512,7 +5618,7 @@ window.__mm.mapPixel = (x, z) => { const cv = { z: 1, cx: MW / 2, cy: MH / 2, ow
 window.__mm.motorwayLabels = () => MOTORWAY_LABELS.map(l => ({ ...l }));   // #226
 window.__mm.minimapNames = () => MAP_NAMES.map(l => ({ ...l }));
 window.__mm.cutDepth = (x, z) => cutDepth(x, z);
-window.__mm.roadSigns = () => ROAD_SIGNS.map(s => ({ ...s, shown: !(s.modern && ERA.on) }));   // #42, #1150: a modern sign is hidden in 1952
+window.__mm.roadSigns = () => ROAD_SIGNS.map(s => ({ ...s, shown: !(s.modern && ERA.on) && futureShown(s, FUTURE.on) }));   // #42, #1150: a modern sign is hidden in 1952; #582: a site sign is gone in the future state
 // #42: at (x, z) the grade profile (null outside every grade's corridor), the ground and the uncut mesh
 window.__mm.gradeAt = (x, z) => { let profile = null; for (const gc of GRADE_CUTS) { const n = nearestOnPolyline(gc.pts, x, z); if (n.d <= gc.inner) { profile = gradeY(gc, n.t); break; } } return { profile, terrain: terrainH(x, z), mesh: meshH(x, z) }; };
 // how far a deck end at (x, z), height h, is off what it rests on: the ground, or (#42: a switch in the track fan over the
@@ -5574,7 +5680,7 @@ window.__mm.treesOnRail = () => [...(window.__TREES || []), ...(window.__FOREST 
 window.__mm.treeTrunkR = treeTrunkR;
 window.__mm.inWood = (x, z) => FOREST.inside(x, z);   // #211: read-only, the 8 m forest mask the floor drag uses
 window.__mm.roadDistAt = (x, z) => roadDist(x, z);   // #211: read-only; __mm.roadDist reads the car's own position
-window.__mm.mapBoxes = () => OBB.filter(o => !o.bridge && !((o.modern || o.past) && o.off)).length;   // the rectangles the static minimap paints (#211: no forest trunks)
+window.__mm.mapBoxes = () => OBB.filter(o => !o.bridge && !((o.modern || o.past || o.future) && o.off)).length;   // the rectangles the static minimap paints (#211: no forest trunks)
 window.__mm.treesOnRoad = () => [...(window.__TREES || []), ...(window.__FOREST || [])].filter(([x, z, h]) => roadDist(x, z) < carRadius() + treeTrunkR(h)).length;   // #131: must stay 0
 // playtest: "die Räder versinken im Asphalt" -> how far is the drawn road surface above the height the car drives on?
 window.__mm.sinkCheck = (pct = 10) => { const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), road = [MESH.road, MESH.roadOsm, MESH.roadPlain, MESH.motorway].filter(Boolean); const pts = []; for (const r of ROADS) if (!r.bridge) for (let i = 0; i < r.pts.length - 1; i++) { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[i + 1], len = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / len, nz = (x1 - x0) / len; for (const [t, o] of [[0, 0], [0.5, 0], [0.4, 0.7], [0.6, -0.7]]) pts.push([x0 + (x1 - x0) * t + nx * o * r.w / 2, z0 + (z1 - z0) * t + nz * o * r.w / 2]); } if (L) for (const [x, z, r] of L.junctions) for (let a = 0; a < 6; a++) pts.push([x + Math.cos(a) * r * 0.8, z + Math.sin(a) * r * 0.8]); for (const k of KREISEL) for (let a = 0; a < 12; a++) pts.push([k.x + Math.cos(a / 2) * 15, k.z + Math.sin(a / 2) * 15]); const SINK_SPOTS = L ? [[1583, 961], [1524, 916], [1518, 911], [1493, 947], [1573, 958], [1602, 964], [1556, 766]] : [], spots = []; let worst = 0, at = null, bad = 0, done = 0, water = 0; for (const [x, z, fixed] of [...pts.filter(([x, z]) => sampled(x, z, pct)), ...SINK_SPOTS.map(([x, z]) => [x, z, true])]) { if (onBridge(x, z, 1e4) || gridQuery(BRIDGE_GRID, x, z, 12).length || waterLevelAt(x, z, 1e4) !== null) { water++; continue; } ray.set(new THREE.Vector3(x, 2000, z), down); const h = ray.intersectObjects(road, false)[0]; if (!h) continue; const d = h.point.y - groundH(x, z, h.point.y); if (fixed) spots.push({ at: [x, z], d }); done++; if (d > 0.08) bad++; if (d > worst) { worst = d; at = [Math.round(x), Math.round(z)]; } } return { worst, at, bad, done, water, spots }; };
@@ -5856,9 +5962,12 @@ const PRESENT_CANDS = presentCandidates(ROADS, L ? deckFootprints(L.roads, L.rai
 const VIEWPOINTS = L ? resolveViewpoints(viewpointsFor(REGION), L.anchors.landmarks, terrainH) : [];
 // #534: the tutorial -- its start and checkpoints (tutorial.js) and the Plattform deck it climbs (the viewpoint hunt's spot)
 const TUT_DEF = tutorialFor(REGION), TUT_VP = VIEWPOINTS.find(v => v.id === 'plattform') || null, TUT_ON = !!TUT_DEF && !!TUT_VP;
+// #582: the guided tour of „Sisslerfeld morgen" -- its stations live in future.js; the same gate as the tutorial's, so ?mode=future and the button agree
+const TOUR_DEF = tourFor(REGION), FUTURE_ON = !!TOUR_DEF && VIEWPOINTS.length > 0;
 const TUT_COARSE = matchMedia('(pointer:coarse)').matches;
 const tutorialDoneStored = () => { try { return tutorialDoneFrom(localStorage.getItem(TUT_KEY)); } catch (e) { return true; } };   // storage blocked: never nag
 let TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 };
+let TOUR_RUN = { i: 0, endIn: 0 };   // #582: the stations reached so far; here, before the first pip render can read it
 function startTutorialRun() { TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 }; LAST_JUMP = null; tutMark.visible = false; $('tuthint').textContent = ''; }
 // #530: in 1952 the Plattform (its subject, the DSM chimney) is not offered; the run is over when every offered viewpoint is shot
 const viewOffered = () => offeredCount(VIEWPOINTS, ERA.on), viewShotOffered = () => VIEWPOINTS.filter((v, i) => VIEW_RUN.shot[i] && eraShown(v, ERA.on)).length, viewSkip = () => offeredMask(VIEWPOINTS, VIEW_RUN.shot, ERA.on);
@@ -5883,7 +5992,7 @@ function fadeToast(dt) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toa
 const RACELESS = !!REGION.generated && !REGION.race;
 let START_MODE = startModeFrom(location.search, RACELESS, VIEWPOINTS.length > 0, !TUT_ON || tutorialDoneStored());   // #551: cruise unless ?mode= names another one; #508: the viewpoint hunt only where the world has viewpoints; #534: the tutorial on a first visit
 R.mode = START_MODE;
-const startPose = (mode) => mode === 'tutorial' && TUT_ON ? [TUT_DEF.start.x, TUT_DEF.start.z, TUT_DEF.start.th] : [START.x, START.z, START.th];   // #534: the tutorial starts on the Geuerenstrasse, west of the Plattform
+const startPose = (mode) => mode === 'tutorial' && TUT_ON ? [TUT_DEF.start.x, TUT_DEF.start.z, TUT_DEF.start.th] : mode === 'future' && FUTURE_ON ? [TOUR_DEF.start.x, TOUR_DEF.start.z, TOUR_DEF.start.th] : [START.x, START.z, START.th];   // #534: the tutorial starts on the Geuerenstrasse, west of the Plattform; #582: the tour on the Südspange's K295 leg
 // ---------- #1117: race courses -- the region's own course plus four more on the Hochrhein, or a seeded random one
 const COURSE = { list: courseList(REGION.id, !!L, CPS, FINISH), cur: null, ref: null };
 COURSE.cur = COURSE.list[0] ?? null;
@@ -5928,15 +6037,15 @@ function courseIntro() { const next = peekCourse(); if (!next) return tr('introC
 function courseFinished() { return !COURSE.cur || COURSE.cur.id === 'classic' ? tr(REGION.strings.finished) : tr('finishedCourse', COURSE.cur.finish.n); }
 function courseNextText() { const next = peekCourse(); return next ? tr('courseNext', tr(next.key)) : tr('courseNextRandom'); }
 const courseWire = (c) => (c.id === 'random' ? { seed: c.seed } : { course: c.idx ?? 0 });   // #1117: what the host's race start names -- the rotation index, or the seed of its random draw
-function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; R.mode = mode; if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); try { localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.jumped = false; R.auto = false; R.flown = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
+function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.jumped = false; R.auto = false; R.flown = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
 function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: groundH(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
-const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
-function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial'; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock
+const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'future' ? 'modeFuture' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
+function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('future', R.mode === 'future'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial', tour = R.mode === 'future' && FUTURE_ON; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : tour ? 'tourStationsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : tour ? TOUR_DEF.stations.length : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock; #582: the tour counts its stations
 // the total and the pips follow the run: a hunt can have fewer than five boxes when the roads around the start are sparse
 function setPipCount(n) { $('cpt').textContent = n; const pips = $('pips'); if (pips.children.length === n) return; pips.replaceChildren(...Array.from({ length: n }, () => document.createElement('div'))); pips.style.gridTemplateColumns = `repeat(${n},1fr)`; }
-function updatePips() { const on = R.mode === 'hunt' ? HUNT_RUN.found : R.mode === 'view' ? VIEWPOINTS.filter(v => eraShown(v, ERA.on)).map(v => VIEW_RUN.shot[VIEWPOINTS.indexOf(v)]) : R.mode === 'tutorial' ? TUT_RUN.st.steps.slice(0, -1).map((_, k) => k < TUT_RUN.st.i) : cpObjs.map(c => c.done); $('cpn').textContent = R.mode === 'view' ? viewShotOffered() : R.done; [...$('pips').children].forEach((d, i) => d.classList.toggle('on', !!on[i])); }
+function updatePips() { const on = R.mode === 'hunt' ? HUNT_RUN.found : R.mode === 'view' ? VIEWPOINTS.filter(v => eraShown(v, ERA.on)).map(v => VIEW_RUN.shot[VIEWPOINTS.indexOf(v)]) : R.mode === 'tutorial' ? TUT_RUN.st.steps.slice(0, -1).map((_, k) => k < TUT_RUN.st.i) : R.mode === 'future' && FUTURE_ON ? TOUR_DEF.stations.map((_, k) => k < TOUR_RUN.i) : cpObjs.map(c => c.done); $('cpn').textContent = R.mode === 'view' ? viewShotOffered() : R.done; [...$('pips').children].forEach((d, i) => d.classList.toggle('on', !!on[i])); }
 // armed -> racing is deliberately outside the !FLY.on gate below: helicopter movement starts the clock too, and it runs on in flight (#10)
-function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = null; return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = onBridge(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
+function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = null; return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (R.mode === 'future') { stepTour(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = onBridge(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
 function stepHunt(dt) { if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; { const ob = onBridge(P.x, P.z, P.y); if (ob && ob.pontoon) R.pontoon = true; } SURP = tickSurprises(SURP, dt); animatePresents(dt); drawConfetti(dt); if (HUNT_RUN.endIn > 0) { HUNT_RUN.endIn -= dt; if (HUNT_RUN.endIn <= 0) showHuntResult(); } const i = nearestPresent(HUNT_RUN.spots, HUNT_RUN.found, P.x, P.z); R.target = i < 0 ? null : { ...HUNT_RUN.spots[i], n: '', i, hunt: true }; if (i >= 0 && canCollect(HUNT_RUN.spots[i], P, R.state, FLY.on || FOOT.on)) collectPresent(i); }
 // #508: the clock runs from the first movement; the arrow leads to the nearest open viewpoint, and once there to its subject
 function stepView(dt) {
@@ -6033,6 +6142,30 @@ function finishTutorial() { markTutorialDone(); R.state = 'finished'; SFX.finish
 function showTutorialResult() { TUT_RUN.endIn = 0; if (R.state !== 'finished' || R.mode !== 'tutorial') return; endFoot(); $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; $(!$('viewbtn').hidden ? 'viewbtn' : 'cruisebtn').focus(); }   // #534: the suggestion -- Viewpoints next
 function markTutorialDone() { try { localStorage.setItem(TUT_KEY, '1'); } catch (e) { } START_MODE = startModeFrom(location.search, RACELESS, VIEWPOINTS.length > 0, true); $('tutorialbtn').classList.remove('first'); }
 function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tutorial in the pause menu; no clock, so no abandon question
+// #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
+// Arriving shows the station's hint; after the last one its hint stays a moment, then the closing text. Nothing is stored (not played-through).
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0 }; }
+function stepTour(dt) {
+  if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
+  if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
+  const st = TOUR_DEF.stations[TOUR_RUN.i], n = TOUR_DEF.stations.length;
+  if (!FLY.on && !FOOT.on && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target
+  R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
+  renderTourHint(TOUR_RUN.i ? tr(TOUR_DEF.stations[TOUR_RUN.i - 1].hint) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
+  tutMark.visible = true; tutMark.position.set(st.x, groundH(st.x, st.z), st.z);
+}
+function arriveAtStation(st, n) {
+  TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
+  renderTourHint(tr(st.hint));
+  if (TOUR_RUN.i === n) finishTour();
+}
+function renderTourHint(text) { const el = $('tuthint'); if (el.textContent !== text) el.textContent = text; }   // aria-live: no rewrite of an unchanged hint
+function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = TUT.endS; }   // the Bachem hint stays readable for the tutorial's end pause
+function showTourResult() { TOUR_RUN.endIn = 0; if (R.state !== 'finished' || R.mode !== 'future') return; endFoot(); $('tuthint').textContent = ''; $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; $('tourmenubtn').focus(); }
+function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span class="tourend">${esc(tr('tourEndText'))}<br>${esc(tr('tourEndMore'))} <a href="${ABOUT_LINKS.plattform}" target="_blank" rel="noopener">plattform-sisslerfeld.com</a><br><button id="tourmenubtn" class="btn" type="button">${esc(tr('tourBackToMenu'))}</button></span>`; }
+$('result').addEventListener('click', (e) => { if (e.target.closest('#tourmenubtn')) toMainMenu(); });   // #582: the closing text's button; toMainMenu -> resetMode switches the future off
+window.__mm.tour = () => ({ station: TOUR_RUN.i, of: TOUR_DEF ? TOUR_DEF.stations.length : 0, done: R.mode === 'future' && R.state === 'finished', target: R.mode === 'future' && R.target ? { x: R.target.x, z: R.target.z, label: R.target.tutLabel } : null });   // #582: read-only
+window.__mm.tourSetEndIn = (s) => { TOUR_RUN.endIn = s; };   // #582: a headless frame is slow; tests skip the end pause
 function animatePresents(dt) { const now = simNow() / 1000; presentObjs.forEach((o, i) => { if (!o.g.visible) return; o.box.rotation.y += dt * 1.2; o.box.position.y = 1.6 + Math.sin(now * 2 + i) * 0.3; }); }
 function collectPresent(i) { const s = HUNT_RUN.spots[i]; HUNT_RUN.found[i] = true; presentObjs[i].g.visible = false; R.done++; updatePips(); burstConfetti(s.x, s.y, s.z, HUNT_RUN.rng); SFX.present(); const r = nextSurprise(HUNT_RUN.bag, HUNT_RUN.rng); HUNT_RUN.bag = r.bag; applySurprise(r.surprise); toastHtml(tr('presentToast', R.done, HUNT_RUN.spots.length, surpriseLine(r.surprise)), TOAST_S.surprise); if (R.done === HUNT_RUN.spots.length) endHunt(); }
 function surpriseLine(s) { return s.id === 'hop' ? tr('surpriseHop') : s.id === 'turbo' ? tr('surpriseTurbo', s.secs) : s.id === 'moon' ? tr('surpriseMoon', s.secs) : tr('surpriseRepair'); }
@@ -6066,10 +6199,10 @@ function netHostFinish(id, t, peerId) {
 function timeUp() { endFoot(); /* #365: no pointer lock / stepOnFoot behind the result screen */ stopAuto('reset'); R.state = 'finished'; R.timeUp = true; trackModeEnd('timeup'); R.last = { mode: 'blitz', timeUp: true, done: R.done }; $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; }   // #128: the Blitz clock hit zero — no rank, no best, no sound
 const penalties = () => `${R.jumped ? tr('notCountedJump') : ''}${R.auto ? tr('notCountedAuto') : ''}${R.flown ? tr('notCountedHeli') : ''}${R.walked ? tr('notCountedFoot') : ''}${R.pontoon ? tr('notCountedPontoon') : ''}${R.swapped ? tr('notCountedSwap') : ''}${R.era ? tr('notCountedEra') : ''}`;
 const notes = () => `${penalties()}${R.shortcut ? tr('viaHolz') : ''}`;
-function resultHtml(last) { if (last.mode === 'tutorial') return `<small>${tr('tutResultTitle')}</small>${tr('tutResultNext')}`; if (last.timeUp) return `<small>${tr('blitzTimeUp')}</small>${tr('blitzCps', last.done)}`; if (last.mode === 'view') return `<small>${tr('viewAllShot')}</small>${tr('viewPoints', last.pts, last.max)}`; if (last.mode === 'blitz') return `<small>${tr(last.rec ? 'newRecord' : 'blitzRank')}</small>${last.rank}<small>${tr('blitzLeft', fmt(last.left).replace(/<[^>]+>/g, ''))}${notes()}${COURSE.cur?.id === 'random' ? tr('courseNoBest') : tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, ''))}</small>`; if (last.mode === 'hunt') return `<small>${tr(last.rec ? 'newRecord' : 'huntAllFound')}</small>${fmt(last.t)}<small>${penalties()}${tr('bestLower')} ${R.huntBest === null ? '—' : fmt(R.huntBest)}</small>`; return `<small>${tr(last.rec ? 'newRecord' : 'finished')}</small>${fmt(last.t)}<small>${notes()}${COURSE.cur?.id === 'random' ? tr('courseNoBest') : `${tr('bestLower')} ${fmt(R.best)}`}</small>`; }   /* #1117: a random course has no best time */
+function resultHtml(last) { if (last.mode === 'future') return tourEndHtml(); if (last.mode === 'tutorial') return `<small>${tr('tutResultTitle')}</small>${tr('tutResultNext')}`; if (last.timeUp) return `<small>${tr('blitzTimeUp')}</small>${tr('blitzCps', last.done)}`; if (last.mode === 'view') return `<small>${tr('viewAllShot')}</small>${tr('viewPoints', last.pts, last.max)}`; if (last.mode === 'blitz') return `<small>${tr(last.rec ? 'newRecord' : 'blitzRank')}</small>${last.rank}<small>${tr('blitzLeft', fmt(last.left).replace(/<[^>]+>/g, ''))}${notes()}${COURSE.cur?.id === 'random' ? tr('courseNoBest') : tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, ''))}</small>`; if (last.mode === 'hunt') return `<small>${tr(last.rec ? 'newRecord' : 'huntAllFound')}</small>${fmt(last.t)}<small>${penalties()}${tr('bestLower')} ${R.huntBest === null ? '—' : fmt(R.huntBest)}</small>`; return `<small>${tr(last.rec ? 'newRecord' : 'finished')}</small>${fmt(last.t)}<small>${notes()}${COURSE.cur?.id === 'random' ? tr('courseNoBest') : `${tr('bestLower')} ${fmt(R.best)}`}</small>`; }   /* #1117: a random course has no best time */
 // #346: the one text slot shows the mode that has focus or hover; with nothing focused it shows the mode last played
 const SHOWN = { mode: lastModeFrom((() => { try { return localStorage.getItem('mm.lastMode'); } catch (e) { return null; } })(), RACELESS, VIEWPOINTS.length > 0) };
-const MODE_BTN = { cruisebtn: 'cruise', startbtn: 'trial', blitzbtn: 'blitz', huntbtn: 'hunt', viewbtn: 'view', tutorialbtn: 'tutorial' };
+const MODE_BTN = { cruisebtn: 'cruise', startbtn: 'trial', blitzbtn: 'blitz', huntbtn: 'hunt', viewbtn: 'view', tutorialbtn: 'tutorial', futurebtn: 'future' };   // #582
 const focusedMode = () => MODE_BTN[document.activeElement && document.activeElement.id] ?? null;
 // #1117: with more than one course the texts name it -- the finished text the course just raced, then the course the "Again" button starts
 function modeText(mode) {
@@ -6077,12 +6210,12 @@ function modeText(mode) {
   if (done && !R.timeUp && mode === 'blitz') return tr('blitzFinishedText') + next;
   if (done && !R.timeUp && mode === 'trial') return courseFinished() + next;
   if (!done && mode === 'trial' && courseShown()) return courseIntro();
-  return tr(done ? (R.timeUp ? 'blitzTimeUpText' : mode === 'hunt' ? 'huntFinishedText' : mode === 'view' ? 'viewFinishedText' : mode === 'tutorial' ? 'tutorialFinishedText' : REGION.strings.finished) : modeTextKey(mode, REGION.strings));
+  return tr(done ? (R.timeUp ? 'blitzTimeUpText' : mode === 'hunt' ? 'huntFinishedText' : mode === 'view' ? 'viewFinishedText' : mode === 'tutorial' ? 'tutorialFinishedText' : mode === 'future' ? 'futureIntro' : REGION.strings.finished) : modeTextKey(mode, REGION.strings));
 }
 function showModeText(mode) { $('ovtext').textContent = modeText(mode); }
 function revertModeText() { showModeText(focusedMode() ?? SHOWN.mode); }
 // the overlay doubles as the start and the result screen, so its texts depend on the race state
-function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('cruise'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('tutorial'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
+function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('cruise'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('tutorial'); $('futurebtn').textContent = tr('future'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
 // #107: the shift's total, how many of the five arrived, and the best shift so far
 const delivResultHtml = (last) => `<small>${tr('delivShiftDone')}</small>${last.score}<small>${tr('delivResult', last.delivered, last.total)}<br>${last.rec ? `${tr('delivNewBest')} · ` : ''}${tr('delivBest', last.best)}</small>`;
 // #561: a glTF car picked by URL or stored choice is still loading: the start waits like the car select's Race! (#236: no swap mid-race)
@@ -6115,6 +6248,8 @@ function focusStart() { (WORLD_GONE ? $('worldbtn') : startModeButton()).focus()
 if (RACELESS) for (const id of ['startbtn', 'blitzbtn']) $(id).hidden = true;
 if (!VIEWPOINTS.length) $('viewbtn').hidden = true;   // #508: only a world with viewpoints offers the hunt
 if (!TUT_ON) $('tutorialbtn').hidden = true;   // #534: only where the Plattform viewpoint and the tutorial's points exist (Hochrhein)
+if (!FUTURE_ON) $('futurebtn').hidden = true;   // #582: the future tour is Hochrhein's own
+if (START_MODE === 'future' && FUTURE_ON) SHOWN.mode = 'future';   // #582: ?mode=future -- the slot explains the tour the focused button starts
 if (START_MODE === 'tutorial' && TUT_ON) { SHOWN.mode = 'tutorial'; if (!tutorialDoneStored()) $('tutorialbtn').classList.add('first'); }   // #534: first visit: the slot shows the tutorial, its button glows
 for (const id of Object.keys(MODE_BTN)) { const b = $(id); b.addEventListener('focus', () => showModeText(MODE_BTN[id])); b.addEventListener('mouseenter', () => showModeText(MODE_BTN[id])); b.addEventListener('blur', revertModeText); b.addEventListener('mouseleave', revertModeText); }
 for (const ev of ['focus', 'mouseenter']) $('deliverybtn').addEventListener(ev, () => { $('ovtext').textContent = tr('deliveryIntro'); });   // #107: the slot explains the shift, like the mode buttons
@@ -6240,6 +6375,7 @@ $('blitzbtn').onclick = () => { SFX.start(); startRace('blitz'); };
 $('huntbtn').onclick = () => { SFX.start(); startRace('hunt'); };
 $('viewbtn').onclick = () => { SFX.start(); startRace('view'); };
 $('tutorialbtn').onclick = () => { SFX.start(); startRace('tutorial'); };
+$('futurebtn').onclick = () => { SFX.start(); startRace('future'); };   // #582
 window.__mm.startScreen = () => ({ mode: SHOWN.mode, text: $('ovtext').textContent, worldsOpen: WORLDS.on, sel: WORLDS.sel, focus: document.activeElement ? document.activeElement.id : '' });
 // ---------- #346 Worlds dialog: the region choice (#127) and the curated worlds (#170). A row selects, DRIVE HERE reloads. ----------
 if (REGION.generated) { const w = $('region-world'); w.hidden = false; w.textContent = REGION.name; }   // textContent, never innerHTML: the name is data
@@ -7695,14 +7831,14 @@ const PAUSE = { on: false, confirm: false, frame: 0 };
 const ABANDON = { kind: 'run', from: null };
 const inRun = () => canPause($('overlay').hidden, R.state, NET.race);
 const holdSound = (on) => SFX.hold('menu', on);   // #14: one of several hold reasons -- a hidden tab holds 'tab' and must not release this one
-const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), 'pauselobby'])];
+const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), ...pauseButtonsFor('future'), 'pauselobby'])];
 const netHostDriving = () => NET.role === 'H' && NET.session;   // #1110: only the host, only while the shared drive runs
 const menuHeld = () => !!NET.session && (PAUSE.on || BORDERINFO.open || TTV.open);   // #1391: the own car brakes under a menu in a session
 const pauseIds = () => { const ids = withoutRestartInNetRace(pauseButtonsFor(R.mode).filter((id) => id !== 'pausetimetable' || POSTAUTO.ready), NET.race); return netHostDriving() ? withLobbyButton(ids) : ids; };   // #801: no Timetable button in a region without a timetable   // #534: every button any mode shows
 function openPause() { if (PAUSE.on || !inRun()) return; PAUSE.on = true; setRadioPanel(false); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; closeHelp(); closeJump(); $('pause').hidden = false; holdSound(true); for (const id of PAUSE_ALL) $(id).hidden = !pauseIds().includes(id); $(PAUSE_BUTTONS[0]).focus(); }
 function closePause() { if (!PAUSE.on) return; if (CARSEL.swap) restoreVehicleSwap(); /* every exit from the pause undoes an open vehicle change (#189) */ PAUSE.on = false; PAUSE.confirm = false; $('pause').hidden = true; $('abandon').hidden = true; document.activeElement?.blur(); holdSound(false); }   // blur: the next Space / Enter is a game key again
 function restartRace() { closePause(); if (R.mode === 'delivery') { startDelivery(); return; } startRace(R.mode, Math.random, COURSE.cur); }   // #107; #1117: a Restart keeps the course, only a new race takes the next one
-function resetMode() { R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); }   // #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
+function resetMode() { R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); setFuture(false); startTourRun(); }   // #582: every way out to the start screen also ends the future state; #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
 function chooseMainMenu() { const rule = leaveRule(!!NET.session, R.state); if (rule === 'leave') askLeave('pause'); else if (rule === 'abandon') openAbandon(); else toMainMenu(); }
@@ -7729,7 +7865,7 @@ const PAUSE_KEYS = { pause: openPause, resume: closePause, cancel: closeAbandon,
 // true = the key is the pause menu's; 'ignore' keeps the browser default so Enter / Space press the focused button
 function pauseKey(e) { const a = pauseKeyAction(e, { paused: PAUSE.on, canPause: inRun(), confirm: PAUSE.confirm }); if (a === 'pass') return false; if (a !== 'ignore') { e.preventDefault(); PAUSE_KEYS[a](); } return true; }
 $('pausebtn').onclick = () => openPause(); $('pauseresume').onclick = () => closePause(); $('pauserestart').onclick = restartRace; $('pausemenu').onclick = chooseMainMenu; $('pausereload').onclick = () => location.reload();   // #1076
- $('pausetutorial').onclick = quitTutorial; $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = () => { if (ABANDON.kind === 'mp' && ABANDON.from === 'lobby') { $('abandon').hidden = true; setAbandonTexts('run'); netLeave(); } else toMainMenu(); }; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
+ $('pausetutorial').onclick = quitTutorial; $('pausetour').onclick = toMainMenu;   /* #582: End tour -- no clock, so no abandon question */ $('abandoncancel').onclick = closeAbandon; $('abandonok').onclick = () => { if (ABANDON.kind === 'mp' && ABANDON.from === 'lobby') { $('abandon').hidden = true; setAbandonTexts('run'); netLeave(); } else toMainMenu(); }; $('pausevehicle').onclick = openVehicleSwap; $('pauseabout').onclick = () => openAbout('pause'); $('pausetimetable').onclick = () => openTimetable('pause', null);   // #801; #509
 // #735: the phone's radio -- 📻 opens six buttons that run what 5-0 do; it closes on a second tap, on pause and after 6 s untouched
 const RADIO_PANEL = { closeAt: 0 };
 function setRadioPanel(open) { $('radiopanel').hidden = !open; $('radiobtn').setAttribute('aria-expanded', String(open)); RADIO_PANEL.closeAt = open ? performance.now() + 6000 : 0; }
@@ -8034,7 +8170,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); }
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -8098,7 +8234,7 @@ function paintScene(g, cv) { const cp = mapCp(cv), box = mapSeenBox(cv), seen = 
   if (L) { g.fillStyle = '#2f6a96'; for (const w of L.water) { if (!seen(w, w.rings[0])) continue; g.beginPath(); w.rings[0].forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill(); }
     g.strokeStyle = '#2f6a96'; for (const st of L.streams) { if (!seen(st, st.pts)) continue; g.lineWidth = Math.max(1.5, st.w * MS * cv.z); g.beginPath(); st.pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } }
   else { g.strokeStyle = '#2f6a96'; g.lineWidth = RIVER.hw * 2 * MS * cv.z; g.beginPath(); RIVER.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
-  g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past) && o.off)) continue; if (!seen(o, [[o.x - o.hw - o.hd, o.z - o.hd - o.hw], [o.x + o.hw + o.hd, o.z + o.hd + o.hw]])) continue; const [ox, oy] = cp(MX(o.x), MZ(o.z)); g.save(); g.translate(ox, oy); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS * cv.z, -o.hd * MS * cv.z, o.hw * 2 * MS * cv.z, o.hd * 2 * MS * cv.z); g.restore(); }
+  g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past || o.future) && o.off)) continue; if (!seen(o, [[o.x - o.hw - o.hd, o.z - o.hd - o.hw], [o.x + o.hw + o.hd, o.z + o.hd + o.hw]])) continue; const [ox, oy] = cp(MX(o.x), MZ(o.z)); g.save(); g.translate(ox, oy); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS * cv.z, -o.hd * MS * cv.z, o.hw * 2 * MS * cv.z, o.hd * 2 * MS * cv.z); g.restore(); }
   for (const r of ROADS) { if (r.modern && ERA.on) continue; if (!seen(r, r.pts)) continue; g.strokeStyle = r.n === 'A3' || r.cls === 'motorway' ? '#b05050' : r.trail ? '#c9bda6' : '#8d96a3'; g.lineWidth = Math.max(2, r.w * MS * cv.z); g.beginPath(); r.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
   for (const b of BRIDGES) { if (!seen(b, [b.a, b.b])) continue; g.strokeStyle = b.kind === 'wood' ? '#c08a4a' : '#d0d6de'; g.lineWidth = Math.max(3, b.hw * 2 * MS * cv.z + 1); g.beginPath(); const A = cp(MX(b.a[0]), MZ(b.a[1])), B = cp(MX(b.b[0]), MZ(b.b[1])); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); }
   g.strokeStyle = '#6a6458'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); for (const pts of (L ? [...L.rail, ...L.railBridges.map(br => br.pts)] : [RAIL_PTS])) pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.setLineDash([]);
@@ -8260,6 +8396,7 @@ const solidHolds = (o, x, z) => !!colliderPush(o, x, z, 0);
 function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and back
   if (!eraAvailable(WORLD)) { toast(tr('eraNone')); return; }
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
+  if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   const wasGone = !ERA.on && goneUnderCar(); stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
   ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
@@ -8269,6 +8406,15 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
   paintMapShade(); MAPBASE.ver++;   // the minimap drops the hidden buildings and roads
   toast(tr(ERA.on ? (moved ? 'eraRoadGone' : 'eraOn') : 'eraOff'));
+}
+// #582: the one switch for everything future -- the site signs go, the future layer appears, its solids come alive. Never on together with 1952.
+function setFuture(on) {
+  const want = !!on;
+  if (want && ERA.on) toggleEra();
+  FUTURE.on = want; FUTURE.group.visible = want;
+  for (const o of FUTURE.solids) o.off = !want;
+  for (const g of FUTURE.present) g.visible = !want;
+  paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
 function toggleDebug() { DEBUG.on = !DEBUG.on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }

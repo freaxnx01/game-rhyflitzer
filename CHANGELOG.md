@@ -13,6 +13,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 - `2026-12-05 21:58` Old **farmhouses** now show a **photo facade** with wooden shutters, taken from a street photo of Hauptstrasse 20 in Sisseln (Mapillary, CC BY-SA 4.0, credited in About).
 
 - `2026-12-05 18:49` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) stehen **Hallenbad Sissila**, **Radaranzeige** und **Straussenfarm** nicht mehr; ihre Sprungziele und Zäune sind weg.
+- `2026-12-05 18:06` New on the start screen in Hochrhein: **Sisslerfeld tomorrow**, a guided drive to the finished **Südspange** and the imagined **Bachem halls**, with a closing text and the way back to the main menu. No clock, no score; <kbd>Esc</kbd> → End tour brings today's world back.
 - `2026-12-04 16:08` Generated worlds: houses with an OSM **roof shape**, **colour** or **material** now look like it, **hipped roofs** included.
 - `2026-12-04 15:32` Im **Region-Editor** legst Du **Sprungziele** fest (Strasse und Hausnummer). Sie reisen im Teilen-Link mit und erscheinen in Deiner Welt mit Namen, wenn Du <kbd>J</kbd> drückst.
 - `2026-12-04 14:25` An manchen **Wintertagen** liegt eine dünne **Schneedecke** auf Wiesen, Feldern und Hausdächern; Strassen, Wasser und Kies bleiben frei. Zum Testen `?snow=1` (immer an) bzw. `?snow=0` (immer aus).

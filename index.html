@@ -136,7 +136,7 @@ body.below #br{display:none}
 body.below #arrow,body.below #dist,body.below #cpname{display:none}   /* the Eiffel room has no checkpoints to point at */
 body.cruise #tl .cps:not(#knockrow),body.cruise #pips,body.cruise #tr,body.cruise #arrow,body.cruise #dist,body.cruise #cpname,body.delivery #tl .cps:not(#knockrow),body.delivery #pips,body.delivery #tr,body.delivery #arrow,body.delivery #dist,body.delivery #cpname{display:none}   /* #551: cruise has no clock and nothing to point at; #107: nor has a delivery shift */
 body.mpdone #arrow,body.mpdone #dist,body.mpdone #cpname{display:none}   /* #1120: the own MP finish -- nothing left to point at */
-body.tutorial #tr{display:none}#tutorialbtn.first{outline:4px solid var(--sun);outline-offset:3px}   /* #534: no clock in the tutorial; its button glows on the first visit */
+body.tutorial #tr,body.future #tr{display:none}#tutorialbtn.first{outline:4px solid var(--sun);outline-offset:3px}   /* #534: no clock in the tutorial; its button glows on the first visit */
 body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so no clock */
 #liftfloor{position:fixed;left:50%;top:30%;transform:translateX(-50%);font:700 64px "Barlow Condensed",sans-serif;color:#f5efe0;text-shadow:0 2px 6px #000;z-index:12;pointer-events:none}
 #br{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);border:4px solid;border-color:var(--steel-l) #3a404b #3a404b var(--steel-l);box-shadow:5px 5px 0 var(--ink)}
@@ -238,6 +238,7 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #worldstatus{display:block}
 #result{font-size:48px;font-weight:800;font-style:italic;color:var(--sun);line-height:1;margin-bottom:8px}#result[hidden]{display:none}
 #result small{display:block;font-size:18px;color:var(--steel-l);font-style:normal;letter-spacing:2px;text-transform:uppercase}
+#result .tourend{display:block;max-width:560px;margin:8px auto 0;font-size:17px;font-weight:600;font-style:normal;line-height:1.35;color:var(--cream)}#result .tourend a{color:var(--sun)}#result .tourend .btn{margin-top:12px}   /* #582: the tour's closing text reads as prose, not as a big result number */
 #album{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px;text-align:left}#album h3{grid-column:1/-1;margin:0;font-size:16px}#album figure{margin:0}#album img,#album .empty::before{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:2px solid var(--ink)}#album .empty::before{content:'';border-style:dashed;opacity:.5}#album figcaption{font-size:13px}   /* #508 */
 /* #346 Worlds dialog: RaceSetup vocabulary -- sunken list well on the left, raised preview on the right, steel footer */
 #worlds{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:14px;padding:16px 24px 0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,rgba(28,31,38,.7),rgba(10,8,20,.95));color:var(--cream)}#worlds[hidden]{display:none}
@@ -736,6 +737,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="huntbtn" class="btn" type="button" disabled data-i18n="hunt">Surprise hunt</button>
         <button id="viewbtn" class="btn" type="button" disabled data-i18n="view">Viewpoints</button>
         <button id="tutorialbtn" class="btn" type="button" disabled data-i18n="tutorial">Tutorial</button>
+        <button id="futurebtn" class="btn" type="button" disabled data-i18n="future">Sisslerfeld tomorrow</button>
         <button id="deliverybtn" class="btn" type="button" disabled data-i18n="startDelivery">Delivery</button>
         <button id="carbtn" class="btn" type="button" data-i18n="chooseCar">Choose car</button>
         <button id="mpbtn" class="btn" type="button" data-i18n="mpBtn">Race friends</button>
@@ -880,6 +882,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <dd><a data-link="osm" data-i18n="aboutOsm"></a><br><a data-link="swisstopo" data-i18n="aboutSwisstopo"></a><br><a data-link="lgl" data-i18n="aboutLgl"></a><br><a data-link="agis" data-i18n="aboutAgis"></a><br><a data-link="gwr" data-i18n="aboutGwr"></a><br><a data-link="mapillary" data-i18n="aboutMapillary"></a><br><a data-link="hist" data-i18n="aboutHist"></a><br><a data-link="copernicus" data-i18n="aboutCopernicus"></a><br><a data-link="otd" data-i18n="aboutTimetable"></a></dd>
         <dt>Plattform Sisslerfeld</dt>
         <dd><a data-link="plattform" data-i18n="creditPlattform"></a></dd>
+        <dt data-i18n="aboutFuture"></dt>
+        <dd><a data-link="nfzFuture" data-i18n="creditFuture"></a><small data-i18n="creditFutureMore"></small></dd>
         <dt data-i18n="aboutLibs"></dt>
         <dd><a data-link="threejs">three.js</a> (MIT) · <a data-link="crashcat">crashcat · mathcat</a> (MIT) · <span data-i18n="aboutEditorLibs"></span> <a data-link="leaflet">Leaflet</a> (BSD-2-Clause) · <a data-link="altcha">ALTCHA</a> (MIT)</dd>
         <dt data-i18n="aboutFonts"></dt>
@@ -1070,6 +1074,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <button id="pausemenu" class="btn" type="button" data-i18n="pauseMenu">Main menu</button>
       <button id="pausereload" class="btn" type="button" data-i18n="reloadBtn">Reload</button>
       <button id="pausetutorial" class="btn" type="button" data-i18n="tutPause" hidden>End tutorial</button>
+      <button id="pausetour" class="btn" type="button" data-i18n="pauseEndTour" hidden>End tour</button>
     </div>
     <small data-i18n="pauseHint">Esc · P: resume</small>
   </div>
