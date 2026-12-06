@@ -13,8 +13,8 @@ test('wallShade_zones_footEaveCornerElseOne', () => {
   assert.ok(near(wallShade(4, 0, 9, true), 1 - AO.corner));
 });
 
-test('wallShade_belowGround_equalsOldDarkBottom', () => {
-  assert.ok(near(wallShade(-3, 0.1, null, false), 0.72));
+test('wallShade_belowGround_equalsOneMinusFoot', () => {
+  assert.ok(near(wallShade(-3, 0.1, null, false), 1 - AO.foot));
 });
 
 test('wallRows_midStorey_collapsesToOneBand', () => {
@@ -25,7 +25,7 @@ test('wallRows_midStorey_collapsesToOneBand', () => {
 
 test('wallRows_plinthAcrossGround_cutsAtGroundAndFoot', () => {
   const r = wallRows(-3, 6.4, 0.5, 6.4);
-  for (const y of [0.5, 1.5, 5.8]) assert.ok(r.includes(y), y);
+  for (const y of [0.5, 0.5 + AO.footH, 6.4 - AO.eaveH]) assert.ok(r.some((v) => Math.abs(v - y) < 1e-9), y);
   assert.deepEqual(r, [...r].sort((a, b) => a - b));
 });
 

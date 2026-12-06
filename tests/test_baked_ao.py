@@ -17,8 +17,8 @@ DOOR_IDS = [171822842, 171822922, 199700571]   # as tests/test_house_facades.py:
 L_ID = 26270374                                # an L-shaped flat building (2 concave ring corners), no photo tile, not modern
 AO_ROLES = ["wall", "wallDoor", "plaster", "hall", "hallBand", "rowHouse", "bodenacker", "bodenackerLoggia"]
 BASE_WALL_VERTS = 106734                       # summed AO_ROLES verts of __mm.gpuGeometry(), measured on main fea35a4
-FOOT = 0.72                                    # 1 - AO.foot (ao.js): the box() foot keeps today's darkBottom value
-EAVE = 0.85                                    # 1 - AO.eave (ao.js)
+FOOT = 0.60                                    # 1 - AO.foot (ao.js); box() houses keep the old darkBottom 0.72
+EAVE = 0.75                                    # 1 - AO.eave (ao.js)
 
 
 def open_page(p, server):
