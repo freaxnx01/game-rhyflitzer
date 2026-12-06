@@ -13,7 +13,7 @@ import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows,
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
-import { AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners } from './ao.js';   // #1366: baked wall AO; ao.js is pure and node-tested
+import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
 import { FACADE_TILES, facadeType, tileFor } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
@@ -1459,18 +1459,20 @@ function osmBuildingDraw(b) {
     const rise = typeof b.rh === 'number' ? b.rh : Math.min(w, d) * 0.4;   // #1316: a tagged roof rise
     if (b.roof === 'hipped' && !row) hipped(w, d, base + h, rise, cx, cz, rot, rc);   // #1316: no gable ends, no attic window
     else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : GABLE_END_WALL);
-    pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true }); return;   // #1200: bldg: a buried building part cannot block
+    pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true });   // #1200: bldg: a buried building part cannot block
+    contactStrip([[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([lx, lz]) => [cx + lx * Math.cos(rot) - lz * Math.sin(rot), cz + lx * Math.sin(rot) + lz * Math.cos(rot)])); return;   // #1366: the strip around the rect the walls stand on
   }
   const ind = b.palette === 'industrial', h = Math.max(b.h, 3);
   const wc = col(ind ? INDUSTRIAL.walls[Math.floor(rr(0, 3))] : PLASTER[Math.floor(rr(0, PLASTER.length))]);
   if (landmarkReplaces(b, base)) return;   // #649: after the branch's rr() draw, so every later building keeps its colours
-  if (isBodenacker6(b) && bodenackerBuilding(b, base, h)) return;   // #410: own model; the rr() draw above keeps every later colour
+  if (isBodenacker6(b) && bodenackerBuilding(b, base, h)) { contactStrip(b.ring); return; }   // #410: own model; the rr() draw above keeps every later colour
   const wallH = flatRoofLevels(b.ring, h, terrainH).top - base;   // #1200: the roof stands on the ground under the centroid (where h was measured); the walls reach down to the lowest ring point
   const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly
   if (row) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), 'rowHouse', col('#8f8a84'), rowHouseTile(b), true);
   else if (tile) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), `fac_${tile.type}_${tile.n}`, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), tile.type === 'industrial' ? [8, wallH] : [4, 3]);
   else extrudeFootprint(b.ring, base, wallH, b.fc ? col(b.fc) : wc, ind ? 'hallBand' : (h > 8 ? 'hall' : 'wall'), b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), !ind && h > 8 ? [8, wallH] : [4, 3]);
   const solid = { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true }; pushOBB(solid); BUILDING_TOP.set(b.id, solid.h);   // #36: walls drawn from the ring collide as the ring; the rectangle stays for the grid, free() and the camera
+  contactStrip(b.ring);   // #1366: after all draws, around the ring the walls stand on
 }
 // #410: one vertical quad per body wall (extrudeFootprint draws whole rings only); u restarts per wall, like its uPerFace.
 // below: how far under base the quads reach (2 m like extrudeFootprint; 0 where a foundation skirt carries the wall on, #445)
@@ -1524,6 +1526,53 @@ function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
   geo.setIndex(idx);
   push(role, geo);
   return geo;
+}
+// #1366: the contact strip -- a AO.stripW-wide band around a footprint, black with alpha AO.ground at the wall fading
+// to 0 outward, lifted AO.stripLift over the drawn ground, alpha-blended so the fog fades it (multiply would fight the
+// fog). The ring is sampled every AO.stripStep, and samples that lie flat between their kept neighbours collapse, so
+// a flat pad keeps only its corners and a strip costs about two shared vertices per kept sample. push() files it into
+// the era layer the building belongs to; roleMesh keeps it out of every ray.
+function contactStrip(ring) {
+  const simp = [];   // OSM rings carry runs of collinear densified points, and every kept vertex costs a strip column: drop the ones within 10 cm of the chord between their neighbours
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[(i + ring.length - 1) % ring.length], v = ring[i], q = ring[(i + 1) % ring.length];
+    const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
+    if (Math.abs((v[0] - p[0]) * dz - (v[1] - p[1]) * dx) / L > 0.1) simp.push(v);
+  }
+  if (simp.length >= 3) ring = simp;
+  const outer = stripOuter(ring, AO.stripW), n = ring.length;
+  let area = 0; for (let i = 0; i < n; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n]; area += x0 * z1 - x1 * z0; }
+  const inner = [], out = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n], oa = outer[i], ob = outer[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+    const seg = Math.max(1, Math.ceil(L / AO.stripStep)), h = [];
+    for (let k = 0; k <= seg; k++) { const t = k / seg; h.push(terrainH(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)); }
+    const keep = new Set([0, seg]), stack = [[0, seg]];   // RDP over the heights: a 2 cm-flat run drops its inner samples
+    while (stack.length) {
+      const [i0, i1] = stack.pop(); if (i1 - i0 < 2) continue;
+      let worst = -1, wd = 0;
+      for (let k = i0 + 1; k < i1; k++) { const d = Math.abs(h[k] - (h[i0] + (h[i1] - h[i0]) * (k - i0) / (i1 - i0))); if (d > wd) { wd = d; worst = k; } }
+      if (wd > 0.02) { keep.add(worst); stack.push([i0, worst], [worst, i1]); }
+    }
+    for (const k of [...keep].sort((x, y) => x - y)) if (k < seg) {   // k = seg is the next edge's k = 0
+      const t = k / seg;
+      inner.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      out.push([oa[0] + (ob[0] - oa[0]) * t, oa[1] + (ob[1] - oa[1]) * t]);
+    }
+  }
+  const M = inner.length; if (!M) return;
+  const pos = [], colr = [], idx = [];
+  for (let k = 0; k < M; k++) for (const [p, al] of [[inner[k], AO.ground], [out[k], 0]]) { pos.push(p[0], terrainH(p[0], p[1]) + AO.stripLift, p[1]); colr.push(0, 0, 0, al); }
+  for (let k = 0; k < M; k++) {
+    const k2 = (k + 1) % M, a = 2 * k, b = 2 * k + 1, c = 2 * k2, d = 2 * k2 + 1;   // inner k, outer k, inner k+1, outer k+1
+    if (area > 0) idx.push(a, c, d, a, d, b); else idx.push(a, d, c, a, b, d);   // face up, either winding
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
+  geo.setIndex(idx);
+  push('contactShade', geo);
+  if (AO_REC) AO_REC.stripVerts += 2 * M;
 }
 // #410: a glass pane at local u spanning v0..v1 (side of a porch), facing +u; and one at local v spanning u0..u1 (street face)
 function paneSide(frame, u, v0, v1, y0, y1) {
@@ -2951,7 +3000,7 @@ function pickGeometry(g) {
 }
 function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
 function freeCpuCopy(m) {
-  const g = m.geometry; m.userData.pick = pickGeometry(g); m.raycast = raycastPositions;
+  const g = m.geometry; m.userData.pick = pickGeometry(g); if (!m.userData.noRay) m.raycast = raycastPositions;
   for (const [name, a] of Object.entries(g.attributes)) if (name !== 'position') { CPU_GEO.builtOther += a.array.byteLength; a.onUpload(dropArray); }
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
@@ -2959,9 +3008,10 @@ function freeCpuCopy(m) {
 const GPU_VERTEX_BYTES = 28;   // position 12 + normal 4 + uv 8 + color 4
 function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); return g; }
 function compactAttribute(g, name, Type, scale, w) {
-  const a = g.attributes[name]; if (!a || a.itemSize !== 3) return;
+  const a = g.attributes[name]; if (!a) return;
+  const n = a.itemSize; if (n !== 3 && n !== 4) return;
   const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
-  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * 3 + c], lo, 1) * scale); out[i * 4 + 3] = w; }
+  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
   g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
 }
 function gpuStats(g, corners) {
@@ -2977,7 +3027,7 @@ function mergeRole(list) {
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
 }
-function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel'].includes(role); if (role === 'current') m.renderOrder = 2; return m; }
+function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
 for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m); MESH[role] = m; freeCpuCopy(m); delete parts[role]; }
 for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
 for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
@@ -3598,12 +3648,14 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 const STYLES = {
   original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320, 1400), hemi: 0.95, sunI: 0.75, shadows: false, carShadow: 0.55, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshLambertMaterial({ map: FACADE_TEX[role]?.orig, vertexColors: true });   // #1368: the 256 px photo tile carries its colour; the vertex colour stays white
-      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
+      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth
+      const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
   smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095), hemi: 0.55, sunI: 1.6, shadows: true, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshStandardMaterial({ map: FACADE_TEX[role]?.smooth, flatShading: true, roughness: 0.95, metalness: 0 });   // #1368: the @2x photo tile, plain map without tint, the wall's roughness
       const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', stone: '#b6b0a4', retaining: '#b3b2ae', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
-      if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
+      if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true }); m.visible = false; return m; }   // #1366: Smooth casts real shadows (#1369); the baked strip is Original-only and the renderer skips an invisible material
+      const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
@@ -5631,6 +5683,7 @@ window.__mm.roles = () => [...new Set([...Object.keys(MESH), ...Object.keys(ERA.
 window.__mm.roleVertexColors = (role) => (MESH[role] || ERA.mesh[role])?.material.vertexColors;   // #855: Smooth keeps the Plattform's timber colours
 window.__mm.aoBuilding = (id) => AO_BUILD.get(id) || null;   // #1366: the baked-AO record of an OSM building ({ footMin, eaveMin, corners, flatShare, stripVerts }), null when unknown
 window.__mm.aoRoleMin = (role) => AO_ROLE_MIN.get(role) ?? 1;   // #1366: the lowest wall shade built for a role; 1 where no AO runs (roofs, the parapet)
+window.__mm.ao = () => ({ AO, meshes: [['today', MESH, null], ['modern', ERA.mesh, ERA.group], ['past', ERA.pastMesh, ERA.past]].flatMap(([layer, set, group]) => set.contactShade ? [{ layer, verts: set.contactShade.geometry.userData.gpu.verts, visible: set.contactShade.visible && (!group || group.visible), materialVisible: set.contactShade.material.visible }] : []) });   // #1366: the contact strip meshes, one per era layer
 // #1368: the facade types counted over the drawn OSM buildings, and how many drew with a photo tile role
 window.__mm.facadeTypes = () => ({ byType: { ...(window.__mm.counts.facadeByType || {}) }, photo: window.__mm.counts.facadePhoto || 0 });
 // #1368: whether each style's material for a role carries a texture map; null when the role was never drawn
