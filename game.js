@@ -8,6 +8,8 @@ import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLin
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
 import { FUTURE_TOUR, tourFor, futureShown, BACHEM } from './future.js';   // #582
+import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
+import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -1715,12 +1717,28 @@ function futureBoard(b) {
   for (const s of [-2.7, 2.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 6), frame); p.position.set(b.x + Math.sin(b.rot) * s, y0 + 1.7, b.z - Math.cos(b.rot) * s); FUTURE.group.add(p); }
   FUTURE.board = [b.x, b.z];
 }
+// #581: the Seilbahn Sisslerfeld (cablecar.js places it, cablecarmesh.js builds it) -- future-only like the halls: its
+// meshes in FUTURE.group, the two station halls and the masts as future-only solids. CABLE.ride is the player's ride.
+const CABLE = { handle: null, solids: [], ride: cableRideIdle(), boardText: '' };
+function futureCableCar() {
+  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => { CABLE.boardText = tr('cableBoardText'); drawBoardText(g, w, h, CABLE.boardText, '#f5efe0', '#1f2a22', '#8d949c'); }) });
+  const handle = buildCableCar(terrainH, face);
+  FUTURE.group.add(handle.group); CABLE.handle = handle;
+  const from = FUTURE.solids.length, a = Math.atan2(CABLECAR.top.z - CABLECAR.valley.z, CABLECAR.top.x - CABLECAR.valley.x) + Math.PI / 2;
+  FUTURE_COLLECT = true;
+  for (const s of handle.spots) addOBB(s.x, s.z, CABLECAR.station.w, CABLECAR.station.d, a, terrainH(s.x, s.z) + CABLECAR.station.h);
+  for (const t of CABLECAR.towers) addOBB(t.x, t.z, 2.4, 2.4, a, t.y);
+  FUTURE_COLLECT = false;
+  CABLE.solids = FUTURE.solids.slice(from);
+}
+function stepCable() { if (CABLE.handle && FUTURE.group.visible) setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t); }   // the scenery cabins circulate on the sim clock
 function futureBuild(tour) {
   if (!tour) return;   // no tour, no future content: a generated world and the other regions stay as they are
   futureFreshMarkings();
   futureOpening(tour.stations[0].x, tour.stations[0].z);
   futureHalls(BACHEM.halls);
   futureBoard(BACHEM.board);
+  futureCableCar();   // #581
 }
 function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on four wheels, red cab in front (local +x), serving hatch and awning on the local -z side, hand-painted roof board; generic look, no logo (docs/07); solid
   const b = terrainH(x, z), c = Math.cos(rot), s = Math.sin(rot), R = (ox, oz) => [x + ox * c - oz * s, z + ox * s + oz * c];
@@ -5546,6 +5564,7 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
+window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
   const longest = (list, pts) => list.reduce((a, c) => !a || polylineLength(pts(c)) > polylineLength(pts(a)) ? c : a, null), mid = (p) => pointAtLength(p, polylineLength(p) / 2);
@@ -8852,7 +8871,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {

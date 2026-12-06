@@ -12,19 +12,20 @@
 //   only railway near the line: the German Hochrheinbahn, which the study's line would cross, is **not traced in this
 //   world** -- the world file's `rail` has no point north of z = 42 -- so the top station stops short of it, on the
 //   river meadow, and `clear.rail` is the distance every mast and station keeps from the siding instead.
-// * `g` of a support is the ground there, read off the nearest road's height profile (`zp`): Innermattstrasse 5.4 by
-//   the south bank, the Sisseln main road ~19 at the works, Murger Weg ~8 on the German bank. The meshes ask
-//   terrainH() for the real ground at build time; `g` only carries the clearance maths of this module.
+// * `g` of a support is the ground there, terrainH() of the Hochrhein terrain (data/terrain_hochrhein.mmh) read in the
+//   browser (#581 Task 2): 19.8 at the valley station, 9.3 / 9.6 at the masts on the two banks, 12.3 at the top station.
+//   The meshes ask terrainH() again at build time; `g` carries the clearance maths of this module.
 
 // The rope's supports, valley to top. `y` is the rope's own height (not a height over the ground): the first support is
 // the boarding point inside the valley station, where the rope runs low enough for the cabin floor to sit on the
-// platform, the last is the arrival sheave in the top station. The two in between are the masts on the banks.
+// platform, the last is the arrival sheave in the top station, low enough for the same. The two in between are the
+// masts on the banks.
 const SUPPORTS = [
-  { x: 1046, z: -182, g: 17.0, y: 20.4 },   // valley station, boarding at platform level
-  { x: 1046, z: -214, g: 16.0, y: 28.0 },   // valley station head, where the rope leaves the roof
-  { x: 1046, z: -395, g: 5.5, y: 54.0 },    // mast 1, Swiss bank, 22 m clear of the water
-  { x: 1046, z: -640, g: 7.0, y: 54.0 },    // mast 2, German bank, 25 m clear of the water
-  { x: 1046, z: -726, g: 8.0, y: 26.0 },    // top station, arrival
+  { x: 1046, z: -182, g: 19.8, y: 24.4 },   // valley station, boarding at platform level (floor 0.4 m over the ground)
+  { x: 1046, z: -214, g: 19.9, y: 28.0 },   // valley station head, where the rope leaves the roof
+  { x: 1046, z: -395, g: 9.3, y: 54.0 },    // mast 1, Swiss bank
+  { x: 1046, z: -640, g: 9.6, y: 54.0 },    // mast 2, German bank
+  { x: 1046, z: -726, g: 12.3, y: 16.9 },   // top station, arrival at platform level
 ];
 const VALLEY = SUPPORTS[0], TOP = SUPPORTS[SUPPORTS.length - 1];
 const NORTH = -Math.PI / 2;   // both stations face along the line, which runs due north

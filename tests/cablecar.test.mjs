@@ -113,3 +113,10 @@ test('the cabin is big enough for a crowd, as the study asked', () => {
   const { w, d, h } = CABLECAR.cabin;
   assert.ok(w >= 2 && d >= 3 && h >= 2.2, CABLECAR.cabin);
 });
+
+test('the cabin floor stands on the platform at both stations, not under the ground', () => {
+  for (const s of [CABLECAR.valley, CABLECAR.top]) {
+    const above = s.y - CABLECAR.cabin.hang - s.g;
+    assert.ok(above >= 0 && above <= 1, `cabin floor ${above.toFixed(2)} m over the ground at ${s.x}/${s.z}`);
+  }
+});

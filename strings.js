@@ -216,6 +216,7 @@ const en = {
   futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, and imagined production halls on the Bachem plot. Two stations, no clock, no score. The buildings are an illustration, not official plans.',
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
+  cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -1174,6 +1175,7 @@ const de = {
   futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange und erdachte Produktionshallen auf dem Bachem-Areal. Zwei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
+  cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
