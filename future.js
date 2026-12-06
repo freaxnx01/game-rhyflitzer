@@ -14,12 +14,23 @@ export const TOUR_DEFS = {
     stations: [
       { id: 'suedspange', x: 1230.0, z: 573.5, hint: 'tourHintSuedspange' },          // on the straight between the K295 junction and the DSM works
       { id: 'bachem', x: 820.0, z: 503.1, hint: 'tourHintBachem' },                   // on the Südspange's west leg, the Bachem plot to the south
+      // #581: on the field road south of the cable car's valley station (cablecar.js CABLECAR.valley, 41 m north of here);
+      // reaching it only shows the hint -- the tour ends when the player's cabin arrives on the German bank
+      { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', endsOnArrival: true },
     ],
   },
 };
 
 export function tourFor(region) {
   return region.generated ? null : TOUR_DEFS[region.id] || null;
+}
+
+// #581: is the tour over? `reached` is the index of the station just reached, `arrived` whether the ride that station
+// leads to has arrived. Only the last station can end it -- on its checkpoint, or on the ride's arrival if it says so.
+export function tourDone(def, reached, arrived) {
+  const last = def.stations.length - 1;
+  if (reached !== last) return false;
+  return !def.stations[last].endsOnArrival || !!arrived;
 }
 
 // What the future state shows: an entry tagged future-only appears only while the switch is on, a present-only one

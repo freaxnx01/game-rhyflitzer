@@ -79,3 +79,109 @@ def test_the_board_speaks_german(server):
     assert de == BOARD_DE, de
     assert en == BOARD_EN, en                                               # a language switch redraws the board
     assert errors == []
+
+
+TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
+HINT_EN = "Get out and take the cable car across the Rhine."
+END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
+
+
+def start_tour(page):
+    page.wait_for_function(MODES_OPEN, timeout=T)
+    page.click("#futurebtn")
+    page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+
+
+def arrive(page, station, k):
+    page.evaluate("([x, z]) => window.__mm.place(x, z, 0)", [station["x"], station["z"]])
+    page.wait_for_function("(k) => window.__mm.tour().station === k", arg=k, timeout=T)
+
+
+def walk_to(page, x, z):
+    page.evaluate("([x, z]) => window.__mm.place(x, z, -Math.PI / 2)", [x, z])
+
+
+def board(page, c):
+    """Through all three stations by car, out of the car, up to the waiting cabin and E."""
+    tour = page.evaluate(TOUR)
+    for k, st in enumerate(tour["stations"]):
+        arrive(page, st, k + 1)
+    page.keyboard.press("KeyZ")
+    page.wait_for_function("() => window.__mm.foot().on", timeout=T)
+    walk_to(page, c["valley"]["x"], c["valley"]["z"] + 3)
+    page.keyboard.press("e")
+    page.wait_for_function("() => window.__mm.cablecar().phase === 'riding'", timeout=T)
+
+
+def test_the_tour_ends_with_a_ride_over_the_rhine(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        tour = page.evaluate(TOUR)
+        start_tour(page)
+        of = page.evaluate("() => ({ of: window.__mm.tour().of, pips: document.querySelector('#pips').children.length })")
+        arrive(page, tour["stations"][0], 1)
+        arrive(page, tour["stations"][1], 2)
+        arrive(page, tour["stations"][2], 3)
+        at3 = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent,
+            result: !document.querySelector('#result').hidden, cable: window.__mm.cablecar() })""")
+        page.keyboard.press("KeyZ")
+        page.wait_for_function("() => window.__mm.foot().on", timeout=T)
+        walk_to(page, c["valley"]["x"], c["valley"]["z"] + 20)
+        page.keyboard.press("e")
+        far = page.evaluate("() => window.__mm.cablecar()")
+        walk_to(page, c["valley"]["x"], c["valley"]["z"] + 3)
+        page.wait_for_function("() => document.querySelector('#prompt').textContent !== ''", timeout=T)   # written on the next frame
+        near = page.evaluate("() => ({ ...window.__mm.cablecar(), prompt: document.querySelector('#prompt').textContent })")
+        page.keyboard.press("e")
+        page.wait_for_function("() => window.__mm.cablecar().phase === 'riding'", timeout=T)
+        t1 = page.evaluate("() => window.__mm.cablecar().t")
+        page.keyboard.press("e")                                            # a second E changes nothing
+        again = page.evaluate("() => window.__mm.cablecar()")
+        mid = page.evaluate("() => window.__mm.cableRideSim(40)")
+        end = page.evaluate("() => window.__mm.cableRideSim(120)")
+        page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
+        text = page.text_content("#result")
+        page.click("#tourmenubtn")
+        page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
+        menu = page.evaluate("() => ({ cable: window.__mm.cablecar(), foot: window.__mm.foot().on })")
+        b.close()
+    assert of == {"of": 3, "pips": 3}, of
+    assert at3["tour"]["station"] == 3 and at3["tour"]["done"] is False and at3["result"] is False, at3   # the checkpoint does not end the tour
+    assert at3["hint"] == HINT_EN, at3
+    assert at3["cable"]["phase"] == "waiting", at3
+    assert far["phase"] == "waiting" and far["boardable"] is False, far    # E 20 m from the cabin boards nothing
+    assert near["boardable"] is True and near["prompt"] == "E · Ride the cable car", near
+    assert again["phase"] == "riding" and again["t"] >= t1, (t1, again)
+    assert mid["phase"] == "riding" and mid["foot"]["y"] > 40 and mid["foot"]["z"] < c["valley"]["z"] - 200, mid   # high over the Rhine
+    assert end["phase"] == "arrived" and abs(end["foot"]["z"] - c["top"]["z"]) < 3, end
+    assert END_EN in text and "Sisslerfeld tomorrow: tour complete!" in text, text
+    assert text.index("The buildings in this tour are imagined") < text.index(END_EN), text   # after #582's first paragraph
+    assert menu["cable"]["visible"] is False and menu["cable"]["phase"] == "waiting" and menu["foot"] is False, menu
+    assert errors == []
+
+
+def test_end_tour_mid_ride_restores_today(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future", locale="de-CH")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        riding = page.evaluate("() => window.__mm.cableRideSim(20)")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        page.click("#pausetour")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=T)
+        after = page.evaluate("() => ({ cable: window.__mm.cablecar(), foot: window.__mm.foot().on, future: window.__mm.future().on })")
+        page.click("#cruisebtn")
+        page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+        drive = page.evaluate("() => ({ ...window.__mm.driveSim(3, ['KeyW']), foot: window.__mm.foot().on, cable: window.__mm.cablecar() })")
+        credits = page.evaluate("() => document.querySelector('[data-i18n=\"creditFutureMore\"]').textContent + ' ' + document.querySelector('[data-i18n=\"creditFuture\"]').textContent")
+        b.close()
+    assert riding["phase"] == "riding" and riding["foot"]["on"] is True, riding
+    assert after["cable"]["visible"] is False and after["cable"]["solidsOn"] == 0 and after["cable"]["phase"] == "waiting", after
+    assert after["foot"] is False and after["future"] is False, after       # not left standing in a cabin
+    assert "Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld" in credits and "Keine Seilbahn über den Rhein" in credits, credits   # About: both sources
+    assert drive["foot"] is False and drive["speed"] > 3 and drive["cable"]["visible"] is False, drive   # normal car control
+    assert errors == []
