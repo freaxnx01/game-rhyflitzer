@@ -1731,10 +1731,17 @@ function futureCableCar() {
   FUTURE_COLLECT = false;
   CABLE.solids = FUTURE.solids.slice(from);
 }
-function stepCable() { if (CABLE.handle && FUTURE.group.visible) setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t); }   // the scenery cabins circulate on the sim clock
+function stepCable() {
+  document.body.classList.toggle('cableride', cableAboard());   // #581: no speedometer, gear or trip plate in a cabin (index.html); off again on every way out
+  if (!CABLE.handle || !FUTURE.group.visible) return;
+  setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t);   // the scenery cabins circulate on the sim clock
+  for (const m of CABLE.handle.doors) m.visible = !cableRiding();   // the doors close behind the walker: open, they stood 1.8 m behind the seat and filled the view back down the line
+}
 // the waiting cabin in reach of E: on foot, during the tour, once its last station is reached (that arms boarding)
 const cableNear = () => !!CABLE.handle && FOOT.on && !FOOT.hover && FUTURE.on && R.mode === 'future' && R.state === 'armed' && !!TOUR_DEF && TOUR_RUN.i >= TOUR_DEF.stations.length && cableCanBoard(P.x, P.z, CABLE.ride);
 const cableRiding = () => CABLE.ride.phase !== 'waiting';
+const cableAboard = () => FOOT.on && cableRiding();   // the walker sits in the travelling (or arrived) cabin
+const CABLE_BAR = [{ cap: 'Esc', label: 'barPause' }, { cap: 'F1', label: 'barAllKeys' }, { cap: null, label: 'barLookMouse' }];   // the key bar while aboard
 // E at the waiting cabin: it departs with the walker on board, seated looking sideways along the river (east, downstream)
 function boardCable() { CABLE.ride = cableBoardRide(CABLE.ride); P.th = 0; FOOT.pitch = 0; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.mv = FOOT.view = null; }
 // replaces stepOnFoot while the cabin carries the walker: no steering, only the mouse looks; the arrival ends the tour
@@ -4983,10 +4990,11 @@ function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ?
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
 function stepKeybar() {
-  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${window.GG_LANG}`;
+  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', ride = cableAboard(), sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${ride}|${window.GG_LANG}`;
   stepTouch(ctx, act);   // #535 phase 2: the phone controls follow the same context, every frame (attributes only)
   if (sig === KEYBAR.sig) return;
   KEYBAR.sig = sig; $('keybar').hidden = !KEYBAR.on || tut;   // #912: the tutorial hint names the keys; the setting (KEYBAR.on) stays the user's
+  if (ride) { $('keybar').innerHTML = CABLE_BAR.map(x => `<span>${x.cap ? capsRow(x.cap) + ' ' : ''}${tr(x.label)}</span>`).join(''); return; }   // #581: the cabin carries the walker -- only pause, help and the mouse mean anything
   $('keybar').innerHTML = barEntries(ctx, act).map(x => `<span${x.highlight ? ' class="ctx"' : ''}>${capsRow(x.cap)} ${tr(x.label)}</span>`).join('');   // #700: one cap per key
 }
 function toggleKeybar() { KEYBAR.on = !KEYBAR.on; try { localStorage.setItem(KEYBAR_KEY, KEYBAR.on ? '1' : '0'); } catch (e) { } stepKeybar(); }
@@ -5580,6 +5588,24 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
+// #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
+// (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
+// nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.
+window.__mm.cableView = () => {
+  if (!CABLE.handle) return null;
+  const h = CABLE.handle, eye = new THREE.Vector3(P.x, P.y + WALKER.eye, P.z), ray = new THREE.Raycaster(), rays = [];
+  const shown = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+  const own = (o) => { for (let n = o; n; n = n.parent) if (n === h.boardCabin) return true; return false; };
+  h.group.updateMatrixWorld(true);
+  for (const pitch of [-0.25, 0, 0.25]) for (let k = 0; k < 16; k++) {
+    const th = k * Math.PI / 8, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
+    ray.set(eye, d); ray.far = 60;
+    const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false });
+  }
+  const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
+  return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
+};
 window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
 window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
@@ -6199,8 +6225,8 @@ function arriveAtStation(st, n) {
 }
 // #581: after the last station the hint stays and the marker stands on the waiting cabin; it goes while the cabin travels
 function stepTourRide(n) {
+  if (cableRiding()) { renderTourHint(''); R.target = null; tutMark.visible = false; return; }   // aboard, "get out and take the cable car" is done with
   renderTourHint(tr(TOUR_DEF.stations[n - 1].hint));
-  if (cableRiding()) { R.target = null; tutMark.visible = false; return; }
   const v = CABLECAR.valley;
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', n, n) };
   tutMark.visible = true; tutMark.position.set(v.x, groundH(v.x, v.z), v.z);

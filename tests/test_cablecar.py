@@ -86,6 +86,21 @@ HINT_EN = "Get out and take the cable car across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
 
 
+# #581: the HUD as the player sees it -- the key bar's text, which panels take space on screen, the tour's hint line
+HUD = """() => { const shown = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; };
+    return { keybar: document.querySelector('#keybar').textContent, speedo: shown('#speedo'), gear: shown('#gearplate'),
+             trip: shown('#tripplate'), hint: document.querySelector('#tuthint').textContent,
+             ride: document.body.classList.contains('cableride') }; }"""
+FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"   # the HUD is written by the frame loop
+
+
+def seat_view_clear(view, c):
+    """From the seat, no ray all round meets a cable-car face closer than 3 m -- the own cabin may frame the view, never
+    fill it -- and no scenery cabin comes closer than a cabin length."""
+    near = [r for r in view["rays"] if r["dist"] is not None and r["dist"] < 3]
+    return not near and (view["scenicMin"] is None or view["scenicMin"] > c["cabin"]["d"]), near
+
+
 def start_tour(page):
     page.wait_for_function(MODES_OPEN, timeout=T)
     page.click("#futurebtn")
@@ -138,7 +153,14 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
         t1 = page.evaluate("() => window.__mm.cablecar().t")
         page.keyboard.press("e")                                            # a second E changes nothing
         again = page.evaluate("() => window.__mm.cablecar()")
-        mid = page.evaluate("() => window.__mm.cableRideSim(40)")
+        page.evaluate(FRAME)
+        riding_hud = page.evaluate(HUD)
+        page.evaluate("() => window.__mm.cableRideSim(20)")
+        views = [page.evaluate("() => window.__mm.cableView()")]
+        page.evaluate("() => window.__mm.footLook(1000, 0)")                # looking back down the line, at the doors
+        mid = page.evaluate("() => window.__mm.cableRideSim(20)")
+        views.append(page.evaluate("() => window.__mm.cableView()"))
+        views.append(page.evaluate("() => (window.__mm.cableRideSim(25), window.__mm.cableView())"))
         end = page.evaluate("() => window.__mm.cableRideSim(120)")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
@@ -146,6 +168,8 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
         page.click("#tourmenubtn")
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         menu = page.evaluate("() => ({ cable: window.__mm.cablecar(), foot: window.__mm.foot().on })")
+        page.evaluate(FRAME)
+        menu_hud = page.evaluate(HUD)
         b.close()
     assert of == {"of": 3, "pips": 3}, of
     assert at3["tour"]["station"] == 3 and at3["tour"]["done"] is False and at3["result"] is False, at3   # the checkpoint does not end the tour
@@ -154,11 +178,19 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
     assert far["phase"] == "waiting" and far["boardable"] is False, far    # E 20 m from the cabin boards nothing
     assert near["boardable"] is True and near["prompt"] == "E · Ride the cable car", near
     assert again["phase"] == "riding" and again["t"] >= t1, (t1, again)
+    assert "walk" not in riding_hud["keybar"] and "get in" not in riding_hud["keybar"] and "jump" not in riding_hud["keybar"], riding_hud   # no on-foot keys in a cabin
+    assert "Esc" in riding_hud["keybar"] and "pause" in riding_hud["keybar"] and "look around with the mouse" in riding_hud["keybar"], riding_hud
+    assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False, riding_hud
+    assert riding_hud["hint"] == "", riding_hud                              # the station's "get out" hint is done with
+    for v in views:
+        ok, near = seat_view_clear(v, c)
+        assert ok, (near, v["scenicMin"], v["eye"], v["own"])
     assert mid["phase"] == "riding" and mid["foot"]["y"] > 40 and mid["foot"]["z"] < c["valley"]["z"] - 200, mid   # high over the Rhine
     assert end["phase"] == "arrived" and abs(end["foot"]["z"] - c["top"]["z"]) < 3, end
     assert END_EN in text and "Sisslerfeld tomorrow: tour complete!" in text, text
     assert text.index("The buildings in this tour are imagined") < text.index(END_EN), text   # after #582's first paragraph
     assert menu["cable"]["visible"] is False and menu["cable"]["phase"] == "waiting" and menu["foot"] is False, menu
+    assert menu_hud["ride"] is False and "look around with the mouse" not in menu_hud["keybar"], menu_hud
     assert errors == []
 
 
@@ -169,6 +201,8 @@ def test_end_tour_mid_ride_restores_today(server):
         start_tour(page)
         board(page, c)
         riding = page.evaluate("() => window.__mm.cableRideSim(20)")
+        page.evaluate(FRAME)
+        riding_hud = page.evaluate(HUD)
         page.keyboard.press("Escape")
         page.wait_for_function("() => window.__mm.pause().on", timeout=T)
         page.click("#pausetour")
@@ -177,11 +211,18 @@ def test_end_tour_mid_ride_restores_today(server):
         page.click("#cruisebtn")
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
         drive = page.evaluate("() => ({ ...window.__mm.driveSim(3, ['KeyW']), foot: window.__mm.foot().on, cable: window.__mm.cablecar() })")
+        page.evaluate(FRAME)
+        drive_hud = page.evaluate(HUD)
         credits = page.evaluate("() => document.querySelector('[data-i18n=\"creditFutureMore\"]').textContent + ' ' + document.querySelector('[data-i18n=\"creditFuture\"]').textContent")
         b.close()
     assert riding["phase"] == "riding" and riding["foot"]["on"] is True, riding
+    assert "gehen" not in riding_hud["keybar"] and "einsteigen" not in riding_hud["keybar"], riding_hud
+    assert "Pause" in riding_hud["keybar"] and "mit der Maus umschauen" in riding_hud["keybar"], riding_hud
+    assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False and riding_hud["hint"] == "", riding_hud
     assert after["cable"]["visible"] is False and after["cable"]["solidsOn"] == 0 and after["cable"]["phase"] == "waiting", after
     assert after["foot"] is False and after["future"] is False, after       # not left standing in a cabin
     assert "Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld" in credits and "Keine Seilbahn über den Rhein" in credits, credits   # About: both sources
     assert drive["foot"] is False and drive["speed"] > 3 and drive["cable"]["visible"] is False, drive   # normal car control
+    assert drive_hud["ride"] is False and drive_hud["speedo"] is True and drive_hud["gear"] is True and drive_hud["trip"] is True, drive_hud   # the car's panels are back
+    assert "fahren" in drive_hud["keybar"] and "umschauen" not in drive_hud["keybar"], drive_hud
     assert errors == []

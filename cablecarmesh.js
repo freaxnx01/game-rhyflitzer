@@ -64,15 +64,15 @@ function cabin(c, mats, open) {
   g.add(boxAt(w * 0.9, 0.2, d * 0.9, 0, -hang + h, 0, mats.roof));
   g.add(boxAt(0.18, hang - h - 0.2, 0.18, 0, -hang + h + 0.2, 0, mats.steel));
   if (open) {   // the doors stand open on the side facing back down the line: a dark doorway and the two leaves pushed aside
-    g.add(boxAt(w * 0.5, h * 0.82, 0.06, 0, -hang + 0.05, d / 2 + 0.03, mats.door));
-    for (const s of [-1, 1]) g.add(boxAt(w * 0.26, h * 0.8, 0.06, s * w * 0.4, -hang + 0.06, d / 2 + 0.1, mats.cabin));
+    const doors = [boxAt(w * 0.5, h * 0.82, 0.06, 0, -hang + 0.05, d / 2 + 0.03, mats.door), ...[-1, 1].map(s => boxAt(w * 0.26, h * 0.8, 0.06, s * w * 0.4, -hang + 0.06, d / 2 + 0.1, mats.cabin))];
+    g.add(...doors); g.userData.doors = doors;
   }
   g.rotation.y = -(lineAngle(c) + Math.PI / 2);
   return g;
 }
 
 // the whole cable car. ground(x, z) is the world's terrain height; boardFace the board's translated face material.
-// Returns { group, stations, towers, cabins, boardCabin, board, spots } -- spots are where the halls stand (for solids).
+// Returns { group, stations, towers, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
 export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const mats = {
     concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.glass, { transparent: true, opacity: 0.55 }), steel: lambert(COLOURS.steel),
@@ -83,7 +83,7 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const towers = c.towers.map(t => mast(t, ground(t.x, t.z), c, mats));
   group.add(...stations, ...towers, rope(c, c.rope.gauge / 2, mats.rope), rope(c, -c.rope.gauge / 2, mats.rope));
   const cabins = Array.from({ length: c.cabins }, () => cabin(c, mats, false));
-  const boardCabin = cabin(c, mats, true);
+  const boardCabin = cabin(c, mats, true), doors = boardCabin.userData.doors;   // doors: game.js hides them (closed) while the player rides
   group.add(...cabins, boardCabin);
   // the board at the valley hall's entrance, beside the path to the waiting cabin, its face looking down the line
   const [sx, sz] = side(c), a = lineAngle(c), bx = c.valley.x + sx * (c.station.w / 2 + 2.5) - Math.cos(a) * 5, bz = c.valley.z + sz * (c.station.w / 2 + 2.5) - Math.sin(a) * 5;
@@ -93,7 +93,7 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   for (const s of [-2.6, 2.6]) { const p = mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.3, 6), frame); p.position.set(s, 1.65, 0); board.add(p); }
   board.position.set(bx, by, bz); board.rotation.y = -(a + Math.PI / 2); group.add(board);
   setCableCabins({ cabins, boardCabin }, 0, 0, c);
-  return { group, stations, towers, cabins, boardCabin, board, spots };
+  return { group, stations, towers, cabins, boardCabin, doors, board, spots };
 }
 
 // one frame: the scenery cabins circulate (scenicCabin), the boarding cabin sits at t on the up rope. A scenery cabin that

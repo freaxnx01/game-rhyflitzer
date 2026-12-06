@@ -415,6 +415,8 @@ const en = {
   barJumpTo: 'jump to',
   barCamera: 'camera',
   barAllKeys: 'all keys',
+  barPause: 'pause',   // #581: the key bar in the cable car's cabin
+  barLookMouse: 'look around with the mouse',   // #581
   barWalk: 'walk',
   barJumpUp: 'jump',
   barGetIn: 'get in',
@@ -1375,6 +1377,8 @@ const de = {
   barJumpTo: 'springen',
   barCamera: 'Kamera',
   barAllKeys: 'alle Tasten',
+  barPause: 'Pause',   // #581
+  barLookMouse: 'mit der Maus umschauen',   // #581
   barWalk: 'gehen',
   barJumpUp: 'springen',
   barGetIn: 'einsteigen',
