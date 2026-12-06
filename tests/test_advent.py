@@ -63,7 +63,7 @@ def test_tree_calendar_opens_due_doors_only(server):
         stored = page.evaluate("() => localStorage.getItem('mm.advent.2026')")
         locked_gift = page.evaluate("() => window.__mm.adventOpen(7)")
         door3_disabled = page.is_disabled('#adventgrid button[data-day="3"]')
-        page.reload()
+        page.reload(wait_until="commit", timeout=240000)
         page.wait_for_function(READY, timeout=240000)
         reloaded = page.evaluate(ADVENT)
         b.close()
