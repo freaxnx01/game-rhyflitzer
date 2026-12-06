@@ -1,13 +1,35 @@
 // #582: the future mode „Sisslerfeld morgen" -- its tour data and the show rule. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FUTURE_TOUR, TOUR_DEFS, tourFor, futureShown, BACHEM } from '../future.js';
+import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, futureShown, BACHEM } from '../future.js';
+import { CABLECAR } from '../cablecar.js';
 
-test('the Hochrhein tour leads to the Südspange first, the Bachem plot second', () => {
+test('the Hochrhein tour leads to the Südspange first, the Bachem plot second, the cable car last (#581)', () => {
   const def = tourFor({ id: 'hochrhein' });
   assert.equal(def, TOUR_DEFS.hochrhein);
-  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem']);
-  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem']);
+  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem', 'seilbahn']);
+  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem', 'tourHintSeilbahn']);
+});
+
+test('tourDone (#581): the cable-car station does not end the tour, the cabin\'s arrival does', () => {
+  const def = tourFor({ id: 'hochrhein' });
+  assert.equal(tourDone(def, 1, false), false);
+  assert.equal(tourDone(def, 2, false), false);
+  assert.equal(tourDone(def, 2, true), true);
+  assert.equal(tourDone(def, 1, true), false);   // an arrival before the last station ends nothing
+});
+
+test('tourDone: a tour whose last station has no ride ends on that checkpoint', () => {
+  const def = { stations: [{ id: 'a' }, { id: 'b' }] };
+  assert.equal(tourDone(def, 0, false), false);
+  assert.equal(tourDone(def, 1, false), true);
+});
+
+test('the cable-car station lies on the road a short walk from the waiting cabin (#581)', () => {
+  const st = TOUR_DEFS.hochrhein.stations[2];
+  assert.equal(st.endsOnArrival, true);
+  const d = Math.hypot(st.x - CABLECAR.valley.x, st.z - CABLECAR.valley.z);
+  assert.ok(d > CABLECAR.board.near && d < 60, d);
 });
 
 test('tourFor: a generated world and an unknown region have no tour', () => {

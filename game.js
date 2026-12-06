@@ -7,7 +7,9 @@ import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid,
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
-import { FUTURE_TOUR, tourFor, futureShown, BACHEM } from './future.js';   // #582
+import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
+import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
+import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -1820,12 +1822,49 @@ function futureBoard(b) {
   for (const s of [-2.7, 2.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 6), frame); p.position.set(b.x + Math.sin(b.rot) * s, y0 + 1.7, b.z - Math.cos(b.rot) * s); FUTURE.group.add(p); }
   FUTURE.board = [b.x, b.z];
 }
+// #581: the Seilbahn Sisslerfeld (cablecar.js places it, cablecarmesh.js builds it) -- future-only like the halls: its
+// meshes in FUTURE.group, the two station halls and the masts as future-only solids. CABLE.ride is the player's ride.
+const CABLE = { handle: null, solids: [], ride: cableRideIdle(), boardText: '' };
+function futureCableCar() {
+  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => { CABLE.boardText = tr('cableBoardText'); drawBoardText(g, w, h, CABLE.boardText, '#f5efe0', '#1f2a22', '#8d949c'); }) });
+  const handle = buildCableCar(terrainH, face);
+  FUTURE.group.add(handle.group); CABLE.handle = handle;
+  const from = FUTURE.solids.length, a = Math.atan2(CABLECAR.top.z - CABLECAR.valley.z, CABLECAR.top.x - CABLECAR.valley.x) + Math.PI / 2;
+  FUTURE_COLLECT = true;
+  for (const s of handle.spots) addOBB(s.x, s.z, CABLECAR.station.w, CABLECAR.station.d, a, terrainH(s.x, s.z) + CABLECAR.station.h);
+  for (const t of CABLECAR.towers) addOBB(t.x, t.z, 2.4, 2.4, a, t.y);
+  FUTURE_COLLECT = false;
+  CABLE.solids = FUTURE.solids.slice(from);
+}
+function stepCable() {
+  document.body.classList.toggle('cableride', cableAboard());   // #581: no speedometer, gear or trip plate in a cabin (index.html); off again on every way out
+  if (!CABLE.handle || !FUTURE.group.visible) return;
+  setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t);   // the scenery cabins circulate on the sim clock
+  for (const m of CABLE.handle.doors) m.visible = !cableRiding();   // the doors close behind the walker: open, they stood 1.8 m behind the seat and filled the view back down the line
+}
+// the waiting cabin in reach of E: on foot, during the tour, once its last station is reached (that arms boarding)
+const cableNear = () => !!CABLE.handle && FOOT.on && !FOOT.hover && FUTURE.on && R.mode === 'future' && R.state === 'armed' && !!TOUR_DEF && TOUR_RUN.i >= TOUR_DEF.stations.length && cableCanBoard(P.x, P.z, CABLE.ride);
+const cableRiding = () => CABLE.ride.phase !== 'waiting';
+const cableAboard = () => FOOT.on && cableRiding();   // the walker sits in the travelling (or arrived) cabin
+const CABLE_BAR = [{ cap: 'Esc', label: 'barPause' }, { cap: 'F1', label: 'barAllKeys' }, { cap: null, label: 'barLookMouse' }];   // the key bar while aboard
+// E at the waiting cabin: it departs with the walker on board, seated looking sideways along the river (east, downstream)
+function boardCable() { CABLE.ride = cableBoardRide(CABLE.ride); P.th = 0; FOOT.pitch = 0; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.mv = FOOT.view = null; }
+// replaces stepOnFoot while the cabin carries the walker: no steering, only the mouse looks; the arrival ends the tour
+function stepCableRide(dt) {
+  if (!FUTURE.on || !CABLE.handle) { endFoot(); return; }   // the future went away under the walker: never strand them in a cabin
+  const was = CABLE.ride.phase; CABLE.ride = cableRideStep(CABLE.ride, dt);
+  setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t);
+  const g = CABLE.handle.boardCabin.position;
+  P.x = g.x; P.z = g.z; P.y = g.y - CABLECAR.cabin.hang + eyeShift; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.mv = null; restShadow();
+  if (was === 'riding' && CABLE.ride.phase === 'arrived' && R.mode === 'future' && R.state === 'armed' && TOUR_RUN.i >= TOUR_DEF.stations.length && tourDone(TOUR_DEF, TOUR_RUN.i - 1, true)) finishTour();
+}
 function futureBuild(tour) {
   if (!tour) return;   // no tour, no future content: a generated world and the other regions stay as they are
   futureFreshMarkings();
   futureOpening(tour.stations[0].x, tour.stations[0].z);
   futureHalls(BACHEM.halls);
   futureBoard(BACHEM.board);
+  futureCableCar();   // #581
 }
 function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on four wheels, red cab in front (local +x), serving hatch and awning on the local -z side, hand-painted roof board; generic look, no logo (docs/07); solid
   const b = terrainH(x, z), c = Math.cos(rot), s = Math.sin(rot), R = (ox, oz) => [x + ox * c - oz * s, z + ox * s + oz * c];
@@ -5064,19 +5103,21 @@ function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, d
 // #535: E is the one context key on foot -- lift (at the lift gap) > leave (inside) > hop (#701) > enter (at a glowing door)
 // > a parked depot vehicle (#553) > a stop's timetable board (#801); in the car E is the depot's board action or that board
 function contextAction() {
-  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear(), stopPrompt: !!stopNear() });
+  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
   return depotNear() ? 'board' : stopNear() ? 'timetable' : null;
 }
-function runContextKey() { if (pressRide()) return;   // #516: E boards the wheel / gets out -- one more enterable thing, before the doors
-  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') boardDepot(depotNear()); else if (a === 'timetable') openTimetable('world', stopNear()); }
+function runContextKey() { if (cableRiding()) return;   // #581: nothing to enter, leave or board from a travelling cabin
+  if (pressRide()) return;   // #516: E boards the wheel / gets out -- one more enterable thing, before the doors
+  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else boardDepot(depotNear()); } else if (a === 'timetable') openTimetable('world', stopNear()); }
 function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ? 'indoors' : 'foot'; if (TRAIN.on) return 'train'; if (FLY.on) return 'heli'; return 'car'; }
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
 function stepKeybar() {
-  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${window.GG_LANG}`;
+  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', ride = cableAboard(), sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${ride}|${window.GG_LANG}`;
   stepTouch(ctx, act);   // #535 phase 2: the phone controls follow the same context, every frame (attributes only)
   if (sig === KEYBAR.sig) return;
   KEYBAR.sig = sig; $('keybar').hidden = !KEYBAR.on || tut;   // #912: the tutorial hint names the keys; the setting (KEYBAR.on) stays the user's
+  if (ride) { $('keybar').innerHTML = CABLE_BAR.map(x => `<span>${x.cap ? capsRow(x.cap) + ' ' : ''}${tr(x.label)}</span>`).join(''); return; }   // #581: the cabin carries the walker -- only pause, help and the mouse mean anything
   $('keybar').innerHTML = barEntries(ctx, act).map(x => `<span${x.highlight ? ' class="ctx"' : ''}>${capsRow(x.cap)} ${tr(x.label)}</span>`).join('');   // #700: one cap per key
 }
 function toggleKeybar() { KEYBAR.on = !KEYBAR.on; try { localStorage.setItem(KEYBAR_KEY, KEYBAR.on ? '1' : '0'); } catch (e) { } stepKeybar(); }
@@ -5176,7 +5217,7 @@ function stepEnter() {
   stepVereinPlate();
   const ra = rideNow();   // #516: the Ferris wheel's prompt wins at the pad / in the bottom window
   if (ra.do === 'board' || ra.do === 'leave') { $('prompt').textContent = tr(ra.do === 'board' ? 'ridePrompt' : 'rideExit'); HUD.enterShown = true; return; }
-  const near = FOOT.on ? nearestEntrance(eraEnterables(), LEVELS.id, P.x, P.z, GLOW_RANGE) : null;
+  const near = FOOT.on && !cableRiding() ? nearestEntrance(eraEnterables(), LEVELS.id, P.x, P.z, GLOW_RANGE) : null;   // #581: no door prompt from the cable car's cabin
   HUD.enter = enterPrompt(near) && near;
   const hop = platHop();
   if ((HUD.enter || hop) && !HUD.enterShown && $('toast').textContent === tr('footOut')) { toastT = 0; $('toast').classList.remove('show'); }   // #445, #783: the on-foot hint sits right under either prompt and would crowd it
@@ -5184,11 +5225,12 @@ function stepEnter() {
   if (HUD.enter) { $('prompt').textContent = tr('enterPrompt'); HUD.enterShown = true; }   // #411: written every frame, so the pontoon wipe cannot eat it
   else if (INT.prompt) { $('prompt').textContent = INT.prompt; }
   else { const dep = depotNear();   // #553: nothing of ride, lift, hop or door is up -- the depot's prompt names the vehicle in reach
-    if (dep) { $('prompt').textContent = tr('depotPrompt', vehicleText(tr, dep, 'name')); HUD.enterShown = true; }
+    if (cableNear()) { $('prompt').textContent = tr('cablePrompt'); HUD.enterShown = true; }   // #581: the waiting cabin
+    else if (dep) { $('prompt').textContent = tr('depotPrompt', vehicleText(tr, dep, 'name')); HUD.enterShown = true; }
     else if (stopNear()) { $('prompt').textContent = tr('ttPrompt'); HUD.enterShown = true; }   // #801: last of all -- the board of the PostAuto stop in reach
     else if (HUD.enterShown) { $('prompt').textContent = ''; HUD.enterShown = false; } }
 }
-function pressZ() { if (RIDE.s.phase !== 'idle') return;   // #516: Z does nothing while the wheel carries the walker
+function pressZ() { if (RIDE.s.phase !== 'idle' || cableRiding()) return;   // #516: Z does nothing while the wheel carries the walker
   if (TRAIN.on) leaveTrain(); else if (FOOT.on) { if (nearLoco()) boardTrain(); else getIn(); } else if (!raceBlocksSwitch()) getOut(); }
 // #462: the loco wins over the car only when it is in reach and nearer than the car
 function nearLoco() { if (!TRAIN.mesh) return false; const d = carReach(P.x, P.z, locoBox()); return d <= WALKER.enterReach && d < carReach(P.x, P.z, parked()); }
@@ -5264,9 +5306,9 @@ function getIn() {
   const c = FOOT.car; endFoot(); P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; P.vx = P.vz = P.vy = 0; toast(tr('footIn'));
 }
 // off before the pointer is let go, so the unlock event does not pause (see the pointerlockchange listener)
-function endFoot() { if (!FOOT.on) return; endRide();   // #516: R, J, the beam and the Testhub all end a ride here (A10)
+function endFoot() { if (!FOOT.on) return; endRide(); CABLE.ride = cableRideIdle();   // #516: R, J, the beam and the Testhub all end a ride here (A10); #581: the cable car's too -- its cabin is back in the valley
   FOOT.on = false; FOOT.car = null; FOOT.eye = null; FOOT.mv = FOOT.view = null; if (document.pointerLockElement) document.exitPointerLock(); }   // #895: the eased speeds and view die with the walk
-function toggleHover() { if (RIDE.s.phase !== 'idle') return;   // #516: F does nothing while the wheel carries the walker
+function toggleHover() { if (RIDE.s.phase !== 'idle' || cableRiding()) return;   // #516: F does nothing while the wheel carries the walker
   FOOT.hover = !FOOT.hover; FOOT.vy = 0; toast(tr(FOOT.hover ? 'footHover' : 'footWalk')); }
 // the car's collider filters (collide), plus: a box whose top is under your feet does not block (you stand on it or hover over it).
 // Bridge parapets have a constant h, not a height, so for them only the deck rule (y0) counts
@@ -5669,6 +5711,26 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
+// #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
+// (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
+// nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.
+window.__mm.cableView = () => {
+  if (!CABLE.handle) return null;
+  const h = CABLE.handle, eye = new THREE.Vector3(P.x, P.y + WALKER.eye, P.z), ray = new THREE.Raycaster(), rays = [];
+  const shown = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+  const own = (o) => { for (let n = o; n; n = n.parent) if (n === h.boardCabin) return true; return false; };
+  h.group.updateMatrixWorld(true);
+  for (const pitch of [-0.25, 0, 0.25]) for (let k = 0; k < 16; k++) {
+    const th = k * Math.PI / 8, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
+    ray.set(eye, d); ray.far = 60;
+    const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false });
+  }
+  const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
+  return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
+};
+window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
+window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
   const longest = (list, pts) => list.reduce((a, c) => !a || polylineLength(pts(c)) > polylineLength(pts(a)) ? c : a, null), mid = (p) => pointAtLength(p, polylineLength(p) / 2);
@@ -6277,8 +6339,10 @@ function startTourRun() { TOUR_RUN = { i: 0, endIn: 0 }; }
 function stepTour(dt) {
   if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
   if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
-  const st = TOUR_DEF.stations[TOUR_RUN.i], n = TOUR_DEF.stations.length;
-  if (!FLY.on && !FOOT.on && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target
+  const n = TOUR_DEF.stations.length;
+  if (TOUR_RUN.i >= n) { stepTourRide(n); return; }   // #581: every station reached -- the last one waits for the cable car's arrival
+  const st = TOUR_DEF.stations[TOUR_RUN.i];
+  if (!FLY.on && (!FOOT.on || st.endsOnArrival) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #581: the cable-car station counts on foot too
   R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
   renderTourHint(TOUR_RUN.i ? tr(TOUR_DEF.stations[TOUR_RUN.i - 1].hint) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
   tutMark.visible = true; tutMark.position.set(st.x, groundH(st.x, st.z), st.z);
@@ -6286,12 +6350,20 @@ function stepTour(dt) {
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
   renderTourHint(tr(st.hint));
-  if (TOUR_RUN.i === n) finishTour();
+  if (tourDone(TOUR_DEF, TOUR_RUN.i - 1, false)) finishTour();   // #581: not the cable-car station -- its ride's arrival ends the tour
+}
+// #581: after the last station the hint stays and the marker stands on the waiting cabin; it goes while the cabin travels
+function stepTourRide(n) {
+  if (cableRiding()) { renderTourHint(''); R.target = null; tutMark.visible = false; return; }   // aboard, "get out and take the cable car" is done with
+  renderTourHint(tr(TOUR_DEF.stations[n - 1].hint));
+  const v = CABLECAR.valley;
+  R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', n, n) };
+  tutMark.visible = true; tutMark.position.set(v.x, groundH(v.x, v.z), v.z);
 }
 function renderTourHint(text) { const el = $('tuthint'); if (el.textContent !== text) el.textContent = text; }   // aria-live: no rewrite of an unchanged hint
 function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = TUT.endS; }   // the Bachem hint stays readable for the tutorial's end pause
 function showTourResult() { TOUR_RUN.endIn = 0; if (R.state !== 'finished' || R.mode !== 'future') return; endFoot(); $('tuthint').textContent = ''; $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; $('tourmenubtn').focus(); }
-function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span class="tourend">${esc(tr('tourEndText'))}<br>${esc(tr('tourEndMore'))} <a href="${ABOUT_LINKS.plattform}" target="_blank" rel="noopener">plattform-sisslerfeld.com</a><br><button id="tourmenubtn" class="btn" type="button">${esc(tr('tourBackToMenu'))}</button></span>`; }
+function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span class="tourend">${esc(tr('tourEndText'))}<br>${esc(tr('tourEndCableCar'))}<br>${esc(tr('tourEndMore'))} <a href="${ABOUT_LINKS.plattform}" target="_blank" rel="noopener">plattform-sisslerfeld.com</a><br><button id="tourmenubtn" class="btn" type="button">${esc(tr('tourBackToMenu'))}</button></span>`; }
 $('result').addEventListener('click', (e) => { if (e.target.closest('#tourmenubtn')) toMainMenu(); });   // #582: the closing text's button; toMainMenu -> resetMode switches the future off
 window.__mm.tour = () => ({ station: TOUR_RUN.i, of: TOUR_DEF ? TOUR_DEF.stations.length : 0, done: R.mode === 'future' && R.state === 'finished', target: R.mode === 'future' && R.target ? { x: R.target.x, z: R.target.z, label: R.target.tutLabel } : null });   // #582: read-only
 window.__mm.tourSetEndIn = (s) => { TOUR_RUN.endIn = s; };   // #582: a headless frame is slow; tests skip the end pause
@@ -8540,6 +8612,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
 function setFuture(on) {
   const want = !!on;
   if (want && ERA.on) toggleEra();
+  if (!want) { if (cableRiding()) endFoot(); CABLE.ride = cableRideIdle(); }   // #581: End tour, a mode switch or the menu mid-ride -- off the cabin, the cabin back in the valley
   FUTURE.on = want; FUTURE.group.visible = want;
   for (const o of FUTURE.solids) o.off = !want;
   for (const g of FUTURE.present) g.visible = !want;
@@ -8981,7 +9054,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {

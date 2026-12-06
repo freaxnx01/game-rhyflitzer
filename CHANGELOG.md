@@ -15,6 +15,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-06 12:19` In the **Original** look, houses now sit on the ground: **soft shading** at the wall foot, under the eaves and in inner corners.
 
+- `2026-12-06 11:28` **Sisslerfeld tomorrow** now ends with a ride on the **Seilbahn** over the Rhine: get out at the valley station by the DSM, press <kbd>E</kbd> at the waiting cabin and float across to the German bank. The cable car was studied in 2023 and dropped in 2026 - it runs only in the game, and only during the tour.
+
 - `2026-12-05 21:58` Old **farmhouses** now show a **photo facade** with wooden shutters, taken from a street photo of Hauptstrasse 20 in Sisseln (Mapillary, CC BY-SA 4.0, credited in About).
 
 - `2026-12-05 18:49` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) stehen **Hallenbad Sissila**, **Radaranzeige** und **Straussenfarm** nicht mehr; ihre Sprungziele und Zäune sind weg.
