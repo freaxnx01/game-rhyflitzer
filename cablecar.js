@@ -1,0 +1,97 @@
+// cablecar.js (#581): the „Seilbahn Sisslerfeld" -- the gondola line that was really studied in 2023 and dropped in 2026,
+// built here anyway as the last station of #582's future tour. This module holds the route, the rope with its sag, and the
+// ride's little state machine. Pure: no DOM, no three.js, so node --test imports it. World metres, x east, z south,
+// y up; th is the heading, forward = (cos th, sin th).
+//
+// Where the numbers come from (all read off data/world_hochrhein.json, the OSM-built Hochrhein world):
+// * The line follows the eastern Rhine crossing of the canton's 2023 Potenzialstudie: from the DSM works in Sisseln
+//   (anchors dsmChimney w806132044 at 1065/345, dsmWaterTower w194161080 at 1126/-94) north over the Rhine to the
+//   German bank by Obersäckingen, where the study put a P+R site.
+// * `rhine` are sampled points of the two banks of the water polygons named „Rhein" over the crossing (x 960..1160).
+// * `rail` is the DSM works' siding (the rail ways that run north through the works and end at 1110.1/42.0). It is the
+//   only railway near the line: the German Hochrheinbahn, which the study's line would cross, is **not traced in this
+//   world** -- the world file's `rail` has no point north of z = 42 -- so the top station stops short of it, on the
+//   river meadow, and `clear.rail` is the distance every mast and station keeps from the siding instead.
+// * `g` of a support is the ground there, read off the nearest road's height profile (`zp`): Innermattstrasse 5.4 by
+//   the south bank, the Sisseln main road ~19 at the works, Murger Weg ~8 on the German bank. The meshes ask
+//   terrainH() for the real ground at build time; `g` only carries the clearance maths of this module.
+
+// The rope's supports, valley to top. `y` is the rope's own height (not a height over the ground): the first support is
+// the boarding point inside the valley station, where the rope runs low enough for the cabin floor to sit on the
+// platform, the last is the arrival sheave in the top station. The two in between are the masts on the banks.
+const SUPPORTS = [
+  { x: 1046, z: -182, g: 17.0, y: 20.4 },   // valley station, boarding at platform level
+  { x: 1046, z: -214, g: 16.0, y: 28.0 },   // valley station head, where the rope leaves the roof
+  { x: 1046, z: -395, g: 5.5, y: 54.0 },    // mast 1, Swiss bank, 22 m clear of the water
+  { x: 1046, z: -640, g: 7.0, y: 54.0 },    // mast 2, German bank, 25 m clear of the water
+  { x: 1046, z: -726, g: 8.0, y: 26.0 },    // top station, arrival
+];
+const VALLEY = SUPPORTS[0], TOP = SUPPORTS[SUPPORTS.length - 1];
+const NORTH = -Math.PI / 2;   // both stations face along the line, which runs due north
+
+export const CABLECAR = {
+  valley: { x: VALLEY.x, z: VALLEY.z, th: NORTH, y: VALLEY.y, g: VALLEY.g },
+  top: { x: TOP.x, z: TOP.z, th: NORTH, y: TOP.y, g: TOP.g },
+  supports: SUPPORTS,
+  towers: SUPPORTS.slice(2, 4).map(s => ({ x: s.x, z: s.z, g: s.g, y: s.y, h: s.y - s.g })),   // h = the mast's height over its ground
+  station: { w: 13, d: 32, h: 13 },         // ~380 m² footprint, as the study's Weissenstein example
+  speed: 6,                                 // m/s along the rope: the whole line in about a minute and a half
+  cabins: 8,                                // the scenery cabins circulating on the loop; none of them is boardable
+  cabin: { w: 2.6, d: 3.6, h: 2.6, hang: 4.2 },   // a large cabin (~15 people); hang = rope to cabin floor
+  rope: { gauge: 5.4, sag: 1.333e-4 },      // the two ropes' spacing, and the sag per metre² of span (8 m over the 245 m river span)
+  board: { near: 6 },                       // E boards within this many metres of the waiting cabin
+  rhine: {                                  // the two banks over the crossing, from the „Rhein" water polygons
+    south: [[960, -433.5], [1000, -432.0], [1040, -421.5], [1080, -392.5], [1120, -363.5], [1160, -410.0]],
+    north: [[960, -615.0], [1000, -614.5], [1040, -614.5], [1080, -616.5], [1120, -619.0], [1160, -624.0]],
+  },
+  rail: [[1148.3, 148.1], [1110.1, 42.0]],  // the DSM works' siding, its northern stretch
+  clear: { water: 40, rail: 15 },           // the rope's lowest point over the river; the masts' distance from the siding
+};
+
+const span = (a, b) => Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y);
+
+export function ropeLength(c = CABLECAR) {
+  let len = 0;
+  for (let i = 0; i < c.supports.length - 1; i++) len += span(c.supports[i], c.supports[i + 1]);
+  return len;
+}
+
+// the rope at t (0 = the waiting cabin, 1 = the top station), measured along the straight support-to-support length.
+// Between two supports the rope sags as a parabola, deepest at mid-span and proportional to the square of the span.
+export function ropeAt(t, c = CABLECAR) {
+  const want = Math.max(0, Math.min(1, t)) * ropeLength(c);
+  let done = 0;
+  for (let i = 0; i < c.supports.length - 1; i++) {
+    const a = c.supports[i], b = c.supports[i + 1], len = span(a, b);
+    if (want > done + len && i < c.supports.length - 2) { done += len; continue; }
+    const k = len > 0 ? (want - done) / len : 0;
+    const sag = c.rope.sag * len * len * 4 * k * (1 - k);
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k - sag, z: a.z + (b.z - a.z) * k };
+  }
+  return { x: c.top.x, y: c.top.y, z: c.top.z };
+}
+
+// E boards only the cabin waiting in the valley station, and only while it waits
+export function canBoard(px, pz, state, c = CABLECAR) {
+  if (state.phase !== 'waiting') return false;
+  return Math.hypot(px - c.valley.x, pz - c.valley.z) <= c.board.near;
+}
+
+export const rideIdle = () => ({ phase: 'waiting', t: 0 });
+export const boardRide = (state) => (state.phase === 'waiting' ? { phase: 'riding', t: state.t } : state);
+
+// one step; never mutates. A waiting or arrived cabin stays put, a riding one creeps along the rope and stops at the top.
+export function rideStep(state, dt, c = CABLECAR) {
+  if (state.phase !== 'riding') return state;
+  const t = Math.min(1, state.t + c.speed * dt / ropeLength(c));
+  return t >= 1 ? { phase: 'arrived', t: 1 } : { phase: 'riding', t };
+}
+
+// the scenery cabins: one loop is up the line on one rope and back down on the other, so cabin i is 2/n of a loop
+// behind cabin i-1. Never boardable -- the player's cabin is the one waiting in the valley station.
+export function scenicCabin(i, time, c = CABLECAR) {
+  const loop = ((time * c.speed / ropeLength(c) + i * 2 / c.cabins) % 2 + 2) % 2;
+  const up = loop < 1, p = ropeAt(up ? loop : 2 - loop, c);
+  const a = Math.atan2(c.top.z - c.valley.z, c.top.x - c.valley.x), off = (up ? 1 : -1) * c.rope.gauge / 2;
+  return { x: p.x - Math.sin(a) * off, y: p.y, z: p.z + Math.cos(a) * off };
+}
