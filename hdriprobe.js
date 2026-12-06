@@ -13,25 +13,24 @@
 // SphericalHarmonics3 basis order. Regenerate with:
 //   python pipeline/hdri_probe.py --url <the HDRI in CREDITS.md> --sun-xz -300 -200
 export const PROBE_SH = [
-  [0.488106, 0.514024, 0.614808],
-  [0.427805, 0.431794, 0.452607],
-  [-0.227876, -0.236182, -0.255058],
-  [-0.339500, -0.348596, -0.368420],
-  [-0.469917, -0.466690, -0.454616],
-  [-0.312164, -0.311553, -0.306768],
-  [-0.204308, -0.198941, -0.189750],
-  [0.254977, 0.258464, 0.265972],
-  [-0.111999, -0.104784, -0.088379],
+  [0.485035, 0.506269, 0.593492],
+  [0.276118, 0.353262, 0.492435],
+  [-0.182091, -0.120410, -0.095530],
+  [-0.153243, -0.096950, -0.046713],
+  [-0.014495, -0.004782, 0.005287],
+  [-0.080731, -0.064013, -0.064693],
+  [0.074820, 0.035410, 0.005689],
+  [0.119421, 0.005360, -0.054808],
+  [0.120363, 0.027320, -0.076070],
 ];
 
 // How much of Original's ambient the probe carries outdoors; the hemisphere light keeps the rest.
-// The design started at 0.5, which the measured numbers rejected: the HDRI holds the sun disc (about
-// half of its whole energy) and the game draws that sun a second time as a DirectionalLight, so at
-// 0.5 the sun side came out 2.5x brighter than the shade side -- a hard studio light, not a gentle
-// MM2-era gradient, with the up direction 16 % off today's. Clamping the disc away instead flattens
-// the warmth that is the whole point (the clear blue sky around it is cooler than the ground bounce).
-// 0.15 keeps the hue difference and lands the sun/shade luminance ratio at 1.32.
-export const PROBE_SHARE = 0.15;
+// The first HDRI (a clear midday sky) held the sun disc as about half of its energy, and the game
+// draws that sun a second time as a DirectionalLight, so it only fit the balance budget at 0.15 --
+// too little to see. The evening sky (The Sky Is On Fire) spreads its light over a glowing horizon
+// instead: warm towards the sun, blue overhead and opposite. It fits every budget up to 0.45; 0.4
+// gives the sun/shade luminance ratio ~1.33 and a warm/cool contrast about ten times the old one.
+export const PROBE_SHARE = 0.4;
 
 // The hemisphere light the coefficients were normalised against -- game.js must still use these two
 // colours for the day look, which tests/hdriprobe.test.mjs guards.

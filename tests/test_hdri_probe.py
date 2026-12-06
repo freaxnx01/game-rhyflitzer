@@ -9,7 +9,7 @@ MID_RHINE = (863.6, -647.7)   # the middle of the hand-traced Rhine, as tests/te
 
 ORIGINAL_HEMI = 0.95          # STYLES.original.hemi in game.js
 SMOOTH_HEMI = 0.55            # STYLES.smooth.hemi
-PROBE_SHARE = 0.15            # hdriprobe.js
+PROBE_SHARE = 0.4             # hdriprobe.js
 
 
 def open_hand(p, server):
