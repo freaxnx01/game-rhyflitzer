@@ -48,6 +48,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         start_cruise(page)
         page.evaluate("() => window.__mm.setFuture(true)")
         after = page.evaluate("() => window.__mm.future()")
+        cable = page.evaluate("() => window.__mm.cablecar().solids")   # #581: the cable car's stations and masts are future-only solids too
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         signs_after = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         inside_hall = page.evaluate("([x, z]) => { window.__mm.place(x, z, 0); return window.__mm.future().inside; }",
@@ -65,7 +66,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
     assert before["available"] is True and before["halls"] == len(bachem["halls"]), before
     assert signs_before == [True] * 4, signs_before            # #42: the four Südspange site signs stand today
     assert after["on"] is True and after["visible"] is True, after
-    assert after["solidsOn"] == after["solids"] == len(bachem["halls"]), after
+    assert after["solidsOn"] == after["solids"] == len(bachem["halls"]) + cable and cable > 0, (after, cable)
     assert signs_after == [False] * 4, signs_after
     assert math.hypot(after["ribbon"][0] - 1230.0, after["ribbon"][1] - 573.5) < 2, after   # the opening scene at station 1
     assert math.hypot(after["board"][0] - bachem["board"]["x"], after["board"][1] - bachem["board"]["z"]) < 2, after
@@ -93,7 +94,17 @@ def arrive(page, station, k):
     return page.text_content("#tuthint")
 
 
-def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
+def ride(page):
+    """#581: out of the car at the cable-car station, E at the waiting cabin, and the ride stepped to its arrival."""
+    page.keyboard.press("KeyZ")
+    page.wait_for_function("() => window.__mm.foot().on", timeout=T)
+    page.evaluate("async () => { const v = (await import('./cablecar.js')).CABLECAR.valley; window.__mm.place(v.x, v.z + 3, 0); }")
+    page.keyboard.press("e")
+    page.wait_for_function("() => window.__mm.cablecar().phase === 'riding'", timeout=T)
+    page.evaluate("() => window.__mm.cableRideSim(200)")
+
+
+def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, "?mode=future")
         tour = page.evaluate(TOUR)
@@ -104,6 +115,8 @@ def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
         hints = [arrive(page, tour["stations"][0], 1)]
         toast1 = page.evaluate("() => window.__mm.toast().text")
         hints.append(arrive(page, tour["stations"][1], 2))
+        hints.append(arrive(page, tour["stations"][2], 3))                   # #581: the cable car is the last station
+        ride(page)                                                            # ... and its arrival ends the tour
         done = page.evaluate("() => window.__mm.tour()")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
@@ -118,12 +131,12 @@ def test_the_tour_leads_through_both_stations_and_ends_back_in_today(server):
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
-    assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 2, begin
+    assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 3, begin
     assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
-    assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 2 and begin["clock"] == "none", begin
+    assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 3 and begin["clock"] == "none", begin
     assert "Südspange" in hints[0], hints                                    # tourHintSuedspange
     assert "Bachem" in hints[1] and "2030" in hints[1] and "illustration" in hints[1], hints   # tourHintBachem (spec, My calls)
-    assert toast1 == "Station 1/2", toast1
+    assert toast1 == "Station 1/3", toast1
     assert done["done"] is True and done["target"] is None, done
     assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result
     assert "The buildings in this tour are imagined, not official plans." in result["text"], result

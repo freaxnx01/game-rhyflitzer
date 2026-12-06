@@ -213,15 +213,19 @@ const en = {
   /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
-  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, and imagined production halls on the Bachem plot. Two stations, no clock, no score. The buildings are an illustration, not official plans.',
+  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, imagined production halls on the Bachem plot, and a ride on the cable car over the Rhine that was never built. Three stations, no clock, no score. The buildings are an illustration, not official plans.',
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
+  cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
+  tourHintSeilbahn: 'Get out and take the cable car across the Rhine.',   // #581
+  tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
+  cablePrompt: 'E · Ride the cable car',   // #581
   tourEndTitle: 'Sisslerfeld tomorrow: tour complete!',
   tourEndText: 'This is how the Sisslerfeld could look in a few years: the Südspange takes traffic out of the villages, and new halls bring jobs to the Fricktal. The buildings in this tour are imagined, not official plans.',
   tourEndMore: 'More about the future of the Sisslerfeld:',
@@ -553,7 +557,7 @@ const en = {
   creditKnight: '3D model „KITT - Knight Rider" by thenerdybirdy (Sketchfab), CC BY 4.0; rescaled, plain interior materials, the number plate removed, the scanner light rebuilt to sweep',
   creditPlattform: 'Plattform Sisslerfeld: measurements courtesy of Verein Plattform Sisslerfeld (construction Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582: the link; the line below names the other sources
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan.',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan. Cable car: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (studied 2023, dropped 2026; in the game it runs anyway).',
   // ---- #509 About ----
   aboutBtn: 'About',
   // ---- #842 Settings ----
@@ -1171,15 +1175,19 @@ const de = {
   /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
-  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange und erdachte Produktionshallen auf dem Bachem-Areal. Zwei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
+  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange, erdachte Produktionshallen auf dem Bachem-Areal und eine Fahrt mit der nie gebauten Seilbahn über den Rhein. Drei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
+  cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
+  tourHintSeilbahn: 'Steig aus und nimm die Seilbahn über den Rhein.',   // #581
+  tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581
+  cablePrompt: 'E · Seilbahn fahren',   // #581
   tourEndTitle: 'Sisslerfeld morgen: Tour geschafft!',
   tourEndText: 'So könnte das Sisslerfeld in ein paar Jahren aussehen: Die Südspange entlastet die Dörfer, und neue Hallen bringen Arbeitsplätze ins Fricktal. Die Gebäude in dieser Tour sind Fantasie und keine offizielle Planung.',
   tourEndMore: 'Mehr zur Zukunft des Sisslerfelds:',
@@ -1509,7 +1517,7 @@ const de = {
   creditKnight: '3D-Modell „KITT - Knight Rider" von thenerdybirdy (Sketchfab), CC BY 4.0; neu skaliert, schlichte Materialien im Innenraum, Nummernschild entfernt, das Lauflicht neu aufgebaut, damit es hin und her läuft',
   creditPlattform: 'Plattform Sisslerfeld: Masse freundlicherweise zur Verfügung gestellt vom Verein Plattform Sisslerfeld (Bau Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung.',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung. Seilbahn: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (2023 geprüft, 2026 verworfen; im Spiel fährt sie trotzdem).',
   // ---- #509 Über ----
   aboutBtn: 'Über',
   // ---- #842 Einstellungen ----
