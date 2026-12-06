@@ -1654,6 +1654,13 @@ test('DECAL_DEPTH_OFFSET_roadDecals_drawnOverEverySurface', () => {
 
 test('SURFACE_DEPTH_OFFSET_isFrozen', () => { assert.ok(Object.isFrozen(SURFACE_DEPTH_OFFSET)); });
 
+// #1366: the contact strip lies on the ground over the fields, under the roads (a road that runs higher covers it)
+// and over the decals, like the Crash-Platz slab at -3: decals must still draw over the strip
+test('depthOffsetFor_contactShade_betweenRoadsAndDecals', () => {
+  assert.ok(DECAL_DEPTH_OFFSET < depthOffsetFor('contactShade'));
+  assert.ok(depthOffsetFor('contactShade') < depthOffsetFor('road'));
+});
+
 test('world_hochrhein (#761): the Bahnhof Frick is in the world file, the hand-drawn public buildings are not', () => {
   const ids = new Set(JSON.parse(readFileSync(new URL('../data/world_hochrhein.json', import.meta.url), 'utf8')).buildings.map(b => b.id));
   assert.ok(ids.has(164951714), 'Bahnhof Frick w164951714');
