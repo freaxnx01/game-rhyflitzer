@@ -36,6 +36,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-07 00:03` Behind the **Kapfstrasse** railway underpass the road no longer drops over a **1.5 m step** where the cut ends; it now ramps back up to the ground.
 - `2026-12-06 11:21` Die **Sprungschanze** steht nicht mehr im Fahrzeug-Depot: Sie ist auf eine Wiese nordwestlich davon umgezogen, <kbd>J</kbd> bringt Dich weiterhin auf den Anlauf. Das **Depot** ist jetzt **durchgehend geteert**, ohne Feld- und Wiesenstreifen.
 - `2026-12-05 22:06` Im **Mehrspieler** hält das **Pausenmenü** das Spiel nicht mehr an: die anderen fahren weiter und das **Rennen** läuft weiter, auch wenn der Host das Menü offen hat. Dein Auto **bremst** bis zum Stillstand und bleibt stehen, bis Du weiterfährst.
 - `2026-12-05 21:53` Im Rennen bleibt die **Pause**-Taste auf dem Desktop unter der **Rangliste** sichtbar statt darunter zu verschwinden; das **Navi** rückt mit.
