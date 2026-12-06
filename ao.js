@@ -1,8 +1,8 @@
 // #1366: baked ambient occlusion -- pure math, no three.js. wallShade/wallRows/wallColumns drive the wall vertex
 // colours (game.js), concaveCorners/stripOuter the contact strip. The constants are the look; AO_ROLES is the gate:
 // only roles Smooth draws without vertex colours may carry a shade below 1, so Smooth cannot see the AO.
-export const AO = Object.freeze({ foot: 0.28, footH: 1.0, eave: 0.15, eaveH: 0.6, corner: 0.15, cornerW: 1.0,
-  ground: 0.35, stripW: 1.5, stripStep: 4, stripLift: 0.03 });
+export const AO = Object.freeze({ foot: 0.4, footH: 1.6, eave: 0.25, eaveH: 1.0, corner: 0.25, cornerW: 1.5,
+  ground: 0.55, stripW: 2.0, stripStep: 4, stripLift: 0.03 });
 export const AO_ROLES = new Set(['wall', 'wallDoor', 'plaster', 'hall', 'hallBand', 'rowHouse', 'bodenacker', 'bodenackerLoggia']);
 
 // the product of the three zones: 1-foot at/below the ground, linear back to 1 at ground+footH; 1-eave at the eave,
