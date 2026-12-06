@@ -8,6 +8,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Removed
+
+- `2026-12-06 10:12` **Rhyflitzer FM Cruise** spielt **„The 1980s Soft Rock Groove“** nicht mehr: Als einziger Track hatte er **Gesang**, alle anderen sind instrumental.
+
 ### Added
 
 - `2026-12-06 23:38` Im Dezember steht beim Fahrzeug-Depot ein grosser **Weihnachtsbaum** mit **Adventskalender**: hinfahren, <kbd>E</kbd> drücken und das Türchen des Tages öffnen; dahinter warten Turbo, stärkerer Nitro, Winterreifen und mehr. Verpasste Türchen lassen sich nachholen, kommende nie.
