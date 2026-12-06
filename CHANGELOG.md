@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-06 21:25` In the **Original** look the ambient light now comes from a real **sky**: walls facing the sun are a touch **warmer**, walls facing away a touch **cooler**. Same overall brightness as before.
+
 - `2026-12-06 12:19` In the **Original** look, houses now sit on the ground: **soft shading** at the wall foot, under the eaves and in inner corners.
 
 - `2026-12-05 21:58` Old **farmhouses** now show a **photo facade** with wooden shutters, taken from a street photo of Hauptstrasse 20 in Sisseln (Mapillary, CC BY-SA 4.0, credited in About).
