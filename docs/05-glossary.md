@@ -104,6 +104,8 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 
 **Vertex morphing**: smoothly blending vertices between LOD levels instead of switching abruptly. Avoids popping.
 
+**Draco**: Google's compression for 3D meshes. A Draco-compressed GLB is several times smaller, so it downloads faster; in the browser a small decoder (WebAssembly) unpacks it. The game's landmark models (`assets/landmarks/*.glb`) use it; `game.js` loads the decoder with three.js' `DRACOLoader`, from the path the importmap resolves (`three/addons/libs/draco/gltf/`), so decoder and three.js version always match.
+
 ## World and streaming
 
 **Tile / chunk**: a square piece of the world (e.g. 1 × 1 km) that is loaded and unloaded as a unit.
