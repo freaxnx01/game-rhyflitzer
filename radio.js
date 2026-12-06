@@ -12,7 +12,7 @@ export const LIVE = Object.freeze({
   argovia: Object.freeze({ url: ARGOVIA_URL, nameKey: 'radioStationArgovia', failKey: 'radioArgoviaFail' }),
 });
 export const nextStation = (s) => STATIONS[(STATIONS.indexOf(s) + 1) % STATIONS.length];
-// the eighteen tracks without Content ID; licences in assets/music/<id>.LICENSE.md. gainDb evens out the levels
+// the seventeen tracks without Content ID; licences in assets/music/<id>.LICENSE.md. gainDb evens out the levels
 // (ffmpeg volumedetect 2026-11-09: Cool Rider -10.1 dB mean, the others about -16 dB; the soft-rock pair,
 // 2026-11-10, is -15.2 and -13.9 LUFS, level with the 0 dB tracks; Gritty Riffing, 2026-11-15, is -17.6 dB mean; the six later Suno tracks -16.2 to -18.2 dB; Hurricane Bloom and Celtic Jig of Iron, 2026-11-16, -17.0 and -18.9 dB; Stadium Scale, Unison Riff and Motores Relentless, 2026-11-17, -18.6, -17.5 and -19.8 dB)
 export const TRACKS = Object.freeze([
@@ -20,7 +20,6 @@ export const TRACKS = Object.freeze([
   { id: 'neon-afterglow', title: 'Neon Afterglow', artist: 'MemoryArcade', src: 'assets/music/neon-afterglow.mp3', mood: 'cruise', gainDb: 0 },
   { id: 'california-snares-and-synths', title: 'California Snares and Synths', artist: 'Eliza_music', src: 'assets/music/california-snares-and-synths.mp3', mood: 'cruise', gainDb: 0 },
   { id: 'menu-running-title', title: 'Menu / Running Title', artist: 'Rob Bery', src: 'assets/music/menu-running-title.mp3', mood: 'cruise', gainDb: 0 },
-  { id: 'soft-rock-groove', title: 'The 1980s Soft Rock Groove', artist: 'Michael-Vault', src: 'assets/music/soft-rock-groove.mp3', mood: 'cruise', gainDb: 0 },
   { id: 'melrose-place-soft-rock', title: 'Melrose Place Soft Rock', artist: 'DigiCompo', src: 'assets/music/melrose-place-soft-rock.mp3', mood: 'cruise', gainDb: 0 },
   { id: 'gritty-riffing', title: 'Gritty Riffing', artist: 'freaxnx01', src: 'assets/music/gritty-riffing.mp3', mood: 'rock', gainDb: 0 },
   { id: 'fuzz-riff-breakdown', title: 'Fuzz Riff Breakdown', artist: 'freaxnx01', src: 'assets/music/fuzz-riff-breakdown.mp3', mood: 'rock', gainDb: 0 },
