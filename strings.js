@@ -213,7 +213,7 @@ const en = {
   /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
-  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, and imagined production halls on the Bachem plot. Two stations, no clock, no score. The buildings are an illustration, not official plans.',
+  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, imagined production halls on the Bachem plot, and a ride on the cable car over the Rhine that was never built. Three stations, no clock, no score. The buildings are an illustration, not official plans.',
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
   cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
@@ -1175,7 +1175,7 @@ const de = {
   /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
-  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange und erdachte Produktionshallen auf dem Bachem-Areal. Zwei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
+  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange, erdachte Produktionshallen auf dem Bachem-Areal und eine Fahrt mit der nie gebauten Seilbahn über den Rhein. Drei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
   cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
