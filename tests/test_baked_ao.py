@@ -96,3 +96,85 @@ def test_wall_vertex_budget(server):
         br.close()
     assert out["verts"] <= 2.5 * BASE_WALL_VERTS, out
     assert out["bytes"] <= 170 * MB, out
+
+
+def door_normal(k, rot):
+    """The outward normal (world frame) of facade face k, as gableHouseWalls winds its corners (test_house_facades)."""
+    import math
+    c, s = math.cos(rot), math.sin(rot)
+    return [(-s, c), (c, s), (s, -c), (-c, -s)][k]
+
+
+@needs_world
+def test_strip_original_only(server):
+    """The contact strip's material is visible in Original, hidden in Smooth, back in Original."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        assert page.evaluate("() => window.__mm.ao().meshes.length") > 0, "no strip mesh"
+        assert all(m["materialVisible"] for m in page.evaluate("() => window.__mm.ao()")["meshes"])
+        page.evaluate("() => window.__mm.setStyle('smooth')")
+        assert all(not m["materialVisible"] for m in page.evaluate("() => window.__mm.ao()")["meshes"])
+        page.evaluate("() => window.__mm.setStyle('original')")
+        assert all(m["materialVisible"] for m in page.evaluate("() => window.__mm.ao()")["meshes"])
+        assert page.errors == [], page.errors
+        br.close()
+
+
+@needs_world
+def test_strip_one_per_layer_era_switch(server):
+    """One strip mesh per era layer: at most two shown, and Ctrl+Y hides the modern ones and shows the 1952 ones."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        page.click("#startbtn", timeout=180000)
+        meshes = page.evaluate("() => window.__mm.ao().meshes")
+        assert len(meshes) <= 3, meshes   # today + modern + past, one per layer
+        shown = [m["layer"] for m in meshes if m["visible"] and m["materialVisible"]]
+        assert len(shown) <= 2, shown
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        after = page.evaluate("() => window.__mm.ao().meshes")
+        hidden = [m["layer"] for m in after if not m["visible"]]
+        shown_after = [m["layer"] for m in after if m["visible"] and m["materialVisible"]]
+        assert "modern" in hidden, after
+        assert "past" in shown_after, after
+        assert page.errors == [], page.errors
+        br.close()
+
+
+@needs_world
+def test_strip_compact_and_not_raycast(server):
+    """The strip keeps its per-vertex alpha through the GPU compaction, and no ray ever hits it."""
+    w = json.loads(WORLD.read_text(encoding="utf-8"))
+    by_id = {b["id"]: b for b in w["buildings"]}
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        fmt = page.evaluate("() => window.__mm.gpuGeometry()['contactShade']?.formats.color")
+        assert fmt == "Uint8Array/4", fmt
+        for i in DOOR_IDS:
+            door = page.evaluate(f"() => window.__mm.houseDoor({i})")
+            n = door_normal(door["k"], by_id[i]["rect"][4])
+            x, z = door["x"] + n[0] * 0.5, door["z"] + n[1] * 0.5   # 0.5 m outside the wall: on the strip
+            hit = page.evaluate(f"() => window.__mm.topAt({x}, {z})")
+            assert hit and hit["role"] != "contactShade", (i, hit)
+        assert page.errors == [], page.errors
+        br.close()
+
+
+@needs_world
+def test_strip_vertex_budget(server):
+    """Every reported house carries a strip, and the strips stay cheap against the wall vertex baseline.
+
+    The plan drafted a 0.25 cap, but the design (#1366) fixes a band around every building sampled every
+    AO.stripStep = 4 m, and the 3165 buildings sum ~95 km of footprint edge: even the theoretical 2 shared
+    vertices per sample measure ~0.7x BASE. The flat-run collapsing lands at ~0.45 today; 0.6 still catches
+    a collapse that silently stopped working (~0.71 without it)."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        for i in DOOR_IDS:
+            assert page.evaluate(f"() => window.__mm.aoBuilding({i}).stripVerts") > 0, i
+        meshes = page.evaluate("() => window.__mm.ao().meshes")
+        assert page.errors == [], page.errors
+        br.close()
+    today = next((m["verts"] for m in meshes if m["layer"] == "today"), 0)
+    assert today > 0, meshes
+    assert today <= 0.6 * BASE_WALL_VERTS, today
