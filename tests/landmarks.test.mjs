@@ -365,3 +365,8 @@ test('landmarkEntries_itemFlaggedModern_entryIsModern', () => {
 test('LANDMARK_INFO_fahrzeugDepot_isModern', () => {
   assert.equal(LANDMARK_INFO.find(x => x.name === 'Fahrzeug-Depot').modern, true);
 });
+
+test('Hallenbad Sissila and Straussenfarm are modern (#1240)', () => {
+  const e = landmarkEntries(LANDMARK_INFO, { hallenbad: { x: 1, z: 2 } }, []);
+  for (const n of ['Hallenbad Sissila', 'Straussenfarm Sisseln']) assert.equal(e.find(x => x.n === n).modern, true, n);
+});

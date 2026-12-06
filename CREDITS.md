@@ -37,6 +37,7 @@
 - WebGPU PoC map data: © OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright)
 - WebGPU PoC Sisseln (`poc/webgpu-sisseln/`): demo code "Slop New York" (MIT) © Mr.doob (https://github.com/mrdoob/slop-newyork), copied from `poc/webgpu/` and trimmed; the world it draws is this repo's own Sisseln map data, licensed as listed in `data/README.md` (© OpenStreetMap contributors ODbL, swisstopo, Kanton Aargau); car as below
 - WebGPU PoC car: bulldog.glb from "Chevrolet Caprice Classic Sedan" by popit228fm (https://sketchfab.com/popit228fm), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), source https://sketchfab.com/3d-models/chevrolet-caprice-classic-sedan-96200ce146014b858e2b284c123bbe42
+- Facade tiles (`textures/facades/`, see its LICENSE.md): `farm_1` from Mapillary image 201062741860926 by ramap (https://www.mapillary.com/app/?pKey=201062741860926), Hauptstrasse 20 Sisseln, 2019-05-27, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); rectified, cropped to one window module and made seamless, the tile is shared under CC BY-SA 4.0. Later tiles: own photos by freaxnx01, licensed with the game
 
 ## slop-newyork (MIT)
 

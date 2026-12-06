@@ -224,5 +224,7 @@ def test_the_result_screen_and_the_present_toast_keep_their_own_markup(server):
 
 
 def test_esc_is_imported_by_the_page():
-    """index.html must actually import escape.js -- a missing import is a silent hole, not a loud error."""
-    assert "from './escape.js'" in (Path(__file__).parents[1] / "index.html").read_text(encoding="utf-8")
+    """the game must actually import escape.js -- a missing import is a silent hole, not a loud error."""
+    root = Path(__file__).parents[1]
+    source = "".join((root / f).read_text(encoding="utf-8") for f in ("index.html", "game.js"))
+    assert "from './escape.js'" in source

@@ -31,9 +31,12 @@ export function withoutRestartInNetRace(ids, netRace) {
   return ids.filter(id => id !== 'pauserestart');
 }
 
-// a pause only makes sense during a run: start / result screen hidden, race armed or running, or a delivery shift (#107)
-export function canPause(overlayHidden, raceState) {
-  return overlayHidden && (raceState === 'armed' || raceState === 'racing' || raceState === 'delivery');
+// a pause only makes sense during a run: start / result screen hidden, race armed or running, or a delivery shift (#107);
+// #1262: and the own finish in a multiplayer race that is not over yet (the car keeps driving, the single-player result screen never opens)
+export function canPause(overlayHidden, raceState, netRace = null) {
+  if (!overlayHidden) return false;
+  if (raceState === 'finished') return !!netRace && !netRace.over;
+  return raceState === 'armed' || raceState === 'racing' || raceState === 'delivery';
 }
 
 // Main menu asks first only while something is at stake: the race clock (A3), or a shift's orders and tip (#107)
@@ -45,6 +48,21 @@ export function needsAbandonConfirm(raceState) {
 export function leaveRule(inSession, raceState) {
   if (inSession) return 'leave';
   return needsAbandonConfirm(raceState) ? 'abandon' : 'none';
+}
+
+// #1391: what loop() runs this frame. A pause / timetable / border info freezes single player; in a multiplayer
+// session the world runs on under it ('run'), except the vehicle change's showroom, which only keeps the net steps ('net')
+export function loopMode({ paused, dialog, carsel, inSession }) {
+  if (!paused && !dialog) return 'run';
+  if (!inSession) return 'frozen';
+  return carsel ? 'net' : 'run';
+}
+
+// #1391: the own car under the menu in a session brakes to a standstill. The brake key would reverse below 0.5 m/s,
+// so a car rolling backwards gets gas instead, and at or below 0.5 m/s it is stopped (held at rest by stepCar)
+const REST = 0.5;
+export function menuHoldInput(vf) {
+  return { gas: vf < -REST ? 1 : 0, brake: vf > REST ? 1 : 0, stopped: Math.abs(vf) <= REST };
 }
 
 const TOGGLE = new Set(['Escape', 'KeyP']);

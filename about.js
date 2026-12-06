@@ -10,6 +10,7 @@ export const ABOUT_LINKS = Object.freeze({
   swisstopo: 'https://www.swisstopo.admin.ch/',
   lgl: 'https://www.lgl-bw.de/Produkte/Open-Data/',   // #1161: DGM1 terrain of the German bank
   gwr: 'https://www.housing-stat.ch/',   // #530: building ages
+  mapillary: 'https://www.mapillary.com/app/?pKey=201062741860926',   // #1368: farm facade tile, CC BY-SA 4.0
   hist: 'https://map.geo.admin.ch/',   // #530: the 1952 houses, traced from the SWISSIMAGE HIST 1946 aerial and the Siegfriedkarte
   agis: 'https://geodienste.ch/services/lwb_nutzungsflaechen',   // #506: the Aargau farm parcels
   copernicus: 'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',   // #593: the horizon backdrop

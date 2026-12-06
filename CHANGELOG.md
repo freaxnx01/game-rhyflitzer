@@ -10,6 +10,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-05 21:58` Old **farmhouses** now show a **photo facade** with wooden shutters, taken from a street photo of Hauptstrasse 20 in Sisseln (Mapillary, CC BY-SA 4.0, credited in About).
+
+- `2026-12-05 18:49` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) stehen **Hallenbad Sissila**, **Radaranzeige** und **Straussenfarm** nicht mehr; ihre Sprungziele und Zäune sind weg.
 - `2026-12-05 18:06` New on the start screen in Hochrhein: **Sisslerfeld tomorrow**, a guided drive to the finished **Südspange** and the imagined **Bachem halls**, with a closing text and the way back to the main menu. No clock, no score; <kbd>Esc</kbd> → End tour brings today's world back.
 - `2026-12-04 16:08` Generated worlds: houses with an OSM **roof shape**, **colour** or **material** now look like it, **hipped roofs** included.
 - `2026-12-04 15:32` Im **Region-Editor** legst Du **Sprungziele** fest (Strasse und Hausnummer). Sie reisen im Teilen-Link mit und erscheinen in Deiner Welt mit Namen, wenn Du <kbd>J</kbd> drückst.
@@ -28,6 +31,11 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-05 22:06` Im **Mehrspieler** hält das **Pausenmenü** das Spiel nicht mehr an: die anderen fahren weiter und das **Rennen** läuft weiter, auch wenn der Host das Menü offen hat. Dein Auto **bremst** bis zum Stillstand und bleibt stehen, bis Du weiterfährst.
+- `2026-12-05 21:53` Im Rennen bleibt die **Pause**-Taste auf dem Desktop unter der **Rangliste** sichtbar statt darunter zu verschwinden; das **Navi** rückt mit.
+- `2026-12-05 19:18` Im **Mehrspieler** öffnet <kbd>Esc</kbd> nach Deinem **Zieleinlauf** wieder das **Pausenmenü**, auch solange die anderen noch fahren; Einstellungen und Musik sind erreichbar. Neu starten gibt es im Mehrspieler-Rennen weiterhin nicht.
+- `2026-12-05 18:27` Sprünge zu einer **Adresse** zählt die **Statistik** nur noch als „Adresse“, nie mit Strasse und Hausnummer, auch wenn Du das Ziel mit <kbd>J</kbd> wählst.
+- `2026-12-05 18:16` In einem **Rennen mit vier Spielern** liegt die **Rangliste** nicht mehr über dem **Navi** (<kbd>I</kbd>): das Navi rutscht automatisch unter die Tafel.
 - `2026-12-04 20:57` Die **T-Kreuzung** am Schweizer Ende der **Fridolinsbrücke** ist wieder eben: keine unsichtbare **Wand** mehr, das Auto fährt ohne Sprung von der Brücke auf die Schaffhauserstrasse.
 - `2026-12-03 17:25` Die zwei **Autobahnbrücken** der A3 über die **Kaistenbergstrasse** haben keine erhöhte graue **Platte** mehr quer über der Fahrbahn: beide Fahrbahnen liegen auf gleicher Höhe, auch bei den drei weiteren Brückenpaaren ohne gemessene Höhen.
 - `2026-12-03 16:21` Bei der **A3-Brücke** bei Stein hängen keine **grauen Platten** mehr am Hang: die Strassenscheiben an den **Brückenenden** ragen nicht mehr unter die Fahrbahn.
