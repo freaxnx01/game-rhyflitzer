@@ -107,6 +107,7 @@ import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, ponto
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
 import { SHADOW, shadowSize, shadowAlpha, groundTilt, sunShift, shadowOpacity, shadowShown } from './shadow.js';
+import { BODY_PITCH, bodySlope } from './bodypitch.js';   // #347: a pitch sample past a deck edge (the riverbed off the Holzbruecke) is left out
 import { DELOREAN_BODY, DELOREAN_GLASS, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from './delorean.js';
 import { MINI_BODY, MINI_GLASS, CHAIR, SWAY, stepSway } from './mini.js';
 import { COMPACT, loftBody, WHEEL_PROFILE, spokeBars, archRadius, ARCH } from './carbody.js';
@@ -6055,9 +6056,9 @@ function stepCar(dt) {
   netBump();   // #836: a remote car in a shared drive
   followCave();
   car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); flames.visible = !!P.nitro && !CAM_VIEWS[camView].eye; { const flick = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04)); for (const f of flames.children) f.scale.y = flick; }   // each cone along its own axis (local y): scaling the group would pull the flames into the body
-  const slope = air ? 0 : (groundH(P.x + fx * 2, P.z + fz * 2, P.y) - groundH(P.x - fx * 2, P.z - fz * 2, P.y)) / 4; car.rotation.z = Math.atan(slope) * 0.8 + (air ? -P.vy * 0.03 : 0); car.rotation.x = -vs * 0.01 + TIP_S.roll;
+  const reach = BODY_PITCH.reach, slope = air ? 0 : bodySlope(gh2, groundH(P.x + fx * reach, P.z + fz * reach, P.y), groundH(P.x - fx * reach, P.z - fz * reach, P.y), reach); car.rotation.z = Math.atan(slope) * 0.8 + (air ? -P.vy * 0.03 : 0); car.rotation.x = -vs * 0.01 + TIP_S.roll;   // #347: a sample over 1 m from gh2 is a deck edge or a kerb, not the slope the car stands on
   if (TIP_S.roll) { const l = tipLift(TIP_S.roll, VEH.tip.pivot * VEH.scale); car.position.set(P.x + rx * l.dz, P.y + l.dy, P.z + rz * l.dz); }   // it rolls over its outer edge, not its centre
-  // #163: the shadow's pose, as state only -- drawShadow writes the mesh. The pitch reuses the forward samples above (groundTilt of
+  // #163: the shadow's pose, as state only -- drawShadow writes the mesh. The pitch reuses the car's slope above (groundTilt of
   // gh2 ± 2 * slope is atan(slope) exactly), the roll costs two new samples to the car's left and right. Airborne, the quad lies flat.
   // A sample that steps away from gh2 (kerb, trough wall, the ramp's side edge) levels that axis, and both angles are clamped (groundTilt).
   const shLeft = groundH(P.x - rx * SHADOW.roll, P.z - rz * SHADOW.roll, P.y), shRight = groundH(P.x + rx * SHADOW.roll, P.z + rz * SHADOW.roll, P.y), tilt = groundTilt(gh2, gh2 + slope * 2, gh2 - slope * 2, shLeft, shRight, 2, SHADOW.roll);
