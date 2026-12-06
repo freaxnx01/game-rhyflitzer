@@ -216,7 +216,7 @@ export function buildTyreMaterial(THREE) {
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float paint;')
-      .replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\n\tvColor *= mix(vec3(1.0), instanceColor.xyz, paint);\n#endif');
+      .replace('#include <color_vertex>', 'vColor = vec4(color, 1.0);\n#ifdef USE_INSTANCING_COLOR\n\tvColor.rgb *= mix(vec3(1.0), instanceColor.xyz, paint);\n#endif');
   };
   return m;
 }
