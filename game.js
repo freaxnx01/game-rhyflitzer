@@ -13,6 +13,7 @@ import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows,
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
+import { AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners } from './ao.js';   // #1366: baked wall AO; ao.js is pure and node-tested
 import { FACADE_TILES, facadeType, tileFor } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
@@ -1157,8 +1158,8 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
 function push(role, geo) { ((FUTURE_COLLECT ? partsFuture : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer
-function colorize(geo, c, darkBottom = 0) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { let f = 1; if (darkBottom && p.getY(i) < darkBottom) f = 0.72; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }
-function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? y + dark : 0); push(role, g); }
+function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
+function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => wallShade(g.attributes.position.getY(i), y + dark, null, false) : null); push(role, g); }   // #1366: wallShade below its ground is 1 - AO.foot = 0.72, so box() keeps today's darkBottom foot
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
 const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
@@ -1344,17 +1345,13 @@ function flatBuilding(x, z, w, d, h, rot, c, role = 'hall') { const b = terrainH
 // #453: below = how far under base the walls reach (2 m skirt into the terrain, like wallQuads); 0 where the extrusion sits on other walls
 function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], uPerFace = false, below = 2) {
   let area = 0; for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; } if (area > 0) ring = ring.slice().reverse();
-  const pos = [], nrm = [], uv = []; let along = 0;
+  const concave = concaveCorners(ring);   // #1366: after the winding fix, so flag i lines up with edge i below
+  let along = 0;
   for (let i = 0; i < ring.length; i++) {
     const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length], L2 = Math.hypot(x1 - x0, z1 - z0); if (L2 < 0.05) continue;
-    const nx = -(z1 - z0) / L2, nz = (x1 - x0) / L2, y0 = base - below, y1 = base + h;
-    const A = [x0, y0, z0], B = [x1, y0, z1], C = [x1, y1, z1], D = [x0, y1, z0];
-    for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(nx, 0, nz); }
-    // uPerFace (#45): u restarts on every edge, so a tile boundary sits on each corner; cumulative otherwise, so no seam shows mid-wall
-    const u0 = uPerFace ? 0 : along / tile[0], u1 = (uPerFace ? L2 : along + L2) / tile[0], v0 = -below / tile[1], v1 = h / tile[1]; along += L2;
-    uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+    aoWall(ring[i], ring[(i + 1) % ring.length], base - below, base + h, (uPerFace ? 0 : along) / tile[0], -below / tile[1], tile, c, role, null, concave[i], concave[(i + 1) % ring.length]);
+    along += L2;
   }
-  rawGeo(pos, nrm, uv, 0, 0, 0, c, role);
   const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
   const rp = [], rn = [], ru = [];
   for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], base + h, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
@@ -1387,29 +1384,30 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   const kf = F[k], L = Math.hypot(kf.b[0] - kf.a[0], kf.b[1] - kf.a[1]), { n, cw } = facadeColumns(L);
   const t = n ? (Math.floor((n - 1) / 2) + 0.5) * cw : L / 2;   // the middle half-tile; the face centre on a sliver face
   const dp = [kf.a[0] + (kf.b[0] - kf.a[0]) * t / L, kf.a[1] + (kf.b[1] - kf.a[1]) * t / L];
-  const rows = facadeRows(base, h, terrainH(dp[0], dp[1]));
+  const dg = terrainH(dp[0], dp[1]), rows = facadeRows(base, h, dg);   // #1366: dg also shades the door plane's foot
   for (let f = 0; f < 4; f++) {
     const { a, b: e } = F[f], len = Math.hypot(e[0] - a[0], e[1] - a[1]), { n: nf, cw: fcw } = facadeColumns(len);
-    wallQuads([{ a, b: e }], rows.floor0, 0, wc, 'plaster', [4, 3], rows.floor0 - (base - 3));   // the plinth carries the slope below the door's ground
+    const ev = b.roof === 'hipped' || f === 0 || f === 2 ? base + h : null;   // #1366: only under a roof overhang (gable: the ±z eave faces; hipped: all four)
+    wallQuads([{ a, b: e }], rows.floor0, 0, wc, 'plaster', [4, 3], rows.floor0 - (base - 3), ev);   // the plinth carries the slope below the door's ground
     if (nf > 0 && rows.floors > 0) {
-      if (f !== k) wallQuads([{ a, b: e }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
+      if (f !== k) wallQuads([{ a, b: e }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
       else {
         const dir = [(e[0] - a[0]) / len, (e[1] - a[1]) / len], at = (m) => [a[0] + dir[0] * m, a[1] + dir[1] * m];
         const j = Math.floor((nf - 1) / 2);
-        if (j > 0) wallQuads([{ a, b: at(j * fcw) }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
-        if (j + 1 < nf) wallQuads([{ a: at((j + 1) * fcw), b: e, u0: (j + 1) * fcw }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
-        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, rows.sh, wc, 'plaster', [4, 3], 0);   // the door's column: plain beside the door
-        if (rows.floors > 1) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: rows.sh }], rows.floor0 + rows.sh, (rows.floors - 1) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
+        if (j > 0) wallQuads([{ a, b: at(j * fcw) }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+        if (j + 1 < nf) wallQuads([{ a: at((j + 1) * fcw), b: e, u0: (j + 1) * fcw }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, rows.sh, wc, 'plaster', [4, 3], 0, ev);   // the door's column: plain beside the door
+        if (rows.floors > 1) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: rows.sh }], rows.floor0 + rows.sh, (rows.floors - 1) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
       }
-      if (base + h - rows.bandTop > 0.01) wallQuads([{ a, b: e }], rows.bandTop, base + h - rows.bandTop, wc, 'plaster', [4, 3], 0);
-    } else wallQuads([{ a, b: e }], rows.floor0, base + h - rows.floor0, wc, 'plaster', [4, 3], 0);   // sliver face or shed: plain plaster
+      if (base + h - rows.bandTop > 0.01) wallQuads([{ a, b: e }], rows.bandTop, base + h - rows.bandTop, wc, 'plaster', [4, 3], 0, ev);
+    } else wallQuads([{ a, b: e }], rows.floor0, base + h - rows.floor0, wc, 'plaster', [4, 3], 0, ev);   // sliver face or shed: plain plaster
   }
   const g = new THREE.PlaneGeometry(FACADE.door.w, FACADE.door.h), uv = g.attributes.uv;
   if (roles.doorUv !== 'full') for (let i = 0; i < uv.count; i++) uv.setXY(i, 150 / 256 + uv.getX(i) * 62 / 256, uv.getY(i) * (1 - 60 / 192));   // the door of TEX.facadeDoor; 'full' keeps 0..1 for a photo door tile
   const nx = -(kf.b[1] - kf.a[1]) / L, nz = (kf.b[0] - kf.a[0]) / L;
   g.rotateY(-rot + k * Math.PI / 2);
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
-  colorize(g, col('#ffffff')); push(roles.door, g);
+  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
   HOUSE_DOORS.set(b.id, door); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
@@ -1426,7 +1424,16 @@ function facadeTileFor(b) {
   if (tile) window.__mm.counts.facadePhoto = (window.__mm.counts.facadePhoto || 0) + 1;
   return tile;
 }
+// #1366: baked AO, recorded while osmBuilding runs -- the __mm.aoBuilding hook reads it, __mm.aoRoleMin the build-wide map
+const AO_BUILD = new Map(), AO_ROLE_MIN = new Map(); let AO_REC = null;
 function osmBuilding(b) {
+  AO_REC = { footMin: 1, eaveMin: 1, corners: 0, flat: 0, verts: 0, stripVerts: 0 };
+  const r = osmBuildingDraw(b);
+  AO_BUILD.set(b.id, { footMin: AO_REC.footMin, eaveMin: AO_REC.eaveMin, corners: AO_REC.corners, flatShare: AO_REC.verts ? AO_REC.flat / AO_REC.verts : 1, stripVerts: AO_REC.stripVerts });
+  AO_REC = null;
+  return r;   // the wrap adds no draw and no rr()/rnd(): the seeded sequence is osmBuildingDraw's, unchanged
+}
+function osmBuildingDraw(b) {
   const [cx, cz, w, d, rot] = b.rect; let base = Infinity; for (const [x, z] of b.ring) base = Math.min(base, terrainH(x, z));
   // measured buildings (hsrc 'dsm', #17): eaves h and ridge rh from swissSURFACE3D; a measured flat roof is drawn flat
   const dsm = b.hsrc === 'dsm';
@@ -1460,15 +1467,55 @@ function osmBuilding(b) {
 // #410: one vertical quad per body wall (extrudeFootprint draws whole rings only); u restarts per wall, like its uPerFace.
 // below: how far under base the quads reach (2 m like extrudeFootprint; 0 where a foundation skirt carries the wall on, #445)
 // #467: a wall piece's u0 / dy (m) shift its tile along / up, so the pieces around a doorway carry on the uncut wall's tile
-function wallQuads(walls, base, h, c, role, tile, below = 2) {
+// #1366: eave shades the top under a roof overhang (gableHouseWalls); a piece may carry ca/cb -- a concave ring vertex at its
+// a/b end (extrudeFootprint) -- which darkens that end column and adds the fade-out column from wallColumns.
+function wallQuads(walls, base, h, c, role, tile, below = 2, eave = null) {
   for (const w of walls) {
     const L2 = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (L2 < 0.05) continue;
-    const nx = -(w.b[1] - w.a[1]) / L2, nz = (w.b[0] - w.a[0]) / L2, [x0, z0] = w.a, [x1, z1] = w.b, y0 = base - below, y1 = base + h;
-    const pos = [], nrm = [];
-    for (const v of [[x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y0, z0], [x1, y1, z1], [x0, y1, z0]]) { pos.push(...v); nrm.push(nx, 0, nz); }
-    const u0 = (w.u0 || 0) / tile[0], u1 = u0 + L2 / tile[0], dy = w.dy || 0, v0 = (dy - below) / tile[1], v1 = (dy + h) / tile[1];
-    rawGeo(pos, nrm, [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
+    aoWall(w.a, w.b, base - below, base + h, (w.u0 || 0) / tile[0], ((w.dy || 0) - below) / tile[1], tile, c, role, eave, w.ca, w.cb);
   }
+}
+// #1366: one wall from a to b, banded for the baked AO (the only writer of AO shades): columns from wallColumns, rows from
+// wallRows per column (the ground is terrainH there, so the bands follow a slope), one quad per non-empty band, shade
+// wallShade per vertex. Band-boundary vertices are identical in position, shade and UV, so the wall goes out as one
+// shared-vertex indexed grid -- the split costs about as little as a soup that duplicated every row. Roles outside
+// AO_ROLES keep exactly the single quad of before with a shade of 1. UVs stay linear in u and y, so the tile mapping
+// is the unsplit wall's at every point.
+function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
+  const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L2, nz = (b[0] - a[0]) / L2;
+  if (!AO_ROLES.has(role)) {
+    const u1 = u0 + L2 / tile[0], v1 = v0 + (y1 - y0) / tile[1];
+    return rawGeo([a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]],
+      [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
+      [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
+  }
+  const pos = [], nrm = [], uv = [], colr = [], idx = [];
+  const cols = wallColumns(L2, ca, cb).map((t, j, all) => {
+    const x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z);
+    const rows = wallRows(y0, y1, g, eave), ur = [], ridx = [];   // ur: the distinct rows; ridx: the row's index in ur
+    for (let k = 0; k < rows.length; k++) {
+      if (k > 0 && rows[k] <= ur[ur.length - 1] + 1e-9) { ridx.push(ridx[ridx.length - 1]); continue; }
+      ridx.push(ur.length); ur.push(rows[k]);
+      const y = rows[k], s = wallShade(y, g, eave, (j === 0 && ca) || (j === all.length - 1 && cb));
+      pos.push(x, y, z); nrm.push(nx, 0, nz); uv.push(u0 + t / tile[0], v0 + (y - y0) / tile[1]); colr.push(c.r * s, c.g * s, c.b * s);
+      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (s === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, s); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, s); if (s < 1 && ((j === 0 && ca) || (j === all.length - 1 && cb))) AO_REC.corners++; }
+      if (s < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, s);
+    }
+    return { ridx, base: pos.length / 3 - ur.length };
+  });
+  for (let j = 0; j < cols.length - 1; j++) for (let k = 0; k < 4; k++) {
+    const A = cols[j], B = cols[j + 1], a0 = A.base + A.ridx[k], a1 = A.base + A.ridx[k + 1], b0 = B.base + B.ridx[k], b1 = B.base + B.ridx[k + 1];
+    if (a0 === a1 && b0 === b1) continue;   // the band is empty on both columns
+    idx.push(a0, b0, b1, a0, b1, a1);   // where one column's band is empty the second triangle just degenerates
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  geo.setIndex(idx);
+  push(role, geo);
+  return geo;
 }
 // #410: a glass pane at local u spanning v0..v1 (side of a porch), facing +u; and one at local v spanning u0..u1 (street face)
 function paneSide(frame, u, v0, v1, y0, y1) {
@@ -5570,6 +5617,8 @@ window.__mm.nearestSolid = (x, z) => { let best = null, bd = Infinity; for (cons
 // from above, is water the first thing seen at these points (not grass or a field), and is the car wet there? Bridges and roads are skipped
 window.__mm.roles = () => [...new Set([...Object.keys(MESH), ...Object.keys(ERA.mesh)])];
 window.__mm.roleVertexColors = (role) => (MESH[role] || ERA.mesh[role])?.material.vertexColors;   // #855: Smooth keeps the Plattform's timber colours
+window.__mm.aoBuilding = (id) => AO_BUILD.get(id) || null;   // #1366: the baked-AO record of an OSM building ({ footMin, eaveMin, corners, flatShare, stripVerts }), null when unknown
+window.__mm.aoRoleMin = (role) => AO_ROLE_MIN.get(role) ?? 1;   // #1366: the lowest wall shade built for a role; 1 where no AO runs (roofs, the parapet)
 // #1368: the facade types counted over the drawn OSM buildings, and how many drew with a photo tile role
 window.__mm.facadeTypes = () => ({ byType: { ...(window.__mm.counts.facadeByType || {}) }, photo: window.__mm.counts.facadePhoto || 0 });
 // #1368: whether each style's material for a role carries a texture map; null when the role was never drawn
