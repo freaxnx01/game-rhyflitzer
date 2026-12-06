@@ -357,3 +357,15 @@ test('mpPlace_ordinals', () => {
   assert.equal(STRINGS.de.mpPlace(2, 3), '2./3');
   for (const lang of ['en', 'de']) assert.equal(typeof STRINGS[lang].mpFinish, 'string', lang);
 });
+
+test('the Advent calendar and its gifts read in both languages (#1422)', () => {
+  for (const l of ['en', 'de']) {
+    for (const k of ['adventTitle', 'adventLocked', 'adventFoot', 'barAdvent', 'hintAdvent', 'giftRepair']) assert.notEqual(translate(l, k), k, `${l} ${k}`);
+    for (const k of ['adventDoor', 'giftTurbo', 'giftNitro', 'giftGrip', 'giftMoon', 'giftSparkle', 'giftFinale']) assert.equal(typeof STRINGS[l][k], 'function', `${l} ${k}`);
+  }
+  assert.equal(translate('de', 'adventDoor', 7), 'Türchen 7');
+  assert.match(translate('de', 'giftTurbo', 90), /90 Sekunden/);
+  assert.match(translate('de', 'giftGrip', 180), /3 Minuten/);
+  assert.match(translate('en', 'giftGrip', 180), /3 minutes/);
+  assert.match(translate('en', 'giftTurbo', 90), /90 seconds/);
+});

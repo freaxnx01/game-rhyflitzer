@@ -229,3 +229,8 @@ test('camPathEntries_AreLabelledAndNotOnThePhone (#900)', () => {
     }
   }
 });
+
+test('contextLabel_Advent_NamesTheCalendarInTheKeyBar', () => {
+  assert.equal(contextLabel('advent'), 'barAdvent');
+  for (const l of ['en', 'de']) assert.notEqual(translate(l, 'barAdvent'), 'barAdvent', l);
+});

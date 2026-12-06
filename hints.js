@@ -40,6 +40,7 @@ export const HINTS = [
   place('loco', ['KeyZ'], { touch: false, icon: '🚂' }),
   place('postauto', ['KeyE'], { touchSel: '#tE', icon: '🚌' }),
   place('depot', ['KeyE'], { touchSel: '#tE', icon: '🅿️' }),
+  place('advent', ['KeyE'], { touchSel: '#tE', icon: '🎄' }),   // #1422: only while the Advent tree stands
   place('pontoon', ['KeyU'], { icon: '🌉' }),
   place('plattform', [], { icon: '🗼' }),
   place('holz', [], { icon: '🪵' }),
