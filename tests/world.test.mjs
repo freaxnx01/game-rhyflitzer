@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
-import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
+import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
@@ -362,6 +362,36 @@ test('subdivideTris leaves small triangles and shares midpoints between neighbou
   const { pts } = subdivideTris([[0, 0], [8, 0], [8, 8], [0, 8]], [[0, 1, 2], [0, 2, 3]], 5);
   const keys = pts.map(([x, z]) => `${x},${z}`);
   assert.equal(keys.length, new Set(keys).size);
+});
+
+const shoelaceArea = (out) => ([a, b, c]) => ((out[b][0] - out[a][0]) * (out[c][1] - out[a][1]) - (out[b][1] - out[a][1]) * (out[c][0] - out[a][0])) / 2;
+
+test('cutRect leaves a triangle untouched when its bbox misses the rect', () => {
+  const { pts: out, tris } = cutRect([[0, 0], [10, 0], [0, 10]], [[0, 1, 2]], { x0: 20, x1: 30, z0: 20, z1: 30 });
+  const area = shoelaceArea(out);
+  assert.equal(tris.length, 1);
+  assert.deepEqual(tris[0], [0, 1, 2]);
+  assert.ok(Math.abs(area(tris[0]) - 50) < 1e-9);
+});
+
+test('cutRect drops a triangle fully inside the rect', () => {
+  const { tris } = cutRect([[0, 0], [10, 0], [0, 10]], [[0, 1, 2]], { x0: -1, x1: 11, z0: -1, z1: 11 });
+  assert.equal(tris.length, 0);
+});
+
+test('cutRect keeps exactly the area outside a rect straddling the shape, winding kept, no point left inside the rect', () => {
+  const rect = { x0: 4, x1: 6, z0: -5, z1: 15 };
+  const { pts: out, tris } = cutRect([[0, 0], [10, 0], [10, 10], [0, 10]], [[0, 1, 2], [0, 2, 3]], rect);
+  const area = shoelaceArea(out);
+  assert.ok(Math.abs(tris.reduce((s, t) => s + area(t), 0) - 80) < 1e-6);
+  assert.ok(tris.every(t => area(t) > 0), 'winding should stay upward like the input');
+  for (const [x, z] of out) assert.ok(!(x > rect.x0 && x < rect.x1 && z > rect.z0 && z < rect.z1), `point (${x},${z}) left inside the rect`);
+});
+
+test('cutRect: a rect fully inside the shape removes exactly its own area', () => {
+  const { pts: out, tris } = cutRect([[0, 0], [10, 0], [10, 10], [0, 10]], [[0, 1, 2], [0, 2, 3]], { x0: 4, x1: 6, z0: 4, z1: 6 });
+  const area = shoelaceArea(out);
+  assert.ok(Math.abs(tris.reduce((s, t) => s + area(t), 0) - 96) < 1e-6);
 });
 
 test('lineQuads gives a quad of the given width around each line and skips empty ones', () => {
