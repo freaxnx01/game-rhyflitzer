@@ -126,3 +126,13 @@ test('depot site: every public road stays clear of the build radius, nothing sta
   for (const f of w.forests) assert.ok(!touches(f.ring), 'a forest touches the depot strip');
   for (const p of w.parking) assert.ok(!touches(p.ring), `car park w${p.id} touches the depot strip`);
 });
+
+test('jumpRamp_NewSite_ClearOfDepotAndBuildRadius (#1409)', () => {
+  const a = JSON.parse(readFileSync(new URL('../pipeline/anchors.json', import.meta.url))).landmarks.jumpRamp.game;
+  assert.deepEqual(a, [265.0, -50.0]);
+  if (existsSync(WORLD_URL)) { const r = JSON.parse(readFileSync(WORLD_URL)).anchors.landmarks.jumpRamp; assert.deepEqual([r.x, r.z], a); }
+  const [x, z] = a, lane = { x0: x - 12.7 - 40, x1: x + 12.7 + 40, z0: z - 17.8, z1: z + 17.8 };
+  const slab = { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x + DEPOT.len / 2 + 3, z0: DEPOT.z - DEPOT.depth / 2 - 3, z1: DEPOT.z + DEPOT.depth / 2 + 3 };
+  assert.ok(lane.x1 < slab.x0 || lane.x0 > slab.x1 || lane.z1 < slab.z0 || lane.z0 > slab.z1, 'ramp lane overlaps the depot');
+  assert.ok(Math.hypot(lane.x0 - DEPOT.x, z - DEPOT.z) > DEPOT.build, 'J run-up builds the depot');
+});

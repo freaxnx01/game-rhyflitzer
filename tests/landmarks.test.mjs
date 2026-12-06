@@ -168,9 +168,9 @@ test('landmarkEntries passes the ramp flag through, and only for ramp items', ()
     { name: 'Sprungschanze', gemeinde: 'Sisseln', anchor: 'jumpRamp', ramp: true },
     { name: 'Smile-Kreisel', gemeinde: 'Sisseln', anchor: 'smileKreisel' },
   ];
-  const e = landmarkEntries(info, { jumpRamp: { x: 337.8, z: 170.2 }, smileKreisel: { x: 1270, z: -148 } }, []);
+  const e = landmarkEntries(info, { jumpRamp: { x: 265, z: -50 }, smileKreisel: { x: 1270, z: -148 } }, []);
   assert.deepEqual(e, [
-    { n: 'Sprungschanze', g: 'Sisseln', x: 337.8, z: 170.2, ramp: true },
+    { n: 'Sprungschanze', g: 'Sisseln', x: 265, z: -50, ramp: true },
     { n: 'Smile-Kreisel', g: 'Sisseln', x: 1270, z: -148 },
   ]);
 });
