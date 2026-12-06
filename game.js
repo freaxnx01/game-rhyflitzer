@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
@@ -1216,7 +1216,9 @@ function fieldMeshes(list, countsKey) {   // #530: today's strips and the 1952 o
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     const ring = f.ring.map(([x, z]) => new THREE.Vector2(x, z)), holes = (f.holes || []).map(h => h.map(([x, z]) => new THREE.Vector2(x, z)));
     const coarse = THREE.ShapeUtils.triangulateShape(ring, holes); if (!coarse.length) return;
-    const { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
+    let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
+    if (DEPOT_ON) ({ pts, tris } = cutRect(pts, tris, growRect(depotSlabRect(), DEPOT_FIELD_GAP)));   // #1409: keep off the depot's slab
+    if (!tris.length) return;
     const h = pts.map(([x, z]) => terrainH(x, z) + FIELD_LIFT), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z));
     let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
@@ -1316,6 +1318,12 @@ const YARD = L ? yardFor(REGION.id) : null;   // #415: the Crash-Platz keeps tre
 const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: the ostrich paddock, Hochrhein world only (as DEPOT_S)
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
+// #1409: the slab's own footprint (the strip plus its 3 m apron), shared between depotGround and the field cut below
+function depotSlabRect() { return { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x + DEPOT.len / 2 + 3, z0: DEPOT.z - DEPOT.depth / 2 - 3, z1: DEPOT.z + DEPOT.depth / 2 + 3 }; }
+// #1409: fields are cut back this much farther than the slab's own apron -- a grass border between the slab and the
+// nearest field, like the Crash-Platz, so the depot never shows a hard field edge against the asphalt
+const DEPOT_FIELD_GAP = 3;
+function growRect(r, g) { return { x0: r.x0 - g, x1: r.x1 + g, z0: r.z0 - g, z1: r.z1 + g }; }
 function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 window.__mm.deckEndDiscDrops = () => ROAD_DECKS.flatMap((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].map((e) => { let drop = 0, n = 0; for (const d of gridQuery(DISC_GRID, e[0], e[1], 1)) { if (Math.hypot(d.x - e[0], d.z - e[1]) > 0.5) continue; for (let k = 0; k < d.tris.length; k += 3) { const [vx, vy, vz] = [d.tris[k], d.tris[k + 1], d.tris[k + 2]], on = nearestOnPolyline(b.r.pts, vx, vz); if (on.d <= b.hw && on.t > 0 && on.t < b.len) { n++; drop = Math.max(drop, bridgeSurfaceAt(b, on.t) - vy); } } } return { id: b.r.id, end: e, drop, n }; }));   // #1327 test hook: how far a road disc at a deck end hangs below that deck where it is under the deck
@@ -2029,17 +2037,21 @@ function yardGround(y) {
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
   window.__mm.counts.yardGround = { cells: nx * nz, x0: y.x0, z0: y.z0, length: y.length, width: y.width, lift: 0.04, polygonOffset: -3 };
 }
-// #1301: the depot's concrete slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park
-// (like the Crash-Platz's #426 slab: 4 cm over the terrain on a 5 m grid, polygonOffset -3 beats the field's -1)
+// #1301: the depot's asphalt slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park.
+// #1409: meshLift keeps every triangle over the terrain's folds between its vertices (like fieldMeshes), so the fields
+// cut out from under it (see DEPOT_FIELD_GAP above) never poke a field or meadow patch through the slab.
 function depotGround() {
-  const x0 = DEPOT.x - DEPOT.len / 2 - 3, z0 = DEPOT.z - DEPOT.depth / 2 - 3, length = DEPOT.len + 6, width = DEPOT.depth + 6;
-  const nx = Math.ceil(length / 5), nz = Math.ceil(width / 5), pos = [], uv = [], idx = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + length * i / nx, z = z0 + width * j / nz; pos.push(x, terrainH(x, z) + 0.04, z); uv.push(x / 4, z / 4); }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }   // face up (+y)
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
+  const r = depotSlabRect(), x0 = r.x0, z0 = r.z0, length = r.x1 - r.x0, width = r.z1 - r.z0;
+  const nx = Math.ceil(length / 2), nz = Math.ceil(width / 2), pts = [], tris = [], uv = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pts.push([x0 + length * i / nx, z0 + width * j / nz]);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; tris.push([a, c, b], [b, c, d]); }   // face up (+y)
+  const h = pts.map(([x, z]) => terrainH(x, z) + 0.04), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z), 1);
+  const pos = []; for (const [x, z] of pts) uv.push(x / 4, z / 4);
+  for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; pos.push(x, h[i] + up[i], z); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tris.flat()); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.roadPlain, color: col('#b8b0a0'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
   DEPOT_GROUND = m;
-  window.__mm.counts.depotGround = { x0, z0, length, width, lift: 0.04, visible: true };
+  window.__mm.counts.depotGround = { x0, z0, length, width, lift: 0.04, visible: true, surface: 'asphalt', maxLift: Math.max(...up) };
 }
 function crashSign() {
   const s = yardStart(YARD), x = s.x + 4, z = s.z - 5, b = terrainH(x, z), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }));
@@ -5660,6 +5672,7 @@ window.__mm.arms = () => CUTS.filter((c) => c.depth > 0).flatMap((c) => c.arms.m
   past: [-1, 1].map((dir, k) => { const out = [], room = dir < 0 ? a.t : polylineLength(a.pts) - a.t; for (let s = Math.max(0, a.reach[k] - 3); s <= Math.min(room, a.reach[k] + 30); s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z)]); } return out; }) })));
  window.__mm.rayFirst = (ox, oy, oz, dx, dy, dz, maxDist = 100) => { const ray = new THREE.Raycaster(new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize(), 0, maxDist), hits = ray.intersectObject(MESH.grass, false); return hits.length ? { dist: hits[0].distance, x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z } : null; };
  window.__mm.rayHits = (x, z, from = 2000) => { const ray = new THREE.Raycaster(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0)), out = {}; for (const role of ['grass', 'field', 'meadow', 'road', 'roadOsm', 'stone', 'retaining', 'rail', 'motorway']) { const meshes = [MESH[role], ERA.group.visible ? ERA.mesh[role] : null].filter(Boolean); if (!meshes.length) continue; const ys = meshes.flatMap(m => ray.intersectObject(m, false).map(h => h.point.y)); out[role] = ys.length ? Math.max(...ys) : null; } return out; };
+ window.__mm.depotSlabAt = (x, z) => { if (!DEPOT_GROUND) return null; const hit = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)).intersectObject(DEPOT_GROUND, false)[0]; return hit ? hit.point.y : null; };   // #1409 test hook: the slab's drawn height, or null off it
 window.__mm.depthOffsets = () => Object.fromEntries(Object.entries(MESH).map(([r, m]) => [r, m.material.polygonOffset ? m.material.polygonOffsetFactor : null]));   // #688: the applied per-role offsets, for the test
 window.__mm.project = (x, y, z) => { camera.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(camera); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 ? { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight } : null; };   // #688: a world point as screen pixels (null: behind the camera or off-frame)
 window.__mm.fieldProbe = () => {   // #506: a ray over the largest Sisslerfeld parcel (the plain east and south of Sisseln; x/z window measured against the built frame)
