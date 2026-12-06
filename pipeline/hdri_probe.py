@@ -5,7 +5,7 @@ Offline only: the game never downloads an HDRI. This reads a Radiance `.hdr`, pr
 sun azimuth, and scales each colour channel so the probe is on average as bright as today's
 hemisphere light. The result is pasted into `hdriprobe.js`.
 
-    python hdri_probe.py --url https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr --sun-xz -300 -200
+    python hdri_probe.py --url https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/the_sky_is_on_fire_1k.hdr --sun-xz -300 -200
 
 Units: `irradiance` is three's `shGetIrradianceAt` (a constant radiance L gives pi * L), the same
 quantity the hemisphere light adds in the shader -- which is why the coefficients are normalised
