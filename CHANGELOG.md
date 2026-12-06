@@ -36,6 +36,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 - `2026-11-30 15:37` In einer **im Editor erstellten Welt** zählt die anonyme Statistik jetzt auch die **Namen ihrer Gemeinden**, nie die Welt-ID oder den Link. So steht unter **Über → Anonyme Statistik**.
 - `2026-11-28 20:39` **Bad Säckingen** und der **Hotzenwald**-Hang haben jetzt echtes Gelände aus dem **DGM1** des LGL Baden-Württemberg statt einer flachen Ebene; der Bergsee liegt auf seiner richtigen Höhe.
 
+### Changed
+
+- `2026-12-06 23:39` On a phone held upright the **debug panel** (`?debug`) starts **folded** to one line; a tap opens it, and the **?** shows the legend in place of the values.
+
 ### Fixed
 
 - `2026-12-06 11:21` Die **Sprungschanze** steht nicht mehr im Fahrzeug-Depot: Sie ist auf eine Wiese nordwestlich davon umgezogen, <kbd>J</kbd> bringt Dich weiterhin auf den Anlauf. Das **Depot** ist jetzt **durchgehend geteert**, ohne Feld- und Wiesenstreifen.
