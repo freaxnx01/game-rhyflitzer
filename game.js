@@ -14,6 +14,7 @@ import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSel
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
 import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
+import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
@@ -2802,6 +2803,17 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4200);
 const MIR = { cam: new THREE.PerspectiveCamera(MIRROR.fov, MIRROR.w / MIRROR.h, MIRROR.near, MIRROR.far), rt: new THREE.WebGLRenderTarget(MIRROR.w, MIRROR.h), scene: new THREE.Scene(), ortho: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), frame: 0, renders: 0, visible: false, hudDrop: 0, rect: { x: 0, y: 0, w: 0, h: 0 }, touch: matchMedia('(pointer:coarse)').matches };
 { const g = new THREE.PlaneGeometry(2, 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); MIR.scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: MIR.rt.texture, toneMapped: false }))); }   // a mirror image is reversed: flip the quad, not the projection
 const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x6a5a40, 0.9); scene.add(hemi);
+// #1374: outdoors in Original the probe takes PROBE_SHARE of the ambient off the hemisphere light, so a wall facing the sun
+// warms up a little and one facing the sky cools down. Its coefficients never change; only its intensity does.
+const probe = new THREE.LightProbe(); probe.sh.fromArray(PROBE_SH.flat()); probe.intensity = 0; scene.add(probe);
+// Every write to the ambient light goes through here, so the probe can never keep an intensity the current look did not ask
+// for. probeWeight is 1 under the open sky, 1 - k while the cave look fades in, and 0 where the look is hand-set (rooms, the
+// ring, spokes, under water) or the style is not Original.
+function ambient(skyColour, groundColour, intensity, probeWeight) {
+  hemi.color.set(skyColour); hemi.groundColor.set(groundColour);
+  const split = lightSplit(intensity, styleKey === 'original' ? probeWeight : 0);
+  hemi.intensity = split.hemi; probe.intensity = split.probe;
+}
 const sun = new THREE.DirectionalLight(0xfff2d8, 0.8); sun.position.set(-300, 400, -200); scene.add(sun); scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -180; sun.shadow.camera.right = 180; sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180; sun.shadow.camera.near = 50; sun.shadow.camera.far = 1200; sun.shadow.bias = -0.0005;
 // #163: the direction the light comes from. camTail keeps sun.position a fixed offset from the car, so the direction is the
@@ -3659,7 +3671,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); hemi.intensity = St.hemi; sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -3676,10 +3688,10 @@ function caveLook(St) { const c = CAVE_LOOK; return { fog: c.fog, density: c.den
 function caveK() { return CAVE_MODE.on ? 1 : 0; }
 function applyCaveLook(k) {
   const St = STYLES[styleKey];
-  if (k <= 0) { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.groundColor.set(0x6a5a40); hemi.intensity = St.hemi; sun.intensity = St.sunI; CAVE_MODE.k = 0; return; }
+  if (k <= 0) { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; CAVE_MODE.k = 0; return; }
   const m = blendLook(dayLook(St), caveLook(St), k);
   CAVE_FOG.color.set(m.fog); CAVE_FOG.density = m.density; scene.fog = CAVE_FOG; skyMat.uniforms.top.value.set(m.skyTop); skyMat.uniforms.hor.value.set(m.skyHor);
-  hemi.color.set(m.hemiSky); hemi.groundColor.set(m.hemiGround); hemi.intensity = m.hemi; sun.intensity = m.sun; CAVE_MODE.k = k;
+  ambient(m.hemiSky, m.hemiGround, m.hemi, 1 - k); sun.intensity = m.sun; CAVE_MODE.k = k;   // #1374: the probe fades out with the daylight the cave look replaces
 }
 // the hard switches (sun disc, shadow map, forest) by `on`, the look by k (fadeCave)
 function setCave(on, k = on ? 1 : 0) {
@@ -3706,7 +3718,7 @@ const RING_LOOK = { fog: '#0b0c0e', density: 0.006, skyTop: '#0b0c0e', skyHor: '
 const RING2_LOOK = { ...RING_LOOK, fog: RING2_STYLE.fog, skyTop: RING2_STYLE.fog, skyHor: RING2_STYLE.fog, hemiSky: RING2_STYLE.hemiSky, hemiGround: RING2_STYLE.hemiGround };
 const BELOW_LOOKS = { ring: RING_LOOK, ring2: RING2_LOOK, room: ROOM_LOOK };
 function setBelowLook(kind) {   // 'surface' | 'ring' | 'ring2' | 'room'
-  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.groundColor.set(0x6a5a40); hemi.intensity = St.hemi; sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
+  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
   BELOW.kind = kind; BELOW.q = -1; fadeBelowLook(spokeDarkHere()); sun.castShadow = false; renderer.shadowMap.enabled = false; sunSprite.visible = kind === 'room' && !(ROOM.layout && (ROOM.layout.look === 'space' || ROOM.layout.look === 'dusk'));   // #491: no sun disc under the star dome
 }
 // #379: in a spoke the level's own look fades over to SPOKE_DARK (spokeDarkAt, underground.js) and back, instead of a black-out and a cut:
@@ -3724,14 +3736,14 @@ function fadeBelowLook(q) {
   // its density goes geometrically, so the exp2 fog clears evenly over the fade, not all at its end
   BELOW.fog.color.set(blendLook({ c: base.fog }, { c: SPOKE_DARK.fog }, 1 - Math.pow(1 - q, 4)).c); BELOW.fog.density = base.density * Math.pow(SPOKE_DARK.density / base.density, q);
   scene.fog = BELOW.fog; skyMat.uniforms.top.value.set(m.skyTop); skyMat.uniforms.hor.value.set(m.skyHor);
-  hemi.color.set(m.hemiSky); hemi.groundColor.set(m.hemiGround); hemi.intensity = m.hemi; sun.intensity = m.sun;
+  ambient(m.hemiSky, m.hemiGround, m.hemi, 0); sun.intensity = m.sun;   // #1374: no sky down here, so the probe stays out
 }
 // #101: under the surface -- murky blue-green fog, the sky sphere in the same colour, dimmer and cooler light, no sun disc; off restores the style.
 // The bed content (boulders, weed, fish, wrecks) is only drawn while under: through the 0.96-opaque surface nobody sees it anyway.
 const HEMI_SKY = { dry: col('#dfe8ff'), wet: col('#8fd0d6') };
 function waterUnderside(on) { const m = MESH.water && MESH.water.material; if (!m || !m.emissive) return; const s = surfaceLook(on); m.emissive.set(s.emissive); m.emissiveIntensity = s.emissiveIntensity; }   // #217: the surface glows while you are under it (and only then)
 
-function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); hemi.color.copy(HEMI_SKY.wet); hemi.intensity = St.hemi * UW.hemiFactor; sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.intensity = St.hemi; sun.intensity = St.sunI; } }
+function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); ambient(HEMI_SKY.wet, hemi.groundColor, St.hemi * UW.hemiFactor, 0); sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, hemi.groundColor, St.hemi, 1); sun.intensity = St.sunI; } }   // #1374: the murk is hand-set, so the probe's weight is 0 under water; the ground colour stays whatever the look above chose
 function renderStyleName() { const name = tr(STYLES[styleKey].nameKey); for (const id of ['stylebtn2', 'pausestyle']) $(id).textContent = `${tr('styleLabel')} ${name}`; }   // #773: the pause dialog and the start screen carry the style switch; T too
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -3749,7 +3761,7 @@ const RING_L = { ring: { built: false, group: null }, ring2: { built: false, gro
 // #1109: the other players' cars and name tags are direct scene children too (buildNetCar); below ground they must stay drawn.
 // NETCARS is declared further down; this only runs from LEVELS.onChange, i.e. on a level switch after load.
 function netKeepNodes() { return [...NETCARS.values()].flatMap(e => [e.mesh, e.tag]).filter(Boolean); }
-const keepBelow = () => new Set([car, sky, sun, sun.target, hemi, sunSprite, shadowMesh, surfaceRoot, ROOM.group, RING_L.ring.group, RING_L.ring2.group, ROOM.cab, ...netKeepNodes()]);
+const keepBelow = () => new Set([car, sky, sun, sun.target, hemi, probe, sunSprite, shadowMesh, surfaceRoot, ROOM.group, RING_L.ring.group, RING_L.ring2.group, ROOM.cab, ...netKeepNodes()]);
 const roomIndex = (id) => (ROOM.layouts ? ROOM.layouts.findIndex(R => R.id === id) : -1);
 function showBelow(id) {   // each below-group is visible only on its own level
   for (const g of RINGS) if (RING_L[g.id].group) RING_L[g.id].group.visible = id === g.id;
@@ -5698,6 +5710,8 @@ window.__mm.wallRolesAt = (x, z, tx, tz, up = 2.5, eps = 0.01) => { const hits =
 window.__mm.houseDoor = (id) => HOUSE_DOORS.get(id) || null;   // #901: the one door of a gable house -- {x, z, y, k} on the wall, k in facadeLabels order
 window.__mm.waterVisible = (pts) => { const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), meshes = [MESH.water, MESH.grass, MESH.field].filter(Boolean); let checked = 0, visible = 0, wet = 0; for (const [x, z] of pts) { if (onBridge(x, z, 1e4) || gridQuery(BRIDGE_GRID, x, z, 15).length || roadSurfH(x, z) > -Infinity) continue; checked++; ray.set(new THREE.Vector3(x, 2000, z), down); const h = ray.intersectObjects(meshes, false)[0]; if (h && h.object === MESH.water) visible++; if (waterLevelAt(x, z, 1e4) !== null) wet++; } return { checked, visible, wet }; };
 window.__mm.probe = (x, z) => ({ terrain: terrainH(x, z), water: waterLevelAt(x, z, 1e4), bridge: !!onBridge(x, z, 1e4) });
+// #1374: the Original style's ambient light probe (named lightProbe: __mm.probe is the terrain sampler above)
+window.__mm.lightProbe = () => ({ visible: probe.visible, inScene: probe.parent === scene, intensity: probe.intensity, hemi: hemi.intensity, sh: probe.sh.toArray() });
 // #101: the riverbed under (x, z): groundH's value, the water surface, the bedDepth, and where the drawn terrain is (raycast on the grass mesh)
 window.__mm.bed = (x, z) => { const rd = riverDist(x, z), water = waterLevelAt(x, z, 1e4), ray = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)), hit = MESH.grass ? ray.intersectObject(MESH.grass, false)[0] : null; return { ground: groundH(x, z, 1e4), water, depth: water === null ? 0 : bedDepth(rd), drawn: hit ? hit.point.y : null }; };
 window.__mm.underwater = () => ({ on: UWS.on, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, waterDoubleSide: MESH.water ? MESH.water.material.side === THREE.DoubleSide : null, surface: { lit: !!MESH.water && !!MESH.water.material.emissive && MESH.water.material.emissive.getHex() !== 0 && MESH.water.material.emissiveIntensity > 0 }, bubbles: { visible: bubbles.visible, count: bubbles.children.length, maxY: Math.max(...bubbles.children.map(s => s.position.y)) }, fish: FISH.mesh ? FISH.mesh.count : 0, schools: FISH.schools.length, bed: { stones: BED.stones ? BED.stones.count : 0, blades: BED.weed ? BED.weed.count : 0, visible: !!BED.weed && BED.weed.visible && BED.stones.visible }, ...UWS.counts });
