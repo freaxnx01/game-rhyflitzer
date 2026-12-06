@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
@@ -15,6 +15,8 @@ import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows,
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
+import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
+import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
@@ -1159,8 +1161,8 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
 function push(role, geo) { ((FUTURE_COLLECT ? partsFuture : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer
-function colorize(geo, c, darkBottom = 0) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { let f = 1; if (darkBottom && p.getY(i) < darkBottom) f = 0.72; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }
-function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? y + dark : 0); push(role, g); }
+function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
+function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
 const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
@@ -1218,7 +1220,9 @@ function fieldMeshes(list, countsKey) {   // #530: today's strips and the 1952 o
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     const ring = f.ring.map(([x, z]) => new THREE.Vector2(x, z)), holes = (f.holes || []).map(h => h.map(([x, z]) => new THREE.Vector2(x, z)));
     const coarse = THREE.ShapeUtils.triangulateShape(ring, holes); if (!coarse.length) return;
-    const { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
+    let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
+    if (DEPOT_ON) ({ pts, tris } = cutRect(pts, tris, growRect(depotSlabRect(), DEPOT_FIELD_GAP)));   // #1409: keep off the depot's slab
+    if (!tris.length) return;
     const h = pts.map(([x, z]) => terrainH(x, z) + FIELD_LIFT), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z));
     let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
@@ -1318,6 +1322,12 @@ const YARD = L ? yardFor(REGION.id) : null;   // #415: the Crash-Platz keeps tre
 const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: the ostrich paddock, Hochrhein world only (as DEPOT_S)
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
+// #1409: the slab's own footprint (the strip plus its 3 m apron), shared between depotGround and the field cut below
+function depotSlabRect() { return { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x + DEPOT.len / 2 + 3, z0: DEPOT.z - DEPOT.depth / 2 - 3, z1: DEPOT.z + DEPOT.depth / 2 + 3 }; }
+// #1409: fields are cut back this much farther than the slab's own apron -- a grass border between the slab and the
+// nearest field, like the Crash-Platz, so the depot never shows a hard field edge against the asphalt
+const DEPOT_FIELD_GAP = 3;
+function growRect(r, g) { return { x0: r.x0 - g, x1: r.x1 + g, z0: r.z0 - g, z1: r.z1 + g }; }
 function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 window.__mm.deckEndDiscDrops = () => ROAD_DECKS.flatMap((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].map((e) => { let drop = 0, n = 0; for (const d of gridQuery(DISC_GRID, e[0], e[1], 1)) { if (Math.hypot(d.x - e[0], d.z - e[1]) > 0.5) continue; for (let k = 0; k < d.tris.length; k += 3) { const [vx, vy, vz] = [d.tris[k], d.tris[k + 1], d.tris[k + 2]], on = nearestOnPolyline(b.r.pts, vx, vz); if (on.d <= b.hw && on.t > 0 && on.t < b.len) { n++; drop = Math.max(drop, bridgeSurfaceAt(b, on.t) - vy); } } } return { id: b.r.id, end: e, drop, n }; }));   // #1327 test hook: how far a road disc at a deck end hangs below that deck where it is under the deck
@@ -1346,17 +1356,13 @@ function flatBuilding(x, z, w, d, h, rot, c, role = 'hall') { const b = terrainH
 // #453: below = how far under base the walls reach (2 m skirt into the terrain, like wallQuads); 0 where the extrusion sits on other walls
 function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], uPerFace = false, below = 2) {
   let area = 0; for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; } if (area > 0) ring = ring.slice().reverse();
-  const pos = [], nrm = [], uv = []; let along = 0;
+  const concave = concaveCorners(ring);   // #1366: after the winding fix, so flag i lines up with edge i below
+  let along = 0;
   for (let i = 0; i < ring.length; i++) {
     const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length], L2 = Math.hypot(x1 - x0, z1 - z0); if (L2 < 0.05) continue;
-    const nx = -(z1 - z0) / L2, nz = (x1 - x0) / L2, y0 = base - below, y1 = base + h;
-    const A = [x0, y0, z0], B = [x1, y0, z1], C = [x1, y1, z1], D = [x0, y1, z0];
-    for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(nx, 0, nz); }
-    // uPerFace (#45): u restarts on every edge, so a tile boundary sits on each corner; cumulative otherwise, so no seam shows mid-wall
-    const u0 = uPerFace ? 0 : along / tile[0], u1 = (uPerFace ? L2 : along + L2) / tile[0], v0 = -below / tile[1], v1 = h / tile[1]; along += L2;
-    uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+    aoWall(ring[i], ring[(i + 1) % ring.length], base - below, base + h, (uPerFace ? 0 : along) / tile[0], -below / tile[1], tile, c, role, null, concave[i], concave[(i + 1) % ring.length]);
+    along += L2;
   }
-  rawGeo(pos, nrm, uv, 0, 0, 0, c, role);
   const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
   const rp = [], rn = [], ru = [];
   for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], base + h, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
@@ -1389,29 +1395,30 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   const kf = F[k], L = Math.hypot(kf.b[0] - kf.a[0], kf.b[1] - kf.a[1]), { n, cw } = facadeColumns(L);
   const t = n ? (Math.floor((n - 1) / 2) + 0.5) * cw : L / 2;   // the middle half-tile; the face centre on a sliver face
   const dp = [kf.a[0] + (kf.b[0] - kf.a[0]) * t / L, kf.a[1] + (kf.b[1] - kf.a[1]) * t / L];
-  const rows = facadeRows(base, h, terrainH(dp[0], dp[1]));
+  const dg = terrainH(dp[0], dp[1]), rows = facadeRows(base, h, dg);   // #1366: dg also shades the door plane's foot
   for (let f = 0; f < 4; f++) {
     const { a, b: e } = F[f], len = Math.hypot(e[0] - a[0], e[1] - a[1]), { n: nf, cw: fcw } = facadeColumns(len);
-    wallQuads([{ a, b: e }], rows.floor0, 0, wc, 'plaster', [4, 3], rows.floor0 - (base - 3));   // the plinth carries the slope below the door's ground
+    const ev = b.roof === 'hipped' || f === 0 || f === 2 ? base + h : null;   // #1366: only under a roof overhang (gable: the ±z eave faces; hipped: all four)
+    wallQuads([{ a, b: e }], rows.floor0, 0, wc, 'plaster', [4, 3], rows.floor0 - (base - 3), ev);   // the plinth carries the slope below the door's ground
     if (nf > 0 && rows.floors > 0) {
-      if (f !== k) wallQuads([{ a, b: e }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
+      if (f !== k) wallQuads([{ a, b: e }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
       else {
         const dir = [(e[0] - a[0]) / len, (e[1] - a[1]) / len], at = (m) => [a[0] + dir[0] * m, a[1] + dir[1] * m];
         const j = Math.floor((nf - 1) / 2);
-        if (j > 0) wallQuads([{ a, b: at(j * fcw) }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
-        if (j + 1 < nf) wallQuads([{ a: at((j + 1) * fcw), b: e, u0: (j + 1) * fcw }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
-        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, rows.sh, wc, 'plaster', [4, 3], 0);   // the door's column: plain beside the door
-        if (rows.floors > 1) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: rows.sh }], rows.floor0 + rows.sh, (rows.floors - 1) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0);
+        if (j > 0) wallQuads([{ a, b: at(j * fcw) }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+        if (j + 1 < nf) wallQuads([{ a: at((j + 1) * fcw), b: e, u0: (j + 1) * fcw }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, rows.sh, wc, 'plaster', [4, 3], 0, ev);   // the door's column: plain beside the door
+        if (rows.floors > 1) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: rows.sh }], rows.floor0 + rows.sh, (rows.floors - 1) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
       }
-      if (base + h - rows.bandTop > 0.01) wallQuads([{ a, b: e }], rows.bandTop, base + h - rows.bandTop, wc, 'plaster', [4, 3], 0);
-    } else wallQuads([{ a, b: e }], rows.floor0, base + h - rows.floor0, wc, 'plaster', [4, 3], 0);   // sliver face or shed: plain plaster
+      if (base + h - rows.bandTop > 0.01) wallQuads([{ a, b: e }], rows.bandTop, base + h - rows.bandTop, wc, 'plaster', [4, 3], 0, ev);
+    } else wallQuads([{ a, b: e }], rows.floor0, base + h - rows.floor0, wc, 'plaster', [4, 3], 0, ev);   // sliver face or shed: plain plaster
   }
   const g = new THREE.PlaneGeometry(FACADE.door.w, FACADE.door.h), uv = g.attributes.uv;
   if (roles.doorUv !== 'full') for (let i = 0; i < uv.count; i++) uv.setXY(i, 150 / 256 + uv.getX(i) * 62 / 256, uv.getY(i) * (1 - 60 / 192));   // the door of TEX.facadeDoor; 'full' keeps 0..1 for a photo door tile
   const nx = -(kf.b[1] - kf.a[1]) / L, nz = (kf.b[0] - kf.a[0]) / L;
   g.rotateY(-rot + k * Math.PI / 2);
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
-  colorize(g, col('#ffffff')); push(roles.door, g);
+  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
   HOUSE_DOORS.set(b.id, door); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
@@ -1428,7 +1435,16 @@ function facadeTileFor(b) {
   if (tile) window.__mm.counts.facadePhoto = (window.__mm.counts.facadePhoto || 0) + 1;
   return tile;
 }
+// #1366: baked AO, recorded while osmBuilding runs -- the __mm.aoBuilding hook reads it, __mm.aoRoleMin the build-wide map
+const AO_BUILD = new Map(), AO_ROLE_MIN = new Map(); let AO_REC = null;
 function osmBuilding(b) {
+  AO_REC = { footMin: 1, eaveMin: 1, corners: 0, flat: 0, verts: 0, stripVerts: 0 };
+  const r = osmBuildingDraw(b);
+  AO_BUILD.set(b.id, { footMin: AO_REC.footMin, eaveMin: AO_REC.eaveMin, corners: AO_REC.corners, flatShare: AO_REC.verts ? AO_REC.flat / AO_REC.verts : 1, stripVerts: AO_REC.stripVerts });
+  AO_REC = null;
+  return r;   // the wrap adds no draw and no rr()/rnd(): the seeded sequence is osmBuildingDraw's, unchanged
+}
+function osmBuildingDraw(b) {
   const [cx, cz, w, d, rot] = b.rect; let base = Infinity; for (const [x, z] of b.ring) base = Math.min(base, terrainH(x, z));
   // measured buildings (hsrc 'dsm', #17): eaves h and ridge rh from swissSURFACE3D; a measured flat roof is drawn flat
   const dsm = b.hsrc === 'dsm';
@@ -1446,31 +1462,120 @@ function osmBuilding(b) {
     const rise = typeof b.rh === 'number' ? b.rh : Math.min(w, d) * 0.4;   // #1316: a tagged roof rise
     if (b.roof === 'hipped' && !row) hipped(w, d, base + h, rise, cx, cz, rot, rc);   // #1316: no gable ends, no attic window
     else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : GABLE_END_WALL);
-    pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true }); return;   // #1200: bldg: a buried building part cannot block
+    pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true });   // #1200: bldg: a buried building part cannot block
+    contactStrip([[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([lx, lz]) => [cx + lx * Math.cos(rot) - lz * Math.sin(rot), cz + lx * Math.sin(rot) + lz * Math.cos(rot)])); return;   // #1366: the strip around the rect the walls stand on
   }
   const ind = b.palette === 'industrial', h = Math.max(b.h, 3);
   const wc = col(ind ? INDUSTRIAL.walls[Math.floor(rr(0, 3))] : PLASTER[Math.floor(rr(0, PLASTER.length))]);
   if (landmarkReplaces(b, base)) return;   // #649: after the branch's rr() draw, so every later building keeps its colours
-  if (isBodenacker6(b) && bodenackerBuilding(b, base, h)) return;   // #410: own model; the rr() draw above keeps every later colour
+  if (isBodenacker6(b) && bodenackerBuilding(b, base, h)) { contactStrip(b.ring); return; }   // #410: own model; the rr() draw above keeps every later colour
   const wallH = flatRoofLevels(b.ring, h, terrainH).top - base;   // #1200: the roof stands on the ground under the centroid (where h was measured); the walls reach down to the lowest ring point
   const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly
   if (row) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), 'rowHouse', col('#8f8a84'), rowHouseTile(b), true);
   else if (tile) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), `fac_${tile.type}_${tile.n}`, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), tile.type === 'industrial' ? [8, wallH] : [4, 3]);
   else extrudeFootprint(b.ring, base, wallH, b.fc ? col(b.fc) : wc, ind ? 'hallBand' : (h > 8 ? 'hall' : 'wall'), b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), !ind && h > 8 ? [8, wallH] : [4, 3]);
   const solid = { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true }; pushOBB(solid); BUILDING_TOP.set(b.id, solid.h);   // #36: walls drawn from the ring collide as the ring; the rectangle stays for the grid, free() and the camera
+  contactStrip(b.ring);   // #1366: after all draws, around the ring the walls stand on
 }
 // #410: one vertical quad per body wall (extrudeFootprint draws whole rings only); u restarts per wall, like its uPerFace.
 // below: how far under base the quads reach (2 m like extrudeFootprint; 0 where a foundation skirt carries the wall on, #445)
 // #467: a wall piece's u0 / dy (m) shift its tile along / up, so the pieces around a doorway carry on the uncut wall's tile
-function wallQuads(walls, base, h, c, role, tile, below = 2) {
+// #1366: eave shades the top under a roof overhang (gableHouseWalls); a piece may carry ca/cb -- a concave ring vertex at its
+// a/b end (extrudeFootprint) -- which darkens that end column and adds the fade-out column from wallColumns.
+function wallQuads(walls, base, h, c, role, tile, below = 2, eave = null) {
   for (const w of walls) {
     const L2 = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (L2 < 0.05) continue;
-    const nx = -(w.b[1] - w.a[1]) / L2, nz = (w.b[0] - w.a[0]) / L2, [x0, z0] = w.a, [x1, z1] = w.b, y0 = base - below, y1 = base + h;
-    const pos = [], nrm = [];
-    for (const v of [[x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y0, z0], [x1, y1, z1], [x0, y1, z0]]) { pos.push(...v); nrm.push(nx, 0, nz); }
-    const u0 = (w.u0 || 0) / tile[0], u1 = u0 + L2 / tile[0], dy = w.dy || 0, v0 = (dy - below) / tile[1], v1 = (dy + h) / tile[1];
-    rawGeo(pos, nrm, [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
+    aoWall(w.a, w.b, base - below, base + h, (w.u0 || 0) / tile[0], ((w.dy || 0) - below) / tile[1], tile, c, role, eave, w.ca, w.cb);
   }
+}
+// #1366: one wall from a to b, banded for the baked AO (the only writer of AO shades): columns from wallColumns, rows from
+// wallRows per column (the ground is terrainH there, so the bands follow a slope), one quad per non-empty band, shade
+// wallShade per vertex. Band-boundary vertices are identical in position, shade and UV, so the wall goes out as one
+// shared-vertex indexed grid -- the split costs about as little as a soup that duplicated every row. Roles outside
+// AO_ROLES keep exactly the single quad of before with a shade of 1. UVs stay linear in u and y, so the tile mapping
+// is the unsplit wall's at every point.
+function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
+  const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L2, nz = (b[0] - a[0]) / L2;
+  if (!AO_ROLES.has(role)) {
+    const u1 = u0 + L2 / tile[0], v1 = v0 + (y1 - y0) / tile[1];
+    return rawGeo([a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]],
+      [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
+      [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
+  }
+  const pos = [], nrm = [], uv = [], colr = [], idx = [];
+  const cols = wallColumns(L2, ca, cb).map((t, j, all) => {
+    const x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z);
+    const rows = wallRows(y0, y1, g, eave), ur = [], ridx = [];   // ur: the distinct rows; ridx: the row's index in ur
+    for (let k = 0; k < rows.length; k++) {
+      if (k > 0 && rows[k] <= ur[ur.length - 1] + 1e-9) { ridx.push(ridx[ridx.length - 1]); continue; }
+      ridx.push(ur.length); ur.push(rows[k]);
+      const y = rows[k], s = wallShade(y, g, eave, (j === 0 && ca) || (j === all.length - 1 && cb));
+      pos.push(x, y, z); nrm.push(nx, 0, nz); uv.push(u0 + t / tile[0], v0 + (y - y0) / tile[1]); colr.push(c.r * s, c.g * s, c.b * s);
+      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (s === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, s); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, s); if (s < 1 && ((j === 0 && ca) || (j === all.length - 1 && cb))) AO_REC.corners++; }
+      if (s < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, s);
+    }
+    return { ridx, base: pos.length / 3 - ur.length };
+  });
+  for (let j = 0; j < cols.length - 1; j++) for (let k = 0; k < 4; k++) {
+    const A = cols[j], B = cols[j + 1], a0 = A.base + A.ridx[k], a1 = A.base + A.ridx[k + 1], b0 = B.base + B.ridx[k], b1 = B.base + B.ridx[k + 1];
+    if (a0 === a1 && b0 === b1) continue;   // the band is empty on both columns
+    idx.push(a0, b0, b1, a0, b1, a1);   // where one column's band is empty the second triangle just degenerates
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  geo.setIndex(idx);
+  push(role, geo);
+  return geo;
+}
+// #1366: the contact strip -- a AO.stripW-wide band around a footprint, black with alpha AO.ground at the wall fading
+// to 0 outward, lifted AO.stripLift over the drawn ground, alpha-blended so the fog fades it (multiply would fight the
+// fog). The ring is sampled every AO.stripStep, and samples that lie flat between their kept neighbours collapse, so
+// a flat pad keeps only its corners and a strip costs about two shared vertices per kept sample. push() files it into
+// the era layer the building belongs to; roleMesh keeps it out of every ray.
+function contactStrip(ring) {
+  const simp = [];   // OSM rings carry runs of collinear densified points, and every kept vertex costs a strip column: drop the ones within 10 cm of the chord between their neighbours
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[(i + ring.length - 1) % ring.length], v = ring[i], q = ring[(i + 1) % ring.length];
+    const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
+    if (Math.abs((v[0] - p[0]) * dz - (v[1] - p[1]) * dx) / L > 0.1) simp.push(v);
+  }
+  if (simp.length >= 3) ring = simp;
+  const outer = stripOuter(ring, AO.stripW), n = ring.length;
+  let area = 0; for (let i = 0; i < n; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n]; area += x0 * z1 - x1 * z0; }
+  const inner = [], out = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n], oa = outer[i], ob = outer[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+    const seg = Math.max(1, Math.ceil(L / AO.stripStep)), h = [];
+    for (let k = 0; k <= seg; k++) { const t = k / seg; h.push(terrainH(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)); }
+    const keep = new Set([0, seg]), stack = [[0, seg]];   // RDP over the heights: a 2 cm-flat run drops its inner samples
+    while (stack.length) {
+      const [i0, i1] = stack.pop(); if (i1 - i0 < 2) continue;
+      let worst = -1, wd = 0;
+      for (let k = i0 + 1; k < i1; k++) { const d = Math.abs(h[k] - (h[i0] + (h[i1] - h[i0]) * (k - i0) / (i1 - i0))); if (d > wd) { wd = d; worst = k; } }
+      if (wd > 0.02) { keep.add(worst); stack.push([i0, worst], [worst, i1]); }
+    }
+    for (const k of [...keep].sort((x, y) => x - y)) if (k < seg) {   // k = seg is the next edge's k = 0
+      const t = k / seg;
+      inner.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      out.push([oa[0] + (ob[0] - oa[0]) * t, oa[1] + (ob[1] - oa[1]) * t]);
+    }
+  }
+  const M = inner.length; if (!M) return;
+  const pos = [], colr = [], idx = [];
+  for (let k = 0; k < M; k++) for (const [p, al] of [[inner[k], AO.ground], [out[k], 0]]) { pos.push(p[0], terrainH(p[0], p[1]) + AO.stripLift, p[1]); colr.push(0, 0, 0, al); }
+  for (let k = 0; k < M; k++) {
+    const k2 = (k + 1) % M, a = 2 * k, b = 2 * k + 1, c = 2 * k2, d = 2 * k2 + 1;   // inner k, outer k, inner k+1, outer k+1
+    if (area > 0) idx.push(a, c, d, a, d, b); else idx.push(a, d, c, a, b, d);   // face up, either winding
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
+  geo.setIndex(idx);
+  push('contactShade', geo);
+  if (AO_REC) AO_REC.stripVerts += 2 * M;
 }
 // #410: a glass pane at local u spanning v0..v1 (side of a porch), facing +u; and one at local v spanning u0..u1 (street face)
 function paneSide(frame, u, v0, v1, y0, y1) {
@@ -2068,17 +2173,21 @@ function yardGround(y) {
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
   window.__mm.counts.yardGround = { cells: nx * nz, x0: y.x0, z0: y.z0, length: y.length, width: y.width, lift: 0.04, polygonOffset: -3 };
 }
-// #1301: the depot's concrete slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park
-// (like the Crash-Platz's #426 slab: 4 cm over the terrain on a 5 m grid, polygonOffset -3 beats the field's -1)
+// #1301: the depot's asphalt slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park.
+// #1409: meshLift keeps every triangle over the terrain's folds between its vertices (like fieldMeshes), so the fields
+// cut out from under it (see DEPOT_FIELD_GAP above) never poke a field or meadow patch through the slab.
 function depotGround() {
-  const x0 = DEPOT.x - DEPOT.len / 2 - 3, z0 = DEPOT.z - DEPOT.depth / 2 - 3, length = DEPOT.len + 6, width = DEPOT.depth + 6;
-  const nx = Math.ceil(length / 5), nz = Math.ceil(width / 5), pos = [], uv = [], idx = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + length * i / nx, z = z0 + width * j / nz; pos.push(x, terrainH(x, z) + 0.04, z); uv.push(x / 4, z / 4); }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }   // face up (+y)
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.concrete, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
+  const r = depotSlabRect(), x0 = r.x0, z0 = r.z0, length = r.x1 - r.x0, width = r.z1 - r.z0;
+  const nx = Math.ceil(length / 2), nz = Math.ceil(width / 2), pts = [], tris = [], uv = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pts.push([x0 + length * i / nx, z0 + width * j / nz]);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; tris.push([a, c, b], [b, c, d]); }   // face up (+y)
+  const h = pts.map(([x, z]) => terrainH(x, z) + 0.04), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z), 1);
+  const pos = []; for (const [x, z] of pts) uv.push(x / 4, z / 4);
+  for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i]; pos.push(x, h[i] + up[i], z); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tris.flat()); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: TEX.roadPlain, color: col('#b8b0a0'), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.receiveShadow = true; decals.add(m);
   DEPOT_GROUND = m;
-  window.__mm.counts.depotGround = { x0, z0, length, width, lift: 0.04, visible: true };
+  window.__mm.counts.depotGround = { x0, z0, length, width, lift: 0.04, visible: true, surface: 'asphalt', maxLift: Math.max(...up) };
 }
 function crashSign() {
   const s = yardStart(YARD), x = s.x + 4, z = s.z - 5, b = terrainH(x, z), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }));
@@ -2733,6 +2842,17 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4200);
 const MIR = { cam: new THREE.PerspectiveCamera(MIRROR.fov, MIRROR.w / MIRROR.h, MIRROR.near, MIRROR.far), rt: new THREE.WebGLRenderTarget(MIRROR.w, MIRROR.h), scene: new THREE.Scene(), ortho: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), frame: 0, renders: 0, visible: false, hudDrop: 0, rect: { x: 0, y: 0, w: 0, h: 0 }, touch: matchMedia('(pointer:coarse)').matches };
 { const g = new THREE.PlaneGeometry(2, 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); MIR.scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: MIR.rt.texture, toneMapped: false }))); }   // a mirror image is reversed: flip the quad, not the projection
 const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x6a5a40, 0.9); scene.add(hemi);
+// #1374: outdoors in Original the probe takes PROBE_SHARE of the ambient off the hemisphere light, so a wall facing the sun
+// warms up a little and one facing the sky cools down. Its coefficients never change; only its intensity does.
+const probe = new THREE.LightProbe(); probe.sh.fromArray(PROBE_SH.flat()); probe.intensity = 0; scene.add(probe);
+// Every write to the ambient light goes through here, so the probe can never keep an intensity the current look did not ask
+// for. probeWeight is 1 under the open sky, 1 - k while the cave look fades in, and 0 where the look is hand-set (rooms, the
+// ring, spokes, under water) or the style is not Original.
+function ambient(skyColour, groundColour, intensity, probeWeight) {
+  hemi.color.set(skyColour); hemi.groundColor.set(groundColour);
+  const split = lightSplit(intensity, styleKey === 'original' ? probeWeight : 0);
+  hemi.intensity = split.hemi; probe.intensity = split.probe;
+}
 const sun = new THREE.DirectionalLight(0xfff2d8, 0.8); sun.position.set(-300, 400, -200); scene.add(sun); scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -180; sun.shadow.camera.right = 180; sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180; sun.shadow.camera.near = 50; sun.shadow.camera.far = 1200; sun.shadow.bias = -0.0005;
 // #163: the direction the light comes from. camTail keeps sun.position a fixed offset from the car, so the direction is the
@@ -2931,7 +3051,7 @@ function pickGeometry(g) {
 }
 function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
 function freeCpuCopy(m) {
-  const g = m.geometry; m.userData.pick = pickGeometry(g); m.raycast = raycastPositions;
+  const g = m.geometry; m.userData.pick = pickGeometry(g); if (!m.userData.noRay) m.raycast = raycastPositions;
   for (const [name, a] of Object.entries(g.attributes)) if (name !== 'position') { CPU_GEO.builtOther += a.array.byteLength; a.onUpload(dropArray); }
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
@@ -2939,9 +3059,10 @@ function freeCpuCopy(m) {
 const GPU_VERTEX_BYTES = 28;   // position 12 + normal 4 + uv 8 + color 4
 function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); return g; }
 function compactAttribute(g, name, Type, scale, w) {
-  const a = g.attributes[name]; if (!a || a.itemSize !== 3) return;
+  const a = g.attributes[name]; if (!a) return;
+  const n = a.itemSize; if (n !== 3 && n !== 4) return;
   const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
-  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * 3 + c], lo, 1) * scale); out[i * 4 + 3] = w; }
+  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
   g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
 }
 function gpuStats(g, corners) {
@@ -2957,7 +3078,7 @@ function mergeRole(list) {
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
 }
-function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel'].includes(role); if (role === 'current') m.renderOrder = 2; return m; }
+function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
 for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m); MESH[role] = m; freeCpuCopy(m); delete parts[role]; }
 for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
 for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
@@ -3578,16 +3699,18 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 const STYLES = {
   original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320, 1400), hemi: 0.95, sunI: 0.75, shadows: false, carShadow: 0.55, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshLambertMaterial({ map: FACADE_TEX[role]?.orig, vertexColors: true });   // #1368: the 256 px photo tile carries its colour; the vertex colour stays white
-      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
+      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth
+      const m = new THREE.MeshLambertMaterial({ map, vertexColors: true }); if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
   smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095), hemi: 0.55, sunI: 1.6, shadows: true, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshStandardMaterial({ map: FACADE_TEX[role]?.smooth, flatShading: true, roughness: 0.95, metalness: 0 });   // #1368: the @2x photo tile, plain map without tint, the wall's roughness
       const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', stone: '#b6b0a4', retaining: '#b3b2ae', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
-      if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
+      if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true }); m.visible = false; return m; }   // #1366: Smooth casts real shadows (#1369); the baked strip is Original-only and the renderer skips an invisible material
+      const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); hemi.intensity = St.hemi; sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -3604,10 +3727,10 @@ function caveLook(St) { const c = CAVE_LOOK; return { fog: c.fog, density: c.den
 function caveK() { return CAVE_MODE.on ? 1 : 0; }
 function applyCaveLook(k) {
   const St = STYLES[styleKey];
-  if (k <= 0) { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.groundColor.set(0x6a5a40); hemi.intensity = St.hemi; sun.intensity = St.sunI; CAVE_MODE.k = 0; return; }
+  if (k <= 0) { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; CAVE_MODE.k = 0; return; }
   const m = blendLook(dayLook(St), caveLook(St), k);
   CAVE_FOG.color.set(m.fog); CAVE_FOG.density = m.density; scene.fog = CAVE_FOG; skyMat.uniforms.top.value.set(m.skyTop); skyMat.uniforms.hor.value.set(m.skyHor);
-  hemi.color.set(m.hemiSky); hemi.groundColor.set(m.hemiGround); hemi.intensity = m.hemi; sun.intensity = m.sun; CAVE_MODE.k = k;
+  ambient(m.hemiSky, m.hemiGround, m.hemi, 1 - k); sun.intensity = m.sun; CAVE_MODE.k = k;   // #1374: the probe fades out with the daylight the cave look replaces
 }
 // the hard switches (sun disc, shadow map, forest) by `on`, the look by k (fadeCave)
 function setCave(on, k = on ? 1 : 0) {
@@ -3634,7 +3757,7 @@ const RING_LOOK = { fog: '#0b0c0e', density: 0.006, skyTop: '#0b0c0e', skyHor: '
 const RING2_LOOK = { ...RING_LOOK, fog: RING2_STYLE.fog, skyTop: RING2_STYLE.fog, skyHor: RING2_STYLE.fog, hemiSky: RING2_STYLE.hemiSky, hemiGround: RING2_STYLE.hemiGround };
 const BELOW_LOOKS = { ring: RING_LOOK, ring2: RING2_LOOK, room: ROOM_LOOK };
 function setBelowLook(kind) {   // 'surface' | 'ring' | 'ring2' | 'room'
-  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.groundColor.set(0x6a5a40); hemi.intensity = St.hemi; sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
+  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
   BELOW.kind = kind; BELOW.q = -1; fadeBelowLook(spokeDarkHere()); sun.castShadow = false; renderer.shadowMap.enabled = false; sunSprite.visible = kind === 'room' && !(ROOM.layout && (ROOM.layout.look === 'space' || ROOM.layout.look === 'dusk'));   // #491: no sun disc under the star dome
 }
 // #379: in a spoke the level's own look fades over to SPOKE_DARK (spokeDarkAt, underground.js) and back, instead of a black-out and a cut:
@@ -3652,14 +3775,14 @@ function fadeBelowLook(q) {
   // its density goes geometrically, so the exp2 fog clears evenly over the fade, not all at its end
   BELOW.fog.color.set(blendLook({ c: base.fog }, { c: SPOKE_DARK.fog }, 1 - Math.pow(1 - q, 4)).c); BELOW.fog.density = base.density * Math.pow(SPOKE_DARK.density / base.density, q);
   scene.fog = BELOW.fog; skyMat.uniforms.top.value.set(m.skyTop); skyMat.uniforms.hor.value.set(m.skyHor);
-  hemi.color.set(m.hemiSky); hemi.groundColor.set(m.hemiGround); hemi.intensity = m.hemi; sun.intensity = m.sun;
+  ambient(m.hemiSky, m.hemiGround, m.hemi, 0); sun.intensity = m.sun;   // #1374: no sky down here, so the probe stays out
 }
 // #101: under the surface -- murky blue-green fog, the sky sphere in the same colour, dimmer and cooler light, no sun disc; off restores the style.
 // The bed content (boulders, weed, fish, wrecks) is only drawn while under: through the 0.96-opaque surface nobody sees it anyway.
 const HEMI_SKY = { dry: col('#dfe8ff'), wet: col('#8fd0d6') };
 function waterUnderside(on) { const m = MESH.water && MESH.water.material; if (!m || !m.emissive) return; const s = surfaceLook(on); m.emissive.set(s.emissive); m.emissiveIntensity = s.emissiveIntensity; }   // #217: the surface glows while you are under it (and only then)
 
-function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); hemi.color.copy(HEMI_SKY.wet); hemi.intensity = St.hemi * UW.hemiFactor; sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); hemi.color.copy(HEMI_SKY.dry); hemi.intensity = St.hemi; sun.intensity = St.sunI; } }
+function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); ambient(HEMI_SKY.wet, hemi.groundColor, St.hemi * UW.hemiFactor, 0); sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, hemi.groundColor, St.hemi, 1); sun.intensity = St.sunI; } }   // #1374: the murk is hand-set, so the probe's weight is 0 under water; the ground colour stays whatever the look above chose
 function renderStyleName() { const name = tr(STYLES[styleKey].nameKey); for (const id of ['stylebtn2', 'pausestyle']) $(id).textContent = `${tr('styleLabel')} ${name}`; }   // #773: the pause dialog and the start screen carry the style switch; T too
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -3677,7 +3800,7 @@ const RING_L = { ring: { built: false, group: null }, ring2: { built: false, gro
 // #1109: the other players' cars and name tags are direct scene children too (buildNetCar); below ground they must stay drawn.
 // NETCARS is declared further down; this only runs from LEVELS.onChange, i.e. on a level switch after load.
 function netKeepNodes() { return [...NETCARS.values()].flatMap(e => [e.mesh, e.tag]).filter(Boolean); }
-const keepBelow = () => new Set([car, sky, sun, sun.target, hemi, sunSprite, shadowMesh, surfaceRoot, ROOM.group, RING_L.ring.group, RING_L.ring2.group, ROOM.cab, ...netKeepNodes()]);
+const keepBelow = () => new Set([car, sky, sun, sun.target, hemi, probe, sunSprite, shadowMesh, surfaceRoot, ROOM.group, RING_L.ring.group, RING_L.ring2.group, ROOM.cab, ...netKeepNodes()]);
 const roomIndex = (id) => (ROOM.layouts ? ROOM.layouts.findIndex(R => R.id === id) : -1);
 function showBelow(id) {   // each below-group is visible only on its own level
   for (const g of RINGS) if (RING_L[g.id].group) RING_L[g.id].group.visible = id === g.id;
@@ -5632,6 +5755,9 @@ window.__mm.nearestSolid = (x, z) => { let best = null, bd = Infinity; for (cons
 // from above, is water the first thing seen at these points (not grass or a field), and is the car wet there? Bridges and roads are skipped
 window.__mm.roles = () => [...new Set([...Object.keys(MESH), ...Object.keys(ERA.mesh)])];
 window.__mm.roleVertexColors = (role) => (MESH[role] || ERA.mesh[role])?.material.vertexColors;   // #855: Smooth keeps the Plattform's timber colours
+window.__mm.aoBuilding = (id) => AO_BUILD.get(id) || null;   // #1366: the baked-AO record of an OSM building ({ footMin, eaveMin, corners, flatShare, stripVerts }), null when unknown
+window.__mm.aoRoleMin = (role) => AO_ROLE_MIN.get(role) ?? 1;   // #1366: the lowest wall shade built for a role; 1 where no AO runs (roofs, the parapet)
+window.__mm.ao = () => ({ AO, meshes: [['today', MESH, null], ['modern', ERA.mesh, ERA.group], ['past', ERA.pastMesh, ERA.past]].flatMap(([layer, set, group]) => set.contactShade ? [{ layer, verts: set.contactShade.geometry.userData.gpu.verts, visible: set.contactShade.visible && (!group || group.visible), materialVisible: set.contactShade.material.visible }] : []) });   // #1366: the contact strip meshes, one per era layer
 // #1368: the facade types counted over the drawn OSM buildings, and how many drew with a photo tile role
 window.__mm.facadeTypes = () => ({ byType: { ...(window.__mm.counts.facadeByType || {}) }, photo: window.__mm.counts.facadePhoto || 0 });
 // #1368: whether each style's material for a role carries a texture map; null when the role was never drawn
@@ -5646,6 +5772,8 @@ window.__mm.wallRolesAt = (x, z, tx, tz, up = 2.5, eps = 0.01) => { const hits =
 window.__mm.houseDoor = (id) => HOUSE_DOORS.get(id) || null;   // #901: the one door of a gable house -- {x, z, y, k} on the wall, k in facadeLabels order
 window.__mm.waterVisible = (pts) => { const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), meshes = [MESH.water, MESH.grass, MESH.field].filter(Boolean); let checked = 0, visible = 0, wet = 0; for (const [x, z] of pts) { if (onBridge(x, z, 1e4) || gridQuery(BRIDGE_GRID, x, z, 15).length || roadSurfH(x, z) > -Infinity) continue; checked++; ray.set(new THREE.Vector3(x, 2000, z), down); const h = ray.intersectObjects(meshes, false)[0]; if (h && h.object === MESH.water) visible++; if (waterLevelAt(x, z, 1e4) !== null) wet++; } return { checked, visible, wet }; };
 window.__mm.probe = (x, z) => ({ terrain: terrainH(x, z), water: waterLevelAt(x, z, 1e4), bridge: !!onBridge(x, z, 1e4) });
+// #1374: the Original style's ambient light probe (named lightProbe: __mm.probe is the terrain sampler above)
+window.__mm.lightProbe = () => ({ visible: probe.visible, inScene: probe.parent === scene, intensity: probe.intensity, hemi: hemi.intensity, sh: probe.sh.toArray() });
 // #101: the riverbed under (x, z): groundH's value, the water surface, the bedDepth, and where the drawn terrain is (raycast on the grass mesh)
 window.__mm.bed = (x, z) => { const rd = riverDist(x, z), water = waterLevelAt(x, z, 1e4), ray = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)), hit = MESH.grass ? ray.intersectObject(MESH.grass, false)[0] : null; return { ground: groundH(x, z, 1e4), water, depth: water === null ? 0 : bedDepth(rd), drawn: hit ? hit.point.y : null }; };
 window.__mm.underwater = () => ({ on: UWS.on, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, waterDoubleSide: MESH.water ? MESH.water.material.side === THREE.DoubleSide : null, surface: { lit: !!MESH.water && !!MESH.water.material.emissive && MESH.water.material.emissive.getHex() !== 0 && MESH.water.material.emissiveIntensity > 0 }, bubbles: { visible: bubbles.visible, count: bubbles.children.length, maxY: Math.max(...bubbles.children.map(s => s.position.y)) }, fish: FISH.mesh ? FISH.mesh.count : 0, schools: FISH.schools.length, bed: { stones: BED.stones ? BED.stones.count : 0, blades: BED.weed ? BED.weed.count : 0, visible: !!BED.weed && BED.weed.visible && BED.stones.visible }, ...UWS.counts });
@@ -5722,6 +5850,7 @@ window.__mm.arms = () => CUTS.filter((c) => c.depth > 0).flatMap((c) => c.arms.m
   past: [-1, 1].map((dir, k) => { const out = [], room = dir < 0 ? a.t : polylineLength(a.pts) - a.t; for (let s = Math.max(0, a.reach[k] - 3); s <= Math.min(room, a.reach[k] + 30); s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z)]); } return out; }) })));
  window.__mm.rayFirst = (ox, oy, oz, dx, dy, dz, maxDist = 100) => { const ray = new THREE.Raycaster(new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize(), 0, maxDist), hits = ray.intersectObject(MESH.grass, false); return hits.length ? { dist: hits[0].distance, x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z } : null; };
  window.__mm.rayHits = (x, z, from = 2000) => { const ray = new THREE.Raycaster(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0)), out = {}; for (const role of ['grass', 'field', 'meadow', 'road', 'roadOsm', 'stone', 'retaining', 'rail', 'motorway']) { const meshes = [MESH[role], ERA.group.visible ? ERA.mesh[role] : null].filter(Boolean); if (!meshes.length) continue; const ys = meshes.flatMap(m => ray.intersectObject(m, false).map(h => h.point.y)); out[role] = ys.length ? Math.max(...ys) : null; } return out; };
+ window.__mm.depotSlabAt = (x, z) => { if (!DEPOT_GROUND) return null; const hit = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)).intersectObject(DEPOT_GROUND, false)[0]; return hit ? hit.point.y : null; };   // #1409 test hook: the slab's drawn height, or null off it
 window.__mm.depthOffsets = () => Object.fromEntries(Object.entries(MESH).map(([r, m]) => [r, m.material.polygonOffset ? m.material.polygonOffsetFactor : null]));   // #688: the applied per-role offsets, for the test
 window.__mm.project = (x, y, z) => { camera.updateMatrixWorld(); const v = new THREE.Vector3(x, y, z).project(camera); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 ? { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight } : null; };   // #688: a world point as screen pixels (null: behind the camera or off-frame)
 window.__mm.fieldProbe = () => {   // #506: a ray over the largest Sisslerfeld parcel (the plain east and south of Sisseln; x/z window measured against the built frame)

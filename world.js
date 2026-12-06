@@ -1090,6 +1090,44 @@ export function subdivideTris(pts, tris, maxEdge) {
   return { pts: out, tris: done };
 }
 
+// #1409: the depot slab cuts a rectangular hole out of the field triangles under it. Clips each triangle's area outside
+// the rect into 4 disjoint convex strips (left of it, right of it, below it, above it, each still the full triangle's
+// extent on the other axis) via Sutherland-Hodgman, so winding and area are exact and no new triangle crosses the rect.
+function clipAxis(poly, axis, keepLE, value) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const curr = poly[i], prev = poly[(i - 1 + poly.length) % poly.length];
+    const cv = curr[axis], pv = prev[axis];
+    const currIn = keepLE ? cv <= value : cv >= value, prevIn = keepLE ? pv <= value : pv >= value;
+    if (currIn !== prevIn) { const t = (value - pv) / (cv - pv); out.push([prev[0] + t * (curr[0] - prev[0]), prev[1] + t * (curr[1] - prev[1])]); }
+    if (currIn) out.push(curr);
+  }
+  return out;
+}
+const polyArea = (poly) => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+export function cutRect(pts, tris, { x0, x1, z0, z1 }) {
+  const out = pts.slice(), result = [];
+  const addPoly = (poly) => {
+    if (poly.length < 3 || polyArea(poly) < 1e-6) return;
+    const i0 = out.length;
+    for (const p of poly) out.push(p);
+    for (let k = 1; k + 1 < poly.length; k++) result.push([i0, i0 + k, i0 + k + 1]);
+  };
+  for (const [ia, ib, ic] of tris) {
+    const a = pts[ia], b = pts[ib], c = pts[ic];
+    const minX = Math.min(a[0], b[0], c[0]), maxX = Math.max(a[0], b[0], c[0]);
+    const minZ = Math.min(a[1], b[1], c[1]), maxZ = Math.max(a[1], b[1], c[1]);
+    if (maxX <= x0 || minX >= x1 || maxZ <= z0 || minZ >= z1) { result.push([ia, ib, ic]); continue; }
+    const tri = [a, b, c], mid = clipAxis(clipAxis(tri, 0, false, x0), 0, true, x1);
+    addPoly(clipAxis(tri, 0, true, x0));
+    addPoly(clipAxis(tri, 0, false, x1));
+    addPoly(clipAxis(mid, 1, true, z0));
+    addPoly(clipAxis(mid, 1, false, z1));
+  }
+  return { pts: out, tris: result };
+}
+
 // car parks (#40): each [ax, az, bx, bz] line becomes a quad `width` wide, corners [[x, z] x4] in order around it
 export function lineQuads(lines, width) {
   const out = [];
@@ -1501,7 +1539,7 @@ export function fieldColour(kind, season) { return season === 'winter' ? WINTER_
 // #688: the ground layers are a few cm apart (fields 0.02 m, roads 0.04 m over the terrain); from the helicopter the depth
 // buffer cannot resolve that and the terrain flickers through. A polygon offset per role keeps the order at any range:
 // terrain, then fields and meadows, then roads (more negative = drawn nearer). The Crash-Platz slab uses -3 (yardGround).
-export const SURFACE_DEPTH_OFFSET = Object.freeze({ field: -1, meadow: -1, road: -2, roadOsm: -2, roadPlain: -2, motorway: -2, gravel: -2 });
+export const SURFACE_DEPTH_OFFSET = Object.freeze({ field: -1, meadow: -1, road: -2, roadOsm: -2, roadPlain: -2, motorway: -2, gravel: -2, contactShade: -3 });   // #1366: the AO contact strip on the ground, under the roads (a higher road covers it) and over the decals
 export function depthOffsetFor(role) { return SURFACE_DEPTH_OFFSET[role] ?? null; }
 // decals on the roads (markings, bay lines, street names, the bus-stop zigzag): nearer than every surface and the slab, factor and units
 export const DECAL_DEPTH_OFFSET = -4;

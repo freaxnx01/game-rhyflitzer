@@ -10,6 +10,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-06 21:25` In the **Original** look the ambient light now comes from a real **sky**: walls facing the sun are a touch **warmer**, walls facing away a touch **cooler**. Same overall brightness as before.
+
+- `2026-12-06 12:19` In the **Original** look, houses now sit on the ground: **soft shading** at the wall foot, under the eaves and in inner corners.
+
 - `2026-12-06 11:28` **Sisslerfeld tomorrow** now ends with a ride on the **Seilbahn** over the Rhine: get out at the valley station by the DSM, press <kbd>E</kbd> at the waiting cabin and float across to the German bank. The cable car was studied in 2023 and dropped in 2026 - it runs only in the game, and only during the tour.
 
 - `2026-12-05 21:58` Old **farmhouses** now show a **photo facade** with wooden shutters, taken from a street photo of Hauptstrasse 20 in Sisseln (Mapillary, CC BY-SA 4.0, credited in About).
@@ -33,6 +37,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-06 11:21` Die **Sprungschanze** steht nicht mehr im Fahrzeug-Depot: Sie ist auf eine Wiese nordwestlich davon umgezogen, <kbd>J</kbd> bringt Dich weiterhin auf den Anlauf. Das **Depot** ist jetzt **durchgehend geteert**, ohne Feld- und Wiesenstreifen.
 - `2026-12-05 22:06` Im **Mehrspieler** hält das **Pausenmenü** das Spiel nicht mehr an: die anderen fahren weiter und das **Rennen** läuft weiter, auch wenn der Host das Menü offen hat. Dein Auto **bremst** bis zum Stillstand und bleibt stehen, bis Du weiterfährst.
 - `2026-12-05 21:53` Im Rennen bleibt die **Pause**-Taste auf dem Desktop unter der **Rangliste** sichtbar statt darunter zu verschwinden; das **Navi** rückt mit.
 - `2026-12-05 19:18` Im **Mehrspieler** öffnet <kbd>Esc</kbd> nach Deinem **Zieleinlauf** wieder das **Pausenmenü**, auch solange die anderen noch fahren; Einstellungen und Musik sind erreichbar. Neu starten gibt es im Mehrspieler-Rennen weiterhin nicht.
