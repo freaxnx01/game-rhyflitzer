@@ -2540,7 +2540,7 @@ for (const b of BORDER_LINES) scene.add(b.mesh);   // #396: the Holzbrücke's bo
 // normals are not consistent. Async: the start does not wait for them (so it stands here, after the scene it adds to exists).
 if (CH_LM.length) (async () => {
   const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]);
-  const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'));
+  const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(import.meta.resolve('three/addons/libs/draco/gltf/')));
   const wall = col('#ece6da'), roof = col('#5d4a40');
   for (const lm of CH_LM) {
     try {
@@ -2901,7 +2901,7 @@ function seasonBillboardShader(m) {
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vMapUv.x * 0.5 + bare * 0.5;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTrunkTint;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vTrunkTint, vColor, step(diffuseColor.r, diffuseColor.g));');
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vTrunkTint, vColor.rgb, step(diffuseColor.r, diffuseColor.g));');
   };
   m.customProgramCacheKey = () => 'tree-' + SEASON;
   return m;
