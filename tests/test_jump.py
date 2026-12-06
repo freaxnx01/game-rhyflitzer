@@ -47,7 +47,7 @@ def open_page(p, server, block_world=False):
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
     if block_world:
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
-    page.goto(f"{server}/index.html")
+    page.goto(f"{server}/index.html?advent=0")   # #1422: the Christmas tree adds a J row in December
     page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn", timeout=180000)   # J only opens with the start overlay hidden; the first frame can take 30 s+ on a busy box (as in test_underpass)
     return b, page
@@ -509,7 +509,7 @@ def test_sprungschanze_drawn_where_the_car_drives_on_measured_terrain(server):
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS)
         page = b.new_page(viewport={"width": 1280, "height": 720})
-        page.goto(f"{server}/index.html")
+        page.goto(f"{server}/index.html?advent=0")   # #1422: the Christmas tree adds a J row in December
         page.wait_for_function("() => window.__mm && window.__mm.sim && /measured/.test(document.querySelector('#mmhstatus')?.textContent || '')", timeout=240000)
         gap = page.evaluate("() => window.__mm.rampGap()")
         b.close()
@@ -523,7 +523,7 @@ def test_sprungschanze_stands_on_level_ground_and_launches_on_measured_terrain(s
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS)
         page = b.new_page(viewport={"width": 1280, "height": 720})
-        page.goto(f"{server}/index.html")
+        page.goto(f"{server}/index.html?advent=0")   # #1422: the Christmas tree adds a J row in December
         page.wait_for_function("() => window.__mm && window.__mm.sim && /measured/.test(document.querySelector('#mmhstatus')?.textContent || '')", timeout=240000)
         page.click("#startbtn", timeout=180000)
         c = jump_via_dialog(page, "sprung")
