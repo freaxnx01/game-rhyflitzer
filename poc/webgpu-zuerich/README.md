@@ -18,7 +18,7 @@ untouched.
   the game's keys and the game's handling (see below)
 - `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
-- `F` swaps the Limmatquai photo facades for the procedural ones on the same houses, and back
+- `F` swaps the Limmatquai photo facades for the procedural ones on the same houses, and back. The top-right status ends in "Foto" or "Prozedural", and the spot label shows "Fassaden: …" for two seconds
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.

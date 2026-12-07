@@ -41,6 +41,8 @@ const TIME_LABELS = {
   midnight: 'Nacht'
 };
 
+const FACADE_LABELS = { photo: 'Foto', procedural: 'Prozedural' };
+
 // PoC Zürich: an optional JSON side file; a 404 or a bad body is an empty object, the page then goes without it.
 async function loadOptionalJson(url) {
   try {
@@ -180,6 +182,7 @@ async function initApp() {
   const elFps = document.getElementById('hud-fps');
   const elSpeed = document.getElementById('hud-speed');
   const elCamera = document.getElementById('hud-camera');
+  const elFacade = document.getElementById('hud-facade');
 
   function applyLook() {
     const night = isNightPreset(look.time);
@@ -198,6 +201,13 @@ async function initApp() {
   function setFacadeMode(mode) {
     look.facade = mode === 'photo' && buildings.photoCount > 0 ? 'photo' : 'procedural';
     buildings.setFacadeMode(look.facade);
+    if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
+  }
+  // #1494: F also says what it switched to, in the fading label the spots use
+  function facadeMessage() {
+    return look.facade === 'photo'
+      ? `Fassaden: Foto (${buildings.photoCount} Häuser am Limmatquai)`
+      : 'Fassaden: Prozedural';
   }
   const spotLabel = document.getElementById('spot-label');
   let spotLabelTimer = 0;
@@ -239,7 +249,10 @@ async function initApp() {
     if (key === 'time') look.time = nextTimePreset(look.time);
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    else if (event.code === 'KeyF') return setFacadeMode(look.facade === 'photo' ? 'procedural' : 'photo');
+    else if (event.code === 'KeyF') {
+      setFacadeMode(look.facade === 'photo' ? 'procedural' : 'photo');
+      return showSpotLabel(facadeMessage());
+    }
     else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');

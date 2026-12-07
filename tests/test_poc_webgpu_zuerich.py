@@ -133,10 +133,15 @@ def test_facade_key_toggles_mode(poc_page):
     if not state["photoCount"] > 0:
         pytest.skip("no facade photos loaded: the toggle is a no-op")
     assert state["facadeMode"] == "procedural"
+    assert "Prozedural" in poc_page.text_content("#hud-state")
     poc_page.keyboard.press("KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
+    assert "Foto" in poc_page.text_content("#hud-state")
+    assert poc_page.text_content("#spot-label").startswith("Fassaden: Foto (")
     poc_page.keyboard.press("KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "procedural"
+    assert "Prozedural" in poc_page.text_content("#hud-state")
+    assert poc_page.text_content("#spot-label") == "Fassaden: Prozedural"
     assert errors == []
 
 
