@@ -96,6 +96,30 @@ def test_no_console_errors(bridge):
     assert bridge["msgs"] == []
 
 
+def test_a_car_against_the_wall_does_not_tip_towards_the_river(server):
+    """#347, playtest 2026-10-16: at the chapel the car "tips nose-forward towards the river, as if it were falling off the bridge".
+    Driven head-on into the wall at the pier-4 chapel bay (both sides) and at a plain bay, it stops level: its pitch sample 2 m ahead
+    lies past the deck, over the riverbed, and is left out (bodypitch.js). Before the fix: -46.1 deg each time."""
+    pts = bridge_line(); length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+    cases = [(0.6820 * length, 1), (0.6820 * length, -1), ((0.5384 + 0.6820) / 2 * length, 1)]
+    out = []
+    with sync_playwright() as p:
+        br = p.chromium.launch(args=ARGS); page = br.new_page(viewport={"width": 480, "height": 270})
+        page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=180000)
+        for t, side in cases:
+            (x, z), h = at(pts, t); ux, uz = math.cos(h), math.sin(h)
+            th = math.atan2(-ux * side, uz * side)   # across the deck, towards side (at(): +side is (uz, -ux))
+            page.evaluate(f"() => window.__mm.sim({x}, {z}, {th}, 3, 3)")
+            car, pose = page.evaluate("() => window.__mm.car()"), page.evaluate("() => window.__mm.carPose()")
+            out.append((round(t, 1), side, car["bridge"], math.degrees(pose["rot"][2])))
+        br.close()
+    for t, side, on_deck, pitch in out:
+        assert on_deck, (t, side)                       # still on the deck, against the wall, not over it
+        assert abs(pitch) < 2, (t, side, pitch)
+
+
 def test_border_lines_are_always_shown_at_102_and_110_2_metres_from_saeckingen(server):
     """#396: the old (white) and the new (yellow) CH/DE border are painted across the deck, visible with the G boundaries off."""
     pts = bridge_line(); length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
