@@ -68,8 +68,8 @@ const BUILDINGS_46 = [
   ['Schulhaus Sisseln', 'Sisseln', 171822721],
 ];
 
-test('LANDMARK_INFO holds the 14 landmarks of #41, the 9 of #46, the LANDI tower of #81, the Südspange of #125, the Bergsee of #94 and the hideout of #102 and the food truck of #103 and Flugplatz Schupfart of #47 and the Rhine wrecks of #215 and the Neues Schulhaus and the Volg of #507 and the vehicle depot of #553 and the Straussenfarm of #846', () => {
-  assert.equal(LANDMARK_INFO.length, 47);
+test('LANDMARK_INFO holds the 14 landmarks of #41, the 9 of #46, the LANDI tower of #81, the Südspange of #125, the Bergsee of #94 and the hideout of #102 and the food truck of #103 and Flugplatz Schupfart of #47 and the Rhine wrecks of #215 and the Neues Schulhaus and the Volg of #507 and the vehicle depot of #553 and the Straussenfarm of #846 and the Advent tree of #1422', () => {
+  assert.equal(LANDMARK_INFO.length, 48);
   for (const l of LANDMARK_INFO) {
     assert.ok(GEMEINDEN.includes(l.gemeinde), l.name);
     assert.equal([l.anchor, l.building, l.at].filter(Boolean).length, 1, `${l.name}: exactly one of anchor / building / at`);
@@ -88,7 +88,7 @@ test('LANDMARK_INFO holds the 14 landmarks of #41, the 9 of #46, the LANDI tower
      ['Bahnhof Frick', 'Frick', 164951714]]);
   assert.deepEqual(LANDMARK_INFO.filter(l => l.gemeinde === 'Stein').map(l => l.name), ['Kirche Bruder Klaus', 'Reformierte Kirche', 'Bahnhof Stein-Säckingen']);
   assert.equal(LANDMARK_INFO.some(l => l.anchor === 'steinChurch'), false);
-  assert.deepEqual(LANDMARK_INFO.filter(l => l.gemeinde === 'Eiken').map(l => l.name), ['DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Güggeli-Foodtruck', 'Fahrzeug-Depot']);
+  assert.deepEqual(LANDMARK_INFO.filter(l => l.gemeinde === 'Eiken').map(l => l.name), ['DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Güggeli-Foodtruck', 'Fahrzeug-Depot', 'Weihnachtsbaum']);
 });
 
 test('#46 entries resolve from their buildings, sort into their Gemeinde and are found accent-blind', () => {
@@ -126,6 +126,13 @@ test('LANDMARK_INFO has the vehicle depot on the depot meadow, in Eiken (#553)',
   assert.deepEqual(e, { n: 'Fahrzeug-Depot', g: 'Eiken', x: 400, z: 170, modern: true, j: [337.7, 170], depot: true });
 });
 
+test('landmarkEntries lists the Christmas tree only while the Advent calendar stands (#1422)', () => {
+  const e = landmarkEntries(LANDMARK_INFO, {}, [], GEMEINDEN, { advent: true }).find(x => x.n === 'Weihnachtsbaum');
+  assert.deepEqual(e, { n: 'Weihnachtsbaum', g: 'Eiken', x: 490, z: 170, modern: true, look: [490, 170] });
+  assert.ok(!landmarkEntries(LANDMARK_INFO, {}, [], GEMEINDEN, { advent: false }).some(x => x.n === 'Weihnachtsbaum'), 'off outside December');
+  assert.ok(!landmarkEntries(LANDMARK_INFO, {}, []).some(x => x.n === 'Weihnachtsbaum'), 'off by default');
+});
+
 test('faceToward keeps a heading towards the target and flips one away from it (#79)', () => {
   assert.equal(faceToward(0, 0, 0, 10, 1), 0);
   assert.equal(faceToward(0, 0, 0, -10, 1), Math.PI);
@@ -153,7 +160,7 @@ test('#81 LANDI-Turm resolves from its anchor, sits last in Eiken and is found b
 test('#103 Güggeli-Foodtruck resolves from its anchor, sits last in Eiken and is found by "gugg", "food" and "GÜGGELI"', () => {
   const anchors = { dsmChimney: { x: 1065.2, z: 345.1 }, stationSisseln: { x: 1854.2, z: 685.8 }, landiTurm: { x: 1832.7, z: 627.7 }, foodTruck: { x: 1758.5, z: 1986.5 } };
   const e = landmarkEntries(LANDMARK_INFO, anchors, [{ id: '199241726', ring: [[1700, 1930], [1720, 1930], [1720, 1943], [1700, 1943]] }]);
-  assert.deepEqual(filterLandmarks(e, '', 'Eiken').map(x => x.n), ['DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Güggeli-Foodtruck', 'Fahrzeug-Depot']);
+  assert.deepEqual(filterLandmarks(e, '', 'Eiken').map(x => x.n), ['DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Güggeli-Foodtruck', 'Fahrzeug-Depot']);   // #1422: no Weihnachtsbaum -- landmarkEntries was not told it is Advent
   assert.deepEqual(e.find(x => x.n === 'Güggeli-Foodtruck'), { n: 'Güggeli-Foodtruck', g: 'Eiken', x: 1758.5, z: 1986.5 });
   for (const q of ['gugg', 'food', 'GÜGGELI', 'truck']) assert.deepEqual(filterLandmarks(e, q, null).map(x => x.n), ['Güggeli-Foodtruck'], q);
   assert.ok(!landmarkEntries(LANDMARK_INFO, { landiTurm: anchors.landiTurm }, []).some(x => x.n === 'Güggeli-Foodtruck'), 'skipped while the anchor is missing');

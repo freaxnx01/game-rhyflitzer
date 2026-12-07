@@ -10,6 +10,10 @@ const small = (s) => `<span style="font-size:17px">${s}</span>`;
 // that number grows.
 const ordinal = (p) => `${p}${p % 100 >= 11 && p % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][p % 10] || 'th')}`;
 
+// #1422: a gift's duration, as a child reads it -- whole minutes from two minutes up, seconds below
+const forS = (secs) => (secs >= 120 && secs % 60 === 0 ? `${secs / 60} minutes` : `${secs} seconds`);
+const fuerS = (secs) => (secs >= 120 && secs % 60 === 0 ? `${secs / 60} Minuten` : `${secs} Sekunden`);
+
 const en = {
   // ---- start / result screen ----
   region: 'Region',
@@ -159,6 +163,18 @@ const en = {
   surpriseMoon: (secs) => `Moon gravity for ${secs} seconds!`,
   surpriseRepair: 'Free repair: good as new!',
   huntAllFound: 'All presents found!',
+  // ---- Advent calendar on the Christmas tree (#1422) ----
+  adventTitle: 'Advent calendar',
+  adventDoor: (day) => `Door ${day}`,
+  adventLocked: 'Not yet!',
+  adventFoot: 'Open every door that is due — one gift each.',
+  giftTurbo: (secs) => `Turbo for ${forS(secs)}!`,
+  giftNitro: (secs) => `Stronger nitro for ${forS(secs)}!`,
+  giftGrip: (secs) => `Winter tyres for ${forS(secs)}!`,
+  giftMoon: (secs) => `Moon gravity for ${forS(secs)}!`,
+  giftSparkle: (secs) => `A glitter trail for ${forS(secs)}!`,
+  giftRepair: 'Free repair: good as new!',
+  giftFinale: (secs) => `Everything at once for ${forS(secs)}!`,
   huntFinishedText: 'You found every present. Play again: they hide somewhere else every time.',
   // ---- the viewpoint hunt (#508) ----
   view: 'Viewpoints',
@@ -247,6 +263,7 @@ const en = {
   hintLoco: 'The steam loco takes passengers — climb aboard',
   hintPostauto: 'The Postauto stops here — read its timetable',
   hintDepot: 'Every vehicle has its slot in this depot',
+  hintAdvent: "Open today's door on the Christmas tree",
   hintPontoon: 'Lay a pontoon bridge across the Rhine',
   hintPlattform: 'The Plattform Sisslerfeld: walk up and look over the Sisslerfeld',
   hintHolz: 'The Holzbrücke is for pedestrians. Nobody told the car.',
@@ -423,6 +440,7 @@ const en = {
   barEnter: 'enter',
   barBoard: 'get in',   // #553
   barTimetable: 'timetable',   // #801
+  barAdvent: 'Advent calendar',   // #1422
   barLeave: 'go out',
   barLift: 'lift',
   barHopUp: 'up to the deck',   // #701
@@ -672,6 +690,7 @@ const en = {
   pontoonNoFarBank: 'No opposite bank within reach',
   pontoonHasBridge: 'There is a bridge here already',
   notCountedPontoon: 'with a pontoon bridge, not counted · ',
+  notCountedGift: 'with an Advent gift active, not counted · ',
   keyPontoon: 'pontoon bridge: build · move · remove (at the Rhine bank)',
   keyPause: 'pause: resume · change vehicle · restart race · main menu',
   // ---- pause menu (#83) ----
@@ -1123,6 +1142,18 @@ const de = {
   surpriseMoon: (secs) => `Mondschwerkraft für ${secs} Sekunden!`,
   surpriseRepair: 'Gratis-Reparatur: wie neu!',
   huntAllFound: 'Alle Geschenke gefunden!',
+  // ---- Adventskalender am Weihnachtsbaum (#1422) ----
+  adventTitle: 'Adventskalender',
+  adventDoor: (day) => `Türchen ${day}`,
+  adventLocked: 'Noch nicht!',
+  adventFoot: 'Öffne jedes fällige Türchen — ein Geschenk pro Türchen.',
+  giftTurbo: (secs) => `Turbo für ${fuerS(secs)}!`,
+  giftNitro: (secs) => `Stärkerer Nitro für ${fuerS(secs)}!`,
+  giftGrip: (secs) => `Winterreifen für ${fuerS(secs)}!`,
+  giftMoon: (secs) => `Mondschwerkraft für ${fuerS(secs)}!`,
+  giftSparkle: (secs) => `Eine Glitzerspur für ${fuerS(secs)}!`,
+  giftRepair: 'Gratis-Reparatur: wie neu!',
+  giftFinale: (secs) => `Alles auf einmal für ${fuerS(secs)}!`,
   huntFinishedText: 'Du hast alle Geschenke gefunden. Nochmals spielen: Sie verstecken sich jedes Mal woanders.',
   // ---- die Aussichtspunkte (#508) ----
   view: 'Aussichtspunkte',
@@ -1211,6 +1242,7 @@ const de = {
   hintLoco: 'Die Dampflok nimmt Fahrgäste mit — steig auf',
   hintPostauto: 'Hier hält das Postauto — lies den Fahrplan',
   hintDepot: 'Jedes Fahrzeug hat in diesem Depot seinen Platz',
+  hintAdvent: 'Öffne am Weihnachtsbaum das Türchen des Tages',
   hintPontoon: 'Leg eine Pontonbrücke über den Rhein',
   hintPlattform: 'Die Plattform Sisslerfeld: steig hoch und schau übers Sisslerfeld',
   hintHolz: 'Die Holzbrücke ist für Fussgänger. Dem Auto hat das keiner gesagt.',
@@ -1385,6 +1417,7 @@ const de = {
   barEnter: 'eintreten',
   barBoard: 'einsteigen',   // #553
   barTimetable: 'Fahrplan',   // #801
+  barAdvent: 'Adventskalender',   // #1422
   barLeave: 'hinaus',
   barLift: 'Lift',
   barHopUp: 'hinauf',   // #701
@@ -1634,6 +1667,7 @@ const de = {
   pontoonNoFarBank: 'Kein gegenüberliegendes Ufer in Reichweite',
   pontoonHasBridge: 'Hier gibt es schon eine Brücke',
   notCountedPontoon: 'mit Pontonbrücke, zählt nicht · ',
+  notCountedGift: 'mit Adventsgeschenk, zählt nicht · ',
   keyPontoon: 'Pontonbrücke: bauen · verlegen · abbauen (am Rheinufer)',
   keyPause: 'Pause: weiter · Fahrzeug wechseln · Rennen neu starten · Hauptmenü',
   pauseTitle: 'Pause',

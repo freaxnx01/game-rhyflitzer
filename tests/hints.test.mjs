@@ -18,7 +18,7 @@ const after = (id, how, st = {}) => hintStoreAfter(st, H(id), how)[id];
 test('HINTS_OrderTextsTouch', () => {
   eq(HINTS.find(h => h.kind === 'time').id, 'heli');
   for (const h of HINTS) for (const k of [h.text, h.touchText].filter(Boolean)) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k);
-  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'holz', 'jumpTo', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);
+  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['advent', 'autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'holz', 'jumpTo', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);   // #1422: the Advent tree
   for (const [id, a] of [['jumpTo', 'jump'], ['camera', 'camera'], ['autopilot', 'autopilot'], ['photo', 'photo'], ['nitro', 'nitro'], ['fullMap', 'fullMap']])
     eq(H(id).touch, !!entriesFor('car').find(e => e.action === a).touch, id);
 });
@@ -80,4 +80,13 @@ test('PlayTimeTapCap', () => {
   assert.deepEqual(hintTap(H('modes'), true), { via: 'key', cmd: 'Escape' });
   eq(hintTap(H('nitro'), false), null); eq(hintTap(H('crash'), false), null);
   eq(hintCap(H('radio')), '5–0'); eq(hintCap(H('heli')), 'F'); eq(hintCap(H('crash')), null);
+});
+
+test('the Advent tree has a place hint on E, Hochrhein only (#1422)', () => {
+  const h = H('advent');
+  eq(h.kind, 'place');
+  eq(h.region, 'hochrhein');
+  eq(h.touchSel, '#tE');
+  assert.deepEqual(h.keys, ['KeyE']);
+  eq(h.text, 'hintAdvent');
 });

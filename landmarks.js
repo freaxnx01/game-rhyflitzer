@@ -41,6 +41,7 @@ export const LANDMARK_INFO = [
   { name: 'Südspange Sisslerfeld', gemeinde: 'Eiken', at: [1528, 409], jump: [1509.2, 425.4], look: [1441.4, 483.1] },   // #125: listed at the K295 junction, the road's start; #42: J lands 25 m into the Südspange, looking down it into the cutting
   { name: 'Güggeli-Foodtruck', gemeinde: 'Eiken', anchor: 'foodTruck' },            // on the Hauptstrasse (#205); the position lives in pipeline/anchors.json
   { name: 'Fahrzeug-Depot', gemeinde: 'Eiken', at: [400, 170], jump: [337.7, 170], depot: true, modern: true },   // #553: every vehicle on the depot meadow west of the DSM site (#1301; #530: modern, not there in 1952); J lands at the strip's west end, mid-depth, facing east
+  { name: 'Weihnachtsbaum', gemeinde: 'Eiken', at: [490, 170], look: [490, 170], modern: true, advent: true },   // #1422: the Advent tree on the meadow east of the depot; listed only from 1 December to 6 January (#530: modern, not there in 1952)
   { name: 'DSM-Wasserturm', gemeinde: 'Sisseln', anchor: 'dsmWaterTower' },
   { name: 'Smile-Kreisel', gemeinde: 'Sisseln', anchor: 'smileKreisel' },
   { name: 'Hallenbad Sissila', gemeinde: 'Sisseln', anchor: 'hallenbad', modern: true },   // #1240: built long after 1952
@@ -96,10 +97,12 @@ function sourcePos(item, anchors, buildingsById) {
   return b && b.ring && b.ring.length ? { ...ringMean(b.ring), ...(b.modern ? { modern: true } : {}) } : null;   // #530: modern follows the source building
 }
 
-export function landmarkEntries(info, anchors, buildings, gemeinden = GEMEINDEN) {
+// #1422: a seasonal item (the Advent tree) is listed only while its season runs -- the caller knows the date
+export function landmarkEntries(info, anchors, buildings, gemeinden = GEMEINDEN, { advent = false } = {}) {
   const byId = new Map((buildings || []).map(b => [Number(b.id), b]));
   const found = [];
   info.forEach((item, i) => {
+    if (item.advent && !advent) return;
     const p = sourcePos(item, anchors || {}, byId);
     if (p) found.push({ n: item.name, g: item.gemeinde, x: p.x, z: p.z, ...(p.modern || item.modern ? { modern: true } : {}), ...(item.jump ? { j: [...item.jump] } : {}), ...(item.look ? { look: [...item.look] } : {}), ...(item.ramp ? { ramp: true } : {}), ...(item.wreck ? { wreck: true } : {}), ...(item.depot ? { depot: true } : {}), i });
   });
