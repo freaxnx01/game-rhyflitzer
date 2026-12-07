@@ -1,0 +1,108 @@
+# WebGPU PoC: Zürich
+
+Third proof of concept (#1485, under #1406): the WebGPU look of the Sisseln PoC (`poc/webgpu-sisseln/`) on a slice of
+**Zürich's Altstadt along the Limmat**. It answers one question for the maintainer: *is a Zürich edition worth doing,
+and are procedural facades enough, or does it take photos?* It is a decision tool, not a showcase, and the game is
+untouched.
+
+## View
+
+- After merge: <https://rhyflitzer.ch/poc/webgpu-zuerich/>
+- Locally: `python3 -m http.server 8000` from the repo root, then <http://localhost:8000/poc/webgpu-zuerich/>
+- Needs a browser with WebGPU (Chrome or Edge, Safari 26+, Firefox on Windows); without an adapter the page shows a
+  message instead of starting. `?webgl=1` renders through three's WebGL2 backend (a test and comparison hook).
+
+## Keys
+
+- `W` / `↑` / `Space` gas, `S` / `↓` brake and reverse, `A` / `D` / `←` / `→` steer, `Ctrl` handbrake, `N` nitro:
+  the game's keys and the game's handling (see below)
+- `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
+- `V` camera (Verfolgung, Nah, Vogelschau), `H` hides the overlay
+- `F` swaps the Limmatquai photo facades for the procedural ones on the same houses, and back
+- `1` / `2` / `3` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse
+
+## The data
+
+All data lives in `data/` and `facades/` next to the page; the game's `data/` folder and region table are unchanged.
+
+**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` on 2026-12-07
+with the generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC):
+
+```bash
+python pipeline/osm.py world --bbox 8.528 47.362 8.556 47.382 \
+  --extract cache/osm/switzerland-latest.osm.pbf --out out/zuerich
+```
+
+The bbox is snapped to 250 m LV95: frame E 2682250 … 2684500, N 1246250 … 1248500 (2.25 km square), origin
+47.371939 / 8.542539, base 399 m. 3990 buildings, 2341 roads, 41 water areas (the Limmat and the north end of the
+lake). A generated world keeps buildings within 30 m of a street plus big and public ones, so **some courtyard
+buildings drop out**.
+
+**Construction era** (`data/gwr.json`), from the federal building register, Kanton Zürich extract:
+
+```bash
+python pipeline/gwr_ch.py fetch --canton zh --bbox 8.515 47.352 8.569 47.392 --out cache/gwr/zuerich.json
+python pipeline/gwr_ch.py join --world poc/webgpu-zuerich/data/world.json \
+  --gwr cache/gwr/zuerich.json --out poc/webgpu-zuerich/data/gwr.json
+```
+
+The fetch box is wider than the world bbox so that it covers the snapped frame. **3909 of 3990 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
+Altstadt houses) the oldest known year wins. The 81 without a match get a deliberately **neutral** look (flat grey, a
+plain grid), never a guessed era.
+
+**Limmatquai photos** (`facades/`), rectified Mapillary crops cut by `pipeline/facades.py` (#1367):
+
+```bash
+python pipeline/facades.py --world poc/webgpu-zuerich/data/world.json --mmh poc/webgpu-zuerich/data/terrain.mmh \
+  --gemeinde Zürich --street Limmatquai --decisions pipeline/facades_zuerich.json \
+  --out pipeline/cache/facades/zuerich-limmatquai
+```
+
+The world has no Gemeinde boundary, so the whole frame counts as Zürich. Of 52 candidates, **21 were accepted** by eye
+and 31 rejected (tram, cars or umbrellas in front, trees, ground floor only, thin strips, wrong building); the
+decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at most 512 px, 889 KB in total.
+
+## What it draws
+
+- **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
+  material per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown) and category (residential,
+  mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
+  Mixed buildings get shopfronts on the ground floor. At dusk and night windows light up per cell.
+- **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
+  wall. The crop is stretched over the full wall, so a mismatch between photo and footprint shows.
+- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
+
+## The car
+
+The car drives with the game's handling, not the Sisseln arcade controller. `js/zuerich-drive.js` is a copy of the
+drive branch of `stepCar` (`game.js:6110`) and the wall response of `collide()` (`game.js:6109`), both at commit
+`cb3bb187`. It imports the game's pure helpers (`vehicle.js`, `world.js`) and reads `drive` from `bulldog.js`. The car
+is a circle of the car table's radius against building and water rings; on bridges the water does not count. The
+chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
+Left out: wreck, tipping, water sinking, autopilot, network, damage, sounds, SURP turbo.
+
+## Sources and licences
+
+- Demo code: <https://github.com/mrdoob/slop-newyork>, MIT, © Mr.doob (see `LICENSE`), via `poc/webgpu-sisseln/`.
+- three.js 0.187.0 from jsDelivr via the import map (MIT).
+- Map data: © OpenStreetMap contributors, ODbL.
+- Terrain and building heights: swissALTI3D, swissSURFACE3D, swissTLM3D © swisstopo, Open Government Data.
+- Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
+- Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
+  under CC BY-SA 4.0 and are not covered by the game's licence.
+- Car: `assets/bulldog.glb`, see `CREDITS.md`.
+
+## Tests
+
+- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural),
+  start pose, the ported drive step, and the drive world helpers.
+- `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade and spot keys.
+  Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
+
+Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
+
+## Not in the PoC
+
+No real roof shapes (swissBUILDINGS3D, LoD2), no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, audio,
+minimap, races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
