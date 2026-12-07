@@ -10,11 +10,13 @@ import { isDebugKey } from '../../../debug.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, stepDrive, pushOutOfRings, meshYaw, MAX_DT } from './zuerich-drive.js';
 import { buildRoadGrid, nearestRoad, keepInBox } from './zuerich-driveworld.js';
+import { bodyAngles, PITCH_REACH } from './zuerich-body.js';
 import { createCarLoader, attachGltfBody } from './poc-car-attach.js';
 import { setLampsLit } from './poc-car.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 
-const DRIVE = { rideHeight: 0.06, wheelbase: 2.6, halfWidth: 0.95 };
+const DRIVE = { rideHeight: 0.06 };
+const AIR_CLEARANCE = 0.15;     // m: stepCar's `air` threshold
 const STEP = 1 / 60;            // fixed simulation step, s
 const NEAR_RINGS = BULLDOG.collision.r + BULLDOG.collision.hl + 2;   // m around the car in which footprints are tested: the capsule's reach plus the game's margin
 
@@ -120,21 +122,24 @@ export function createCar(scene, slice, terrain) {
   let cameraPlaced = false;
   let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
 
-  // The car's body follows the slope: two height samples a wheelbase apart give the pitch, two more the roll.
+  // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body rolls with the sideways
+  // slip and tips in the air. Only chassisPivot tilts; root (position, yaw), the collision and the camera stay level.
   function settleBody() {
-    const heading = meshYaw(P.th);
-    const sin = Math.sin(heading);
-    const cos = Math.cos(heading);
-    const half = DRIVE.wheelbase / 2;
-    const front = heightAt(terrain, P.x + sin * half, P.z + cos * half);
-    const rear = heightAt(terrain, P.x - sin * half, P.z - cos * half);
-    const left = heightAt(terrain, P.x + cos * DRIVE.halfWidth, P.z - sin * DRIVE.halfWidth);
-    const right = heightAt(terrain, P.x - cos * DRIVE.halfWidth, P.z + sin * DRIVE.halfWidth);
-
+    const fx = Math.cos(P.th);
+    const fz = Math.sin(P.th);
+    const ground = heightAt(terrain, P.x, P.z);
+    const { pitch, roll } = bodyAngles({
+      air: P.y > ground + AIR_CLEARANCE,
+      centre: ground,
+      fore: heightAt(terrain, P.x + fx * PITCH_REACH, P.z + fz * PITCH_REACH),
+      aft: heightAt(terrain, P.x - fx * PITCH_REACH, P.z - fz * PITCH_REACH),
+      vs: P.vx * -fz + P.vz * fx,
+      vy: P.vy
+    });
     root.position.set(P.x, P.y + DRIVE.rideHeight, P.z);
-    root.rotation.set(0, heading, 0);
-    chassisPivot.rotation.x = -Math.atan2(front - rear, DRIVE.wheelbase);
-    chassisPivot.rotation.z = Math.atan2(left - right, DRIVE.halfWidth * 2);
+    root.rotation.set(0, meshYaw(P.th), 0);
+    chassisPivot.rotation.x = -pitch;   // the mesh's forward axis is +z, the game's is +x: nose up is a negative turn about x
+    chassisPivot.rotation.z = roll;
   }
 
   // Walls: building footprints always, water unless the car is on a bridge deck (the Limmat bridges cross the water rings).

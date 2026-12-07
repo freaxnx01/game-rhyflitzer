@@ -116,7 +116,11 @@ is the bulldog's collision capsule (`r` 1.0 m, `hl` 1.75 m along the heading, ci
 `capsuleOffsets`) against building and water rings: per ring only the deepest circle pushes, the velocity response is the
 game's (1.25 bounce, speed loss by impact and mass), and `wallYaw` (gain 1, clamp 0.05 rad per push) turns the car along
 the wall so a shallow hit glides on instead of sticking. On bridges the water does not count. The crash sound and damage
-of a hit are not ported. The
+of a hit are not ported. The body mesh tilts as at the end of `stepCar`
+(`js/zuerich-body.js`, `bodypitch.js`): the nose follows the ground slope (`atan(slope) * 0.8`, samples 2 m ahead and
+behind, a deck edge or kerb sample is left out), the body rolls with the sideways slip (`-vs * 0.01`) and tips with the
+vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
+collision and camera stay on the chassis. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
 Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
