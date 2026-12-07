@@ -1,6 +1,6 @@
 // Game car handling for the Zürich PoC -- pure, no three.js, no DOM.
-// Ported from stepCar, index.html ~6782 at commit 8309da31 (ground/air branch, gravity, landing snap, kerb step) and
-// from collide() (index.html:6781, the push-out and bounce). Left out: wreck, tipping, water sinking, autopilot, network,
+// Ported from stepCar, game.js:6110 at commit cb3bb187 (identical drive branch to index.html ~6782 at 8309da31; Advent gifts, menu hold and moon gravity are game-only) (ground/air branch, gravity, landing snap, kerb step) and
+// from collide() (game.js:6109, the push-out and bounce). Left out: wreck, tipping, water sinking, autopilot, network,
 // damage, sound, lift, LIGHTS, ramp kick. Heading convention as in the game: forward = (cos th, sin th).
 import { stepSamples, isKerb, isEdge, launchVy, KERB } from '../../../vehicle.js';
 import { rollingDrag } from '../../../world.js';
