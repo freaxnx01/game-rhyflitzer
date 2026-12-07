@@ -39,6 +39,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-07 10:41` In the **hideout** hall the **floor** in front of the **lift** no longer **flickers**.
 - `2026-12-06 23:56` On the **Holzbrücke** the car no longer **tips towards the river** when it stops against the wall or a **chapel**; it stays level on the deck.
 - `2026-12-06 11:21` Die **Sprungschanze** steht nicht mehr im Fahrzeug-Depot: Sie ist auf eine Wiese nordwestlich davon umgezogen, <kbd>J</kbd> bringt Dich weiterhin auf den Anlauf. Das **Depot** ist jetzt **durchgehend geteert**, ohne Feld- und Wiesenstreifen.
 - `2026-12-05 22:06` Im **Mehrspieler** hält das **Pausenmenü** das Spiel nicht mehr an: die anderen fahren weiter und das **Rennen** läuft weiter, auch wenn der Host das Menü offen hat. Dein Auto **bremst** bis zum Stillstand und bleibt stehen, bis Du weiterfährst.
