@@ -258,7 +258,8 @@ async function initApp() {
       car: carLoaded ? 'bulldog' : 'none',
       camera: car.cameraLabel,
       position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
-      speed: car.speed
+      speed: car.speed,
+      speedKmh: car.speedKmh
     })
   };
 
@@ -291,7 +292,7 @@ async function initApp() {
     fpsTimer += Math.max(0, rawDt);
     if (fpsTimer >= 0.25) {
       if (elFps) elFps.textContent = String(Math.round(frames / fpsTimer));
-      if (elSpeed) elSpeed.textContent = String(Math.round(Math.abs(car.speed) * 3.6));
+      if (elSpeed) elSpeed.textContent = String(Math.round(car.speedKmh));
       frames = 0;
       fpsTimer = 0;
     }

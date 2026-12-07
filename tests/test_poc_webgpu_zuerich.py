@@ -91,28 +91,33 @@ def test_look_keys_switch_time_and_wetness(poc_page):
     assert errors == []
 
 
-def test_drive_keys_move_the_car(poc_page):
+@pytest.mark.parametrize("key", ["KeyW", "Space"])
+def test_drive_keys_move_the_car(poc_page, key):
     # Wait for the car to arrive, not for a stretch of wall time: the loop clamps dt to 0.05 s and SwiftShader draws
-    # about a frame a second, so a 1.5 s wait only ever simulates a tenth of a second of driving.
+    # about a frame a second, so a fixed wait only ever simulates a fraction of the driving.
     errors = watch_console_errors(poc_page)
     start = open_rendered_page(poc_page)["position"]
     poc_page.evaluate("(p) => { window.__drivenFrom = p; }", start)
-    poc_page.keyboard.down("KeyW")
+    poc_page.keyboard.down(key)
     poc_page.wait_for_function(
         "() => { const p = window.__poc.state().position, s = window.__drivenFrom;"
         " return Math.hypot(p.x - s.x, p.z - s.z) > 5; }",
         timeout=300000)
-    poc_page.keyboard.up("KeyW")
-    assert poc_page.evaluate("window.__poc.state().speed") > 0
+    state = poc_page.evaluate("window.__poc.state()")
+    poc_page.keyboard.up(key)
+    assert state["speed"] > 0 and state["speedKmh"] > 0, state
     assert errors == []
 
 
 def test_camera_key_cycles_the_view(poc_page):
     first = open_rendered_page(poc_page)["camera"]
-    poc_page.keyboard.press("KeyV")
-    second = poc_page.evaluate("window.__poc.state().camera")
-    assert second != first
-    assert poc_page.text_content("#hud-camera") == second
+    seen = [first]
+    for _ in range(3):
+        poc_page.keyboard.press("KeyV")
+        seen.append(poc_page.evaluate("window.__poc.state().camera"))
+    assert len(set(seen[:3])) == 3, seen
+    assert seen[3] == first, seen
+    assert poc_page.text_content("#hud-camera") == first
 
 
 def test_hud_key_toggles_the_overlay(poc_page):
