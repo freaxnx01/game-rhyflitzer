@@ -274,6 +274,7 @@ def test_question_button_toggles_the_legend_without_copying(server):
         page.wait_for_function("() => window.__mm.debug().lines.length > 0", timeout=60000)
         install_copy_spy(page)
         hidden_at_start = not page.is_visible("#debuglegend")
+        no_fold = not page.is_visible("#debugfold")
         page.click("#debughelp")
         page.wait_for_timeout(400)                                           # > one 250 ms debug tick: the tick must not wipe the legend
         shown = page.is_visible("#debuglegend"); expanded = page.get_attribute("#debughelp", "aria-expanded")
@@ -287,6 +288,7 @@ def test_question_button_toggles_the_legend_without_copying(server):
         copied = page.evaluate("() => window.__copied")
         br.close()
     assert hidden_at_start and shown and expanded == "true" and hook is True
+    assert no_fold   # #449: the fold header is for a phone in portrait only
     for term in ["eaves", "roof", "dsm", "digital surface model", "terrain model", "osm", "2.5 m", "east", "south", "heading", "LV95", "WGS84"]:
         assert term in legend, term
     assert focused != "debughelp"
@@ -301,6 +303,7 @@ def test_tap_on_the_question_button_opens_the_legend(server):
         page.tap("#startbtn")
         page.wait_for_function("() => window.__mm.debug().lines.length > 0", timeout=60000)
         coarse = page.evaluate("() => matchMedia('(pointer:coarse)').matches")
+        page.tap("#debugfold")
         box = page.locator("#debughelp").bounding_box()
         page.tap("#debughelp")
         shown = page.is_visible("#debuglegend")
@@ -309,6 +312,45 @@ def test_tap_on_the_question_button_opens_the_legend(server):
     assert coarse and box["width"] >= 35.99 and box["height"] >= 35.99, box   # 36 CSS px, finger-sized (the device pixel ratio costs a 10^-5 of a px)
     assert shown
     assert panel["y"] >= 0 and panel["y"] + panel["height"] <= 844, panel     # and it fits the phone screen too
+
+
+PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}
+FOLD_STATE = """() => { const r = id => { const b = document.getElementById(id).getBoundingClientRect();
+    return b.width ? { x: b.left, y: b.top, width: b.width, height: b.height } : null; };
+  const d = window.__mm.debug();
+  return { vh: innerHeight, panel: r('debug'), text: r('debugtext'), legend: r('debuglegend'), open: d.open, legendOn: d.legend,
+           steer: ['tStick', 'tG', 'tB', 'tH', 'tMenu'].map(r).filter(Boolean) }; }"""
+
+
+def test_phone_portrait_panel_starts_folded_and_unfolds_on_tap(server):
+    """#449: one header line at first; a tap shows the values above the steering buttons; the legend replaces the values."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server, block_world=True, query="?debug", **PHONE)
+        page.tap("#startbtn")
+        page.wait_for_function("() => window.__mm.debug().lines.length > 0", timeout=60000)
+        install_copy_spy(page)
+        folded = page.evaluate(FOLD_STATE)
+        page.tap("#debugfold"); unfolded = page.evaluate(FOLD_STATE)
+        expanded = page.get_attribute("#debugfold", "aria-expanded")
+        focused = page.evaluate("() => document.activeElement && document.activeElement.id")
+        page.tap("#debughelp"); legend = page.evaluate(FOLD_STATE)
+        page.tap("#debugfold"); refolded = page.evaluate(FOLD_STATE)
+        copied = page.evaluate("() => window.__copied")
+        br.close()
+    assert folded["open"] is False and folded["text"] is None and folded["panel"]["height"] <= 60, folded
+    assert len(folded["steer"]) >= 3, folded                                 # the steering buttons are there to be missed
+    assert unfolded["open"] is True and expanded == "true" and unfolded["text"], unfolded
+    assert focused != "debugfold"
+    assert len(unfolded["steer"]) == len(folded["steer"]), unfolded
+    for state in (folded, unfolded):
+        assert state["panel"]["y"] >= 0 and state["panel"]["y"] + state["panel"]["height"] <= state["vh"], state
+        for box in state["steer"]:
+            assert not boxes_overlap(state["panel"], box), (state["panel"], box)
+    assert legend["legendOn"] and legend["legend"] and legend["text"] is None and legend["steer"] == [], legend
+    assert legend["panel"]["y"] + legend["panel"]["height"] <= legend["vh"], legend
+    assert refolded["open"] is False and refolded["legendOn"] is False and refolded["text"] is None, refolded
+    assert len(refolded["steer"]) == len(folded["steer"]), refolded          # folding closed the legend, the buttons are back
+    assert copied is None                                                    # the header tap copies nothing
 
 
 def test_labels_and_legend_follow_the_language(server):
@@ -334,8 +376,7 @@ def boxes_overlap(a, b):
     return a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"] and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
 
 
-# boxes and the viewport are compared in CSS (layout) pixels throughout: the page has no <meta name="viewport">,
-# so a phone lays out at 980 px and scales the whole page down — device pixels would not be the same unit.
+# boxes and the viewport are compared in CSS (layout) pixels throughout; since the viewport meta (#354) a phone lays out at its device width
 VIEWPORT = "() => ({ width: innerWidth, height: innerHeight })"
 
 
@@ -348,6 +389,7 @@ def test_panel_with_the_legend_open_stays_on_screen(server, name, opts):
         br, page = open_page(p, server, query="?debug", **opts)
         page.click("#startbtn", timeout=180000)
         page.wait_for_function("() => (window.__mm.debug().labels || []).length === 6", timeout=120000)
+        if name == "phone": page.click("#debugfold")
         page.click("#debughelp")
         page.wait_for_function("() => window.__mm.debug().legend", timeout=30000)
         vp = page.evaluate(VIEWPORT)

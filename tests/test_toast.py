@@ -98,6 +98,7 @@ def test_debug_panel_clears_the_hud_on_a_phone(server):
     with sync_playwright() as p:
         b, page = start_hand(p, server, "?debug", **VIEWS["touch-phone"])
         page.wait_for_function("() => window.__mm.debug().lines.length > 0", timeout=120000)
+        page.evaluate("() => document.getElementById('debugfold').click()")
         page.evaluate("() => document.getElementById('debughelp').click()")
         page.wait_for_function("() => window.__mm.debug().legend", timeout=120000)
         r = page.evaluate(STEER_JS)
