@@ -1,0 +1,238 @@
+// PoC Zürich (#1485), copied from poc/webgpu-sisseln/ (#987): a Rhyflitzer car driving through the slice. The handling is the
+// game's own (zuerich-drive.js, a port of stepCar), the car is the game's bulldog from the car table.
+import * as THREE from 'three/webgpu';
+import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
+import { BULLDOG } from '../../../bulldog.js';
+import { SLICE } from './zuerich-slice.js';
+import { heightAt } from './zuerich-geom.js';
+import { startPose } from './zuerich-start.js';
+import { driveInput, stepDrive, pushOutOfRings, meshYaw, MAX_DT } from './zuerich-drive.js';
+import { buildRoadGrid, nearestRoad, keepInBox } from './zuerich-driveworld.js';
+import { createCarLoader, attachGltfBody } from './poc-car-attach.js';
+import { setLampsLit } from './poc-car.js';
+import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
+
+const DRIVE = { rideHeight: 0.06, wheelbase: 2.6, halfWidth: 0.95 };
+const STEP = 1 / 60;            // fixed simulation step, s
+const NEAR_RINGS = 6;           // m around the car in which footprints are tested
+
+// The car's own lights, in the chassis frame: the headlight pair and where the nose is (bulldog.glb is fitted to
+// 5.05 m). The lit look of the lamps themselves comes from the model's own emissive lamp materials, via setLampsLit.
+const CAR_LAMP_SPEC = { headlight: [0.72, 0.66], zFront: 2.25 };
+
+// V cycles chase -> near -> top. Chase and near follow the chase branch of stepCamera (game.js:6183 ff., commit cb3bb187)
+// with the car table's camera.chase / camera.near {dist, h}; the top view is Sisseln's. Left out of the port: the
+// obstacle pull-in (PULL), the drone sway and the underwater / ceiling clamps, which need game state.
+const CAMERAS = [
+  { id: 'chase', label: 'Verfolgung', ...BULLDOG.camera.chase },
+  { id: 'near', label: 'Nah', ...BULLDOG.camera.near },
+  { id: 'top', label: 'Vogelschau', back: 0.5, up: 22, look: 0.0, lag: 2.4 }
+];
+const CAMERA_RATE = 6;          // 1 / s, the game's chase camera easing
+const CAMERA_MIN_CLEAR = 1.2;   // m above the ground, as in stepCamera
+
+const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'];
+
+/** The set of drive keys currently held. Handlers only write it; the fixed-step loop reads it with driveInput. */
+export function createDriveInput(target = window) {
+  const down = new Set();
+  target.addEventListener('keydown', (event) => {
+    if (!CAPTURED_CODES.includes(event.code)) return;
+    if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
+    down.add(event.code);
+  });
+  target.addEventListener('keyup', (event) => down.delete(event.code));
+  target.addEventListener('blur', () => down.clear());
+  return down;
+}
+
+function addRing(grid, ring) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [x, z] of ring) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  }
+  gridAdd(grid, minX, minZ, maxX, maxZ, ring);
+}
+
+// Every building footprint in the slice, indexed so a collision test only looks at the ones nearby.
+function footprintGrid(buildings) {
+  const grid = makeGrid(32);
+  for (const building of buildings) addRing(grid, building.ring);
+  return grid;
+}
+
+// Water bodies as rings in a grid of their own: the car does not drive into the Limmat or the lake.
+function waterGrid(water) {
+  const grid = makeGrid(64);
+  for (const body of water) {
+    for (const ring of body.rings) addRing(grid, ring);
+  }
+  return grid;
+}
+
+function ringsNear(grid, x, z) {
+  return [...gridQuery(grid, x, z, NEAR_RINGS)];
+}
+
+function createHeadlights(chassisPivot) {
+  const spots = [-1, 1].map((side) => {
+    const spot = createVehicleHeadlight();
+    placeVehicleHeadlight(spot, CAR_LAMP_SPEC, side);
+    chassisPivot.add(spot, spot.target);
+    return spot;
+  });
+  return spots;
+}
+
+export function createCar(scene, slice, terrain) {
+  const root = new THREE.Group();
+  root.name = 'car';
+  const chassisPivot = new THREE.Group();
+  root.add(chassisPivot);
+  scene.add(root);
+
+  const footprints = footprintGrid(slice.buildings);
+  const water = waterGrid(slice.water);
+  const roadGrid = buildRoadGrid(slice.roads);
+  const headlights = createHeadlights(chassisPivot);
+  // P in the game's convention: forward = (cos th, sin th); the mesh yaw is meshYaw(th)
+  const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, th: 0 };
+  const env = {
+    groundH: (x, z) => heightAt(terrain, x, z),
+    roadDist: (x, z) => nearestRoad(roadGrid, x, z).gap,
+    inWood: () => false
+  };
+  const body = { radius: BULLDOG.collision.r, mass: BULLDOG.mass };
+  let lamps = [];
+  let accumulator = 0;
+  let cameraIndex = 0;
+  const cameraTarget = new THREE.Vector3();
+  const cameraEye = new THREE.Vector3();
+  let cameraPlaced = false;
+
+  // The car's body follows the slope: two height samples a wheelbase apart give the pitch, two more the roll.
+  function settleBody() {
+    const heading = meshYaw(P.th);
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const half = DRIVE.wheelbase / 2;
+    const front = heightAt(terrain, P.x + sin * half, P.z + cos * half);
+    const rear = heightAt(terrain, P.x - sin * half, P.z - cos * half);
+    const left = heightAt(terrain, P.x + cos * DRIVE.halfWidth, P.z - sin * DRIVE.halfWidth);
+    const right = heightAt(terrain, P.x - cos * DRIVE.halfWidth, P.z + sin * DRIVE.halfWidth);
+
+    root.position.set(P.x, P.y + DRIVE.rideHeight, P.z);
+    root.rotation.set(0, heading, 0);
+    chassisPivot.rotation.x = -Math.atan2(front - rear, DRIVE.wheelbase);
+    chassisPivot.rotation.z = Math.atan2(left - right, DRIVE.halfWidth * 2);
+  }
+
+  // Walls: building footprints always, water unless the car is on a bridge deck (the Limmat bridges cross the water rings).
+  function collide() {
+    pushOutOfRings(P, ringsNear(footprints, P.x, P.z), body.radius, body.mass);
+    const road = nearestRoad(roadGrid, P.x, P.z);
+    if (road.bridge && road.gap < 0) return;
+    pushOutOfRings(P, ringsNear(water, P.x, P.z), body.radius, body.mass);
+  }
+
+  function step(input) {
+    stepDrive(P, input, env, BULLDOG.drive, STEP);
+    collide();
+    keepInBox(P, SLICE);
+  }
+
+  function update(dt, down) {
+    accumulator += Math.min(dt, MAX_DT);
+    const input = driveInput(down);
+    while (accumulator >= STEP) {
+      step(input);
+      accumulator -= STEP;
+    }
+    settleBody();
+  }
+
+  const forwardSpeed = () => P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th);
+
+  // stepCamera, game.js:6183 ff. (commit cb3bb187), chase branch: the view sits dist behind and h above the car, both
+  // growing with speed, never nearer than 1.2 m to the ground, and eases in at rate 6.
+  function followCamera(preset, dt) {
+    const speed = Math.hypot(P.vx, P.vz);
+    const dist = preset.dist + speed * 0.09;
+    const height = preset.h + speed * 0.03;
+    const fx = Math.cos(P.th);
+    const fz = Math.sin(P.th);
+    const wanted = new THREE.Vector3(P.x - fx * dist, P.y + height, P.z - fz * dist);
+    wanted.y = Math.max(wanted.y, heightAt(terrain, wanted.x, wanted.z) + CAMERA_MIN_CLEAR);
+    cameraEye.lerp(wanted, cameraPlaced ? 1 - Math.exp(-CAMERA_RATE * dt) : 1);
+    cameraTarget.set(P.x + fx * 6, P.y + 1.2, P.z + fz * 6);
+  }
+
+  // Sisseln's top view: glides in behind the car.
+  function topCamera(preset, dt) {
+    const heading = meshYaw(P.th);
+    const wanted = new THREE.Vector3(
+      root.position.x - Math.sin(heading) * preset.back,
+      root.position.y + preset.up,
+      root.position.z - Math.cos(heading) * preset.back
+    );
+    const blend = cameraPlaced ? 1 - Math.exp(-preset.lag * dt) : 1;
+    cameraEye.lerp(wanted, blend);
+    cameraTarget.lerp(root.position.clone().setY(root.position.y + preset.look), blend);
+  }
+
+  function applyCamera(camera, dt) {
+    const preset = CAMERAS[cameraIndex];
+    if (preset.id === 'top') topCamera(preset, dt);
+    else followCamera(preset, dt);
+    cameraPlaced = true;
+    camera.position.copy(cameraEye);
+    camera.lookAt(cameraTarget);
+  }
+
+  /** PoC Zürich: puts the car on a pose ({x, z, th}, game convention), standing, with the camera snapped in behind it. */
+  function setPose({ x, z, th }) {
+    Object.assign(P, { x, z, th, y: heightAt(terrain, x, z), vx: 0, vz: 0, vy: 0 });
+    accumulator = 0;
+    cameraPlaced = false;
+    settleBody();
+  }
+
+  setPose(startPose(slice.roads, 'Limmatquai'));
+
+  return {
+    root,
+    update,
+    applyCamera,
+    setPose,
+    get speed() {
+      return forwardSpeed();
+    },
+    get speedKmh() {
+      return Math.abs(forwardSpeed()) * 3.6;
+    },
+    get cameraLabel() {
+      return CAMERAS[cameraIndex].label;
+    },
+    cycleCamera() {
+      cameraIndex = (cameraIndex + 1) % CAMERAS.length;
+      cameraPlaced = false;
+      return CAMERAS[cameraIndex].label;
+    },
+    setNight(isNight) {
+      setLampsLit(lamps, isNight);
+      for (const spot of headlights) spot.intensity = isNight ? HEADLIGHTS.intensity : 0;
+    },
+    /** Loads bulldog.glb onto the chassis; the PoC keeps driving an invisible car if the model fails to load. */
+    async load() {
+      const attached = await attachGltfBody({ chassisPivot, wheels: [] }, createCarLoader());
+      lamps = attached ? attached.lamps : [];
+      return Boolean(attached);
+    }
+  };
+}

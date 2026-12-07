@@ -489,9 +489,20 @@ def download_image(img, cache, download):
 
 # ---------- world ----------
 
+def whole_world_polygon(world):
+    """A box around every building: the Gemeinde of a frame that lies wholly inside it (#1485, Zürich Altstadt)."""
+    from shapely.geometry import box
+    xs = [b["rect"][0] for b in world["buildings"]]
+    zs = [b["rect"][1] for b in world["buildings"]]
+    return box(min(xs) - 1, min(zs) - 1, max(xs) + 1, max(zs) + 1)
+
+
 def gemeinde_polygon(world, name):
     from shapely.geometry import LineString
     from shapely.ops import polygonize, unary_union
+    if not world["boundaries"]:
+        print(f"no Gemeinde boundary in the world: the whole frame counts as {name!r}", file=sys.stderr)
+        return whole_world_polygon(world)
     lines = [LineString(b["pts"]) for b in world["boundaries"] if name in b["names"]]
     polys = list(polygonize(unary_union(lines)))
     if not polys:

@@ -1,0 +1,283 @@
+{
+ "78011626": {
+  "addr": "Limmatquai 2",
+  "status": "accepted",
+  "image": "512160339959647",
+  "note": "vision review 2026-12-07: good"
+ },
+ "88877007": {
+  "addr": "Limmatquai 1–4",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: tram in front"
+ },
+ "31966654": {
+  "addr": "Limmatquai 1–5",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: only a thin strip"
+ },
+ "88876976": {
+  "addr": "Limmatquai 16",
+  "status": "accepted",
+  "image": "753954135282640",
+  "note": "vision review 2026-12-07: good"
+ },
+ "88877041": {
+  "addr": "Limmatquai 18",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: sky, facade far away"
+ },
+ "88877001": {
+  "addr": "Limmatquai 24",
+  "status": "accepted",
+  "image": "225877475537031",
+  "note": "vision review 2026-12-07: good, narrow"
+ },
+ "88877034": {
+  "addr": "Limmatquai 26",
+  "status": "accepted",
+  "image": "907028679863881",
+  "note": "vision review 2026-12-07: good"
+ },
+ "89974133": {
+  "addr": "Limmatquai 31",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: thin strip"
+ },
+ "282456255": {
+  "addr": "Limmatquai 32",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: thin strip"
+ },
+ "75891336": {
+  "addr": "Limmatquai 40",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: two houses and a terrace"
+ },
+ "33854833": {
+  "addr": "Limmatquai 48",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: two houses and a statue"
+ },
+ "75732009": {
+  "addr": "Limmatquai 50",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: ground floor and people only"
+ },
+ "75732015": {
+  "addr": "Limmatquai 52",
+  "status": "accepted",
+  "image": "2915787475405508",
+  "note": "vision review 2026-12-07: usable, car at the ground floor"
+ },
+ "75732007": {
+  "addr": "Limmatquai 54",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: arcade and people only"
+ },
+ "30067765": {
+  "addr": "Limmatquai 55",
+  "status": "accepted",
+  "image": "277381794067006",
+  "note": "vision review 2026-12-07: good, slight skew"
+ },
+ "75731989": {
+  "addr": "Limmatquai 56",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: side wall, skewed"
+ },
+ "30067780": {
+  "addr": "Limmatquai 61",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: umbrellas in front"
+ },
+ "33854826": {
+  "addr": "Limmatquai 62",
+  "status": "accepted",
+  "image": "474468324003250",
+  "note": "vision review 2026-12-07: good"
+ },
+ "64260358": {
+  "addr": "Limmatquai 68",
+  "status": "accepted",
+  "image": "459965301900445",
+  "note": "vision review 2026-12-07: good"
+ },
+ "64260384": {
+  "addr": "Limmatquai 70",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: car door and people"
+ },
+ "33854851": {
+  "addr": "Limmatquai 72",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: corner only"
+ },
+ "285611274": {
+  "addr": "Limmatquai 74",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: wrong wall"
+ },
+ "285611275": {
+  "addr": "Limmatquai 76",
+  "status": "accepted",
+  "image": "1085972575950335",
+  "note": "vision review 2026-12-07: good"
+ },
+ "285612567": {
+  "addr": "Limmatquai 78",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: car mirror in front"
+ },
+ "285612569": {
+  "addr": "Limmatquai 80",
+  "status": "accepted",
+  "image": "335561859527707",
+  "note": "vision review 2026-12-07: usable, narrow"
+ },
+ "285940484": {
+  "addr": "Limmatquai 88",
+  "status": "accepted",
+  "image": "419192533925910",
+  "note": "vision review 2026-12-07: good"
+ },
+ "285940485": {
+  "addr": "Limmatquai 92",
+  "status": "accepted",
+  "image": "207394932456413",
+  "note": "vision review 2026-12-07: good"
+ },
+ "51445380": {
+  "addr": "Limmatquai 96",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: truck in front"
+ },
+ "51790999": {
+  "addr": "Limmatquai 98",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: terrace umbrellas"
+ },
+ "51445404": {
+  "addr": "Limmatquai 104",
+  "status": "accepted",
+  "image": "1110776093406004",
+  "note": "vision review 2026-12-07: good, black strip at the left"
+ },
+ "51445421": {
+  "addr": "Limmatquai 118",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: thin strip"
+ },
+ "51791007": {
+  "addr": "Limmatquai 128",
+  "status": "accepted",
+  "image": "780723107299724",
+  "note": "vision review 2026-12-07: usable, car at the ground floor"
+ },
+ "51791012": {
+  "addr": "Limmatquai 138",
+  "status": "accepted",
+  "image": "1936283410100201",
+  "note": "vision review 2026-12-07: usable, road signs in front"
+ },
+ "282514039": {
+  "addr": "Limmatquai 1–38",
+  "status": "accepted",
+  "image": "232675868374601",
+  "note": "vision review 2026-12-07: good, slight warp"
+ },
+ "51431690": {
+  "addr": "Limmatquai 142",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: tree in front, narrow"
+ },
+ "75891345": {
+  "addr": "Limmatquai 1–42",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: partial, skewed"
+ },
+ "285620172": {
+  "addr": "Limmatquai 1–82",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: half black"
+ },
+ "33854829": {
+  "addr": "Limmatquai 2–46a",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: warped"
+ },
+ "75732004": {
+  "addr": "Limmatquai 2–58",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: mostly blank"
+ },
+ "51445398": {
+  "addr": "Limmatquai 1–102",
+  "status": "accepted",
+  "image": "823219716286620",
+  "note": "vision review 2026-12-07: good, car at the ground floor"
+ },
+ "288041875": {
+  "addr": "Limmatquai 2–100",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: tree trunk in front"
+ },
+ "33806990": {
+  "addr": "Limmatquai 25–94",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: wrong building, backlit"
+ },
+ "51791001": {
+  "addr": "Limmatquai 3–120",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: thin strip"
+ },
+ "51445407": {
+  "addr": "Limmatquai 39–106",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: ground floor only"
+ },
+ "51445406": {
+  "addr": "Limmatquai 41–108",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: ground floor only"
+ },
+ "51445389": {
+  "addr": "Limmatquai 43–110",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: cars, no facade"
+ },
+ "288043459": {
+  "addr": "Limmatquai 47–112",
+  "status": "accepted",
+  "image": "1094012258587666",
+  "note": "vision review 2026-12-07: good"
+ },
+ "51445420": {
+  "addr": "Limmatquai 49–116",
+  "status": "accepted",
+  "image": "836482323955593",
+  "note": "vision review 2026-12-07: usable, lamp post"
+ },
+ "51791006": {
+  "addr": "Limmatquai 57–122",
+  "status": "accepted",
+  "image": "1339460943384350",
+  "note": "vision review 2026-12-07: good"
+ },
+ "51791005": {
+  "addr": "Limmatquai 61–126",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: thin strip"
+ },
+ "33854849": {
+  "addr": "Limmatquai 64–66",
+  "status": "rejected",
+  "note": "vision review 2026-12-07: half black"
+ },
+ "51790971": {
+  "addr": "Limmatquai 67–132",
+  "status": "accepted",
+  "image": "749820873914232",
+  "note": "vision review 2026-12-07: good"
+ }
+}
