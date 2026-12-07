@@ -343,7 +343,9 @@ function createTerrainMaterial() {
   mat.colorNode = Fn(() => {
     const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
     const patch = noise2D(positionWorld.xz.mul(0.021)).mul(0.16).add(0.92);
-    return attribute('color', 'vec3').mul(furrow).mul(patch);
+    // #1494: paved ground darkens when wet, like the road ribbons
+    const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
+    return attribute('color', 'vec3').mul(furrow).mul(patch).mul(wetPavement);
   })();
   return mat;
 }
