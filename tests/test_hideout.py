@@ -82,6 +82,25 @@ def test_floor_lid_hall_and_lift(server):
     assert open_t1 is None, open_t1
 
 
+@needs_world
+def test_hall_floor_stone_disc_lies_above_the_gravel_strip(server):
+    """#454: the gravel strip down T1 and the hall's stone disc were both at terrainH + 0.04 (0 mm apart) in front of the lift door;
+    only gravel's polygon offset separated them, and the floor flickered. The disc now lies at least 15 mm above the strip."""
+    with sync_playwright() as p:
+        br, page, errors = open_page(p, server)
+        h = page.evaluate("() => window.__mm.hideout()")
+        gaps = []
+        for before_door in (2, 6, 10):
+            (x, z), _ = t1_point(h, before_door)
+            hits = page.evaluate(f"() => window.__mm.rayHits({x}, {z}, {h['floor'] + 3})")   # 3 m over the floor: under the lid, over the disc
+            gaps.append((before_door, hits["stone"], hits["gravel"]))
+        br.close()
+    assert errors == []
+    for before_door, stone, gravel in gaps:
+        assert stone is not None and gravel is not None, gaps
+        assert stone - gravel >= 0.015, (before_door, gaps)
+
+
 def jump_list(page):
     page.keyboard.press("KeyJ")
     page.wait_for_function("() => !document.getElementById('jump').hidden")
