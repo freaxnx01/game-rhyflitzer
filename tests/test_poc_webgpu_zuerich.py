@@ -152,3 +152,37 @@ def test_spot_keys_move_the_car(poc_page):
     assert errors == []
 
 
+
+
+def test_poc_shots(poc_page, tmp_path):
+    """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
+    are never committed."""
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT); SwiftShader needs minutes per frame at 1080p")
+    started = time.time()
+    out_dir = Path(os.environ.get("POC_SHOTS_DIR") or tmp_path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    poc_page.set_viewport_size({"width": 1920, "height": 1080})
+    open_rendered_page(poc_page)
+    poc_page.wait_for_timeout(SETTLE_MS)
+
+    shots = []
+    for wet in (False, True):
+        for time_id in TIMES:
+            poc_page.evaluate("([t, w]) => { window.__poc.setTime(t); window.__poc.setWet(w); }", [time_id, wet])
+            poc_page.wait_for_timeout(SETTLE_MS)
+            shot = out_dir / f"zuerich-{time_id}-{'wet' if wet else 'dry'}.png"
+            poc_page.screenshot(path=str(shot))
+            shots.append(shot)
+    poc_page.evaluate("() => { window.__poc.setTime('golden'); window.__poc.setWet(false); }")
+    for mode in ("procedural", "photo"):
+        poc_page.evaluate("(m) => window.__poc.setFacadeMode(m)", mode)
+        poc_page.wait_for_timeout(SETTLE_MS)
+        shot = out_dir / f"zuerich-limmatquai-{mode}.png"
+        poc_page.screenshot(path=str(shot))
+        shots.append(shot)
+
+    assert len(shots) == 10
+    for shot in shots:
+        assert shot.stat().st_size > 0, shot
+        assert shot.stat().st_mtime >= started - 1, f"{shot} was not written by this run"
