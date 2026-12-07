@@ -16,7 +16,7 @@ import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './veh
 
 const DRIVE = { rideHeight: 0.06, wheelbase: 2.6, halfWidth: 0.95 };
 const STEP = 1 / 60;            // fixed simulation step, s
-const NEAR_RINGS = 6;           // m around the car in which footprints are tested
+const NEAR_RINGS = BULLDOG.collision.r + BULLDOG.collision.hl + 2;   // m around the car in which footprints are tested: the capsule's reach plus the game's margin
 
 // The car's own lights, in the chassis frame: the headlight pair and where the nose is (bulldog.glb is fitted to
 // 5.05 m). The lit look of the lamps themselves comes from the model's own emissive lamp materials, via setLampsLit.
@@ -111,7 +111,7 @@ export function createCar(scene, slice, terrain) {
     roadDist: (x, z) => nearestRoad(roadGrid, x, z).gap,
     inWood: () => false
   };
-  const body = { radius: BULLDOG.collision.r, mass: BULLDOG.mass };
+  const body = { collision: BULLDOG.collision, mass: BULLDOG.mass };
   let lamps = [];
   let accumulator = 0;
   let cameraIndex = 0;
@@ -139,10 +139,10 @@ export function createCar(scene, slice, terrain) {
 
   // Walls: building footprints always, water unless the car is on a bridge deck (the Limmat bridges cross the water rings).
   function collide() {
-    pushOutOfRings(P, ringsNear(footprints, P.x, P.z), body.radius, body.mass);
+    pushOutOfRings(P, ringsNear(footprints, P.x, P.z), body.collision, body.mass);
     const road = nearestRoad(roadGrid, P.x, P.z);
     if (road.bridge && road.gap < 0) return;
-    pushOutOfRings(P, ringsNear(water, P.x, P.z), body.radius, body.mass);
+    pushOutOfRings(P, ringsNear(water, P.x, P.z), body.collision, body.mass);
   }
 
   function step(input) {

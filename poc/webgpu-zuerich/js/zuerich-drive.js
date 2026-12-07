@@ -1,9 +1,10 @@
 // Game car handling for the Zürich PoC -- pure, no three.js, no DOM.
 // Ported from stepCar, game.js:6110 at commit cb3bb187 (identical drive branch to index.html ~6782 at 8309da31; Advent gifts, menu hold and moon gravity are game-only) (ground/air branch, gravity, landing snap, kerb step) and
-// from collide() (game.js:6109, the push-out and bounce). Left out: wreck, tipping, water sinking, autopilot, network,
+// from collide() (game.js:6109, the capsule push-out, bounce and wall yaw). Left out: wreck, tipping, water sinking, autopilot, network,
 // damage, sound, lift, LIGHTS, ramp kick. Heading convention as in the game: forward = (cos th, sin th).
 import { stepSamples, isKerb, isEdge, launchVy, KERB } from '../../../vehicle.js';
-import { rollingDrag } from '../../../world.js';
+import { rollingDrag, ringPush } from '../../../world.js';
+import { capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from '../../../bus.js';
 
 export const GRAVITY = 22;
 export const STEER_FADE = 2;   // m/s, steering fades through zero across a standstill of the forward speed
@@ -76,36 +77,11 @@ export function stepDrive(P, input, env, D, dt) {
   landOrFall(P, env, dt);
 }
 
-// the nearest point of the segment a-b to (px, pz)
-function nearestOnSegment(px, pz, ax, az, bx, bz) {
-  const ex = bx - ax, ez = bz - az, len2 = ex * ex + ez * ez;
-  const t = len2 === 0 ? 0 : clamp(((px - ax) * ex + (pz - az) * ez) / len2, 0, 1);
-  return [ax + ex * t, az + ez * t];
-}
-
-function insideRing(px, pz, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i], [xj, zj] = ring[j];
-    if ((zi > pz) !== (zj > pz) && px < (xj - xi) * (pz - zi) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-// the deepest penetration of a circle into a ring: { wx, wz, pen } with (wx, wz) the unit push direction, or null
-function ringHit(px, pz, r, ring) {
-  let bestD = Infinity, nx = 0, nz = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [cx, cz] = nearestOnSegment(px, pz, ring[j][0], ring[j][1], ring[i][0], ring[i][1]);
-    const d = Math.hypot(px - cx, pz - cz);
-    if (d < bestD) { bestD = d; nx = px - cx; nz = pz - cz; }
-  }
-  const inside = insideRing(px, pz, ring);
-  if (!inside && bestD >= r) return null;
-  const len = bestD || 1;
-  const sign = inside ? -1 : 1;   // inside the ring the push runs outwards, towards the nearest edge
-  return { wx: sign * nx / len, wz: sign * nz / len, pen: inside ? bestD + r : r - bestD };
-}
+// the game's wall response (collide(), game.js:6109): the car is a capsule of circles along its heading (bulldog.js
+// collision r, hl), and per obstacle only the deepest circle pushes -- one push, one velocity response, and a yaw nudge
+// (bus.js wallYaw) that turns the car along the wall instead of letting it stick
+export const YAW_GAIN = 1.0;    // game.js:6105
+export const YAW_CLAMP = 0.05;  // rad per push, game.js:6105
 
 function bounceOff(P, wx, wz, mass) {
   const vn = P.vx * wx + P.vz * wz;
@@ -115,12 +91,17 @@ function bounceOff(P, wx, wz, mass) {
   P.vx *= keep; P.vz *= keep;
 }
 
-export function pushOutOfRings(P, rings, radius, mass) {
+/** Pushes the car's capsule out of each ring, as collide() does for the game's obstacles; `collision` is the car table's { shape, r, hl }. */
+export function pushOutOfRings(P, rings, collision, mass) {
+  const offsets = capsuleOffsets(collision);
   for (const ring of rings) {
-    const hit = ringHit(P.x, P.z, radius, ring);
-    if (!hit) continue;
-    P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen;
-    bounceOff(P, hit.wx, hit.wz, mass);
+    const circles = capsuleCircles(P.x, P.z, P.th, offsets);   // from where the last push left the car
+    const best = deepestHit(ring, circles, collision.r, ringPush);
+    if (!best) continue;
+    const { wx, wz, pen } = best.hit;
+    P.x += wx * pen; P.z += wz * pen;
+    bounceOff(P, wx, wz, mass);
+    P.th += wallYaw(offsets[best.i], P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP);
   }
 }
 

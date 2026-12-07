@@ -310,6 +310,7 @@ async function initApp() {
       camera: car.cameraLabel,
       position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
       speed: car.speed,
+      heading: car.heading,
       speedKmh: car.speedKmh,
       map: maps.mode,
       audio: sound.state,

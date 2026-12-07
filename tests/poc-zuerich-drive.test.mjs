@@ -59,10 +59,12 @@ test('stepDrive_hugeDt_isClamped', () => {
   assert.deepEqual(a, b);
 });
 
+const CIRCLE = { shape: 'circle', r: 1.0 };
+
 test('pushOutOfRings_waterRing_pushesCarOut', () => {
   const ring = [[0, 0], [10, 0], [10, 10], [0, 10]];
   const P = car({ x: 10.5, z: 5, vx: -8 });   // 0.5 m from the edge, radius 1, driving into it
-  pushOutOfRings(P, [ring], 1.0, 3.0);
+  pushOutOfRings(P, [ring], CIRCLE, 3.0);
   assert.ok(P.x >= 11 - 1e-9, `${P.x}`);
   assert.ok(P.vx >= 0);
 });
@@ -70,7 +72,7 @@ test('pushOutOfRings_waterRing_pushesCarOut', () => {
 test('pushOutOfRings_farAway_untouched', () => {
   const ring = [[0, 0], [10, 0], [10, 10], [0, 10]];
   const P = car({ x: 30, z: 5, vx: -4 });
-  pushOutOfRings(P, [ring], 1.0, 3.0);
+  pushOutOfRings(P, [ring], CIRCLE, 3.0);
   assert.deepEqual([P.x, P.vx], [30, -4]);
 });
 
@@ -86,4 +88,52 @@ test('meshYaw_matchesForward', () => {
   const th = 0.7, y = meshYaw(th);
   assert.ok(Math.abs(Math.sin(y) - Math.cos(th)) < 1e-12);
   assert.ok(Math.abs(Math.cos(y) - Math.sin(th)) < 1e-12);
+});
+
+// a long building on the north side of z = 0; the car drives along its wall, the capsule of the bulldog
+const WALL = [[-60, 0], [60, 0], [60, -20], [-60, -20]];
+const CAPSULE = BULLDOG.collision;
+
+test('pushOutOfRings_shallowHit_turnsParallelToWall', () => {
+  const P = car({ x: 0, z: 1.2, th: -0.2, vx: 14 * Math.cos(-0.2), vz: 14 * Math.sin(-0.2) });   // nose 0.15 m into the wall
+  pushOutOfRings(P, [WALL], CAPSULE, BULLDOG.mass);
+  assert.ok(P.th > -0.2 && P.th <= -0.2 + 0.05 + 1e-12, `th ${P.th}`);   // turned towards the wall's direction, at most the clamp
+  assert.ok(P.vx > 11, `still sliding along it: ${P.vx}`);
+  assert.ok(P.vz > -0.1, `no speed into it: ${P.vz}`);
+});
+
+test('pushOutOfRings_shallowGlide_endsParallelAndKeepsSpeed', () => {
+  const D = BULLDOG.drive;
+  const P = car({ x: -30, z: 4, th: -0.12, vx: 20 * Math.cos(-0.12), vz: 20 * Math.sin(-0.12) });
+  for (let i = 0; i < 120; i++) {
+    stepDrive(P, { ...NONE, gas: 1 }, FLAT, D, 1 / 60);
+    pushOutOfRings(P, [WALL], CAPSULE, BULLDOG.mass);
+  }
+  assert.ok(P.x > -10, `glided on along the wall: x ${P.x}`);
+  assert.ok(Math.abs(P.th) < 0.12, `turned towards parallel: th ${P.th}`);
+  assert.ok(P.z >= CAPSULE.r - 0.05, `stays outside: z ${P.z}`);
+  assert.ok(Math.hypot(P.vx, P.vz) > 10, `kept its speed: ${Math.hypot(P.vx, P.vz)}`);
+});
+
+test('pushOutOfRings_headOn_bouncesBackWithoutTurning', () => {
+  const P = car({ x: 0, z: 2.5, th: -Math.PI / 2, vz: -10 });   // front circle 0.25 m into the wall
+  const th = P.th;
+  pushOutOfRings(P, [WALL], CAPSULE, BULLDOG.mass);
+  assert.ok(Math.abs(P.th - th) < 1e-9, `${P.th}`);
+  assert.ok(P.vz > 0 && P.vz < 5, `bounced away slowly: ${P.vz}`);
+  assert.ok(P.z >= 2.75 - 1e-9, `pushed out to the capsule's front circle: ${P.z}`);
+});
+
+test('pushOutOfRings_reversingTailHit_alignsWithTheWall', () => {
+  const th = Math.PI - 0.2;   // nose away from the wall, reversing along +x with the tail 0.15 m into it
+  const P = car({ x: 0, z: 1.2, th, vx: 14 * Math.cos(0.2), vz: -14 * Math.sin(0.2) });
+  pushOutOfRings(P, [WALL], CAPSULE, BULLDOG.mass);
+  assert.ok(P.th > th && P.th <= th + 0.05 + 1e-12, `${P.th - th}`);   // the rear circle turns it the other way round
+  assert.ok(P.vx > 11, `${P.vx}`);
+});
+
+test('pushOutOfRings_alongsideClear_untouched', () => {
+  const P = car({ x: 0, z: 2.9, th: 0, vx: 10 });
+  pushOutOfRings(P, [WALL], CAPSULE, BULLDOG.mass);
+  assert.deepEqual([P.z, P.th, P.vx], [2.9, 0, 10]);
 });

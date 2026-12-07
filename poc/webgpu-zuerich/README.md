@@ -112,7 +112,11 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
 The car drives with the game's handling, not the Sisseln arcade controller. `js/zuerich-drive.js` is a copy of the
 drive branch of `stepCar` (`game.js:6110`) and the wall response of `collide()` (`game.js:6109`), both at commit
 `cb3bb187`. It imports the game's pure helpers (`vehicle.js`, `world.js`) and reads `drive` from `bulldog.js`. The car
-is a circle of the car table's radius against building and water rings; on bridges the water does not count. The
+is the bulldog's collision capsule (`r` 1.0 m, `hl` 1.75 m along the heading, circles spaced as in `bus.js`
+`capsuleOffsets`) against building and water rings: per ring only the deepest circle pushes, the velocity response is the
+game's (1.25 bounce, speed loss by impact and mass), and `wallYaw` (gain 1, clamp 0.05 rad per push) turns the car along
+the wall so a shallow hit glides on instead of sticking. On bridges the water does not count. The crash sound and damage
+of a hit are not ported. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
 Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
