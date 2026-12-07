@@ -81,7 +81,7 @@ test('buildingLines_gable_showsTheDrawnNumbers', () => {
   assert.match(text, /roof gable/);
   assert.match(text, /Traufe 409\.0/);
   assert.match(text, /First \+\d\.\d m → 41\d\.\d/);
-  assert.match(text, /kein GWR/);
+  assert.equal(lines[0], 'Baujahr unbekannt (kein GWR)');
   assert.match(text, /Boden 400\.0 m \(Mitte\) · Fuss 400\.0…401\.0/);
 });
 
@@ -91,7 +91,16 @@ test('buildingLines_insideFlatWithGwr_saysInsideAndFlat', () => {
   const text = buildingLines({ building: flat, inside: true, distance: 0 }, facts).join('\n');
   assert.match(text, /bldg 8 · innen/);
   assert.match(text, /Flachdach/);
-  assert.match(text, /GWR 1975 · postwar · public/);
+  const lines = buildingLines({ building: flat, inside: true, distance: 0 }, facts);
+  assert.equal(lines[0], 'Baujahr 1975 · Nachkriegszeit · öffentliches Gebäude (GWR)');
+});
+
+test('buildingLines_gwrMatch_isTheFirstLineInGerman', () => {
+  const gwr = { buildings: { 7: { year: 1924, gkat: 1040, gklas: 1130 } } };
+  const facts = buildingFacts(gable, 400, { gwr, ground: () => 400 });
+  const lines = buildingLines({ building: gable, inside: false, distance: 4.04 }, facts);
+  assert.equal(lines[0], 'Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)');
+  assert.match(lines[1], /^bldg 7/);
 });
 
 test('buildingLines_none_isOneLine', () => {

@@ -47,7 +47,8 @@ the lines. It uses the game's `debug.js`: world x, y, z and bearing, LV95 E/N, W
 buttons OSM, Maps and Street View for the car's spot. It also describes the building the car is in or nearest to, with
 the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `zuerich-buildings.js`): OSM `h`, `rh`,
 roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
-under its corners; eaves height; the ridge rise of the gable as drawn; GWR year, era and category, or "kein GWR". Meant
+under its corners; eaves height; the ridge rise of the gable as drawn. The GWR line comes first, in German (`js/zuerich-gwr-names.js`):
+`Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)`, or `Baujahr unbekannt (kein GWR)`. Meant
 for reporting spots where a gable roof seems to float.
 
 ## The data
@@ -112,7 +113,15 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
 The car drives with the game's handling, not the Sisseln arcade controller. `js/zuerich-drive.js` is a copy of the
 drive branch of `stepCar` (`game.js:6110`) and the wall response of `collide()` (`game.js:6109`), both at commit
 `cb3bb187`. It imports the game's pure helpers (`vehicle.js`, `world.js`) and reads `drive` from `bulldog.js`. The car
-is a circle of the car table's radius against building and water rings; on bridges the water does not count. The
+is the bulldog's collision capsule (`r` 1.0 m, `hl` 1.75 m along the heading, circles spaced as in `bus.js`
+`capsuleOffsets`) against building and water rings: per ring only the deepest circle pushes, the velocity response is the
+game's (1.25 bounce, speed loss by impact and mass), and `wallYaw` (gain 1, clamp 0.05 rad per push) turns the car along
+the wall so a shallow hit glides on instead of sticking. On bridges the water does not count. The crash sound and damage
+of a hit are not ported. The body mesh tilts as at the end of `stepCar`
+(`js/zuerich-body.js`, `bodypitch.js`): the nose follows the ground slope (`atan(slope) * 0.8`, samples 2 m ahead and
+behind, a deck edge or kerb sample is left out), the body rolls with the sideways slip (`-vs * 0.01`) and tips with the
+vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
+collision and camera stay on the chassis. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
 Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
@@ -130,7 +139,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural),
-  start pose, the spot table, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.

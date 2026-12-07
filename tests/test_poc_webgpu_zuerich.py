@@ -206,6 +206,8 @@ def test_debug_key_toggles_the_panel(poc_page):
                                timeout=120000)
     text = poc_page.text_content("#debugtext")
     assert "bldg" in text and "WGS84 47." in text, text
+    assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
+    assert "GWR)" in text, text
     assert poc_page.is_visible("#debug")
     poc_page.keyboard.press("F3")
     assert poc_page.evaluate("window.__poc.state().debug") is False
