@@ -18,7 +18,7 @@ untouched.
   the game's keys and the game's handling (see below)
 - `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
-- `F` swaps the Limmatquai photo facades for the procedural ones on the same houses, and back. The top-right status ends in "Foto" or "Prozedural", and the spot label shows "Fassaden: …" for two seconds
+- `F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
@@ -98,6 +98,18 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   material per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown) and category (residential,
   mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
   Mixed buildings get shopfronts on the ground floor. At dusk and night windows light up per cell.
+- **Three facade modes on Limmatquai** (#1504, `F`): **Foto** (below), **Abgeleitet** (derived) and **Prozedural**
+  (the era facade, as everywhere else). *Abgeleitet* draws each of the 21 photographed houses from values read off its
+  crop, not from the pixels: the crops show signs, trees, cars and people and carry the light of the moment they were
+  taken, which clashes with the scene's own sun. The values were **read by eye** from the crops in `facades/`, with the
+  warm golden-hour cast of the photos corrected, and live in `data/facade-params.json` (the `fields` block there says
+  what each means): plaster and frame colour, shutters and their colour, window axes, pane size and shape (rect, arch,
+  band), string courses, balconies and the ground storey (shop, arcade, plain). Only these derived values are stored,
+  no image data. `js/zuerich-facade-params.js` parses and validates the file (a missing file or a bad entry just leaves
+  that house procedural). The walls are the same; one extra material (`createDerivedFacadeMaterial` in
+  `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The street wall
+  gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
+  every other house. Houses without an entry always stay procedural.
 - **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
   wall, but only **above the ground storey** (#1494): the crops show parked cars, people, signs and trees at street
   level, so the ground floor with its shopfronts stays procedural. The quad starts one storey up (the storey height
@@ -138,7 +150,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 ## Tests
 
-- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural),
+- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the F cycle),
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys.

@@ -12,6 +12,7 @@ import { cityUniforms } from './zuerich-materials.js';
 import { buildGround } from './zuerich-ground.js';
 import { buildRoads } from './zuerich-roads.js';
 import { buildBuildings } from './zuerich-buildings.js';
+import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees } from './zuerich-trees.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
@@ -31,6 +32,7 @@ const WORLD_URL = './data/world.json';
 const TERRAIN_URL = './data/terrain.mmh';
 const GWR_URL = './data/gwr.json';
 const PHOTOS_URL = './facades/photos.json';
+const FACADE_PARAMS_URL = './data/facade-params.json';
 const META_URL = './data/meta.json';
 const SPOT_LABEL_MS = 2000;
 
@@ -41,7 +43,7 @@ const TIME_LABELS = {
   midnight: 'Nacht'
 };
 
-const FACADE_LABELS = { photo: 'Foto', procedural: 'Prozedural' };
+const FACADE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };
 
 // PoC Zürich: an optional JSON side file; a 404 or a bad body is an empty object, the page then goes without it.
 async function loadOptionalJson(url) {
@@ -58,11 +60,11 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, meta] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(META_URL)
+    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, meta };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta };
 }
 
 function createRenderer(container) {
@@ -131,7 +133,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, meta } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -156,7 +158,7 @@ async function initApp() {
 
   setStatus('Häuser und Fassaden …');
   await breathe();
-  const buildings = buildBuildings(scene, slice, terrain, { gwr, photos });
+  const buildings = buildBuildings(scene, slice, terrain, { gwr, photos, facadeParams });
   await buildings.ready;
 
   setStatus('Wald …');
@@ -176,7 +178,7 @@ async function initApp() {
   await breathe();
   const { renderPipeline, colorGrade } = createPipeline(renderer, scene, camera);
 
-  const look = { time: 'golden', wet: false, facade: 'procedural', spot: 'Limmatquai' };
+  const look = { time: 'golden', wet: false, facade: 'derived', spot: 'Limmatquai' };
   const elTime = document.getElementById('hud-time');
   const elWet = document.getElementById('hud-wet');
   const elFps = document.getElementById('hud-fps');
@@ -197,17 +199,19 @@ async function initApp() {
   applyLook();
   if (elCamera) elCamera.textContent = car.cameraLabel;
 
-  // PoC Zürich: F flips photo / procedural facades (a no-op without photos), 1-3 jump to the comparison streets
+  // PoC Zürich: F cycles the Limmatquai facades Foto, Abgeleitet (#1504), Prozedural; a mode without houses is skipped
+  const facadeCounts = { photo: buildings.photoCount, derived: buildings.derivedCount };
   function setFacadeMode(mode) {
-    look.facade = mode === 'photo' && buildings.photoCount > 0 ? 'photo' : 'procedural';
+    look.facade = usableFacadeMode(mode, facadeCounts);
     buildings.setFacadeMode(look.facade);
     if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
   }
+  setFacadeMode(look.facade);
   // #1494: F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
-    return look.facade === 'photo'
-      ? `Fassaden: Foto (${buildings.photoCount} Häuser am Limmatquai)`
-      : 'Fassaden: Prozedural';
+    return look.facade === 'procedural'
+      ? 'Fassaden: Prozedural'
+      : `Fassaden: ${FACADE_LABELS[look.facade]} (${facadeCounts[look.facade]} Häuser am Limmatquai)`;
   }
   const spotLabel = document.getElementById('spot-label');
   let spotLabelTimer = 0;
@@ -250,7 +254,7 @@ async function initApp() {
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     else if (event.code === 'KeyF') {
-      setFacadeMode(look.facade === 'photo' ? 'procedural' : 'photo');
+      setFacadeMode(nextFacadeMode(look.facade, facadeCounts));
       return showSpotLabel(facadeMessage());
     }
     else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
@@ -288,6 +292,7 @@ async function initApp() {
       return look.spot;
     },
     photoCount: buildings.photoCount,
+    derivedCount: buildings.derivedCount,
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
     goToSpot: (name) => {
@@ -298,6 +303,7 @@ async function initApp() {
       facadeMode: look.facade,
       spot: look.spot,
       photoCount: buildings.photoCount,
+      derivedCount: buildings.derivedCount,
       gwrMatchRate: buildings.gwrMatchRate,
       time: look.time,
       wet: look.wet,

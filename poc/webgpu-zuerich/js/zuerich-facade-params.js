@@ -54,3 +54,20 @@ export function fitBaysTo(wallLength, bayWidth) {
   const bays = Math.round(wallLength / bayWidth);
   return bays > 0 ? { bays, bayWidth: wallLength / bays } : { bays: 0, bayWidth: 0 };
 }
+
+const MODE_ORDER = ['photo', 'derived', 'procedural'];
+
+/** `mode` itself when it is a facade mode with houses (`counts` = houses per mode), else 'procedural'. */
+export function usableFacadeMode(mode, counts) {
+  return mode === 'photo' || mode === 'derived' ? (counts[mode] > 0 ? mode : 'procedural') : 'procedural';
+}
+
+/** The mode after `mode` on the F key: Foto, Abgeleitet, Prozedural, skipping a mode that has no houses. */
+export function nextFacadeMode(mode, counts) {
+  const at = MODE_ORDER.indexOf(mode);
+  for (let step = 1; step <= MODE_ORDER.length; step++) {
+    const candidate = MODE_ORDER[(at + step) % MODE_ORDER.length];
+    if (usableFacadeMode(candidate, counts) === candidate) return candidate;
+  }
+  return 'procedural';
+}

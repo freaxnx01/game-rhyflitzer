@@ -127,21 +127,28 @@ def test_hud_key_toggles_the_overlay(poc_page):
     assert poc_page.evaluate("document.body.classList.contains('clean-view')") is True
 
 
-def test_facade_key_toggles_mode(poc_page):
+def test_facade_key_cycles_three_modes(poc_page):
     errors = watch_console_errors(poc_page)
     state = open_rendered_page(poc_page)
-    if not state["photoCount"] > 0:
-        pytest.skip("no facade photos loaded: the toggle is a no-op")
-    assert state["facadeMode"] == "procedural"
+    if not (state["photoCount"] > 0 and state["derivedCount"] > 0):
+        pytest.skip("no facade photos or derived values loaded: the cycle is shortened")
+    # #1504: starts on the derived facades; F goes Abgeleitet -> Prozedural -> Foto -> Abgeleitet
+    assert state["facadeMode"] == "derived"
+    assert "Abgeleitet" in poc_page.text_content("#hud-state")
+    poc_page.keyboard.press("KeyF")
+    assert poc_page.evaluate("window.__poc.facadeMode") == "procedural"
     assert "Prozedural" in poc_page.text_content("#hud-state")
+    assert poc_page.text_content("#spot-label") == "Fassaden: Prozedural"
     poc_page.keyboard.press("KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
     assert "Foto" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label").startswith("Fassaden: Foto (")
     poc_page.keyboard.press("KeyF")
-    assert poc_page.evaluate("window.__poc.facadeMode") == "procedural"
-    assert "Prozedural" in poc_page.text_content("#hud-state")
-    assert poc_page.text_content("#spot-label") == "Fassaden: Prozedural"
+    assert poc_page.evaluate("window.__poc.facadeMode") == "derived"
+    assert "Abgeleitet" in poc_page.text_content("#hud-state")
+    assert poc_page.text_content("#spot-label").startswith("Fassaden: Abgeleitet (")
+    poc_page.evaluate("() => window.__poc.setFacadeMode('photo')")
+    assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
     assert errors == []
 
 
@@ -270,7 +277,7 @@ def test_poc_shots(poc_page, tmp_path):
             poc_page.screenshot(path=str(shot))
             shots.append(shot)
     poc_page.evaluate("() => { window.__poc.setTime('golden'); window.__poc.setWet(false); }")
-    for mode in ("procedural", "photo"):
+    for mode in ("procedural", "photo", "derived"):
         poc_page.evaluate("(m) => window.__poc.setFacadeMode(m)", mode)
         poc_page.wait_for_timeout(SETTLE_MS)
         shot = out_dir / f"zuerich-limmatquai-{mode}.png"

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  hexToLinear, parseFacadeParams, fitBaysTo, SHAPE_CODE, GROUND_CODE
+  hexToLinear, parseFacadeParams, fitBaysTo, nextFacadeMode, usableFacadeMode, SHAPE_CODE, GROUND_CODE
 } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 
 const entry = (over = {}) => ({
@@ -96,4 +96,23 @@ test('shippedFile_everyEntryParses', () => {
   assert.equal(parsed.size, Object.keys(json.buildings).length);
   const photos = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/facades/photos.json', import.meta.url), 'utf8'));
   for (const id of parsed.keys()) assert.ok(Object.hasOwn(photos, id), id);
+});
+
+test('nextFacadeMode_cyclesPhotoDerivedProcedural', () => {
+  const all = { photo: 21, derived: 21 };
+  assert.equal(nextFacadeMode('photo', all), 'derived');
+  assert.equal(nextFacadeMode('derived', all), 'procedural');
+  assert.equal(nextFacadeMode('procedural', all), 'photo');
+});
+
+test('nextFacadeMode_skipsModesWithoutHouses', () => {
+  assert.equal(nextFacadeMode('procedural', { photo: 0, derived: 3 }), 'derived');
+  assert.equal(nextFacadeMode('derived', { photo: 0, derived: 3 }), 'procedural');
+  assert.equal(nextFacadeMode('procedural', { photo: 0, derived: 0 }), 'procedural');
+});
+
+test('usableFacadeMode_fallsBackToProcedural', () => {
+  assert.equal(usableFacadeMode('derived', { photo: 5, derived: 0 }), 'procedural');
+  assert.equal(usableFacadeMode('photo', { photo: 5, derived: 0 }), 'photo');
+  assert.equal(usableFacadeMode('nonsense', { photo: 5, derived: 5 }), 'procedural');
 });
