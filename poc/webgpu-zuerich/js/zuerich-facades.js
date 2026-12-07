@@ -20,6 +20,10 @@ const filteredPulse = Fn(([x, a, b, w]) => {
   return integral(p.add(hw)).sub(integral(p.sub(hw))).div(hw.mul(2.0));
 });
 
+// The seed is a whole number riding in a vertex attribute: interpolation leaves it a hair off, and a hash fed with
+// that hair (times 43758) turns into per-pixel noise. Rounding gives every pixel of a wall the identical seed.
+const wallSeed = () => floor(attribute('facade', 'vec3').z.add(0.5));
+
 const hash = Fn(([p]) => fract(p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453)));
 
 // Per era: plaster colours, glass, window rectangle inside one bay cell (x0, x1, y0, y1), the share of windows
@@ -33,6 +37,9 @@ const ERA_LOOK = {
   unknown: { walls: [0xb2b2b2, 0xb2b2b2], glass: 0x3a3f45, window: [0.32, 0.68, 0.32, 0.68], lit: 0.25, metal: 0.0, rough: 0.9 }
 };
 const SHOPFRONT = [0.06, 0.94, 0.10, 0.86];
+const SHOP_LIT = 0.7;                 // share of shopfront cells lit at night
+const WINDOW_GLOW = color(0xffd9a0).mul(1.6);
+const SHOP_GLOW = color(0xff9f55).mul(1.25);   // warmer and no brighter than a lit window: a panel, not a lamp
 
 function windowMask(look, shop) {
   const facade = attribute('facade', 'vec3');
@@ -44,11 +51,20 @@ function windowMask(look, shop) {
   const rect = (r) => filteredPulse(fract(u), r[0], r[1], fw.x).mul(filteredPulse(fract(w), r[2], r[3], fw.y));
   const isGround = step(0.0, w).mul(step(w, 1.0));
   const pane = shop ? select(isGround.greaterThan(0.5), rect(SHOPFRONT), rect(look.window)) : rect(look.window);
-  const lit = step(hash(floor(vec2(u, w)).add(vec2(facade.z, facade.z.mul(0.37)))), look.lit);
-  const shopLit = shop ? isGround.mul(0.8) : float(0.0);
+  // One decision per window cell: the hash sees only the cell index, never a position inside the cell.
+  const seed = wallSeed();
+  const cell = floor(vec2(u, w)).add(vec2(fract(seed.mul(0.618)).mul(17.0), fract(seed.mul(0.377)).mul(23.0)));
+  const cellLit = step(hash(cell), look.lit);
+  // Once a cell is smaller than about two pixels the on/off pattern aliases into speckle; fade it to its average.
+  const cellSize = max(fw.x, fw.y);
+  const aliasing = smoothstep(0.2, 0.6, cellSize);
+  const lit = mix(cellLit, float(look.lit), aliasing);
+  // Shopfront cells are lit on most cells, again one decision per cell and averaged the same way.
+  const shopCellLit = step(hash(cell.add(vec2(7.7, 1.3))), SHOP_LIT);
+  const shopLit = mix(shopCellLit, float(SHOP_LIT), aliasing);
   return {
     pane: pane.mul(hasBays).mul(step(0.0, w)),
-    lit: max(lit, shopLit),
+    lit: shop ? select(isGround.greaterThan(0.5), shopLit, lit) : lit,
     isGround
   };
 }
@@ -59,7 +75,7 @@ export function createFacadeMaterial(era, category) {
   const shop = category === 'mixed';
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: look.rough, metalness: look.metal });
   const { pane, lit, isGround } = windowMask(look, shop);
-  const seed = attribute('facade', 'vec3').z;
+  const seed = wallSeed();
   const wallA = color(look.walls[0]);
   const wallB = color(look.walls[1]);
 
@@ -75,7 +91,8 @@ export function createFacadeMaterial(era, category) {
   mat.roughnessNode = mix(float(look.rough), float(0.2), pane);
   // windows only glow once the light has faded, as the lamp globes do: no lit panes in daylight
   const dusk = smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow);
-  mat.emissiveNode = color(0xffd9a0).mul(pane).mul(lit).mul(dusk).mul(1.6);
+  const glow = shop ? mix(WINDOW_GLOW, SHOP_GLOW, isGround) : WINDOW_GLOW;
+  mat.emissiveNode = glow.mul(pane).mul(lit).mul(dusk);
   return mat;
 }
 
