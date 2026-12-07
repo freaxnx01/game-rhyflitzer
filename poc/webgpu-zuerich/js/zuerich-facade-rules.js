@@ -42,3 +42,8 @@ export function facadeLookup(gwr, buildingId) {
   if (!row) return { era: 'unknown', category: 'unknown' };
   return { era: eraOf(row.year), category: categoryOf(row.gkat, row.gklas) };
 }
+
+// 'photo' only when the mode asks for it and an accepted crop exists for this building; everything else stays procedural
+export function facadeSource(buildingId, photos, mode) {
+  return mode === 'photo' && photos && Object.hasOwn(photos, String(buildingId)) ? 'photo' : 'procedural';
+}

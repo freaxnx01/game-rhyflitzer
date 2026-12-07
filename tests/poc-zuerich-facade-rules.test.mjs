@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup,
+  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource,
 } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 test('eraOf_boundaries', () => {
@@ -75,4 +75,17 @@ test('facadeLookup_present_mapsEraAndCategory', () => {
   const gwr = { 7: { year: 1890, gkat: 1030, gklas: 1122 } };
   assert.deepEqual(facadeLookup(gwr, 7), { era: 'gruenderzeit', category: 'mixed' });
   assert.deepEqual(facadeLookup(gwr, '7'), { era: 'gruenderzeit', category: 'mixed' });
+});
+
+test('facadeSource_photoMode_withCrop_isPhoto', () => {
+  assert.equal(facadeSource('42', { 42: { file: '42.jpg' } }, 'photo'), 'photo');
+});
+
+test('facadeSource_rejectedCrop_isProcedural', () => {
+  assert.equal(facadeSource('43', { 42: { file: '42.jpg' } }, 'photo'), 'procedural');
+  assert.equal(facadeSource('43', null, 'photo'), 'procedural');
+});
+
+test('facadeSource_proceduralMode_isProcedural', () => {
+  assert.equal(facadeSource('42', { 42: { file: '42.jpg' } }, 'procedural'), 'procedural');
 });
