@@ -47,3 +47,12 @@ export function facadeLookup(gwr, buildingId) {
 export function facadeSource(buildingId, photos, mode) {
   return mode === 'photo' && photos && Object.hasOwn(photos, String(buildingId)) ? 'photo' : 'procedural';
 }
+
+// #1494: a Mapillary crop shows parked cars, people and signs at street level, so the photo covers only the storeys above
+// the ground storey. `offset` is how far up the wall it starts (one storey, as the facade material computes it), `v0`
+// the share of the texture's height that showed the ground floor and is cut off. null: one storey, nothing above it.
+export function photoBand(height, era) {
+  const count = storeys(height, era);
+  if (count < 2) return null;
+  return { offset: height / count, v0: 1 / count };
+}

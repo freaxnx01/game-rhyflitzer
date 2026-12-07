@@ -6,7 +6,7 @@ import { heightAt } from './zuerich-geom.js';
 import { capGeometry, mergeGeometries, outwardRing, setBaseY } from './zuerich-mesh.js';
 import { createRoofMaterial } from './zuerich-materials.js';
 import { createFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
-import { facadeLookup, facadeSource, fitBays, storeys } from './zuerich-facade-rules.js';
+import { facadeLookup, facadeSource, fitBays, photoBand, storeys } from './zuerich-facade-rules.js';
 import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 
@@ -119,8 +119,11 @@ function streetEdge(ring, streetPieces) {
   return best;
 }
 
-/** One wall quad with uv 0..1, pushed a little out of the wall so it wins the depth test. */
-function photoQuad(from, to, base, top) {
+/**
+ * One wall quad, pushed a little out of the wall so it wins the depth test. The uv runs 0..1 along the wall and `v0`..1
+ * up it: the texture's lower part, which showed the ground floor, is cut off.
+ */
+function photoQuad(from, to, base, top, v0) {
   const dx = to[0] - from[0];
   const dz = to[1] - from[1];
   const length = Math.hypot(dx, dz);
@@ -132,7 +135,7 @@ function photoQuad(from, to, base, top) {
     from[0] + nx, base, from[1] + nz, to[0] + nx, base, to[1] + nz,
     to[0] + nx, top, to[1] + nz, from[0] + nx, top, from[1] + nz
   ]), 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, v0, 1, v0, 1, 1, 0, 1]), 2));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2, 0, 2, 3]), 1));
   geometry.computeVertexNormals();
   return geometry;
@@ -184,8 +187,12 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {} } 
 
     if (facadeSource(building.id, photos, 'photo') === 'photo') {
       const edge = streetEdge(ring, streetPieces);
-      if (edge >= 0) {
-        photoWalls.push({ file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length], base, eaves });
+      const band = photoBand(height, era);
+      if (edge >= 0 && band) {
+        photoWalls.push({
+          file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length],
+          base: base + band.offset, eaves, v0: band.v0
+        });
       }
     }
   }
@@ -215,7 +222,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {} } 
   const ready = Promise.all(photoWalls.map(async (wall) => {
     const map = await loadPhotoTexture(loader, wall.file);
     if (!map) return;
-    const mesh = new THREE.Mesh(photoQuad(wall.from, wall.to, wall.base, wall.eaves), createPhotoMaterial(map));
+    const mesh = new THREE.Mesh(photoQuad(wall.from, wall.to, wall.base, wall.eaves, wall.v0), createPhotoMaterial(map));
     mesh.receiveShadow = true;
     mesh.name = `photo ${wall.file}`;
     photoGroup.add(mesh);

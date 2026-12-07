@@ -98,7 +98,11 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
   Mixed buildings get shopfronts on the ground floor. At dusk and night windows light up per cell.
 - **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
-  wall. The crop is stretched over the full wall, so a mismatch between photo and footprint shows.
+  wall, but only **above the ground storey** (#1494): the crops show parked cars, people, signs and trees at street
+  level, so the ground floor with its shopfronts stays procedural. The quad starts one storey up (the storey height
+  the facade material uses) and the lower share of the texture, `1 / storeys`, is cut off, so the upper floors are not
+  stretched more than before. A single-storey building has nothing above its ground floor and gets no photo. The crop
+  still spans the full wall width and reaches the eaves, so a mismatch between photo and footprint shows.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
