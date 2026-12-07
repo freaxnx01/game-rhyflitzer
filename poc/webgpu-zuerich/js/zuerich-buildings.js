@@ -6,8 +6,9 @@ import { heightAt } from './zuerich-geom.js';
 import { capGeometry, mergeGeometries, outwardRing, setBaseY } from './zuerich-mesh.js';
 import { createRoofMaterial } from './zuerich-materials.js';
 import { createFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
-import { facadeLookup, facadeSource, fitBays, storeys } from './zuerich-facade-rules.js';
-import { drawnHeight, ridgeRise, ringCentre } from './zuerich-building-facts.js';
+import { facadeLookup, facadeSource, fitBays, photoBand, storeys } from './zuerich-facade-rules.js';
+import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
+import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 
 const PHOTO_STREET = 'Limmatquai';
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
@@ -16,81 +17,74 @@ const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the p
 
 
 /**
- * The walls of one footprint, from `base` up to `top`, facing outwards, with a `uv` of (metres along the wall,
- * metres up from `ground`) and a `facade` of (bay width, storey height, seed) for the facade material.
+ * The walls of one footprint, from `base` up to a top edge that `topOf(from, to)` gives as points { x, z, y } along
+ * the edge (flat at the eaves, or following a gable roof with a vertex on the ridge line). Walls face outwards and
+ * carry a `uv` of (metres along the wall, metres up from `ground`), a `facade` of (bay width, storey height, seed) and
+ * a `wallTop` (metres of the eaves above `ground`, so the facade material draws no window rows into a gable end).
  * PoC Zürich: edges under MIN_WALL are dropped -- a zero-area face has no normal and would light as NaN.
  */
-function wallGeometry(ring, base, top, ground, facadeSpec) {
-  const edges = [];
+function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
+  const positions = [];
+  const uvs = [];
+  const facade = [];
+  const wallTop = [];
+  const indices = [];
   for (let i = 0; i < ring.length; i++) {
     const from = ring[i];
     const to = ring[(i + 1) % ring.length];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (length >= MIN_WALL) edges.push({ from, to, length });
-  }
-  const positions = new Float32Array(edges.length * 4 * 3);
-  const uvs = new Float32Array(edges.length * 4 * 2);
-  const facade = new Float32Array(edges.length * 4 * 3);
-  const indices = new Uint32Array(edges.length * 6);
-  edges.forEach(({ from, to, length }, i) => {
-    positions.set([from[0], base, from[1], to[0], base, to[1], to[0], top, to[1], from[0], top, from[1]], i * 12);
-    const v0 = base - ground;
-    const v1 = top - ground;
-    uvs.set([0, v0, length, v0, length, v1, 0, v1], i * 8);
+    if (length < MIN_WALL) continue;
     const { bayWidth } = fitBays(length, facadeSpec.era);
-    for (let k = 0; k < 4; k++) facade.set([bayWidth, facadeSpec.storeyHeight, facadeSpec.seed], (i * 4 + k) * 3);
-    const a = i * 4;
-    indices.set([a, a + 1, a + 2, a, a + 2, a + 3], i * 6);
-  });
+    const top = topOf(from, to);
+    for (const point of top) {
+      const along = Math.hypot(point.x - from[0], point.z - from[1]);
+      const column = positions.length / 6;
+      positions.push(point.x, base, point.z, point.x, point.y, point.z);
+      uvs.push(along, base - ground, along, point.y - ground);
+      for (let k = 0; k < 2; k++) {
+        facade.push(bayWidth, facadeSpec.storeyHeight, facadeSpec.seed);
+        wallTop.push(eaves - ground);
+      }
+      if (point !== top[0]) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
+    }
+  }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geometry.setAttribute('facade', new THREE.BufferAttribute(facade, 3));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  geometry.setAttribute('facade', new THREE.BufferAttribute(new Float32Array(facade), 3));
+  geometry.setAttribute('wallTop', new THREE.BufferAttribute(new Float32Array(wallTop), 1));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
   geometry.computeVertexNormals();
   return setBaseY(geometry, ground);
 }
 
 /**
- * A gable roof over the fitted rectangle `rect` = [cx, cz, length, width, angle]: a ridge along the long axis with
- * a slope down to each eave. The footprint ring and its fitted rectangle differ a little, so the eaves overhang
- * slightly -- which is what a Swiss roof does anyway.
+ * A gable roof on the footprint ring: the ring is triangulated, cut at the ridge line and every vertex lifted by the
+ * height rule of zuerich-roof.js, so the roof never leaves the walls. Returns null when the ring will not triangulate.
  */
-function gableGeometry(rect, eaves) {
-  const [cx, cz, long, short, angle] = rect;
-  const rise = ridgeRise(short);
-  const halfLong = long / 2 + 0.35;
-  const halfShort = short / 2 + 0.35;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  // u runs along the ridge, v across it
-  const toWorld = (u, v) => [cx + u * cos - v * sin, cz + u * sin + v * cos];
-
-  const corners = [toWorld(-halfLong, -halfShort), toWorld(halfLong, -halfShort), toWorld(halfLong, halfShort), toWorld(-halfLong, halfShort)];
-  const ridge = [toWorld(-halfLong, 0), toWorld(halfLong, 0)];
-
-  const positions = new Float32Array([
-    corners[0][0], eaves, corners[0][1],
-    corners[1][0], eaves, corners[1][1],
-    corners[2][0], eaves, corners[2][1],
-    corners[3][0], eaves, corners[3][1],
-    ridge[0][0], eaves + rise, ridge[0][1],
-    ridge[1][0], eaves + rise, ridge[1][1]
-  ]);
-  // two slopes and the two gable ends
-  const indices = new Uint32Array([0, 1, 5, 0, 5, 4, 2, 3, 4, 2, 4, 5, 1, 2, 5, 3, 0, 4]);
+function gableGeometry(ring, rect, eaves) {
+  const faces = THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
+  if (faces.length === 0) return null;
+  const { triangles } = gableRoof(ring, rect, eaves, faces);
+  const positions = new Float32Array(triangles.length * 9);
+  triangles.forEach((triangle, i) => positions.set(triangle.flat(), i * 9));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: triangles.length * 3 }, (_, i) => i), 1));
   geometry.computeVertexNormals();
   return geometry;
 }
 
-function roofGeometry(building, eaves) {
-  if (building.roof === 'gable' && Array.isArray(building.rect) && building.rect.length >= 5) {
-    return gableGeometry(building.rect, eaves);
+/** The roof geometry and the top edge of the walls under it, which follows the roof for a gable. */
+function roofOf(building, ring, eaves) {
+  const gable = isGableDrawn(building) ? gableGeometry(ring, building.rect, eaves) : null;
+  if (!gable) {
+    return { geometry: capGeometry(ring, eaves), topOf: (from, to) => [{ x: from[0], z: from[1], y: eaves }, { x: to[0], z: to[1], y: eaves }] };
   }
-  return capGeometry(outwardRing(building.ring), eaves);
+  const axis = ridgeAxis(building.rect);
+  const halfWidth = ringHalfWidth(ring, axis);
+  const rise = ridgeRise(building.rect[3]);
+  return { geometry: gable, topOf: (from, to) => wallTopProfile(from, to, axis, halfWidth, eaves, rise) };
 }
 
 function pointToSegment(px, pz, a, b) {
@@ -125,8 +119,11 @@ function streetEdge(ring, streetPieces) {
   return best;
 }
 
-/** One wall quad with uv 0..1, pushed a little out of the wall so it wins the depth test. */
-function photoQuad(from, to, base, top) {
+/**
+ * One wall quad, pushed a little out of the wall so it wins the depth test. The uv runs 0..1 along the wall and `v0`..1
+ * up it: the texture's lower part, which showed the ground floor, is cut off.
+ */
+function photoQuad(from, to, base, top, v0) {
   const dx = to[0] - from[0];
   const dz = to[1] - from[1];
   const length = Math.hypot(dx, dz);
@@ -138,7 +135,7 @@ function photoQuad(from, to, base, top) {
     from[0] + nx, base, from[1] + nz, to[0] + nx, base, to[1] + nz,
     to[0] + nx, top, to[1] + nz, from[0] + nx, top, from[1] + nz
   ]), 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, v0, 1, v0, 1, 1, 0, 1]), 2));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2, 0, 2, 3]), 1));
   geometry.computeVertexNormals();
   return geometry;
@@ -184,13 +181,18 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {} } 
     // The footprint is buried a little so a wall never floats where the terrain falls away under it
     const key = `${era}/${category}`;
     if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [] });
-    wallBatches.get(key).geometries.push(wallGeometry(ring, base - 1.5, eaves, base, spec));
-    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(roofGeometry(building, eaves));
+    const roof = roofOf(building, ring, eaves);
+    wallBatches.get(key).geometries.push(wallGeometry(ring, base - 1.5, roof.topOf, base, eaves, spec));
+    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(roof.geometry);
 
     if (facadeSource(building.id, photos, 'photo') === 'photo') {
       const edge = streetEdge(ring, streetPieces);
-      if (edge >= 0) {
-        photoWalls.push({ file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length], base, eaves });
+      const band = photoBand(height, era);
+      if (edge >= 0 && band) {
+        photoWalls.push({
+          file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length],
+          base: base + band.offset, eaves, v0: band.v0
+        });
       }
     }
   }
@@ -220,7 +222,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {} } 
   const ready = Promise.all(photoWalls.map(async (wall) => {
     const map = await loadPhotoTexture(loader, wall.file);
     if (!map) return;
-    const mesh = new THREE.Mesh(photoQuad(wall.from, wall.to, wall.base, wall.eaves), createPhotoMaterial(map));
+    const mesh = new THREE.Mesh(photoQuad(wall.from, wall.to, wall.base, wall.eaves, wall.v0), createPhotoMaterial(map));
     mesh.receiveShadow = true;
     mesh.name = `photo ${wall.file}`;
     photoGroup.add(mesh);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource,
+  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource, photoBand,
 } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 test('eraOf_boundaries', () => {
@@ -88,4 +88,18 @@ test('facadeSource_rejectedCrop_isProcedural', () => {
 
 test('facadeSource_proceduralMode_isProcedural', () => {
   assert.equal(facadeSource('42', { 42: { file: '42.jpg' } }, 'procedural'), 'procedural');
+});
+
+test('photoBand_aboveTheGroundStorey_startsAtOneStoreyAndTheMatchingTextureFraction', () => {
+  // 13.6 m of pre-1850 wall: 4 storeys of 3.4 m, the photo covers the upper three
+  const band = photoBand(13.6, 'pre1850');
+  assert.ok(Math.abs(band.offset - 3.4) < 1e-9);
+  assert.ok(Math.abs(band.v0 - 0.25) < 1e-9);
+  // the upper floors keep their scale: texture share equals wall share
+  assert.ok(Math.abs((13.6 - band.offset) / 13.6 - (1 - band.v0)) < 1e-9);
+});
+
+test('photoBand_withOneStoreyOnly_hasNoUpperFloorsToShow', () => {
+  assert.equal(photoBand(3.2, 'pre1850'), null);
+  assert.equal(photoBand(2.4, 'modern'), null);
 });

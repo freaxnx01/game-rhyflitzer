@@ -63,7 +63,8 @@ function windowMask(look, shop) {
   const shopCellLit = step(hash(cell.add(vec2(7.7, 1.3))), SHOP_LIT);
   const shopLit = mix(shopCellLit, float(SHOP_LIT), aliasing);
   return {
-    pane: pane.mul(hasBays).mul(step(0.0, w)),
+    // no window rows above the eaves: a gable end rises above them as plain wall
+    pane: pane.mul(hasBays).mul(step(0.0, w)).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))),
     lit: shop ? select(isGround.greaterThan(0.5), shopLit, lit) : lit,
     isGround
   };
