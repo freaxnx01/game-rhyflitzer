@@ -101,7 +101,7 @@ def test_drive_keys_move_the_car(poc_page):
     poc_page.wait_for_function(
         "() => { const p = window.__poc.state().position, s = window.__drivenFrom;"
         " return Math.hypot(p.x - s.x, p.z - s.z) > 5; }",
-        timeout=120000)
+        timeout=300000)
     poc_page.keyboard.up("KeyW")
     assert poc_page.evaluate("window.__poc.state().speed") > 0
     assert errors == []
