@@ -62,7 +62,10 @@ the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `
 roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
 under its corners; eaves height; the ridge rise of the gable as drawn. The GWR line comes first, in German (`js/zuerich-gwr-names.js`):
 `Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)`, or `Baujahr unbekannt (kein GWR)`. Meant
-for reporting spots where a gable roof seems to float.
+for reporting spots where a gable roof seems to float. While the window is open it marks that building in the scene (#1511): a yellow
+outline of thin boxes along the footprint at ground and eaves height and up every corner, drawn over everything, and a label over
+the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
+direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
 ## The data
 

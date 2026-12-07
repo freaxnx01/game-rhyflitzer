@@ -4,13 +4,14 @@
 import { debugFromQuery, debugPosition, positionLines, fpsLine, gpuLine, mapUrls, copyText } from '../../../debug.js';
 import { heightAt } from './zuerich-geom.js';
 import { bearingDeg } from './zuerich-map-math.js';
-import { buildingFacts, buildingLines, nearestBuilding, ringCentre } from './zuerich-building-facts.js';
+import { buildingFacts, buildingLines, nearestBuilding, ringCentre, directionWord } from './zuerich-building-facts.js';
+import { createBuildingMark } from './zuerich-building-mark.js';
 
 const REFRESH_MS = 250;
 const NOTE_MS = 1500;
 
-/** `car` gives root.position and heading; `renderer` is read for its info counts. */
-export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer }) {
+/** `car` gives root.position and heading; `renderer` is read for its info counts; `scene` and `camera` carry the building mark. */
+export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer, scene, camera }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -22,12 +23,19 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer })
 
   const here = () => ({ x: car.root.position.x, z: car.root.position.z });
   const ground = (x, z) => heightAt(terrain, x, z);
+  const mark = createBuildingMark({ scene, camera, labelElement: document.getElementById('debug-mark-label'), ground });
 
   function buildingSection({ x, z }) {
     const found = nearestBuilding(slice.buildings, x, z);
-    if (!found) return buildingLines(null, null);
+    if (!found) {
+      mark.hide();
+      return buildingLines(null, null);
+    }
     const [cx, cz] = ringCentre(found.building.ring);
-    return buildingLines(found, buildingFacts(found.building, ground(cx, cz), { gwr, ground }));
+    const facts = buildingFacts(found.building, ground(cx, cz), { gwr, ground });
+    mark.show(found.building, facts);
+    const direction = directionWord({ x, z }, car.heading, [cx, cz]);
+    return buildingLines({ ...found, direction }, facts);
   }
 
   function renderSection() {
@@ -95,6 +103,7 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer })
     panel.hidden = !on;
     fps.frames = 0;
     lastRefresh = 0;
+    if (!on) mark.hide();
   }
   if (debugFromQuery(location.search)) set(true);
 
@@ -103,11 +112,16 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer })
       return on;
     },
     toggle: () => set(!on),
+    /** The building the window describes and marks: its id, whether the outline is drawn, and the label's text. */
+    get building() {
+      return { id: mark.id, outline: mark.visible, label: mark.label };
+    },
     /** Once per frame: counts frames and refreshes the lines every 250 ms while open. */
     tick(now) {
       if (!on) return;
       countFrame(now);
       if (now - lastRefresh >= REFRESH_MS) refresh(now);
+      mark.update();
     }
   };
 }

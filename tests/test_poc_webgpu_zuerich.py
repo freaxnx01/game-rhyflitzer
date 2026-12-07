@@ -6,6 +6,7 @@ WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU br
 import json
 import math
 import os
+import re
 import time
 from pathlib import Path
 
@@ -218,9 +219,22 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
     assert "GWR)" in text, text
     assert poc_page.is_visible("#debug")
+    # #1511: the building the panel describes is marked in the scene, and its label carries the same year
+    poc_page.wait_for_function("() => window.__poc.state().debugBuilding !== null", timeout=120000)
+    state = poc_page.evaluate("window.__poc.state()")
+    building_id = state["debugBuilding"]
+    assert f"bldg {building_id} · " in text, (building_id, text)
+    assert re.search(r"bldg \d+ · (innen|(vorne|hinten|links|rechts)[a-z ]*, [\d.]+ m)", text), text
+    assert state["debugMark"]["outline"] is True, state
+    year = re.search(r"Baujahr (\d{4}|unbekannt)", text).group(1)
+    label = state["debugMark"]["label"]
+    assert label == (f"{year} · bldg {building_id}" if year != "unbekannt" else f"Baujahr ? · bldg {building_id}"), (label, text)
+    assert poc_page.text_content("#debug-mark-label") == label
     poc_page.keyboard.press("F3")
     assert poc_page.evaluate("window.__poc.state().debug") is False
-    assert poc_page.is_hidden("#debug")
+    assert poc_page.evaluate("window.__poc.state().debugBuilding") is None
+    assert poc_page.evaluate("window.__poc.state().debugMark.outline") is False
+    assert poc_page.is_hidden("#debug") and poc_page.is_hidden("#debug-mark-label")
     # Ctrl+D is the same key and never reaches the drive keys
     poc_page.keyboard.press("Control+KeyD")
     assert poc_page.evaluate("window.__poc.state().debug") is True

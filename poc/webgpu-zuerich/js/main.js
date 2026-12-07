@@ -242,7 +242,7 @@ async function initApp() {
     spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
-  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer });
+  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer, scene, camera });
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
     const drive = driveInput(input);
@@ -329,6 +329,8 @@ async function initApp() {
       map: maps.mode,
       audio: sound.state,
       debug: debug.on,
+      debugBuilding: debug.on ? debug.building.id : null,
+      debugMark: debug.building,
       lookBack: car.lookBack
     })
   };
