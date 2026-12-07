@@ -48,7 +48,7 @@ function windowMask(look, shop) {
   const shopLit = shop ? isGround.mul(0.8) : float(0.0);
   return {
     pane: pane.mul(hasBays).mul(step(0.0, w)),
-    lit: max(lit, shopLit).mul(cityUniforms.uInteriorGlow.min(1.0)),
+    lit: max(lit, shopLit),
     isGround
   };
 }
@@ -73,7 +73,9 @@ export function createFacadeMaterial(era, category) {
   })();
 
   mat.roughnessNode = mix(float(look.rough), float(0.2), pane);
-  mat.emissiveNode = color(0xffd9a0).mul(pane).mul(lit).mul(1.6);
+  // windows only glow once the light has faded, as the lamp globes do: no lit panes in daylight
+  const dusk = smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow);
+  mat.emissiveNode = color(0xffd9a0).mul(pane).mul(lit).mul(dusk).mul(1.6);
   return mat;
 }
 
@@ -85,6 +87,6 @@ export function createPhotoMaterial(map) {
   mat.polygonOffsetUnits = -2;
   const sample = texture(map, uv());
   mat.colorNode = sample.rgb;
-  mat.emissiveNode = sample.rgb.mul(cityUniforms.uInteriorGlow).mul(0.12);
+  mat.emissiveNode = sample.rgb.mul(smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow)).mul(0.12);
   return mat;
 }
