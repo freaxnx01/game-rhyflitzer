@@ -690,6 +690,7 @@ const en = {
   pontoonNoFarBank: 'No opposite bank within reach',
   pontoonHasBridge: 'There is a bridge here already',
   notCountedPontoon: 'with a pontoon bridge, not counted · ',
+  notCountedGift: 'with an Advent gift active, not counted · ',
   keyPontoon: 'pontoon bridge: build · move · remove (at the Rhine bank)',
   keyPause: 'pause: resume · change vehicle · restart race · main menu',
   // ---- pause menu (#83) ----
@@ -1666,6 +1667,7 @@ const de = {
   pontoonNoFarBank: 'Kein gegenüberliegendes Ufer in Reichweite',
   pontoonHasBridge: 'Hier gibt es schon eine Brücke',
   notCountedPontoon: 'mit Pontonbrücke, zählt nicht · ',
+  notCountedGift: 'mit Adventsgeschenk, zählt nicht · ',
   keyPontoon: 'Pontonbrücke: bauen · verlegen · abbauen (am Rheinufer)',
   keyPause: 'Pause: weiter · Fahrzeug wechseln · Rennen neu starten · Hauptmenü',
   pauseTitle: 'Pause',
