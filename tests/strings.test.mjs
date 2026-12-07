@@ -369,3 +369,8 @@ test('the Advent calendar and its gifts read in both languages (#1422)', () => {
   assert.match(translate('en', 'giftGrip', 180), /3 minutes/);
   assert.match(translate('en', 'giftTurbo', 90), /90 seconds/);
 });
+
+test('notCountedGift_BothLanguages_NamesTheAdventGift', () => {   // #1422: a boosted run says why it does not count
+  assert.equal(translate('en', 'notCountedGift'), 'with an Advent gift active, not counted · ');
+  assert.equal(translate('de', 'notCountedGift'), 'mit Adventsgeschenk, zählt nicht · ');
+});

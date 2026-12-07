@@ -60,7 +60,7 @@ def test_tree_calendar_opens_due_doors_only(server):
         assert not page.is_disabled('#adventgrid button[data-day="3"]')
         page.click('#adventgrid button[data-day="3"]')
         a = page.evaluate(ADVENT)
-        stored = page.evaluate("() => localStorage.getItem('mm.advent.2026')")
+        stored = page.evaluate("() => localStorage.getItem('mm.advent.' + window.__mm.advent().year)")   # the year follows the clock
         locked_gift = page.evaluate("() => window.__mm.adventOpen(7)")
         door3_disabled = page.is_disabled('#adventgrid button[data-day="3"]')
         page.reload(wait_until="commit", timeout=240000)
@@ -98,4 +98,18 @@ def test_tree_off_and_hidden_in_1952(server):
     assert "Weihnachtsbaum" in on_names
     assert not era_state["tree"]["shown"] and "Weihnachtsbaum" not in era_names, era_state
     assert back["tree"]["shown"], back
+    assert page.errors == []
+
+
+@needs_world
+def test_tree_calendar_not_from_the_helicopter(server):   # #1422: depotNear() refuses FLY.on too
+    with sync_playwright() as p:
+        b, page = open_game(p, server, "?advent=6")
+        page.evaluate("() => window.__mm.place(502, 170, 1.5)")
+        page.wait_for_function("() => window.__mm.advent().near", timeout=60000)
+        page.keyboard.press("KeyF")
+        page.wait_for_function("() => window.__mm.fly().on", timeout=60000)
+        flying = page.evaluate(ADVENT)
+        b.close()
+    assert flying["near"] is False, flying
     assert page.errors == []
