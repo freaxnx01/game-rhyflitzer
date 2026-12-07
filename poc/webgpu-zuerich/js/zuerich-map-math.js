@@ -29,3 +29,8 @@ export function arrowPoints(px, py, th, size) {
   const corner = (angle, length) => ({ x: px + Math.cos(th + angle) * length, y: py + Math.sin(th + angle) * length });
   return [corner(0, size), corner(2.5, size * 0.75), corner(-2.5, size * 0.75)];
 }
+
+/** Compass bearing in degrees for a heading th (game convention): 0 = north (-z), 90 = east (+x). */
+export function bearingDeg(th) {
+  return ((Math.atan2(Math.cos(th), -Math.sin(th)) * 180) / Math.PI + 360) % 360;
+}

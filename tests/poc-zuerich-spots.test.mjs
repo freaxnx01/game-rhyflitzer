@@ -1,7 +1,7 @@
 /* #1493: the Zürich PoC's one spot table (key code -> street -> display name) and the hint text built from it. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOTS, spotForCode, spotForStreet, hintText } from '../poc/webgpu-zuerich/js/zuerich-spots.js';
+import { SPOTS, spotForCode, spotForStreet, spotHints } from '../poc/webgpu-zuerich/js/zuerich-spots.js';
 
 test('SPOTS_listsTheFourSpotsInKeyOrder', () => {
   assert.deepEqual(SPOTS.map((s) => s.code), ['Digit1', 'Digit2', 'Digit3', 'Digit4']);
@@ -19,8 +19,9 @@ test('spotForStreet_knownAndUnknown', () => {
   assert.equal(spotForStreet('Nirgendwo'), undefined);
 });
 
-test('hintText_isCompactAndNamesEverySpot', () => {
-  const text = hintText();
-  assert.equal(text, '1 Limmatquai · 2 Niederdorf · 3 Bahnhofstrasse · 4 HB');
-  assert.ok(text.length <= 60);
+test('spotHints_areCompactKeyBarEntries', () => {
+  assert.deepEqual(spotHints(), [
+    { key: '1', text: 'Limmatquai' }, { key: '2', text: 'Niederdorf' },
+    { key: '3', text: 'Bahnhofstrasse' }, { key: '4', text: 'HB' }
+  ]);
 });

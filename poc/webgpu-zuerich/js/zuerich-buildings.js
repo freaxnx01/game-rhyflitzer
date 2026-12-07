@@ -7,26 +7,13 @@ import { capGeometry, mergeGeometries, outwardRing, setBaseY } from './zuerich-m
 import { createRoofMaterial } from './zuerich-materials.js';
 import { createFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
 import { facadeLookup, facadeSource, fitBays, storeys } from './zuerich-facade-rules.js';
+import { drawnHeight, ridgeRise, ringCentre } from './zuerich-building-facts.js';
 
 const PHOTO_STREET = 'Limmatquai';
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
 const PHOTO_MIN_WALL = 3;    // a photo needs a wall to hang on
 const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the procedural wall
 
-// A Swiss gable is steep; the ridge is capped so a long hall does not grow an absurd roof.
-const GABLE_PITCH = Math.tan((38 * Math.PI) / 180);
-const MAX_RIDGE_RISE = 4.2;
-const MIN_HEIGHT = 2.4;
-
-function ringCentre(ring) {
-  let x = 0;
-  let z = 0;
-  for (const point of ring) {
-    x += point[0];
-    z += point[1];
-  }
-  return [x / ring.length, z / ring.length];
-}
 
 /**
  * The walls of one footprint, from `base` up to `top`, facing outwards, with a `uv` of (metres along the wall,
@@ -71,7 +58,7 @@ function wallGeometry(ring, base, top, ground, facadeSpec) {
  */
 function gableGeometry(rect, eaves) {
   const [cx, cz, long, short, angle] = rect;
-  const rise = Math.min((short / 2) * GABLE_PITCH, MAX_RIDGE_RISE);
+  const rise = ridgeRise(short);
   const halfLong = long / 2 + 0.35;
   const halfShort = short / 2 + 0.35;
   const cos = Math.cos(angle);
@@ -188,7 +175,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {} } 
     if (ring.length < 3) continue;
     const [cx, cz] = ringCentre(ring);
     const base = heightAt(terrain, cx, cz);
-    const height = Math.max(building.h || MIN_HEIGHT, MIN_HEIGHT);
+    const height = drawnHeight(building);
     const eaves = base + height;
     const { era, category } = facadeLookup(gwr, building.id);
     if (era !== 'unknown') matched++;

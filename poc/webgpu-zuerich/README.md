@@ -17,9 +17,38 @@ untouched.
 - `W` / `↑` / `Space` gas, `S` / `↓` brake and reverse, `A` / `D` / `←` / `→` steer, `Ctrl` handbrake, `N` nitro:
   the game's keys and the game's handling (see below)
 - `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
-- `V` camera (Verfolgung, Nah, Vogelschau), `H` hides the overlay
+- `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `F` swaps the Limmatquai photo facades for the procedural ones on the same houses, and back
-- `1` / `2` / `3` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse
+- `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
+  (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
+  `js/zuerich-spots.js`: key code, street key, display name.
+- `M` toggles the big map (see Map), `F3` or `Ctrl+D` (also `?debug=1`) the debug window (see Debug window)
+
+## Map
+
+A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole 2250 m slice with the
+four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
+are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
+to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
+minimap with the rest of the overlay.
+
+## Sound
+
+A rudimentary engine from the game's own `sound.js` (`buildEngine`, `engineStep`, `engineMix`, `applyEngine`) with the
+bulldog's sound table from `bulldog.js`, driven like `game.js` does each frame (`js/zuerich-sound.js`). The input is the
+car's speed in km/h, the throttle (W, ↑, Space, N) and the smoothed acceleration, as the game's `engineInput`; `air`,
+`fly`, `dead`, `off` and `climb` are neutral (the PoC has none of them). The audio context starts on the first key or
+pointer press and is suspended while the tab is hidden. No sound off switch, no horn, no crash sounds.
+
+## Debug window
+
+`F3` or `Ctrl+D` (the keys never reach the drive keys) or `?debug=1`, top right, refreshed every 250 ms, a click copies
+the lines. It uses the game's `debug.js`: world x, y, z and bearing, LV95 E/N, WGS84, fps and renderer counts, and the
+buttons OSM, Maps and Street View for the car's spot. It also describes the building the car is in or nearest to, with
+the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `zuerich-buildings.js`): OSM `h`, `rh`,
+roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
+under its corners; eaves height; the ridge rise of the gable as drawn; GWR year, era and category, or "kein GWR". Meant
+for reporting spots where a gable roof seems to float.
 
 ## The data
 
@@ -79,7 +108,7 @@ drive branch of `stepCar` (`game.js:6110`) and the wall response of `collide()` 
 `cb3bb187`. It imports the game's pure helpers (`vehicle.js`, `world.js`) and reads `drive` from `bulldog.js`. The car
 is a circle of the car table's radius against building and water rings; on bridges the water does not count. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
-Left out: wreck, tipping, water sinking, autopilot, network, damage, sounds, SURP turbo.
+Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 ## Sources and licences
 
@@ -95,14 +124,14 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, sounds, SUR
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural),
-  start pose, the ported drive step, and the drive world helpers.
+  start pose, the spot table, the map transform, the engine input, the building facts, the ported drive step, and the drive world helpers.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade and spot keys.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2), no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, audio,
-minimap, races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
+No real roof shapes (swissBUILDINGS3D, LoD2), no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.

@@ -73,11 +73,83 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 .hud-top-right { top: 12px; right: 12px; }
 .hud-bottom-center { bottom: 34px; left: 50%; transform: translateX(-50%); }
 .hud-bottom-right { bottom: 34px; right: 12px; }
+.hud-bottom-left { bottom: 34px; left: 12px; }
+
+/* #1493: the minimap (bottom left), the big map (M) and the spot name that fades in after a jump */
+.map-mini {
+  display: block;
+  width: 200px;
+  height: 200px;
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  background: #1f2529;
+}
+.map-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.map-overlay.open { display: flex; }
+.map-big {
+  display: block;
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
+}
+/* #1493: the debug window (F3 / Ctrl+D), top right below the state panel; it takes clicks (copy, map links) */
+.debug {
+  position: fixed;
+  top: 56px;
+  right: 12px;
+  z-index: 30;
+  max-width: 420px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: rgba(10, 14, 22, 0.78);
+  font: 11px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  cursor: copy;
+}
+.debug[hidden] { display: none; }
+.debug button {
+  margin: 6px 4px 0 0;
+  padding: 2px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+#debugnote { min-height: 1.4em; color: var(--accent); }
+.spot-label {
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 26px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.spot-label.show { opacity: 1; }
+body.clean-view .spot-label.show { opacity: 0; }
 
 .hud h1 { font-size: 16px; margin: 0; }
 .subtitle { margin: 2px 0 0; font-size: 12px; color: var(--accent); }
 
-#poc-hint { font-size: 12px; white-space: nowrap; }
+.hint { white-space: nowrap; }
+#poc-hint { font-size: 12px; text-align: center; max-width: calc(100vw - 480px); }
 kbd {
   display: inline-block;
   min-width: 18px;
@@ -110,6 +182,8 @@ kbd {
 }
 
 @media (max-width: 720px) {
-  #poc-hint { white-space: normal; max-width: 92vw; }
+  #poc-hint { max-width: 92vw; }
+  .hud-bottom-left { bottom: 120px; }
+  .map-mini { width: 120px; height: 120px; }
   #credit { font-size: 9px; }
 }

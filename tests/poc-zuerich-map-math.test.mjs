@@ -1,7 +1,7 @@
 /* #1493: the Zürich PoC's world -> map transform. North is up; world z grows to the south, so z maps to canvas y. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
 
 const SLICE = { x0: -1125, x1: 1125, z0: -1125, z1: 1125 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -47,4 +47,11 @@ test('arrowPoints_headingEastPointsRight_headingNorthPointsUp', () => {
   assert.ok(east[0].x > 10 && Math.abs(east[0].y - 10) < 1e-9);
   const north = arrowPoints(10, 10, -Math.PI / 2, 5);
   assert.ok(north[0].y < 10 && Math.abs(north[0].x - 10) < 1e-9);
+});
+
+test('bearingDeg_northEastSouthWest', () => {
+  near(bearingDeg(-Math.PI / 2), 0);
+  near(bearingDeg(0), 90);
+  near(bearingDeg(Math.PI / 2), 180);
+  near(bearingDeg(Math.PI), 270);
 });

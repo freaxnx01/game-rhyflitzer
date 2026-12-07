@@ -6,6 +6,8 @@ import { BULLDOG } from '../../../bulldog.js';
 import { SLICE } from './zuerich-slice.js';
 import { heightAt } from './zuerich-geom.js';
 import { startPose } from './zuerich-start.js';
+import { isDebugKey } from '../../../debug.js';
+import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, stepDrive, pushOutOfRings, meshYaw, MAX_DT } from './zuerich-drive.js';
 import { buildRoadGrid, nearestRoad, keepInBox } from './zuerich-driveworld.js';
 import { createCarLoader, attachGltfBody } from './poc-car-attach.js';
@@ -31,12 +33,13 @@ const CAMERAS = [
 const CAMERA_RATE = 6;          // 1 / s, the game's chase camera easing
 const CAMERA_MIN_CLEAR = 1.2;   // m above the ground, as in stepCamera
 
-const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'];
+const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyB', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'];
 
 /** The set of drive keys currently held. Handlers only write it; the fixed-step loop reads it with driveInput. */
 export function createDriveInput(target = window) {
   const down = new Set();
   target.addEventListener('keydown', (event) => {
+    if (isDebugKey(event)) return;   // F3 / Ctrl+D belong to the debug window, not to the handbrake and steering
     if (!CAPTURED_CODES.includes(event.code)) return;
     if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
     down.add(event.code);
@@ -115,6 +118,7 @@ export function createCar(scene, slice, terrain) {
   const cameraTarget = new THREE.Vector3();
   const cameraEye = new THREE.Vector3();
   let cameraPlaced = false;
+  let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
 
   // The car's body follows the slope: two height samples a wheelbase apart give the pitch, two more the roll.
   function settleBody() {
@@ -148,6 +152,9 @@ export function createCar(scene, slice, terrain) {
   }
 
   function update(dt, down) {
+    const back = lookBackActive(down, CAMERAS[cameraIndex].id);
+    if (back !== lookBack) cameraPlaced = false;   // snap on change, so the chase camera does not swing through the car
+    lookBack = back;
     accumulator += Math.min(dt, MAX_DT);
     const input = driveInput(down);
     while (accumulator >= STEP) {
@@ -165,8 +172,9 @@ export function createCar(scene, slice, terrain) {
     const speed = Math.hypot(P.vx, P.vz);
     const dist = preset.dist + speed * 0.09;
     const height = preset.h + speed * 0.03;
-    const fx = Math.cos(P.th);
-    const fz = Math.sin(P.th);
+    const sign = lookBackSign(lookBack);   // stepCamera's s: -1 puts the view in front of the car, looking backwards
+    const fx = Math.cos(P.th) * sign;
+    const fz = Math.sin(P.th) * sign;
     const wanted = new THREE.Vector3(P.x - fx * dist, P.y + height, P.z - fz * dist);
     wanted.y = Math.max(wanted.y, heightAt(terrain, wanted.x, wanted.z) + CAMERA_MIN_CLEAR);
     cameraEye.lerp(wanted, cameraPlaced ? 1 - Math.exp(-CAMERA_RATE * dt) : 1);
@@ -213,8 +221,15 @@ export function createCar(scene, slice, terrain) {
     get speed() {
       return forwardSpeed();
     },
+    /** th, the game's convention: forward = (cos th, sin th) on (x, z). */
+    get heading() {
+      return P.th;
+    },
     get speedKmh() {
       return Math.abs(forwardSpeed()) * 3.6;
+    },
+    get lookBack() {
+      return lookBack;
     },
     get cameraLabel() {
       return CAMERAS[cameraIndex].label;

@@ -10,5 +10,5 @@ export const SPOTS = [
 export const spotForCode = (code) => SPOTS.find((spot) => spot.code === code);
 export const spotForStreet = (street) => SPOTS.find((spot) => spot.street === street);
 
-/** "1 Limmatquai · 2 Niederdorf · 3 Bahnhofstrasse · 4 HB" */
-export const hintText = () => SPOTS.map((spot) => `${spot.code.replace('Digit', '')} ${spot.hint}`).join(' · ');
+/** The key bar's entries: [{ key: '1', text: 'Limmatquai' }, ...]. */
+export const spotHints = () => SPOTS.map((spot) => ({ key: spot.code.replace('Digit', ''), text: spot.hint }));
