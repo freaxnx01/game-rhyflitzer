@@ -251,3 +251,20 @@ def test_align_rejects_a_fit_at_the_edge_of_the_search_box():
     far_off = F.moved(true_cam, -F.ALIGN_ALONG[-1], 0.0, 0.0)   # the true pose sits on the box edge
     fixed, info = F.align(far_off, F.outline_lines(facade, 0.0, 6.0), F.smoothed_gray(img))
     assert info["runaway"] and not info["used"] and fixed is far_off
+
+
+def _building(bid, x, z, street):
+    return {"id": bid, "st": street, "rect": [x, z, 10.0, 8.0, 0.0], "ring": [[x - 5, z - 4], [x + 5, z - 4], [x + 5, z + 4], [x - 5, z + 4]]}
+
+
+def test_street_buildings_without_any_boundary_takes_the_whole_world():
+    # #1485: a frame wholly inside one Gemeinde (Zürich Altstadt) has no boundary lines at all
+    world = {"boundaries": [], "buildings": [_building(1, 0.0, 0.0, "Limmatquai"), _building(2, 900.0, -700.0, "Limmatquai"),
+                                             _building(3, 50.0, 50.0, "Bahnhofstrasse")]}
+    assert [b["id"] for b in F.street_buildings(world, "Limmatquai", "Zürich")] == [1, 2]
+
+
+def test_gemeinde_polygon_still_refuses_an_unknown_name_when_boundaries_exist():
+    world = {"boundaries": [{"names": ["Sisseln"], "pts": [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]}], "buildings": []}
+    with pytest.raises(SystemExit):
+        F.gemeinde_polygon(world, "Zürich")
