@@ -149,6 +149,94 @@ def test_spot_keys_move_the_car(poc_page):
     moved = poc_page.evaluate("window.__poc.state().position")
     assert abs(moved["x"] - start["x"]) + abs(moved["z"] - start["z"]) > 5, (start, moved)
     assert poc_page.evaluate("window.__poc.state().speed") == 0
+    poc_page.keyboard.press("Digit4")
+    assert poc_page.evaluate("window.__poc.spot") == "Bahnhofplatz"
+    station = poc_page.evaluate("window.__poc.state().position")
+    assert abs(station["x"] - moved["x"]) + abs(station["z"] - moved["z"]) > 5, (moved, station)
+    poc_page.evaluate("window.__poc.goToSpot('Limmatquai')")
+    assert poc_page.evaluate("window.__poc.spot") == "Limmatquai"
+    assert errors == []
+
+
+def test_spot_key_shows_the_spot_name(poc_page):
+    open_rendered_page(poc_page)
+    assert poc_page.text_content("#spot-label") == ""
+    poc_page.keyboard.press("Digit4")
+    assert poc_page.text_content("#spot-label") == "Zürich HB"
+    assert "show" in poc_page.get_attribute("#spot-label", "class")
+    hint = poc_page.text_content("#poc-hint")
+    for name in ("Limmatquai", "Niederdorf", "Bahnhofstrasse", "HB"):
+        assert name in hint, hint
+
+
+def test_map_key_toggles_big_map(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate("window.__poc.state().map") == "mini"
+    assert poc_page.is_visible("#map-mini") and not poc_page.is_visible("#map-big")
+    poc_page.keyboard.press("KeyM")
+    assert poc_page.evaluate("window.__poc.state().map") == "big"
+    assert poc_page.is_visible("#map-big")
+    poc_page.keyboard.press("KeyM")
+    assert poc_page.evaluate("window.__poc.state().map") == "mini"
+    assert not poc_page.is_visible("#map-big")
+    assert errors == []
+
+
+def test_clean_view_hides_the_minimap(poc_page):
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyH")
+    # the overlay fades over 0.2 s, and SwiftShader draws the transition late: wait for it to end
+    poc_page.wait_for_function(
+        "() => getComputedStyle(document.getElementById('map-mini').parentElement).opacity === '0'", timeout=60000)
+
+
+def test_debug_key_toggles_the_panel(poc_page):
+    errors = watch_console_errors(poc_page)
+    assert open_rendered_page(poc_page)["debug"] is False
+    assert poc_page.is_hidden("#debug")
+    poc_page.keyboard.press("F3")
+    assert poc_page.evaluate("window.__poc.state().debug") is True
+    poc_page.wait_for_function("() => /LV95 26\\d{5} \\/ 12\\d{5}/.test(document.getElementById('debugtext').textContent)",
+                               timeout=120000)
+    text = poc_page.text_content("#debugtext")
+    assert "bldg" in text and "WGS84 47." in text, text
+    assert poc_page.is_visible("#debug")
+    poc_page.keyboard.press("F3")
+    assert poc_page.evaluate("window.__poc.state().debug") is False
+    assert poc_page.is_hidden("#debug")
+    # Ctrl+D is the same key and never reaches the drive keys
+    poc_page.keyboard.press("Control+KeyD")
+    assert poc_page.evaluate("window.__poc.state().debug") is True
+    assert errors == []
+
+
+def test_b_looks_back_while_held(poc_page):
+    # The flag follows the key Set once per frame, and a frame takes seconds under SwiftShader: poll, don't assert at once.
+    errors = watch_console_errors(poc_page)
+    assert open_rendered_page(poc_page)["lookBack"] is False
+    look_back = "window.__poc.state().lookBack"
+    poc_page.keyboard.down("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === true", timeout=120000)
+    poc_page.keyboard.up("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === false", timeout=120000)
+    # the top view ignores B
+    poc_page.keyboard.press("KeyV")
+    poc_page.keyboard.press("KeyV")
+    assert poc_page.evaluate("window.__poc.state().camera") == "Vogelschau"
+    poc_page.keyboard.down("KeyB")
+    poc_page.wait_for_timeout(15000)
+    assert poc_page.evaluate(look_back) is False
+    poc_page.keyboard.up("KeyB")
+    assert errors == []
+
+
+def test_audio_starts_on_the_first_key(poc_page):
+    errors = watch_console_errors(poc_page)
+    assert open_rendered_page(poc_page)["audio"] == "off"
+    poc_page.keyboard.press("KeyW")
+    assert poc_page.evaluate("window.__poc.state().audio") == "running"
+    poc_page.keyboard.up("KeyW")
     assert errors == []
 
 
@@ -182,7 +270,34 @@ def test_poc_shots(poc_page, tmp_path):
         poc_page.screenshot(path=str(shot))
         shots.append(shot)
 
-    assert len(shots) == 10
+    # #1493: the spot label right after `4`, the minimap during a drive, and the big map
+    poc_page.keyboard.press("Digit4")
+    poc_page.wait_for_timeout(600)
+    shot = out_dir / "zuerich-spot-label.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+    poc_page.keyboard.press("Digit1")   # Limmatquai is a long straight: a few seconds of driving stay on the road
+    poc_page.keyboard.down("KeyW")
+    poc_page.wait_for_timeout(2500)
+    shot = out_dir / "zuerich-minimap-drive.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+    poc_page.keyboard.up("KeyW")
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_timeout(SETTLE_MS)
+    shot = out_dir / "zuerich-map-big.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+    poc_page.keyboard.press("KeyM")
+    # the key bar must fit 1280 px, and the debug window must read
+    poc_page.set_viewport_size({"width": 1280, "height": 720})
+    poc_page.keyboard.press("F3")
+    poc_page.wait_for_timeout(SETTLE_MS)
+    shot = out_dir / "zuerich-1280-hint-and-debug.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+
+    assert len(shots) == 14
     for shot in shots:
         assert shot.stat().st_size > 0, shot
         assert shot.stat().st_mtime >= started - 1, f"{shot} was not written by this run"

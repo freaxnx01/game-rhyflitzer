@@ -29,7 +29,14 @@
   <link rel="modulepreload" href="./js/zuerich-facades.js" />
   <link rel="modulepreload" href="./js/zuerich-facade-rules.js" />
   <link rel="modulepreload" href="./js/zuerich-start.js" />
+  <link rel="modulepreload" href="./js/zuerich-spots.js" />
+  <link rel="modulepreload" href="./js/zuerich-map.js" />
+  <link rel="modulepreload" href="./js/zuerich-map-math.js" />
+  <link rel="modulepreload" href="./js/zuerich-sound.js" />
+  <link rel="modulepreload" href="./js/zuerich-debug.js" />
+  <link rel="modulepreload" href="./js/zuerich-building-facts.js" />
   <link rel="modulepreload" href="./js/zuerich-car.js" />
+  <link rel="modulepreload" href="./js/zuerich-lookback.js" />
   <link rel="modulepreload" href="./js/lighting.js" />
   <link rel="modulepreload" href="./js/post-processing.js" />
   <link rel="modulepreload" href="./js/main.js" />
@@ -69,10 +76,33 @@
 
   <footer class="hud hud-bottom-center">
     <p id="poc-hint" class="panel">
-      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fahren ·
-      <kbd>T</kbd> Tageszeit · <kbd>F</kbd> Foto/Prozedural · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Orte · <kbd>R</kbd> nass/trocken · <kbd>V</kbd> Kamera · <kbd>H</kbd> Anzeige
+      <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fahren</span> ·
+      <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>F</kbd> Foto/Prozedural</span> ·
+      <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> ·
+      <span class="hint"><kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
+      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>H</kbd> Anzeige</span>
     </p>
   </footer>
+
+  <div class="hud hud-bottom-left">
+    <canvas id="map-mini" class="map-mini" aria-label="Minikarte"></canvas>
+  </div>
+
+  <div id="map-overlay" class="map-overlay">
+    <canvas id="map-big" class="map-big" aria-label="Karte von Zürich"></canvas>
+  </div>
+
+  <div id="debug" class="debug" hidden title="Klick kopiert die Zeilen">
+    <div id="debugtext"></div>
+    <div id="debuglinks" hidden>
+      <button type="button" data-map="osm" title="In OpenStreetMap öffnen (neuer Tab)">OSM</button>
+      <button type="button" data-map="maps" title="In Google Maps öffnen (neuer Tab)">Maps</button>
+      <button type="button" data-map="street" title="In Google Street View öffnen (neuer Tab)">Street View</button>
+    </div>
+    <div id="debugnote"></div>
+  </div>
+
+  <div id="spot-label" class="hud spot-label" role="status" aria-live="polite"></div>
 
   <div class="hud hud-bottom-right">
     <div class="panel cluster">

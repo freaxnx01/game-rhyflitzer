@@ -16,6 +16,12 @@ import { buildTrees } from './zuerich-trees.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { startPose } from './zuerich-start.js';
+import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
+import { createMaps } from './zuerich-map.js';
+import { createSound } from './zuerich-sound.js';
+import { driveInput } from './zuerich-drive.js';
+import { createDebugPanel } from './zuerich-debug.js';
+import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
@@ -25,8 +31,8 @@ const WORLD_URL = './data/world.json';
 const TERRAIN_URL = './data/terrain.mmh';
 const GWR_URL = './data/gwr.json';
 const PHOTOS_URL = './facades/photos.json';
-// PoC Zürich: `1` / `2` / `3` put the car on these streets, for comparing facades from the same view
-const SPOTS = { Digit1: 'Limmatquai', Digit2: 'Niederdorfstrasse', Digit3: 'Bahnhofstrasse' };
+const META_URL = './data/meta.json';
+const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {
   golden: 'Golden Hour',
@@ -50,10 +56,11 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos] = await Promise.all([
-    worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL)
+  const [world, terrainBuffer, gwr, photos, meta] = await Promise.all([
+    worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
+    loadOptionalJson(META_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, meta };
 }
 
 function createRenderer(container) {
@@ -122,7 +129,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, meta } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -192,18 +199,49 @@ async function initApp() {
     look.facade = mode === 'photo' && buildings.photoCount > 0 ? 'photo' : 'procedural';
     buildings.setFacadeMode(look.facade);
   }
-  function goToSpot(code) {
-    look.spot = SPOTS[code];
-    car.setPose(startPose(slice.roads, look.spot));
+  const spotLabel = document.getElementById('spot-label');
+  let spotLabelTimer = 0;
+  function showSpotLabel(name) {
+    if (!spotLabel) return;
+    spotLabel.textContent = name;
+    spotLabel.classList.add('show');
+    clearTimeout(spotLabelTimer);
+    spotLabelTimer = setTimeout(() => spotLabel.classList.remove('show'), SPOT_LABEL_MS);
   }
+  function goToSpot(spot) {
+    look.spot = spot.street;
+    car.setPose(startPose(slice.roads, spot.street));
+    showSpotLabel(spot.name);
+  }
+  const hintSpots = document.getElementById('hint-spots');
+  if (hintSpots) hintSpots.innerHTML = spotHints().map((hint) => `<span class="hint"><kbd>${hint.key}</kbd> ${hint.text}</span>`).join(' · ');
+
+  // #1493: minimap and big map (M), the spots named on the big map
+  const maps = createMaps({
+    slice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
+  });
+  // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
+  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer });
+  // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
+  const sound = createSound(car, () => {
+    const drive = driveInput(input);
+    return { gas: drive.gas, nitro: drive.nitro };
+  });
 
   window.addEventListener('keydown', (event) => {
+    if (isDebugKey(event)) {
+      event.preventDefault();   // Ctrl+D is also "bookmark"; the drive keys never see it
+      if (!event.repeat) debug.toggle();
+      return;
+    }
     const key = isLookKey(event);
     if (key === 'time') look.time = nextTimePreset(look.time);
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     else if (event.code === 'KeyF') return setFacadeMode(look.facade === 'photo' ? 'procedural' : 'photo');
-    else if (SPOTS[event.code]) return goToSpot(event.code);
+    else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
+    else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
@@ -240,8 +278,8 @@ async function initApp() {
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
     goToSpot: (name) => {
-      const code = Object.keys(SPOTS).find((c) => SPOTS[c] === name);
-      if (code) goToSpot(code);
+      const spot = spotForStreet(name);
+      if (spot) goToSpot(spot);
     },
     state: () => ({
       facadeMode: look.facade,
@@ -259,7 +297,11 @@ async function initApp() {
       camera: car.cameraLabel,
       position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
       speed: car.speed,
-      speedKmh: car.speedKmh
+      speedKmh: car.speedKmh,
+      map: maps.mode,
+      audio: sound.state,
+      debug: debug.on,
+      lookBack: car.lookBack
     })
   };
 
@@ -278,6 +320,9 @@ async function initApp() {
 
     car.update(dt, input);
     car.applyCamera(camera, dt);
+    debug.tick(now);
+    sound.update(dt);
+    maps.draw({ x: car.root.position.x, z: car.root.position.z, th: car.heading });
     roads.update(elapsed, car.root.position);
     lighting.update(car.root.position);
     renderPipeline.render();
