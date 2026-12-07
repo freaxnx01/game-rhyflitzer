@@ -47,7 +47,8 @@ the lines. It uses the game's `debug.js`: world x, y, z and bearing, LV95 E/N, W
 buttons OSM, Maps and Street View for the car's spot. It also describes the building the car is in or nearest to, with
 the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `zuerich-buildings.js`): OSM `h`, `rh`,
 roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
-under its corners; eaves height; the ridge rise of the gable as drawn; GWR year, era and category, or "kein GWR". Meant
+under its corners; eaves height; the ridge rise of the gable as drawn. The GWR line comes first, in German (`js/zuerich-gwr-names.js`):
+`Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)`, or `Baujahr unbekannt (kein GWR)`. Meant
 for reporting spots where a gable roof seems to float.
 
 ## The data
@@ -138,7 +139,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural),
-  start pose, the spot table, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.

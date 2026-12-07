@@ -2,6 +2,7 @@
 // builds its walls and roofs from these same functions, so the panel says what is on screen. Pure: no three.js, no DOM.
 import { facadeLookup } from './zuerich-facade-rules.js';
 import { heightText } from '../../../debug.js';
+import { gwrLine } from './zuerich-gwr-names.js';
 
 export const MIN_HEIGHT = 2.4;
 export const GABLE_PITCH = Math.tan((38 * Math.PI) / 180);   // a Swiss gable is steep
@@ -96,16 +97,13 @@ export function buildingLines(found, facts) {
   const roof = facts.gable
     ? `First +${m1(facts.rise)} m → ${m1(facts.ridge)} m`
     : `Flachdach (${building.roof || 'ohne roof-Tag'})`;
-  const gwr = facts.year === null && facts.era === 'unknown'
-    ? 'kein GWR'
-    : `GWR ${facts.year ?? '—'} · ${facts.era} · ${facts.category}`;
   return [
+    gwrLine(facts),
     `bldg ${building.id} · ${where}`,
     `h ${heightText(building)}`,
     `roof ${building.roof ?? '—'}`,
     `Boden ${m1(facts.base)} m (Mitte) · Fuss ${m1(facts.ground.lo)}…${m1(facts.ground.hi)}`,
     `Traufe ${m1(facts.eaves)} m (${m1(facts.height)} m hoch)`,
-    roof,
-    gwr
+    roof
   ];
 }
