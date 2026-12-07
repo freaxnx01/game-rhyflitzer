@@ -388,7 +388,7 @@ def test_panel_with_the_legend_open_stays_on_screen(server, name, opts):
     with sync_playwright() as p:
         br, page = open_page(p, server, query="?debug", **opts)
         page.click("#startbtn", timeout=180000)
-        page.wait_for_function("() => (window.__mm.debug().labels || []).length === 6", timeout=120000)
+        page.wait_for_function("() => (window.__mm.debug().labels || []).includes('world')", timeout=120000)   # the world layout is up; a count would also have to know the perf lines (#1069)
         if name == "phone": page.click("#debugfold")
         page.click("#debughelp")
         page.wait_for_function("() => window.__mm.debug().legend", timeout=30000)
