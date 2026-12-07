@@ -2066,10 +2066,10 @@ function hideoutBuild() {
     CAVE_MODE.veil = new THREE.Mesh(vg, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     CAVE_MODE.veil.renderOrder = 6; CAVE_MODE.veil.frustumCulled = false; CAVE_MODE.veil.visible = false; CAVE_MODE.veil.name = 'portalVeil';
   }
-  // floor: gravel down T1 (draped on the cut), a concrete disc in the hall
+  // floor: gravel down T1 (draped on the cut), a concrete disc in the hall, the disc 2 cm over the strip, never coplanar with it (#454)
   const [cx, cz] = CAVE.nodes.hall.c;
   ribbon(a.pts, h.hw, 0.04, 'gravel', gravel, 8, true);
-  disc(cx, cz, nodeR(CAVE.nodes.hall, u) - u.wall, 0.04, 'stone', col('#9aa0a6'));
+  disc(cx, cz, nodeR(CAVE.nodes.hall, u) - u.wall, 0.06, 'stone', col('#9aa0a6'));
   // the hall's light: two warm point lights, four lamp posts on the diagonals (the chimney's lamp pattern). three r170 lights in
   // physical units: 180 cd with decay 2 gives ~0.8 at the centre, 16 m off (the sun is 0.8); 60 m of range ends inside the hill
   for (const m of caveLamps(h).filter(m => m.room === 'hall')) { const l = new THREE.PointLight(0xffd9a0, m.intensity, m.distance, m.decay); l.position.set(m.x, fl + m.y, m.z); l.userData.kind = 'point'; l.userData.base = m.intensity; CAVE_MODE.group.add(l); HIDE.lights.push(l); }
