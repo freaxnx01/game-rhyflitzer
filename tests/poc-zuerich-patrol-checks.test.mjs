@@ -12,8 +12,11 @@ import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS
+  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
+import { bodyAngles, PITCH_REACH } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
 const readTerrain = () => parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
@@ -27,6 +30,18 @@ const ground = (x, z) => heightAt(terrain, x, z);
 const mesh = terrainMesh(terrain, box);
 const world3 = { ground, mesh };
 const building = (id) => slice.buildings.find((b) => b.id === id);
+const planContext = {
+  ground,
+  gwr: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/gwr.json', import.meta.url))),
+  facadeParams: parseFacadeParams(JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url)))),
+  streetPieces: streetPiecesOf(slice)
+};
+// what zuerich-buildings.js reports per house (#1547): the roof's lowest point, the walls' lowest top, the wall meshes' sizes
+const drawnHouse = (plan, wallSets = { procedural: layoutSize(WALL_BUFFERS.procedural), derived: layoutSize(WALL_BUFFERS.derived) }) => ({
+  id: plan.id, x: plan.x, z: plan.z, base: plan.base, derived: plan.derived, roofBase: plan.eaves, wallTop: plan.eaves,
+  wallSets: plan.derived ? wallSets : { procedural: wallSets.procedural }
+});
+const house = (id) => drawnHouse(buildingPlan(building(id), planContext));
 const road = (id) => slice.roads.find((r) => r.id === id);
 
 test('terrainMesh_planeAndBump_followsThe4mData', () => {
@@ -43,8 +58,14 @@ test('terrainMesh_planeAndBump_followsThe4mData', () => {
   assert.equal(terrainMesh(bumped, { x0: -40, x1: 40, z0: -40, z1: 40 })(4, 0), heightAt(bumped, 4, 0));
 });
 
+// #1543: the facade's window rows start per wall (zuerich-building-plan.js); `rowsFromTheCentre` is how they were drawn before:
+// every wall from the terrain height at the building's centre
+const planOf = (id) => buildingPlan(building(id), planContext);
+const rowsFromTheCentre = (plan) => ({ ...plan, walls: plan.walls.map((wall) => ({ ...wall, rowStart: 0 })) });
+const checked = (id, plan = planOf(id)) => checkBuilding(building(id), { ...world3, plan });
+
 test('checkBuilding_597392960_wallFootFloatsOverTheDrawnGround', () => {
-  const found = checkBuilding(building(597392960), world3);
+  const found = checked(597392960);
   const floating = found.find((f) => f.kind === 'floating');
   assert.ok(floating, JSON.stringify(found));
   assert.ok(floating.value > 0.6, floating.value);
@@ -54,21 +75,46 @@ test('checkBuilding_597392960_wallFootFloatsOverTheDrawnGround', () => {
 
 test('checkBuilding_171055156_floatedOnlyOverThe8mMesh_isCleanOnThe4mMesh', () => {
   // #1541: its wall foot stood 1.2 m+ over the old 8 m mesh; it stands on the data the mesh is drawn from now
-  assert.deepEqual(checkBuilding(building(171055156), world3), []);
+  assert.deepEqual(checked(171055156), []);
 });
 
-test('checkBuilding_125598643_groundBuriesTheHouse', () => {
-  const buried = checkBuilding(building(125598643), world3).find((f) => f.kind === 'buried');
+test('checkBuilding_125598643_rowsFromTheCentre_groundBuriesTheWindows', () => {
+  const buried = checked(125598643, rowsFromTheCentre(planOf(125598643))).find((f) => f.kind === 'buried');
   assert.ok(buried && buried.value > 10, JSON.stringify(buried));
+});
+
+test('checkBuilding_39514468_rowsFromTheCentre_uphillWallsShopWindowsCutByTheHill', () => {
+  // #1543: centre 22.1 m, ground up to 29.7 m along its uphill walls
+  const buried = checked(39514468, rowsFromTheCentre(planOf(39514468))).find((f) => f.kind === 'buried');
+  assert.ok(buried && buried.value > 7, JSON.stringify(buried));
+  assert.match(buried.text, /Fensterreihe/);
+});
+
+test('checkBuilding_39514468_rowsPerWall_windowsStartAboveTheHill', () => {
+  assert.deepEqual(checked(39514468), []);
+});
+
+test('checkBuilding_125598643_rowsPerWall_isClean', () => {
+  assert.deepEqual(checked(125598643).filter((f) => f.kind === 'buried'), []);
 });
 
 test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', () => {
   // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks
-  assert.deepEqual(checkBuilding(building(51445376), world3), []);
+  assert.deepEqual(checked(51445376), []);
+  assert.deepEqual(checked(51445376, rowsFromTheCentre(planOf(51445376))), []);
 });
 
 test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
-  assert.deepEqual(checkBuilding(building(33854851), world3), []);
+  assert.deepEqual(checked(33854851), []);
+});
+
+test('checkBuilding_everyHouseInTheSlice_rowsPerWall_noWindowRowUnderTheGround', () => {
+  const buried = [];
+  for (const b of slice.buildings) {
+    const plan = buildingPlan(b, planContext);
+    if (plan) buried.push(...checkBuilding(b, { ...world3, plan }).filter((f) => f.kind === 'buried'));
+  }
+  assert.deepEqual(buried.map((f) => `${f.id} ${f.value.toFixed(1)}`), []);
 });
 
 test('checkWaterPoint_rathausbruecke_groundStandsInTheLimmat', () => {
@@ -204,4 +250,77 @@ test('viewpoints_floatingHouse_carStandsOnARoadFacingIt', () => {
   assert.ok(distance > 6 && distance < 45, distance);
   const facing = Math.atan2(target.z - pose.z, target.x - pose.x);
   assert.ok(Math.abs(Math.atan2(Math.sin(facing - pose.th), Math.cos(facing - pose.th))) < 1e-6);
+});
+
+test('checkRoof_285612569_derivedWallsOverTheWebGpuBufferLimit_roofFloatsInDerivedModeOnly', () => {
+  // #1547: before the fix the derived walls bound 9 vertex buffers; WebGPU drew none of them, the roof stayed
+  const nine = { buffers: 9, attributes: 9 };
+  const before = drawnHouse(buildingPlan(building(285612569), planContext), { procedural: layoutSize(WALL_BUFFERS.procedural), derived: nine });
+  const finding = checkRoof(before, 'derived');
+  assert.ok(finding, 'flagged');
+  assert.equal(finding.kind, 'roof');
+  assert.equal(finding.id, 285612569);
+  assert.match(finding.text, /keine Wände/);
+  assert.match(finding.text, /Abgeleitet/);
+  assert.equal(checkRoof(before, 'procedural'), null);
+  assert.equal(checkRoof(before, 'photo'), null);
+});
+
+test('checkRoof_285612569_withTheWallBuffersAsDrawnNow_isClean', () => {
+  for (const mode of ['derived', 'procedural', 'photo']) assert.equal(checkRoof(house(285612569), mode), null, mode);
+});
+
+test('checkRoof_roofLiftedOffItsWalls_isFlagged_aLittleIsNot', () => {
+  const lifted = { ...house(285612569), roofBase: house(285612569).wallTop + 0.8 };
+  const finding = checkRoof(lifted, 'procedural');
+  assert.ok(finding && Math.abs(finding.value - 0.8) < 1e-9, JSON.stringify(finding));
+  assert.match(finding.text, /über der Mauerkrone/);
+  assert.equal(checkRoof({ ...lifted, roofBase: lifted.wallTop + THRESHOLDS.roof - 0.01 }, 'procedural'), null);
+});
+
+test('checkRoof_everyHouseInTheSlice_everyFacadeMode_hasWallsUnderItsRoof', () => {
+  for (const b of slice.buildings) {
+    const plan = buildingPlan(b, planContext);
+    if (!plan) continue;
+    for (const mode of ['derived', 'procedural', 'photo']) assert.equal(checkRoof(drawnHouse(plan), mode), null, `${b.id} ${mode}`);
+  }
+});
+
+// the car's pose as the page draws it: standing on the ground, the body pitched as zuerich-car.js settles it
+function standing(x, z, th) {
+  const y = bridges.groundAt(x, z, Infinity);
+  const fx = Math.cos(th);
+  const fz = Math.sin(th);
+  const { pitch, roll } = bodyAngles({
+    air: false, centre: y, vs: 0, vy: 0,
+    fore: bridges.groundAt(x + fx * PITCH_REACH, z + fz * PITCH_REACH, y), aft: bridges.groundAt(x - fx * PITCH_REACH, z - fz * PITCH_REACH, y)
+  });
+  return { x, z, y, th, pitch, roll };
+}
+
+test('checkCarBody_tunnelstrasse_sideOfTheCarInTheHill_centreOnTheGround', () => {
+  const car = standing(-808.7, 596.9, -2.289);
+  assert.equal(checkCarInGround(car, mesh), null);   // the old centre check sees nothing
+  const finding = checkCarBody(car, mesh);
+  assert.ok(finding && finding.value > 3, JSON.stringify(finding));
+  assert.equal(finding.kind, 'sinking');
+  assert.match(finding.text, /im Gelände/);
+});
+
+test('checkCarBody_limmatquai_isClean', () => {
+  assert.equal(checkCarBody(standing(16, -125.5, 0), mesh), null);
+  assert.equal(checkCarBody(standing(16, -125.5, Math.PI / 2), mesh), null);
+});
+
+test('checkCarBody_bodyTiltedIntoTheGround_isFlagged_levelOnTheSameGroundIsNot', () => {
+  const flat = () => 0;
+  assert.equal(checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: 0, roll: 0 }, flat), null);
+  const nose = checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: -0.15, roll: 0 }, flat);   // nose down: 2.75 m * tan(0.15) = 0.42 m
+  assert.ok(nose && nose.value > 0.4 && nose.value < 0.45, JSON.stringify(nose));
+  assert.ok(checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: 0, roll: 0.3 }, flat), 'rolled onto its right side');
+});
+
+test('kindLabels_newChecks_haveGermanLabels', () => {
+  assert.equal(KIND_LABELS.roof, 'Dach schwebt');
+  assert.equal(KIND_LABELS.sinking, 'Auto versinkt');
 });

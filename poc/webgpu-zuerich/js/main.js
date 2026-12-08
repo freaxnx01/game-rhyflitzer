@@ -23,7 +23,7 @@ import { createCar, createDriveInput } from './zuerich-car.js';
 import { startPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
-import { beamTarget } from './zuerich-beam.js';
+import { beamTarget, resetPose } from './zuerich-beam.js';
 import { buildIndex, poseFor } from './zuerich-jump.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
@@ -248,6 +248,13 @@ async function initApp() {
   const hintSpots = document.getElementById('hint-spots');
   if (hintSpots) hintSpots.innerHTML = spotHints().map((hint) => `<span class="hint"><kbd>${hint.key}</kbd> ${hint.text}</span>`).join(' · ');
 
+  // #1547: R puts the car upright and stopped on the nearest drivable road, heading along it; nothing while flying
+  function resetCar() {
+    if (flight.on) return;
+    car.setPose(resetPose(car.P, slice.roads));
+    showSpotLabel('Zurückgesetzt');
+  }
+
   // #1531: a double-click on a map beams the car to that point (snapped to a road); the M map closes after it
   function beamTo(point) {
     const target = beamTarget(point, slice);
@@ -294,6 +301,8 @@ async function initApp() {
   const patrolOptions = patrolParams(location.search);
   const patrol = createPatrol({
     slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
+    houses: buildings.houses, facadeMode: () => look.facade,
+    storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
@@ -327,6 +336,7 @@ async function initApp() {
       return;
     }
     const key = isLookKey(event);
+    if (key === 'reset') return resetCar();
     if (key === 'time') look.time = nextTimePreset(look.time);
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -379,6 +389,16 @@ async function initApp() {
     derivedCount: buildings.derivedCount,
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
+    /** #1547: wall mesh name -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
+    wallSets: buildings.wallSets,
+    /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
+    derivedDrawn: buildings.derivedDrawn,
+    /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
+    tilt: () => car.tilt,
+    roadGap: () => {
+      const target = resetPose(car.P, slice.roads);
+      return Math.hypot(target.x - car.P.x, target.z - car.P.z);
+    },
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */

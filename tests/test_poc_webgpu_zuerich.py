@@ -84,7 +84,7 @@ def test_look_keys_switch_time_and_wetness(poc_page):
     open_rendered_page(poc_page)
     poc_page.keyboard.press("KeyT")
     assert poc_page.evaluate("window.__poc.state().time") == "midday"
-    poc_page.keyboard.press("KeyR")
+    poc_page.keyboard.press("Shift+KeyR")   # #1547: wet roads moved to Shift+R, R resets the car
     state = poc_page.evaluate("window.__poc.state()")
     assert state["wet"] is True and state["roadWetness"] == 0.9
     # a time change keeps the wet roads wet
@@ -109,6 +109,27 @@ def test_drive_keys_move_the_car(poc_page, key):
     state = poc_page.evaluate("window.__poc.state()")
     poc_page.keyboard.up(key)
     assert state["speed"] > 0 and state["speedKmh"] > 0, state
+    assert errors == []
+
+
+def test_r_puts_the_car_back_on_the_road_upright_and_stopped(poc_page):
+    # #1547: the car driving off the road on the slope above 39514468 (beamed there); R puts it on the nearest drivable road
+    # point, stopped and level, heading along the road. Shift+R is the wet roads key now, so the roads stay dry.
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setPose({x: 212.5, z: -475.2, th: -2.016})")
+    poc_page.keyboard.down("KeyW")
+    poc_page.wait_for_function("() => window.__poc.state().speed > 2", timeout=300000)
+    assert poc_page.evaluate("window.__poc.roadGap()") > 1   # off the road
+    poc_page.keyboard.up("KeyW")
+    poc_page.keyboard.press("KeyR")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["speed"] == 0, state["speed"]
+    assert poc_page.evaluate("window.__poc.roadGap()") < 0.01
+    tilt = poc_page.evaluate("window.__poc.tilt()")
+    assert abs(tilt["roll"]) < 1e-9 and abs(tilt["pitch"]) < 0.3, tilt
+    assert poc_page.text_content("#spot-label") == "Zurückgesetzt"
+    assert state["wet"] is False
     assert errors == []
 
 
@@ -202,6 +223,26 @@ def test_record_key_records_the_canvas_and_downloads_a_file(poc_page):
     assert poc_page.evaluate("window.__poc.state().recordingsSaved") == 1
     assert poc_page.is_hidden("#rec")
     assert errors == []
+
+
+def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
+    # #1547: WebGPU binds at most 8 vertex buffers unless asked for more; the derived walls needed 9, so WebGPU drew none of them
+    # and their roofs floated. The WebGL2 path drew them, which is why no test saw it: the geometry is checked here instead.
+    open_rendered_page(poc_page)
+    sizes = poc_page.evaluate("window.__poc.wallSets")
+    assert "walls derived" in sizes, sorted(sizes)
+    too_big = {name: size for name, size in sizes.items() if size["buffers"] > 8 or size["attributes"] > 16}
+    assert too_big == {}, too_big
+
+
+def test_every_house_in_facade_params_is_drawn_derived(poc_page):
+    # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
+    ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    state = open_rendered_page(poc_page)
+    drawn = poc_page.evaluate("window.__poc.derivedDrawn")
+    missing = sorted(set(map(int, ids)) - set(drawn))
+    assert missing == [], f"not drawn derived: {missing}"
+    assert state["derivedCount"] == len(ids) == 21
 
 
 def test_spot_keys_move_the_car(poc_page):
@@ -576,6 +617,37 @@ def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     assert poc_page.evaluate(f"{PATROL}.paused") is False
     poc_page.keyboard.press("KeyP")
     assert poc_page.evaluate(f"{PATROL}.running") is False
+    assert errors == []
+
+
+def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
+    # #1547: "Funde kopieren" puts a header and one line per finding on the clipboard; the list is kept in localStorage. The test
+    # page is served over plain http on the LAN, where navigator.clipboard is missing, so the copy takes the execCommand fallback
+    # and the text is read through patrol.report(), which the button copies.
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    poc_page.keyboard.press("KeyP")
+    poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
+    poc_page.keyboard.press("KeyP")   # stop: the list stays
+    findings = poc_page.evaluate(f"{PATROL}.findings")
+    poc_page.locator("#patrol [data-act=copy]").click()
+    poc_page.wait_for_selector("#patrol .patrol-copied", state="visible", timeout=10000)
+    assert poc_page.inner_text("#patrol .patrol-copied") == "kopiert"
+    text = poc_page.evaluate(f"{PATROL}.report()")
+    lines = text.split("\n")
+    assert lines[0].startswith("Zürich-Patrouille v"), lines[0]
+    assert f"{len(findings)} Funde" in lines[0] and "r 600 m" in lines[0], lines[0]
+    assert len(lines) == 1 + len(findings), text
+    assert all(re.search(r" @-?\d+\.\d,-?\d+\.\d id=\S+ mode=\w+ kind=\w+$", line) for line in lines[1:]), text
+    poc_page.reload()
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    assert poc_page.is_visible("#patrol")
+    assert poc_page.evaluate(f"{PATROL}.findings.length") == len(findings)
+    assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
+    poc_page.locator("#patrol [data-act=clear]").click()
+    assert poc_page.evaluate(f"{PATROL}.findings.length") == 0
+    assert poc_page.evaluate("localStorage.getItem('zh-patrol-findings')") is None
     assert errors == []
 
 

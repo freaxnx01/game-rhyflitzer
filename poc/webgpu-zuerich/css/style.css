@@ -242,6 +242,9 @@ body.clean-view .patrol { opacity: 0; pointer-events: none; }
 }
 .patrol-counts { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0; color: #9aa6b6; }
 .patrol-counts b { color: var(--ink); }
+.patrol-tools { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.patrol-copied { color: var(--accent); }
+.patrol-copied[hidden] { display: none; }
 .patrol-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 .patrol-list li { padding: 4px 0; border-top: 1px solid var(--edge); }
 .patrol-list li button { float: right; }
