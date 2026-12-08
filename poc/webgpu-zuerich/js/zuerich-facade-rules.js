@@ -4,8 +4,21 @@ export const ERAS = ['pre1850', 'gruenderzeit', 'interwar', 'postwar', 'modern',
 export const BAY_WIDTH = { pre1850: 2.6, gruenderzeit: 3.0, interwar: 3.2, postwar: 3.6, modern: 4.0, unknown: 3.2 };
 export const MIN_BAY = 2.2;
 
-const OLD_FLOOR = 3.4;
-const NEW_FLOOR = 3.0;
+// #1572: storey heights in metres by era. `shop` is the ground storey of a house with shops in it (category 'mixed'), `flat` the
+// ground storey of any other house, `upper` what a storey above it aims for. An old-town house has low storeys over a shop.
+export const STOREY_HEIGHTS = {
+  pre1850: { shop: 3.4, flat: 3.0, upper: 2.8 },
+  gruenderzeit: { shop: 4.0, flat: 3.5, upper: 3.3 },
+  interwar: { shop: 3.8, flat: 3.3, upper: 3.1 },
+  postwar: { shop: 3.6, flat: 3.0, upper: 2.9 },
+  modern: { shop: 4.0, flat: 3.4, upper: 3.3 },
+  unknown: { shop: 3.4, flat: 3.1, upper: 3.0 }
+};
+export const MIN_UPPER_STOREY = 2.3;   // m: under this a storey is no storey
+const UPPER_STRETCH = 1.2;             // an upper storey grows to this times its era's height before a frieze takes the rest
+const SINGLE_STOREY_MAX = 4.2;         // m: the ground storey of a house with nothing above it
+const GROUND_STRETCH = 0.5;            // m a ground storey grows by before a frieze is left under the eaves
+
 const PUBLIC_GKLAS = new Set([1261, 1262, 1263, 1264, 1265, 1272, 1274]);
 const ERA_LIMITS = [[1849, 'pre1850'], [1918, 'gruenderzeit'], [1960, 'interwar'], [1990, 'postwar']];
 
@@ -30,9 +43,25 @@ export function fitBays(wallLength, era) {
   return { bays, bayWidth: bays ? wallLength / bays : 0 };
 }
 
-export function storeys(height, era) {
-  const floor = era === 'pre1850' || era === 'gruenderzeit' ? OLD_FLOOR : NEW_FLOOR;
-  return Math.max(1, Math.round(height / floor));
+/**
+ * #1572: the storeys of a wall `height` metres to the eaves: { ground, upper, upperCount, rowsTop } -- the ground storey's height,
+ * the height of each of the `upperCount` storeys over it, and where the top one ends (`rowsTop`, at the eaves or a frieze under
+ * them). The ground storey keeps its era's height (up to half a metre more where the storeys above are already tall) and the
+ * upper storeys share the rest.
+ */
+export function storeyLayout(height, era, category) {
+  const heights = STOREY_HEIGHTS[era] ?? STOREY_HEIGHTS.unknown;
+  const ground = category === 'mixed' ? heights.shop : heights.flat;
+  const rest = height - ground;
+  if (rest < MIN_UPPER_STOREY) {
+    const single = Math.min(height, SINGLE_STOREY_MAX);
+    return { ground: single, upper: heights.upper, upperCount: 0, rowsTop: single };
+  }
+  let upperCount = Math.max(1, Math.round(rest / heights.upper));
+  if (rest / upperCount < MIN_UPPER_STOREY) upperCount--;
+  const upper = Math.min(rest / upperCount, heights.upper * UPPER_STRETCH);
+  const tallGround = ground + Math.min(rest - upperCount * upper, GROUND_STRETCH);
+  return { ground: tallGround, upper, upperCount, rowsTop: tallGround + upperCount * upper };
 }
 
 // gwr is the `buildings` map of data/gwr.json (building id -> {year, gkat, gklas}); the whole file is accepted too
@@ -49,12 +78,11 @@ export function facadeSource(buildingId, photos, mode) {
 }
 
 // #1494: a Mapillary crop shows parked cars, people and signs at street level, so the photo covers only the storeys above
-// the ground storey. `offset` is how far up the wall it starts (one storey, as the facade material computes it), `v0`
-// the share of the texture's height that showed the ground floor and is cut off. null: one storey, nothing above it.
-export function photoBand(height, era) {
-  const count = storeys(height, era);
-  if (count < 2) return null;
-  return { offset: height / count, v0: 1 / count };
+// the ground storey. `offset` is how far up the wall it starts (the ground storey of `layout`, a storeyLayout), `v0` the share
+// of the texture's height that showed the ground floor and is cut off. null: one storey, nothing above it.
+export function photoBand(height, layout) {
+  if (layout.upperCount < 1) return null;
+  return { offset: layout.ground, v0: layout.ground / height };
 }
 
 /**

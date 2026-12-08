@@ -252,7 +252,7 @@ test('viewpoints_floatingHouse_carStandsOnARoadFacingIt', () => {
   assert.ok(Math.abs(Math.atan2(Math.sin(facing - pose.th), Math.cos(facing - pose.th))) < 1e-6);
 });
 
-test('checkRoof_285612569_derivedWallsOverTheWebGpuBufferLimit_roofFloatsInDerivedModeOnly', () => {
+test('checkRoof_285612569_derivedWallsOverTheWebGpuBufferLimit_roofFloatsWhereTheDerivedWallsShow', () => {
   // #1547: before the fix the derived walls bound 9 vertex buffers; WebGPU drew none of them, the roof stayed
   const nine = { buffers: 9, attributes: 9 };
   const before = drawnHouse(buildingPlan(building(285612569), planContext), { procedural: layoutSize(WALL_BUFFERS.procedural), derived: nine });
@@ -263,7 +263,8 @@ test('checkRoof_285612569_derivedWallsOverTheWebGpuBufferLimit_roofFloatsInDeriv
   assert.match(finding.text, /keine Wände/);
   assert.match(finding.text, /Abgeleitet/);
   assert.equal(checkRoof(before, 'procedural'), null);
-  assert.equal(checkRoof(before, 'photo'), null);
+  // #1572: photo mode draws the derived walls under the photo band, so it would lose them too
+  assert.match(checkRoof(before, 'photo').text, /keine Wände/);
 });
 
 test('checkRoof_285612569_withTheWallBuffersAsDrawnNow_isClean', () => {

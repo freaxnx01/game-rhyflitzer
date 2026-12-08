@@ -203,7 +203,36 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
 - **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
   material per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown) and category (residential,
   mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
-  Mixed buildings get shopfronts on the ground floor. At dusk and night windows light up per cell.
+  Mixed buildings get shops on the ground floor, the others a house door and windows. At dusk and night windows light
+  up per cell.
+- **Street walls at close range** (#1572): the walls are still flat quads, the detail is in the shader.
+  - *Storeys* (`storeyLayout` in `js/zuerich-facade-rules.js`): a ground storey of its era's height (a shop is taller
+    than a flat, `STOREY_HEIGHTS`) and whole upper storeys sharing the rest of the wall, instead of the eaves height cut
+    into equal parts. The house at the Limmatquai start is 8.2 m to the eaves: that was two storeys of 4.1 m with shop
+    windows five metres tall, and is now a shop of 3.4 m under two storeys of 2.4 m, as in its photo. The GWR data in
+    `data/gwr.json` has no storey count, so the count comes from the swissSURFACE3D eaves height and the era.
+  - *Ground storey* (`js/zuerich-shopfront.js`, pure and unit-tested; the result rides in the wall's `shop` vertex
+    attribute): shops are whole bays, about 5.5 m wide, each with one glazed door beside a pier, panes between mullions
+    over a riser, and a painted fascia with a plain panel where the name would be (no text, no logos); every second shop
+    is mirrored. `ground: arcade` draws an arch per bay with the passage behind it (floor, ceiling, shop windows at the
+    back). A ground storey without shops has a smaller window per bay and a panelled house door under a fanlight in one
+    bay of every group of about four.
+  - *Openings are recesses*: for every window, door and arch the shader follows the view ray to the back of the opening
+    (`recess` in `js/zuerich-facades.js`), so head, sill and jambs show and shift as the car passes, the sunlit jamb is
+    brighter than the other, and the wall casts the sun's shadow onto the glass. Behind the glass are a casement with a
+    post and a transom, and a dark room, drawn curtains or a blind; shop windows show goods 0.7 m behind the glass that
+    move against the mullions. A pane mirrors the sky above a skyline and the dark street below it, stronger at a
+    grazing angle.
+  - *Relief*: stone surrounds and sills with a shadow under them, shutters as slatted leaves (era facades: on a share
+    of the houses by era; derived: where the photo has them), a belt course over the ground storey, string courses and
+    window hoods where `cornice` is set, a cornice under the eaves, a stone plinth, and plaster with clouds of a few
+    metres, a finer mottle and a grain that only shows close up (value noise in wall metres: nothing tiles).
+  - *Derived bays*: the bay count read off a photo is for the whole house front, but the footprint's street edge can be
+    a short piece of it (282514039: eight bays on 4.4 m). `streetBays` keeps a bay at 1.5 m or more.
+  - *Cost*: the derived walls are still one mesh (`walls derived`) but with one material per kind of ground storey over
+    geometry groups (3 draw calls instead of 1): a shader that worked out shop, arcade and plain for every pixel cost a
+    third of the frame rate right in front of such a wall. `window.__poc.lookFrom(eye, target)` holds the camera for
+    close-up shots.
 - **Three facade modes on Limmatquai** (#1504, `Shift+F`): **Foto** (below), **Abgeleitet** (derived) and **Prozedural**
   (the era facade, as everywhere else). *Abgeleitet* draws each of the 21 photographed houses from values read off its
   crop, not from the pixels: the crops show signs, trees, cars and people and carry the light of the moment they were
@@ -219,20 +248,24 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   them; Limmatquai 76 "looked the same in both modes" there). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the
   buffers of both wall meshes; `derivedSelection` says for every house of `facade-params.json` whether it gets the derived
   facade or why not, and `window.__poc.derivedDrawn` lists the houses whose derived walls are drawn (all 21). The street wall
-  gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
-  every other house. Houses without an entry always stay procedural.
+  gets `bays` whole bays (fewer where the wall is too short for them, #1572), the other walls of the house reuse that bay
+  width in whole bays. Panes glow at night as on every other house. Houses without an entry always stay procedural.
 - **Window rows on a slope** (#1543): the storey grid of a house starts at the terrain height at its centre, but each wall
   starts its window rows at the first whole storey that the highest ground along *that* wall rises at most 1 m over
   (`rowStart` in `js/zuerich-building-plan.js`, about a sill's height); below it the wall is plain plinth. The per-wall
   start rides in a `rowStart` vertex attribute that the procedural, derived and photo facades all respect (the photo band
   starts there too, its texture cut to match). On flat ground nothing changes; 1014 of the 3990 houses have a wall that starts
   higher. A wall that climbs along its length starts all its rows at its highest point, so its low end shows more plinth.
-- **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
+- **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the derived
   wall, but only **above the ground storey** (#1494): the crops show parked cars, people, signs and trees at street
-  level, so the ground floor with its shopfronts stays procedural. The quad starts one storey up (the storey height
-  the facade material uses) and the lower share of the texture, `1 / storeys`, is cut off, so the upper floors are not
-  stretched more than before. A single-storey building has nothing above its ground floor and gets no photo. The crop
-  still spans the full wall width and reaches the eaves, so a mismatch between photo and footprint shows.
+  level, so the ground floor with its shops is drawn. The quad starts at the top of the ground storey (`storeyLayout`)
+  and the same share of the texture's height is cut off, so the upper floors are not stretched more than before. A
+  single-storey building has nothing above its ground floor and gets no photo. The crop still spans the full wall width
+  and reaches the eaves, so a mismatch between photo and footprint shows.
+  **Near the camera the photo fades out** (#1572, `PHOTO_FADE` in `js/zuerich-facades.js`: gone within 22 m, complete
+  from 45 m): a crop is at most 512 px across a wall of 10 to 35 m, so at 1600 px a texel is bigger than a pixel from
+  about 25 m in and the band was a blur over a sharp ground floor. Under the fading photo the *derived* wall shows (the
+  same house read off the same photo), so photo mode now draws the derived walls, not the era ones.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
 - **Parks and squares** (#1555, `data/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
   `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
@@ -312,11 +345,11 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 ## Tests
 
-- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
+- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

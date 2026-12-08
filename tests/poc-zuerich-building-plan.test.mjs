@@ -49,11 +49,12 @@ test('buildingPlan_285612559_withoutDerivedValues_staysProcedural', () => {
   assert.equal(plan(285612559).derived, false);
 });
 
-test('shownWallSet_derivedHouse_showsItsDerivedWallsOnlyInDerivedMode', () => {
+// #1572: the photo band fades to the derived walls near the camera, so photo mode draws the derived walls under it
+test('shownWallSet_derivedHouse_showsItsDerivedWallsInDerivedAndPhotoMode', () => {
   const p = plan(285612569);
   assert.equal(shownWallSet(p, 'derived'), 'derived');
   assert.equal(shownWallSet(p, 'procedural'), 'procedural');
-  assert.equal(shownWallSet(p, 'photo'), 'procedural');
+  assert.equal(shownWallSet(p, 'photo'), 'derived');
   assert.equal(shownWallSet(plan(285612559), 'derived'), 'procedural');
 });
 
@@ -72,16 +73,25 @@ test('wallBuffers_everyWallSet_fitsTheWebGpuLimits', () => {
 });
 
 // #1543: per wall, the window rows start at the first whole storey above the highest ground along that wall
+const EQUAL = { ground: 3.4, upper: 3.4 };
 test('rowStart_groundAtTheFacadeFloorOrJustOver_rowsStartAtTheGround', () => {
-  assert.equal(rowStart(10, 10, 3.4), 0);
-  assert.equal(rowStart(9, 10, 3.4), 0);
-  assert.equal(rowStart(10 + WINDOW_SILL, 10, 3.4), 0);
+  assert.equal(rowStart(10, 10, EQUAL), 0);
+  assert.equal(rowStart(9, 10, EQUAL), 0);
+  assert.equal(rowStart(10 + WINDOW_SILL, 10, EQUAL), 0);
 });
 
 test('rowStart_groundTwoMetresUp_rowsStartOneStoreyUp_threeAndAHalf_twoStoreys', () => {
-  assert.equal(rowStart(12, 10, 3.4), 3.4);
-  assert.ok(Math.abs(rowStart(13.5, 10, 3.4) - 3.4) < 1e-9);
-  assert.ok(Math.abs(rowStart(14.5, 10, 3.4) - 6.8) < 1e-9);
+  assert.equal(rowStart(12, 10, EQUAL), 3.4);
+  assert.ok(Math.abs(rowStart(13.5, 10, EQUAL) - 3.4) < 1e-9);
+  assert.ok(Math.abs(rowStart(14.5, 10, EQUAL) - 6.8) < 1e-9);
+});
+
+// #1572: the ground storey has its own height, so the rows start on the floor of a storey of the house's own layout
+test('rowStart_shopOfFourMetresUnderStoreysOfThree_rowsStartOnAFloorOfThatLayout', () => {
+  const layout = { ground: 4, upper: 3 };
+  assert.equal(rowStart(12, 10, layout), 4);
+  assert.equal(rowStart(15.5, 10, layout), 7);
+  assert.equal(rowStart(18.2, 10, layout), 10);
 });
 
 test('wallHigh_slopeAlongTheWall_isTheHighestPointOnIt', () => {
@@ -96,14 +106,15 @@ test('buildingPlan_39514468_onTheSlope_uphillWallStartsHigher_downhillWallAtTheG
   const uphill = p.walls.reduce((a, b) => (b.high > a.high ? b : a));
   assert.ok(uphill.high - p.base > 7, `${uphill.high} vs ${p.base}`);
   assert.ok(p.base + uphill.rowStart >= uphill.high - WINDOW_SILL - 1e-9, JSON.stringify(uphill));
-  assert.ok(uphill.rowStart - (uphill.high - p.base - WINDOW_SILL) < p.storeyHeight, 'the first whole storey above, not more');
-  assert.ok(Math.abs(uphill.rowStart / p.storeyHeight - Math.round(uphill.rowStart / p.storeyHeight)) < 1e-9, 'whole storeys');
+  assert.ok(uphill.rowStart - (uphill.high - p.base - WINDOW_SILL) < Math.max(p.groundHeight, p.storeyHeight), 'the first whole storey above, not more');
+  const upperStoreys = (uphill.rowStart - p.groundHeight) / p.storeyHeight;
+  assert.ok(Math.abs(upperStoreys - Math.round(upperStoreys)) < 1e-9, 'whole storeys');
 });
 
 test('buildingPlan_40478435_slopeOfOneAndAHalfMetres_twoWallsStartOneStoreyUp', () => {
   const p = plan(40478435);
   assert.deepEqual(p.walls.map((w) => (w.rowStart > 0 ? 1 : 0)), [0, 0, 1, 1]);
-  assert.ok(Math.abs(p.walls[2].rowStart - p.storeyHeight) < 1e-9);
+  assert.ok(Math.abs(p.walls[2].rowStart - p.groundHeight) < 1e-9);
 });
 
 test('buildingPlan_33854826_halfAMetreOfSlopeOnLimmatquai_everyWallStartsAtTheGround', () => {
@@ -138,4 +149,22 @@ test('buildingPlan_285611275_limmatquai76_streetWallFacesTheLimmatquai', () => {
   assert.equal(p.derived, true);
   const wall = p.walls[p.derivedEdge];
   assert.ok(Math.abs(wall.from[0] - 22) < 0.5 && Math.abs(wall.to[0] - 22) < 0.5, JSON.stringify(wall));   // the west wall, x 22
+});
+
+// #1572: the storeys a house is drawn with
+test('buildingPlan_285611275_theHouseAtTheStart_hasAShopOf3m40AndTwoStoreysOf2m40', () => {
+  const p = plan(285611275);
+  assert.equal(p.groundHeight, 3.4);
+  assert.ok(Math.abs(p.storeyHeight - (p.height - 3.4) / 2) < 1e-9 && p.storeyHeight < 2.6, JSON.stringify([p.height, p.storeyHeight]));
+  assert.ok(Math.abs(p.rowsTop - p.height) < 1e-9);
+});
+
+test('buildingPlan_everyDerivedHouse_streetWallHasBaysOfAtLeastAMetreAndAHalf', () => {
+  for (const id of context.facadeParams.keys()) {
+    const p = plan(Number(id));
+    const wall = p.walls[p.derivedEdge];
+    const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1]);
+    assert.ok(p.streetBays >= 1 && p.streetBays <= p.look.bays, id);
+    assert.ok(length / p.streetBays >= 1.5 || p.streetBays === 1, `${id}: ${length} m in ${p.streetBays} bays`);
+  }
 });
