@@ -1,5 +1,5 @@
 // #1535: the patrol's measured checks. Each one measures what the page draws -- the terrain mesh (zuerich-ground.js: a vertex
-// every 8 m, the triangles of three's PlaneGeometry), the wall foot and facade ground (zuerich-building-facts.js), the water at its
+// on the 4 m data, zuerich-terrain.js), the wall foot and facade ground (zuerich-building-facts.js), the water at its
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
@@ -24,14 +24,13 @@ export const THRESHOLDS = {
   floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
   buried: 1.5,       // m the drawn ground rises over the ground the facade is drawn from (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
   water: 0.3,        // m the drawn ground stands over the water surface
-  waterShore: 3,     // m inside the outline before a water sample counts (the 8 m mesh makes every shore a slope)
+  waterShore: 3,     // m inside the outline before a water sample counts (the mesh makes every shore a slope)
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
   fall: 1.0,         // m the car drops between leaving the ground and landing
-  sunk: 1.0          // m the drawn ground stands over the car (it drives on the 4 m data, the mesh is 8 m)
+  sunk: 1.0          // m the drawn ground stands over the car
 };
 
-const TERRAIN_STEP = 8;          // zuerich-ground.js
 const ROAD_LIFT = 0.06;          // zuerich-roads.js
 const FOOT_STEP = 1;             // m between the samples along a footprint
 const RIBBON_STEP = 2;           // m between the samples along a road ribbon edge
@@ -49,29 +48,11 @@ const m1 = (value) => Math.abs(value).toFixed(1);
 const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
 /**
- * The height of the terrain mesh zuerich-ground.js draws over `box`: heightAt at its vertices (TERRAIN_STEP apart), linear on
- * its triangles (PlaneGeometry: a cell's diagonal runs from its north-east to its south-west corner).
+ * The height of the terrain mesh zuerich-ground.js draws: since #1541 it is the data's own triangles
+ * (zuerich-terrain.js), exactly what heightAt samples, so the mesh is heightAt.
  */
-export function terrainMesh(terrain, box, step = TERRAIN_STEP) {
-  const columns = Math.round((box.x1 - box.x0) / step);
-  const rows = Math.round((box.z1 - box.z0) / step);
-  const dx = (box.x1 - box.x0) / columns;
-  const dz = (box.z1 - box.z0) / rows;
-  const vertex = (i, j) => heightAt(terrain, box.x0 + i * dx, box.z0 + j * dz);
-  return (x, z) => {
-    const gx = Math.min(Math.max((x - box.x0) / dx, 0), columns);
-    const gz = Math.min(Math.max((z - box.z0) / dz, 0), rows);
-    const i = Math.min(Math.floor(gx), columns - 1);
-    const j = Math.min(Math.floor(gz), rows - 1);
-    const u = gx - i;
-    const v = gz - j;
-    if (u + v <= 1) {
-      const a = vertex(i, j);
-      return a + (vertex(i + 1, j) - a) * u + (vertex(i, j + 1) - a) * v;
-    }
-    const c = vertex(i + 1, j + 1);
-    return c + (vertex(i, j + 1) - c) * (1 - u) + (vertex(i + 1, j) - c) * (1 - v);
-  };
+export function terrainMesh(terrain) {
+  return (x, z) => heightAt(terrain, x, z);
 }
 
 /**
