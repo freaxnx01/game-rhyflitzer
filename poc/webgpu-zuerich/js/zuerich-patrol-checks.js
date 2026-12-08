@@ -67,28 +67,49 @@ export function terrainMesh(terrain) {
 }
 
 /**
- * A building's wall foot against the drawn ground under its footprint (floating), and the drawn ground against the ground its
- * facade is drawn from, the terrain at its centre (buried: the ground climbs up the facade). `ground` is the terrain, `mesh` the drawn one.
+ * A building's wall foot against the drawn ground under its footprint (floating), and per wall the drawn ground against where
+ * that wall's window rows start (buried: the ground climbs over the windows). `ground` is the terrain, `mesh` the drawn one, `plan`
+ * what zuerich-buildings.js draws the house from (zuerich-building-plan.js): its `base`, `eaves` and `walls` [{ from, to, rowStart }]
+ * (#1543: the rows start per wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows.
  */
-export function checkBuilding(building, { ground, mesh }) {
+export function checkBuilding(building, { ground, mesh, plan }) {
   const [cx, cz] = ringCentre(building.ring);
   const base = ground(cx, cz);
   const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
   const drawn = footprintSamples(building.ring, FOOT_STEP).map(([x, z]) => ({ x, z, y: mesh(x, z) }));
   const lowest = drawn.reduce((a, b) => (b.y < a.y ? b : a));
-  const highest = drawn.reduce((a, b) => (b.y > a.y ? b : a));
   const found = [];
   // the finding sits where the wall is worst, so the viewpoint faces that wall
   if (foot - lowest.y > THRESHOLDS.floating) {
     const value = foot - lowest.y;
     found.push({ kind: 'floating', id: building.id, x: lowest.x, z: lowest.z, value, text: `Wandfuss ${m1(value)} m über dem Gelände` });
   }
-  if (highest.y - base > THRESHOLDS.buried) {
-    const value = highest.y - base;
-    const text = `Gelände ${m1(value)} m über dem Hausboden (Traufe ${m1(drawnHeight(building))} m)`;
-    found.push({ kind: 'buried', id: building.id, x: highest.x, z: highest.z, value, text });
+  const buried = worstBuriedWall(plan, mesh);
+  if (buried && buried.value > THRESHOLDS.buried) {
+    const text = `Gelände ${m1(buried.value)} m über der Fensterreihe (Traufe ${m1(drawnHeight(building))} m)`;
+    found.push({ kind: 'buried', id: building.id, x: buried.x, z: buried.z, value: buried.value, text });
   }
   return found;
+}
+
+// The wall whose drawn ground rises highest over the start of its window rows: { value, x, z } at that point, or null.
+function worstBuriedWall(plan, mesh) {
+  let worst = null;
+  if (!plan) return worst;
+  for (const wall of plan.walls) {
+    const rows = plan.base + wall.rowStart;
+    if (rows >= plan.eaves) continue;
+    const [ax, az] = wall.from;
+    const [bx, bz] = wall.to;
+    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / FOOT_STEP));
+    for (let k = 0; k <= parts; k++) {
+      const x = ax + ((bx - ax) * k) / parts;
+      const z = az + ((bz - az) * k) / parts;
+      const value = mesh(x, z) - rows;
+      if (!worst || value > worst.value) worst = { value, x, z };
+    }
+  }
+  return worst;
 }
 
 function shoreGap(ring, x, z) {

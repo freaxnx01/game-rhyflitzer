@@ -56,3 +56,14 @@ export function photoBand(height, era) {
   if (count < 2) return null;
   return { offset: height / count, v0: 1 / count };
 }
+
+/**
+ * #1543: the photo band of a wall whose window rows start `rowStart` metres up: when that is over the band's own start, the
+ * band starts there too and the texture below is cut off with it (the crop runs from v0 at offset to 1 at the eaves). null when
+ * nothing of the wall is left for it.
+ */
+export function photoBandAbove(band, rowStart, height) {
+  if (!band || rowStart <= band.offset) return band;
+  if (rowStart >= height) return null;
+  return { offset: rowStart, v0: band.v0 + ((rowStart - band.offset) / (height - band.offset)) * (1 - band.v0) };
+}

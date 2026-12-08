@@ -10,7 +10,8 @@ import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import {
-  WEBGPU_LIMITS, WALL_BUFFERS, layoutSize, fitsLimits, shownWallSet, streetPiecesOf, buildingPlan, outwardRing, signedArea
+  WEBGPU_LIMITS, WALL_BUFFERS, layoutSize, fitsLimits, shownWallSet, streetPiecesOf, buildingPlan, outwardRing, signedArea,
+  rowStart, wallHigh, WINDOW_SILL
 } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 
 const read = (path) => fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url));
@@ -68,4 +69,43 @@ test('wallBuffers_everyWallSet_fitsTheWebGpuLimits', () => {
     assert.ok(fitsLimits(layoutSize(layout)), `${set}: ${JSON.stringify(layoutSize(layout))}`);
   }
   assert.deepEqual(WEBGPU_LIMITS, { buffers: 8, attributes: 16 });
+});
+
+// #1543: per wall, the window rows start at the first whole storey above the highest ground along that wall
+test('rowStart_groundAtTheFacadeFloorOrJustOver_rowsStartAtTheGround', () => {
+  assert.equal(rowStart(10, 10, 3.4), 0);
+  assert.equal(rowStart(9, 10, 3.4), 0);
+  assert.equal(rowStart(10 + WINDOW_SILL, 10, 3.4), 0);
+});
+
+test('rowStart_groundTwoMetresUp_rowsStartOneStoreyUp_threeAndAHalf_twoStoreys', () => {
+  assert.equal(rowStart(12, 10, 3.4), 3.4);
+  assert.ok(Math.abs(rowStart(13.5, 10, 3.4) - 3.4) < 1e-9);
+  assert.ok(Math.abs(rowStart(14.5, 10, 3.4) - 6.8) < 1e-9);
+});
+
+test('wallHigh_slopeAlongTheWall_isTheHighestPointOnIt', () => {
+  assert.equal(wallHigh([0, 0], [10, 0], (x) => x * 0.5), 5);
+  assert.equal(wallHigh([0, 0], [10, 0], (x) => 3 - Math.abs(x - 4)), 3);
+});
+
+test('buildingPlan_39514468_onTheSlope_uphillWallStartsHigher_downhillWallAtTheGround', () => {
+  const p = plan(39514468);
+  const starts = p.walls.map((w) => w.rowStart);
+  assert.equal(Math.min(...starts), 0, JSON.stringify(starts));
+  const uphill = p.walls.reduce((a, b) => (b.high > a.high ? b : a));
+  assert.ok(uphill.high - p.base > 7, `${uphill.high} vs ${p.base}`);
+  assert.ok(p.base + uphill.rowStart >= uphill.high - WINDOW_SILL - 1e-9, JSON.stringify(uphill));
+  assert.ok(uphill.rowStart - (uphill.high - p.base - WINDOW_SILL) < p.storeyHeight, 'the first whole storey above, not more');
+  assert.ok(Math.abs(uphill.rowStart / p.storeyHeight - Math.round(uphill.rowStart / p.storeyHeight)) < 1e-9, 'whole storeys');
+});
+
+test('buildingPlan_40478435_slopeOfOneAndAHalfMetres_twoWallsStartOneStoreyUp', () => {
+  const p = plan(40478435);
+  assert.deepEqual(p.walls.map((w) => (w.rowStart > 0 ? 1 : 0)), [0, 0, 1, 1]);
+  assert.ok(Math.abs(p.walls[2].rowStart - p.storeyHeight) < 1e-9);
+});
+
+test('buildingPlan_33854826_halfAMetreOfSlopeOnLimmatquai_everyWallStartsAtTheGround', () => {
+  assert.deepEqual(plan(33854826).walls.map((w) => w.rowStart), plan(33854826).walls.map(() => 0));
 });

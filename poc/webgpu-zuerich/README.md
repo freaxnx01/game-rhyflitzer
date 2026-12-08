@@ -101,7 +101,7 @@ outermost loop (default 600 m).
   |---|---|---|
   | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
   | Dach schwebt | the roof's walls in the facade mode on screen (#1547): none, or a wall mesh over WebGPU's 8 vertex buffers (WebGPU draws none of it), or the roof's lowest point over the walls' lowest top | 0.3 m |
-  | Gelände an der Fassade | highest drawn ground along the footprint over the ground the facade starts from (centre) | 1.5 m |
+  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (#1543; a wall with no rows under the eaves is left out) | 1.5 m |
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
@@ -201,6 +201,12 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   them). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the buffers of both wall meshes. The street wall
   gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
   every other house. Houses without an entry always stay procedural.
+- **Window rows on a slope** (#1543): the storey grid of a house starts at the terrain height at its centre, but each wall
+  starts its window rows at the first whole storey that the highest ground along *that* wall rises at most 1 m over
+  (`rowStart` in `js/zuerich-building-plan.js`, about a sill's height); below it the wall is plain plinth. The per-wall
+  start rides in a `rowStart` vertex attribute that the procedural, derived and photo facades all respect (the photo band
+  starts there too, its texture cut to match). On flat ground nothing changes; 1014 of the 3990 houses have a wall that starts
+  higher. A wall that climbs along its length starts all its rows at its highest point, so its low end shows more plinth.
 - **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
   wall, but only **above the ground storey** (#1494): the crops show parked cars, people, signs and trees at street
   level, so the ground floor with its shopfronts stays procedural. The quad starts one storey up (the storey height

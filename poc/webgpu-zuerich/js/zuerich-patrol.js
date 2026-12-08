@@ -26,9 +26,10 @@ const copyPose = (P) => ({ x: P.x, z: P.z, th: P.th });
 // #1547: a house's roof is checked in the facade mode shown when the car comes near (`facadeMode()`).
 function scanEntries({ slice, bridges, ground, mesh, houses, facadeMode }) {
   const entries = [];
+  const planOf = new Map(houses.map((house) => [house.id, house]));
   for (const building of slice.buildings) {
     const [x, z] = ringCentre(building.ring);
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh }) });
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh, plan: planOf.get(building.id) }) });
   }
   for (const house of houses) entries.push({ x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode())] });
   for (const sample of waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings))) {

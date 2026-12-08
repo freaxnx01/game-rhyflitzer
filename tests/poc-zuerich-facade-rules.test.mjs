@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource, photoBand,
+  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource, photoBand, photoBandAbove,
 } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 test('eraOf_boundaries', () => {
@@ -102,4 +102,18 @@ test('photoBand_aboveTheGroundStorey_startsAtOneStoreyAndTheMatchingTextureFract
 test('photoBand_withOneStoreyOnly_hasNoUpperFloorsToShow', () => {
   assert.equal(photoBand(3.2, 'pre1850'), null);
   assert.equal(photoBand(2.4, 'modern'), null);
+});
+
+test('photoBandAbove_rowsStartAtTheGround_bandUnchanged', () => {
+  const band = photoBand(13.6, 'pre1850');
+  assert.equal(photoBandAbove(band, 0, 13.6), band);
+  assert.equal(photoBandAbove(band, band.offset, 13.6), band);
+  assert.equal(photoBandAbove(null, 3, 13.6), null);
+});
+
+test('photoBandAbove_rowsTwoStoreysUp_bandStartsThere_textureCutToMatch', () => {
+  // #1543: 4 storeys of 3.4 m; the crop maps v0 0.25 at 3.4 m to 1 at 13.6 m, so 6.8 m is v 0.5
+  const above = photoBandAbove(photoBand(13.6, 'pre1850'), 6.8, 13.6);
+  assert.ok(Math.abs(above.offset - 6.8) < 1e-9 && Math.abs(above.v0 - 0.5) < 1e-9, JSON.stringify(above));
+  assert.equal(photoBandAbove(photoBand(13.6, 'pre1850'), 13.6, 13.6), null);
 });

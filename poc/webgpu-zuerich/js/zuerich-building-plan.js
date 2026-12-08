@@ -6,6 +6,11 @@ import { drawnHeight, groundRange, plinthBase, ringCentre } from './zuerich-buil
 
 const PHOTO_STREET = 'Limmatquai';
 const PHOTO_MIN_WALL = 3;    // m: a photo or a derived street wall needs a wall to hang on
+export const WALL_STEP = 1;  // m between the ground samples along a wall
+// #1543: m the ground may rise over a storey's floor before that storey's windows give way to plinth: about the height of a
+// window sill, under the patrol's 1.5 m (#1535 review: a metre of slope at a shop window is how a street on a hill looks).
+// 0.5 m raised a whole storey on 1847 of 3990 houses, Limmatquai fronts included; 1 m does on 1014, the houses on a slope.
+export const WINDOW_SILL = 1.0;
 
 /**
  * The limits a WebGPU device has when nothing more is asked for, and three.js asks for nothing more: a pipeline whose vertex
@@ -16,12 +21,13 @@ export const WEBGPU_LIMITS = { buffers: 8, attributes: 16 };
 
 /**
  * The vertex buffers of the two wall meshes, one inner list per buffer: a list of several names is one interleaved buffer.
- * `facade` = (bay width, storey height, seed); `wallTop` = eaves over the facade's ground; the four derived look vectors
+ * `facade` = (bay width, storey height, seed); `wallTop` = eaves over the facade's ground and `rowStart` where the wall's window
+ * rows start (#1543), both metres over the facade's ground, share one buffer; the four derived look vectors
  * (zuerich-facades.js) ride in one buffer.
  */
 export const WALL_BUFFERS = {
-  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop']],
-  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']]
+  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart']],
+  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']]
 };
 
 /** How many vertex buffers and attributes a buffer layout (as WALL_BUFFERS) binds. */
@@ -84,10 +90,28 @@ export function outwardRing(ring) {
   return signedArea(ring) > 0 ? [...ring].reverse() : ring;
 }
 
+/** The highest ground along a wall from `from` to `to` ([x, z]): both ends and a point every `step` metres between. */
+export function wallHigh(from, to, ground, step = WALL_STEP) {
+  const parts = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / step));
+  let high = -Infinity;
+  for (let k = 0; k <= parts; k++) high = Math.max(high, ground(from[0] + ((to[0] - from[0]) * k) / parts, from[1] + ((to[1] - from[1]) * k) / parts));
+  return high;
+}
+
+/**
+ * #1543: metres over the facade's ground `base` where a wall's window rows start: 0, or the floor of the first whole storey that
+ * the highest ground along the wall (`high`) rises no more than WINDOW_SILL over. The storeys stay on the house's own grid.
+ */
+export function rowStart(high, base, storeyHeight) {
+  const rise = high - base - WINDOW_SILL;
+  return rise <= 0 ? 0 : Math.ceil(rise / storeyHeight - 1e-9) * storeyHeight;
+}
+
 /**
  * The plan of one building, or null when its ring has under three points. `ground(x, z)` is the terrain height, `gwr` gwr.json,
  * `facadeParams` the parsed facade-params.json (a Map by id), `streetPieces` streetPiecesOf(slice). `derived` is true when the
- * house has photo-derived values and a street wall to fit them to; otherwise it stays procedural in every mode.
+ * house has photo-derived values and a street wall to fit them to; otherwise it stays procedural in every mode. `walls` has one
+ * entry per ring edge (by index): { from, to, high, rowStart } (#1543).
  */
 export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Map(), streetPieces = [] }) {
   const ring = outwardRing(building.ring);
@@ -98,11 +122,17 @@ export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Ma
   const { era, category } = facadeLookup(gwr, building.id);
   const look = facadeParams.get(String(building.id)) ?? null;
   const derivedEdge = look ? streetEdge(ring, streetPieces) : -1;
+  const storeyHeight = height / storeys(height, era);
+  const walls = ring.map((from, i) => {
+    const to = ring[(i + 1) % ring.length];
+    const high = wallHigh(from, to, ground);
+    return { from, to, high, rowStart: rowStart(high, base, storeyHeight) };
+  });
   return {
     id: building.id, ring, x, z, base, height, eaves: base + height,
     // #1531: the walls reach down to the lowest ground under the footprint, so none floats where the terrain falls away
     foot: plinthBase({ base, ground: groundRange(ring, ground) }),
-    era, category, storeyHeight: height / storeys(height, era), seed: building.id % 997,
-    look, derivedEdge, derived: derivedEdge >= 0
+    era, category, storeyHeight, seed: building.id % 997,
+    look, derivedEdge, derived: derivedEdge >= 0, walls
   };
 }

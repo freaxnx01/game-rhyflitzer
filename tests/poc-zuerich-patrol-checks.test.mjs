@@ -58,8 +58,14 @@ test('terrainMesh_planeAndBump_followsThe4mData', () => {
   assert.equal(terrainMesh(bumped, { x0: -40, x1: 40, z0: -40, z1: 40 })(4, 0), heightAt(bumped, 4, 0));
 });
 
+// #1543: the facade's window rows start per wall (zuerich-building-plan.js); `rowsFromTheCentre` is how they were drawn before:
+// every wall from the terrain height at the building's centre
+const planOf = (id) => buildingPlan(building(id), planContext);
+const rowsFromTheCentre = (plan) => ({ ...plan, walls: plan.walls.map((wall) => ({ ...wall, rowStart: 0 })) });
+const checked = (id, plan = planOf(id)) => checkBuilding(building(id), { ...world3, plan });
+
 test('checkBuilding_597392960_wallFootFloatsOverTheDrawnGround', () => {
-  const found = checkBuilding(building(597392960), world3);
+  const found = checked(597392960);
   const floating = found.find((f) => f.kind === 'floating');
   assert.ok(floating, JSON.stringify(found));
   assert.ok(floating.value > 0.6, floating.value);
@@ -69,21 +75,46 @@ test('checkBuilding_597392960_wallFootFloatsOverTheDrawnGround', () => {
 
 test('checkBuilding_171055156_floatedOnlyOverThe8mMesh_isCleanOnThe4mMesh', () => {
   // #1541: its wall foot stood 1.2 m+ over the old 8 m mesh; it stands on the data the mesh is drawn from now
-  assert.deepEqual(checkBuilding(building(171055156), world3), []);
+  assert.deepEqual(checked(171055156), []);
 });
 
-test('checkBuilding_125598643_groundBuriesTheHouse', () => {
-  const buried = checkBuilding(building(125598643), world3).find((f) => f.kind === 'buried');
+test('checkBuilding_125598643_rowsFromTheCentre_groundBuriesTheWindows', () => {
+  const buried = checked(125598643, rowsFromTheCentre(planOf(125598643))).find((f) => f.kind === 'buried');
   assert.ok(buried && buried.value > 10, JSON.stringify(buried));
+});
+
+test('checkBuilding_39514468_rowsFromTheCentre_uphillWallsShopWindowsCutByTheHill', () => {
+  // #1543: centre 22.1 m, ground up to 29.7 m along its uphill walls
+  const buried = checked(39514468, rowsFromTheCentre(planOf(39514468))).find((f) => f.kind === 'buried');
+  assert.ok(buried && buried.value > 7, JSON.stringify(buried));
+  assert.match(buried.text, /Fensterreihe/);
+});
+
+test('checkBuilding_39514468_rowsPerWall_windowsStartAboveTheHill', () => {
+  assert.deepEqual(checked(39514468), []);
+});
+
+test('checkBuilding_125598643_rowsPerWall_isClean', () => {
+  assert.deepEqual(checked(125598643).filter((f) => f.kind === 'buried'), []);
 });
 
 test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', () => {
   // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks
-  assert.deepEqual(checkBuilding(building(51445376), world3), []);
+  assert.deepEqual(checked(51445376), []);
+  assert.deepEqual(checked(51445376, rowsFromTheCentre(planOf(51445376))), []);
 });
 
 test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
-  assert.deepEqual(checkBuilding(building(33854851), world3), []);
+  assert.deepEqual(checked(33854851), []);
+});
+
+test('checkBuilding_everyHouseInTheSlice_rowsPerWall_noWindowRowUnderTheGround', () => {
+  const buried = [];
+  for (const b of slice.buildings) {
+    const plan = buildingPlan(b, planContext);
+    if (plan) buried.push(...checkBuilding(b, { ...world3, plan }).filter((f) => f.kind === 'buried'));
+  }
+  assert.deepEqual(buried.map((f) => `${f.id} ${f.value.toFixed(1)}`), []);
 });
 
 test('checkWaterPoint_rathausbruecke_groundStandsInTheLimmat', () => {
