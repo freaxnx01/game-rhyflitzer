@@ -7,16 +7,20 @@ import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
+import { BULLDOG } from '../../../bulldog.js';
+import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
   floating: 'Haus schwebt',
+  roof: 'Dach schwebt',
   buried: 'Gelände an der Fassade',
   water: 'Gelände im Wasser',
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
   fall: 'Auto stürzt',
   sunk: 'Auto im Gelände',
+  sinking: 'Auto versinkt',
   stuck: 'Auto steckt fest'
 };
 
@@ -28,8 +32,15 @@ export const THRESHOLDS = {
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
   fall: 1.0,         // m the car drops between leaving the ground and landing
-  sunk: 1.0          // m the drawn ground stands over the car
+  sunk: 1.0,         // m the drawn ground stands over the car
+  roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
+  sinking: 0.25      // m the drawn ground stands over a corner of the car's body
 };
+
+const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
+// the bulldog's capsule (bulldog.js): its body ends hl + r ahead and behind the centre and r to each side
+const CAR_REACH = BULLDOG.collision.hl + BULLDOG.collision.r;
+const CAR_HALF_WIDTH = BULLDOG.collision.r;
 
 const ROAD_LIFT = 0.06;          // zuerich-roads.js
 const FOOT_STEP = 1;             // m between the samples along a footprint
@@ -56,28 +67,49 @@ export function terrainMesh(terrain) {
 }
 
 /**
- * A building's wall foot against the drawn ground under its footprint (floating), and the drawn ground against the ground its
- * facade is drawn from, the terrain at its centre (buried: the ground climbs up the facade). `ground` is the terrain, `mesh` the drawn one.
+ * A building's wall foot against the drawn ground under its footprint (floating), and per wall the drawn ground against where
+ * that wall's window rows start (buried: the ground climbs over the windows). `ground` is the terrain, `mesh` the drawn one, `plan`
+ * what zuerich-buildings.js draws the house from (zuerich-building-plan.js): its `base`, `eaves` and `walls` [{ from, to, rowStart }]
+ * (#1543: the rows start per wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows.
  */
-export function checkBuilding(building, { ground, mesh }) {
+export function checkBuilding(building, { ground, mesh, plan }) {
   const [cx, cz] = ringCentre(building.ring);
   const base = ground(cx, cz);
   const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
   const drawn = footprintSamples(building.ring, FOOT_STEP).map(([x, z]) => ({ x, z, y: mesh(x, z) }));
   const lowest = drawn.reduce((a, b) => (b.y < a.y ? b : a));
-  const highest = drawn.reduce((a, b) => (b.y > a.y ? b : a));
   const found = [];
   // the finding sits where the wall is worst, so the viewpoint faces that wall
   if (foot - lowest.y > THRESHOLDS.floating) {
     const value = foot - lowest.y;
     found.push({ kind: 'floating', id: building.id, x: lowest.x, z: lowest.z, value, text: `Wandfuss ${m1(value)} m über dem Gelände` });
   }
-  if (highest.y - base > THRESHOLDS.buried) {
-    const value = highest.y - base;
-    const text = `Gelände ${m1(value)} m über dem Hausboden (Traufe ${m1(drawnHeight(building))} m)`;
-    found.push({ kind: 'buried', id: building.id, x: highest.x, z: highest.z, value, text });
+  const buried = worstBuriedWall(plan, mesh);
+  if (buried && buried.value > THRESHOLDS.buried) {
+    const text = `Gelände ${m1(buried.value)} m über der Fensterreihe (Traufe ${m1(drawnHeight(building))} m)`;
+    found.push({ kind: 'buried', id: building.id, x: buried.x, z: buried.z, value: buried.value, text });
   }
   return found;
+}
+
+// The wall whose drawn ground rises highest over the start of its window rows: { value, x, z } at that point, or null.
+function worstBuriedWall(plan, mesh) {
+  let worst = null;
+  if (!plan) return worst;
+  for (const wall of plan.walls) {
+    const rows = plan.base + wall.rowStart;
+    if (rows >= plan.eaves) continue;
+    const [ax, az] = wall.from;
+    const [bx, bz] = wall.to;
+    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / FOOT_STEP));
+    for (let k = 0; k <= parts; k++) {
+      const x = ax + ((bx - ax) * k) / parts;
+      const z = az + ((bz - az) * k) / parts;
+      const value = mesh(x, z) - rows;
+      if (!worst || value > worst.value) worst = { value, x, z };
+    }
+  }
+  return worst;
 }
 
 function shoreGap(ring, x, z) {
@@ -241,6 +273,48 @@ export function checkCarInGround({ x, z, y }, mesh) {
   const depth = mesh(x, z) - y;
   if (depth <= THRESHOLDS.sunk) return null;
   return { kind: 'sunk', id: cellId(x, z), x, z, value: depth, text: `Auto ${m1(depth)} m unter dem gezeichneten Gelände` };
+}
+
+/**
+ * #1547: a roof with no walls under it. `house` is what zuerich-buildings.js drew for one building: { id, x, z, base, derived,
+ * roofBase, wallTop, wallSets } -- the roof's lowest point, the lowest top of its walls, and the size ({ buffers, attributes }) of
+ * each wall mesh it is in. In facade `mode` its walls are the set shownWallSet picks; a set missing, or one whose mesh needs more
+ * vertex buffers than a WebGPU device has (WebGPU then draws none of it), leaves the roof floating. So does a roof standing more
+ * than THRESHOLDS.roof over the walls' top.
+ */
+export function checkRoof(house, mode, limits = WEBGPU_LIMITS) {
+  const set = shownWallSet(house, mode);
+  const walls = house.wallSets[set];
+  if (!walls || !fitsLimits(walls, limits)) {
+    const value = house.roofBase - house.base;
+    const why = walls ? `${walls.buffers} Vertex-Buffer, WebGPU erlaubt ${limits.buffers}` : 'keine Wandgruppe';
+    return { kind: 'roof', id: house.id, x: house.x, z: house.z, value, text: `Dach ${m1(value)} m hoch, keine Wände darunter (${MODE_LABELS[mode] ?? mode}: ${why})` };
+  }
+  const gap = house.roofBase - house.wallTop;
+  if (gap <= THRESHOLDS.roof) return null;
+  return { kind: 'roof', id: house.id, x: house.x, z: house.z, value: gap, text: `Dach ${m1(gap)} m über der Mauerkrone` };
+}
+
+/**
+ * #1547: the car's body partly in the ground. Its four corners (the capsule's ends and sides, bulldog.js) at the height of the
+ * wheels' contact, turned by the body's pitch (nose up positive) and roll (right side down positive) as zuerich-car.js tilts it,
+ * against the drawn ground: a finding when one is more than THRESHOLDS.sinking under it. `car` is { x, z, y, th, pitch, roll }.
+ */
+export function checkCarBody({ x, z, y, th, pitch = 0, roll = 0 }, mesh) {
+  const fx = Math.cos(th);
+  const fz = Math.sin(th);
+  let worst = { depth: -Infinity };
+  for (const along of [-CAR_REACH, CAR_REACH]) {
+    for (const across of [-CAR_HALF_WIDTH, CAR_HALF_WIDTH]) {
+      const cx = x + fx * along - fz * across;   // the right-hand side is (-sin th, cos th)
+      const cz = z + fz * along + fx * across;
+      const depth = mesh(cx, cz) - (y + along * Math.tan(pitch) - across * Math.tan(roll));
+      if (depth > worst.depth) worst = { depth, x: cx, z: cz, front: along > 0, right: across > 0 };
+    }
+  }
+  if (worst.depth <= THRESHOLDS.sinking) return null;
+  const corner = `${worst.front ? 'vorne' : 'hinten'} ${worst.right ? 'rechts' : 'links'}`;
+  return { kind: 'sinking', id: cellId(x, z), x, z, value: worst.depth, text: `Auto ${corner} ${m1(worst.depth)} m im Gelände` };
 }
 
 /** The car got nowhere for a while although the autopilot drove (zuerich-autopilot.js): a 'stuck' finding at its spot. */

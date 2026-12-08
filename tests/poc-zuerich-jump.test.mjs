@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import {
-  LANDMARKS, foldText, expandHouseNumbers, buildIndex, search, poseFor, GROUP_ORDER
+  LANDMARKS, foldText, expandHouseNumbers, buildIndex, search, searchWithNumber, searchNumbers, findNumber, poseFor, GROUP_ORDER, MIDDLE_LABEL
 } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 
 const world = sliceWorld(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url), 'utf8')));
@@ -44,9 +44,9 @@ test('LANDMARKS_everyOneIsABuildingOfTheSliceWithItsAddress', () => {
   ]);
 });
 
-test('buildIndex_hasAllFourGroupsInOrder', () => {
+test('buildIndex_withoutStations_hasTheOtherFourGroupsInOrder', () => {
   const groups = [...new Set(index.entries.map((e) => e.group))];
-  assert.deepEqual(groups, GROUP_ORDER);
+  assert.deepEqual(groups, GROUP_ORDER.filter((g) => g !== 'Bahnhöfe'));
   assert.equal(index.entries.filter((e) => e.group === 'Orte').length, 4);
   assert.equal(index.entries.filter((e) => e.group === 'Wahrzeichen').length, LANDMARKS.length);
 });
@@ -60,33 +60,65 @@ test('buildIndex_streetsAreNamedRoadsDeduplicatedAndSorted', () => {
   assert.ok(streets.includes('Limmatquai') && streets.includes('Bahnhofstrasse'));
 });
 
-test('buildIndex_addressesAreUniquePerStreetAndNumber', () => {
-  const addresses = labels(index.entries.filter((e) => e.group === 'Adressen'));
-  assert.equal(new Set(addresses).size, addresses.length);
-  for (const label of ['Limmatquai 55', 'Limmatquai 76', 'Rotwandstrasse 34']) assert.ok(addresses.includes(label), label);
+test('buildIndex_hasNoAddressEntries_justStreets', () => {
+  assert.equal(index.entries.filter((e) => e.group === 'Adressen').length, 0);
+  assert.ok(index.entries.length < 1500, `${index.entries.length} entries`);
 });
 
-test('search_limmatquai76_listsItFirst', () => {
-  const found = search(index, 'limmatquai 76');
-  assert.equal(found[0].label, 'Limmatquai 76');
-  assert.equal(found[0].group, 'Adressen');
+test('numbersFor_street_middleFirstThenNaturallySorted', () => {
+  const numbers = index.numbersFor('Limmatquai');
+  assert.equal(numbers[0].label, MIDDLE_LABEL);
+  const labels = numbers.slice(1).map((e) => e.label);
+  assert.ok(labels.includes('55') && labels.includes('76'));
+  assert.equal(new Set(labels).size, labels.length);
+  assert.deepEqual(labels, [...labels].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })));
+  assert.equal(numbers.find((e) => e.label === '76').title, 'Limmatquai 76');
+  assert.ok(index.numbersFor('Rotwandstrasse').some((e) => e.label === '34'));
+  assert.deepEqual(index.numbersFor('Gibtsnicht').map((e) => e.label), [MIDDLE_LABEL]);
 });
 
-test('search_wordStartsAndCase_limAnd76', () => {
-  const found = search(index, 'LIM 76');
-  assert.equal(found[0].label, 'Limmatquai 76');
-  assert.ok(found.every((e) => /^Limmatquai 76/.test(e.label) || /76/.test(e.label)));
+test('numbersFor_naturalOrder_2_2a_4_10', () => {
+  const tiny = buildIndex({ roads: [], buildings: [
+    { id: 1, st: 'Testgasse', addr: '10', ring: [[0, 0], [1, 0], [1, 1]] },
+    { id: 2, st: 'Testgasse', addr: '2a', ring: [[0, 0], [1, 0], [1, 1]] },
+    { id: 3, st: 'Testgasse', addr: '4', ring: [[0, 0], [1, 0], [1, 1]] },
+    { id: 4, st: 'Testgasse', addr: '2', ring: [[0, 0], [1, 0], [1, 1]] }
+  ] });
+  assert.deepEqual(tiny.numbersFor('Testgasse').slice(1).map((e) => e.label), ['2', '2a', '4', '10']);
+});
+
+test('searchNumbers_typedTextFiltersByNumberStart', () => {
+  assert.deepEqual(searchNumbers(index, 'Limmatquai', '76').map((e) => e.label), ['76']);
+  const sevens = searchNumbers(index, 'Limmatquai', '7').map((e) => e.label);
+  assert.ok(sevens.length > 1 && sevens.every((l) => l.startsWith('7')));
+  assert.equal(findNumber(index, 'Limmatquai', '76').title, 'Limmatquai 76');
+  assert.equal(findNumber(index, 'Limmatquai', '9999'), null);
+});
+
+test('search_limmatquai_listsOnlyTheStreet', () => {
+  const found = search(index, 'limmatquai');
+  assert.ok(found.every((e) => e.group !== 'Hausnummern'));
+  assert.deepEqual(found.map((e) => e.group), ['Orte', 'Strassen']);
+});
+
+test('searchWithNumber_limmatquai76_listsTheStreetAndRemembersTheNumber', () => {
+  const { rows, number } = searchWithNumber(index, 'limmatquai 76');
+  assert.equal(number, '76');
+  assert.ok(rows.length >= 1 && rows.every((e) => e.group === 'Strassen' || e.group === 'Orte'));
+  assert.ok(rows.some((e) => e.label === 'Limmatquai'));
+  assert.equal(searchWithNumber(index, 'limmatquai').number, null);
+});
+
+test('searchWithNumber_wordStarts_limAnd76', () => {
+  const { rows, number } = searchWithNumber(index, 'LIM 76');
+  assert.equal(number, '76');
+  assert.equal(rows[0].label, 'Limmatquai');
 });
 
 test('search_umlautInsensitive_bothSpellings', () => {
   for (const q of ['grossmuenster', 'grossmunster', 'GROSSMÜNSTER']) {
     assert.equal(search(index, q)[0].label, 'Grossmünster', q);
   }
-});
-
-test('search_streetBeforeItsAddresses_andSpotBeforeStreet', () => {
-  const found = search(index, 'limmatquai');
-  assert.deepEqual(found.slice(0, 2).map((e) => e.group), ['Orte', 'Strassen']);
 });
 
 test('search_emptyQuery_listsSpotsThenLandmarksCappedAt50', () => {
@@ -115,8 +147,8 @@ test('poseFor_landmark_isOnADrivableRoadNearItsBuilding_headingAlongTheRoad', ()
   }
 });
 
-test('poseFor_address_facesTheHouse', () => {
-  const entry = search(index, 'limmatquai 55')[0];
+test('poseFor_houseNumber_facesTheHouse', () => {
+  const entry = findNumber(index, 'Limmatquai', '55');
   const pose = poseFor(entry, world);
   const building = world.buildings.find((b) => b.id === entry.ref.id);
   const cx = building.ring.reduce((s, p) => s + p[0], 0) / building.ring.length;
@@ -133,4 +165,57 @@ test('poseFor_street_isOnThatStreet', () => {
   const pieces = world.roads.filter((r) => r.n === 'Bahnhofstrasse');
   const nearest = Math.min(...pieces.flatMap((r) => r.pts.map(([x, z]) => Math.hypot(x - pose.x, z - pose.z))));
   assert.ok(nearest < 120);
+});
+
+// #1568: the Bahnhöfe group, from data/stations.json (optional)
+const stationsFile = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/stations.json', import.meta.url), 'utf8'));
+const stationIndex = buildIndex(world, stationsFile.stations);
+const station = (name) => stationIndex.entries.find((e) => e.group === 'Bahnhöfe' && e.label === name);
+
+test('GROUP_ORDER_bahnhoefeComeAfterWahrzeichen_noAddresses', () => {
+  assert.deepEqual(GROUP_ORDER, ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen']);
+});
+
+test('buildIndex_stationsMissing_hasNoBahnhoefeGroup', () => {
+  assert.equal(index.entries.filter((e) => e.group === 'Bahnhöfe').length, 0);
+  assert.equal(buildIndex(world, undefined).entries.filter((e) => e.group === 'Bahnhöfe').length, 0);
+});
+
+test('buildIndex_stations_oneEntryPerStationWithItsKind', () => {
+  const entries = stationIndex.entries.filter((e) => e.group === 'Bahnhöfe');
+  assert.equal(entries.length, stationsFile.stations.length);
+  for (const name of ['Zürich Hauptbahnhof', 'Zürich Stadelhofen', 'Zürich Selnau', 'Zürich Enge', 'Central Polybahn', 'Polyterrasse ETH']) {
+    assert.ok(station(name), name);
+  }
+  assert.equal(station('Central Polybahn').sub, 'Standseilbahn');
+  assert.equal(station('Zürich Enge').sub, 'Bahnhof');
+});
+
+test('search_stadel_findsStadelhofen_withAndWithoutTheCityPrefix', () => {
+  assert.equal(search(stationIndex, 'stadel')[0].label, 'Zürich Stadelhofen');
+  const ranked = search(stationIndex, 'stadelhofen');
+  assert.equal(ranked[0].label, 'Zürich Stadelhofen');
+  assert.equal(ranked[0].group, 'Bahnhöfe');
+  assert.equal(search(stationIndex, 'zuerich stadelhofen')[0].label, 'Zürich Stadelhofen');
+  assert.equal(search(stationIndex, 'zürich enge')[0].label, 'Zürich Enge');
+});
+
+test('search_stationWithoutPrefix_rankedBeforeStreetsWithTheSameWord', () => {
+  const found = search(stationIndex, 'selnau');
+  assert.equal(found[0].label, 'Zürich Selnau');
+});
+
+test('search_hauptbahnhof_landmarkBeforeStation', () => {
+  const found = search(stationIndex, 'hauptbahnhof');
+  assert.deepEqual(found.slice(0, 2).map((e) => `${e.group}:${e.label}`), ['Wahrzeichen:Hauptbahnhof', 'Bahnhöfe:Zürich Hauptbahnhof']);
+});
+
+test('poseFor_station_isTheNearestDrivableRoadPointHeadingTowardsIt', () => {
+  for (const s of stationsFile.stations) {
+    const pose = poseFor(station(s.name), world);
+    assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.z) && Number.isFinite(pose.th), s.name);
+    assert.ok(pose.distance < 150, `${s.name}: ${pose.distance.toFixed(0)} m from the road`);
+    const ahead = Math.cos(pose.th) * (s.x - pose.x) + Math.sin(pose.th) * (s.z - pose.z);
+    assert.ok(ahead >= 0, `${s.name}: heading towards the station`);
+  }
 });

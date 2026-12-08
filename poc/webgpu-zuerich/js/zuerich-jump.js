@@ -1,10 +1,15 @@
-// #1538: the Zürich jump directory (J): spots, landmarks, streets and addresses, searchable, each with a pose for the car.
+// #1538: the Zürich jump directory (J): spots, landmarks, stations (#1568) and streets, searchable, each with a pose for the car.
+// #1569: house numbers are a second step per street (numbersFor); every entry knows its Kreis and Quartier (zuerich-districts.js).
 // Pure: no three.js, no DOM, so node --test can load it.
 import { SPOTS } from './zuerich-spots.js';
 import { startPose } from './zuerich-start.js';
 import { nearestRoadPoint } from './zuerich-beam.js';
+import { foldText, wordsOf, keysOf } from './zuerich-text.js';
+import { districtsOfPoints, districtLabel, parseFilter, mergeFilters, passes } from './zuerich-districts.js';
 
-export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Strassen', 'Adressen'];
+export { foldText };
+
+export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen'];
 export const MAX_RESULTS = 50;
 const MAX_RANGE_SPAN = 140;   // a house-number range wider than this keeps only its two ends
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
@@ -22,16 +27,9 @@ export const LANDMARKS = [
   { name: 'Opernhaus', id: 31966519, address: 'Sechseläutenplatz 1' }
 ];
 
-/** Lower case, umlauts as ae/oe/ue ('ae') or as the bare vowel ('plain'), ß as ss, other accents dropped. */
-export function foldText(text, mode = 'ae') {
-  let s = String(text ?? '').toLowerCase().replace(/ß/g, 'ss');
-  if (mode === 'ae') s = s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
-const wordsOf = (folded) => folded.split(/[^a-z0-9]+/).filter(Boolean);
-
 const HOUSE_RE = /^(\d+)([a-z]?)$/i;
+const NUMBER_QUERY_RE = /^\d+[a-z]?$/i;
+export const MIDDLE_LABEL = 'Strasse (Mitte)';
 const letters = (from, to) => {
   const out = [];
   for (let c = from.charCodeAt(0); c <= to.charCodeAt(0); c++) out.push(String.fromCharCode(c));
@@ -83,37 +81,75 @@ const narrowness = (addr) => {
   return Math.max(...nums) - Math.min(...nums);
 };
 
-function makeEntry(group, label, ref, sub = '') {
+/** `alias` is a second spelling that matches as well (a station without its 'Zürich ' prefix); `points` give its Kreis and Quartier. */
+function makeEntry(group, label, ref, { sub = '', alias = '', points = [], districts = null } = {}) {
+  const found = districtsOfPoints(points, districts);
   return {
-    group, label, sub, ref,
-    keys: ['ae', 'plain'].map((mode) => wordsOf(foldText(label, mode)))
+    group, label, sub, ref, keys: keysOf(label), aliasKeys: alias ? keysOf(alias) : null,
+    kreise: found.kreise, quartiere: found.quartiere, where: districtLabel(found)
   };
 }
 
-function addressEntries(buildings) {
-  const chosen = new Map();   // label -> { building, span }
+const CITY_PREFIX = /^Zürich\s+/;
+
+const centroid = (ring) => [[ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[1], 0) / ring.length]];
+
+// #1568: data/stations.json -- railway stations and halts of the slice, merged by name by pipeline/stations_osm.py
+function stationEntries(stations, districts) {
+  return (stations ?? [])
+    .filter((s) => s.name && Number.isFinite(s.x) && Number.isFinite(s.z))
+    .map((s) => makeEntry('Bahnhöfe', s.name, { kind: 'station', x: s.x, z: s.z },
+      { sub: s.kind ?? '', alias: s.name.replace(CITY_PREFIX, ''), points: [[s.x, s.z]], districts }));
+}
+
+function streetEntries(roads, districts) {
+  const pointsByName = new Map();
+  for (const road of roads) {
+    if (!road.n) continue;
+    if (!pointsByName.has(road.n)) pointsByName.set(road.n, []);
+    pointsByName.get(road.n).push(...road.pts);
+  }
+  return [...pointsByName.keys()].sort((a, b) => a.localeCompare(b, 'de'))
+    .map((name) => makeEntry('Strassen', name, { kind: 'street', street: name }, { points: pointsByName.get(name), districts }));
+}
+
+function buildingsByStreet(buildings) {
+  const byStreet = new Map();
   for (const building of buildings) {
     if (!building.st || !building.addr) continue;
+    if (!byStreet.has(building.st)) byStreet.set(building.st, []);
+    byStreet.get(building.st).push(building);
+  }
+  return byStreet;
+}
+
+/** The house numbers of one street, naturally sorted (2, 2a, 4 ... 10), the street's middle first: entries of the number step. */
+function numberEntries(street, buildings, districts) {
+  const chosen = new Map();   // number -> { building, span, area }
+  for (const building of buildings) {
     const span = narrowness(building.addr);
     for (const no of expandHouseNumbers(building.addr)) {
-      const label = `${building.st} ${no}`;
-      const known = chosen.get(label);
+      const known = chosen.get(no);
       if (known && (known.span < span || (known.span === span && known.area >= ringArea(building.ring)))) continue;
-      chosen.set(label, { building, span, area: ringArea(building.ring) });
+      chosen.set(no, { building, span, area: ringArea(building.ring) });
     }
   }
-  return [...chosen]
-    .sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true }))
-    .map(([label, { building }]) => makeEntry('Adressen', label, { kind: 'building', id: building.id, ring: building.ring }));
+  const middle = { group: 'Hausnummern', label: MIDDLE_LABEL, title: street, ref: { kind: 'street', street }, keys: keysOf('mitte'), aliasKeys: null, kreise: [], quartiere: [] };
+  const numbers = [...chosen].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })).map(([no, { building }]) => {
+    const found = districtsOfPoints(centroid(building.ring), districts);
+    return {
+      group: 'Hausnummern', label: no, title: `${street} ${no}`, ref: { kind: 'building', id: building.id, ring: building.ring },
+      keys: keysOf(no), aliasKeys: null, kreise: found.kreise, quartiere: found.quartiere
+    };
+  });
+  return [middle, ...numbers];
 }
 
-function streetEntries(roads) {
-  const names = [...new Set(roads.filter((road) => road.n).map((road) => road.n))].sort((a, b) => a.localeCompare(b, 'de'));
-  return names.map((name) => makeEntry('Strassen', name, { kind: 'street', street: name }));
-}
-
-/** The whole directory: { entries (group order), missing (landmarks not in the slice) }. world is { roads, buildings }. */
-export function buildIndex(world) {
+/**
+ * The whole directory: { entries (group order), missing (landmarks not in the slice), numbersFor(street), districts }.
+ * world is { roads, buildings }; stations (#1568) and the prepared districts (#1569) are optional.
+ */
+export function buildIndex(world, stations = [], districts = null) {
   const byId = new Map(world.buildings.map((building) => [building.id, building]));
   const missing = [];
   const landmarks = [];
@@ -123,11 +159,19 @@ export function buildIndex(world) {
       missing.push(landmark.name);
       continue;
     }
-    landmarks.push(makeEntry('Wahrzeichen', landmark.name, { kind: 'building', id: building.id, ring: building.ring }, landmark.address));
+    landmarks.push(makeEntry('Wahrzeichen', landmark.name, { kind: 'building', id: building.id, ring: building.ring },
+      { sub: landmark.address, points: centroid(building.ring), districts }));
   }
-  const spots = SPOTS.map((spot) => makeEntry('Orte', spot.name, { kind: 'street', street: spot.street }));
-  const entries = [...spots, ...landmarks, ...streetEntries(world.roads), ...addressEntries(world.buildings)];
-  return { entries, missing };
+  const spots = SPOTS.map((spot) => makeEntry('Orte', spot.name, { kind: 'street', street: spot.street },
+    { points: world.roads.filter((road) => road.n === spot.street).flatMap((road) => road.pts), districts }));
+  const entries = [...spots, ...landmarks, ...stationEntries(stations, districts), ...streetEntries(world.roads, districts)];
+  const byStreet = buildingsByStreet(world.buildings);
+  const cache = new Map();
+  const numbersFor = (street) => {
+    if (!cache.has(street)) cache.set(street, numberEntries(street, byStreet.get(street) ?? [], districts));
+    return cache.get(street);
+  };
+  return { entries, missing, numbersFor, districts };
 }
 
 // Greedy match of every query word to a word start of the entry: in order (from the first word, anywhere), else in any order.
@@ -155,20 +199,19 @@ function anyOrder(queryWords, words) {
 
 function rankOf(entry, queryText) {
   let best = -1;
-  ['ae', 'plain'].forEach((mode, i) => {
-    const queryWords = wordsOf(foldText(queryText, mode));
-    const rank = matchRank(queryWords, entry.keys[i]);
-    if (rank >= 0 && (best < 0 || rank < best)) best = rank;
+  [entry.keys, entry.aliasKeys].filter(Boolean).forEach((keys) => {
+    ['ae', 'plain'].forEach((mode, i) => {
+      const rank = matchRank(wordsOf(foldText(queryText, mode)), keys[i]);
+      if (rank >= 0 && (best < 0 || rank < best)) best = rank;
+    });
   });
   return best;
 }
 
-/** Up to MAX_RESULTS entries for the query: every word a word start, best match first; an empty query lists the start of the directory. */
-export function search(index, query, limit = MAX_RESULTS) {
-  if (!wordsOf(foldText(query, 'ae')).length) return index.entries.slice(0, limit);
+function ranked(entries, text, limit) {
   const hits = [];
-  for (const entry of index.entries) {
-    const rank = rankOf(entry, query);
+  for (const entry of entries) {
+    const rank = rankOf(entry, text);
     if (rank >= 0) hits.push({ entry, rank });
   }
   hits.sort((a, b) => a.rank - b.rank
@@ -176,6 +219,58 @@ export function search(index, query, limit = MAX_RESULTS) {
     || a.entry.label.length - b.entry.label.length
     || a.entry.label.localeCompare(b.entry.label, 'de', { numeric: true }));
   return hits.slice(0, limit).map((hit) => hit.entry);
+}
+
+function searchIn(entries, query, districts, extra, limit) {
+  const parsed = parseFilter(query, districts);
+  const filtered = (filter) => entries.filter((entry) => passes(filter, entry));
+  const text = parsed.text;
+  if (parsed.quartierOnly) {   // 'rathaus' is a landmark as well as a Quartier: a place of that name wins, else list the Quartier
+    const named = ranked(filtered(extra), query, limit);
+    if (named.length) return named;
+  }
+  const pool = filtered(mergeFilters(parsed.filter, extra));
+  return wordsOf(foldText(text, 'ae')).length ? ranked(pool, text, limit) : pool.slice(0, limit);
+}
+
+/**
+ * Up to MAX_RESULTS entries for the query: every word a word start, best match first; an empty query lists the start of the directory.
+ * Filter tokens in the query (`k1`, `kreis 4`, a Quartier name) and `extra` (a { kreise, quartiere } filter of Sets, the dialog's chips)
+ * restrict the result to those districts.
+ */
+export function search(index, query, limit = MAX_RESULTS, extra = null) {
+  return searchIn(index.entries, query, index.districts, extra, limit);
+}
+
+/**
+ * The first step of the dialog: { rows, number }. A query that ends in a house number ('limmatquai 76') finds nothing as text; its rows
+ * are then the streets of the words before it and `number` is the number to jump to (or to start the number step with).
+ */
+export function searchWithNumber(index, query, extra = null) {
+  const rows = search(index, query, MAX_RESULTS, extra);
+  if (rows.length) return { rows, number: null };
+  const text = parseFilter(query, index.districts).text.trim().split(/\s+/);
+  const last = text.at(-1);
+  if (text.length < 2 || !NUMBER_QUERY_RE.test(last)) return { rows, number: null };
+  const lead = query.replace(new RegExp(`\\s*${last}\\s*$`), '');
+  const streets = search(index, lead, MAX_RESULTS * 4, extra).filter((entry) => entry.group === 'Strassen' || entry.group === 'Orte');
+  return { rows: streets.slice(0, MAX_RESULTS), number: streets.length ? last : null };
+}
+
+/** The number step: the street's house numbers (and its middle) that match the typed text and the district filters. */
+export function searchNumbers(index, street, query, extra = null) {
+  const parsed = parseFilter(query, index.districts);
+  const pool = index.numbersFor(street).filter((entry) => entry.label === MIDDLE_LABEL || passes(mergeFilters(parsed.filter, extra), entry));
+  const text = parsed.text.trim();
+  if (!text) return pool;
+  const folded = foldText(text, 'plain');
+  return pool.filter((entry) => entry.label !== MIDDLE_LABEL && foldText(entry.label, 'plain').startsWith(folded));
+}
+
+/** The number entry of a street whose label is exactly `number`, else null. */
+export function findNumber(index, street, number) {
+  const wanted = foldText(number, 'plain');
+  return index.numbersFor(street).find((entry) => entry.label !== MIDDLE_LABEL && foldText(entry.label, 'plain') === wanted) ?? null;
 }
 
 // Sample points along a ring: every vertex and the points every ~8 m on its edges.
@@ -190,6 +285,12 @@ function ringSamples(ring) {
   return out;
 }
 
+// The road point `hit` with its heading turned along the road towards (tx, tz).
+function facing(hit, tx, tz) {
+  const ahead = Math.cos(hit.th) * (tx - hit.x) + Math.sin(hit.th) * (tz - hit.z);
+  return { x: hit.x, z: hit.z, th: ahead < 0 ? hit.th + Math.PI : hit.th, distance: hit.distance };
+}
+
 /** The road point in front of a building: the drivable road nearest its outline, heading along the road towards the house. */
 export function frontPose(ring, roads) {
   let best = null;
@@ -200,8 +301,13 @@ export function frontPose(ring, roads) {
   if (!best) return null;
   const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
   const cz = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
-  const ahead = Math.cos(best.th) * (cx - best.x) + Math.sin(best.th) * (cz - best.z);
-  return { x: best.x, z: best.z, th: ahead < 0 ? best.th + Math.PI : best.th, distance: best.distance };
+  return facing(best, cx, cz);
+}
+
+/** #1568: the drivable road point nearest a station, heading along the road towards it. */
+export function stationPose({ x, z }, roads) {
+  const hit = nearestRoadPoint(x, z, roads);
+  return hit ? facing(hit, x, z) : null;
 }
 
 function streetPose(street, roads) {
@@ -213,5 +319,7 @@ function streetPose(street, roads) {
 
 /** Where the car goes for an entry: { x, z, th, distance } (distance: metres from the building, 0 for a street) or null. */
 export function poseFor(entry, world) {
-  return entry.ref.kind === 'street' ? streetPose(entry.ref.street, world.roads) : frontPose(entry.ref.ring, world.roads);
+  const { ref } = entry;
+  if (ref.kind === 'street') return streetPose(ref.street, world.roads);
+  return ref.kind === 'station' ? stationPose(ref, world.roads) : frontPose(ref.ring, world.roads);
 }

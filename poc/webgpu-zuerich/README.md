@@ -16,7 +16,8 @@ untouched.
 
 - `W` / `↑` / `Space` gas, `S` / `↓` brake and reverse, `A` / `D` / `←` / `→` steer, `Ctrl` handbrake, `N` nitro:
   the game's keys and the game's handling (see below)
-- `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
+- `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `Shift+R` wet roads (#1547: was `R`)
+- `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
@@ -93,34 +94,50 @@ outermost loop (default 600 m).
   about 32 km/h, slower into bends, in the chase camera. It re-poses the car only to turn at a dead end of the route, to get it
   going again after 3 s without getting 1.5 m further (a *stuck* finding), or when it has lost the route.
 - **Checks** (`js/zuerich-patrol-checks.js`, each node-tested against a real case in `world.json` and a clean one), for every
-  house, water sample, deck end and road within 60 m of the car. They measure what is drawn: since #1541 the terrain mesh is
+  house, water sample, deck end and road within 60 m of the car; a house's roof in the facade mode on screen. They measure what is drawn: since #1541 the terrain mesh is
   the 4 m data's own triangles (`js/zuerich-terrain.js`) and `heightAt` samples exactly those, so the drawn ground is the
   ground buildings, roads and the car are placed on; road ribbons get a vertex every 2 m so they follow it.
 
   | Kind (panel) | Measured | Threshold |
   |---|---|---|
   | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
-  | Gelände an der Fassade | highest drawn ground along the footprint over the ground the facade starts from (centre) | 1.5 m |
+  | Dach schwebt | the roof's walls in the facade mode on screen (#1547): none, or a wall mesh over WebGPU's 8 vertex buffers (WebGPU draws none of it), or the roof's lowest point over the walls' lowest top | 0.3 m |
+  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (#1543; a wall with no rows under the eaves is left out) | 1.5 m |
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
+  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as drawn (#1547) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
   back where it was and drives on; *Ende* stops. While paused the keys drive.
+- **Funde kopieren / Liste leeren** (#1547): the findings stay in `localStorage` (`zh-patrol-findings`, the newest 500) and are
+  back in the panel after a reload; a new patrol adds to the list. *Funde kopieren* puts a plain-text list on the clipboard
+  (`js/zuerich-patrol-report.js`, node-tested): a header with the page version (`version.js`), the world's build date, date
+  and time, the patrol's centre and radius and the count per kind, then one line per finding, oldest first:
+  `Dach schwebt · 21.4 m · x 42.0 z -158.3 · id 285612569 · Abgeleitet @42.0,-158.3 id=285612569 mode=derived kind=roof`
+  (the tail after `@` is for tools). Without `navigator.clipboard` (plain http) it copies through a hidden textarea. *Liste
+  leeren* empties it; *Ende* asks whether to empty it too.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
-  first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`.
+  first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
+  `report()` (the clipboard text), `copy()`, `clear()`.
 - **Shots for review**: `tools/patrol_shots.py` runs the patrol in the GPU browser (`PW_CDP_ENDPOINT`, as the tests) at 1920x1080
-  without the HUD, photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
+  without the HUD, once per facade mode (`--modes`, default `derived,procedural,photo`, a fresh page each, output in
+  `--out/<mode>/` and the counts of all modes in `--out/summary.json`), photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
   chase view every `--every` metres, and writes `findings.json` and 4x4 contact sheets (ffmpeg) into `--out`. `?warp=` (1 to 8)
-  runs the simulation faster; the script uses 6 so r 400 fits its 9-minute `--budget`. Run it in the foreground:
+  runs the simulation faster; the script uses 6 so r 400 fits its 9-minute `--budget` per mode (about 5.5 min in the GPU browser). Run it in the foreground:
 
   ```bash
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
   ```
+
+  `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
+  (`parseFindingsReport`, the `@x,z id=… mode=… kind=…` tail), and for each finding the script sets its facade mode, beams the
+  car to the viewpoint *Hin* uses (`window.__poc.patrol.showAt`), marks it with the red column and takes a shot; `replay.json`
+  and a contact sheet go into `--out`. The header and any chat text around the lines are skipped.
 
 ## Debug window
 
@@ -140,18 +157,22 @@ direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when t
 
 All data lives in `data/` and `facades/` next to the page; the game's `data/` folder and region table are unchanged.
 
-**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` on 2026-12-07
-with the generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC):
+**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` with the
+generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC), first on
+2026-12-07, rebuilt on 2026-12-08 with every building (#1555):
 
 ```bash
 python pipeline/osm.py world --bbox 8.528 47.362 8.556 47.382 \
-  --extract cache/osm/switzerland-latest.osm.pbf --out out/zuerich
+  --extract cache/osm/switzerland-latest.osm.pbf --out out/zuerich --all-buildings
 ```
 
 The bbox is snapped to 250 m LV95: frame E 2682250 … 2684500, N 1246250 … 1248500 (2.25 km square), origin
-47.371939 / 8.542539, base 399 m. 3990 buildings, 2341 roads, 41 water areas (the Limmat and the north end of the
-lake). A generated world keeps buildings within 30 m of a street plus big and public ones, so **some courtyard
-buildings drop out**.
+47.371939 / 8.542539, base 399 m. 4653 buildings, 2341 roads, 41 water areas (the Limmat and the north end of the
+lake). A generated world keeps only buildings within 30 m of a street plus big and public ones; `--all-buildings`
+(the PoC only, the game's worlds keep the rule) drops that rule, so the Altstadt around the Lindenhof is whole:
+3990 → **4653 buildings** (+663; 17 → 98 within 120 m of the Lindenhof). Every other key of the world, and every
+one of the 3990 earlier buildings, is unchanged (a rebuild without the flag reproduces the 2026-12-07 file exactly).
+Still left out, as before: building types such as `roof` and `construction`, and footprints under 20 m².
 
 **Construction era** (`data/gwr.json`), from the federal building register, Kanton Zürich extract:
 
@@ -161,8 +182,8 @@ python pipeline/gwr_ch.py join --world poc/webgpu-zuerich/data/world.json \
   --gwr cache/gwr/zuerich.json --out poc/webgpu-zuerich/data/gwr.json
 ```
 
-The fetch box is wider than the world bbox so that it covers the snapped frame. **3909 of 3990 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
-Altstadt houses) the oldest known year wins. The 81 without a match get a deliberately **neutral** look (flat grey, a
+The fetch box is wider than the world bbox so that it covers the snapped frame. **4567 of 4653 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
+Altstadt houses) the oldest known year wins. The 86 without a match get a deliberately **neutral** look (flat grey, a
 plain grid), never a guessed era.
 
 **Limmatquai photos** (`facades/`), rectified Mapillary crops cut by `pipeline/facades.py` (#1367):
@@ -192,9 +213,20 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   band), string courses, balconies and the ground storey (shop, arcade, plain). Only these derived values are stored,
   no image data. `js/zuerich-facade-params.js` parses and validates the file (a missing file or a bad entry just leaves
   that house procedural). The walls are the same; one extra material (`createDerivedFacadeMaterial` in
-  `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The street wall
+  `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The four ride in
+  one interleaved vertex buffer (#1547): a WebGPU device binds 8 vertex buffers unless more are asked for, and with one
+  buffer each the derived walls needed 9, so WebGPU drew none of them and the 21 roofs floated (the WebGL2 test path drew
+  them; Limmatquai 76 "looked the same in both modes" there). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the
+  buffers of both wall meshes; `derivedSelection` says for every house of `facade-params.json` whether it gets the derived
+  facade or why not, and `window.__poc.derivedDrawn` lists the houses whose derived walls are drawn (all 21). The street wall
   gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
   every other house. Houses without an entry always stay procedural.
+- **Window rows on a slope** (#1543): the storey grid of a house starts at the terrain height at its centre, but each wall
+  starts its window rows at the first whole storey that the highest ground along *that* wall rises at most 1 m over
+  (`rowStart` in `js/zuerich-building-plan.js`, about a sill's height); below it the wall is plain plinth. The per-wall
+  start rides in a `rowStart` vertex attribute that the procedural, derived and photo facades all respect (the photo band
+  starts there too, its texture cut to match). On flat ground nothing changes; 1014 of the 3990 houses have a wall that starts
+  higher. A wall that climbs along its length starts all its rows at its highest point, so its low end shows more plinth.
 - **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
   wall, but only **above the ground storey** (#1494): the crops show parked cars, people, signs and trees at street
   level, so the ground floor with its shopfronts stays procedural. The quad starts one storey up (the storey height
@@ -202,6 +234,51 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   stretched more than before. A single-storey building has nothing above its ground floor and gets no photo. The crop
   still spans the full wall width and reaches the eaves, so a mismatch between photo and footprint shows.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
+- **Parks and squares** (#1555, `data/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
+  `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
+  tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
+  gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
+  any (the Lindenhof's 55 limes), else a scatter one per 14 m cell at most, 2.5 m off paths, 2 m off road edges and 3 m
+  off walls; paved squares get only their mapped trees. Broadleaf trees with the game's own deciduous crown
+  (`treegeo.js`, 80 triangles), unlike the forests' conifers. As the game's forest trees they cast **no real-time
+  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees are three instanced
+  meshes (blobs, trunks, crowns), three draw calls. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
+  measuring hook). 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
+  (`pipeline/parks_osm.py`, the game's worlds are not touched):
+
+  ```bash
+  python pipeline/parks_osm.py --pbf cut.osm.pbf --world poc/webgpu-zuerich/data/world.json \
+    --out poc/webgpu-zuerich/data/parks.json
+  ```
+
+  `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
+- **Railway tracks** (#1553, `js/zuerich-rail.js` pure, `js/zuerich-rail-mesh.js` meshes): the track field behind the
+  Hauptbahnhof and every other `railway=rail` track of the slice that runs in the open. `world.json` has 385 `rail`
+  polylines (one per OSM track, two of them exact copies) and 2 `railBridges`; 306 are drawn (24.7 km), 77 left out as
+  underground (14.3 km). Four kinds of mesh: one **ballast bed** for all tracks (marching triangles over the distance to the
+  nearest track on a 2 m grid, so parallel tracks and switches share one surface and nothing overlaps), **sleepers** as
+  instanced boxes (about 38 000), the two **rails** per track merged, and **slabs** under the stretches
+  that ride above the ground (the spans over the Sihl, the two rail bridges). Colours are the game's `TEX.rail`.
+  - **Seat:** the terrain under the centreline every 2 m, as the upper envelope smoothed over 6 m along the track
+    network (the 4 m height data steps at platform edges; a rail laid on it sample by sample waves). Tracks that meet
+    have one height where they meet. Over water the track runs level from bank to bank. On a rail bridge it follows the
+    measured deck profile, as in the game, and a ground track that meets the bridge leaves it at 4 % at most.
+  - **Underground rule.** The data carries no `tunnel` or `layer` for rail (the pipeline drops them), so a polyline is
+    left out as a whole when it (a) crosses a ground-level road (in this slice no track crosses a road at grade), (b)
+    runs for a third of its length or more under buildings or open water, or ends in open water, or (c) belongs to a
+    run of joined polylines of 150 m or less that nowhere joins the drawn network, a rail bridge or the slice edge (the
+    stubs left between tunnels). No hand-picked ids. Samples of a drawn track inside a house get no sleepers or rails.
+  - **Cost** (PR#1560): the bed is drawn in 250 m chunks, sleepers and rails in 100 m chunks (at most 125 draw calls,
+    fewer in view), so the renderer skips what is out of view. A chunk more than 120 m from the camera is drawn in a far
+    version (a sleeper is its top face, a rail its head); sleepers fade into the ballast from 180 m and are not drawn
+    beyond 300 m. The rails are not metallic: the pipeline marches a screen-space reflection ray for every metallic
+    pixel, which was the biggest single cost. The tracks are drawn before the ground, top down, so a pixel of the field
+    is shaded once.
+  - **Not drivable.** Nothing in the drive world changes; the car drives through the rails. The ground under the
+    tracks is paved, not grass.
+  - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
+    Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
+    catenary, platforms or signals.
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
@@ -236,9 +313,10 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).
+- `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
@@ -251,6 +329,45 @@ races, i18n, release or hub card. Zürich is not a game region. The Sisseln and 
 ## Jump directory (J, #1538)
 
 `J` opens a searchable directory (German UI, keyboard first: type, arrows, Enter jumps, Esc closes): the spots, nine landmarks
-(OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), every named street, and every street + house number from
-the buildings' `st`/`addr` (ranges such as `3–5` and lists such as `34,36` expanded). Search is case- and umlaut-insensitive and
-matches word starts (`lim 76` finds `Limmatquai 76`). A jump uses the map's beam: the nearest drivable road point, facing the house.
+(OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), the railway stations (below) and **one row per named street**.
+Search is case- and umlaut-insensitive and matches word starts (`lim` finds `Limmatquai`). A jump uses the map's beam: the nearest
+drivable road point, facing the house.
+
+**House numbers are a second step (#1569).** Enter on a street opens the street's numbers from the buildings' `st`/`addr` (ranges such as `3–5`
+and lists such as `34,36` expanded), naturally sorted (2, 2a, 4 ... 10), with `Strasse (Mitte)` first for the street's midpoint. Type to
+filter the numbers, arrows move through the grid, Enter jumps, Esc (or Backspace in the empty field) goes back to the street list.
+`limmatquai 76` in the first step still shows only the street, and Enter jumps straight to Limmatquai 76 (a number the street does
+not have opens the number step with it typed).
+
+**Kreis and Quartier (#1569).** Every row shows `Kreis 1 · Lindenhof` (a street across several Quartiere lists all of them), found by
+point-in-polygon in `data/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
+chips (Enter toggles, Esc returns to the field), or type a token: `k1`, `kreis 1`, `kreis1`, or a Quartier name (`lindenhof gasse`,
+`muehlebach`). A Quartier name alone stays a search for a place of that name (`rathaus` is the landmark), and lists the Quartier
+only when nothing is called so. Without `districts.json` the page has no Kreis/Quartier text and no chips.
+
+`data/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
+`admin_level=9` are the twelve Stadtkreise (`name` `Kreis N`; Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry the number in
+`alt_name`), `admin_level=10` the 34 Quartiere, each assigned to the Kreis it overlaps most. Polygons are in world metres, clipped to the
+slice plus 100 m and simplified to 2 m (8 Kreise and 17 Quartiere reach the slice, 18 KB):
+
+```bash
+osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o boundaries.osm.pbf
+python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/districts.json
+```
+
+### Bahnhöfe (#1568)
+
+The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the slice (S-Bahn, SZU, funicular stations such as the
+Polybahn; no tram or bus stops, no `station=subway`), named as in OSM, with its kind (Bahnhof, Haltestelle, Standseilbahn) as the
+second line. `data/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
+
+```bash
+osmium extract -b 8.525,47.359,8.560,47.385 -s simple -o cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
+python pipeline/stations_osm.py --pbf cut.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/stations.json
+```
+
+Six stations lie in the slice: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
+A station mapped several times under one name is merged to one entry (the station node wins over an area outline). Search matches
+with and without the `Zürich ` prefix (`stadel`, `stadelhofen` and `zürich stadelhofen` all find Zürich Stadelhofen). The jump goes to
+the nearest drivable road point, facing the station. Without `stations.json` the page simply has no Bahnhöfe group. `x`/`z` are world
+metres (`x = E - origin.E`, `z = -(N - origin.N)`), so the file carries over to the tiled world (#1551) by re-running the script with its frame.

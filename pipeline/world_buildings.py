@@ -181,7 +181,8 @@ def build(areas, roads, clip, house_dist=30.0, big_area=1000.0, exclude_ids=froz
             continue
         if not clip.contains(p.centroid):
             continue
-        near = tree is not None and len(tree.query(p, predicate="dwithin", distance=house_dist)) > 0
+        keep_every = house_dist is None   # #1555: no street rule (the Zürich PoC keeps every building)
+        near = keep_every or (tree is not None and len(tree.query(p, predicate="dwithin", distance=house_dist)) > 0)
         in_quarter = not near and quarters is not None and quarters.contains(p.centroid)
         listed = not near and not in_quarter and a.id in keep_ids     # named landmark kept by id (#46)
         public = not near and not in_quarter and not listed and t["building"] in PUBLIC   # #761: stations, churches, schools …
@@ -199,7 +200,7 @@ def build(areas, roads, clip, house_dist=30.0, big_area=1000.0, exclude_ids=froz
             rec["rh"] = round(rise, 1)
         out.append(rec); polys.append(p); own.append(join_numbers([t.get("addr:housenumber", "")]))
         own_street.append(t.get("addr:street", "").strip())
-        stats["kept_near" if near else "kept_area" if in_quarter else "kept_landmark" if listed else "kept_public" if public else "kept_big"] += 1
+        stats["kept_all" if keep_every else "kept_near" if near else "kept_area" if in_quarter else "kept_landmark" if listed else "kept_public" if public else "kept_big"] += 1
     per_poly = nodes_per_polygon(polys, addr_nodes)
     _assign_numbers(out, own, per_poly, stats)
     _assign_streets(out, own_street, per_poly, stats)

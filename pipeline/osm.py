@@ -221,7 +221,7 @@ def cmd_world(a) -> int:
     rect = tuple(a.lv95) if a.lv95 else frame_mod.from_lonlat(*a.bbox)
     try:
         files = region.build_world(rect, a.out, extract=a.extract, pbf=a.pbf, cache=Path(a.cache), dsm=not a.no_dsm,
-                                   progress=lambda s: log(f"step: {s}"))
+                                   progress=lambda s: log(f"step: {s}"), house_dist=None if a.all_buildings else 30.0)
     except frame_mod.FrameError as e:
         log(f"frame refused ({e.code}): {e}")
         return 2
@@ -265,6 +265,8 @@ def main(argv=None) -> int:
     w.add_argument("--out", required=True, help="output folder")
     w.add_argument("--cache", default="cache", help="swisstopo tile cache (swissalti3d/, swisssurface3d/)")
     w.add_argument("--no-dsm", action="store_true", help="skip swissSURFACE3D building heights (~850 MB of tiles per 15 km2)")
+    w.add_argument("--all-buildings", action="store_true",
+                   help="#1555: keep every building, not only those within 30 m of a street (the Z\u00fcrich PoC)")
     a = ap.parse_args(argv)
     if a.cmd == "cut":
         return cmd_cut(a)

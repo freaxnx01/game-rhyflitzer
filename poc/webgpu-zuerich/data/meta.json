@@ -25,7 +25,7 @@
   "crs": "EPSG:2056"
  },
  "base": 399.0,
- "built": "2026-12-07T10:18:24+00:00",
+ "built": "2026-12-08T12:10:22+00:00",
  "extract": {
   "file": "switzerland-latest.osm.pbf",
   "modified": "2026-12-07T10:15:28+00:00"
@@ -33,7 +33,7 @@
  "race": false,
  "counts": {
   "roads": 2341,
-  "buildings": 3990,
+  "buildings": 4653,
   "forests": 5,
   "villages": 1,
   "jlist": 15

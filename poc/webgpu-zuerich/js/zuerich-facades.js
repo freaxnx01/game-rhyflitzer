@@ -1,5 +1,5 @@
 // PoC Zürich (#1485): TSL facade materials. One material per (era, category) group, not per building.
-// The walls carry `uv` = (metres along the wall, metres up from the ground) and a `facade` attribute
+// The walls carry `uv` = (metres along the wall, metres up from the ground), `rowStart` (#1543) and a `facade` attribute
 // = (bay width, storey height, seed): the wall's length is a whole number of bays (fitBays), so bay edges
 // land on the wall corners and a window is never cut by one. A wall with no bay has bay width 0: plain wall.
 import * as THREE from 'three/webgpu';
@@ -26,6 +26,10 @@ const wallSeed = () => floor(attribute('facade', 'vec3').z.add(0.5));
 
 const hash = Fn(([p]) => fract(p.dot(vec2(127.1, 311.7)).sin().mul(43758.5453)));
 
+// #1543: 1 from where this wall's window rows start (`rowStart`, metres over the facade's ground, by wall), 0 below: the
+// plinth under them stays plain where the ground climbs along a wall on a slope.
+const rowsOn = () => step(attribute('rowStart', 'float').sub(0.001), uv().y);
+
 // Per era: plaster colours, glass, window rectangle inside one bay cell (x0, x1, y0, y1), the share of windows
 // lit at night, and how metallic the wall reads. `unknown` is deliberately plain: grey render, small square grid.
 const ERA_LOOK = {
@@ -49,7 +53,7 @@ function windowMask(look, shop) {
   const w = uv().y.div(max(facade.y, 0.001));
   const fw = fwidth(vec2(u, w)).toVar();
   const rect = (r) => filteredPulse(fract(u), r[0], r[1], fw.x).mul(filteredPulse(fract(w), r[2], r[3], fw.y));
-  const isGround = step(0.0, w).mul(step(w, 1.0));
+  const isGround = step(0.0, w).mul(step(w, 1.0)).mul(rowsOn());
   const pane = shop ? select(isGround.greaterThan(0.5), rect(SHOPFRONT), rect(look.window)) : rect(look.window);
   // One decision per window cell: the hash sees only the cell index, never a position inside the cell.
   const seed = wallSeed();
@@ -64,7 +68,7 @@ function windowMask(look, shop) {
   const shopLit = mix(shopCellLit, float(SHOP_LIT), aliasing);
   return {
     // no window rows above the eaves: a gable end rises above them as plain wall
-    pane: pane.mul(hasBays).mul(step(0.0, w)).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))),
+    pane: pane.mul(hasBays).mul(step(0.0, w)).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))).mul(rowsOn()),
     lit: shop ? select(isGround.greaterThan(0.5), shopLit, lit) : lit,
     isGround
   };
@@ -189,7 +193,7 @@ export function createDerivedFacadeMaterial() {
   const shape = attribute('dShape', 'vec4');
   const c = derivedCoordinates();
   const o = derivedOpening(c, shape, shape.w);
-  const valid = c.hasBays.mul(step(0.0, c.w)).mul(step(uv().y, attribute('wallTop', 'float').add(0.001)));
+  const valid = c.hasBays.mul(step(0.0, c.w)).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))).mul(rowsOn());
   const pane = openingMask(c.px, o.dy, o.hx, o.hh, o.arch, c.fwx, c.fwy)
     .mul(float(1.0).sub(o.isBand.mul(step(c.bayWidth.mul(0.5).sub(0.09), c.px)))).mul(valid);
   const outer = openingMask(c.px, o.dy, o.hx.add(o.margin), o.hh.add(o.margin), o.arch, c.fwx, c.fwy).mul(valid);
@@ -204,7 +208,7 @@ export function createDerivedFacadeMaterial() {
   // string course at each storey line from the second on; the plaster just under it is a little darker
   const line = min(fract(c.w), float(1.0).sub(fract(c.w))).mul(c.storeyHeight);
   const lineStorey = floor(c.w.add(0.5));
-  const aboveStorey = step(1.0, lineStorey).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))).mul(plaster.w);
+  const aboveStorey = step(1.0, lineStorey).mul(step(uv().y, attribute('wallTop', 'float').add(0.001))).mul(plaster.w).mul(rowsOn());
   const cornice = span(line, -1.0, CORNICE_HALF, c.fwy).mul(aboveStorey);
   const under = step(0.5, fract(c.w)).mul(span(line, CORNICE_HALF, 0.32, c.fwy)).mul(aboveStorey);
   const balcony = derivedBalcony(c, o, frame.w).mul(valid);

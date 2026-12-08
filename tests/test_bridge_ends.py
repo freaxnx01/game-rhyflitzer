@@ -99,13 +99,13 @@ def test_drive_over_the_saegeweg_bridge_without_a_jump(page, v, start, toward):
 
 @pytest.mark.parametrize("v", [22, 32])
 def test_the_bank_road_west_of_the_bridge_is_no_worse_than_before(page, v):
-    """The drawn road ribbon carries a pre-existing 0.15 m bump at the bank top 4.4 m west of the deck, where it ends 0.17 m over
-    the terrain: 25.397 / 25.481 / 25.551 / 25.502 at x = 1819.00 / 1820.46 / 1821.43 / 1822.89, the same on main and here
-    (2026-10-16, measured with the fill excluded). Filling a bank can level a dip, never a bump, so a car crossing it at 110 km/h
-    still hops about a metre. #227 must not add to that."""
+    """The bank road 4.4 m west of the deck used to carry a 0.15 m ribbon bump that launched a car about a metre (1.263 m at
+    22 m/s, #922). Since the deck heights come from swissTLM3D (dccf61c, #1196) the bump is gone: the ground at
+    x = 1819.00 / 1820.46 / 1821.43 / 1822.89 is 26.393 / 26.296 / 26.230 / 26.013 (2026-12-07), falling smoothly to the deck.
+    Keep the hop on it under 0.3 m, the deck test's limit."""
     th = math.atan2(STRAIGHT[0][1] - STRAIGHT[1][1], STRAIGHT[0][0] - STRAIGHT[1][0])
     air = [r["y"] - r["ground"] for r in on_road(drive(page, STRAIGHT[1][0], STRAIGHT[1][1], th, 4.0, v))]
-    assert max(air) <= 1.1, max(air)                                        # main 2026-10-16: 21.7 m (22 m/s), 17.3 m (32 m/s)
+    assert max(air) <= 0.3, max(air)                                        # main 2026-12-07: 0.107 m (22 m/s), 0.150 m (32 m/s)
 
 
 def test_the_fill_past_an_end_is_land_and_the_sissle_keeps_its_water(page):

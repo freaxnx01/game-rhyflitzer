@@ -74,6 +74,7 @@ export function createCar(scene, slice, terrain, bridges) {
   const cameraEye = new THREE.Vector3();
   let cameraPlaced = false;
   let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
+  const tilt = { pitch: 0, roll: 0 };   // the body's angles as last drawn (#1547: the patrol checks the body's corners with them)
 
   // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body rolls with the sideways
   // slip and tips in the air. Only chassisPivot tilts; root (position, yaw), the collision and the camera stay level.
@@ -89,6 +90,8 @@ export function createCar(scene, slice, terrain, bridges) {
       vs: P.vx * -fz + P.vz * fx,
       vy: P.vy
     });
+    tilt.pitch = pitch;
+    tilt.roll = roll;
     root.position.set(P.x, P.y + DRIVE.rideHeight, P.z);
     root.rotation.set(0, meshYaw(P.th), 0);
     chassisPivot.rotation.x = -pitch;   // the mesh's forward axis is +z, the game's is +x: nose up is a negative turn about x
@@ -179,6 +182,10 @@ export function createCar(scene, slice, terrain, bridges) {
     },
     get lookBack() {
       return lookBack;
+    },
+    /** #1547: the body's pitch (nose up positive) and roll (right side down positive) as drawn, in radians. */
+    get tilt() {
+      return { ...tilt };
     },
     get cameraLabel() {
       return CAMERAS[cameraIndex].label;
