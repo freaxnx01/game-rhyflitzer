@@ -138,20 +138,46 @@ def test_facade_key_cycles_three_modes(poc_page):
     # #1504: starts on the derived facades; F goes Abgeleitet -> Prozedural -> Foto -> Abgeleitet
     assert state["facadeMode"] == "derived"
     assert "Abgeleitet" in poc_page.text_content("#hud-state")
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "procedural"
     assert "Prozedural" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label") == "Fassaden: Prozedural"
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
     assert "Foto" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label").startswith("Fassaden: Foto (")
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "derived"
     assert "Abgeleitet" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label").startswith("Fassaden: Abgeleitet (")
     poc_page.evaluate("() => window.__poc.setFacadeMode('photo')")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
+    assert errors == []
+
+
+def test_fly_key_lifts_off_and_lands_back_at_the_parked_car(poc_page):
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    parked = state["position"]
+    assert state["fly"] is False
+    poc_page.keyboard.press("KeyF")
+    assert poc_page.evaluate("window.__poc.state().fly") is True
+    assert poc_page.text_content("#hud-camera") == "Flug"
+    poc_page.wait_for_function("window.__poc.state().eye.agl > 8", timeout=60000)
+    low = poc_page.evaluate("window.__poc.state().eye.y")
+    poc_page.keyboard.down("Space")
+    poc_page.wait_for_function("(low) => window.__poc.state().eye.y > low + 5", arg=low, timeout=60000)
+    poc_page.keyboard.up("Space")
+    after = poc_page.evaluate("window.__poc.state().position")
+    assert abs(after["x"] - parked["x"]) < 0.5 and abs(after["z"] - parked["z"]) < 0.5   # the car stayed parked
+    # Shift+F is still the facade switch and does not land
+    mode = poc_page.evaluate("window.__poc.facadeMode")
+    poc_page.keyboard.press("Shift+KeyF")
+    assert poc_page.evaluate("window.__poc.facadeMode") != mode
+    assert poc_page.evaluate("window.__poc.state().fly") is True
+    poc_page.keyboard.press("KeyF")
+    assert poc_page.evaluate("window.__poc.state().fly") is False
+    assert poc_page.text_content("#hud-camera") == "Verfolgung"
     assert errors == []
 
 

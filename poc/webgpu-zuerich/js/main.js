@@ -30,6 +30,7 @@ import { createDebugPanel } from './zuerich-debug.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
+import { createFlight } from './zuerich-flight.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
@@ -212,7 +213,7 @@ async function initApp() {
   applyLook();
   if (elCamera) elCamera.textContent = car.cameraLabel;
 
-  // PoC Zürich: F cycles the Limmatquai facades Foto, Abgeleitet (#1504), Prozedural; a mode without houses is skipped
+  // PoC Zürich: Shift+F cycles the Limmatquai facades Foto, Abgeleitet (#1504), Prozedural; a mode without houses is skipped
   const facadeCounts = { photo: buildings.photoCount, derived: buildings.derivedCount };
   function setFacadeMode(mode) {
     look.facade = usableFacadeMode(mode, facadeCounts);
@@ -220,7 +221,7 @@ async function initApp() {
     if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
   }
   setFacadeMode(look.facade);
-  // #1494: F also says what it switched to, in the fading label the spots use
+  // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
     return look.facade === 'procedural'
       ? 'Fassaden: Prozedural'
@@ -258,7 +259,15 @@ async function initApp() {
     spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
-  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer, scene, camera });
+  // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
+  const flight = createFlight({ car, terrain });
+  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car: flight.viewpoint, renderer, scene, camera });
+  // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
+  function toggleFly() {
+    const on = flight.toggle(camera);
+    if (elCamera) elCamera.textContent = on ? 'Flug' : car.cameraLabel;
+    showSpotLabel(on ? 'Flug: Leertaste steigen · Shift sinken · F landen' : 'Gelandet');
+  }
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off
   const patrolOptions = patrolParams(location.search);
   const patrol = createPatrol({
@@ -268,7 +277,7 @@ async function initApp() {
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
-    const drive = driveInput(input);
+    const drive = driveInput(flight.on ? flight.idle : input);
     return { gas: drive.gas, nitro: drive.nitro };
   });
 
@@ -293,10 +302,11 @@ async function initApp() {
     if (key === 'time') look.time = nextTimePreset(look.time);
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    else if (event.code === 'KeyF') {
+    else if (event.code === 'KeyF' && event.shiftKey) {
       setFacadeMode(nextFacadeMode(look.facade, facadeCounts));
       return showSpotLabel(facadeMessage());
     }
+    else if (event.code === 'KeyF') return toggleFly();
     else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
@@ -360,7 +370,9 @@ async function initApp() {
       lamps: roads.lampCount,
       trees: trees.count,
       car: carLoaded ? 'bulldog' : 'none',
-      camera: car.cameraLabel,
+      fly: flight.on,
+      eye: flight.eye,
+      camera: flight.on ? 'Flug' : car.cameraLabel,
       position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
       speed: car.speed,
       heading: car.heading,
@@ -388,12 +400,14 @@ async function initApp() {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
 
-    car.update(dt, input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
+    flight.step(dt, input);
+    car.update(dt, flight.on ? flight.idle : input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
     patrol.observe(dt);
-    car.applyCamera(camera, dt);
+    if (flight.on) flight.applyCamera(camera, dt);
+    else car.applyCamera(camera, dt);
     debug.tick(now);
     sound.update(dt);
-    maps.draw({ x: car.root.position.x, z: car.root.position.z, th: car.heading });
+    maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     roads.update(elapsed, car.root.position);
     lighting.update(car.root.position);
     renderPipeline.render();
@@ -408,7 +422,7 @@ async function initApp() {
     fpsTimer += Math.max(0, rawDt);
     if (fpsTimer >= 0.25) {
       if (elFps) elFps.textContent = String(Math.round(frames / fpsTimer));
-      if (elSpeed) elSpeed.textContent = String(Math.round(car.speedKmh));
+      if (elSpeed) elSpeed.textContent = String(Math.round(flight.on ? flight.speedKmh : car.speedKmh));
       frames = 0;
       fpsTimer = 0;
     }

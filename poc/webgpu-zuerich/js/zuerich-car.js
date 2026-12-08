@@ -30,7 +30,7 @@ const CAMERAS = [
 const CAMERA_RATE = 6;          // 1 / s, the game's chase camera easing
 const CAMERA_MIN_CLEAR = 1.2;   // m above the ground, as in stepCamera
 
-const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyB', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'];
+const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyB', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'];
 
 /** The set of drive keys currently held. Handlers only write it; the fixed-step loop reads it with driveInput. */
 export function createDriveInput(target = window) {
@@ -182,6 +182,10 @@ export function createCar(scene, slice, terrain, bridges) {
     },
     get cameraLabel() {
       return CAMERAS[cameraIndex].label;
+    },
+    /** #1536: the next applyCamera cuts to the chase view instead of gliding from where the camera was (after a flight). */
+    snapCamera() {
+      cameraPlaced = false;
     },
     cycleCamera() {
       cameraIndex = (cameraIndex + 1) % CAMERAS.length;

@@ -18,7 +18,12 @@ untouched.
   the game's keys and the game's handling (see below)
 - `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `R` wet roads
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
-- `F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
+- `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
+- `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
+  climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
+  keeps 40 m inside the slice edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
+  minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
+  helicopter model is drawn, and buildings are not obstacles.
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
@@ -173,7 +178,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   material per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown) and category (residential,
   mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
   Mixed buildings get shopfronts on the ground floor. At dusk and night windows light up per cell.
-- **Three facade modes on Limmatquai** (#1504, `F`): **Foto** (below), **Abgeleitet** (derived) and **Prozedural**
+- **Three facade modes on Limmatquai** (#1504, `Shift+F`): **Foto** (below), **Abgeleitet** (derived) and **Prozedural**
   (the era facade, as everywhere else). *Abgeleitet* draws each of the 21 photographed houses from values read off its
   crop, not from the pixels: the crops show signs, trees, cars and people and carry the light of the moment they were
   taken, which clashes with the scene's own sun. The values were **read by eye** from the crops in `facades/`, with the
@@ -225,7 +230,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 ## Tests
 
-- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the F cycle),
+- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds),
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).
