@@ -287,3 +287,29 @@ def test_stein_south_corner_has_no_wall_stub(server):
     tester = r["tester"]["track"]
     assert not speed_drops(tester, TESTER[1], 1182), tester                                 # real cut starts at z ~1182
     assert max(z for z, _ in tester) >= 1182, tester
+
+
+# #147: Kapfstrasse (OSM w165734589) climbs ~8.5 % away from its rail deck (crossing at t ~659 of 680). The main cut's back ramp
+# ends on its budget at t ~576, still 1.25 m under the ground: measured 2026-12-06, the terrain dropped 1.47 m in 1 m there.
+KAPF_ROAD = 165734589
+KAPF_BACK = (560, 620)          # arc length along the road, 40-100 m behind the deck, the ramp's end inside
+
+
+@needs_world
+def test_kapfstrasse_back_ramp_runs_out_without_a_step(server):
+    pts = next(r["pts"] for r in json.loads(WORLD.read_text(encoding="utf-8"))["roads"] if r["id"] == KAPF_ROAD)
+
+    def script(page):
+        return page.evaluate("""([pts, t0, t1]) => {
+            const segs = []; let acc = 0;
+            for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push([acc, l, i]); acc += l; }
+            const at = (t) => { for (const [s0, l, i] of segs) if (t <= s0 + l) { const f = (t - s0) / l; return [pts[i][0] + f * (pts[i + 1][0] - pts[i][0]), pts[i][1] + f * (pts[i + 1][1] - pts[i][1])]; } return pts[pts.length - 1]; };
+            const out = [];
+            for (let t = t0; t <= t1; t += 1) { const [x, z] = at(t); out.push([t, window.__mm.terrainAt(x, z), window.__mm.cutDepth(x, z)]); }
+            return out; }""", [pts, *KAPF_BACK])
+
+    prof = run(server, script)
+    steps = [(a[0], round(b[1] - a[1], 2)) for a, b in zip(prof, prof[1:]) if abs(b[1] - a[1]) > 0.6]
+    assert not steps, steps
+    assert max(d for _, _, d in prof if d is not None) > 1.0, prof          # the cut still reaches the old ramp end
+    assert abs(prof[0][2] or 0) < 0.05, prof[:15]                           # and ends on the ground before t 560

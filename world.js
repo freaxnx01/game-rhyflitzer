@@ -333,6 +333,16 @@ export function armReach(a, groundAt, len, u = UNDERPASS) {
     return room <= max ? { s: room, why: 'end' } : { s: max, why: 'budget' };
   });
 }
+// review of #156, #147: a cut or arm still below the ground at its budget ends there (capping it instead lifts the floor above
+// the deck's underside and loses the underpass); past that end its floor runs out to the ground, losing the depth d left there
+// over d / u.runout m, so the road has no step. groundAt(s): the ground at arc length s, signed from the anchor
+export function budgetRunOut(c, reach, groundAt, u = UNDERPASS) {
+  return reach.map((p, k) => {
+    if (p.why !== 'budget') return null;
+    const s = k ? p.s : -p.s, d = groundAt(s) - cutFloor(c, s, u);
+    return d > 0 ? { d, len: d / u.runout } : null;
+  });
+}
 // #1196: the highest ground over the cut's band (the centre line and both edges at hw: the carriageway plus margin and half a wall) at arc length t of pts. A cut ramp that ends where
 // its floor meets the centre line's ground leaves a step across a road lying on a side slope: the ribbon past the cut is lifted over
 // the higher edge, the ribbon in the cut is not.
@@ -422,13 +432,7 @@ export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = 
         const r = armReach(arm, (s) => ground(...pointAtLength(o.pts, t + s)), polylineLength(o.pts), u);
         arm.reach = r.map((p) => p.s); arm.stop = r.map((p) => p.why);
         if (tail) arm.tail = armTail(arm, (s) => roadwayGround(ground, o.pts, t + s, arm.hw + u.margin + u.wall / 2), polylineLength(o.pts), junctions, u);   // #1196: a TLM cut
-        // an arm that runs out of budget on a road climbing steeper than its grade ends there, below the ground (capping it
-        // instead lifts the floor above the deck's underside and loses the underpass); from there its floor runs out to the
-        // ground, losing the depth d left at the end over d / u.runout m, so the road has no step (review of #156)
-        arm.out = r.map((p, k) => {
-          const s = k ? p.s : -p.s, d = p.why === 'budget' ? ground(...pointAtLength(o.pts, t + s)) - cutFloor(arm, s, u) : 0;
-          return d > 0 ? { d, len: d / u.runout } : null;
-        });
+        arm.out = budgetRunOut(arm, r, (s) => ground(...pointAtLength(o.pts, t + s)), u);   // an arm out of budget runs out to the ground
         arms.push(arm); queue.push({ a: arm, rise0: rise });
       }
     }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
-import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
+import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
@@ -1015,6 +1015,28 @@ test('cutNetwork: an arm ending on its budget runs out to the ground at UNDERPAS
   assert.equal(arms[0].out[0], null);                                                   // ends on its piece end
   const o = arms[0].out[1], d = 14 + 0.2 * 56.5 - (11.12 + 0.12 * 50);                  // ground - floor at the budget end
   assert.ok(Math.abs(o.d - d) < 1e-9 && Math.abs(o.len - d / UNDERPASS.runout) < 1e-9, JSON.stringify(o));
+});
+
+test('budgetRunOut_sideOnItsBudgetBelowTheGround_runsOutTheDepthLeftAtRunout', () => {
+  const c = { t: 100, flat: 6, f0: 10, grade: 0.08 };
+  const reach = [{ s: 30, why: 'ground' }, { s: 81, why: 'budget' }];
+  const seen = [];
+  const out = budgetRunOut(c, reach, (s) => { seen.push(s); return 10 + 0.1 * Math.abs(s); });   // ground 18.1 at s = 81, floor 16
+  assert.equal(out[0], null);                                                                    // stopped on the ground
+  assert.ok(Math.abs(out[1].d - 2.1) < 1e-9 && Math.abs(out[1].len - 2.1 / UNDERPASS.runout) < 1e-9, JSON.stringify(out[1]));
+  assert.deepEqual(seen, [81]);                                                                  // asks the ground at the budget end only
+});
+
+test('budgetRunOut_budgetOnTheMinusSide_readsTheGroundAtNegativeS', () => {
+  const c = { t: 100, flat: 6, f0: 10 };
+  const out = budgetRunOut(c, [{ s: 81, why: 'budget' }, { s: 20, why: 'end' }], (s) => (s < 0 ? 17 : 100));
+  assert.ok(Math.abs(out[0].d - 1) < 1e-9, JSON.stringify(out[0]));                               // 17 - (10 + 0.08 * 75)
+  assert.equal(out[1], null);                                                                    // a piece end gets none
+});
+
+test('budgetRunOut_budgetEndAtOrAboveTheGround_hasNoRunOut', () => {
+  const c = { t: 100, flat: 6, f0: 10 };
+  assert.deepEqual(budgetRunOut(c, [{ s: 81, why: 'budget' }, { s: 81, why: 'budget' }], () => 16), [null, null]);
 });
 
 test('treeTrunkR_TreeHeight_ScalesWithTheTrunkNotTheCrown', () => {
