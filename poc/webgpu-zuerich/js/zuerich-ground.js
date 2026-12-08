@@ -6,9 +6,7 @@ import { heightAt, roadRibbon, pointInRing } from './zuerich-geom.js';
 import { capGeometry, mergeGeometries, outwardRing } from './zuerich-mesh.js';
 import { buildPavementIndex, isPaved } from './zuerich-pavement.js';
 import { createTerrainMaterial, createWaterMaterial } from './zuerich-materials.js';
-
-// One terrain vertex every 8 m (the Zürich terrain.mmh has a 4 m step), so the mesh resolves everything the data holds.
-const TERRAIN_STEP = 8;
+import { terrainSurface } from './zuerich-terrain.js';
 
 const GRASS = new THREE.Color(0x6d8a46);
 const FOREST_FLOOR = new THREE.Color(0x3c4b2a);
@@ -55,16 +53,15 @@ function colourAt(grid, x, z, fallback) {
 
 const cropColour = (field) => new THREE.Color((FIELD_KINDS[field.kind] || FIELD_KINDS.meadow).color);
 
-/** The terrain over `box`, with the field and forest colours baked into its vertex colours. */
+/**
+ * The terrain over `box`, with the field and forest colours baked into its vertex colours. #1541: a vertex on every point of the
+ * 4 m data, in heightAt's own triangles (zuerich-terrain.js), so the ground drawn is the ground everything is placed on.
+ */
 function buildTerrain(slice, terrain, box) {
-  const width = box.x1 - box.x0;
-  const depth = box.z1 - box.z0;
-  const columns = Math.round(width / TERRAIN_STEP);
-  const rows = Math.round(depth / TERRAIN_STEP);
-
-  const geometry = new THREE.PlaneGeometry(width, depth, columns, rows);
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(box.x0 + width / 2, 0, box.z0 + depth / 2);
+  const surface = terrainSurface(terrain, box);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(surface.positions, 3));
+  geometry.setIndex(new THREE.BufferAttribute(surface.indices, 1));
 
   const pavement = buildPavementIndex(slice.buildings, slice.roads);
   const fields = indexRings(slice.fields, cropColour);
@@ -76,7 +73,6 @@ function buildTerrain(slice, terrain, box) {
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const z = position.getZ(i);
-    position.setY(i, heightAt(terrain, x, z));
     const forest = colourAt(forests, x, z, null);
     const isStreet = !forest && isPaved(pavement, x, z);
     const shade = forest || (isStreet ? PAVEMENT : colourAt(fields, x, z, GRASS));

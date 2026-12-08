@@ -83,8 +83,9 @@ outermost loop (default 600 m).
   about 32 km/h, slower into bends, in the chase camera. It re-poses the car only to turn at a dead end of the route, to get it
   going again after 3 s without getting 1.5 m further (a *stuck* finding), or when it has lost the route.
 - **Checks** (`js/zuerich-patrol-checks.js`, each node-tested against a real case in `world.json` and a clean one), for every
-  house, water sample, deck end and road within 60 m of the car. They measure what is drawn: the terrain mesh has a vertex
-  every 8 m (the data 4 m), so it is compared with that mesh, not with the data.
+  house, water sample, deck end and road within 60 m of the car. They measure what is drawn: since #1541 the terrain mesh is
+  the 4 m data's own triangles (`js/zuerich-terrain.js`) and `heightAt` samples exactly those, so the drawn ground is the
+  ground buildings, roads and the car are placed on; road ribbons get a vertex every 2 m so they follow it.
 
   | Kind (panel) | Measured | Threshold |
   |---|---|---|
@@ -94,7 +95,7 @@ outermost loop (default 600 m).
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
-  | Auto im Gelände | the drawn ground over the car (it drives on the 4 m data, the mesh is 8 m) | 1 m |
+  | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
@@ -225,7 +226,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the F cycle),
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, and the patrol's route, autopilot and checks.
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.

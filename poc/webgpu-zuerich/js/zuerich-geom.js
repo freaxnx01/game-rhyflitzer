@@ -16,20 +16,41 @@ const LAMP_CLASSES = new Set([
 // How far the lamp post stands off the edge of the carriageway.
 const LAMP_VERGE = 1.2;
 
-/** Bilinear terrain height from a parsed MMH1 grid (`parseMmh` in worlds.js); clamped at the edges. */
+/**
+ * Terrain height from a parsed MMH1 grid (`parseMmh` in worlds.js), clamped at the edges: linear on the two triangles of each
+ * data cell, split as THREE.PlaneGeometry splits a cell (the diagonal from its (i, j + 1) to its (i + 1, j) corner). That is the
+ * surface zuerich-terrain.js draws, so what stands on heightAt stands on the drawn ground (#1541: bilinear was up to 1.7 m off it).
+ */
 export function heightAt(terrain, x, z) {
   const { hdr, data } = terrain;
   const gx = Math.min(Math.max((x - hdr.x0) / hdr.step, 0), hdr.w - 1);
   const gz = Math.min(Math.max((z - hdr.z0) / hdr.step, 0), hdr.h - 1);
   const i = Math.min(Math.floor(gx), hdr.w - 2);
   const j = Math.min(Math.floor(gz), hdr.h - 2);
-  const fx = gx - i;
-  const fz = gz - j;
+  const u = gx - i;
+  const v = gz - j;
   const h00 = data[j * hdr.w + i];
   const h10 = data[j * hdr.w + i + 1];
   const h01 = data[(j + 1) * hdr.w + i];
+  if (u + v <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
   const h11 = data[(j + 1) * hdr.w + i + 1];
-  return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+  return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+}
+
+// m: a road ribbon gets a vertex pair at least this often, so it follows the 4 m terrain triangles instead of cutting through a
+// hump between two far-apart OSM points (#1541: Münstergasse lay 1.7 m under the drawn ground).
+const RIBBON_STEP = 2;
+
+// The polyline with points added so no piece is longer than `step`.
+function densified(line, step) {
+  const out = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1];
+    const [bx, bz] = line[i];
+    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 1; k <= parts; k++) out.push([ax + ((bx - ax) * k) / parts, az + ((bz - az) * k) / parts]);
+  }
+  return out;
 }
 
 function withoutRepeats(pts) {
@@ -57,12 +78,14 @@ function ribbonNormals(pts) {
 }
 
 /**
- * A flat ribbon along a polyline: two vertices per point, y left at 0 for the caller to lift onto the terrain.
+ * A flat ribbon along a polyline: two vertices per point (at least every RIBBON_STEP metres), y left at 0 for the caller to lift
+ * onto the terrain.
  * `u` runs 0 -> 1 across the ribbon and `v` in metres along it, which is what the wet-road material expects.
  */
 export function roadRibbon(pts, width) {
-  const line = withoutRepeats(pts);
-  if (line.length < 2) return { positions: new Float32Array(0), uvs: new Float32Array(0), indices: new Uint32Array(0) };
+  const unique = withoutRepeats(pts);
+  if (unique.length < 2) return { positions: new Float32Array(0), uvs: new Float32Array(0), indices: new Uint32Array(0) };
+  const line = densified(unique, RIBBON_STEP);
 
   const normals = ribbonNormals(line);
   const half = width / 2;

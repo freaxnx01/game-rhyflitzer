@@ -418,14 +418,14 @@ def test_audio_starts_on_the_first_key(poc_page):
 
 
 PATROL = "window.__poc.patrol"
-FLOATING_HOUSE = 171055156   # its wall foot stands about 1.6 m over the 8 m terrain mesh on the slope west of the Sihl (#1535)
+FLOATING_HOUSE = 4799468   # its wall foot stands 0.6 m over the drawn ground west of the Sihl (#1541: 171055156 floated only over the old 8 m mesh)
 
 
 def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     # #1535: ?patrol=1 starts the patrol around the given centre: the car drives itself, the panel shows, and the house whose
     # walls float over the drawn ground is flagged as soon as the car comes within 60 m of it
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&patrol=1&cx=-651&cz=-59.4&r=150")
+    poc_page.goto(poc_page.poc_url + "?webgl=1&patrol=1&cx=-781.2&cz=57.2&r=150")
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     assert poc_page.evaluate(f"{PATROL}.running") is True
     assert poc_page.is_visible("#patrol")
@@ -433,7 +433,7 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     assert start["rings"] == 2 and start["total"] > 500, start
     poc_page.wait_for_function(f"() => {PATROL}.progress.s > 30", timeout=300000, polling=500)
     moved = poc_page.evaluate("window.__poc.state().position")
-    assert math.hypot(moved["x"] + 632.9, moved["z"] + 72.1) > 10, moved   # left the route's first node
+    assert math.hypot(moved["x"] + 815.9, moved["z"] - 33.4) > 10, moved   # left the route's first node
     poc_page.wait_for_function(
         f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=120000, polling=500)
     findings = poc_page.evaluate(f"{PATROL}.findings")
