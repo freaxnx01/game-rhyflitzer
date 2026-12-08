@@ -25,7 +25,10 @@ function everyFifth(t) {
 }
 const coarse = everyFifth(terrain);
 
-// Plain bilinear on the coarse grid, written out independently of the module.
+// The coarse ground as drawn: the same two triangles per cell as the coarse mesh (#1541: queried ground = drawn ground).
+const coarseGround = (x, z) => heightAt(coarse, x, z);
+
+// Plain bilinear on the coarse grid, only to show the field does NOT use it.
 function bilinear(c, x, z) {
   const { w, h, step, x0, z0 } = c.hdr;
   const gx = Math.min(Math.max((x - x0) / step, 0), w - 1);
@@ -36,6 +39,21 @@ function bilinear(c, x, z) {
   const v = gz - j;
   const at = (a, b) => c.data[b * w + a];
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+
+// The height of the drawn coarse mesh at (x, z), read from coarseSurface's own positions and indices: the triangle whose
+// xz projection holds the point, interpolated barycentrically.
+function meshHeight(surface, x, z) {
+  const p = (v) => surface.positions.subarray(v * 3, v * 3 + 3);
+  for (let k = 0; k < surface.indices.length; k += 3) {
+    const [a, b, c] = [p(surface.indices[k]), p(surface.indices[k + 1]), p(surface.indices[k + 2])];
+    const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    const l1 = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+    const l2 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+    const l3 = 1 - l1 - l2;
+    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return l1 * a[1] + l2 * b[1] + l3 * c[1];
+  }
+  return null;
 }
 
 // A tile's heights as the tiler ships them: cut, encoded, parsed.
@@ -78,7 +96,7 @@ test('heightAt_onEdge_onlyWestLoaded_usesDetail', () => {
     assert.ok(field.hasDetail(0, z));
     assert.equal(field.detailAt(1, z), null, `1 m east, z ${z}`);
     assert.equal(field.hasDetail(1, z), false);
-    assert.ok(Math.abs(field.heightAt(1, z) - bilinear(coarse, 1, z)) < 1e-4, `coarse 1 m east, z ${z}`);
+    assert.ok(Math.abs(field.heightAt(1, z) - coarseGround(1, z)) < 1e-4, `coarse 1 m east, z ${z}`);
   }
   field.removeTile(tileId(1, 1));
   assert.equal(field.detailAt(-300, -300), null);
@@ -90,8 +108,57 @@ test('heightAt_unloaded_fallsBackToCoarse', () => {
     const x = -1160 + ((k * 37.7) % 2320);
     const z = -1160 + ((k * 53.1) % 2320);
     assert.equal(field.detailAt(x, z), null);
-    assert.ok(Math.abs(field.heightAt(x, z) - bilinear(coarse, x, z)) < 1e-4, `(${x}, ${z})`);
+    assert.ok(Math.abs(field.heightAt(x, z) - coarseGround(x, z)) < 1e-4, `(${x}, ${z})`);
   }
+});
+
+test('heightAt_offGrid_matchesDrawnCoarseTriangle', () => {
+  const field = createTerrainField(coarse, FIXTURE_GRID);
+  const box = tileBox(1, 1, FIXTURE_GRID);
+  const surface = coarseSurface(coarse, box);
+  let unlikeBilinear = 0;
+  for (let k = 0; k < 60; k++) {
+    const x = box.x0 + 3.1 + ((k * 47.3) % 570);
+    const z = box.z0 + 2.7 + ((k * 71.9) % 570);
+    const drawn = meshHeight(surface, x, z);
+    assert.notEqual(drawn, null, `(${x}, ${z}) on the mesh`);
+    assert.ok(Math.abs(field.heightAt(x, z) - drawn) < 1e-3, `(${x}, ${z}): field ${field.heightAt(x, z)} vs drawn ${drawn}`);
+    if (Math.abs(bilinear(coarse, x, z) - drawn) > 0.01) unlikeBilinear++;
+  }
+  assert.ok(unlikeBilinear > 10, `bilinear differs from the drawn mesh at ${unlikeBilinear} of 60 points`);
+});
+
+test('zth_neighbourEdges_bitIdentical', () => {
+  // Synthetic: the same 441.125 on the shared column, but different tile minima (and so different offsets).
+  const west = parseZth(encodeZth({ w: 2, h: 2, step: 4, x0: 0, z0: 0 }, new Float32Array([400.37, 441.125, 400.37, 441.125])));
+  const east = parseZth(encodeZth({ w: 2, h: 2, step: 4, x0: 4, z0: 0 }, new Float32Array([441.125, 400, 441.125, 400])));
+  assert.equal(west.data[1], east.data[0]);
+  assert.equal(west.data[3], east.data[2]);
+  // The fixture: every shared edge line between neighbouring tiles is bit-identical after encode -> parse.
+  const tiles = new Map();
+  const get = (i, j) => tiles.get(`${i}_${j}`) ?? tiles.set(`${i}_${j}`, shipped(i, j)).get(`${i}_${j}`);
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < 4; i++) {
+      const a = get(i, j);
+      const { w, h } = a.hdr;
+      if (i < 3) {
+        const b = get(i + 1, j);
+        for (let r = 0; r < h; r++) assert.equal(a.data[r * w + w - 1], b.data[r * w], `${i}_${j}|${i + 1}_${j} row ${r}`);
+      }
+      if (j < 3) {
+        const b = get(i, j + 1);
+        for (let c = 0; c < w; c++) assert.equal(a.data[(h - 1) * w + c], b.data[c], `${i}_${j}/${i}_${j + 1} col ${c}`);
+      }
+    }
+  }
+});
+
+test('zth_samplesLittleEndian', () => {
+  const buf = encodeZth({ w: 2, h: 2, step: 4, x0: 0, z0: 0 }, new Float32Array([100, 100.01, 102.56, 100]));
+  const n = new DataView(buf).getUint32(4, true);
+  const view = new DataView(buf, 8 + n);
+  assert.deepEqual([0, 1, 2, 3].map(k => view.getUint16(k * 2, true)), [0, 1, 256, 0]);
+  assert.deepEqual(Array.from(new Uint8Array(buf, 8 + n + 4, 2)), [0, 1]);
 });
 
 test('zth_roundTrip_within5mm', () => {
@@ -193,7 +260,7 @@ test('skirtDepth_coversCoarseDifference', () => {
   let worst = 0;
   for (let s = 0; s <= 580; s += 4) {
     for (const [x, z] of [[box.x0 + s, box.z0], [box.x0 + s, box.z1], [box.x0, box.z0 + s], [box.x1, box.z0 + s]]) {
-      worst = Math.max(worst, Math.abs(heightAt(tile, x, z) - bilinear(coarse, x, z)));
+      worst = Math.max(worst, Math.abs(heightAt(tile, x, z) - coarseGround(x, z)));
     }
   }
   assert.ok(depth >= worst + 0.5 - 1e-6, `depth ${depth} vs worst ${worst}`);

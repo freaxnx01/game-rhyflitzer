@@ -1,7 +1,7 @@
 // #1551: ZTH1, the Zürich PoC's per-tile height file. Layout (little-endian):
 //   'ZTH1' | uint32 header length n | n bytes of JSON {w, h, step, x0, z0, off}, padded with spaces to a multiple of 4 |
-//   w * h uint16 samples, row-major (x fastest), height = off + v / 100 (cm).
-// The padding makes the samples start 2-byte aligned, so they are read as one Uint16Array. The parsed header has the MMH1
+//   w * h uint16 little-endian samples, row-major (x fastest), height = off + v / 100; off is a whole number of cm.
+// The padding makes the samples start 2-byte aligned (a Uint16Array view stays possible; read via DataView here). The parsed header has the MMH1
 // field names, so heightAt (zuerich-geom.js) and terrainSurface (zuerich-terrain.js) take it unchanged. Pure: no DOM.
 
 const MAGIC = 'ZTH1';
@@ -19,32 +19,35 @@ export function padHeader(text) {
   return text + ' '.repeat((4 - (text.length % 4)) % 4);
 }
 
+// Whole centimetres, rounded per sample before the tile's offset is chosen: a height shared by two neighbouring tiles
+// (their common edge line) gets the same centimetre in both, whatever each tile's minimum.
 function quantised(data) {
+  const cm = new Float64Array(data.length);
   let min = Infinity;
   let max = -Infinity;
-  for (const h of data) {
+  data.forEach((h, k) => {
     if (!Number.isFinite(h)) fail('height not finite');
-    min = Math.min(min, h);
-    max = Math.max(max, h);
-  }
-  const off = Math.floor(min * 100) / 100;
-  if (Math.round((max - off) * 100) > MAX_SAMPLE) fail(`height range ${max - min} m exceeds 655 m`);
-  const samples = new Uint16Array(data.length);
-  data.forEach((h, k) => { samples[k] = Math.min(Math.max(Math.round((h - off) * 100), 0), MAX_SAMPLE); });
-  return { off, samples };
+    cm[k] = Math.round(h * 100);
+    min = Math.min(min, cm[k]);
+    max = Math.max(max, cm[k]);
+  });
+  if (max - min > MAX_SAMPLE) fail(`height range ${(max - min) / 100} m exceeds ${MAX_SAMPLE / 100} m`);
+  return { offCm: min, samples: cm.map(c => c - min) };
 }
 
 /** The heights as a ZTH1 file. */
 export function encodeZth({ w, h, step, x0, z0 }, data) {
   if (data.length !== w * h) fail(`${data.length} samples for ${w} x ${h}`);
-  const { off, samples } = quantised(data);
-  const header = new TextEncoder().encode(padHeader(JSON.stringify({ w, h, step, x0, z0, off })));
-  const out = new ArrayBuffer(PREFIX + header.length + samples.byteLength);
+  const { offCm, samples } = quantised(data);
+  const header = new TextEncoder().encode(padHeader(JSON.stringify({ w, h, step, x0, z0, off: offCm / 100 })));
+  if (header.length > MAX_HEADER) fail('header length');
+  const out = new ArrayBuffer(PREFIX + header.length + samples.length * 2);
   const bytes = new Uint8Array(out);
+  const view = new DataView(out);
   bytes.set(new TextEncoder().encode(MAGIC), 0);
-  new DataView(out).setUint32(4, header.length, true);
+  view.setUint32(4, header.length, true);
   bytes.set(header, PREFIX);
-  bytes.set(new Uint8Array(samples.buffer), PREFIX + header.length);
+  samples.forEach((v, k) => view.setUint16(PREFIX + header.length + k * 2, v, true));
   return out;
 }
 
@@ -61,7 +64,7 @@ const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 function readHeader(ab) {
   if (ab.byteLength < PREFIX || String.fromCharCode(...new Uint8Array(ab, 0, 4)) !== MAGIC) fail('magic');
   const n = new DataView(ab).getUint32(4, true);
-  if (n < 2 || n > MAX_HEADER || n % 4 !== 0 || PREFIX + n > ab.byteLength) fail('header length');
+  if (n > MAX_HEADER || n % 4 !== 0 || PREFIX + n > ab.byteLength) fail('header length');
   let hdr;
   try {
     hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, PREFIX, n)));
@@ -79,8 +82,10 @@ function readHeader(ab) {
 export function parseZth(buf) {
   const ab = ownBuffer(buf);
   const { n, hdr } = readHeader(ab);
-  const samples = new Uint16Array(ab, PREFIX + n, hdr.w * hdr.h);
-  const data = new Float32Array(samples.length);
-  for (let k = 0; k < samples.length; k++) data[k] = hdr.off + samples[k] / 100;
+  const view = new DataView(ab, PREFIX + n);
+  const offCm = Math.round(hdr.off * 100);
+  const data = new Float32Array(hdr.w * hdr.h);
+  // One division of a whole number of cm, so equal samples in two tiles give bit-identical heights.
+  for (let k = 0; k < data.length; k++) data[k] = (offCm + view.getUint16(k * 2, true)) / 100;
   return { hdr, data };
 }

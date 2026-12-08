@@ -1,8 +1,8 @@
 // #1551: the ground height over a tiled Zürich. Loaded tiles answer from their own 4 m heights (a tile answers its own edge
 // lines even when the neighbour is not loaded, since neighbours share those lines); everywhere else the coarse 20 m grid
-// answers. Also the pieces the tiler and the tile meshes need: cutting a tile's heights out of the frame, the coarse surface
-// of a tile and how deep its skirt must reach. Heights are { hdr: {w, h, step, x0, z0}, data } (MMH1 field names).
-// Pure: no three.js, no DOM.
+// answers, interpolated on the same triangles the coarse mesh draws (#1541). Also the pieces the tiler and the tile meshes
+// need: cutting a tile's heights out of the frame, the coarse surface of a tile and how deep its skirt must reach.
+// Heights are { hdr: {w, h, step, x0, z0}, data } (MMH1 field names). Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
 import { terrainSurface } from './zuerich-terrain.js';
 import { tileId, tilesAt } from './zuerich-tile-grid.js';
@@ -31,21 +31,6 @@ export function cutTerrain(terrain, box) {
   return { hdr: { w, h, step: hdr.step, x0: box.x0, z0: box.z0 }, data };
 }
 
-/** Bilinear height on the coarse grid, clamped at its edges. */
-export function coarseHeightAt(coarse, x, z) {
-  const { w, h, step, x0, z0 } = coarse.hdr;
-  const gx = Math.min(Math.max((x - x0) / step, 0), w - 1);
-  const gz = Math.min(Math.max((z - z0) / step, 0), h - 1);
-  const i = Math.min(Math.floor(gx), w - 2);
-  const j = Math.min(Math.floor(gz), h - 2);
-  const u = gx - i;
-  const v = gz - j;
-  const row = j * w + i;
-  const north = coarse.data[row] + (coarse.data[row + 1] - coarse.data[row]) * u;
-  const south = coarse.data[row + w] + (coarse.data[row + w + 1] - coarse.data[row + w]) * u;
-  return north + (south - north) * v;
-}
-
 /**
  * The ground height over the grid: `addTile(id, heights)` with parsed heights, `removeTile(id)`, `detailAt(x, z)` (the first
  * loaded tile of tilesAt, or null), `hasDetail(x, z)` and `heightAt(x, z)` (detail, else coarse).
@@ -68,7 +53,7 @@ export function createTerrainField(coarse, grid) {
     hasDetail: (x, z) => detailAt(x, z) !== null,
     heightAt(x, z) {
       const detail = detailAt(x, z);
-      return detail === null ? coarseHeightAt(coarse, x, z) : detail;
+      return detail === null ? heightAt(coarse, x, z) : detail;
     },
   };
 }
@@ -84,7 +69,7 @@ export function skirtDepth(tileHeights, coarse, box) {
   const { w, h, step } = tileHeights.hdr;
   let worst = 0;
   const check = (x, z) => {
-    worst = Math.max(worst, Math.abs(heightAt(tileHeights, x, z) - coarseHeightAt(coarse, x, z)));
+    worst = Math.max(worst, Math.abs(heightAt(tileHeights, x, z) - heightAt(coarse, x, z)));
   };
   for (let i = 0; i < w; i++) {
     const x = Math.min(box.x0 + i * step, box.x1);
