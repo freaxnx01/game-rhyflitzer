@@ -1,0 +1,36 @@
+{
+  "source": "Read by eye from the Limmatquai Mapillary crops in ../facades/ (#1504): derived values only, no image data. Colours are corrected for the warm golden-hour cast of the photos.",
+  "fields": {
+    "plaster": "wall colour",
+    "frame": "window surround / sill colour",
+    "shutters": "shutter colour, null = none",
+    "bays": "window axes across the photographed wall",
+    "window": "pane size as a fraction of the bay width (w) and storey height (h); shape rect | arch | band",
+    "cornice": "a string course between the storeys",
+    "balcony": "iron balconies on some upper storeys",
+    "ground": "ground storey: shop | arcade | plain"
+  },
+  "buildings": {
+    "30067765": { "plaster": "#a8a6a1", "frame": "#8c8984", "shutters": null, "bays": 8, "window": { "w": 0.38, "h": 0.5, "shape": "rect" }, "cornice": true, "balcony": false, "ground": "plain" },
+    "33854826": { "plaster": "#cbc2b2", "frame": "#b5aa97", "shutters": null, "bays": 6, "window": { "w": 0.5, "h": 0.55, "shape": "rect" }, "cornice": true, "balcony": false, "ground": "arcade" },
+    "51445398": { "plaster": "#e6dcb0", "frame": "#c4a26e", "shutters": "#4d8a3c", "bays": 5, "window": { "w": 0.45, "h": 0.45, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "51445404": { "plaster": "#e6dfcc", "frame": "#d8d0bc", "shutters": null, "bays": 3, "window": { "w": 0.75, "h": 0.6, "shape": "arch" }, "cornice": true, "balcony": false, "ground": "shop" },
+    "51445420": { "plaster": "#d9d4c6", "frame": "#f1eee6", "shutters": null, "bays": 6, "window": { "w": 0.45, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "51790971": { "plaster": "#dd9a7c", "frame": "#efe9df", "shutters": "#4a5847", "bays": 4, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "51791006": { "plaster": "#e8dfc0", "frame": "#f2ecda", "shutters": null, "bays": 8, "window": { "w": 0.6, "h": 0.45, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "51791007": { "plaster": "#b8a79c", "frame": "#f0ece6", "shutters": "#cfcac2", "bays": 4, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "51791012": { "plaster": "#ebe3c9", "frame": "#f4f0e6", "shutters": "#3d5f82", "bays": 9, "window": { "w": 0.38, "h": 0.45, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "64260358": { "plaster": "#cbc0ab", "frame": "#b9ad97", "shutters": null, "bays": 4, "window": { "w": 0.9, "h": 0.5, "shape": "band" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "75732015": { "plaster": "#e2dacb", "frame": "#d4cab6", "shutters": null, "bays": 3, "window": { "w": 0.45, "h": 0.6, "shape": "rect" }, "cornice": true, "balcony": true, "ground": "shop" },
+    "78011626": { "plaster": "#9c9183", "frame": "#b3a897", "shutters": null, "bays": 8, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": true, "balcony": false, "ground": "shop" },
+    "88876976": { "plaster": "#ecebe6", "frame": "#f8f7f3", "shutters": "#8a6a4c", "bays": 6, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": true, "balcony": true, "ground": "shop" },
+    "88877001": { "plaster": "#e5dfcf", "frame": "#f0ebe0", "shutters": null, "bays": 3, "window": { "w": 0.45, "h": 0.5, "shape": "rect" }, "cornice": true, "balcony": true, "ground": "shop" },
+    "88877034": { "plaster": "#ece7cf", "frame": "#f2eddc", "shutters": "#4f7a62", "bays": 4, "window": { "w": 0.4, "h": 0.55, "shape": "rect" }, "cornice": true, "balcony": true, "ground": "shop" },
+    "282514039": { "plaster": "#8f8983", "frame": "#d9d5cd", "shutters": "#6b7d64", "bays": 8, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": true, "ground": "shop" },
+    "285611275": { "plaster": "#eeeeec", "frame": "#ffffff", "shutters": "#6f93ad", "bays": 6, "window": { "w": 0.45, "h": 0.45, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "285612569": { "plaster": "#ebe2c8", "frame": "#f2ede0", "shutters": "#7a2f3a", "bays": 4, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": true, "ground": "shop" },
+    "285940484": { "plaster": "#e5ddc0", "frame": "#efe9d8", "shutters": "#d6d0bf", "bays": 7, "window": { "w": 0.4, "h": 0.5, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" },
+    "285940485": { "plaster": "#e6dcbc", "frame": "#d9cdaa", "shutters": null, "bays": 6, "window": { "w": 0.45, "h": 0.5, "shape": "rect" }, "cornice": true, "balcony": false, "ground": "arcade" },
+    "288043459": { "plaster": "#e3dac4", "frame": "#efe9da", "shutters": null, "bays": 5, "window": { "w": 0.5, "h": 0.45, "shape": "rect" }, "cornice": false, "balcony": false, "ground": "shop" }
+  }
+}
