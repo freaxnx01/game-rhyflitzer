@@ -252,6 +252,33 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   ```
 
   `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
+- **Railway tracks** (#1553, `js/zuerich-rail.js` pure, `js/zuerich-rail-mesh.js` meshes): the track field behind the
+  Hauptbahnhof and every other `railway=rail` track of the slice that runs in the open. `world.json` has 385 `rail`
+  polylines (one per OSM track, two of them exact copies) and 2 `railBridges`; 306 are drawn (24.7 km), 77 left out as
+  underground (14.3 km). Four kinds of mesh: one **ballast bed** for all tracks (marching triangles over the distance to the
+  nearest track on a 2 m grid, so parallel tracks and switches share one surface and nothing overlaps), **sleepers** as
+  instanced boxes (about 38 000), the two **rails** per track merged, and **slabs** under the stretches
+  that ride above the ground (the spans over the Sihl, the two rail bridges). Colours are the game's `TEX.rail`.
+  - **Seat:** the terrain under the centreline every 2 m, as the upper envelope smoothed over 6 m along the track
+    network (the 4 m height data steps at platform edges; a rail laid on it sample by sample waves). Tracks that meet
+    have one height where they meet. Over water the track runs level from bank to bank. On a rail bridge it follows the
+    measured deck profile, as in the game, and a ground track that meets the bridge leaves it at 4 % at most.
+  - **Underground rule.** The data carries no `tunnel` or `layer` for rail (the pipeline drops them), so a polyline is
+    left out as a whole when it (a) crosses a ground-level road (in this slice no track crosses a road at grade), (b)
+    runs for a third of its length or more under buildings or open water, or ends in open water, or (c) belongs to a
+    run of joined polylines of 150 m or less that nowhere joins the drawn network, a rail bridge or the slice edge (the
+    stubs left between tunnels). No hand-picked ids. Samples of a drawn track inside a house get no sleepers or rails.
+  - **Cost** (PR#1560): the bed is drawn in 250 m chunks, sleepers and rails in 100 m chunks (at most 125 draw calls,
+    fewer in view), so the renderer skips what is out of view. A chunk more than 120 m from the camera is drawn in a far
+    version (a sleeper is its top face, a rail its head); sleepers fade into the ballast from 180 m and are not drawn
+    beyond 300 m. The rails are not metallic: the pipeline marches a screen-space reflection ray for every metallic
+    pixel, which was the biggest single cost. The tracks are drawn before the ground, top down, so a pixel of the field
+    is shaded once.
+  - **Not drivable.** Nothing in the drive world changes; the car drives through the rails. The ground under the
+    tracks is paved, not grass.
+  - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
+    Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
+    catenary, platforms or signals.
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
@@ -286,10 +313,10 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, and the patrol (it starts, drives and flags a floating house; P and Hin).
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

@@ -15,6 +15,8 @@ import { buildRoads } from './zuerich-roads.js';
 import { prepareWater, waterLevelAt } from './zuerich-water.js';
 import { createBridges } from './zuerich-bridges.js';
 import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
+import { prepareRail } from './zuerich-rail.js';
+import { buildRail } from './zuerich-rail-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees, buildParkTrees } from './zuerich-trees.js';
@@ -169,6 +171,7 @@ async function initApp() {
   // The water first: one level per river and its bed carved into the terrain, before anything samples the terrain (#1511).
   slice.water = prepareWater(slice, terrain);
   const bridges = createBridges(slice.roads, terrain);
+  slice.rail = prepareRail(world, slice, terrain);   // #1553: before the ground, which is paved along the tracks
 
   setStatus('Gelände, Rhein und Bäche …');
   await breathe();
@@ -178,6 +181,7 @@ async function initApp() {
   await breathe();
   const roads = buildRoads(scene, slice, terrain, bridges);
   buildBridgeStructures(scene, bridges.pieces, terrain);
+  const rail = buildRail(scene, slice.rail, terrain);
 
   setStatus('Häuser und Fassaden …');
   await breathe();
@@ -415,6 +419,9 @@ async function initApp() {
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
     waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
+    /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z). */
+    railNear: rail.sleepersNear,
+    railShown: rail.sleepersShown,
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
@@ -434,6 +441,7 @@ async function initApp() {
       trees: trees.count,
       parks: slice.parks.length,
       parkTrees: parkTrees.count,
+      rail: rail.stats,
       car: carLoaded ? 'bulldog' : 'none',
       recording: recorder.recording,
       recordMime: recorder.mime,
@@ -480,6 +488,7 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     roads.update(elapsed, car.root.position);
     lighting.update(car.root.position);
+    rail.update(camera.position);
     renderPipeline.render();
 
     if (!warmedUp) {
