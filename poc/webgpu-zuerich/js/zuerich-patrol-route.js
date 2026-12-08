@@ -16,6 +16,9 @@ const DETOUR_SLACK = 120;           // ... plus this many metres is a detour
 const MIN_WIDTH = 3;                // m: narrower lanes (Altstadt gassen of 1 to 2.5 m) the car does not fit through
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
 
+/** #1551: whether the car fits on the road -- no footways, nothing narrower than MIN_WIDTH (the patrol graph and the big map). */
+export const isDrivable = (road) => !UNDRIVABLE.has(road.cls) && (road.w ?? MIN_WIDTH) >= MIN_WIDTH;
+
 const positive = (value) => (Number.isFinite(value) && value > 0 ? value : null);
 const finite = (value) => (Number.isFinite(value) ? value : null);
 const numberParam = (params, name) => (params.has(name) && params.get(name) !== '' ? Number(params.get(name)) : NaN);
@@ -52,7 +55,7 @@ export function roadGraph(roads) {
     return byKey.get(key);
   };
   for (const road of roads) {
-    if (UNDRIVABLE.has(road.cls) || (road.w ?? MIN_WIDTH) < MIN_WIDTH || road.pts.length < 2) continue;
+    if (!isDrivable(road) || road.pts.length < 2) continue;
     let previous = nodeAt(road.pts[0]);
     for (let i = 1; i < road.pts.length; i++) {
       const current = nodeAt(road.pts[i]);

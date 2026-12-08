@@ -404,7 +404,9 @@ function drawnRuns(track) {
 export function sleeperSpots(track, spacing = TRACK.sleeper.spacing) {
   const spots = [];
   const s0 = track.s0 ?? 0;
-  const [ownFrom, ownTo] = track.own ?? [-Infinity, Infinity];
+  // #1551: an open end is ±Infinity, or null once the track went through a tile's JSON
+  const ownFrom = track.own?.[0] ?? -Infinity;
+  const ownTo = track.own?.[1] ?? Infinity;
   let first = true;
   for (const run of drawnRuns(track)) {
     // the first stretch of a cut track began before its first point, `lead` metres back
