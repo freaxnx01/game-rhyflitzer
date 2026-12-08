@@ -226,3 +226,49 @@ def test_end_tour_mid_ride_restores_today(server):
     assert drive_hud["ride"] is False and drive_hud["speedo"] is True and drive_hud["gear"] is True and drive_hud["trip"] is True, drive_hud   # the car's panels are back
     assert "fahren" in drive_hud["keybar"] and "umschauen" not in drive_hud["keybar"], drive_hud
     assert errors == []
+
+
+def test_boarding_resets_the_eye(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        tour = page.evaluate(TOUR)
+        for k, st in enumerate(tour["stations"]):
+            arrive(page, st, k + 1)
+        page.keyboard.press("KeyZ")
+        page.wait_for_function("() => window.__mm.foot().on", timeout=T)
+        walk_to(page, c["valley"]["x"], c["valley"]["z"] + 3)
+        page.wait_for_function("() => window.__mm.foot().eye !== null", timeout=T)   # the on-foot camera has eased an eye
+        eased = page.evaluate("() => window.__mm.foot().eye")
+        page.evaluate("() => window.__mm.stepped(true)")                              # no frame between E and the read
+        page.keyboard.press("e")
+        after = page.evaluate("() => ({ eye: window.__mm.foot().eye, phase: window.__mm.cablecar().phase })")
+        page.evaluate("() => window.__mm.stepped(false)")
+        b.close()
+    assert eased and "off" in eased, eased                        # the hook exposes the eased eye while on foot
+    assert after["phase"] == "riding", after
+    assert after["eye"] is None, after                           # boarding teleports -- the eased eye starts over
+    assert errors == []
+
+
+def test_j_does_nothing_while_riding_and_works_after_arrival(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        page.evaluate("() => window.__mm.cableRideSim(20)")
+        page.keyboard.press("j")
+        page.evaluate(FRAME)
+        riding = page.evaluate("() => ({ jump: !document.querySelector('#jump').hidden, cable: window.__mm.cablecar(), foot: window.__mm.foot().on })")
+        page.evaluate("() => window.__mm.cableRideSim(120)")
+        arrived = page.evaluate("() => window.__mm.cablecar().phase")
+        page.keyboard.press("j")
+        jump_after = page.evaluate("() => !document.querySelector('#jump').hidden")
+        b.close()
+    assert riding["jump"] is False, riding                          # no jump dialog mid-air
+    assert riding["cable"]["phase"] == "riding" and riding["foot"] is True, riding
+    assert arrived == "arrived", arrived
+    assert jump_after is True                                        # at the far station J is a way out again
+    assert errors == []
