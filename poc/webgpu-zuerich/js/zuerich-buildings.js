@@ -308,6 +308,8 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     /** #1547: wall mesh name -> { buffers, attributes } of its geometry. */
     wallSets,
     derivedDrawn,
+    /** #1572: the names of the wall meshes and photo walls that are drawn in the facade mode set last. */
+    shownWalls: () => [...group.children, ...(photoGroup.visible ? photoGroup.children : [])].filter((mesh) => mesh.isMesh && mesh.visible && /^(walls|photo) /.test(mesh.name)).map((mesh) => mesh.name),
     setFacadeMode(mode) {
       if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
       // #1572: the photo band fades out near the camera and the derived walls show under it (shownWallSet)

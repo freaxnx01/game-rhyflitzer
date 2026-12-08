@@ -104,11 +104,12 @@ function wallFrame() {
   };
 }
 
-// Mask of an opening around its centre: p across and up from the centre in metres, half-size h. `arch` blends in a segmental
-// head: an ellipse on top of the rectangle.
+// Mask of an opening around its centre: p across and up from the centre in metres, half-size h. `arch` (a node, or null for a
+// plain rectangle) blends in a segmental head: an ellipse on top of the rectangle.
 function openingMask(p, h, arch, fw) {
   const px = abs(p.x);
   const rect = span(px, -1.0, h.x, fw.x).mul(span(abs(p.y), -1.0, h.y, fw.y));
+  if (!arch) return rect;
   const ry = min(h.x, h.y.mul(0.9));
   const spring = h.y.sub(ry);
   const e = length(vec2(px.div(max(h.x, 0.001)), p.y.sub(spring).div(max(ry, 0.001))));
@@ -129,7 +130,7 @@ function openingMask(p, h, arch, fw) {
  *   sunlit  1 where the sun reaches the back, less in the shadow the wall casts into the recess
  * `mirror` is -1 where p.x runs against the wall's own direction (a mirrored shop).
  */
-function recess(f, p, h, depth, arch = float(0.0), mirror = float(1.0)) {
+function recess(f, p, h, depth, arch = null, mirror = float(1.0)) {
   const ray = vec2(f.ray.x.mul(mirror), f.ray.y);
   const sunRay = vec2(f.sunRay.x.mul(mirror), f.sunRay.y);
   const q = p.add(ray.mul(depth));
@@ -147,10 +148,10 @@ function recess(f, p, h, depth, arch = float(0.0), mirror = float(1.0)) {
 /** What the sky and the street put on a pane, by where the mirrored view ray goes; `wobble` tilts each pane a little. */
 function paneReflection(f, wobble) {
   const up = f.viewUp.add(wobble.sub(0.5).mul(0.07));
-  const skyline = noise2D(vec2(f.viewAlong.mul(5.0).add(f.seed), wobble.mul(9.0))).mul(0.16).add(0.02);
+  const skyline = sin(f.viewAlong.mul(9.0).add(f.seed)).mul(0.02).add(sin(f.viewAlong.mul(23.0).add(wobble.mul(6.0))).mul(0.012)).add(0.1);
   const sky = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, smoothstep(-0.15, 0.55, up));
   const street = cityUniforms.uSkyHorizonColor.mul(0.09);   // the far side of the street: in the pane it is dark against the sky
-  const seen = mix(street, sky, smoothstep(skyline.sub(0.03), skyline.add(0.05), up));
+  const seen = mix(street, sky, smoothstep(skyline.sub(0.06), skyline.add(0.08), up));
   const fresnel = pow(not(clamp(f.facing, 0.0, 1.0)), 5.0).mul(0.9).add(0.26);
   return seen.mul(fresnel);
 }
@@ -183,7 +184,7 @@ function wallSurfaces(f, look) {
   const at = vec2(f.x, f.y);
   const clouds = noise2D(at.mul(0.33).add(f.seed.mul(1.7)));
   const mottle = noise2D(at.mul(2.6).add(f.seed));
-  const grain = noise2D(at.mul(46.0)).sub(0.5).mul(not(smoothstep(0.01, 0.04, max(f.fw.x, f.fw.y))));
+  const grain = hash(floor(at.mul(60.0))).sub(0.5).mul(not(smoothstep(0.01, 0.04, max(f.fw.x, f.fw.y))));
   const weathered = float(1.0).add(clouds.sub(0.5).mul(0.11)).add(mottle.sub(0.5).mul(0.05)).add(grain.mul(0.07));
   const splash = mix(float(0.9), float(1.0), smoothstep(0.3, 2.2, f.y));   // the foot of a wall is a little dirtier
   const stone = look.stone.mul(float(1.0).add(mottle.sub(0.5).mul(0.08)));
@@ -222,7 +223,7 @@ function upperStoreys(f, look, s, on) {
   const sill = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y, half.y.negate().sub(SILL_DROP), half.y.negate(), fw.y)).mul(single);
   const sillShadow = span(abs(p.x), -1.0, sillReach, fw.x).mul(fall(underSill, 0.26)).mul(step(0.0, underSill)).mul(single);
   // a hood over the window on a house with string courses
-  const hood = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y.sub(surroundHalf.y), 0.0, 0.07, fw.y)).mul(look.cornice).mul(not(look.arch)).mul(single);
+  const hood = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y.sub(surroundHalf.y), 0.0, 0.07, fw.y)).mul(look.cornice).mul(look.arch ? not(look.arch) : 1.0).mul(single);
 
   // shutters: a leaf of slats on each side of the opening where the bay has room for one
   const leafWidth = clamp(min(half.x.mul(0.92), f.bayWidth.mul(0.5).sub(half.x).sub(look.surround).sub(0.05)), 0.0, 9.0);
@@ -281,7 +282,7 @@ function shopGround(f, s) {
   const roomForDoor = step(2 * SHOP.pier + SHOP.door, unitWidth);
 
   const doorHalf = vec2(SHOP.door / 2, top.sub(0.06).mul(0.5));
-  const door = recess(f, vec2(xm.sub(SHOP.pier + SHOP.door / 2), f.y.sub(0.06).sub(doorHalf.y)), doorHalf, 0.32, float(0.0), mirror);
+  const door = recess(f, vec2(xm.sub(SHOP.pier + SHOP.door / 2), f.y.sub(0.06).sub(doorHalf.y)), doorHalf, 0.32, null, mirror);
   const doorUp = door.q.y.add(doorHalf.y);
   const doorRim = not(span(abs(door.q.x), -1.0, doorHalf.x.sub(0.09), fw.x).mul(span(doorUp, 0.28, doorHalf.y.mul(2.0).sub(0.09), fw.y)));
   const doorHead = line(abs(doorUp.sub(2.12)), 0.035, fw.y).mul(step(2.4, doorHalf.y.mul(2.0)));
@@ -292,7 +293,7 @@ function shopGround(f, s) {
   const glazingWidth = unitWidth.sub(SHOP.pier).sub(glazingFrom);
   const glazingHalf = vec2(glazingWidth.mul(0.5), top.sub(STALL).mul(0.5));
   const glazingP = vec2(xm.sub(glazingFrom).sub(glazingHalf.x), f.y.sub(STALL).sub(glazingHalf.y));
-  const glazing = recess(f, glazingP, glazingHalf, 0.13, float(0.0), mirror);
+  const glazing = recess(f, glazingP, glazingHalf, 0.13, null, mirror);
   const hasPanes = step(0.5, f.unitCount).mul(roomForDoor);
   const paneWidth = glazingWidth.div(max(f.unitCount, 1.0));
   const toMullion = abs(fract(glazing.q.x.add(glazingHalf.x).div(paneWidth).add(0.5)).sub(0.5)).mul(paneWidth);
@@ -385,7 +386,7 @@ function plainGround(f, look, s, upper) {
   const cell = vec2(floor(upper.bayAt), -1.0).add(f.seed);
   const r = vec3(hash(cell), hash(cell.add(vec2(5.2, 1.3))), hash(cell.add(vec2(1.7, 9.2))));
   const pane = casementWindow(f, win.q, half, r, look.casement, float(0.0));
-  const surround = openingMask(p, half.add(look.surround), float(0.0), fw).mul(not(win.open));
+  const surround = openingMask(p, half.add(look.surround), null, fw).mul(not(win.open));
   const sill = span(abs(p.x), -1.0, half.x.add(look.surround).add(SILL_REACH), fw.x).mul(span(p.y, half.y.negate().sub(SILL_DROP), half.y.negate(), fw.y));
 
   const doorHalf = vec2(min(float(0.58), f.bayWidth.mul(0.5).sub(0.25)), min(float(2.6), f.ground.sub(0.45)).sub(0.12).mul(0.5));
@@ -402,7 +403,7 @@ function plainGround(f, look, s, upper) {
   const panel = span(panelAcross, -1.0, doorHalf.x.mul(0.5).sub(0.09), fw.x).mul(span(panelUp, 0.1, 0.9, fw.y.div(1.05))).mul(onLeaf);
   const moulding = span(panelAcross, -1.0, doorHalf.x.mul(0.5).sub(0.06), fw.x).mul(span(panelUp, 0.07, 0.93, fw.y.div(1.05))).mul(onLeaf).sub(panel);
   const leaf = wood.mul(not(moulding.mul(0.45))).mul(mix(float(1.0), float(0.86), panel));
-  const doorSurround = openingMask(doorP, doorHalf.add(max(look.surround, 0.06)), float(0.0), fw).mul(not(door.open));
+  const doorSurround = openingMask(doorP, doorHalf.add(max(look.surround, 0.06)), null, fw).mul(not(door.open));
   const doorStep = span(abs(doorP.x), -1.0, doorHalf.x.add(0.3), fw.x).mul(span(f.y, -9.0, 0.12, fw.y));
 
   let wall = mix(s.plaster, s.plinthColour, s.plinth);
@@ -498,7 +499,7 @@ export function createFacadeMaterial(era, category) {
     hasShutter: step(hash(vec2(seed, 17.9)), eraLook.shutters - 0.001),
     windowWidth: float(eraLook.window[0]),
     windowHeight: float(eraLook.window[1]),
-    arch: float(0.0),
+    arch: null,
     band: float(eraLook.band ? 1.0 : 0.0),
     depth: float(eraLook.depth),
     surround: float(eraLook.surround),
@@ -513,6 +514,7 @@ export function createFacadeMaterial(era, category) {
 // #1504: a building drawn from the values read off its Limmatquai photo. One material for all of them: the look rides
 // in four vertex attributes (the same on every vertex of a building), so 21 houses are one draw call.
 //   dPlaster = (rgb, cornice)  dFrame = (rgb, balcony)  dShutter = (rgb, has shutters)  dShape = (w, h, shape, ground)
+// (the ground code in dShape is the house's GROUND_CODE; the material itself is picked by it, see below)
 /**
  * The facade of the buildings that have photo-derived values (see the block comment above) and a ground storey of kind
  * `ground` ('shop' | 'arcade' | 'plain'; #1572: one material per kind, so the shader draws one ground storey, not all three).

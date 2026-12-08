@@ -403,6 +403,8 @@ async function initApp() {
     wallSets: buildings.wallSets,
     /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
     derivedDrawn: buildings.derivedDrawn,
+    /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
+    shownWalls: buildings.shownWalls,
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {
