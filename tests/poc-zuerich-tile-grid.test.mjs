@@ -33,9 +33,25 @@ test('boxDistance_insideZero_outsideEuclid', () => {
   assert.ok(Math.abs(boxDistance(tileBox(12, 4, TILE), 16, -126) - 1608) < 0.01);
 });
 
-test('fixtureGrid_coversSlice', () => {
-  for (const [x, z] of [[-1125, -1125], [1125, 1125], [0, 0]]) assert.ok(tilesAt(x, z, FIXTURE_GRID).length >= 1);
-  assert.equal(tileOf(-1125, -1125, FIXTURE_GRID) !== null, true);
+test('fixtureGrid_valuesPinned', () => {
+  assert.deepEqual({ ...FIXTURE_GRID }, { x0: -1160, z0: -1160, size: 580, cols: 4, rows: 4 });
+});
+
+test('fixtureGrid_tileOfAndTilesAt', () => {
+  assert.deepEqual(tileOf(-1160, -1160, FIXTURE_GRID), { i: 0, j: 0 });
+  assert.equal(tileOf(1160, 0, FIXTURE_GRID), null);
+  assert.deepEqual(tileOf(1126, 1124, FIXTURE_GRID), { i: 3, j: 3 });
+  const ids = (x, z) => tilesAt(x, z, FIXTURE_GRID).map(t => tileId(t.i, t.j)).sort();
+  assert.deepEqual(ids(-580, -300), ['0_1', '1_1']);
+  assert.deepEqual(ids(-580, 0), ['0_1', '0_2', '1_1', '1_2']);
+  assert.equal(tileCell(1, 2, FIXTURE_GRID), 9);
+});
+
+test('planLoads_limmatquaiStartPose_globalCounts', () => {
+  const focus = { x: 16, z: -125.5 };
+  const n = (load) => planLoads({ focus, loaded: new Set(), pending: new Set(), load, unload: load + 300 }).add.length;
+  const counts = [[500, 7], [750, 14], [1000, 19], [1300, 32], [1500, 41], [1800, 56]];
+  for (const [load, count] of counts) assert.equal(n(load), count, `load ${load}`);
 });
 
 test('planLoads_limmatquai_counts', () => {

@@ -6,12 +6,10 @@
 export const TILE = Object.freeze({ x0: -4376, z0: -2628, size: 500, cols: 17, rows: 13 });
 
 /**
- * The grid of today's small fixture slice (tests/fixtures/poc-zuerich). Its bbox is 2250 m square, centred on the
- * origin, so the world frame is x, z in [-1125, 1125]. Derivation: the TILE lattice lines (x = -4376 + 500 i,
- * z = -2628 + 500 j) that enclose that frame are x -1376 .. 1624 (TILE columns 6..12) and z -1128 .. 1372 (TILE
- * rows 3..7). The grid starts at the first of those lines and is re-indexed from 0, so ids are local: 0_0 .. 6_4.
+ * The grid of today's fixture slice (tests/fixtures/poc-zuerich): exactly its terrain, MMH1 581 x 581 samples at 4 m,
+ * x0 = z0 = -1160, so 4 x 4 tiles of 580 m (146 x 146 samples each). Ids are local: 0_0 .. 3_3.
  */
-export const FIXTURE_GRID = Object.freeze({ x0: -1376, z0: -1128, size: 500, cols: 7, rows: 5 });
+export const FIXTURE_GRID = Object.freeze({ x0: -1160, z0: -1160, size: 580, cols: 4, rows: 4 });
 
 export function tileId(i, j) {
   return `${i}_${j}`;
