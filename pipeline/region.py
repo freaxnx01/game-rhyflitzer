@@ -120,8 +120,8 @@ def _terrain(bbox, org, cache: Path, out: Path) -> dict:
     return header
 
 
-def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = 30.0):
-    org = frame_mod.origin(rect)
+def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = 30.0, origin=None):
+    org = tuple(origin) if origin is not None else frame_mod.origin(rect)
     fr = geo.Frame(*org)
     box = game_box(rect, fr)
     header = _terrain(frame_mod.lonlat_bbox(rect), org, cache, out_dir / "terrain.mmh")
@@ -137,13 +137,15 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: f
 
 
 def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), dsm: bool = True,
-                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = 30.0) -> dict:
+                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = 30.0,
+                origin=None, max_side: float = frame_mod.MAX_SIDE) -> dict:
     """Build the LV95 rectangle (snapped and checked here) into out_dir from `extract` (cut here) or `pbf` (already
     cut). progress(step): cutting, terrain, world, places, done. house_dist: buildings are kept within this many metres
-    of a street (plus big and public ones); None keeps every building (#1555). Raises frame.FrameError for a refused frame."""
+    of a street (plus big and public ones); None keeps every building (#1555). origin (lat, lon) replaces the frame-centre origin (#1551: tiles share one origin);
+    max_side lifts the 4 km frame limit. Raises frame.FrameError for a refused frame."""
     if (extract is None) == (pbf is None):
         raise ValueError("give exactly one of extract= (cut it) or pbf= (already cut)")
-    rect = frame_mod.snap(*rect)
+    rect = frame_mod.snap(*rect, max_side=max_side)
     frame_mod.check(rect)
     step, out_dir, cache = progress or (lambda s: None), Path(out_dir), Path(cache)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -154,7 +156,7 @@ def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), d
             step("cutting")
             pbf = osm_cut.cut(extract, frame_mod.lonlat_bbox(rect, PAD), Path(tmp) / "cut.osm.pbf", tmp)
         step("terrain")
-        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step, house_dist)
+        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step, house_dist, origin)
         step("places")
         region = generated(world, data, lines, clip, rect, wid)
         osm.write_world(out_dir / "world.json", world)

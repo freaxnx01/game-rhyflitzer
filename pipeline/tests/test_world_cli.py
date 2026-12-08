@@ -43,3 +43,11 @@ def test_refused_frame_exits_2(monkeypatch, tmp_path):
 def test_extract_and_pbf_are_exclusive(tmp_path):
     with pytest.raises(SystemExit):
         osm.main(["world", "--lv95", "0", "0", "1", "1", "--pbf", "a", "--extract", "b", "--out", str(tmp_path)])
+
+
+def test_world_cli_origin_flag_passedThrough(calls, tmp_path):
+    assert osm.main(["world", "--lv95", "2679000", "1243500", "2687500", "1250000", "--pbf", "r", "--out", str(tmp_path),
+                     "--origin", "47.371939", "8.542539", "--max-side", "9000"]) == 0
+    assert calls[0][2]["origin"] == (47.371939, 8.542539) and calls[0][2]["max_side"] == 9000.0
+    assert osm.main(["world", "--lv95", "2667000", "1259750", "2669000", "1261750", "--pbf", "r", "--out", str(tmp_path)]) == 0
+    assert calls[1][2]["origin"] is None and calls[1][2]["max_side"] == 4000.0
