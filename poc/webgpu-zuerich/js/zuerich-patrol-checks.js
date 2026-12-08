@@ -1,0 +1,336 @@
+// #1535: the patrol's measured checks. Each one measures what the page draws -- the terrain mesh (zuerich-ground.js: a vertex
+// every 8 m, the triangles of three's PlaneGeometry), the wall foot and facade ground (zuerich-building-facts.js), the water at its
+// level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
+// finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
+import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
+import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
+import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
+import { createGroundRoadIndex } from './zuerich-bridges.js';
+import { SLICE, inSlice } from './zuerich-slice.js';
+
+/** German labels for the panel, one per kind; the order is the panel's counter order. */
+export const KIND_LABELS = {
+  floating: 'Haus schwebt',
+  buried: 'Gelände an der Fassade',
+  water: 'Gelände im Wasser',
+  bridgeStep: 'Brückenstufe',
+  road: 'Strasse vs. Gelände',
+  fall: 'Auto stürzt',
+  stuck: 'Auto steckt fest'
+};
+
+export const THRESHOLDS = {
+  floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
+  buried: 1.0,       // m the drawn ground rises over the ground the facade is drawn from
+  water: 0.3,        // m the drawn ground stands over the water surface
+  waterShore: 3,     // m inside the outline before a water sample counts (the 8 m mesh makes every shore a slope)
+  bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
+  road: 1.5,         // m between a road ribbon and the drawn ground
+  fall: 1.0          // m the car drops between leaving the ground and landing
+};
+
+const TERRAIN_STEP = 8;          // zuerich-ground.js
+const ROAD_LIFT = 0.06;          // zuerich-roads.js
+const FOOT_STEP = 1;             // m between the samples along a footprint
+const RIBBON_STEP = 2;           // m between the samples along a road ribbon edge
+const WATER_SPACING = 6;         // m between the water samples
+const CELL = 24;                 // m: water samples and car events in one cell are one finding
+const JOINT_GAP = 0.5;           // m: two deck ends this close meet (zuerich-bridges.js)
+const AIR = 0.3;                 // m over the ground before the car counts as in the air
+const LANDED = 0.05;
+const VIEW_DISTANCE = 15;        // m from the object a viewpoint likes to stand
+const VIEW_REACH = 45;           // m: roads further away give no viewpoint
+const VIEW_STEP = 2;             // m between the road points a viewpoint is picked from
+const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
+
+const m1 = (value) => Math.abs(value).toFixed(1);
+const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+
+/**
+ * The height of the terrain mesh zuerich-ground.js draws over `box`: heightAt at its vertices (TERRAIN_STEP apart), linear on
+ * its triangles (PlaneGeometry: a cell's diagonal runs from its north-east to its south-west corner).
+ */
+export function terrainMesh(terrain, box, step = TERRAIN_STEP) {
+  const columns = Math.round((box.x1 - box.x0) / step);
+  const rows = Math.round((box.z1 - box.z0) / step);
+  const dx = (box.x1 - box.x0) / columns;
+  const dz = (box.z1 - box.z0) / rows;
+  const vertex = (i, j) => heightAt(terrain, box.x0 + i * dx, box.z0 + j * dz);
+  return (x, z) => {
+    const gx = Math.min(Math.max((x - box.x0) / dx, 0), columns);
+    const gz = Math.min(Math.max((z - box.z0) / dz, 0), rows);
+    const i = Math.min(Math.floor(gx), columns - 1);
+    const j = Math.min(Math.floor(gz), rows - 1);
+    const u = gx - i;
+    const v = gz - j;
+    if (u + v <= 1) {
+      const a = vertex(i, j);
+      return a + (vertex(i + 1, j) - a) * u + (vertex(i, j + 1) - a) * v;
+    }
+    const c = vertex(i + 1, j + 1);
+    return c + (vertex(i, j + 1) - c) * (1 - u) + (vertex(i + 1, j) - c) * (1 - v);
+  };
+}
+
+/**
+ * A building's wall foot against the drawn ground under its footprint (floating), and the drawn ground against the ground its
+ * facade is drawn from, the terrain at its centre (buried: the ground climbs up the facade). `ground` is the terrain, `mesh` the drawn one.
+ */
+export function checkBuilding(building, { ground, mesh }) {
+  const [x, z] = ringCentre(building.ring);
+  const base = ground(x, z);
+  const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
+  const drawn = footprintSamples(building.ring, FOOT_STEP).map(([px, pz]) => mesh(px, pz));
+  const lowest = Math.min(...drawn);
+  const highest = Math.max(...drawn);
+  const found = [];
+  const at = { id: building.id, x, z };
+  if (foot - lowest > THRESHOLDS.floating) {
+    found.push({ kind: 'floating', ...at, value: foot - lowest, text: `Wandfuss ${m1(foot - lowest)} m über dem Gelände` });
+  }
+  if (highest - base > THRESHOLDS.buried) {
+    const height = drawnHeight(building);
+    found.push({ kind: 'buried', ...at, value: highest - base, text: `Gelände ${m1(highest - base)} m über dem Hausboden (Traufe ${m1(height)} m)` });
+  }
+  return found;
+}
+
+function shoreGap(ring, x, z) {
+  let best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[j];
+    const [bx, bz] = ring[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const length2 = dx * dx + dz * dz;
+    const u = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / length2));
+    best = Math.min(best, Math.hypot(x - ax - dx * u, z - az - dz * u));
+  }
+  return best;
+}
+
+/**
+ * Points every WATER_SPACING metres inside the slice's water, at least THRESHOLDS.waterShore from the shore and not under a road
+ * or house (`keep`, zuerich-water.js: the bed is not carved there on purpose): [{ x, z, level, shore }].
+ */
+export function waterSamples(water, keep, box = SLICE) {
+  const samples = [];
+  for (const body of water) {
+    for (const ring of body.rings) {
+      const xs = ring.map((p) => p[0]);
+      const zs = ring.map((p) => p[1]);
+      for (let x = Math.ceil(Math.min(...xs) / WATER_SPACING) * WATER_SPACING; x <= Math.max(...xs); x += WATER_SPACING) {
+        for (let z = Math.ceil(Math.min(...zs) / WATER_SPACING) * WATER_SPACING; z <= Math.max(...zs); z += WATER_SPACING) {
+          if (!inSlice(x, z, box) || !pointInRing(x, z, ring) || keep(x, z)) continue;
+          const shore = shoreGap(ring, x, z);
+          if (shore >= THRESHOLDS.waterShore) samples.push({ x, z, level: body.level, shore });
+        }
+      }
+    }
+  }
+  return samples;
+}
+
+/** The drawn ground at a water sample against the water level: a finding when the ground shows through the water. */
+export function checkWaterPoint(sample, mesh) {
+  const rise = mesh(sample.x, sample.z) - sample.level;
+  if (rise <= THRESHOLDS.water) return null;
+  return { kind: 'water', id: cellId(sample.x, sample.z), x: sample.x, z: sample.z, value: rise, text: `Gelände ${m1(rise)} m über dem Wasser` };
+}
+
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= JOINT_GAP;
+
+function endPoint(piece, index) {
+  return index === 0 ? { at: piece.pts[0], t: 0 } : { at: piece.pts[piece.pts.length - 1], t: piece.len };
+}
+
+// The surface of another road deck whose end meets this point, or null.
+function jointSurface(piece, at, decks) {
+  for (const other of decks) {
+    if (other === piece) continue;
+    for (const index of [0, 1]) {
+      const end = endPoint(other, index);
+      if (near(end.at, at)) return bridgeSurfaceAt(other, end.t);
+    }
+  }
+  return null;
+}
+
+/**
+ * The ends of the road decks (footbridges left out: the car never drives them) with what they meet: { piece, index, x, z, y,
+ * bank, joint } -- `bank` is the next deck's end height at a joint, else the terrain under a ground road there. An end that meets
+ * neither is left out.
+ */
+export function bridgeEnds(pieces, roads, ground) {
+  const decks = pieces.filter((piece) => !piece.foot);
+  const groundRoads = createGroundRoadIndex(roads, ground);
+  const ends = [];
+  for (const piece of decks) {
+    for (const index of [0, 1]) {
+      const { at, t } = endPoint(piece, index);
+      const joint = jointSurface(piece, at, decks);
+      const bank = joint ?? (groundRoads.surfaceAt(at[0], at[1]) > -Infinity ? ground(at[0], at[1]) : null);
+      if (bank === null) continue;
+      ends.push({ piece, index, x: at[0], z: at[1], y: bridgeSurfaceAt(piece, t), bank, joint: joint !== null });
+    }
+  }
+  return ends;
+}
+
+/** A deck end that stands over or under what it meets by more than THRESHOLDS.bridgeStep: the car cannot drive on smoothly. */
+export function checkBridgeEnd(end) {
+  const step = end.y - end.bank;
+  if (Math.abs(step) <= THRESHOLDS.bridgeStep) return null;
+  const name = end.piece.road.n ? `${end.piece.road.n}: ` : '';
+  const text = end.joint
+    ? `${name}Stufe ${m1(step)} m zum nächsten Brückenstück`
+    : `${name}Deck ${m1(step)} m ${step > 0 ? 'über' : 'unter'} der Strasse`;
+  return { kind: 'bridgeStep', id: `${end.piece.road.id}:${end.index}`, x: end.x, z: end.z, value: step, text };
+}
+
+// The largest gap between one edge of a ribbon (vertex heights from the terrain, straight between) and the drawn ground.
+function edgeGap(positions, offset, ground, mesh) {
+  let worst = { gap: 0, x: positions[offset], z: positions[offset + 2] };
+  const count = positions.length / 6;
+  for (let i = 1; i < count; i++) {
+    const ax = positions[(i - 1) * 6 + offset];
+    const az = positions[(i - 1) * 6 + offset + 2];
+    const bx = positions[i * 6 + offset];
+    const bz = positions[i * 6 + offset + 2];
+    const ay = ground(ax, az);
+    const by = ground(bx, bz);
+    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / RIBBON_STEP));
+    for (let k = 0; k <= parts; k++) {
+      const u = k / parts;
+      const x = ax + (bx - ax) * u;
+      const z = az + (bz - az) * u;
+      const gap = ay + (by - ay) * u + ROAD_LIFT - mesh(x, z);
+      if (Math.abs(gap) > Math.abs(worst.gap)) worst = { gap, x, z };
+    }
+  }
+  return worst;
+}
+
+/** A ground road's ribbon against the drawn ground (bridges follow their deck and are left out): over or under it by more than 1.5 m. */
+export function checkRoad(road, { ground, mesh }) {
+  if (road.bridge) return null;
+  const { positions } = roadRibbon(road.pts, Math.max(road.w || 4, 2.5));
+  if (positions.length === 0) return null;
+  const left = edgeGap(positions, 0, ground, mesh);
+  const right = edgeGap(positions, 3, ground, mesh);
+  const worst = Math.abs(left.gap) >= Math.abs(right.gap) ? left : right;
+  if (Math.abs(worst.gap) <= THRESHOLDS.road) return null;
+  const name = road.n ? `${road.n}: ` : '';
+  return {
+    kind: 'road', id: road.id, x: worst.x, z: worst.z, value: worst.gap,
+    text: `${name}Strasse ${m1(worst.gap)} m ${worst.gap > 0 ? 'über' : 'unter'} dem Gelände`
+  };
+}
+
+/**
+ * Watches the car's height against the ground it stands on (`ground`: the deck or terrain under it): `sample({ x, z, y, ground })`
+ * gives a 'fall' finding when the car lands more than THRESHOLDS.fall below where it left the ground, or sinks that far under it.
+ */
+export function createFallWatch() {
+  let air = null;
+  return {
+    sample({ x, z, y, ground }) {
+      if (y < ground - THRESHOLDS.fall) {
+        return { kind: 'fall', id: cellId(x, z), x, z, value: ground - y, text: `Auto ${m1(ground - y)} m unter dem Boden` };
+      }
+      if (y > ground + AIR) {
+        air = air ? { top: Math.max(air.top, y) } : { top: y };
+        return null;
+      }
+      if (!air || y > ground + LANDED) return null;
+      const drop = air.top - y;
+      air = null;
+      if (drop <= THRESHOLDS.fall) return null;
+      return { kind: 'fall', id: cellId(x, z), x, z, value: drop, text: `Auto stürzte ${m1(drop)} m` };
+    }
+  };
+}
+
+/** The car got nowhere for a while although the autopilot drove (zuerich-autopilot.js): a 'stuck' finding at its spot. */
+export function stuckFinding({ x, z, th }) {
+  return { kind: 'stuck', id: cellId(x, z), x, z, value: 0, text: 'Auto kommt nicht weiter', view: { x, z, th } };
+}
+
+/** The findings so far: `add` keeps the first per object and kind (true if new); `list` is newest first; `counts` per kind. */
+export function createFindings() {
+  const items = [];
+  const seen = new Set();
+  const counts = Object.fromEntries(Object.keys(KIND_LABELS).map((kind) => [kind, 0]));
+  return {
+    add(finding) {
+      const key = `${finding.kind}:${finding.id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      items.push({ ...finding, key, label: KIND_LABELS[finding.kind] ?? finding.kind });
+      counts[finding.kind] = (counts[finding.kind] ?? 0) + 1;
+      return true;
+    },
+    get list() {
+      return [...items].reverse();
+    },
+    get size() {
+      return items.length;
+    },
+    counts
+  };
+}
+
+/** Things to check where they stand, each visited once: `near(x, z, visit)` calls `visit` for every new entry within `radius`. */
+export function createScanner(entries, radius) {
+  const grid = makeGrid(Math.max(16, radius));
+  entries.forEach((entry, index) => gridAdd(grid, entry.x, entry.z, entry.x, entry.z, index));
+  const visited = new Set();
+  return {
+    near(x, z, visit) {
+      const found = [...gridQuery(grid, x, z, radius)].filter((index) => !visited.has(index)
+        && Math.hypot(entries[index].x - x, entries[index].z - z) <= radius);
+      for (const index of found.sort((a, b) => a - b)) {
+        visited.add(index);
+        visit(entries[index]);
+      }
+    }
+  };
+}
+
+/**
+ * Where to put the car to look at a point: on a drivable road about VIEW_DISTANCE away (within VIEW_REACH), facing it, so the
+ * chase camera behind the car sees it. `(target) => { x, z, th }`, or null with no road near.
+ */
+export function createViewpoints(roads) {
+  const grid = makeGrid(32);
+  const points = [];
+  for (const road of roads) {
+    if (UNDRIVABLE.has(road.cls)) continue;
+    for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1];
+      const [bx, bz] = road.pts[i];
+      const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / VIEW_STEP));
+      for (let k = 0; k < parts; k++) {
+        const point = [ax + ((bx - ax) * k) / parts, az + ((bz - az) * k) / parts];
+        gridAdd(grid, point[0], point[1], point[0], point[1], points.length);
+        points.push(point);
+      }
+    }
+  }
+  return (target) => {
+    let best = null;
+    let bestScore = Infinity;
+    for (const index of gridQuery(grid, target.x, target.z, VIEW_REACH)) {
+      const distance = Math.hypot(points[index][0] - target.x, points[index][1] - target.z);
+      if (distance > VIEW_REACH) continue;
+      const score = Math.abs(distance - VIEW_DISTANCE);
+      if (score < bestScore || (score === bestScore && index < best)) {
+        best = index;
+        bestScore = score;
+      }
+    }
+    if (best === null) return null;
+    const [x, z] = points[best];
+    return { x, z, th: Math.atan2(target.z - z, target.x - x) };
+  };
+}
