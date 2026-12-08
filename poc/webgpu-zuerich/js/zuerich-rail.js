@@ -6,6 +6,7 @@ import {
 } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
 import { SLICE } from './zuerich-slice.js';
+import { tileId, tileOf } from './zuerich-tile-grid.js';
 
 export const TRACK = {
   step: 2,            // m: a track gets a sample at least this often, as a road ribbon does, so it follows the 4 m terrain triangles
@@ -377,27 +378,39 @@ export function prepareRail(world, slice, terrain) {
   };
 }
 
-// The stretches of a track that are drawn: runs of samples outside houses, each { pts, ys }.
+// The stretches of a track that are drawn: runs of samples outside houses, each { pts, ys, at } (at: arc length of its start).
 function drawnRuns(track) {
   const runs = [];
+  const arcs = arcLengths(track.pts);
   let run = null;
   track.pts.forEach((point, i) => {
     if (track.hidden[i]) {
       run = null;
       return;
     }
-    if (!run) runs.push(run = { pts: [], ys: [] });
+    if (!run) runs.push(run = { pts: [], ys: [], at: arcs[i] });
     run.pts.push(point);
     run.ys.push(track.ys[i]);
   });
   return runs.filter((r) => r.pts.length >= 2);
 }
 
-/** A sleeper every `spacing` metres along the drawn stretches: { x, y, z, yaw }, y on the seat, yaw the track's direction. */
+/**
+ * A sleeper every `spacing` metres along the drawn stretches: { x, y, z, yaw }, y on the seat, yaw the track's direction. A track
+ * cut out of a longer one (cutRail) has `s0`, the arc length of its start on the original, and `runS0`, where the drawn stretch it
+ * starts in began: the spacing then continues as on the original. Only sleepers inside `own` ([from, to) in original arc length)
+ * are emitted, so two tiles that overlap by the bed's reach never both draw one.
+ */
 export function sleeperSpots(track, spacing = TRACK.sleeper.spacing) {
   const spots = [];
+  const s0 = track.s0 ?? 0;
+  const [ownFrom, ownTo] = track.own ?? [-Infinity, Infinity];
+  let first = true;
   for (const run of drawnRuns(track)) {
-    let next = spacing / 2;
+    // the first stretch of a cut track began before its first point, `lead` metres back
+    const lead = first && !track.hidden[0] ? s0 - (track.runS0 ?? s0) : 0;
+    first = false;
+    let next = spacing / 2 + Math.max(0, Math.ceil((lead - spacing / 2) / spacing)) * spacing - lead;
     let walked = 0;
     for (let i = 1; i < run.pts.length; i++) {
       const [ax, az] = run.pts[i - 1];
@@ -405,12 +418,144 @@ export function sleeperSpots(track, spacing = TRACK.sleeper.spacing) {
       const length = Math.hypot(bx - ax, bz - az);
       for (; next <= walked + length; next += spacing) {
         const k = (next - walked) / length;
+        const arc = s0 + run.at + next;
+        if (arc < ownFrom || arc >= ownTo) continue;
         spots.push({ x: ax + (bx - ax) * k, y: run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * k, z: az + (bz - az) * k, yaw: Math.atan2(bz - az, bx - ax) });
       }
       walked += length;
     }
   }
   return spots;
+}
+
+const CUT_EPS = 1e-9;
+
+// The arc-length intervals of a polyline (arcs: cumulative lengths) that lie inside a box, by clipping each segment.
+function insideIntervals(pts, arcs, box) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const dx = pts[i][0] - ax, dz = pts[i][1] - az;
+    let lo = 0, hi = 1;
+    for (const [p, q] of [[-dx, ax - box.x0], [dx, box.x1 - ax], [-dz, az - box.z0], [dz, box.z1 - az]]) {
+      if (p === 0) {
+        if (q < 0) hi = -1;
+      } else if (p < 0) lo = Math.max(lo, q / p);
+      else hi = Math.min(hi, q / p);
+    }
+    if (lo > hi) continue;
+    const length = arcs[i] - arcs[i - 1];
+    const from = arcs[i - 1] + lo * length, to = arcs[i - 1] + hi * length;
+    const last = out[out.length - 1];
+    if (last && from - last[1] < CUT_EPS) last[1] = to;
+    else out.push([from, to]);
+  }
+  return out.filter(([from, to]) => to - from > CUT_EPS);
+}
+
+// The part of a seated ground track between arc lengths a and b, its cut ends interpolated. A cut end is hidden when the segment
+// it lies on touches a hidden sample (the original draws nothing there either) and raised when it touches a raised one.
+function subTrack(track, arcs, a, b) {
+  const { pts, ys, raised, hidden } = track;
+  const point = (arc) => {
+    let i = 1;
+    while (i < pts.length - 1 && arcs[i] < arc) i++;
+    const k = arcs[i] === arcs[i - 1] ? 0 : (arc - arcs[i - 1]) / (arcs[i] - arcs[i - 1]);
+    const at = (v) => v[i - 1] + (v[i] - v[i - 1]) * k;
+    if (k <= CUT_EPS) return { i: i - 1, pt: pts[i - 1], y: ys[i - 1], raised: raised[i - 1], hidden: hidden[i - 1], exact: true };
+    if (k >= 1 - CUT_EPS) return { i, pt: pts[i], y: ys[i], raised: raised[i], hidden: hidden[i], exact: true };
+    return { i: i - 1, pt: [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k], y: at(ys), raised: raised[i - 1] || raised[i], hidden: hidden[i - 1] || hidden[i], exact: false };
+  };
+  const start = point(a), end = point(b);
+  const inner = [];
+  for (let i = 0; i < pts.length; i++) if (arcs[i] > a + CUT_EPS && arcs[i] < b - CUT_EPS) inner.push(i);
+  const keep = (e) => ({ pt: e.pt, y: e.y, raised: e.raised, hidden: e.hidden });
+  const all = [keep(start), ...inner.map((i) => ({ pt: pts[i], y: ys[i], raised: raised[i], hidden: hidden[i] })), keep(end)];
+  let runStart = a;
+  if (!start.hidden) {
+    let j = start.i;
+    while (j > 0 && !hidden[j - 1]) j--;
+    runStart = arcs[j];
+  }
+  return {
+    kind: 'ground',
+    index: track.index,
+    pts: all.map((e) => e.pt),
+    ys: all.map((e) => e.y),
+    raised: all.map((e) => e.raised),
+    hidden: all.map((e) => e.hidden),
+    s0: a,
+    runS0: runStart
+  };
+}
+
+// A ground track's pieces for one tile: one per stretch inside the tile box, cut at the box grown by `reach`, with `own` = the
+// arc-length interval of the stretch itself.
+function piecesFor(track, arcs, box, reach) {
+  const grown = { x0: box.x0 - reach, x1: box.x1 + reach, z0: box.z0 - reach, z1: box.z1 + reach };
+  const wide = insideIntervals(track.pts, arcs, grown);
+  const total = arcs[arcs.length - 1];
+  return insideIntervals(track.pts, arcs, box).map(([from, to]) => {
+    const [a, b] = wide.find(([wa, wb]) => wa <= from + CUT_EPS && to <= wb + CUT_EPS);
+    const piece = subTrack(track, arcs, a, b);
+    piece.own = [from <= CUT_EPS ? -Infinity : from, to >= total - CUT_EPS ? Infinity : to];
+    piece.ownMetres = to - from;
+    return piece;
+  });
+}
+
+function midpointOf(pts) {
+  const arcs = arcLengths(pts);
+  const half = arcs[arcs.length - 1] / 2;
+  let i = 1;
+  while (i < pts.length - 1 && arcs[i] < half) i++;
+  const k = arcs[i] === arcs[i - 1] ? 0 : (half - arcs[i - 1]) / (arcs[i] - arcs[i - 1]);
+  return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
+}
+
+/**
+ * The prepared rail cut into tiles: Map(tile id -> { tracks, lines, stats }), only tiles that hold some. Ground tracks are clipped
+ * to the tile box grown by `reach` (arrays interpolated at the cut) and carry `s0`, `runS0` and `own` (see sleeperSpots), so the
+ * sleepers continue across a cut; a bridge track is kept whole in the tile of its midpoint. Per-tile stats: { drawn, bridges,
+ * drawnMetres } (drawnMetres: the length of the tile's own stretches, so the tiles add up to the slice's).
+ */
+export function cutRail(prepared, grid, reach = TRACK.bedHalf + 1) {
+  const tiles = new Map();
+  const tileFor = (i, j) => {
+    const id = tileId(i, j);
+    if (!tiles.has(id)) tiles.set(id, { tracks: [], lines: [], stats: { drawn: 0, bridges: 0, drawnMetres: 0 } });
+    return tiles.get(id);
+  };
+  for (const track of prepared.tracks) {
+    if (track.kind === 'bridge') {
+      const home = tileOf(...midpointOf(track.pts), grid);
+      if (!home) continue;
+      const tile = tileFor(home.i, home.j);
+      tile.tracks.push(track);
+      tile.stats.bridges++;
+      tile.stats.drawnMetres += polylineLength(track.pts);
+      continue;
+    }
+    const arcs = arcLengths(track.pts);
+    for (let j = 0; j < grid.rows; j++) {
+      for (let i = 0; i < grid.cols; i++) {
+        const box = { x0: grid.x0 + i * grid.size, x1: grid.x0 + (i + 1) * grid.size, z0: grid.z0 + j * grid.size, z1: grid.z0 + (j + 1) * grid.size };
+        const pieces = piecesFor(track, arcs, box, reach);
+        if (!pieces.length) continue;
+        const tile = tileFor(i, j);
+        for (const piece of pieces) {
+          tile.tracks.push(piece);
+          tile.stats.drawn++;
+          tile.stats.drawnMetres += piece.ownMetres;
+        }
+      }
+    }
+  }
+  for (const tile of tiles.values()) {
+    tile.lines = tile.tracks.map((track) => ({ pts: track.pts }));
+    tile.stats.drawnMetres = Math.round(tile.stats.drawnMetres * 10) / 10;
+  }
+  return tiles;
 }
 
 // Two rows of vertices -> a quad strip, wound so that a strip whose second row lies to the right of the first faces up.

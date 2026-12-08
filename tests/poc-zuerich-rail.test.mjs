@@ -6,11 +6,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { TLM_RAIL_TOP, nearestOnPolyline, polylineLength, profileY } from '../world.js';
+import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import {
-  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach
+  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
@@ -458,4 +459,61 @@ test('railHeads: the far version of the rails is their heads alone, a third of t
   const cells = (surface) => chunkSurface(surface, TRACK.chunk).map((chunk) => chunk.cell).sort();
   assert.deepEqual(cells(heads), cells(full));
   assert.ok(TRACK.detailReach >= 100 && TRACK.detailReach < TRACK.sleeperReach);
+});
+
+// #1551 Task 8: the rail cut into tiles.
+const cut = cutRail(rail, FIXTURE_GRID);
+const cutTracks = [...cut.values()].flatMap((tile) => tile.tracks);
+const spotKey = (a, b) => a.x - b.x || a.z - b.z;
+
+test('cutRail_sleepersSameAsWhole', () => {
+  const whole = rail.tracks.flatMap((track) => sleeperSpots(track)).sort(spotKey);
+  const parts = cutTracks.flatMap((track) => sleeperSpots(track)).sort(spotKey);
+  assert.ok(whole.length > 1000);
+  assert.equal(parts.length, whole.length);
+  parts.forEach((spot, i) => {
+    for (const key of ['x', 'y', 'z', 'yaw']) assert.ok(Math.abs(spot[key] - whole[i][key]) < 1e-6, `${key} of sleeper ${i}`);
+  });
+});
+
+test('cutRail_bridgeTracksWhole', () => {
+  const bridges = rail.tracks.filter((track) => track.kind === 'bridge');
+  assert.equal(bridges.length, 2);
+  for (const bridge of bridges) {
+    const homes = cutTracks.filter((track) => track.kind === 'bridge' && track.index === bridge.index);
+    assert.equal(homes.length, 1);
+    assert.deepEqual(homes[0].pts, bridge.pts);
+    assert.deepEqual(homes[0].ys, bridge.ys);
+  }
+});
+
+test('cutRail_metresPreserved', () => {
+  const sum = [...cut.values()].reduce((total, tile) => total + tile.stats.drawnMetres, 0);
+  assert.ok(Math.abs(sum - rail.stats.drawnMetres) <= 1, `${sum} vs ${rail.stats.drawnMetres}`);
+  assert.equal([...cut.values()].reduce((total, tile) => total + tile.stats.bridges, 0), 2);
+});
+
+test('cutRail_ysInterpolatedAtCut', () => {
+  const reach = TRACK.bedHalf + 1;
+  let cuts = 0;
+  for (const [id, tile] of cut) {
+    const [i, j] = id.split('_').map(Number);
+    const box = tileBox(i, j, FIXTURE_GRID);
+    for (const track of tile.tracks.filter((t) => t.kind === 'ground')) {
+      const whole = rail.tracks.find((t) => t.kind === 'ground' && t.index === track.index);
+      for (const k of [0, track.pts.length - 1]) {
+        const [x, z] = track.pts[k];
+        const onEdge = [x - (box.x0 - reach), box.x1 + reach - x, z - (box.z0 - reach), box.z1 + reach - z].some((d) => Math.abs(d) < 1e-6);
+        if (!onEdge) continue;
+        const near = nearestOnPolyline(whole.pts, x, z);
+        const [ax, az] = whole.pts[near.i], [bx, bz] = whole.pts[near.i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const f = len ? Math.hypot(x - ax, z - az) / len : 0;
+        assert.ok(near.d < 1e-6);
+        assert.ok(Math.abs(track.ys[k] - (whole.ys[near.i] + (whole.ys[near.i + 1] - whole.ys[near.i]) * f)) < 1e-6);
+        cuts++;
+      }
+    }
+  }
+  assert.ok(cuts > 4, `${cuts} cut points checked`);
 });
