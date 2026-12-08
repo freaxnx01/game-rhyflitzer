@@ -30,6 +30,7 @@ import { createDebugPanel } from './zuerich-debug.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
+import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { createFlight } from './zuerich-flight.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
@@ -268,6 +269,8 @@ async function initApp() {
     if (elCamera) elCamera.textContent = on ? 'Flug' : car.cameraLabel;
     showSpotLabel(on ? 'Flug: Leertaste steigen · Shift sinken · F landen' : 'Gelandet');
   }
+  // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
+  const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off
   const patrolOptions = patrolParams(location.search);
   const patrol = createPatrol({
@@ -296,6 +299,12 @@ async function initApp() {
     if (isDebugKey(event)) {
       event.preventDefault();   // Ctrl+D is also "bookmark"; the drive keys never see it
       if (!event.repeat) debug.toggle();
+      return;
+    }
+    const recordAction = recordKeyAction(event);
+    if (recordAction) {   // a held § does nothing
+      event.preventDefault();
+      if (recordAction === 'toggle') recorder.toggle();
       return;
     }
     const key = isLookKey(event);
@@ -348,6 +357,8 @@ async function initApp() {
     setFacadeMode,
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
+    /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
+    record: (on) => (on ? recorder.start() : recorder.stop()),
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -370,6 +381,11 @@ async function initApp() {
       lamps: roads.lampCount,
       trees: trees.count,
       car: carLoaded ? 'bulldog' : 'none',
+      recording: recorder.recording,
+      recordMime: recorder.mime,
+      recordingsSaved: recorder.saved,
+      recordBytes: recorder.bytes,
+      recordSavedBytes: recorder.savedBytes,
       fly: flight.on,
       eye: flight.eye,
       camera: flight.on ? 'Flug' : car.cameraLabel,

@@ -24,6 +24,10 @@ untouched.
   keeps 40 m inside the slice edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
   helicopter model is drawn, and buildings are not obstacles.
+- `§` (the key left of `1`, code `Backquote`: `` ` `` on a US keyboard; the game has no second key) records the canvas, as the game does (`record.js`: the
+  format mp4/H.264 else webm, 60 fps, the bitrate by size, stop after 10 minutes). A red REC light with the time shows top left; `§` again
+  stops and downloads `rhyflitzer-zuerich-YYYYMMDD-hhmmss.<mp4|webm>`. Only the canvas is recorded: the HUD is DOM, and the PoC's engine sound is not
+  (#1537). `__poc.state().recording`, `.recordMime`, `.recordingsSaved`; `__poc.record(true|false)`.
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
@@ -230,7 +234,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 ## Tests
 
-- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds),
+- `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).

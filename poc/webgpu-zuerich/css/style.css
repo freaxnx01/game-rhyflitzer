@@ -242,3 +242,25 @@ body.clean-view .patrol { opacity: 0; pointer-events: none; }
 .patrol-list li button { float: right; }
 .patrol-kind { color: #ffd479; font-weight: 600; }
 .patrol-xz { display: block; color: #9aa6b6; font-size: 11px; }
+
+/* #1537: the recording light, top left under the title panel; it is HUD, so it never lands in the video (the canvas only) */
+.rec {
+  position: fixed;
+  z-index: 10;
+  left: 12px;
+  top: 78px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+  color: #ff5a4d;
+  font: 700 16px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+.rec[hidden] { display: none; }
+.rec i { width: 12px; height: 12px; border-radius: 50%; background: #ff3b30; animation: rec-blink 1s steps(1) infinite; }
+@keyframes rec-blink { 50% { opacity: 0.2; } }
+body.clean-view .rec { opacity: 0; }

@@ -40,6 +40,7 @@
   <link rel="modulepreload" href="./js/zuerich-car.js" />
   <link rel="modulepreload" href="./js/zuerich-patrol.js" />
   <link rel="modulepreload" href="./js/zuerich-lookback.js" />
+  <link rel="modulepreload" href="./js/zuerich-record.js" />
   <link rel="modulepreload" href="./js/zuerich-fly.js" />
   <link rel="modulepreload" href="./js/zuerich-flight.js" />
   <link rel="modulepreload" href="./js/lighting.js" />
@@ -110,6 +111,9 @@
   <!-- #1535: the patrol's findings (P or ?patrol=1) -->
   <div id="patrol" class="patrol" hidden></div>
   <div id="debug-mark-label" class="debug-mark-label" hidden></div>
+
+  <!-- #1537: the recording light (§) -->
+  <div id="rec" class="rec" hidden role="status"><i></i>REC <span id="rec-out">0:00</span></div>
 
   <div id="spot-label" class="hud spot-label" role="status" aria-live="polite"></div>
 
