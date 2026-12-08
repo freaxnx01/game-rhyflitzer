@@ -4,7 +4,7 @@
 
 The maintainer wants Hardbrücke, Prime Tower, Altstetten, Sihlcity, both lake shores and the Zoo in the Zürich WebGPU PoC
 (`poc/webgpu-zuerich/`). Today it is one 2.25 × 2.25 km slice (LV95 E 2682250–2684500, N 1246250–1248500), built and drawn
-whole. The new frame is about 10× that area. Built the same way, it would mean about 32k buildings and a 3.5 M vertex terrain
+whole. The new frame is about 10× that area. Built the same way, it would mean about 30k buildings and a 3.5 M vertex terrain
 mesh, and that would not hold today's 37–60 fps.
 
 ## Decided by the maintainer (2026-12-08)
@@ -28,8 +28,9 @@ Decided by the coordinator, not the maintainer:
 Other issues change the slice while this is being built. The tiler takes their output as it is, and this design must not
 undo them:
 
-- **#1555** rebuilds the slice **without `houseDist`**. The pipeline then keeps every OSM building, not 80 %, so all
-  building numbers below assume 100 % kept.
+- **#1555** rebuilds the slice **without `houseDist`** (opt-in flag `--all-buildings`). The pipeline then keeps every
+  building it can draw: 4,653 of the slice's 4,964 OSM centroids (0.937; types such as `roof`/`construction` and footprints
+  under 20 m² stay out), so the building numbers below are OSM counts × 0.937.
 - **#1553** draws `rail`. The tiler cuts `rail` at tile edges like ground roads, and the tile builder calls #1553's rail
   builder per tile. If #1553 lands with rail bridges, those are handled like road bridges: resolved globally, homed whole.
 - **swissBUILDINGS3D landmarks** (Urania, ETH and others) replace their OSM extrusions. A replaced building keeps its OSM
@@ -64,21 +65,23 @@ building centroids in LV95):
 | Quantity | Today's slice | New frame |
 |---|---|---|
 | OSM buildings (centroid inside) | 4,964 | 31,759 |
-| World buildings (100 % kept after #1555; 3,990 = 80 % before it) | 4,964 | **~31,800** |
+| World buildings (after #1555, `--all-buildings`; 3,990 before it) | 4,653 (measured) | **~29,800** (× 0.937) |
 | OSM highway ways (complete_ways) | 9,940 | 44,513 → **~10,500** world roads |
 | Terrain samples at 4 m | 581 × 581 = 338k | 2126 × 1626 = **3.46 M** (6.9 MB as uint16 cm) |
 | `world.json` keys the PoC uses (roads, buildings, water, streams, forests, fields) | 2.2 MB raw | ~15 MB raw (~4 MB gzip), before rail |
 
-Buildings per tile: median 159, p90 335, max 509. The view distance R decides the load (all buildings drawn):
+Buildings per tile (OSM): median 159, p90 335, max 509. The view distance R decides the load (all buildings drawn). Tile
+counts are exact (box distance from the start pose (16.0, −125.5) on Limmatquai); building counts are estimates (OSM count
+× 0.937, scaled to the tile count) that Task 12 replaces with measured ones:
 
 | R around the focus | Tiles at Limmatquai | Buildings there | Worst case in the frame |
 |---|---|---|---|
-| 750 m | 14 | 3,564 | 3,950 |
-| **1,000 m** (touch; fps fallback for buildings) | **23** | **5,664** | 6,166 |
-| **1,500 m** (desktop) | **42** | **~9,900 (2.0× the 4,964 of the slice after #1555)** | 11,979 (45 tiles) |
+| 750 m | 14 | ~3,340 | ~3,700 (16 tiles) |
+| **1,000 m** (touch; fps fallback for buildings) | **19** | **~4,400** | ~5,780 (24 tiles) |
+| **1,500 m** (desktop) | **41** | **~9,050 (1.9× the 4,653 of the slice after #1555)** | ~11,220 (45 tiles) |
 
-Altstetten: 17 tiles, ~2,757 buildings at 1.5 km. The Zoo: 35 tiles, ~2,091 buildings. The far city at Limmatquai is the
-other ~21,900 buildings in ~179 tiles.
+Altstetten: 17 tiles, ~2,580 buildings at 1.5 km. The Zoo: 36 tiles, ~2,000 buildings. The far city at Limmatquai is the
+other ~20,700 buildings in ~180 tiles.
 
 Landmarks, from OSM (name and address; LV95 from the WGS84 centroid; world x = E − 2683375.01, z = 1247375.00 − N):
 
@@ -123,8 +126,8 @@ Global, loaded at start (small):
 - `coarse.zth`: terrain at **20 m** over the frame (426 × 326 = 139k samples, 278 KB), every fifth 4 m sample, with the
   water beds already carved.
 - `far.json`: the **far city**, per tile an array of boxes `[cx, cz, w, d, angle, y0, y1]` (0.1 m), one per building (OSM
-  `rect`; `y0` = 4 m ground at the centroid − 2 m, `y1` = ground + drawn height including the roof). About 31,800 boxes,
-  ~1.3 MB raw (~0.4 MB gzip). The big map draws its buildings from it as well.
+  `rect`; `y0` = 4 m ground at the centroid − 2 m, `y1` = ground + drawn height including the roof). About 29,800 boxes,
+  ~1.2 MB raw (~0.4 MB gzip). The big map draws its buildings from it as well.
 - `global.json`: the water bodies (outlines with one level per named water, already through `levelWaterBodies`), the
   streams, the forest and field rings, and the Limmatquai facade params. These are few and they cross many tiles, so they
   stay whole. The water surface is one global mesh and the water collision uses whole outlines, so the lake and the Limmat
@@ -233,7 +236,7 @@ the others. `disposeTile(group)` frees the geometries only.
 ### Far city
 
 One `InstancedMesh` per tile: a unit box (top and four sides, 20 vertices, no bottom) with one instance per `far.json` box,
-in one shared grey material with the aerial fog. All 221 are built at start from `far.json` (31,800 instances, ~2 MB of
+in one shared grey material with the aerial fog. All 221 are built at start from `far.json` (29,800 instances, ~1.9 MB of
 instance matrices). No shadows cast. A tile's far city shows while its buildings layer is not shown, so the far city starts
 right where the drawn buildings end, at 1.5 km (or 1.0 km in the fallback, or on touch devices). From the air the city is
 continuous up to the frame edge. Draw calls: one per far tile, ~180 at Limmatquai, about half culled.
@@ -330,12 +333,12 @@ bridges, lamps, trees, detail terrain) is per tile.
 
 ## Budgets
 
-| Item | Today | Tiled at Limmatquai (R 1.5 km, 42 tiles) |
+| Item | Today | Tiled at Limmatquai (R 1.5 km, 41 tiles) |
 |---|---|---|
-| Buildings drawn | 3,990 (4,964 after #1555) | ~9,900 (2.0× the slice after #1555), about half culled by the per-tile frustum; fallback 1.0 km: 5,664 |
-| Far-city boxes | – | ~21,900 instances in ~179 tiles (20 vertices each) |
-| Terrain vertices | ~340k | 42 × 15,876 = 667k detail + ~120k coarse (outside the ring) |
-| Draw calls (main pass) | ~30 merged meshes | per tile ~22 (median 11 wall groups, max 17, + derived + 2 roofs + terrain + road + 2 lamps + 3 bridge + 2 trees, + rail) → ~920, plus ~180 far city; ~550 after culling |
+| Buildings drawn | 3,990 (4,653 after #1555) | ~9,050 (1.9× the slice after #1555), about half culled by the per-tile frustum; fallback 1.0 km: ~4,400 |
+| Far-city boxes | – | ~20,700 instances in ~180 tiles (20 vertices each) |
+| Terrain vertices | ~340k | 41 × 15,876 = 651k detail + ~122k coarse (180 × 676, outside the ring) |
+| Draw calls (main pass) | ~30 merged meshes | per tile ~22 (median 11 wall groups, max 17, + derived + 2 roofs + terrain + road + 2 lamps + 3 bridge + 2 trees, + rail) → ~900, plus ~180 far city; ~550 after culling |
 | GPU memory (estimate) | ~40 MB | ~110 MB |
 | Main-thread build | all at load | ≤ 4 ms per frame |
 | fps target | 37–60 | the same spots within 10 % (GPU browser, 1920 × 1080) |
@@ -343,7 +346,7 @@ bridges, lamps, trees, detail terrain) is per tile.
 Tiling also helps the shadow pass. Today a building group is one mesh over the whole slice, so a cascade that touches it
 draws all of it. Per tile, the cascades only draw the tiles inside them.
 
-**Touch devices** use 1000 m (decided): 23 tiles and 5,664 buildings at Limmatquai, about the slice after #1555. The far
+**Touch devices** use 1000 m (decided): 19 tiles and ~4,400 buildings at Limmatquai, about the slice after #1555 (4,653). The far
 city covers the rest. Everything else is the same.
 
 ## Risks
@@ -388,3 +391,22 @@ city covers the rest. Everything else is the same.
 5. **Terrain storage:** 16-bit centimetres (~7 MB). (Coordinator's call, not the maintainer's)
 
 No open questions remain.
+
+## Revisions 2026-12-08
+
+Numbers only, recomputed after the pre-flight scan (`.superpowers/sdd/2026-12-08-zuerich-tiles/preflight.md`) from this
+spec's own grid (X0 −4376, Z0 −2628, 500 m, distance to the nearest box point) and the fixture slice. The maintainer
+decisions are unchanged.
+
+- **Tiles at Limmatquai** (start pose (16.0, −125.5)): 1,000 m → **19** (was 23), 1,500 m → **41** (was 42); 750 m stays 14.
+  No focus within ±500 m of the origin gives 14 / 23 / 42 together. The frame worst case (45 at 1,500 m) is confirmed; at
+  750 / 1,000 m it is 16 / 24. The Zoo has **36** tiles at 1,500 m (was 35); Altstetten's 17 is confirmed.
+- **Buildings kept:** the slice after #1555 has **4,653** buildings (measured, `world.json` with `houseDist: null`), not
+  4,964 (that is the OSM centroid count; the pipeline still drops `roof`/`construction` types and footprints under 20 m²).
+  Frame total **~29,800** (31,759 × 0.937), not ~31,800.
+- **Ring building counts** rescaled accordingly (estimates until Task 12 measures them): ~3,340 / ~4,400 / ~9,050 at
+  750 / 1,000 / 1,500 m; worst case ~3,700 / ~5,780 / ~11,220; Altstetten ~2,580, the Zoo ~2,000; far city at Limmatquai
+  ~20,700 in ~180 tiles; 1.9× the slice (was 2.0×).
+- **Derived budgets:** far-city boxes ~29,800 (far.json ~1.2 MB raw, ~1.9 MB of instance matrices); detail terrain
+  41 × 15,876 = 651k vertices, coarse 180 × 676 = 122k; draw calls ~900 before culling.
+
