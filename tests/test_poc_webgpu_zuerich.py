@@ -86,6 +86,22 @@ def test_parks_and_their_trees_are_drawn(poc_page):
     assert state["parkTrees"] >= 500, state
 
 
+def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
+    """#1553: world.json's `rail` is drawn (bed, sleepers, rails); the tunnels under the station and the Altstadt are not."""
+    errors = watch_console_errors(poc_page)
+    rail = open_rendered_page(poc_page)["rail"]
+    assert rail["drawn"] >= 250 and rail["bridges"] == 2, rail
+    assert 40 <= rail["underground"] <= 110, rail
+    assert rail["drawn"] + rail["underground"] + rail["duplicates"] == rail["polylines"], rail
+    assert {"rail-bed", "rail-sleepers", "rail-rails", "rail-slabs"} <= set(rail["meshes"]), rail
+    assert rail["sleepers"] >= 20000, rail
+    # the track field 330 m west of the station hall: sixteen tracks side by side
+    assert poc_page.evaluate("window.__poc.railNear(-600, -810, 60)") >= 1000
+    # Bahnhofplatz: the SZU and Löwenstrasse stations lie under it, nothing is drawn on it
+    assert poc_page.evaluate("window.__poc.railNear(-150, -570, 40)") == 0
+    assert errors == []
+
+
 def test_look_keys_switch_time_and_wetness(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)

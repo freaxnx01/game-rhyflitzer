@@ -1,0 +1,377 @@
+// #1553: the Zürich PoC's railway -- which tracks of world.json run underground (the data has no tunnel flag), how a track is
+// seated on the drawn terrain, on a span over water and on a rail bridge, and the geometry drawn along it: one merged ballast
+// bed, sleepers and two rails. Real polylines from the world file throughout.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseMmh } from '../worlds.js';
+import { TLM_RAIL_TOP, nearestOnPolyline, polylineLength, profileY } from '../world.js';
+import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
+import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import {
+  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs
+} from '../poc/webgpu-zuerich/js/zuerich-rail.js';
+
+const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
+const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const slice = sliceWorld(world);
+slice.water = prepareWater(slice, terrain);
+const ground = (x, z) => heightAt(terrain, x, z);
+const rail = prepareRail(world, slice, terrain);
+const trackOf = (index) => rail.tracks.find((track) => track.kind === 'ground' && track.index === index);
+
+// A line across the HB track field, 330 m west of the station hall, square to the tracks.
+const FIELD_CUT = [[-560, -900], [-640, -700]];
+
+function crossing(a, b, c, d) {
+  const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];
+  const den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den;
+  const u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
+}
+
+// Where the polyline crosses the cut, as fractions of the cut (a crossing on a vertex counts once, not for both segments).
+function cutsOf(pts, cut = FIELD_CUT) {
+  const hits = [];
+  for (let i = 1; i < pts.length; i++) {
+    const t = crossing(cut[0], cut[1], pts[i - 1], pts[i]);
+    if (t !== null && !hits.some((seen) => Math.abs(seen - t) < 1e-9)) hits.push(t);
+  }
+  return hits;
+}
+
+// Bounding boxes first: the checks below run over every sample of 25 km of track.
+function boxOf(points) {
+  const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+}
+const boxesMeet = (a, b, pad = 0) => a[0] <= b[2] + pad && b[0] <= a[2] + pad && a[1] <= b[3] + pad && b[1] <= a[3] + pad;
+const houses = world.buildings.map((building) => ({ ring: building.ring, box: boxOf(building.ring) }));
+const inBuilding = (x, z) => houses.some((house) => boxesMeet(house.box, [x, z, x, z]) && pointInRing(x, z, house.ring));
+const groundRoads = world.roads.filter((road) => !road.bridge && road.layer === 0).map((road) => ({ pts: road.pts, box: boxOf(road.pts) }));
+
+function crossesGroundRoad(pts) {
+  const box = boxOf(pts);
+  return groundRoads.filter((road) => boxesMeet(road.box, box)).some((road) => {
+    for (let i = 1; i < pts.length; i++) {
+      for (let k = 1; k < road.pts.length; k++) if (crossing(pts[i - 1], pts[i], road.pts[k - 1], road.pts[k]) !== null) return true;
+    }
+    return false;
+  });
+}
+
+// The tracks whose bounding box comes within `pad` of (x, z).
+const tracksNear = (tracks, x, z, pad) => tracks.filter((track) => boxesMeet(track.box ??= boxOf(track.pts), [x, z, x, z], pad));
+
+test('world.json: every track of the HB field is its own polyline; the two it holds twice are drawn once', () => {
+  const hits = world.rail.flatMap((pts) => cutsOf(pts));
+  assert.ok(hits.length >= 20, `only ${hits.length} polylines cross the field cut`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || JSON.stringify(a) === JSON.stringify([...b].reverse());
+  const copies = world.rail.filter((pts, index) => world.rail.slice(0, index).some((earlier) => same(earlier, pts)));
+  assert.equal(copies.length, 2, 'the world file holds two platform tracks twice');
+  assert.equal(rail.stats.duplicates, 2);
+  const drawn = rail.tracks.filter((track) => track.kind === 'ground');
+  drawn.forEach((track, i) => {
+    for (const earlier of drawn.slice(0, i)) assert.equal(same(world.rail[earlier.index], world.rail[track.index]), false, `tracks ${earlier.index} and ${track.index} are one line`);
+  });
+});
+
+test('undergroundRail: a track that crosses a ground-level road is underground, the road stays on top', () => {
+  const tracks = [[[0, 0], [400, 0]], [[0, 20], [400, 20]]];
+  const roads = [{ pts: [[50, -10], [50, 10]], bridge: false, layer: 0 }, { pts: [[60, 10], [60, 30]], bridge: true, layer: 1 }];
+  const under = undergroundRail(tracks, { roads, buildings: [], water: [] });
+  assert.equal(under.get(0), 'road');
+  assert.equal(under.has(1), false, 'a road bridge over a track leaves it in the open');
+});
+
+test('undergroundRail: a track with a third of its length under houses or water is underground', () => {
+  const tracks = [[[0, 0], [300, 0]], [[0, 50], [300, 50]], [[0, 100], [300, 100]], [[0, 150], [300, 150]]];
+  const buildings = [{ ring: [[10, -5], [120, -5], [120, 5], [10, 5]] }, { ring: [[10, 95], [80, 95], [80, 105], [10, 105]] }];
+  const water = [{ rings: [[[20, 40], [130, 40], [130, 60], [20, 60]]] }, { rings: [[[280, 140], [320, 140], [320, 160], [280, 160]]] }];
+  const under = undergroundRail(tracks, { roads: [], buildings, water });
+  assert.equal(under.get(0), 'covered');
+  assert.equal(under.get(1), 'covered');
+  assert.equal(under.has(2), false, 'a shed over less than a third of a track does not bury it');
+  assert.equal(under.get(3), 'covered', 'a track that ends in open water runs under it: a bridge would be its own polyline');
+});
+
+test('undergroundRail: a short run with no way into the open is underground, a long one between two tunnels is not', () => {
+  const roadAt = (x) => ({ pts: [[x, -5], [x, 5]], bridge: false, layer: 0 });
+  const tracks = [
+    [[0, 0], [50, 0]],        // 0: under a road
+    [[50, 0], [150, 0]],      // 1: joins 0 and 2 only, 100 m
+    [[150, 0], [250, 0]],     // 2: under a road
+    [[250, 0], [300, 0]],     // 3: joins 2 and 4 ...
+    [[300, 0], [700, 0]],     // 4: ... 450 m together, closed in by 2 and 6: a station in the open between two tunnels
+    [[0, 0], [-40, 0]],       // 5: a dead end off 0
+    [[700, 0], [800, 0]],     // 6: under a road
+    [[0, 500], [30, 500]],    // 7: a stray piece that joins nothing
+    [[0, 600], [60, 600]],    // 8: a short track, but a rail bridge leads on from it
+    [[1100, 0], [1125, 0]]    // 9: a short track that leaves the slice
+  ];
+  const open = [[[60, 600], [90, 600]]];
+  const under = undergroundRail(tracks, { roads: [roadAt(10), roadAt(210), roadAt(750)], buildings: [], water: [], open });
+  assert.deepEqual([...under.keys()].sort((a, b) => a - b), [0, 1, 2, 5, 6, 7]);
+  for (const index of [1, 5, 7]) assert.equal(under.get(index), 'link');
+});
+
+test('the tracks left out: the S-Bahn and SZU tunnels, not the terminus tracks', () => {
+  const through = (x, z) => world.rail.map((pts, index) => ({ index, d: nearestOnPolyline(pts, x, z).d })).filter((hit) => hit.d < 1);
+  // Löwenstrasse station runs under the hall and on east under Bahnhofplatz; the Hirschengraben tunnel under the Limmat
+  for (const [x, z] of [[-109.5, -574.4], [-41, -670.2], [354.1, 334.4]]) {
+    const hits = through(x, z);
+    assert.ok(hits.length > 0);
+    for (const hit of hits) assert.ok(rail.underground.has(hit.index), `polyline ${hit.index} at ${x}, ${z} is drawn`);
+  }
+  // the terminus tracks west of the hall, on the field cut
+  const drawnOnCut = rail.tracks.filter((track) => cutsOf(track.pts).length > 0);
+  assert.ok(drawnOnCut.length >= 15, `only ${drawnOnCut.length} drawn tracks cross the field cut`);
+  assert.ok(rail.underground.size >= 40 && rail.underground.size <= 110, `${rail.underground.size} polylines left out`);
+  assert.equal(rail.stats.drawn + rail.stats.underground + rail.stats.duplicates, world.rail.length);
+});
+
+test('no drawn track crosses a ground-level road, so the drive world is as it was', () => {
+  // the rail bridges are left out: a road under a deck is what a bridge is for
+  for (const track of rail.tracks.filter((t) => t.kind === 'ground')) assert.equal(crossesGroundRoad(track.pts), false, `track ${track.index} crosses a road at grade`);
+});
+
+// The steepest change of slope from one sample to the next along `heights`, where `use(i)` allows the sample.
+function sharpestKink(track, heights, use = () => true) {
+  const step = (i) => Math.hypot(track.pts[i][0] - track.pts[i - 1][0], track.pts[i][1] - track.pts[i - 1][1]);
+  let kink = 0;
+  for (let i = 2; i < heights.length; i++) {
+    if (!use(i) || !use(i - 1) || !use(i - 2)) continue;
+    kink = Math.max(kink, Math.abs((heights[i] - heights[i - 1]) / step(i) - (heights[i - 1] - heights[i - 2]) / step(i - 1)));
+  }
+  return kink;
+}
+
+test('a drawn track has a sample every 2 m; in the HB field its seat keeps to the drawn terrain, without the terrain\'s bumps', () => {
+  for (const track of rail.tracks) {
+    assert.equal(track.pts.length, track.ys.length);
+    for (let i = 1; i < track.pts.length; i++) {
+      assert.ok(Math.hypot(track.pts[i][0] - track.pts[i - 1][0], track.pts[i][1] - track.pts[i - 1][1]) <= TRACK.step + 1e-6);
+    }
+  }
+  const field = rail.tracks.filter((track) => track.kind === 'ground' && cutsOf(track.pts).length > 0);
+  let checked = 0, roughest = 0;
+  for (const track of field) {
+    const terrainAlong = track.pts.map(([x, z]) => ground(x, z));
+    track.ys.forEach((y, i) => {
+      if (track.raised[i]) return;
+      const over = y - terrainAlong[i];
+      assert.ok(over > -0.15 && over < 0.3, `track ${track.index} sample ${i} lies ${over} m over the terrain`);
+      checked++;
+    });
+    // the 4 m height data steps by more than 10 % from one sample to the next (platform edges); a rail must not
+    assert.ok(sharpestKink(track, track.ys) < 0.03, `track ${track.index} kinks by ${sharpestKink(track, track.ys)}`);
+    roughest = Math.max(roughest, sharpestKink(track, terrainAlong, (i) => !track.raised[i]));
+  }
+  assert.ok(checked > 2000, `${checked} samples checked`);
+  assert.ok(roughest > 0.1, `the terrain along the field tracks kinks by ${roughest} at most: no need to smooth it`);
+});
+
+test('tracks that meet have one height where they meet', () => {
+  const at = new Map();
+  for (const track of rail.tracks.filter((t) => t.kind === 'ground')) {
+    track.pts.forEach(([x, z], i) => {
+      const key = `${x.toFixed(2)},${z.toFixed(2)}`;
+      if (!at.has(key)) at.set(key, []);
+      at.get(key).push({ index: track.index, y: track.ys[i], pinned: track.raised[i] });
+    });
+  }
+  let joints = 0;
+  for (const [key, here] of at) {
+    if (new Set(here.map((h) => h.index)).size < 2) continue;
+    joints++;
+    for (const h of here) assert.ok(Math.abs(h.y - here[0].y) < 1e-9, `tracks ${here.map((x) => x.index)} meet at ${key} ${h.y - here[0].y} m apart`);
+  }
+  assert.ok(joints > 150, `${joints} joints`);
+});
+
+test('over the Sihl a track runs level from bank to bank, above the water', () => {
+  const sihl = rail.tracks.filter((track) => track.kind === 'ground' && track.pts.some(([x, z]) => waterLevelAt(slice.water, x, z) !== null));
+  assert.ok(sihl.length >= 10, `${sihl.length} drawn tracks cross water`);
+  for (const track of sihl) {
+    track.pts.forEach(([x, z], i) => {
+      const level = waterLevelAt(slice.water, x, z);
+      if (level === null) return;
+      assert.equal(track.raised[i], true);
+      assert.ok(track.ys[i] > level + 1.5, `track ${track.index} is ${track.ys[i] - level} m over the water at ${x}, ${z}`);
+    });
+    for (let i = 1; i < track.ys.length; i++) {
+      const run = Math.hypot(track.pts[i][0] - track.pts[i - 1][0], track.pts[i][1] - track.pts[i - 1][1]);
+      if (track.raised[i] && track.raised[i - 1]) assert.ok(Math.abs(track.ys[i] - track.ys[i - 1]) <= 0.04 * run + 1e-6, `track ${track.index} steps on its span`);
+    }
+  }
+});
+
+test('a rail bridge carries its track at the measured height, and the tracks on meet it', () => {
+  const bridges = rail.tracks.filter((track) => track.kind === 'bridge');
+  assert.equal(bridges.length, world.railBridges.length);
+  for (const track of bridges) {
+    const source = world.railBridges[track.index];
+    const length = polylineLength(source.pts);
+    assert.ok(Math.abs(track.ys[0] - (profileY(source.tlm, 0) - TLM_RAIL_TOP)) < 1e-6);
+    assert.ok(Math.abs(track.ys.at(-1) - (profileY(source.tlm, length) - TLM_RAIL_TOP)) < 1e-6);
+    assert.ok(track.raised.every(Boolean));
+    for (const [end, y] of [[track.pts[0], track.ys[0]], [track.pts.at(-1), track.ys.at(-1)]]) {
+      const joined = rail.tracks.filter((other) => other.kind === 'ground').flatMap((other) => [[other, 0], [other, other.pts.length - 1]])
+        .filter(([other, i]) => Math.hypot(other.pts[i][0] - end[0], other.pts[i][1] - end[1]) < 0.5);
+      assert.ok(joined.length > 0, `no track joins the bridge end ${end}`);
+      for (const [other, i] of joined) assert.ok(Math.abs(other.ys[i] - y) < 1e-6, `track ${other.index} meets the deck ${other.ys[i] - y} m off`);
+    }
+  }
+});
+
+test('a track onto a bridge leaves the deck height at no more than 4 %', () => {
+  const [bridge] = rail.tracks.filter((track) => track.kind === 'bridge');
+  const end = bridge.pts.at(-1);
+  const onward = rail.tracks.find((track) => track.kind === 'ground' && Math.hypot(track.pts[0][0] - end[0], track.pts[0][1] - end[1]) < 0.5);
+  assert.ok(onward);
+  let along = 0;
+  for (let i = 1; i < 12; i++) {
+    along += Math.hypot(onward.pts[i][0] - onward.pts[i - 1][0], onward.pts[i][1] - onward.pts[i - 1][1]);
+    assert.ok(Math.abs(onward.ys[i] - onward.ys[0]) <= 0.04 * along + 1e-6);
+    assert.ok(onward.ys[i] >= ground(...onward.pts[i]) - 0.04 * along - 1e-6);
+  }
+});
+
+test('sleepers lie square to the track every 0.65 m, on its seat, none inside a house', () => {
+  const track = rail.tracks.filter((t) => t.kind === 'ground').sort((a, b) => b.pts.length - a.pts.length)[0];
+  const spots = sleeperSpots(track);
+  const length = polylineLength(track.pts);
+  assert.ok(Math.abs(spots.length - length / TRACK.sleeper.spacing) < length * 0.05 + 2, `${spots.length} sleepers on ${length} m`);
+  for (const spot of spots) {
+    const near = nearestOnPolyline(track.pts, spot.x, spot.z);
+    assert.ok(near.d < 1e-6);
+    const [ax, az] = track.pts[near.i], [bx, bz] = track.pts[near.i + 1];
+    const k = Math.hypot(bx - ax, bz - az) ? Math.hypot(spot.x - ax, spot.z - az) / Math.hypot(bx - ax, bz - az) : 0;
+    assert.ok(Math.abs(spot.y - (track.ys[near.i] + (track.ys[near.i + 1] - track.ys[near.i]) * k)) < 1e-6);
+    // at a vertex the nearest segment may be the one before the sleeper's own: a bend of a few degrees
+    assert.ok(Math.abs(Math.cos(spot.yaw) * (bz - az) - Math.sin(spot.yaw) * (bx - ax)) < 0.2 * Math.hypot(bx - ax, bz - az) + 1e-9, 'yaw follows the track');
+  }
+  for (const other of rail.tracks) for (const spot of sleeperSpots(other)) assert.equal(inBuilding(spot.x, spot.z), false);
+});
+
+test('a track that starts under a house is drawn from the wall on', () => {
+  const portal = rail.tracks.filter((track) => track.hidden.some(Boolean) && !track.hidden.every(Boolean));
+  assert.ok(portal.length > 0);
+  for (const track of portal) {
+    track.pts.forEach(([x, z], i) => assert.equal(track.hidden[i], inBuilding(x, z)));
+  }
+});
+
+test('two rails run 1.435 m apart, their heads 0.3 m over the seat', () => {
+  const track = trackOf(rail.tracks.find((t) => t.kind === 'ground' && cutsOf(t.pts).length > 0 && !t.raised.some(Boolean)).index);
+  const strips = railStrips(track);
+  assert.ok(strips.indices.length > 0 && strips.indices.length % 3 === 0);
+  const head = TRACK.bedLift + TRACK.sleeper.height + TRACK.railHeight;
+  assert.ok(Math.abs(head - TLM_RAIL_TOP) < 1e-9, 'the rail head is where the game measures a rail bridge');
+  const sides = new Set();
+  const overSeat = [];
+  for (let v = 0; v < strips.positions.length; v += 3) {
+    const [x, y, z] = strips.positions.slice(v, v + 3);
+    const near = nearestOnPolyline(track.pts, x, z);
+    assert.ok(Math.abs(near.d - TRACK.gauge / 2) <= TRACK.railWidth / 2 + 0.02, `a rail vertex ${near.d} m off the centre line`);
+    const [ax, az] = track.pts[near.i], [bx, bz] = track.pts[near.i + 1];
+    sides.add(Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax)));
+    // against the track's own seat beside the vertex (the ground under a rail lies a little off it on a cross slope)
+    const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+    overSeat.push(y - (track.ys[near.i] + (track.ys[near.i + 1] - track.ys[near.i]) * k));
+  }
+  assert.deepEqual([...sides].sort(), [-1, 1]);
+  for (const over of overSeat) assert.ok(over > TRACK.bedLift + TRACK.sleeper.height - 0.02 && over < head + 0.02, `a rail vertex ${over} m over the seat`);
+  assert.ok(Math.abs(Math.max(...overSeat) - head) < 0.02, `rail head ${Math.max(...overSeat)} m over the seat`);
+});
+
+function triangles(surface) {
+  const list = [];
+  for (let i = 0; i < surface.indices.length; i += 3) {
+    list.push([0, 1, 2].map((k) => { const v = surface.indices[i + k] * 3; return [surface.positions[v], surface.positions[v + 1], surface.positions[v + 2]]; }));
+  }
+  return list;
+}
+
+const areaXZ = ([a, b, c]) => Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2;
+
+test('the ballast bed is one surface: parallel tracks share it, nothing overlaps, and it lies on the terrain, never under it', () => {
+  // the tracks on the field cut, a strip of the field around it
+  const near = rail.tracks.filter((track) => cutsOf(track.pts).length > 0);
+  const bed = bedSurface(near, ground, terrain.hdr);
+  const tris = triangles(bed);
+  assert.ok(tris.length > 1000);
+  const cell = TRACK.bedCell;
+  const perCell = new Map();
+  for (const tri of tris) {
+    const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cz = (tri[0][2] + tri[1][2] + tri[2][2]) / 3;
+    const key = `${Math.floor((cx - terrain.hdr.x0) / cell)},${Math.floor((cz - terrain.hdr.z0) / cell)}`;
+    perCell.set(key, (perCell.get(key) || 0) + areaXZ(tri));
+  }
+  for (let v = 0; v < bed.positions.length; v += 3) {
+    const [x, y, z] = bed.positions.slice(v, v + 3);
+    const close = tracksNear(near, x, z, TRACK.bedHalf + 0.05).map((track) => ({ track, n: nearestOnPolyline(track.pts, x, z) }));
+    const gap = Math.min(...close.map((hit) => hit.n.d));
+    assert.ok(gap <= TRACK.bedHalf + 0.05, `bed vertex ${gap} m from a track`);
+    // never under the drawn ground (it would show through); level at the seat under a track, on the ground at the bed's edge
+    assert.ok(y >= ground(x, z) + TRACK.bedLift - 1e-4, `bed vertex ${y - ground(x, z)} m over the terrain`);
+    const raisedNear = close.some(({ track, n }) => n.d <= TRACK.bedHalf + 0.05 && (track.raised[n.i] || track.raised[n.i + 1]));
+    if (!raisedNear && gap >= TRACK.bedHalf - 0.01) assert.ok(Math.abs(y - (ground(x, z) + TRACK.bedLift)) < 0.02, `the bed's edge is ${y - ground(x, z)} m over the terrain`);
+    if (!raisedNear) assert.ok(y <= ground(x, z) + TRACK.bedLift + 0.35, `bed vertex ${y - ground(x, z)} m over the terrain`);
+  }
+  for (const [key, area] of perCell) assert.ok(area <= cell * cell + 1e-6, `cell ${key} is covered ${area} m2: the bed overlaps itself`);
+
+  // two neighbours on the cut less than 2 bed halves apart: the ground between them is ballast
+  const length = Math.hypot(FIELD_CUT[1][0] - FIELD_CUT[0][0], FIELD_CUT[1][1] - FIELD_CUT[0][1]);
+  const hits = near.flatMap((track) => cutsOf(track.pts)).sort((a, b) => a - b);
+  const pair = hits.findIndex((t, i) => i > 0 && (t - hits[i - 1]) * length < 2 * TRACK.bedHalf - 0.3 && (t - hits[i - 1]) * length > 3);
+  assert.ok(pair > 0, 'no two neighbouring tracks on the cut');
+  const mid = (hits[pair] + hits[pair - 1]) / 2;
+  const px = FIELD_CUT[0][0] + (FIELD_CUT[1][0] - FIELD_CUT[0][0]) * mid, pz = FIELD_CUT[0][1] + (FIELD_CUT[1][1] - FIELD_CUT[0][1]) * mid;
+  const inside = ([a, b, c]) => {
+    const s = (p, q) => (q[0] - p[0]) * (pz - p[2]) - (q[2] - p[2]) * (px - p[0]);
+    const d1 = s(a, b), d2 = s(b, c), d3 = s(c, a);
+    return (d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0);
+  };
+  assert.equal(tris.filter(inside).length >= 1, true, 'the bed has a gap between two parallel tracks');
+});
+
+test('the whole bed: every cell covered once at most', () => {
+  const bed = bedSurface(rail.tracks, ground, terrain.hdr);
+  const cell = TRACK.bedCell;
+  const perCell = new Map();
+  let total = 0;
+  for (const tri of triangles(bed)) {
+    const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cz = (tri[0][2] + tri[1][2] + tri[2][2]) / 3;
+    const key = `${Math.floor((cx - terrain.hdr.x0) / cell)},${Math.floor((cz - terrain.hdr.z0) / cell)}`;
+    perCell.set(key, (perCell.get(key) || 0) + areaXZ(tri));
+    total += areaXZ(tri);
+  }
+  for (const [key, area] of perCell) assert.ok(area <= cell * cell + 1e-6, `cell ${key} is covered ${area} m2`);
+  const trackMetres = rail.tracks.reduce((sum, track) => sum + polylineLength(track.pts), 0);
+  assert.ok(total < trackMetres * 2 * TRACK.bedHalf, `the bed (${total} m2) is smaller than one ribbon per track would be`);
+  assert.ok(total > trackMetres * TRACK.bedHalf * 0.5);
+});
+
+test('a slab carries every raised stretch: under the track, from the seat down', () => {
+  const slabs = deckSlabs(rail.tracks);
+  assert.ok(slabs.indices.length > 0 && slabs.indices.length % 3 === 0);
+  const raised = rail.tracks.filter((track) => track.raised.some(Boolean));
+  for (let v = 0; v < slabs.positions.length; v += 3) {
+    const [x, y, z] = slabs.positions.slice(v, v + 3);
+    // under the seat of one of the raised tracks beside it, by the slab's thickness at most (two tracks side by side may ride
+    // at different heights: Stadelhofen lies on a slope)
+    const carried = tracksNear(raised, x, z, TRACK.bedHalf + 0.6).some((track) => {
+      const near = nearestOnPolyline(track.pts, x, z);
+      if (near.d > TRACK.bedHalf + 0.6) return false;
+      const [ax, az] = track.pts[near.i], [bx, bz] = track.pts[near.i + 1];
+      const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      const seat = track.ys[near.i] + (track.ys[near.i + 1] - track.ys[near.i]) * k;
+      return y <= seat + 0.05 && y >= seat - TRACK.slab - 0.05;
+    });
+    assert.ok(carried, `a slab vertex at ${x}, ${y}, ${z} hangs under no raised track`);
+  }
+});

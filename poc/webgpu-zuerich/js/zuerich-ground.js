@@ -66,7 +66,8 @@ function buildTerrain(slice, terrain, box) {
   geometry.setAttribute('position', new THREE.BufferAttribute(surface.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(surface.indices, 1));
 
-  const pavement = buildPavementIndex(slice.buildings, slice.roads);
+  // #1553: the ground along the tracks is yard, not meadow (the platforms and the gaps between two beds of the HB field)
+  const pavement = buildPavementIndex(slice.buildings, [...slice.roads, ...(slice.rail?.lines ?? [])]);
   const fields = indexRings(slice.fields, cropColour);
   const forests = indexRings(slice.forests, () => FOREST_FLOOR);
   const parks = buildParkIndex(slice.parks || []);
