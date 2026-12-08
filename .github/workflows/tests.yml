@@ -1,5 +1,8 @@
 name: Tests
 
+# #1565: a dispatched full run is titled so the late-cron guard below can find it
+run-name: ${{ (github.event_name == 'workflow_dispatch' && inputs.all) && 'Tests (full run)' || github.event.pull_request.title || 'Tests' }}
+
 on:
   pull_request:        # every PR into any branch; no paths filter, a required check that never reports blocks the merge forever
   workflow_dispatch:
@@ -13,7 +16,10 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "30 2 * * *"   # #389: the whole suite on main every night; the nightly job files the red tests
+    # #389: the whole suite on main every night; the nightly job files the red tests. #1565: GitHub starts this hours late,
+    # so the homelab timer dispatches the same run at 02:30 Europe/Zurich (docs/ci/nightly-timer.md) and this cron is only the
+    # fallback: the guard job ends a run that starts after 06:00 Zurich time or after a dispatched full run that day.
+    - cron: "30 2 * * *"
 
 permissions:           # pull-requests/issues write: the Visual-tests PR comment (#332). A fork PR gets a read-only token, the recorder only warns.
   contents: read
@@ -32,10 +38,44 @@ env:
   TESTS_PER_SHARD: 3     # fewer tests than this per job aren't worth another Chromium install
 
 jobs:
+  # #1565: the scheduled run ends here when it is late or the night's full run already happened
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Late or already done?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          skip=false
+          if [ "$EVENT" = schedule ]; then
+            hour=$(TZ=Europe/Zurich date +%H)
+            midnight=$(TZ=Europe/Zurich date -d 'today 00:00' -u +%Y-%m-%dT%H:%M:%SZ)
+            if [ "$((10#$hour))" -ge 6 ]; then
+              skip=true; why="the run started at $hour h Europe/Zurich, after 06:00"
+            else
+              done=$(gh run list --repo "$REPO" --workflow tests.yml --event workflow_dispatch --branch main --limit 50 \
+                       --json displayTitle,createdAt,conclusion \
+                       --jq "[.[] | select(.displayTitle == \"Tests (full run)\" and .createdAt >= \"$midnight\" and .conclusion != \"cancelled\")] | length")
+              if [ "$done" -gt 0 ]; then skip=true; why="a dispatched full run already ran since 00:00 Europe/Zurich"; fi
+            fi
+            if [ "$skip" = true ]; then echo "### Scheduled run ended at once" >> "$GITHUB_STEP_SUMMARY"; echo "$why." >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   # Node tests, the test selection (#330) and the split: the selected files are collected into test ids, which are dealt
   # split (tests/shard_plan.py, #746) by measured runtime onto up to MAX_SHARDS jobs, so one slow file (test_hideout.py) no longer
   # fills a single 30-minute job and no shard outlasts the others.
   plan:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -220,21 +260,23 @@ jobs:
 
   tests:
     name: tests        # the required-check name: do not rename without updating the ruleset
-    needs: [plan, browser]
+    needs: [guard, plan, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      SKIP: ${{ needs.guard.outputs.skip }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
-        if: needs.plan.outputs.count != '0'
+        if: env.SKIP != 'true' && needs.plan.outputs.count != '0'
         with:
           pattern: junit-*
           path: junit
 
       - name: Durations
-        if: needs.plan.outputs.count != '0'
+        if: env.SKIP != 'true' && needs.plan.outputs.count != '0'
         run: |
           for f in junit/*/junit.xml; do
             [ -f "$f" ] || continue
@@ -248,12 +290,14 @@ jobs:
           BROWSER: ${{ needs.browser.result }}
         run: |
           echo "plan: $PLAN, browser: $BROWSER"
+          [ "$SKIP" = true ] && exit 0   # #1565: a late scheduled run that ended at the guard
           [ "$PLAN" = success ] && { [ "$BROWSER" = success ] || [ "$BROWSER" = skipped ]; }
 
   # #389: on the scheduled full run, one issue per red test that no open issue covers yet (tests/nightly_report.py)
   nightly:
-    needs: [plan, browser, tests]
-    if: always() && github.event_name == 'schedule'
+    needs: [guard, plan, browser, tests]
+    # #1565: the homelab timer's dispatched full run on main files the red tests like the cron run; a guard-skipped run files nothing
+    if: always() && needs.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.all && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
