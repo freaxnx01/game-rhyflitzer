@@ -12,8 +12,11 @@ import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS
+  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
+import { bodyAngles, PITCH_REACH } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
 const readTerrain = () => parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
@@ -27,6 +30,18 @@ const ground = (x, z) => heightAt(terrain, x, z);
 const mesh = terrainMesh(terrain, box);
 const world3 = { ground, mesh };
 const building = (id) => slice.buildings.find((b) => b.id === id);
+const planContext = {
+  ground,
+  gwr: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/gwr.json', import.meta.url))),
+  facadeParams: parseFacadeParams(JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url)))),
+  streetPieces: streetPiecesOf(slice)
+};
+// what zuerich-buildings.js reports per house (#1547): the roof's lowest point, the walls' lowest top, the wall meshes' sizes
+const drawnHouse = (plan, wallSets = { procedural: layoutSize(WALL_BUFFERS.procedural), derived: layoutSize(WALL_BUFFERS.derived) }) => ({
+  id: plan.id, x: plan.x, z: plan.z, base: plan.base, derived: plan.derived, roofBase: plan.eaves, wallTop: plan.eaves,
+  wallSets: plan.derived ? wallSets : { procedural: wallSets.procedural }
+});
+const house = (id) => drawnHouse(buildingPlan(building(id), planContext));
 const road = (id) => slice.roads.find((r) => r.id === id);
 
 test('terrainMesh_planeAndBump_followsThe4mData', () => {
@@ -204,4 +219,77 @@ test('viewpoints_floatingHouse_carStandsOnARoadFacingIt', () => {
   assert.ok(distance > 6 && distance < 45, distance);
   const facing = Math.atan2(target.z - pose.z, target.x - pose.x);
   assert.ok(Math.abs(Math.atan2(Math.sin(facing - pose.th), Math.cos(facing - pose.th))) < 1e-6);
+});
+
+test('checkRoof_285612569_derivedWallsOverTheWebGpuBufferLimit_roofFloatsInDerivedModeOnly', () => {
+  // #1547: before the fix the derived walls bound 9 vertex buffers; WebGPU drew none of them, the roof stayed
+  const nine = { buffers: 9, attributes: 9 };
+  const before = drawnHouse(buildingPlan(building(285612569), planContext), { procedural: layoutSize(WALL_BUFFERS.procedural), derived: nine });
+  const finding = checkRoof(before, 'derived');
+  assert.ok(finding, 'flagged');
+  assert.equal(finding.kind, 'roof');
+  assert.equal(finding.id, 285612569);
+  assert.match(finding.text, /keine Wände/);
+  assert.match(finding.text, /Abgeleitet/);
+  assert.equal(checkRoof(before, 'procedural'), null);
+  assert.equal(checkRoof(before, 'photo'), null);
+});
+
+test('checkRoof_285612569_withTheWallBuffersAsDrawnNow_isClean', () => {
+  for (const mode of ['derived', 'procedural', 'photo']) assert.equal(checkRoof(house(285612569), mode), null, mode);
+});
+
+test('checkRoof_roofLiftedOffItsWalls_isFlagged_aLittleIsNot', () => {
+  const lifted = { ...house(285612569), roofBase: house(285612569).wallTop + 0.8 };
+  const finding = checkRoof(lifted, 'procedural');
+  assert.ok(finding && Math.abs(finding.value - 0.8) < 1e-9, JSON.stringify(finding));
+  assert.match(finding.text, /über der Mauerkrone/);
+  assert.equal(checkRoof({ ...lifted, roofBase: lifted.wallTop + THRESHOLDS.roof - 0.01 }, 'procedural'), null);
+});
+
+test('checkRoof_everyHouseInTheSlice_everyFacadeMode_hasWallsUnderItsRoof', () => {
+  for (const b of slice.buildings) {
+    const plan = buildingPlan(b, planContext);
+    if (!plan) continue;
+    for (const mode of ['derived', 'procedural', 'photo']) assert.equal(checkRoof(drawnHouse(plan), mode), null, `${b.id} ${mode}`);
+  }
+});
+
+// the car's pose as the page draws it: standing on the ground, the body pitched as zuerich-car.js settles it
+function standing(x, z, th) {
+  const y = bridges.groundAt(x, z, Infinity);
+  const fx = Math.cos(th);
+  const fz = Math.sin(th);
+  const { pitch, roll } = bodyAngles({
+    air: false, centre: y, vs: 0, vy: 0,
+    fore: bridges.groundAt(x + fx * PITCH_REACH, z + fz * PITCH_REACH, y), aft: bridges.groundAt(x - fx * PITCH_REACH, z - fz * PITCH_REACH, y)
+  });
+  return { x, z, y, th, pitch, roll };
+}
+
+test('checkCarBody_tunnelstrasse_sideOfTheCarInTheHill_centreOnTheGround', () => {
+  const car = standing(-808.7, 596.9, -2.289);
+  assert.equal(checkCarInGround(car, mesh), null);   // the old centre check sees nothing
+  const finding = checkCarBody(car, mesh);
+  assert.ok(finding && finding.value > 3, JSON.stringify(finding));
+  assert.equal(finding.kind, 'sinking');
+  assert.match(finding.text, /im Gelände/);
+});
+
+test('checkCarBody_limmatquai_isClean', () => {
+  assert.equal(checkCarBody(standing(16, -125.5, 0), mesh), null);
+  assert.equal(checkCarBody(standing(16, -125.5, Math.PI / 2), mesh), null);
+});
+
+test('checkCarBody_bodyTiltedIntoTheGround_isFlagged_levelOnTheSameGroundIsNot', () => {
+  const flat = () => 0;
+  assert.equal(checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: 0, roll: 0 }, flat), null);
+  const nose = checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: -0.15, roll: 0 }, flat);   // nose down: 2.75 m * tan(0.15) = 0.42 m
+  assert.ok(nose && nose.value > 0.4 && nose.value < 0.45, JSON.stringify(nose));
+  assert.ok(checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: 0, roll: 0.3 }, flat), 'rolled onto its right side');
+});
+
+test('kindLabels_newChecks_haveGermanLabels', () => {
+  assert.equal(KIND_LABELS.roof, 'Dach schwebt');
+  assert.equal(KIND_LABELS.sinking, 'Auto versinkt');
 });

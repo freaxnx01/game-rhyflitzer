@@ -204,6 +204,16 @@ def test_record_key_records_the_canvas_and_downloads_a_file(poc_page):
     assert errors == []
 
 
+def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
+    # #1547: WebGPU binds at most 8 vertex buffers unless asked for more; the derived walls needed 9, so WebGPU drew none of them
+    # and their roofs floated. The WebGL2 path drew them, which is why no test saw it: the geometry is checked here instead.
+    open_rendered_page(poc_page)
+    sizes = poc_page.evaluate("window.__poc.wallSets")
+    assert "walls derived" in sizes, sorted(sizes)
+    too_big = {name: size for name, size in sizes.items() if size["buffers"] > 8 or size["attributes"] > 16}
+    assert too_big == {}, too_big
+
+
 def test_spot_keys_move_the_car(poc_page):
     errors = watch_console_errors(poc_page)
     start = open_rendered_page(poc_page)["position"]

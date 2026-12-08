@@ -294,6 +294,7 @@ async function initApp() {
   const patrolOptions = patrolParams(location.search);
   const patrol = createPatrol({
     slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
+    houses: buildings.houses, facadeMode: () => look.facade,
     mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
@@ -379,6 +380,8 @@ async function initApp() {
     derivedCount: buildings.derivedCount,
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
+    /** #1547: wall mesh name -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
+    wallSets: buildings.wallSets,
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */

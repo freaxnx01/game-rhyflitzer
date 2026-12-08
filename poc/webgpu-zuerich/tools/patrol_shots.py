@@ -1,13 +1,16 @@
 """#1535: run the Zürich PoC's patrol (?patrol=1) in a browser and photograph what it finds.
 
-The page's car drives its loops around a centre; at every new finding the script beams the car to the finding's viewpoint
+The page's car drives its loops around a centre, once per facade mode (--modes, #1547: a house can lose its walls in one mode
+only); at every new finding the script beams the car to the finding's viewpoint
 (window.__poc.patrol.show), takes a 1920x1080 screenshot and lets the patrol go on; every --every metres of route it takes one
-more of the chase view for a visual review. It writes findings.json, the shots and ffmpeg contact sheets into --out.
+more of the chase view for a visual review. Per mode it writes findings.json, the shots and ffmpeg contact sheets into
+--out/<mode>/, and --out/summary.json has the counts of every mode.
 
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> [--r 400] [--cx X --cz Z]
+        [--modes derived,procedural,photo]
 
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local Chromium under SwiftShader is far too slow
-for a whole patrol. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time (the patrol stops there
+for a whole patrol. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
 and findings.json says how far it got); --warp runs the car's simulation that many times faster than real time.
 """
 import argparse
@@ -36,6 +39,8 @@ SWIFTSHADER = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--igno
 POLL_MS = 400
 SETTLE_MS = 700        # after a beam: the chase camera snaps on the next frame, the shadows and SSR take a few more
 SHEET = "scale=480:-1,tile=4x4"
+MODES = ("derived", "procedural", "photo")   # zuerich-buildings.js FACADE_MODES; the page starts on derived
+START = "(o) => { window.__poc.setFacadeMode(o.mode); window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r }); return window.__poc.facadeMode; }"
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -56,10 +61,8 @@ def serve(endpoint):
 
 
 def page_url(base, args):
-    query = f"webgl=1&patrol=1&r={args.r}&warp={args.warp}"
-    if args.cx is not None and args.cz is not None:
-        query += f"&cx={args.cx}&cz={args.cz}"
-    return f"{base}/poc/webgpu-zuerich/?{query}"
+    """The page with the patrol's warp but not started: the facade mode is set first, then the patrol starts (START)."""
+    return f"{base}/poc/webgpu-zuerich/?webgl=1&r={args.r}&warp={args.warp}"
 
 
 def open_browser(p, endpoint):
@@ -135,6 +138,14 @@ def contact_sheets(out):
     return sheets
 
 
+def parse_modes(text):
+    modes = [mode.strip() for mode in text.split(",") if mode.strip()]
+    unknown = [mode for mode in modes if mode not in MODES]
+    if not modes or unknown:
+        raise argparse.ArgumentTypeError(f"modes must be some of {', '.join(MODES)}, got {text!r}")
+    return modes
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, required=True, help="output directory (shots, findings.json, contact sheets)")
@@ -144,8 +155,33 @@ def parse_args(argv):
     ap.add_argument("--warp", type=int, default=6, help="simulation speed-up, 1 to 8 (default 6)")
     ap.add_argument("--every", type=float, default=150, help="metres of route between two review shots (default 150)")
     ap.add_argument("--max-per-kind", type=int, default=30, help="finding shots per kind (default 30); all stay in findings.json")
-    ap.add_argument("--budget", type=float, default=540, help="wall-time budget in seconds (default 540)")
+    ap.add_argument("--budget", type=float, default=540, help="wall-time budget per mode in seconds (default 540)")
+    ap.add_argument("--modes", type=parse_modes, default=list(MODES),
+                    help="facade modes to patrol, comma-separated (default derived,procedural,photo)")
     return ap.parse_args(argv)
+
+
+def patrol_mode(browser, base, out, args, mode):
+    """One patrol in one facade mode, in a fresh page; returns its run record."""
+    out.mkdir(parents=True, exist_ok=True)
+    context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.goto(page_url(base, args), timeout=60000)
+    page.wait_for_function(READY, timeout=180000)
+    page.evaluate("() => document.body.classList.add('clean-view')")   # H: no HUD, no panel over the scene
+    shown = page.evaluate(START, {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
+    record = patrol(page, out, args)
+    record["mode"] = shown
+    record["console_errors"] = errors
+    context.close()
+    record["sheets"] = contact_sheets(out)
+    (out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{out} [{shown}]: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "
+          f"{record['reached_m']} of {record['route_m']} m in {record['seconds']} s, sheets {record['sheets']}", flush=True)
+    return record
 
 
 def main(argv=None):
@@ -158,27 +194,17 @@ def main(argv=None):
     if warning:
         print(warning, flush=True)
     httpd, base = serve(endpoint)
+    summary = {}
     try:
         with sync_playwright() as p:
             browser = open_browser(p, endpoint)
-            context = browser.new_context(viewport={"width": 1920, "height": 1080})
-            page = context.new_page()
-            errors = []
-            page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-            page.goto(page_url(base, args), timeout=60000)
-            page.wait_for_function(READY, timeout=180000)
-            page.evaluate("() => document.body.classList.add('clean-view')")   # H: no HUD, no panel over the scene
-            record = patrol(page, args.out, args)
-            record["console_errors"] = errors
-            context.close()
+            for mode in args.modes:
+                record = patrol_mode(browser, base, args.out / mode, args, mode)
+                summary[mode] = {key: record[key] for key in ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}
             browser.close()
     finally:
         httpd.shutdown()
-    record["sheets"] = contact_sheets(args.out)
-    (args.out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{args.out}: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "
-          f"{record['reached_m']} of {record['route_m']} m in {record['seconds']} s, sheets {record['sheets']}", flush=True)
+    (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
 
 

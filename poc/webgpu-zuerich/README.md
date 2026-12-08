@@ -93,19 +93,21 @@ outermost loop (default 600 m).
   about 32 km/h, slower into bends, in the chase camera. It re-poses the car only to turn at a dead end of the route, to get it
   going again after 3 s without getting 1.5 m further (a *stuck* finding), or when it has lost the route.
 - **Checks** (`js/zuerich-patrol-checks.js`, each node-tested against a real case in `world.json` and a clean one), for every
-  house, water sample, deck end and road within 60 m of the car. They measure what is drawn: since #1541 the terrain mesh is
+  house, water sample, deck end and road within 60 m of the car; a house's roof in the facade mode on screen. They measure what is drawn: since #1541 the terrain mesh is
   the 4 m data's own triangles (`js/zuerich-terrain.js`) and `heightAt` samples exactly those, so the drawn ground is the
   ground buildings, roads and the car are placed on; road ribbons get a vertex every 2 m so they follow it.
 
   | Kind (panel) | Measured | Threshold |
   |---|---|---|
   | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
+  | Dach schwebt | the roof's walls in the facade mode on screen (#1547): none, or a wall mesh over WebGPU's 8 vertex buffers (WebGPU draws none of it), or the roof's lowest point over the walls' lowest top | 0.3 m |
   | Gelände an der Fassade | highest drawn ground along the footprint over the ground the facade starts from (centre) | 1.5 m |
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
+  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as drawn (#1547) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
@@ -114,9 +116,10 @@ outermost loop (default 600 m).
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`.
 - **Shots for review**: `tools/patrol_shots.py` runs the patrol in the GPU browser (`PW_CDP_ENDPOINT`, as the tests) at 1920x1080
-  without the HUD, photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
+  without the HUD, once per facade mode (`--modes`, default `derived,procedural,photo`, a fresh page each, output in
+  `--out/<mode>/` and the counts of all modes in `--out/summary.json`), photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
   chase view every `--every` metres, and writes `findings.json` and 4x4 contact sheets (ffmpeg) into `--out`. `?warp=` (1 to 8)
-  runs the simulation faster; the script uses 6 so r 400 fits its 9-minute `--budget`. Run it in the foreground:
+  runs the simulation faster; the script uses 6 so r 400 fits its 9-minute `--budget` per mode (about 5.5 min in the GPU browser). Run it in the foreground:
 
   ```bash
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
@@ -192,7 +195,10 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   band), string courses, balconies and the ground storey (shop, arcade, plain). Only these derived values are stored,
   no image data. `js/zuerich-facade-params.js` parses and validates the file (a missing file or a bad entry just leaves
   that house procedural). The walls are the same; one extra material (`createDerivedFacadeMaterial` in
-  `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The street wall
+  `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The four ride in
+  one interleaved vertex buffer (#1547): a WebGPU device binds 8 vertex buffers unless more are asked for, and with one
+  buffer each the derived walls needed 9, so WebGPU drew none of them and the 21 roofs floated (the WebGL2 test path drew
+  them). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the buffers of both wall meshes. The street wall
   gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
   every other house. Houses without an entry always stay procedural.
 - **Photo street:** on 21 Limmatquai buildings the crop sits on the wall that faces the street, over the procedural
@@ -236,9 +242,9 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, and the patrol (it starts, drives and flags a floating house; P and Hin).
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

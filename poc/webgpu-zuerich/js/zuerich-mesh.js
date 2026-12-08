@@ -2,22 +2,8 @@
 // polygon, and merging many small geometries into one draw call.
 import * as THREE from 'three/webgpu';
 
-/** Twice the signed area of a ring in the xz plane; its sign is the winding. */
-export function signedArea(ring) {
-  let sum = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-  }
-  return sum / 2;
-}
-
-/**
- * The ring wound so that walls raised along it face outwards and a cap over it faces up.
- * Returns the ring itself when it is already wound that way.
- */
-export function outwardRing(ring) {
-  return signedArea(ring) > 0 ? [...ring].reverse() : ring;
-}
+// #1547: the ring winding moved to the pure zuerich-building-plan.js, which the patrol's node tests load
+export { signedArea, outwardRing } from './zuerich-building-plan.js';
 
 /**
  * A flat, upward-facing cap over a polygon at height `y`. three's Shape triangulates concave rings for us; the
@@ -77,5 +63,43 @@ export function mergeGeometries(geometries) {
 export function setBaseY(geometry, baseY) {
   const count = geometry.attributes.position.count;
   geometry.setAttribute('baseY', new THREE.BufferAttribute(new Float32Array(count).fill(baseY), 1));
+  return geometry;
+}
+
+/**
+ * #1547: the vertex buffers a geometry binds at most and its attributes, { buffers, attributes }: every attribute counts, and
+ * interleaved attributes share their buffer. A WebGPU device has 8 vertex buffers unless more are asked for.
+ */
+export function vertexBufferSize(geometry) {
+  const attributes = Object.values(geometry.attributes);
+  const buffers = new Set(attributes.map((attribute) => (attribute.isInterleavedBufferAttribute ? attribute.data : attribute)));
+  return { buffers: buffers.size, attributes: attributes.length };
+}
+
+/**
+ * #1547: puts each group of several attributes of `layout` (as WALL_BUFFERS in zuerich-building-plan.js: one inner list per
+ * vertex buffer) into one interleaved buffer, so the geometry binds one vertex buffer per group. Attributes not in the layout and
+ * one-name groups stay as they are.
+ */
+export function interleaveBuffers(geometry, layout) {
+  for (const names of layout.filter((group) => group.length > 1)) {
+    const parts = names.map((name) => geometry.getAttribute(name));
+    const stride = parts.reduce((sum, part) => sum + part.itemSize, 0);
+    const count = parts[0].count;
+    const array = new Float32Array(count * stride);
+    let offset = 0;
+    for (const part of parts) {
+      for (let i = 0; i < count; i++) {
+        for (let k = 0; k < part.itemSize; k++) array[i * stride + offset + k] = part.array[i * part.itemSize + k];
+      }
+      offset += part.itemSize;
+    }
+    const buffer = new THREE.InterleavedBuffer(array, stride);
+    offset = 0;
+    names.forEach((name, index) => {
+      geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, parts[index].itemSize, offset));
+      offset += parts[index].itemSize;
+    });
+  }
   return geometry;
 }

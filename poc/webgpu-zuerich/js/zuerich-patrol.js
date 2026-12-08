@@ -9,7 +9,7 @@ import { patrolRoute, PATROL_RADIUS } from './zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
   terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS
+  checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody
 } from './zuerich-patrol-checks.js';
 
 const SCAN_RADIUS = 60;     // m around the car in which things are measured
@@ -23,12 +23,14 @@ const copyPose = (P) => ({ x: P.x, z: P.z, th: P.th });
 
 // Everything the checks look at, as scanner entries: { x, z, check() -> findings }. A road is checked once, from whichever of
 // its vertices the car comes near first.
-function scanEntries({ slice, bridges, ground, mesh }) {
+// #1547: a house's roof is checked in the facade mode shown when the car comes near (`facadeMode()`).
+function scanEntries({ slice, bridges, ground, mesh, houses, facadeMode }) {
   const entries = [];
   for (const building of slice.buildings) {
     const [x, z] = ringCentre(building.ring);
     entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh }) });
   }
+  for (const house of houses) entries.push({ x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode())] });
   for (const sample of waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings))) {
     entries.push({ x: sample.x, z: sample.z, check: () => [checkWaterPoint(sample, mesh)] });
   }
@@ -64,8 +66,9 @@ function findingHtml(finding) {
 /**
  * The patrol: `drive` is the autopilot for car.update (null while off or paused), `observe(dt)` runs the checks after the car
  * moved. `panel` is the overlay element, `say(text)` shows a short message, `mark(finding | null)` marks a finding in the scene.
+ * `houses` is what zuerich-buildings.js drew per building and `facadeMode()` the facade mode on screen (#1547).
  */
-export function createPatrol({ slice, terrain, bridges, box, car, panel, say = () => {}, mark = () => {} }) {
+export function createPatrol({ slice, terrain, bridges, box, car, panel, houses = [], facadeMode = () => 'procedural', say = () => {}, mark = () => {} }) {
   const ground = (x, z) => heightAt(terrain, x, z);
   const mesh = terrainMesh(terrain, box);
   let viewpoints = null;
@@ -84,7 +87,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, say = (
   function add(finding) {
     if (!finding) return;
     const view = finding.view ?? viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
-    findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null });
+    findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null, mode: facadeMode() });
   }
 
   function render() {
@@ -140,7 +143,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, say = (
     drawn = -1;
     run = {
       route, path, cumulative, centre, r, pilot: createAutopilot(path), fall: createFallWatch(),
-      scanner: createScanner(scanEntries({ slice, bridges, ground, mesh }), SCAN_RADIUS)
+      scanner: createScanner(scanEntries({ slice, bridges, ground, mesh, houses, facadeMode }), SCAN_RADIUS)
     };
     paused = false;
     parked = null;
@@ -203,6 +206,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, say = (
         const { x, z, y } = car.P;
         add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
         add(checkCarInGround({ x, z, y }, mesh));
+        add(checkCarBody({ x, z, y, th: car.P.th, ...car.tilt }, mesh));
         scanClock += dt;
         if (scanClock >= SCAN_EVERY) {
           scanClock = 0;
