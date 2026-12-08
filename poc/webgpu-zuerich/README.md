@@ -40,6 +40,34 @@ car's speed in km/h, the throttle (W, ↑, Space, N) and the smoothed accelerati
 `fly`, `dead`, `off` and `climb` are neutral (the PoC has none of them). The audio context starts on the first key or
 pointer press and is suspended while the tab is hidden. No sound off switch, no horn, no crash sounds.
 
+## Bridges
+
+The 240 bridge pieces of the world (`bridge: true`) are drawn and driven at their swissTLM3D height profile (`tlm`, world y,
+interpolated by arc length with the game's `bridgeSurfaceAt`), not on the terrain, which is the river bed under the Limmat
+bridges (`js/zuerich-bridges.js`, node-tested). The terrain is never raised for a bridge. A deck end that a bank road goes on
+from is seated as the game seats it (`seatEnd`): on the bank top that road climbs to within 12 m, the measured profile bent to it
+over the last 8 m, and the deck runs on along the road to there, over the dip the terrain has at the quay wall. Where no bank top
+is found the deck runs on at its own height until the bank comes within 0.3 m of it (at most 30 m). An end only another piece
+meets keeps its height. A piece without a profile takes the height of the piece it joins, else of the road deck it lies beside
+(OSM draws a bridge's sidewalks as pieces of their own), else of its bank. Each piece gets a deck slab (1 m, 0.3 m for footways;
+on the runs onto the bank it reaches down into the ground), parapets or, on footbridges, railings, and piers down to the bed on
+spans over 20 m (`js/zuerich-bridge-mesh.js`, three merged meshes). A footway across a road deck (a zebra) gets no railing. The
+car's ground is the deck (`bridgeAccepts`: only from 1.5 m under the surface up, so a road under a bridge keeps the terrain), and
+the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game) or another
+road deck. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
+from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPose({x, z, th})` puts the car anywhere and
+`window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks). Rathausbrücke is not a
+bridge in the OSM data of this world (only its temporary Hilfsbrücke Süd is), so it has no deck.
+
+## Water
+
+The terrain over the Limmat and the lake is the water surface itself (swissALTI3D), and each water body is drawn at a level read
+off it, so without more the ground showed through the water. As in the game, the ground inside each water outline is lowered to a
+bed under the surface (`js/zuerich-water.js`, the game's `bedDepth`: 0.3 m per metre from the shore, at most 6 m, here at least
+0.4 m), except under ground roads and houses that reach into the outline. The world cuts the Limmat into 500 m tiles with levels
+from 6.64 to 7.15 m; touching pieces of one named water share the median level, so the river has no steps. The water outline is a
+wall for the car only while no part of it stands on a deck or a ground road.
+
 ## Debug window
 
 `F3` or `Ctrl+D` (the keys never reach the drive keys) or `?debug=1`, top right, refreshed every 250 ms, a click copies
@@ -49,7 +77,10 @@ the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `
 roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
 under its corners; eaves height; the ridge rise of the gable as drawn. The GWR line comes first, in German (`js/zuerich-gwr-names.js`):
 `Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)`, or `Baujahr unbekannt (kein GWR)`. Meant
-for reporting spots where a gable roof seems to float.
+for reporting spots where a gable roof seems to float. While the window is open it marks that building in the scene (#1511): a yellow
+outline of thin boxes along the footprint at ground and eaves height and up every corner, drawn over everything, and a label over
+the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
+direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
 ## The data
 
@@ -151,9 +182,9 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the F cycle),
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, and the drive world helpers.
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, and a drive across every Limmat road bridge.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, and the Limmat above its bed.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

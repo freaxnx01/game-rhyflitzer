@@ -3,8 +3,10 @@
 Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
 WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
 """
+import json
 import math
 import os
+import re
 import time
 from pathlib import Path
 
@@ -280,13 +282,108 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
     assert "GWR)" in text, text
     assert poc_page.is_visible("#debug")
+    # #1511: the building the panel describes is marked in the scene, and its label carries the same year
+    poc_page.wait_for_function("() => window.__poc.state().debugBuilding !== null", timeout=120000)
+    state = poc_page.evaluate("window.__poc.state()")
+    building_id = state["debugBuilding"]
+    assert f"bldg {building_id} · " in text, (building_id, text)
+    assert re.search(r"bldg \d+ · (innen|(vorne|hinten|links|rechts)[a-z ]*, [\d.]+ m)", text), text
+    assert state["debugMark"]["outline"] is True, state
+    year = re.search(r"Baujahr (\d{4}|unbekannt)", text).group(1)
+    label = state["debugMark"]["label"]
+    assert label == (f"{year} · bldg {building_id}" if year != "unbekannt" else f"Baujahr ? · bldg {building_id}"), (label, text)
+    # #1531: a building out of view gets an arrow in front of the label, and the label never covers the panel
+    shown = poc_page.text_content("#debug-mark-label")
+    assert re.sub(r"^[←↑→↓↖↗↘↙] ", "", shown) == label, shown
+    rects = poc_page.evaluate("""() => ['debug', 'debug-mark-label'].map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; })""")
+    (pl, pr, pt, pb), (ll, lr, lt, lb) = rects
+    assert not (ll < pr and lr > pl and lt < pb and lb > pt), rects
     poc_page.keyboard.press("F3")
     assert poc_page.evaluate("window.__poc.state().debug") is False
-    assert poc_page.is_hidden("#debug")
+    assert poc_page.evaluate("window.__poc.state().debugBuilding") is None
+    assert poc_page.evaluate("window.__poc.state().debugMark.outline") is False
+    assert poc_page.is_hidden("#debug") and poc_page.is_hidden("#debug-mark-label")
     # Ctrl+D is the same key and never reaches the drive keys
     poc_page.keyboard.press("Control+KeyD")
     assert poc_page.evaluate("window.__poc.state().debug") is True
     assert errors == []
+
+
+def bridge_pose(name):
+    """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
+    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    piece = max((r for r in world["roads"] if r.get("bridge") and r.get("n") == name and r.get("tlm")),
+                key=lambda r: r["tlm"][-1][0])
+    (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
+    length = math.hypot(bx - ax, bz - az)
+    middle = min(piece["tlm"], key=lambda sample: abs(sample[0] - length / 2))
+    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1]
+
+
+def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
+    # #1511: bridges used to be draped on the terrain, which is the river bed under the Limmat bridges
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    pose, deck = bridge_pose("Quaibrücke")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
+    y = poc_page.evaluate("window.__poc.state().position.y")
+    assert deck - 0.5 < y < deck + 0.5, (y, deck)
+    assert y > 9.5, y   # the Limmat is at about 7 m in this world
+    # a few frames later the car is still up there, and the parapets have kept it on the deck
+    poc_page.wait_for_timeout(8000)
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert deck - 0.5 < moved["y"] < deck + 0.5, (moved, deck)
+    assert errors == []
+
+
+BRIDGE_APPROACH = 20   # m of bank road before the deck end the car starts on
+ONTO_DECK = 15         # m past the deck end that count as on the bridge
+
+
+def bridge_end_drive(road_id, end_index):
+    """Start pose on the bank before one end of a bridge piece, heading along it, and the deck height ONTO_DECK in."""
+    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    piece = next(r for r in world["roads"] if r.get("id") == road_id and r.get("bridge"))
+    pts = piece["pts"] if end_index == 0 else piece["pts"][::-1]
+    (ax, az), (bx, bz) = pts[0], pts[-1]
+    length = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / length, (bz - az) / length
+    t = ONTO_DECK if end_index == 0 else length - ONTO_DECK
+    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1]
+    start = {"x": ax - ux * BRIDGE_APPROACH, "z": az - uz * BRIDGE_APPROACH, "th": math.atan2(uz, ux)}
+    return start, (ax, az, ux, uz), deck
+
+
+@pytest.mark.parametrize("road_id,end_index", [
+    (332455406, 0), (332455406, 1),   # Rudolf-Brun-Brücke: Limmatquai (east) and Uraniastrasse (west)
+    (147692714, 0), (147692714, 1),   # Münsterbrücke: Münsterhof (west) and Limmatquai (east)
+])
+def test_car_drives_from_the_bank_onto_the_bridge(poc_page, road_id, end_index):
+    # #1511: the water outline reaches under the deck ends, and every Limmat bridge stopped the car about 2 m before its deck
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    start, (ax, az, ux, uz), deck = bridge_end_drive(road_id, end_index)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", start)
+    along = f"(() => {{ const p = window.__poc.state().position; return (p.x - {ax}) * {ux} + (p.z - {az}) * {uz}; }})()"
+    poc_page.keyboard.down("KeyW")
+    try:
+        poc_page.wait_for_function(f"() => {along} > {ONTO_DECK}", timeout=300000, polling=500)
+    finally:
+        poc_page.keyboard.up("KeyW")
+    y = poc_page.evaluate("window.__poc.state().position.y")
+    assert deck - 0.6 < y < deck + 0.6, (y, deck)
+    assert errors == []
+
+
+def test_the_limmat_west_of_the_rudolf_brun_bank_lies_above_its_bed(poc_page):
+    # #1511 report 2: at x 14.9 z -191.9 looking west the river stopped; the ground stood over the water surface
+    open_rendered_page(poc_page)
+    points = [[x, -191.9] for x in (5, -5, -15, -25, -35)]
+    samples = poc_page.evaluate("(pts) => pts.map(([x, z]) => window.__poc.waterAt(x, z))", points)
+    wet = [s for s in samples if s["water"] is not None]
+    assert len(wet) >= 4, samples
+    assert all(s["ground"] < s["water"] - 0.2 for s in wet), samples
 
 
 def test_b_looks_back_while_held(poc_page):
