@@ -17,7 +17,11 @@ export const TRACK = {
   bedCrown: 1.5,      // m from a centre line the bed lies level at the track's seat; from there it falls to the ground at its edge
   bedLift: 0.03,      // m over the terrain: under the road ribbons (0.06), as the game's rail ribbon
   bedCell: 2,         // m: the bed's grid, half the terrain's, on the terrain's own lines
-  slab: 1.2           // m: the deck under a raised stretch (the game's UNDERPASS.deck)
+  slab: 1.2,          // m: the deck under a raised stretch (the game's UNDERPASS.deck)
+  chunk: 100,         // m: sleepers and rails are drawn in square chunks this wide, so those out of view or out of reach are skipped
+  detailReach: 120,   // m from the eye: further away a sleeper is its top face and a rail its head (the sides are a pixel high)
+  sleeperReach: 300,  // m from the eye: further away a sleeper is a few pixels in the haze, and is not drawn
+  bedChunk: 250       // m: the chunks of the bed (drawn whole at any distance)
 };
 
 const COVER_STEP = 1;         // m: a track is sampled this often for what lies over it
@@ -437,6 +441,16 @@ export function railStrips(track, out = { positions: [], indices: [] }) {
   return out;
 }
 
+/** The rails from afar: the heads alone, where railStrips draws them. { positions, indices } as plain arrays. */
+export function railHeads(track, out = { positions: [], indices: [] }) {
+  const head = TRACK.bedLift + TRACK.sleeper.height + TRACK.railHeight;
+  for (const run of drawnRuns(track)) {
+    const row = (offset) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] + head, p[1]]);
+    for (const side of [-1, 1]) strip(row(side * TRACK.gauge / 2 - TRACK.railWidth / 2), row(side * TRACK.gauge / 2 + TRACK.railWidth / 2), out);
+  }
+  return out;
+}
+
 // The drawn track segments in a grid: `near(x, z)` is the nearest within reach as { d, y, raised }, or null.
 function segmentIndex(tracks, reach) {
   const grid = makeGrid(16);
@@ -595,4 +609,53 @@ export function deckSlabs(tracks, out = { positions: [], indices: [] }) {
     }
   }
   return out;
+}
+
+const cellKey = (x, z, size) => `${Math.floor(x / size)},${Math.floor(z / size)}`;
+
+/**
+ * The sleepers sorted into square cells `size` wide: [{ cell, spots, centre: [x, y, z], radius }], centre and radius the sphere that
+ * holds every sleeper of the chunk, for the renderer's culling and for chunkInReach.
+ */
+export function chunkSpots(spots, size = TRACK.chunk) {
+  const cells = new Map();
+  for (const spot of spots) {
+    const key = cellKey(spot.x, spot.z, size);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(spot);
+  }
+  return [...cells].map(([cell, inCell]) => {
+    const mid = (pick) => (Math.min(...inCell.map(pick)) + Math.max(...inCell.map(pick))) / 2;
+    const centre = [mid((spot) => spot.x), mid((spot) => spot.y), mid((spot) => spot.z)];
+    const far = Math.max(...inCell.map((spot) => Math.hypot(spot.x - centre[0], spot.y - centre[1], spot.z - centre[2])));
+    return { cell, spots: inCell, centre, radius: far + TRACK.sleeper.length / 2 };
+  });
+}
+
+/** Is any of the chunk within `reach` metres of the eye [x, y, z]? */
+export function chunkInReach(chunk, eye, reach = TRACK.sleeperReach) {
+  return Math.hypot(chunk.centre[0] - eye[0], chunk.centre[1] - eye[1], chunk.centre[2] - eye[2]) - chunk.radius <= reach;
+}
+
+/**
+ * A surface { positions, indices } cut into one surface { cell, positions, indices } per square cell `size` wide, each triangle
+ * in the cell its centre lies in, each chunk with its own vertices. The triangles are the same; the renderer can skip the chunks out of view.
+ */
+export function chunkSurface(surface, size = TRACK.chunk) {
+  const { positions, indices } = surface;
+  const cells = new Map();
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+    const key = cellKey((positions[a] + positions[b] + positions[c]) / 3, (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3, size);
+    if (!cells.has(key)) cells.set(key, { positions: [], indices: [], local: new Map() });
+    const cell = cells.get(key);
+    for (const index of [indices[t], indices[t + 1], indices[t + 2]]) {
+      if (!cell.local.has(index)) {
+        cell.local.set(index, cell.positions.length / 3);
+        cell.positions.push(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+      }
+      cell.indices.push(cell.local.get(index));
+    }
+  }
+  return [...cells].map(([cell, { positions: own, indices: triangles }]) => ({ cell, positions: own, indices: triangles }));
 }

@@ -421,6 +421,7 @@ async function initApp() {
     waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
     /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z). */
     railNear: rail.sleepersNear,
+    railShown: rail.sleepersShown,
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
@@ -487,6 +488,7 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     roads.update(elapsed, car.root.position);
     lighting.update(car.root.position);
+    rail.update(camera.position);
     renderPipeline.render();
 
     if (!warmedUp) {

@@ -10,7 +10,7 @@ import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import {
-  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs
+  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
@@ -374,4 +374,88 @@ test('a slab carries every raised stretch: under the track, from the seat down',
     });
     assert.ok(carried, `a slab vertex at ${x}, ${y}, ${z} hangs under no raised track`);
   }
+});
+
+// PR#1560: the tracks cost a quarter of the frame rate as four unculled batches. In chunks the renderer culls what is behind
+// the camera, and the sleepers are dropped where the haze hides them.
+const cellOf = (x, z, size) => `${Math.floor(x / size)},${Math.floor(z / size)}`;
+
+test('chunkSpots: every sleeper is in exactly one chunk, a chunk is one cell, its sphere holds all its sleepers', () => {
+  const spots = rail.tracks.flatMap((track) => sleeperSpots(track));
+  const chunks = chunkSpots(spots, TRACK.chunk);
+  assert.equal(chunks.reduce((sum, chunk) => sum + chunk.spots.length, 0), spots.length);
+  assert.equal(new Set(chunks.flatMap((chunk) => chunk.spots)).size, spots.length);
+  // 25 km of track lie in about fifty 100 m cells: the field is sixteen tracks wide
+  assert.ok(chunks.length > 30 && chunks.length < 200, `${chunks.length} chunks`);
+  for (const chunk of chunks) {
+    assert.deepEqual([...new Set(chunk.spots.map((spot) => cellOf(spot.x, spot.z, TRACK.chunk)))], [chunk.cell]);
+    const [cx, cy, cz] = chunk.centre;
+    for (const spot of chunk.spots) {
+      // a sleeper reaches half its length from its spot
+      assert.ok(Math.hypot(spot.x - cx, spot.y - cy, spot.z - cz) + TRACK.sleeper.length / 2 <= chunk.radius + 1e-6);
+    }
+    assert.ok(chunk.radius <= TRACK.chunk, `a chunk of radius ${chunk.radius}`);
+  }
+});
+
+test('chunkSurface: the triangles are the same, sorted by cell, each chunk with its own vertices', () => {
+  const strips = { positions: [], indices: [] };
+  for (const track of rail.tracks) railStrips(track, strips);
+  const chunks = chunkSurface(strips, TRACK.bedChunk);
+  assert.ok(chunks.length > 20 && chunks.length < 150, `${chunks.length} chunks`);
+  assert.equal(new Set(chunks.map((chunk) => chunk.cell)).size, chunks.length);
+  assert.equal(chunks.reduce((sum, chunk) => sum + chunk.indices.length, 0), strips.indices.length);
+  const key = (p, i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]].join(',');
+  const triangle = (surface, t) => [0, 1, 2].map((k) => key(surface.positions, surface.indices[t + k])).join(' ');
+  const before = [];
+  for (let t = 0; t < strips.indices.length; t += 3) before.push(triangle(strips, t));
+  const after = [];
+  for (const chunk of chunks) {
+    assert.ok(chunk.indices.every((index) => index < chunk.positions.length / 3));
+    const cells = new Set();
+    for (let t = 0; t < chunk.indices.length; t += 3) {
+      after.push(triangle(chunk, t));
+      const [a, b, c] = [0, 1, 2].map((k) => chunk.indices[t + k] * 3);
+      const p = chunk.positions;
+      cells.add(cellOf((p[a] + p[b] + p[c]) / 3, (p[a + 2] + p[b + 2] + p[c + 2]) / 3, TRACK.bedChunk));
+    }
+    assert.deepEqual([...cells], [chunk.cell]);
+  }
+  assert.deepEqual(after.sort(), before.sort());
+});
+
+test('chunkInReach: sleepers are drawn up to 300 m from the eye, measured to the chunk\'s nearest point', () => {
+  assert.equal(TRACK.sleeperReach, 300);
+  const chunk = { centre: [0, 400, 0], radius: 60 };
+  assert.equal(chunkInReach(chunk, [0, 400, 359], TRACK.sleeperReach), true);
+  assert.equal(chunkInReach(chunk, [0, 400, 361], TRACK.sleeperReach), false);
+  assert.equal(chunkInReach(chunk, [0, 761, 0], TRACK.sleeperReach), false);   // from the air the height counts
+  // from a spot in the HB field only a part of the sleepers is in reach
+  const chunks = chunkSpots(rail.tracks.flatMap((track) => sleeperSpots(track)), TRACK.chunk);
+  const near = chunks.filter((c) => chunkInReach(c, [-420, ground(-420, -752) + 2, -752], TRACK.sleeperReach));
+  const shown = near.reduce((sum, c) => sum + c.spots.length, 0);
+  assert.ok(shown > 5000 && shown < 20000, `${shown} sleepers in reach`);
+});
+
+test('railHeads: the far version of the rails is their heads alone, a third of the triangles, in the same cells', () => {
+  const full = { positions: [], indices: [] };
+  const heads = { positions: [], indices: [] };
+  for (const track of rail.tracks) {
+    railStrips(track, full);
+    railHeads(track, heads);
+  }
+  assert.equal(heads.indices.length * 3, full.indices.length);
+  const track = trackOf(rail.tracks.find((t) => t.kind === 'ground' && cutsOf(t.pts).length > 0 && !t.raised.some(Boolean)).index);
+  const one = railHeads(track);
+  for (let v = 0; v < one.positions.length; v += 3) {
+    const [x, y, z] = one.positions.slice(v, v + 3);
+    const near = nearestOnPolyline(track.pts, x, z);
+    assert.ok(Math.abs(near.d - TRACK.gauge / 2) <= TRACK.railWidth / 2 + 0.02);
+    const [ax, az] = track.pts[near.i], [bx, bz] = track.pts[near.i + 1];
+    const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+    assert.ok(Math.abs(y - (track.ys[near.i] + (track.ys[near.i + 1] - track.ys[near.i]) * k) - TLM_RAIL_TOP) < 0.02);
+  }
+  const cells = (surface) => chunkSurface(surface, TRACK.chunk).map((chunk) => chunk.cell).sort();
+  assert.deepEqual(cells(heads), cells(full));
+  assert.ok(TRACK.detailReach >= 100 && TRACK.detailReach < TRACK.sleeperReach);
 });

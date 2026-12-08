@@ -255,9 +255,9 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
 - **Railway tracks** (#1553, `js/zuerich-rail.js` pure, `js/zuerich-rail-mesh.js` meshes): the track field behind the
   Hauptbahnhof and every other `railway=rail` track of the slice that runs in the open. `world.json` has 385 `rail`
   polylines (one per OSM track, two of them exact copies) and 2 `railBridges`; 306 are drawn (24.7 km), 77 left out as
-  underground (14.3 km). Four meshes: one **ballast bed** for all tracks (marching triangles over the distance to the
+  underground (14.3 km). Four kinds of mesh: one **ballast bed** for all tracks (marching triangles over the distance to the
   nearest track on a 2 m grid, so parallel tracks and switches share one surface and nothing overlaps), **sleepers** as
-  one instanced mesh (about 38 000), the two **rails** per track as one merged mesh, and **slabs** under the stretches
+  instanced boxes (about 38 000), the two **rails** per track merged, and **slabs** under the stretches
   that ride above the ground (the spans over the Sihl, the two rail bridges). Colours are the game's `TEX.rail`.
   - **Seat:** the terrain under the centreline every 2 m, as the upper envelope smoothed over 6 m along the track
     network (the 4 m height data steps at platform edges; a rail laid on it sample by sample waves). Tracks that meet
@@ -268,6 +268,12 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
     runs for a third of its length or more under buildings or open water, or ends in open water, or (c) belongs to a
     run of joined polylines of 150 m or less that nowhere joins the drawn network, a rail bridge or the slice edge (the
     stubs left between tunnels). No hand-picked ids. Samples of a drawn track inside a house get no sleepers or rails.
+  - **Cost** (PR#1560): the bed is drawn in 250 m chunks, sleepers and rails in 100 m chunks (at most 125 draw calls,
+    fewer in view), so the renderer skips what is out of view. A chunk more than 120 m from the camera is drawn in a far
+    version (a sleeper is its top face, a rail its head); sleepers fade into the ballast from 180 m and are not drawn
+    beyond 300 m. The rails are not metallic: the pipeline marches a screen-space reflection ray for every metallic
+    pixel, which was the biggest single cost. The tracks are drawn before the ground, top down, so a pixel of the field
+    is shaded once.
   - **Not drivable.** Nothing in the drive world changes; the car drives through the rails. The ground under the
     tracks is paved, not grass.
   - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at

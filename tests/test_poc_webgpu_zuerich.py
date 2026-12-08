@@ -99,6 +99,15 @@ def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 60)") >= 1000
     # Bahnhofplatz: the SZU and Löwenstrasse stations lie under it, nothing is drawn on it
     assert poc_page.evaluate("window.__poc.railNear(-150, -570, 40)") == 0
+    # PR#1560: in chunks, and only the sleepers within 300 m of the camera are drawn (the car starts at Limmatquai)
+    assert 60 <= rail["drawCalls"] <= 130, rail
+    assert poc_page.evaluate("window.__poc.railShown()") < rail["sleepers"] / 2
+    poc_page.evaluate("window.__poc.setPose({ x: -600, z: -810, th: -2.74 })")
+    poc_page.wait_for_function("window.__poc.railShown() >= window.__poc.railNear(-600, -810, 250)", timeout=60000)
+    # in the middle of the field: everything within 300 m, nothing beyond 300 m plus one chunk (its sphere is 145 m across at most)
+    shown = poc_page.evaluate("window.__poc.railShown()")
+    assert poc_page.evaluate("window.__poc.railNear(-600, -810, 290)") <= shown <= poc_page.evaluate("window.__poc.railNear(-600, -810, 450)")
+    assert shown < rail["sleepers"]
     assert errors == []
 
 
