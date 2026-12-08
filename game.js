@@ -6,7 +6,7 @@ import { crownFor } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
-import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
+import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn } from './timelayer.js';   // #530; #1241: hallGoneIn
 import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
@@ -1709,6 +1709,7 @@ function hallRect(f, a0, a1, b0, b1) {   // #411: a rectangle in the hall's own 
 // #445: the terrain under the block falls by some metres along it. The block stands on the terrain at 6c's door (street side),
 // so the hall's storeys are the façade's; a plain concrete foundation skirt runs from there down the slope to the ring's lowest ground.
 function bodenackerBuilding(b, lowest, h) {
+  INT.modern = !!b.modern;   // #1241: the hall follows the register's flag into the time layer
   let L; try { L = bodenackerLayout(b, lowest, h); } catch (e) { console.warn(e.message); return false; }   // fail loudly, never a hole
   const door = bodenackerHouse(L, INT.house).porch.entrance, plinth = bodenackerPlinth(terrainH(door.x, door.z), lowest), base = plinth.floor;
   L = bodenackerLayout(b, base, h);
@@ -2380,7 +2381,7 @@ function signW(txt, kind, x, z, faceDeg) { const tex = kind === 'ch' ? textTex(t
 const RAIL_PTS = WP([[-60, 990], [300, 960], [700, 905], [1100, 850], [1500, 795], [1960, 740]]);   // hand-traced Basel–Koblenz line stand-in
 // #411: the interior state of Bodenackerstrasse 6c -- the walkway hall, the lift, the porch door, the HUD floor. Everything
 // indoor is additive behind INT.hall (null until bodenackerBuilding built it); every glue function guards on it.
-const INT = { hall: null, house: '6c', on: false, group: null, housing: null, lift: null, cabin: null, door: { open: 0, target: 0 }, area: 'out', floor: 0, bodyOff: false, indoors: false, onRoof: false, pad: false, prompt: null, roofDoorOpen: false, roofDoorAmt: 0 };
+const INT = { hall: null, house: '6c', on: false, group: null, housing: null, lift: null, cabin: null, door: { open: 0, target: 0 }, area: 'out', floor: 0, bodyOff: false, indoors: false, onRoof: false, pad: false, prompt: null, roofDoorOpen: false, roofDoorAmt: 0, modern: false };   // #1241: modern -- the register's flag of 6c's building, the hall goes with the shell in 1952
 let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM world only)
 // ---------- build the world ----------
 {
@@ -2809,7 +2810,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #649: swissBUILDINGS3D landmarks; none without measured terrain or outside the region their OSM building is in
   CH_LM = (L && REAL && L.origin) ? chLandmarksFor(await fetch('assets/landmarks/index.json').then(r => r.ok ? r.json() : null).catch(() => null), REGION.id, L.origin, REAL.hdr.base) : [];
   CH_LM_BY_OSM = new Map(CH_LM.filter(c => c.osm != null).map(c => [c.osm, c]));
-  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => isRowHouse(b) || isBodenacker6(b) || CH_LM_BY_OSM.has(b.id));   // #530: special models stay standing in 1952; before the plates, jump entries and the building loop
+  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => CH_LM_BY_OSM.has(b.id));   // #530: swissBUILDINGS3D landmarks stay standing in 1952; #1241: 6a–6d and the row houses follow the register; before the plates, jump entries and the building loop
   window.__mm.counts.chLandmarks = { placed: [], replaced: [] };
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
@@ -3172,17 +3173,18 @@ for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); F
 ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group);
 const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
-  INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; scene.add(INT.housing);
+  const on = INT.modern ? ERA.group : scene;   // #1241: the permanent meshes of a modern building go with its shell into the time layer
+  INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; on.add(INT.housing);
   const h = INT.hall, rd = STAIRHALL.roofDoor;   // the dark roof-door panel on the housing's left face
   INT.housingPanel = new THREE.Mesh(obbBox(hallRect(h.frame, rd.a0, rd.a1, h.housing.b0 - 0.02, h.housing.b0), h.levels[STAIRHALL.storeys], h.levels[STAIRHALL.storeys] + rd.h), new THREE.MeshLambertMaterial({ color: 0x3a3f47, emissive: 0x2b2b2b }));
-  scene.add(INT.housingPanel);
+  on.add(INT.housingPanel);
   const p = h.porch, [dx, dz] = h.frame.toWorld(-p.d, STAIRHALL.door / 2);   // the hinged entrance leaf: permanent (visible from far), swings inward on E
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(STAIRHALL.door, STAIRHALL.frontDoor.h, 0.05), new THREE.MeshLambertMaterial({ color: 0x3a3f47, emissive: 0x2b2b2b }));
   leaf.position.set(STAIRHALL.door / 2, STAIRHALL.frontDoor.h / 2, 0);
-  INT.doorLeaf = new THREE.Group(); INT.doorLeaf.position.set(dx, h.levels[0], dz); INT.doorLeaf.add(leaf); scene.add(INT.doorLeaf);
+  INT.doorLeaf = new THREE.Group(); INT.doorLeaf.position.set(dx, h.levels[0], dz); INT.doorLeaf.add(leaf); on.add(INT.doorLeaf);
   const fd = STAIRHALL.frontDoor;   // #467: a dark backing in the façade's doorway while the hall is not built, so the porch glass does not look through the block
   INT.doorPlug = new THREE.Mesh(obbBox(hallRect(h.frame, 0.05, 0.08, fd.b0, fd.b1), h.levels[0], h.levels[0] + fd.h), new THREE.MeshLambertMaterial({ color: 0x2a2c30, emissive: 0x1a1a1a }));
-  scene.add(INT.doorPlug);
+  on.add(INT.doorPlug);
 }
 // Gemeinde boundaries (#48, OSM admin_level 8): a magenta strip on the ground, the road or the water, hidden until G; its own group outside MESH, so applyStyle and the collision code never see it
 const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
@@ -5165,6 +5167,10 @@ const parked = () => parkedBox(FOOT.car, CAR_SIZE);
 // (outdoors every walkway query answers "nothing"), and the interior of a building fills it while the walker is in it (6c, #411).
 const WALKS = emptyWalkways();
 for (const set of [INT.hall && INT.hall.walk, PLAT && PLAT.walk]) if (set) for (const k of Object.keys(WALKS)) WALKS[k] = [...WALKS[k], ...set[k]];   // #411 6c hall + #413 Plattform: new arrays, the same piece objects (door leaves, the cabin slab and wallByTag stay live; nothing is pushed after this)
+const WALKS_NO_HALL = emptyWalkways();   // #1241: 6c is not there in 1952 -- the Plattform's pieces only, the same piece objects
+for (const set of [PLAT && PLAT.walk]) if (set) for (const k of Object.keys(WALKS_NO_HALL)) WALKS_NO_HALL[k] = [...WALKS_NO_HALL[k], ...set[k]];
+const hallGone = () => hallGoneIn(ERA.on, { modern: INT.modern });   // #1241: the 6c hall exists only in the layer its building does
+const walks = () => hallGone() ? WALKS_NO_HALL : WALKS;   // #1241: no hall floor, wall or stair acts on the walker while it is gone
 const ENTER_GLOW = { sprites: new Map(), shown: [], tex: null };   // #409: one pooled additive sprite per entrance
 function enterGlowTexture() {
   if (ENTER_GLOW.tex) return ENTER_GLOW.tex;
@@ -5427,12 +5433,17 @@ function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInsid
 function collideFoot(r) { const under = caveInside(); for (const o of footSolids(P.x, P.z)) { if (!footBlocks(o, P.x, P.z, P.y, under)) continue; const hit = colliderPush(o, P.x, P.z, r); if (hit) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } } }   // #500: the Postautos are solid too (last drawn frame)
 // #412: the walkway walls push too, applied like collideFoot does -- walkwayPush() keeps only those active at the walker's height,
 // so a wall of another storey never moves the walker
-function collideWalkways(r) { for (const hit of walkwayPush(WALKS, P.x, P.z, P.y, r)) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } }
+function collideWalkways(r) { for (const hit of walkwayPush(walks(), P.x, P.z, P.y, r)) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } }   // #1241: walks() -- the gone hall pushes nothing in 1952
 // #411: inside 6c the terrain under the building must not lift the walker -- the EG slab (levels[0]) is the ground source there
-const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : groundH(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(WALKS, x, z, y));
+const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : groundH(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(walks(), x, z, y));
 // #411: the interior state of 6c, stepped from stepOnFoot, the main loop and footSim -- area, roof, HUD floor, the door
 function updateInterior() {
   if (!INT.hall) return;
+  if (hallGone()) {   // #1241: 6c is not there in 1952 -- the walker reads as outdoors, whatever the state says
+    if (INT.indoors || INT.area !== 'out' || INT.prompt) { INT.indoors = false; INT.bodyOff = false; INT.onRoof = false; INT.area = 'out'; INT.prompt = null; }
+    $('mapfloor').hidden = true;
+    return;
+  }
   if (!FOOT.on) {   // in the car or in a dialog: the door still shuts behind the walker, the HUD goes dark
     if (doorShouldClose(INT.hall, P.x, P.z, 'out')) INT.door.target = 0;
     if (INT.indoors || INT.area !== 'out' || INT.prompt) { INT.indoors = false; INT.bodyOff = false; INT.onRoof = false; INT.area = 'out'; INT.prompt = null; }
@@ -5450,7 +5461,7 @@ function updateInterior() {
   $('mapfloor').textContent = hudFloorText('6', INT.floor, window.GG_LANG);
 }
 function interiorFoot() {   // #411: the hall's own walls and ceilings, applied after collideFoot/collideWalkways
-  if (!INT.hall) return;
+  if (!INT.hall || hallGone()) return;   // #1241: nothing of the gone hall acts on the walker
   for (let pass = 0; pass < 2; pass++) for (const h of walkwayPush(INT.hall.walk, P.x, P.z, P.y, WALKER.radius)) { P.x += h.wx * h.pen; P.z += h.wz * h.pen; }
   const fl = footFloorAt(P.x, P.z, P.y), b = headBump({ y: P.y, vy: FOOT.vy }, fl, walkwayCeiling(INT.hall.walk, P.x, P.z, P.y));
   P.y = b.y; FOOT.vy = b.vy;
@@ -5458,6 +5469,12 @@ function interiorFoot() {   // #411: the hall's own walls and ceilings, applied 
 }
 function stepInterior(dt) {
   if (!INT.hall) return;
+  if (hallGone()) {   // #1241: in 1952 the hall is not built or kept near the porch -- the shell went with it
+    INT.door.target = INT.door.open = 0;
+    if (INT.on) disposeInterior();
+    updateInterior();
+    return;
+  }
   updateInterior();
   INT.door.open += (INT.door.target - INT.door.open) * Math.min(1, dt * 4);   // eases to the target and snaps within 0.01
   if (Math.abs(INT.door.target - INT.door.open) < 0.01) INT.door.open = INT.door.target;
@@ -5615,7 +5632,7 @@ function stepOnFoot(dt) {
   LIGHTS.braking = false;
   updateInterior();   // #411: area, indoors, bodyOff, floor, the door target -- before the step moves the walker
   let s = stepFoot({ x: P.x, z: P.z, y: P.y, th: P.th, vy: FOOT.vy, hover: FOOT.hover, ...FOOT.mv }, footInput(keys, touch), dt, footFloorAt);
-  const ceil = walkwayCeiling(WALKS, s.x, s.z, s.y);   // #412: the storey above stops a jump (or a rise) through it
+  const ceil = walkwayCeiling(walks(), s.x, s.z, s.y);   // #412: the storey above stops a jump (or a rise) through it; #1241: walks() -- no ceiling of a gone hall
   if (ceil !== null) s = headBump(s, footFloorAt(s.x, s.z, s.y), ceil);
   FOOT.mv = { lf: s.lf, ls: s.ls, tw: s.tw };   // #895: the eased speeds ride with the walker, whatever pushed it
   const x0 = P.x, z0 = P.z;
@@ -5798,6 +5815,7 @@ window.__mm.platHop = () => platHop();   // #701: tests
 window.__mm.onDeck = () => platOnDeck();   // #887: tests
 // #411: the interior of 6c as the tests see it. updateInterior() first, so a headless read is fresh even between frames.
 window.__mm.interior = () => (updateInterior(), { hall: !!INT.hall, built: INT.on, area: INT.area, indoors: INT.indoors, floor: INT.floor, door: INT.door.open,
+  gone: hallGone(), housingShown: INT.housing ? chainVisible(INT.housing.parent) : false,   // #1241: the time layer's verdict on the permanent meshes (buildInterior still swaps the low-poly housing for the real interior, so the node's own flag is not the layer's)
   y: P.y, levels: INT.hall && INT.hall.levels, label: $('mapfloor').textContent, hidden: $('mapfloor').hidden,
   lift: INT.lift && { at: INT.lift.at, y: INT.lift.y, door: INT.lift.door, busy: INT.lift.busy, moving: INT.lift.moving },
   entrance: INT.hall && INT.hall.entrance, porch: INT.hall && INT.hall.porch, groundSlab: INT.group && INT.groundMat ? { meshes: INT.group.children.filter(o => o.material === INT.groundMat).length, offset: INT.groundMat.polygonOffset ? INT.groundMat.polygonOffsetFactor : null } : null, pad: INT.pad, plug: INT.doorPlug ? INT.doorPlug.visible : null });
@@ -8123,11 +8141,15 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 const chainVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };   // #1240: a node is shown only if every parent up to the scene is too
 window.__mm.advent = () => ({ on: ADVENT_ON, day: ADVENT_ON ? ADVENT_DAY.day : null, year: ADVENT_DAY.year, opened: [...ADV.opened], near: adventNear(), timers: { ...GIFT }, tree: { x: ADVENT.x, z: ADVENT.z, shown: !!ADV.group && chainVisible(ADV.group), drawCalls: ADV.group ? ADV.group.children.length : 0 }, dialogOpen: ADV.open });   // #1422 test hooks: the tree and the calendar
 window.__mm.adventOpen = (day) => adventOpenDoor(day);   // #1422: opens a door as a click would; the gift's first kind, or null
-window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook
+window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook; #1241: Bodenackerstrasse 6 and the row houses
   const hbAnchor = L && L.anchors.landmarks.hallenbad;
   const hbSolid = hbAnchor ? ERA.solids.find(o => Math.hypot(o.x - hbAnchor.x, o.z - hbAnchor.z) < 1) : null;
+  const b6Solid = ERA.solids.find(o => o.bodenacker6) || null;   // #1241: the block's own OBB, tagged by bodenackerBuilding
+  const rowSolids = (L ? L.buildings.filter(isRowHouse) : []).map(b => ERA.solids.find(o => Math.hypot(o.x - b.rect[0], o.z - b.rect[1]) < 1)).filter(Boolean);   // #1241: the same centre lookup as hbSolid
   return {
     hallenbad: { solidOff: !!hbSolid?.off, shown: HALLENBAD_LABEL ? chainVisible(HALLENBAD_LABEL) : false },
+    bodenacker6: { solidOff: !!b6Solid?.off },
+    rowHouses: { total: rowSolids.length, off: rowSolids.filter(o => o.off).length },
     radar: { shown: SPEEDSIGN ? chainVisible(SPEEDSIGN.group) : false },
     ostriches: { fenceOff: OST.fence.filter(o => o.off).length, fenceTotal: OST.fence.length, visible: OST.visible, steps: OST.steps },
   };
@@ -8704,10 +8726,11 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (!eraAvailable(WORLD)) { toast(tr('eraNone')); return; }
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
-  const wasGone = !ERA.on && goneUnderCar(); stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
+  const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
   ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
   if (!FLY.on && LEVELS.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
+  if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
   if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt

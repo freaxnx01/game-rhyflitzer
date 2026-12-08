@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEraKey, eraAvailable, clearExempt, eraShown, roadGoneAt, eraRoads } from '../timelayer.js';
+import { isEraKey, eraAvailable, clearExempt, eraShown, roadGoneAt, eraRoads, hallGoneIn } from '../timelayer.js';
 import { translate } from '../strings.js';
 
 test('isEraKey: Ctrl+Y by letter; a US key on QWERTZ does not count', () => {
@@ -46,4 +46,11 @@ test('eraRoads: off keeps all roads, on drops the modern ones', () => {
   const rs = [{ id: 1, modern: true }, { id: 2 }];
   assert.deepEqual(eraRoads(rs, false).map(r => r.id), [1, 2]);
   assert.deepEqual(eraRoads(rs, true).map(r => r.id), [2]);
+});
+
+test('hallGoneIn: only a modern building in 1952', () => {   // #1241
+  assert.equal(hallGoneIn(true, { modern: true }), true);
+  assert.equal(hallGoneIn(false, { modern: true }), false);
+  assert.equal(hallGoneIn(true, {}), false);
+  assert.equal(hallGoneIn(true, null), false);
 });
