@@ -165,6 +165,11 @@ function Install-Instance([int]$Index, [string]$Zip, [string]$Password, [string]
             '--name', $name, '--labels', $Labels, '--work', '_work', '--replace', '--runasservice',
             '--windowslogonaccount', ".\$RunnerUser", '--windowslogonpassword', $Password)
     } finally { Pop-Location }
+    # The jobs get their PATH from .path (written by config.cmd). There C:\Windows\System32 comes before Git, so `shell: bash` in
+    # tests.yml started WSL's bash.exe ("no installed distributions") instead of Git Bash. Git Bash goes first.
+    $pathFile = Join-Path $dir '.path'
+    $jobPath = if (Test-Path -LiteralPath $pathFile) { (Get-Content -LiteralPath $pathFile -Raw).Trim() } else { $env:PATH }
+    [IO.File]::WriteAllText($pathFile, "C:\Program Files\Git\bin;$jobPath")
     $envFile = Join-Path $dir '.env'
     $lines = @("GH_CDP_PORT=$port", "GH_RUNNER_WORK=$dir\_work", "ACTIONS_RUNNER_HOOK_JOB_STARTED=$Hook")
     [IO.File]::AppendAllText($envFile, ([string]::Join("`r`n", $lines) + "`r`n"))
