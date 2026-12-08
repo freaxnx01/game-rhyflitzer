@@ -3,8 +3,10 @@
 Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
 WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
 """
+import json
 import math
 import os
+import re
 import time
 from pathlib import Path
 
@@ -280,12 +282,52 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
     assert "GWR)" in text, text
     assert poc_page.is_visible("#debug")
+    # #1511: the building the panel describes is marked in the scene, and its label carries the same year
+    poc_page.wait_for_function("() => window.__poc.state().debugBuilding !== null", timeout=120000)
+    state = poc_page.evaluate("window.__poc.state()")
+    building_id = state["debugBuilding"]
+    assert f"bldg {building_id} · " in text, (building_id, text)
+    assert re.search(r"bldg \d+ · (innen|(vorne|hinten|links|rechts)[a-z ]*, [\d.]+ m)", text), text
+    assert state["debugMark"]["outline"] is True, state
+    year = re.search(r"Baujahr (\d{4}|unbekannt)", text).group(1)
+    label = state["debugMark"]["label"]
+    assert label == (f"{year} · bldg {building_id}" if year != "unbekannt" else f"Baujahr ? · bldg {building_id}"), (label, text)
+    assert poc_page.text_content("#debug-mark-label") == label
     poc_page.keyboard.press("F3")
     assert poc_page.evaluate("window.__poc.state().debug") is False
-    assert poc_page.is_hidden("#debug")
+    assert poc_page.evaluate("window.__poc.state().debugBuilding") is None
+    assert poc_page.evaluate("window.__poc.state().debugMark.outline") is False
+    assert poc_page.is_hidden("#debug") and poc_page.is_hidden("#debug-mark-label")
     # Ctrl+D is the same key and never reaches the drive keys
     poc_page.keyboard.press("Control+KeyD")
     assert poc_page.evaluate("window.__poc.state().debug") is True
+    assert errors == []
+
+
+def bridge_pose(name):
+    """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
+    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    piece = max((r for r in world["roads"] if r.get("bridge") and r.get("n") == name and r.get("tlm")),
+                key=lambda r: r["tlm"][-1][0])
+    (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
+    length = math.hypot(bx - ax, bz - az)
+    middle = min(piece["tlm"], key=lambda sample: abs(sample[0] - length / 2))
+    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1]
+
+
+def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
+    # #1511: bridges used to be draped on the terrain, which is the river bed under the Limmat bridges
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    pose, deck = bridge_pose("Quaibrücke")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
+    y = poc_page.evaluate("window.__poc.state().position.y")
+    assert deck - 0.5 < y < deck + 0.5, (y, deck)
+    assert y > 9.5, y   # the Limmat is at about 7 m in this world
+    # a few frames later the car is still up there, and the parapets have kept it on the deck
+    poc_page.wait_for_timeout(8000)
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert deck - 0.5 < moved["y"] < deck + 0.5, (moved, deck)
     assert errors == []
 
 

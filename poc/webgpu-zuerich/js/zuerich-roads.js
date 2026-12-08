@@ -2,6 +2,7 @@
 // them -- every lamp glows, but only the handful nearest the car cast real light.
 import * as THREE from 'three/webgpu';
 import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
+import { profileAlong } from './zuerich-bridges.js';
 import { mergeGeometries } from './zuerich-mesh.js';
 import { createRoadSurfaceMaterial, createLampGlobeMaterial, createStructureMaterial } from './zuerich-materials.js';
 
@@ -17,14 +18,24 @@ const LAMP_LIGHT_DISTANCE = 42;
 // Moving 16 lights every frame is wasted work: the car covers under 13 m in half a second at top speed.
 const LAMP_REFRESH_SECONDS = 0.5;
 
-function buildRoadSurface(roads, terrain) {
+// The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the terrain.
+function liftRibbon(ribbon, piece, terrain) {
+  for (let v = 0; v < ribbon.positions.length / 3; v++) {
+    const i = v * 3;
+    const ground = piece
+      ? profileAlong(piece, ribbon.uvs[v * 2 + 1])
+      : heightAt(terrain, ribbon.positions[i], ribbon.positions[i + 2]);
+    ribbon.positions[i + 1] = ground + ROAD_LIFT;
+  }
+}
+
+function buildRoadSurface(roads, terrain, bridges) {
   const geometries = [];
   for (const road of roads) {
-    const ribbon = roadRibbon(road.pts, Math.max(road.w || 4, 2.5));
+    const piece = bridges.pieceFor(road);
+    const ribbon = roadRibbon(piece ? piece.pts : road.pts, Math.max(road.w || 4, 2.5));
     if (ribbon.indices.length === 0) continue;
-    for (let i = 0; i < ribbon.positions.length; i += 3) {
-      ribbon.positions[i + 1] = heightAt(terrain, ribbon.positions[i], ribbon.positions[i + 2]) + ROAD_LIFT;
-    }
+    liftRibbon(ribbon, piece, terrain);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(ribbon.positions, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(ribbon.uvs, 2));
@@ -45,7 +56,7 @@ function placeInstance(mesh, index, x, y, z) {
 }
 
 /** One instanced post and one instanced head for every lamp in the slice. */
-function buildLampPosts(spots, terrain) {
+function buildLampPosts(spots, groundAt) {
   const group = new THREE.Group();
   group.name = 'lamps';
 
@@ -59,7 +70,7 @@ function buildLampPosts(spots, terrain) {
   const heads = new THREE.InstancedMesh(headGeometry, createLampGlobeMaterial(), spots.length);
 
   spots.forEach((spot, index) => {
-    const ground = heightAt(terrain, spot.x, spot.z);
+    const ground = groundAt(spot.x, spot.z);
     spot.y = ground + LAMP_HEIGHT;
     placeInstance(posts, index, spot.x, ground, spot.z);
     placeInstance(heads, index, spot.x, ground, spot.z);
@@ -86,12 +97,24 @@ function createLampLights(scene) {
   return lights;
 }
 
-export function buildRoads(scene, slice, terrain) {
-  const surface = buildRoadSurface(slice.roads, terrain);
+// Lamps on a bridge stand on its parapet line, on the deck; the pseudo road is as wide as the lamp offset puts them there.
+const LAMP_OFFSET_ROOM = 2 * 1.2;
+
+function lampRoads(roads, bridges) {
+  return roads.map((road) => {
+    const piece = bridges.pieceFor(road);
+    return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
+  });
+}
+
+export function buildRoads(scene, slice, terrain, bridges) {
+  const surface = buildRoadSurface(slice.roads, terrain, bridges);
   if (surface) scene.add(surface);
 
-  const spots = lampSpots(slice.roads, LAMP_SPACING).slice(0, LAMP_CAP);
-  const posts = spots.length > 0 ? buildLampPosts(spots, terrain) : null;
+  const spots = lampSpots(lampRoads(slice.roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
+  const posts = spots.length > 0
+    ? buildLampPosts(spots, (x, z) => bridges.surfaceAt(x, z) ?? heightAt(terrain, x, z))
+    : null;
   if (posts) scene.add(posts);
 
   const lights = createLampLights(scene);
