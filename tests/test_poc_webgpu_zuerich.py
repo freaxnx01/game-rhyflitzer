@@ -331,6 +331,55 @@ def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
     assert errors == []
 
 
+BRIDGE_APPROACH = 20   # m of bank road before the deck end the car starts on
+ONTO_DECK = 15         # m past the deck end that count as on the bridge
+
+
+def bridge_end_drive(road_id, end_index):
+    """Start pose on the bank before one end of a bridge piece, heading along it, and the deck height ONTO_DECK in."""
+    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    piece = next(r for r in world["roads"] if r.get("id") == road_id and r.get("bridge"))
+    pts = piece["pts"] if end_index == 0 else piece["pts"][::-1]
+    (ax, az), (bx, bz) = pts[0], pts[-1]
+    length = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / length, (bz - az) / length
+    t = ONTO_DECK if end_index == 0 else length - ONTO_DECK
+    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1]
+    start = {"x": ax - ux * BRIDGE_APPROACH, "z": az - uz * BRIDGE_APPROACH, "th": math.atan2(uz, ux)}
+    return start, (ax, az, ux, uz), deck
+
+
+@pytest.mark.parametrize("road_id,end_index", [
+    (332455406, 0), (332455406, 1),   # Rudolf-Brun-Brücke: Limmatquai (east) and Uraniastrasse (west)
+    (147692714, 0), (147692714, 1),   # Münsterbrücke: Münsterhof (west) and Limmatquai (east)
+])
+def test_car_drives_from_the_bank_onto_the_bridge(poc_page, road_id, end_index):
+    # #1511: the water outline reaches under the deck ends, and every Limmat bridge stopped the car about 2 m before its deck
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    start, (ax, az, ux, uz), deck = bridge_end_drive(road_id, end_index)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", start)
+    along = f"(() => {{ const p = window.__poc.state().position; return (p.x - {ax}) * {ux} + (p.z - {az}) * {uz}; }})()"
+    poc_page.keyboard.down("KeyW")
+    try:
+        poc_page.wait_for_function(f"() => {along} > {ONTO_DECK}", timeout=300000, polling=500)
+    finally:
+        poc_page.keyboard.up("KeyW")
+    y = poc_page.evaluate("window.__poc.state().position.y")
+    assert deck - 0.6 < y < deck + 0.6, (y, deck)
+    assert errors == []
+
+
+def test_the_limmat_west_of_the_rudolf_brun_bank_lies_above_its_bed(poc_page):
+    # #1511 report 2: at x 14.9 z -191.9 looking west the river stopped; the ground stood over the water surface
+    open_rendered_page(poc_page)
+    points = [[x, -191.9] for x in (5, -5, -15, -25, -35)]
+    samples = poc_page.evaluate("(pts) => pts.map(([x, z]) => window.__poc.waterAt(x, z))", points)
+    wet = [s for s in samples if s["water"] is not None]
+    assert len(wet) >= 4, samples
+    assert all(s["ground"] < s["water"] - 0.2 for s in wet), samples
+
+
 def test_b_looks_back_while_held(poc_page):
     # The flag follows the key Set once per frame, and a frame takes seconds under SwiftShader: poll, don't assert at once.
     errors = watch_console_errors(poc_page)
