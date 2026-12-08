@@ -69,3 +69,50 @@ export function buildTrees(scene, slice, terrain) {
   scene.add(group);
   return { count: trees.length, group };
 }
+
+/**
+ * #1555: the trees of the OSM parks and squares (data/parks.json: mapped natural=tree where the park has any, else a
+ * sparse scatter off its paths), drawn as broadleaf trees -- a trunk and a round crown -- so the Lindenhof's limes do not
+ * read as the forest's conifers.
+ */
+export function buildParkTrees(scene, trees, terrain) {
+  if (trees.length === 0) return { count: 0, group: null };
+
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  trunkGeometry.translate(0, 0.5, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeometry, createStructureMaterial(0x4a3a2a, 0.95), trees.length);
+  trunks.castShadow = true;
+
+  const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
+  const crowns = new THREE.InstancedMesh(crownGeometry, createFoliageMaterial(), trees.length);
+  crowns.castShadow = true;
+
+  const matrix = new THREE.Matrix4();
+  const quiet = new THREE.Quaternion();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+
+  trees.forEach((tree, index) => {
+    const spread = Math.abs(Math.sin(tree.x * 12.9898 + tree.z * 78.233) * 43758.5453) % 1;
+    const height = 9 + spread * 7;
+    const ground = heightAt(terrain, tree.x, tree.z);
+    const trunk = height * 0.4;
+    const radius = height * 0.3;
+
+    position.set(tree.x, ground, tree.z);
+    scale.set(1, trunk + radius * 0.5, 1);
+    trunks.setMatrixAt(index, matrix.compose(position, quiet, scale));
+
+    position.set(tree.x, ground + trunk + radius * 0.85, tree.z);
+    scale.set(radius, radius * 0.9, radius);
+    crowns.setMatrixAt(index, matrix.compose(position, quiet, scale));
+  });
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+
+  const group = new THREE.Group();
+  group.name = 'park-trees';
+  group.add(trunks, crowns);
+  scene.add(group);
+  return { count: trees.length, group };
+}

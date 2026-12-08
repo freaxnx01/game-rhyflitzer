@@ -157,18 +157,22 @@ direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when t
 
 All data lives in `data/` and `facades/` next to the page; the game's `data/` folder and region table are unchanged.
 
-**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` on 2026-12-07
-with the generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC):
+**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` with the
+generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC), first on
+2026-12-07, rebuilt on 2026-12-08 with every building (#1555):
 
 ```bash
 python pipeline/osm.py world --bbox 8.528 47.362 8.556 47.382 \
-  --extract cache/osm/switzerland-latest.osm.pbf --out out/zuerich
+  --extract cache/osm/switzerland-latest.osm.pbf --out out/zuerich --all-buildings
 ```
 
 The bbox is snapped to 250 m LV95: frame E 2682250 … 2684500, N 1246250 … 1248500 (2.25 km square), origin
-47.371939 / 8.542539, base 399 m. 3990 buildings, 2341 roads, 41 water areas (the Limmat and the north end of the
-lake). A generated world keeps buildings within 30 m of a street plus big and public ones, so **some courtyard
-buildings drop out**.
+47.371939 / 8.542539, base 399 m. 4653 buildings, 2341 roads, 41 water areas (the Limmat and the north end of the
+lake). A generated world keeps only buildings within 30 m of a street plus big and public ones; `--all-buildings`
+(the PoC only, the game's worlds keep the rule) drops that rule, so the Altstadt around the Lindenhof is whole:
+3990 → **4653 buildings** (+663; 17 → 98 within 120 m of the Lindenhof). Every other key of the world, and every
+one of the 3990 earlier buildings, is unchanged (a rebuild without the flag reproduces the 2026-12-07 file exactly).
+Still left out, as before: building types such as `roof` and `construction`, and footprints under 20 m².
 
 **Construction era** (`data/gwr.json`), from the federal building register, Kanton Zürich extract:
 
@@ -178,8 +182,8 @@ python pipeline/gwr_ch.py join --world poc/webgpu-zuerich/data/world.json \
   --gwr cache/gwr/zuerich.json --out poc/webgpu-zuerich/data/gwr.json
 ```
 
-The fetch box is wider than the world bbox so that it covers the snapped frame. **3909 of 3990 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
-Altstadt houses) the oldest known year wins. The 81 without a match get a deliberately **neutral** look (flat grey, a
+The fetch box is wider than the world bbox so that it covers the snapped frame. **4567 of 4653 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
+Altstadt houses) the oldest known year wins. The 86 without a match get a deliberately **neutral** look (flat grey, a
 plain grid), never a guessed era.
 
 **Limmatquai photos** (`facades/`), rectified Mapillary crops cut by `pipeline/facades.py` (#1367):
@@ -230,6 +234,21 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   stretched more than before. A single-storey building has nothing above its ground floor and gets no photo. The crop
   still spans the full wall width and reaches the eaves, so a mismatch between photo and footprint shows.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
+- **Parks and squares** (#1555, `data/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
+  `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
+  tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
+  gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
+  any (the Lindenhof's 55 limes), else a scatter one per 14 m cell at most, 2.5 m off paths, 2 m off road edges and 3 m
+  off walls; paved squares get only their mapped trees. Broadleaf trees (a trunk and a round crown), unlike the
+  forests' conifers. 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
+  (`pipeline/parks_osm.py`, the game's worlds are not touched):
+
+  ```bash
+  python pipeline/parks_osm.py --pbf cut.osm.pbf --world poc/webgpu-zuerich/data/world.json \
+    --out poc/webgpu-zuerich/data/parks.json
+  ```
+
+  `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
@@ -264,8 +283,9 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
+- `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, and the patrol (it starts, drives and flags a floating house; P and Hin).
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 

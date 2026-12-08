@@ -5,6 +5,7 @@ import { makeGrid, gridAdd, gridQuery, FIELD_KINDS } from '../../../world.js';
 import { heightAt, roadRibbon, pointInRing } from './zuerich-geom.js';
 import { capGeometry, mergeGeometries, outwardRing } from './zuerich-mesh.js';
 import { buildPavementIndex, isPaved } from './zuerich-pavement.js';
+import { buildParkIndex, parkGroundAt } from './zuerich-parks.js';
 import { createTerrainMaterial, createWaterMaterial } from './zuerich-materials.js';
 import { terrainSurface } from './zuerich-terrain.js';
 
@@ -13,6 +14,8 @@ const FOREST_FLOOR = new THREE.Color(0x3c4b2a);
 // #1494: grey cobble and asphalt around buildings and streets, a little different at every vertex
 const PAVEMENT = new THREE.Color(0x908e8a);
 const PAVEMENT_VARIATION = 0.12;
+// #1555: OSM parks and squares -- a lawn a little greener than the open grass, and a gravel square's sand
+const PARK_GROUND = { grass: new THREE.Color(0x5f8a3c), gravel: new THREE.Color(0xb3a58a) };
 
 // A fixed pseudo-random 0..1 per ground point, so the pavement tone does not change between loads.
 const pavementNoise = (x, z) => {
@@ -66,6 +69,7 @@ function buildTerrain(slice, terrain, box) {
   const pavement = buildPavementIndex(slice.buildings, slice.roads);
   const fields = indexRings(slice.fields, cropColour);
   const forests = indexRings(slice.forests, () => FOREST_FLOOR);
+  const parks = buildParkIndex(slice.parks || []);
 
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
@@ -74,8 +78,9 @@ function buildTerrain(slice, terrain, box) {
     const x = position.getX(i);
     const z = position.getZ(i);
     const forest = colourAt(forests, x, z, null);
-    const isStreet = !forest && isPaved(pavement, x, z);
-    const shade = forest || (isStreet ? PAVEMENT : colourAt(fields, x, z, GRASS));
+    const park = forest ? null : parkGroundAt(parks, x, z);
+    const isStreet = !forest && (park ? park === 'paved' : isPaved(pavement, x, z));
+    const shade = forest || PARK_GROUND[park] || (isStreet ? PAVEMENT : colourAt(fields, x, z, GRASS));
     const tone = isStreet ? 1 + (pavementNoise(x, z) - 0.5) * PAVEMENT_VARIATION : 1;
     colors[i * 3] = shade.r * tone;
     colors[i * 3 + 1] = shade.g * tone;

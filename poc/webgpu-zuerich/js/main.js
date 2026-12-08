@@ -17,7 +17,8 @@ import { createBridges } from './zuerich-bridges.js';
 import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
-import { buildTrees } from './zuerich-trees.js';
+import { buildTrees, buildParkTrees } from './zuerich-trees.js';
+import { parseParks, parksInBox } from './zuerich-parks.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { startPose } from './zuerich-start.js';
@@ -47,6 +48,7 @@ const GWR_URL = './data/gwr.json';
 const PHOTOS_URL = './facades/photos.json';
 const FACADE_PARAMS_URL = './data/facade-params.json';
 const META_URL = './data/meta.json';
+const PARKS_URL = './data/parks.json';
 const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {
@@ -73,11 +75,11 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL)
+    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks) };
 }
 
 function createRenderer(container) {
@@ -146,12 +148,15 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
   const slice = sliceWorld(world);
   const box = expandBox(SLICE, MARGIN);
+  // #1555: the OSM parks and squares (lawn or gravel ground) and their trees
+  const { parks: parkAreas, trees: parkTreeSpots } = parksInBox(parks, box);
+  slice.parks = parkAreas;
 
   const renderer = createRenderer(container);
   await renderer.init();
@@ -182,6 +187,7 @@ async function initApp() {
   setStatus('Wald …');
   await breathe();
   const trees = buildTrees(scene, slice, terrain);
+  const parkTrees = buildParkTrees(scene, parkTreeSpots, terrain);
 
   setStatus('Auto …');
   await breathe();
@@ -424,6 +430,8 @@ async function initApp() {
       roads: slice.roads.length,
       lamps: roads.lampCount,
       trees: trees.count,
+      parks: slice.parks.length,
+      parkTrees: parkTrees.count,
       car: carLoaded ? 'bulldog' : 'none',
       recording: recorder.recording,
       recordMime: recorder.mime,
