@@ -34,6 +34,7 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { createFlight } from './zuerich-flight.js';
+import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
@@ -255,6 +256,8 @@ async function initApp() {
     showSpotLabel(`Gebeamt: ${target.name ?? 'freies Gelände'}`);
     if (maps.mode === 'big') maps.toggle();
   }
+
+  createFullscreenButton(document.getElementById('fs-toggle'));
 
   // #1538: J opens the jump directory: spots, landmarks, streets and addresses, jumped to with the same beam as the map
   const jumpIndex = buildIndex(slice);
