@@ -365,6 +365,9 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #touch button#tMenu{width:48px;height:48px;border-radius:0;font-size:24px;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
+#altplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
+#altplate.stall{color:#ff4d4d;border-color:#ff4d4d}
+body.hud-off #altplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
    on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
@@ -696,6 +699,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     </div>
   </div>
   <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h</div>   <!-- #1181: the dial's number, for phones -->
+  <div id="altplate" class="plate" aria-live="off" hidden></div>   <!-- #1430: height above ground and throttle in the plane -->
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">
