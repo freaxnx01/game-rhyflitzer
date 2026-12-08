@@ -180,6 +180,9 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all) && 150 || 45 }}
     env:
       GPU: ${{ needs.plan.outputs.gpu }}
+    defaults:
+      run:
+        shell: bash   # #1566: the Windows GPU runner has Git Bash too (its install script installs Git for Windows), so one script serves both OSes
     strategy:
       fail-fast: false
       matrix:
@@ -221,8 +224,23 @@ jobs:
           cp "test-ids/$SHARD.txt" "$RUNNER_TEMP/mine.txt"
           cat "$RUNNER_TEMP/mine.txt"
 
+      # #1566: the Windows desktop runner (labels gpu-browser, Windows) has Python, the requirements, Playwright, Chromium (C:\ms-playwright)
+      # and Node installed by tools/windows-runner/install-runner.ps1. Each runner instance has its own debug port, GH_CDP_PORT from
+      # its .env (9223.. for gpu-desktop-1..), so several instances share the desktop without sharing a Chromium.
+      - name: Start Chromium on the GPU (Windows)
+        if: env.GPU == 'true' && runner.os == 'Windows'
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          port="${GH_CDP_PORT:-9222}"
+          script="$WORKSPACE\\tools\\windows-runner\\gpu-chrome.ps1"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$script" -Port "$port"
+          echo "PW_CDP_ENDPOINT=http://127.0.0.1:$port" >> "$GITHUB_ENV"   # the tests' GPU-browser hook (#324)
+          # the hook runs this through cmd.exe (subprocess shell=True)
+          echo "PW_CDP_RESTART=powershell -NoProfile -ExecutionPolicy Bypass -File \"$script\" -Port $port" >> "$GITHUB_ENV"
+
       - name: Start Chromium on the GPU
-        if: env.GPU == 'true'
+        if: env.GPU == 'true' && runner.os == 'Linux'
         # start-gpu-chrome's flags plus --disable-dev-shm-usage: the job container's /dev/shm is Docker's 64 MB default, and
         # two game pages in one browser (tests/test_multiplayer_lobby.py, #834) fill it, so the second page's requests fail
         # with ERR_INSUFFICIENT_RESOURCES and its renderer crashes. With the flag Chromium keeps that memory in /tmp.
@@ -248,7 +266,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # @file: one test id per line, so parametrised ids with spaces stay whole
-        run: python -m pytest "@$RUNNER_TEMP/mine.txt" -v --junitxml="$RUNNER_TEMP/junit.xml"
+        run: python -m pytest "@${RUNNER_TEMP//\\//}/mine.txt" -v --junitxml="${RUNNER_TEMP//\\//}/junit.xml"   # #1566: forward slashes also on Windows
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
