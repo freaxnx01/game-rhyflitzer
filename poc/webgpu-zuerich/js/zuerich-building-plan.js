@@ -1,7 +1,8 @@
 // #1547: what zuerich-buildings.js draws for one building, worked out before any geometry: the outward ring, the ground and
 // heights, the facade group and whether the house gets derived walls (#1504), and which wall set shows in which facade mode.
 // The patrol's checks (zuerich-patrol-checks.js) read the same plan. Pure: no three.js, no DOM.
-import { facadeLookup, storeys } from './zuerich-facade-rules.js';
+import { facadeLookup, storeyLayout } from './zuerich-facade-rules.js';
+import { streetBays } from './zuerich-facade-params.js';
 import { drawnHeight, groundRange, plinthBase, ringCentre } from './zuerich-building-facts.js';
 
 const PHOTO_STREET = 'Limmatquai';
@@ -21,13 +22,14 @@ export const WEBGPU_LIMITS = { buffers: 8, attributes: 16 };
 
 /**
  * The vertex buffers of the two wall meshes, one inner list per buffer: a list of several names is one interleaved buffer.
- * `facade` = (bay width, storey height, seed); `wallTop` = eaves over the facade's ground and `rowStart` where the wall's window
- * rows start (#1543), both metres over the facade's ground, share one buffer; the four derived look vectors
+ * `facade` = (bay width, upper storey height, seed); `wallTop` = eaves over the facade's ground, `rowStart` where the wall's window
+ * rows start (#1543), `levels` = (ground storey height, top of the storeys) and `shop` = the ground storey's layout
+ * (zuerich-shopfront.js groundLayout; #1572) share one buffer, all in metres over the facade's ground; the four derived look vectors
  * (zuerich-facades.js) ride in one buffer.
  */
 export const WALL_BUFFERS = {
-  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart']],
-  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']]
+  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop']],
+  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']]
 };
 
 /** How many vertex buffers and attributes a buffer layout (as WALL_BUFFERS) binds. */
@@ -36,8 +38,11 @@ export const layoutSize = (layout) => ({ buffers: layout.length, attributes: lay
 /** A mesh with `size` ({ buffers, attributes }) can be drawn within `limits`. */
 export const fitsLimits = (size, limits = WEBGPU_LIMITS) => size.buffers <= limits.buffers && size.attributes <= limits.attributes;
 
-/** The wall set of a planned house that shows in facade `mode`: the derived walls replace the procedural ones in 'derived'. */
-export const shownWallSet = (plan, mode) => (mode === 'derived' && plan.derived ? 'derived' : 'procedural');
+/**
+ * The wall set of a planned house that shows in facade `mode`: the derived walls replace the procedural ones in 'derived', and in
+ * 'photo' too (#1572: the photo band fades to them near the camera).
+ */
+export const shownWallSet = (plan, mode) => (mode !== 'procedural' && plan.derived ? 'derived' : 'procedural');
 
 function pointToSegment(px, pz, a, b) {
   const dx = b[0] - a[0];
@@ -100,11 +105,13 @@ export function wallHigh(from, to, ground, step = WALL_STEP) {
 
 /**
  * #1543: metres over the facade's ground `base` where a wall's window rows start: 0, or the floor of the first whole storey that
- * the highest ground along the wall (`high`) rises no more than WINDOW_SILL over. The storeys stay on the house's own grid.
+ * the highest ground along the wall (`high`) rises no more than WINDOW_SILL over. The storeys stay on the house's own grid
+ * (`layout`: { ground, upper }, #1572: the ground storey has its own height).
  */
-export function rowStart(high, base, storeyHeight) {
+export function rowStart(high, base, layout) {
   const rise = high - base - WINDOW_SILL;
-  return rise <= 0 ? 0 : Math.ceil(rise / storeyHeight - 1e-9) * storeyHeight;
+  if (rise <= 0) return 0;
+  return layout.ground + Math.max(0, Math.ceil((rise - layout.ground) / layout.upper - 1e-9)) * layout.upper;
 }
 
 /**
@@ -122,18 +129,22 @@ export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Ma
   const { era, category } = facadeLookup(gwr, building.id);
   const look = facadeParams.get(String(building.id)) ?? null;
   const derivedEdge = look ? streetEdge(ring, streetPieces) : -1;
-  const storeyHeight = height / storeys(height, era);
+  const layout = storeyLayout(height, era, category);
   const walls = ring.map((from, i) => {
     const to = ring[(i + 1) % ring.length];
     const high = wallHigh(from, to, ground);
-    return { from, to, high, rowStart: rowStart(high, base, storeyHeight) };
+    return { from, to, high, rowStart: rowStart(high, base, layout) };
   });
+  const street = derivedEdge >= 0 ? walls[derivedEdge] : null;
   return {
     id: building.id, ring, x, z, base, height, eaves: base + height,
     // #1531: the walls reach down to the lowest ground under the footprint, so none floats where the terrain falls away
     foot: plinthBase({ base, ground: groundRange(ring, ground) }),
-    era, category, storeyHeight, seed: building.id % 997,
-    look, derivedEdge, derived: derivedEdge >= 0, walls
+    // #1572: the storeys -- `groundHeight`, then whole storeys of `storeyHeight` up to `rowsTop` (storeyLayout)
+    era, category, layout, groundHeight: layout.ground, storeyHeight: layout.upper, rowsTop: layout.rowsTop, seed: building.id % 997,
+    // #1572: `streetBays` is how many of the photo's bays the street wall really has room for
+    look, derivedEdge, derived: derivedEdge >= 0, walls,
+    streetBays: street ? streetBays(look.bays, Math.hypot(street.to[0] - street.from[0], street.to[1] - street.from[1])) : 0
   };
 }
 

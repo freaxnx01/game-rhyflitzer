@@ -413,6 +413,11 @@ async function initApp() {
     parkTreeShadows: (on) => parkTrees.setRealShadows(on),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
+    /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
+    lookFrom: (eye, target) => {
+      heldView = eye && target ? { eye, target } : null;
+      if (!heldView) car.snapCamera();
+    },
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
     record: (on) => (on ? recorder.start() : recorder.stop()),
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
@@ -471,6 +476,7 @@ async function initApp() {
   let frames = 0;
   let fpsTimer = 0;
   let warmedUp = false;
+  let heldView = null;
 
   renderer.setAnimationLoop((now) => {
     const rawDt = (now - lastTime) * 0.001;
@@ -483,6 +489,10 @@ async function initApp() {
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt);
     else car.applyCamera(camera, dt);
+    if (heldView) {
+      camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
+      camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
+    }
     debug.tick(now);
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });

@@ -7,6 +7,7 @@ import { capGeometry, interleaveBuffers, mergeGeometries, setBaseY, vertexBuffer
 import { createRoofMaterial } from './zuerich-materials.js';
 import { createFacadeMaterial, createDerivedFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
+import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
 import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
@@ -20,11 +21,13 @@ const FACADE_MODES = ['photo', 'derived', 'procedural'];
 /**
  * The walls of one footprint, from `base` up to a top edge that `topOf(from, to)` gives as points { x, z, y } along
  * the edge (flat at the eaves, or following a gable roof with a vertex on the ridge line). Walls face outwards and
- * carry a `uv` of (metres along the wall, metres up from `ground`), a `facade` of (bay width, storey height, seed) and
- * a `wallTop` (metres of the eaves above `ground`, so the facade material draws no window rows into a gable end) and a
- * `rowStart` (#1543: metres above `ground` where this wall's window rows start, `facadeSpec.rowStarts` by edge; plinth below).
- * With `facadeSpec.derived` (#1504: `{ look, streetEdge, streetBay }`) the walls also carry the look attributes of the
- * derived facade, and the bay width comes from the street wall (`look.bays` whole bays across it), not from the era.
+ * carry a `uv` of (metres along the wall, metres up from `ground`), a `facade` of (bay width, upper storey height, seed), a
+ * `wallTop` (metres of the eaves above `ground`, so the facade material draws no window rows into a gable end), a
+ * `rowStart` (#1543: metres above `ground` where this wall's window rows start, `facadeSpec.rowStarts` by edge; plinth below),
+ * and (#1572) `levels` = (ground storey height, top of the storeys) and `shop` = the ground storey's layout along this wall
+ * (zuerich-shopfront.js groundLayout for `facadeSpec.groundKind`).
+ * With `facadeSpec.derived` (#1504: `{ look, streetEdge, streetBays }`) the walls also carry the look attributes of the
+ * derived facade, and the bay width comes from the street wall (`streetBays` whole bays across it), not from the era.
  * PoC Zürich: edges under MIN_WALL are dropped -- a zero-area face has no normal and would light as NaN.
  */
 function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
@@ -33,6 +36,8 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
   const facade = [];
   const wallTop = [];
   const rowStart = [];
+  const levels = [];
+  const shop = [];
   const derivedValues = facadeSpec.derived ? derivedAttributes(facadeSpec.derived.look) : null;
   const look = { dPlaster: [], dFrame: [], dShutter: [], dShape: [] };
   const indices = [];
@@ -41,7 +46,8 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
     const to = ring[(i + 1) % ring.length];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     if (length < MIN_WALL) continue;
-    const bayWidth = facadeSpec.derived ? derivedBayWidth(length, i, facadeSpec.derived) : fitBays(length, facadeSpec.era).bayWidth;
+    const { bays, bayWidth } = facadeSpec.derived ? derivedBays(length, i, facadeSpec.derived) : fitBays(length, facadeSpec.era);
+    const groundUnits = groundLayout(facadeSpec.groundKind, bays, bayWidth);
     const top = topOf(from, to);
     for (const point of top) {
       const along = Math.hypot(point.x - from[0], point.z - from[1]);
@@ -52,6 +58,8 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
         facade.push(bayWidth, facadeSpec.storeyHeight, facadeSpec.seed);
         wallTop.push(eaves - ground);
         rowStart.push(facadeSpec.rowStarts[i]);
+        levels.push(facadeSpec.groundHeight, facadeSpec.rowsTop);
+        shop.push(...groundUnits);
         if (derivedValues) for (const name of Object.keys(look)) look[name].push(...derivedValues[name]);
       }
       if (point !== top[0]) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
@@ -63,15 +71,17 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
   geometry.setAttribute('facade', new THREE.BufferAttribute(new Float32Array(facade), 3));
   geometry.setAttribute('wallTop', new THREE.BufferAttribute(new Float32Array(wallTop), 1));
   geometry.setAttribute('rowStart', new THREE.BufferAttribute(new Float32Array(rowStart), 1));
+  geometry.setAttribute('levels', new THREE.BufferAttribute(new Float32Array(levels), 2));
+  geometry.setAttribute('shop', new THREE.BufferAttribute(new Float32Array(shop), 2));
   if (derivedValues) for (const name of Object.keys(look)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(look[name]), 4));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
   geometry.computeVertexNormals();
   return setBaseY(geometry, ground);
 }
 
-/** The street wall gets look.bays whole bays; every other wall of the house reuses that bay width, in whole bays. */
-function derivedBayWidth(length, edge, { look, streetEdge, streetBay }) {
-  return edge === streetEdge ? fitBaysTo(length, length / look.bays).bayWidth : fitBaysTo(length, streetBay).bayWidth;
+/** The street wall gets `streetBays` whole bays; every other wall of the house reuses that bay width, in whole bays: { bays, bayWidth }. */
+function derivedBays(length, edge, { streetEdge, streetBays, streetBay }) {
+  return edge === streetEdge ? { bays: streetBays, bayWidth: length / streetBays } : fitBaysTo(length, streetBay);
 }
 
 /** The four vec4 vertex attributes of the derived facade material (see zuerich-facades.js). */
@@ -151,6 +161,24 @@ function photoQuad(from, to, base, top, v0) {
   return geometry;
 }
 
+/**
+ * #1572: the derived walls as one mesh with a material per kind of ground storey (shop, arcade, plain) over the groups of its
+ * geometry: a shader that had to work out all three for every pixel cost a third of the frame rate in front of such a wall.
+ */
+function addDerivedMesh(addMesh, derived) {
+  if (derived.length === 0) return null;
+  const kinds = Object.keys(GROUND_CODE).filter((ground) => derived.some((entry) => entry.ground === ground));
+  const sorted = kinds.flatMap((ground) => derived.filter((entry) => entry.ground === ground));
+  const mesh = addMesh('walls derived', sorted.map((entry) => entry.geometry), kinds.map((ground) => createDerivedFacadeMaterial(ground)), WALL_BUFFERS.derived);
+  let start = 0;
+  kinds.forEach((ground, materialIndex) => {
+    const count = sorted.filter((entry) => entry.ground === ground).reduce((sum, entry) => sum + entry.geometry.index.count, 0);
+    mesh.geometry.addGroup(start, count, materialIndex);
+    start += count;
+  });
+  return mesh;
+}
+
 function loadPhotoTexture(loader, file) {
   return new Promise((resolve) => {
     loader.load(`./facades/${file}`, (map) => {
@@ -185,7 +213,10 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     const { ring, base, height, eaves, foot, era, category, look, derivedEdge } = plan;
     if (era !== 'unknown') matched++;
 
-    const spec = { era, storeyHeight: plan.storeyHeight, seed: plan.seed, rowStarts: plan.walls.map((wall) => wall.rowStart) };
+    const spec = {
+      era, storeyHeight: plan.storeyHeight, groundHeight: plan.groundHeight, rowsTop: plan.rowsTop, seed: plan.seed,
+      groundKind: category === 'mixed' ? 'shop' : 'plain', rowStarts: plan.walls.map((wall) => wall.rowStart)
+    };
     const key = plan.derived ? `${era}/${category}/derived` : `${era}/${category}`;
     if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [], hiddenWhenDerived: plan.derived });
     const roof = roofOf(building, ring, eaves);
@@ -195,8 +226,9 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     if (plan.derived) {
       const from = ring[derivedEdge];
       const to = ring[(derivedEdge + 1) % ring.length];
-      const streetBay = Math.hypot(to[0] - from[0], to[1] - from[1]) / look.bays;
-      derivedGeometries.push(wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, derived: { look, streetEdge: derivedEdge, streetBay } }));
+      const streetBay = Math.hypot(to[0] - from[0], to[1] - from[1]) / plan.streetBays;
+      const derived = { look, streetEdge: derivedEdge, streetBays: plan.streetBays, streetBay };
+      derivedGeometries.push({ ground: look.ground, geometry: wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, groundKind: look.ground, derived }) });
       derivedCount++;
       wallMeshes.derived = 'walls derived';
     }
@@ -209,7 +241,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
 
     if (facadeSource(building.id, photos, 'photo') === 'photo') {
       const edge = streetEdge(ring, streetPieces);
-      const band = edge >= 0 ? photoBandAbove(photoBand(height, era), plan.walls[edge].rowStart, height) : null;
+      const band = edge >= 0 ? photoBandAbove(photoBand(height, plan.layout), plan.walls[edge].rowStart, height) : null;
       if (band) {
         photoWalls.push({
           file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length],
@@ -237,7 +269,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     if (batch.hiddenWhenDerived) proceduralOfDerived.push(mesh);
   }
   // #1547: the four look vectors in one interleaved buffer; one buffer each made 9 and WebGPU drew none of these walls
-  const derivedMesh = addMesh('walls derived', derivedGeometries, createDerivedFacadeMaterial(), WALL_BUFFERS.derived);
+  const derivedMesh = addDerivedMesh(addMesh, derivedGeometries);
   // #1547: the size of each wall mesh as drawn, { buffers, attributes }; every house gets the sizes of the meshes its walls are in
   const wallSets = Object.fromEntries(group.children.filter((mesh) => mesh.name.startsWith('walls ')).map((mesh) => [mesh.name, vertexBufferSize(mesh.geometry)]));
   for (const house of houses) {
@@ -278,9 +310,10 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     derivedDrawn,
     setFacadeMode(mode) {
       if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
+      // #1572: the photo band fades out near the camera and the derived walls show under it (shownWallSet)
       photoGroup.visible = mode === 'photo';
-      if (derivedMesh) derivedMesh.visible = mode === 'derived';
-      for (const mesh of proceduralOfDerived) mesh.visible = mode !== 'derived';
+      if (derivedMesh) derivedMesh.visible = mode !== 'procedural';
+      for (const mesh of proceduralOfDerived) mesh.visible = mode === 'procedural';
     }
   };
 }
