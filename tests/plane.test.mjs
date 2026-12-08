@@ -167,3 +167,15 @@ test('index.html: a hidden #altplate after #speedplate, red while stalled (#1430
   assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="altplate" class="plate"[^>]*\bhidden\b/);
   assert.match(html, /#altplate\.stall\{[^}]*color:/);
 });
+
+test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {
+  let s = air({ y: 2, v: 25, vy: -1.5, pitch: Math.asin(-1.5 / 25), throttle: 0 }), touched = null;
+  for (let i = 0; i < 4 * 60 && !touched; i++) { const was = s.ground; s = stepPlane(s, IDLE, DT, 0); if (!was && s.ground) touched = s; }
+  assert.ok(touched, `still airborne at y ${s.y}`);
+  assert.equal(touchdown(touched, true), 'landed');
+});
+
+test('stepPlane: below vFull without enough pitch the plane sinks, at vFull and above it does not', () => {
+  assert.ok(stepPlane(air({ v: 18, pitch: 0, throttle: 0.5 }), { ...IDLE, throttle: 0 }, DT, 0).vy < 0);
+  assert.ok(stepPlane(air({ v: 30, pitch: 0.05, throttle: 0.5 }), IDLE, DT, 0).vy > 0);
+});
