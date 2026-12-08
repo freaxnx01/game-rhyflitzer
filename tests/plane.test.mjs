@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad } from '../plane.js';
+import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
+  runwayFrame, onStrip, inRunwayKeep, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -101,4 +102,61 @@ test('boundsTurn: null inside BOUNDS, a bank towards the stand outside', () => {
 test('planeLoad: 0.3 idle up to 0.9 at full throttle', () => {
   close(planeLoad(0), 0.3, 1e-12);
   close(planeLoad(1), 0.9, 1e-12);
+});
+
+const [AX, AZ] = RUNWAY.a, [BX, BZ] = RUNWAY.b;
+const LEN = Math.hypot(BX - AX, BZ - AZ), UX = (BX - AX) / LEN, UZ = (BZ - AZ) / LEN;   // along a → b
+const strip = (along, cross = 0) => [AX + UX * along - UZ * cross, AZ + UZ * along + UX * cross];
+
+test('runwayFrame: along from threshold 07, cross off the centreline, the measured length', () => {
+  const f = runwayFrame(...strip(100, 7));
+  close(f.along, 100, 1e-9); close(f.cross, 7, 1e-9); close(f.len, 529.4, 0.1);
+});
+
+test('onStrip: both thresholds and the middle count; 50 m past b and 30 m off the centreline do not', () => {
+  assert.equal(onStrip(AX, AZ), true);
+  assert.equal(onStrip(BX, BZ), true);
+  assert.equal(onStrip((AX + BX) / 2, (AZ + BZ) / 2), true);
+  assert.equal(onStrip(...strip(LEN + 50)), false);
+  assert.equal(onStrip(...strip(LEN / 2, 30)), false);
+});
+
+test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashes', () => {
+  const down = (o) => ({ ...air({ y: 0, ground: true, pitch: 0.05 }), ...o });
+  assert.equal(touchdown(down({ vy: -1.5 }), true), 'landed');
+  assert.equal(touchdown(down({ vy: -3.5 }), true), 'hard');
+  assert.equal(touchdown(down({ vy: -6 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5, roll: 0.4 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
+});
+
+test('inRunwayKeep: the strip plus 5 m and the stand keep props off; 60 m off is free', () => {
+  assert.equal(inRunwayKeep(STAND.x, STAND.z), true);
+  assert.equal(inRunwayKeep(...strip(200)), true);
+  assert.equal(inRunwayKeep(...strip(200, RUNWAY.width / 2 + 4)), true);
+  assert.equal(inRunwayKeep(...strip(200, 60)), false);
+  assert.equal(inRunwayKeep(...strip(200, 60), 50), true);   // a big prop's radius reaches in
+});
+
+test('planeHits: inside a box footprint below its top hits; above it, bridges and switched-off boxes do not', () => {
+  const box = { x: 0, z: 0, hw: 5, hd: 5, c: 1, s: 0, h: 30 };
+  assert.equal(planeHits([box], 6, 0, 10), true);   // within hitMargin of the wall
+  assert.equal(planeHits([box], 0, 0, 31), false);
+  assert.equal(planeHits([box], 20, 0, 10), false);
+  assert.equal(planeHits([{ ...box, bridge: true }], 0, 0, 10), false);
+  assert.equal(planeHits([{ ...box, off: true }], 0, 0, 10), false);
+});
+
+test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {
+  assert.equal(planeKeyAction('KeyE'), 'leave');
+  assert.equal(planeKeyAction('KeyR'), 'reset');
+  for (const k of ['KeyF', 'KeyC', 'KeyO', 'KeyI']) assert.equal(planeKeyAction(k), 'block', k);
+  assert.equal(planeKeyAction('KeyT'), 'pass');
+  assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
+});
+
+test('CUB: the model rests on both wheels at groundPitch', () => {
+  close(Math.atan((CUB.mainY - CUB.tailY) / (CUB.mainX - CUB.tailX)), PLANE.groundPitch, 0.01);
+  assert.equal(CUB.span, 10.7);
 });

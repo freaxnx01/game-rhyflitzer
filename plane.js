@@ -85,3 +85,53 @@ export function boundsTurn(s, bounds = BOUNDS, home = STAND) {
   const off = wrap(Math.atan2(home.z - s.z, home.x - s.x) - s.th);
   return Math.abs(off) < HOME_CONE ? 0 : Math.sign(off);
 }
+
+// the runway frame: along from threshold 07 (a) towards 25 (b), cross to the right of the centreline (z south), len the measured 529.4 m
+export function runwayFrame(x, z) {
+  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+  const dx = x - ax, dz = z - az;
+  return { along: dx * ux + dz * uz, cross: -dx * uz + dz * ux, len };
+}
+
+// where a touchdown counts: within landHalfWidth of the centreline, from overrun before a to overrun past b
+export function onStrip(x, z, cfg = PLANE) {
+  const f = runwayFrame(x, z);
+  return Math.abs(f.cross) <= cfg.landHalfWidth && f.along >= -cfg.overrun && f.along <= f.len + cfg.overrun;
+}
+
+const KEEP_STRIP = 5, KEEP_STAND = 12;
+// trees and props keep off the drawn strip (+5 m) and the stand (12 m); pad is the prop's own radius
+export function inRunwayKeep(x, z, pad = 0) {
+  if (Math.hypot(x - STAND.x, z - STAND.z) <= KEEP_STAND + pad) return true;
+  const f = runwayFrame(x, z), reach = KEEP_STRIP + pad;
+  return Math.abs(f.cross) <= RUNWAY.width / 2 + reach && f.along >= -reach && f.along <= f.len + reach;
+}
+
+// an airborne plane reaching the ground: 'crash' off the strip, too steep, banked or nose down; 'hard' when firm; else 'landed'
+export function touchdown(s, strip, cfg = PLANE) {
+  if (!strip || s.vy < -cfg.crashSink || Math.abs(s.roll) > cfg.landRoll || s.pitch < cfg.noseMin) return 'crash';
+  return s.vy < -cfg.softSink ? 'hard' : 'landed';
+}
+
+// inside any non-bridge box footprint (+ hitMargin) and below its top; boxes as the OBB grid's { x, z, hw, hd, c, s, h }
+export function planeHits(boxes, x, z, y, cfg = PLANE) {
+  for (const o of boxes) {
+    if (o.bridge || o.off || y >= o.h) continue;
+    const dx = x - o.x, dz = z - o.z, lx = dx * o.c + dz * o.s, lz = -dx * o.s + dz * o.c;
+    if (Math.abs(lx) <= o.hw + cfg.hitMargin && Math.abs(lz) <= o.hd + cfg.hitMargin) return true;
+  }
+  return false;
+}
+
+// car-only keys that do nothing in the plane (lights, camera, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass
+export const PLANE_BLOCKED = ['KeyF', 'KeyC', 'KeyN', 'KeyB', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+  'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
+export function planeKeyAction(code) {
+  if (code === 'KeyE') return 'leave';
+  if (code === 'KeyR') return 'reset';
+  return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
+}
+
+// the code-built model's sizes (m, x forward from the main wheels, y up from the ground under them); the datum sits mainY over the
+// main wheels and tailY over the tailwheel, so the resting attitude atan(0.92 / 4.8) equals groundPitch
+export const CUB = { span: 10.7, len: 6.9, wingY: 1.95, mainX: 0, mainY: 1.2, mainR: 0.4, tailX: -4.8, tailY: 0.28, tailR: 0.1, propX: 2.1, propR: 0.95 };
