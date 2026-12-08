@@ -3,6 +3,7 @@
 Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
 WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
 """
+import math
 import os
 import time
 from pathlib import Path
@@ -193,6 +194,69 @@ def test_map_key_toggles_big_map(poc_page):
     assert poc_page.evaluate("window.__poc.state().map") == "mini"
     assert not poc_page.is_visible("#map-big")
     assert errors == []
+
+
+def test_held_tab_shows_the_full_screen_map(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    size = poc_page.viewport_size
+    poc_page.keyboard.down("Tab")
+    poc_page.keyboard.down("Tab")   # an auto-repeat changes nothing
+    assert poc_page.evaluate("window.__poc.state().mapFull") is True
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+    assert abs(box[0] - size["width"]) <= 2 and abs(box[1] - size["height"]) <= 2, box
+    assert poc_page.evaluate("document.activeElement === document.body")   # Tab did not move the focus
+    poc_page.keyboard.up("Tab")
+    assert poc_page.evaluate("window.__poc.state().mapFull") is False
+    assert not poc_page.is_visible("#map-big") and poc_page.is_visible("#map-mini")
+    poc_page.keyboard.press("KeyM")   # back to the M map: Tab returns to it, not to the minimap
+    poc_page.keyboard.down("Tab")
+    poc_page.keyboard.up("Tab")
+    assert poc_page.evaluate("window.__poc.state().map") == "big" and poc_page.is_visible("#map-big")
+    assert errors == []
+
+
+def beam_by_double_click(page, street, hold_tab=False):
+    """Goes to `street`, notes where the car is, moves to Limmatquai and double-clicks that spot on the open map."""
+    page.evaluate("(s) => window.__poc.goToSpot(s)", street)
+    target = page.evaluate("window.__poc.state().position")
+    page.evaluate("window.__poc.goToSpot('Limmatquai')")
+    page.wait_for_function("() => window.__poc.state().position.x !== 0", timeout=60000)
+    side = round(page.viewport_size["height"] * 0.8)
+    if hold_tab:
+        page.keyboard.down("Tab")
+        side = min(page.viewport_size["width"], page.viewport_size["height"])
+    else:
+        page.keyboard.press("KeyM")
+    page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    # the slice is 2250 m square, centred on the origin (zuerich-slice.js SLICE)
+    px, py = (target["x"] + 1125) / 2250 * side, (target["z"] + 1125) / 2250 * side
+    if hold_tab:
+        box = page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+        px, py = px + (box[0] - side) / 2, py + (box[1] - side) / 2
+    page.dblclick("#map-big", position={"x": px, "y": py})
+    return target
+
+
+def test_double_click_on_the_big_map_beams_the_car(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    target = beam_by_double_click(poc_page, "Bahnhofstrasse")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
+    assert state["map"] == "mini"   # the M map closes after beaming
+    assert "Gebeamt" in poc_page.text_content(".spot-label")
+    assert errors == []
+
+
+def test_double_click_on_the_held_tab_map_beams_the_car(poc_page):
+    open_rendered_page(poc_page)
+    target = beam_by_double_click(poc_page, "Niederdorf", hold_tab=True)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
+    assert state["mapFull"] is True   # Tab is still held
+    poc_page.keyboard.up("Tab")
 
 
 def test_clean_view_hides_the_minimap(poc_page):

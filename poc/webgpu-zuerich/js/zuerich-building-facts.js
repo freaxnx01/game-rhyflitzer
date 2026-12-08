@@ -28,16 +28,35 @@ export function ringCentre(ring) {
   return [x / ring.length, z / ring.length];
 }
 
-/** Lowest and highest terrain under the ring's vertices; `ground(x, z)` is the terrain height. */
+const FOOT_STEP = 4;          // m between ground samples along a footprint edge
+export const PLINTH_MARGIN = 0.3;   // m the walls reach below the lowest ground under the footprint
+const BURIED = 1.5;           // m the walls are always buried below the centre height
+
+/** The ring's vertices plus a point about every `step` metres along each edge: where the terrain is read for the foot. */
+export function footprintSamples(ring, step = FOOT_STEP) {
+  const out = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i];
+    const [bx, bz] = ring[(i + 1) % ring.length];
+    const parts = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 0; k < parts; k++) out.push([ax + ((bx - ax) * k) / parts, az + ((bz - az) * k) / parts]);
+  }
+  return out;
+}
+
+/** Lowest and highest terrain under the footprint (vertices and points along the edges); `ground(x, z)` is the terrain height. */
 export function groundRange(ring, ground) {
-  const heights = ring.map(([x, z]) => ground(x, z));
+  const heights = footprintSamples(ring).map(([x, z]) => ground(x, z));
   return { lo: Math.min(...heights), hi: Math.max(...heights) };
 }
+
+/** Where the walls start: the centre height buried 1.5 m, or the lowest ground under the footprint minus a margin if that is lower. */
+export const plinthBase = ({ base, ground }) => Math.min(base - BURIED, ground.lo - PLINTH_MARGIN);
 
 const gwrRow = (gwr, id) => (gwr?.buildings ?? gwr)?.[id] ?? null;
 
 /**
- * What is drawn for `building`, with `base` the terrain height at its centre (the walls stand on it, buried 1.5 m).
+ * What is drawn for `building`, with `base` the terrain height at its centre (the walls reach down to `ground.lo`, see plinthBase).
  * `options.gwr` is gwr.json, `options.ground` the terrain function (for the footprint's ground range).
  */
 export function buildingFacts(building, base, { gwr = {}, ground = () => base } = {}) {

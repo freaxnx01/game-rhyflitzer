@@ -8,7 +8,7 @@ import { createRoofMaterial } from './zuerich-materials.js';
 import { createFacadeMaterial, createDerivedFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { facadeLookup, facadeSource, fitBays, photoBand, storeys } from './zuerich-facade-rules.js';
-import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
+import { drawnHeight, groundRange, isGableDrawn, plinthBase, ridgeRise, ringCentre } from './zuerich-building-facts.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 
 const PHOTO_STREET = 'Limmatquai';
@@ -199,23 +199,24 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     const [cx, cz] = ringCentre(ring);
     const base = heightAt(terrain, cx, cz);
     const height = drawnHeight(building);
+    // #1531: the walls reach down to the lowest ground under the footprint, so none floats where the terrain falls away
+    const foot = plinthBase({ base, ground: groundRange(ring, (x, z) => heightAt(terrain, x, z)) });
     const eaves = base + height;
     const { era, category } = facadeLookup(gwr, building.id);
     if (era !== 'unknown') matched++;
 
     const spec = { era, storeyHeight: height / storeys(height, era), seed: building.id % 997 };
-    // The footprint is buried a little so a wall never floats where the terrain falls away under it
     const look = facadeParams.get(String(building.id));
     const derivedEdge = look ? streetEdge(ring, streetPieces) : -1;
     const key = derivedEdge >= 0 ? `${era}/${category}/derived` : `${era}/${category}`;
     if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [], hiddenWhenDerived: derivedEdge >= 0 });
     const roof = roofOf(building, ring, eaves);
-    wallBatches.get(key).geometries.push(wallGeometry(ring, base - 1.5, roof.topOf, base, eaves, spec));
+    wallBatches.get(key).geometries.push(wallGeometry(ring, foot, roof.topOf, base, eaves, spec));
     if (derivedEdge >= 0) {
       const from = ring[derivedEdge];
       const to = ring[(derivedEdge + 1) % ring.length];
       const streetBay = Math.hypot(to[0] - from[0], to[1] - from[1]) / look.bays;
-      derivedGeometries.push(wallGeometry(ring, base - 1.5, roof.topOf, base, eaves, { ...spec, derived: { look, streetEdge: derivedEdge, streetBay } }));
+      derivedGeometries.push(wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, derived: { look, streetEdge: derivedEdge, streetBay } }));
       derivedCount++;
     }
     roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(roof.geometry);

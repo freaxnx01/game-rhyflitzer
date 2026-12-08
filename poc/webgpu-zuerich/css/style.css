@@ -94,12 +94,15 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   pointer-events: none;
 }
 .map-overlay.open { display: flex; }
+.map-mini, .map-big { pointer-events: auto; }   /* #1531: double-click beams the car */
 .map-big {
   display: block;
   border: 2px solid var(--edge);
   border-radius: 12px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
 }
+/* #1531: the held-Tab map fills the screen */
+.map-big.full { border: 0; border-radius: 0; box-shadow: none; }
 /* #1493: the debug window (F3 / Ctrl+D), top right below the state panel; it takes clicks (copy, map links) */
 .debug {
   position: fixed;
