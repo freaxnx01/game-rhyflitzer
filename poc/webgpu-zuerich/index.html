@@ -40,6 +40,9 @@
   <link rel="modulepreload" href="./js/zuerich-car.js" />
   <link rel="modulepreload" href="./js/zuerich-patrol.js" />
   <link rel="modulepreload" href="./js/zuerich-lookback.js" />
+  <link rel="modulepreload" href="./js/zuerich-record.js" />
+  <link rel="modulepreload" href="./js/zuerich-fly.js" />
+  <link rel="modulepreload" href="./js/zuerich-flight.js" />
   <link rel="modulepreload" href="./js/lighting.js" />
   <link rel="modulepreload" href="./js/post-processing.js" />
   <link rel="modulepreload" href="./js/main.js" />
@@ -80,10 +83,10 @@
   <footer class="hud hud-bottom-center">
     <p id="poc-hint" class="panel">
       <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fahren</span> ·
-      <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>F</kbd> Fassaden</span> ·
+      <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>F</kbd> Fassaden</span> · <span class="hint"><kbd>F</kbd> fliegen</span> ·
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
-      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>H</kbd> Anzeige</span>
+      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>
 
@@ -108,6 +111,9 @@
   <!-- #1535: the patrol's findings (P or ?patrol=1) -->
   <div id="patrol" class="patrol" hidden></div>
   <div id="debug-mark-label" class="debug-mark-label" hidden></div>
+
+  <!-- #1537: the recording light (§) -->
+  <div id="rec" class="rec" hidden role="status"><i></i>REC <span id="rec-out">0:00</span></div>
 
   <div id="spot-label" class="hud spot-label" role="status" aria-live="polite"></div>
 

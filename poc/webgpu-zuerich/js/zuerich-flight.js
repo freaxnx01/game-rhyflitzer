@@ -1,0 +1,54 @@
+// #1536: the flight mode's controller: the state from zuerich-fly.js, the game's chase camera (heli.js), and a viewpoint
+// object the maps and the debug window read in place of the car -- the car itself stays parked where it was.
+import { heliChaseFrom, heliChaseStep } from '../../../heli.js';
+import { takeOff, flyStep } from './zuerich-fly.js';
+import { heightAt } from './zuerich-geom.js';
+
+const CAMERA_MIN_CLEAR = 5;   // m over the ground, as flyCamera in the game
+
+export function createFlight({ car, terrain }) {
+  const groundAt = (x, z) => heightAt(terrain, x, z);
+  const idle = new Set();   // what the parked car sees while the keys fly
+  let state = null;
+  let chase = null;
+
+  const viewpoint = {
+    root: { get position() { return state ? state : car.root.position; } },
+    get heading() { return state ? state.th : car.heading; }
+  };
+
+  function start(camera) {
+    const at = car.root.position;
+    state = takeOff({ x: at.x, z: at.z, y: at.y, th: car.heading }, groundAt);
+    chase = heliChaseFrom(camera.position, state, state.th);
+  }
+
+  function land() {
+    state = null;
+    chase = null;
+    car.snapCamera();
+  }
+
+  return {
+    idle,
+    viewpoint,
+    get on() { return state !== null; },
+    get eye() { return state ? { x: state.x, y: state.y, z: state.z, agl: state.y - groundAt(state.x, state.z) } : null; },
+    get speedKmh() { return state ? Math.abs(state.v) * 3.6 : 0; },
+    /** F: takes off from the parked car, or lands back at it. Returns whether the flight is on now. */
+    toggle(camera) {
+      if (state) land();
+      else start(camera);
+      return state !== null;
+    },
+    step(dt, down) {
+      if (state) state = flyStep(state, down, dt, groundAt);
+    },
+    applyCamera(camera, dt) {
+      chase = heliChaseStep(chase, state, state.th, state.v, dt);
+      const { pos, look } = chase;
+      camera.position.set(pos.x, Math.max(pos.y, groundAt(pos.x, pos.z) + CAMERA_MIN_CLEAR), pos.z);
+      camera.lookAt(look.x, look.y, look.z);
+    }
+  };
+}

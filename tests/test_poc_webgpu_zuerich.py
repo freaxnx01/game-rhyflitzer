@@ -138,20 +138,69 @@ def test_facade_key_cycles_three_modes(poc_page):
     # #1504: starts on the derived facades; F goes Abgeleitet -> Prozedural -> Foto -> Abgeleitet
     assert state["facadeMode"] == "derived"
     assert "Abgeleitet" in poc_page.text_content("#hud-state")
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "procedural"
     assert "Prozedural" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label") == "Fassaden: Prozedural"
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
     assert "Foto" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label").startswith("Fassaden: Foto (")
-    poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.press("Shift+KeyF")
     assert poc_page.evaluate("window.__poc.facadeMode") == "derived"
     assert "Abgeleitet" in poc_page.text_content("#hud-state")
     assert poc_page.text_content("#spot-label").startswith("Fassaden: Abgeleitet (")
     poc_page.evaluate("() => window.__poc.setFacadeMode('photo')")
     assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
+    assert errors == []
+
+
+def test_fly_key_lifts_off_and_lands_back_at_the_parked_car(poc_page):
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    parked = state["position"]
+    assert state["fly"] is False
+    poc_page.keyboard.press("KeyF")
+    assert poc_page.evaluate("window.__poc.state().fly") is True
+    assert poc_page.text_content("#hud-camera") == "Flug"
+    poc_page.wait_for_function("window.__poc.state().eye.agl > 8", timeout=60000)
+    low = poc_page.evaluate("window.__poc.state().eye.y")
+    poc_page.keyboard.down("Space")
+    poc_page.wait_for_function("(low) => window.__poc.state().eye.y > low + 5", arg=low, timeout=60000)
+    poc_page.keyboard.up("Space")
+    after = poc_page.evaluate("window.__poc.state().position")
+    assert abs(after["x"] - parked["x"]) < 0.5 and abs(after["z"] - parked["z"]) < 0.5   # the car stayed parked
+    # Shift+F is still the facade switch and does not land
+    mode = poc_page.evaluate("window.__poc.facadeMode")
+    poc_page.keyboard.press("Shift+KeyF")
+    assert poc_page.evaluate("window.__poc.facadeMode") != mode
+    assert poc_page.evaluate("window.__poc.state().fly") is True
+    poc_page.keyboard.press("KeyF")
+    assert poc_page.evaluate("window.__poc.state().fly") is False
+    assert poc_page.text_content("#hud-camera") == "Verfolgung"
+    assert errors == []
+
+
+def test_record_key_records_the_canvas_and_downloads_a_file(poc_page):
+    """#1537: the key left of 1 starts a MediaRecorder over the canvas, the same key stops it and downloads the file.
+    The WebGL2 path; the test browser has no WebGPU (the page is served over plain http on the LAN)."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate("window.__poc.state().recording") is False
+    assert poc_page.is_hidden("#rec")
+    poc_page.keyboard.press("Backquote")
+    assert poc_page.evaluate("window.__poc.state().recording") is True
+    assert poc_page.is_visible("#rec")
+    poc_page.wait_for_timeout(2500)
+    assert re.fullmatch(r"[0-2]:\d\d", poc_page.text_content("#rec-out").strip())
+    with poc_page.expect_download(timeout=30000) as download:
+        poc_page.keyboard.press("Backquote")
+    assert re.fullmatch(r"rhyflitzer-zuerich-\d{8}-\d{6}\.(mp4|webm)", download.value.suggested_filename), download.value.suggested_filename
+    # the browser is remote: the file itself stays there, so its size is read in the page
+    poc_page.wait_for_function("window.__poc.state().recordSavedBytes > 1000", timeout=10000)
+    assert poc_page.evaluate("window.__poc.state().recording") is False
+    assert poc_page.evaluate("window.__poc.state().recordingsSaved") == 1
+    assert poc_page.is_hidden("#rec")
     assert errors == []
 
 
@@ -510,6 +559,20 @@ def test_poc_shots(poc_page, tmp_path):
     poc_page.screenshot(path=str(shot))
     shots.append(shot)
     poc_page.keyboard.press("KeyM")
+    # #1536 / #1537: a flight over the Limmat at about 80 m, and the REC light
+    poc_page.keyboard.press("Digit1")
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().eye.agl >= 80", timeout=60000)
+    shot = out_dir / "zuerich-fly-80m.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+    poc_page.keyboard.press("Backquote")
+    poc_page.wait_for_timeout(1500)
+    shot = out_dir / "zuerich-rec-indicator.png"
+    poc_page.screenshot(path=str(shot))
+    shots.append(shot)
+    poc_page.keyboard.press("Backquote")
+    poc_page.keyboard.press("KeyF")
     # the key bar must fit 1280 px, and the debug window must read
     poc_page.set_viewport_size({"width": 1280, "height": 720})
     poc_page.keyboard.press("F3")
@@ -518,7 +581,7 @@ def test_poc_shots(poc_page, tmp_path):
     poc_page.screenshot(path=str(shot))
     shots.append(shot)
 
-    assert len(shots) == 15   # 8 time/wet + 3 facade modes + 4 HUD shots
+    assert len(shots) == 17   # 8 time/wet + 3 facade modes + 4 HUD shots + the flight and the REC light
     for shot in shots:
         assert shot.stat().st_size > 0, shot
         assert shot.stat().st_mtime >= started - 1, f"{shot} was not written by this run"
