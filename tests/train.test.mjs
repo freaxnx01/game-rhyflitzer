@@ -72,9 +72,9 @@ const ST = (o) => ({ edge: 0, s: 10, dir: 1, v: 0, choice: 0, atEnd: false, ...o
 const NONE = { throttle: 0, brake: 0 }, GAS = { throttle: 1, brake: 0 }, BRAKE = { throttle: 0, brake: 1 };
 
 test('trainInput_WAndS_ThrottleAndBrake', () => {
-  assert.deepEqual(trainInput({ KeyW: true }), { throttle: 1, brake: 0 });
-  assert.deepEqual(trainInput({ ArrowDown: true }), { throttle: 0, brake: 1 });
-  assert.deepEqual(trainInput({}), { throttle: 0, brake: 0 });
+  assert.deepEqual(trainInput({ KeyW: true }), { throttle: 1, brake: 0, nitro: 0 });   // #499: trainInput grew a nitro field
+  assert.deepEqual(trainInput({ ArrowDown: true }), { throttle: 0, brake: 1, nitro: 0 });
+  assert.deepEqual(trainInput({}), { throttle: 0, brake: 0, nitro: 0 });
 });
 
 test('speedStep_Throttle_AcceleratesToTop', () => {
@@ -196,4 +196,48 @@ test('turnedState_FromNeighbouringEdge_StillFlipsTheHeading', () => {
 
 test('trainKeyAction_AD_TurnOnTheTurntable', () => {
   assert.equal(trainKeyAction('KeyA'), 'turnLeft'); assert.equal(trainKeyAction('KeyD'), 'turnRight');
+});
+
+// #499: nitro (N) in the loco
+const NITRO = { throttle: 1, brake: 0, nitro: 1 };
+
+test('trainInput_N_NitroAndThrottle', () => {
+  assert.deepEqual(trainInput({ KeyN: true }), { throttle: 1, brake: 0, nitro: 1 });
+  assert.deepEqual(trainInput({ KeyW: true }), { throttle: 1, brake: 0, nitro: 0 });
+});
+
+test('speedStep_Nitro_AcceleratesFasterToTopNitro', () => {
+  close(speedStep(0, NITRO, 5), 5 * TRAIN_CFG.accelNitro, 1e-9);
+  let v = 0; for (let i = 0; i < 60 * 60; i++) v = speedStep(v, NITRO, 1 / 60);
+  close(v, TRAIN_CFG.topNitro, 1e-9);
+  assert.ok(TRAIN_CFG.topNitro > TRAIN_CFG.top && TRAIN_CFG.accelNitro > TRAIN_CFG.accel);
+});
+
+test('speedStep_NitroReleasedAboveTop_CoastsDownNotSnaps', () => {
+  close(speedStep(28, GAS, 1), 28 - TRAIN_CFG.coast, 1e-9);
+  close(speedStep(TRAIN_CFG.top + 0.01, GAS, 1), TRAIN_CFG.top, 1e-9, 'floored at top');
+});
+
+test('speedStep_NitroWithBrake_ReverseUnchanged', () => {
+  let v = 0; for (let i = 0; i < 60 * 30; i++) v = speedStep(v, { throttle: 1, brake: 1, nitro: 1 }, 1 / 60);
+  close(v, -TRAIN_CFG.reverseMax, 1e-9);
+});
+
+test('speedStep_NitroWhileReversing_BrakesFirst', () => {
+  close(speedStep(-5, NITRO, 1), -5 + TRAIN_CFG.brake, 1e-9);
+});
+
+test('distToEnd_AtNitroSpeed_LooksFarEnoughToBrake', () => {
+  const g = buildTrackGraph([[[0, 0], [600, 0]]]);
+  assert.equal(distToEnd(g, ST({ s: 300, v: 1 })), Infinity, 'slow: still the 212 m window');
+  assert.equal(distToEnd(g, ST({ s: 300, v: TRAIN_CFG.topNitro })), 300, 'fast: 375 m braking distance seen');
+});
+
+test('stepTrain_NitroTowardsABufferStop_StopsSmoothly', () => {
+  const g = buildTrackGraph([[[0, 0], [1500, 0]]]);
+  let st = ST({ s: 10 }), maxDrop = 0;
+  for (let i = 0; i < 60 * 200; i++) { const r = stepTrain(st, NITRO, g, 1 / 60); maxDrop = Math.max(maxDrop, st.v - r.state.v); st = r.state; }
+  assert.equal(st.v, 0); assert.ok(st.atEnd);
+  assert.ok(st.s <= 1500 - TRAIN_CFG.endGap + 0.05);
+  assert.ok(maxDrop < 1, `no abrupt cut (a 212 m window would cut ~7.5 m/s at once): ${maxDrop}`);
 });
