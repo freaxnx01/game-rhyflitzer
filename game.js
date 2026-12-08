@@ -2808,7 +2808,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #649: swissBUILDINGS3D landmarks; none without measured terrain or outside the region their OSM building is in
   CH_LM = (L && REAL && L.origin) ? chLandmarksFor(await fetch('assets/landmarks/index.json').then(r => r.ok ? r.json() : null).catch(() => null), REGION.id, L.origin, REAL.hdr.base) : [];
   CH_LM_BY_OSM = new Map(CH_LM.filter(c => c.osm != null).map(c => [c.osm, c]));
-  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => isRowHouse(b) || isBodenacker6(b) || CH_LM_BY_OSM.has(b.id));   // #530: special models stay standing in 1952; before the plates, jump entries and the building loop
+  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => CH_LM_BY_OSM.has(b.id));   // #530: swissBUILDINGS3D landmarks stay standing in 1952; #1241: 6a–6d and the row houses follow the register; before the plates, jump entries and the building loop
   window.__mm.counts.chLandmarks = { placed: [], replaced: [] };
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
@@ -8105,11 +8105,15 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 const chainVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };   // #1240: a node is shown only if every parent up to the scene is too
 window.__mm.advent = () => ({ on: ADVENT_ON, day: ADVENT_ON ? ADVENT_DAY.day : null, year: ADVENT_DAY.year, opened: [...ADV.opened], near: adventNear(), timers: { ...GIFT }, tree: { x: ADVENT.x, z: ADVENT.z, shown: !!ADV.group && chainVisible(ADV.group), drawCalls: ADV.group ? ADV.group.children.length : 0 }, dialogOpen: ADV.open });   // #1422 test hooks: the tree and the calendar
 window.__mm.adventOpen = (day) => adventOpenDoor(day);   // #1422: opens a door as a click would; the gift's first kind, or null
-window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook
+window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook; #1241: Bodenackerstrasse 6 and the row houses
   const hbAnchor = L && L.anchors.landmarks.hallenbad;
   const hbSolid = hbAnchor ? ERA.solids.find(o => Math.hypot(o.x - hbAnchor.x, o.z - hbAnchor.z) < 1) : null;
+  const b6Solid = ERA.solids.find(o => o.bodenacker6) || null;   // #1241: the block's own OBB, tagged by bodenackerBuilding
+  const rowSolids = (L ? L.buildings.filter(isRowHouse) : []).map(b => ERA.solids.find(o => Math.hypot(o.x - b.rect[0], o.z - b.rect[1]) < 1)).filter(Boolean);   // #1241: the same centre lookup as hbSolid
   return {
     hallenbad: { solidOff: !!hbSolid?.off, shown: HALLENBAD_LABEL ? chainVisible(HALLENBAD_LABEL) : false },
+    bodenacker6: { solidOff: !!b6Solid?.off },
+    rowHouses: { total: rowSolids.length, off: rowSolids.filter(o => o.off).length },
     radar: { shown: SPEEDSIGN ? chainVisible(SPEEDSIGN.group) : false },
     ostriches: { fenceOff: OST.fence.filter(o => o.off).length, fenceTotal: OST.fence.length, visible: OST.visible, steps: OST.steps },
   };

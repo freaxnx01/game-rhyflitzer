@@ -547,3 +547,24 @@ def test_1952_hides_bus_stops_and_their_prompt(server):
     assert near1 is None, near1
     assert back["visible"] and back["busStopSolidsOff"] == 0, back
     assert page.errors == []
+
+
+@needs_world
+def test_1952_hides_bodenacker6_and_the_row_houses(server):
+    """#1241: 6a-6d and the Rhyblick row houses were built after 1952 -- colliders off, J row and Enterable entry gone; back today."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        today = (specials(page), jnames(page))
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = (specials(page), jnames(page))
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        back = specials(page)
+        b.close()
+    assert today[0]["bodenacker6"] == {"solidOff": False} and "Bodenackerstrasse 6" in today[1]
+    assert today[0]["rowHouses"]["total"] == 16 and today[0]["rowHouses"]["off"] == 0, today[0]
+    assert past[0]["bodenacker6"] == {"solidOff": True} and "Bodenackerstrasse 6" not in past[1]
+    assert past[0]["rowHouses"]["off"] == 16, past[0]
+    assert back["bodenacker6"] == {"solidOff": False} and back["rowHouses"]["off"] == 0
+    assert page.errors == []
