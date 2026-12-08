@@ -9,6 +9,7 @@ import { startPose } from '../poc/webgpu-zuerich/js/zuerich-start.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import { patrolRoute } from '../poc/webgpu-zuerich/js/zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot, STUCK_SECONDS } from '../poc/webgpu-zuerich/js/zuerich-autopilot.js';
 
@@ -80,7 +81,7 @@ test('autopilot_limmatquaiLoops_drivesTheRouteWithTheCarSimulation', () => {
   const route = patrolRoute(slice.roads, { cx: start.x, cz: start.z, r: 200 });
   const path = createPath(route.pts);
   const pilot = createAutopilot(path);
-  const sim = createCarSim(slice, bridges);
+  const sim = createCarSim(viewFromSlice(slice, terrain, bridges));
   const first = pointAt(path, 0);
   sim.setPose(first);
   const snaps = { uturn: 0, stuck: 0, lost: 0 };

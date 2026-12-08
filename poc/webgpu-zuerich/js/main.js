@@ -26,7 +26,8 @@ import { createCar, createDriveInput } from './zuerich-car.js';
 import { startPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
-import { beamTarget, resetPose } from './zuerich-beam.js';
+import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
+import { viewFromSlice } from './zuerich-worldview.js';
 import { buildIndex, poseFor } from './zuerich-jump.js';
 import { prepareDistricts } from './zuerich-districts.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
@@ -199,7 +200,8 @@ async function initApp() {
 
   setStatus('Auto …');
   await breathe();
-  const car = createCar(scene, slice, terrain, bridges);
+  const view = viewFromSlice(slice, terrain, bridges);   // #1551: what the car, the flight and the beam ask of the world
+  const car = createCar(scene, view, startPose(slice.roads, 'Limmatquai'));
   const carLoaded = await car.load();
   const input = createDriveInput();
 
@@ -265,13 +267,13 @@ async function initApp() {
   // #1547: R puts the car upright and stopped on the nearest drivable road, heading along it; nothing while flying
   function resetCar() {
     if (flight.on) return;
-    car.setPose(resetPose(car.P, slice.roads));
+    car.setPose(resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH)));
     showSpotLabel('Zurückgesetzt');
   }
 
   // #1531: a double-click on a map beams the car to that point (snapped to a road); the M map closes after it
   function beamTo(point) {
-    const target = beamTarget(point, slice);
+    const target = beamTarget(point, view);
     if (!target) return showSpotLabel('Hier kann nicht gebeamt werden');
     car.setPose(target);
     showSpotLabel(`Gebeamt: ${target.name ?? 'freies Gelände'}`);
@@ -302,7 +304,7 @@ async function initApp() {
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
-  const flight = createFlight({ car, terrain });
+  const flight = createFlight({ car, view });
   const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car: flight.viewpoint, renderer, scene, camera });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
@@ -413,7 +415,7 @@ async function initApp() {
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {
-      const target = resetPose(car.P, slice.roads);
+      const target = resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH));
       return Math.hypot(target.x - car.P.x, target.z - car.P.z);
     },
     /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default); the fps check uses it. */

@@ -10,6 +10,7 @@ import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS
@@ -177,7 +178,7 @@ test('checkRoad_limmatquai_lieOnTheGround_andBridgesAreLeftOut', () => {
 });
 
 test('fallWatch_carDropsOffTheQuaibrueckeDeck_isAFall', () => {
-  const sim = createCarSim(slice, bridges);
+  const sim = createCarSim(viewFromSlice(slice, terrain, bridges));
   const deck = slice.roads.find((r) => r.n === 'Quaibrücke' && r.bridge && r.tlm);
   const [ax, az] = deck.pts[0];
   const [bx, bz] = deck.pts[deck.pts.length - 1];

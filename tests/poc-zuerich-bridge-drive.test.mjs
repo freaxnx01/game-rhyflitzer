@@ -10,13 +10,14 @@ import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges, isFootbridge } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
 slice.water = prepareWater(slice, terrain);
 const bridges = createBridges(slice.roads, terrain);
-const sim = createCarSim(slice, bridges);
+const sim = createCarSim(viewFromSlice(slice, terrain, bridges));
 
 const APPROACH = 25;   // m of bank road before the deck end
 const PAST = 8;        // m past the far end that count as across

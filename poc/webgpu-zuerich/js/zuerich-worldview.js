@@ -1,0 +1,113 @@
+// #1551: what the car, the flight and the beam ask of the world, behind one shape: today one slice (and the node fixture
+// tests), later the loaded tiles. Pure: no three.js, no DOM, so node --test can load it.
+import { makeGrid, gridAdd, gridAddSegment, gridQuery } from '../../../world.js';
+import { SLICE } from './zuerich-slice.js';
+import { heightAt as terrainHeightAt, pointInRing } from './zuerich-geom.js';
+import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
+
+/**
+ * @typedef {object} WorldBridges
+ * @property {(x: number, z: number, y: number) => (number|null)} surfaceAt  deck height under (x, z) for a car at height y, else null
+ * @property {(x: number, z: number, r: number, y: number) => Array<Array<[number, number]>>} wallsNear  parapet rings around a car at height y
+ * @property {(x: number, z: number, y: number) => number} groundAt  what the car stands on: a deck it is on, else the terrain
+ * @property {(road: object) => (object|null)} pieceFor  the bridge piece drawn for a road, or null
+ */
+
+/**
+ * @typedef {object} WorldView
+ * @property {{x0: number, x1: number, z0: number, z1: number}} box  the car and the flight stay inside it
+ * @property {(x: number, z: number) => number} heightAt  the terrain height (0 without terrain)
+ * @property {(x: number, z: number, r: number) => object[]} buildingsNear  buildings whose footprint holds (x, z) or lies within r of it
+ * @property {(x: number, z: number, r: number) => object[]} roadsNear  at least every road with a point within r of (x, z), in data order
+ * @property {(x: number, z: number) => {gap: number, bridge: boolean}} nearestRoad  m to the nearest carriageway edge (negative on it)
+ * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} waterRingsNear  water rings holding (x, z) or within r
+ * @property {object[]} water  the water bodies (levels, names)
+ * @property {WorldBridges} bridges  the decks the car drives on and their parapets
+ */
+
+const BUILDING_CELL = 32;
+const WATER_CELL = 64;
+const ROAD_CELL = 64;
+
+function segmentDistance(x, z, [ax, az], [bx, bz]) {
+  const ex = bx - ax;
+  const ez = bz - az;
+  const len2 = ex * ex + ez * ez;
+  const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / len2));
+  return Math.hypot(x - (ax + ex * t), z - (az + ez * t));
+}
+
+/** Whether (x, z) lies in the ring or within r of its outline. */
+function ringReaches(ring, x, z, r) {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (segmentDistance(x, z, ring[j], ring[i]) <= r) return true;
+  }
+  return pointInRing(x, z, ring);
+}
+
+function ringBox(ring) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [x, z] of ring) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  }
+  return [minX, minZ, maxX, maxZ];
+}
+
+/** Items with a ring in a grid; `near` keeps the ones whose ring reaches (x, z), in the grid's order. */
+function ringIndex(items, ringOf, cell) {
+  const grid = makeGrid(cell);
+  for (const item of items) gridAdd(grid, ...ringBox(ringOf(item)), item);
+  return (x, z, r) => [...gridQuery(grid, x, z, r)].filter((item) => ringReaches(ringOf(item), x, z, r));
+}
+
+/** Roads by the cells their segments cross; `near` gives each road once, in the slice's order. */
+function roadIndex(roads) {
+  const grid = makeGrid(ROAD_CELL);
+  roads.forEach((road, order) => {
+    for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1];
+      const [bx, bz] = road.pts[i];
+      gridAddSegment(grid, ax, az, bx, bz, 0, { road, order });
+    }
+  });
+  return (x, z, r) => {
+    const byOrder = new Map();
+    for (const { road, order } of gridQuery(grid, x, z, r)) byOrder.set(order, road);
+    return [...byOrder.keys()].sort((a, b) => a - b).map((order) => byOrder.get(order));
+  };
+}
+
+function bridgesOf(bridges, heightAt) {
+  if (!bridges) {
+    return { surfaceAt: () => null, wallsNear: () => [], groundAt: (x, z) => heightAt(x, z), pieceFor: () => null };
+  }
+  return { surfaceAt: bridges.surfaceAt, wallsNear: bridges.wallsNear, groundAt: bridges.groundAt, pieceFor: bridges.pieceFor };
+}
+
+/**
+ * The WorldView of one slice ({roads, buildings, water}). Without terrain the ground is flat at 0; without bridges
+ * (createBridges) there are no decks and the car stands on that ground. Read slice.water after prepareWater.
+ * @returns {WorldView}
+ */
+export function viewFromSlice(slice, terrain = null, bridges = null) {
+  const heightAt = terrain ? (x, z) => terrainHeightAt(terrain, x, z) : () => 0;
+  const water = slice.water || [];
+  const roadGrid = buildRoadGrid(slice.roads || []);
+  const waterRings = water.flatMap((body) => body.rings);
+  return {
+    box: SLICE,
+    heightAt,
+    buildingsNear: ringIndex(slice.buildings || [], (building) => building.ring, BUILDING_CELL),
+    roadsNear: roadIndex(slice.roads || []),
+    nearestRoad: (x, z) => nearestRoad(roadGrid, x, z),
+    waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
+    water,
+    bridges: bridgesOf(bridges, heightAt)
+  };
+}
