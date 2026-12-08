@@ -102,6 +102,34 @@ def test_plan_actions_reports_a_broken_night():
     assert nr.plan_actions({}, already, RUN, broken=True) == []
 
 
+def test_run_actions_notes_green_once():
+    broken = [issue(9, body=nr.marker(nr.RUN_KEY))]
+    actions = nr.run_actions(broken, RUN, broken=False)
+    assert actions == [{"kind": "comment", "number": 9, "body": f"Every shard reported on main in {RUN}.\n\n{nr.GREEN}"}]
+    noted = [issue(9, body=nr.marker(nr.RUN_KEY), comments=[actions[0]["body"]])]
+    assert nr.run_actions(noted, RUN, broken=False) == []
+
+
+def test_run_actions_notes_broken_again_after_green():
+    noted = [issue(9, body=nr.marker(nr.RUN_KEY), comments=[f"Every shard reported.\n\n{nr.GREEN}"])]
+    actions = nr.run_actions(noted, RUN, broken=True)
+    assert actions == [{"kind": "comment", "number": 9, "body": f"Broken again on main in {RUN}.\n\n{nr.RED}"}]
+
+
+def test_run_actions_stays_quiet_while_broken():
+    assert nr.run_actions([issue(9, body=nr.marker(nr.RUN_KEY))], RUN, broken=True) == []
+
+
+def test_run_actions_quiet_without_run_issue_on_a_good_night():
+    assert nr.run_actions([], RUN, broken=False) == []
+
+
+def test_plan_actions_includes_the_run_note():
+    broken = [issue(9, body=nr.marker(nr.RUN_KEY))]
+    actions = nr.plan_actions({"test_a.py::test_b": ("passed", "")}, broken, RUN, broken=False)
+    assert [a.get("number") for a in actions] == [9]
+
+
 def test_is_broken_when_the_plan_failed_or_a_shard_left_no_junit():
     assert nr.is_broken("failure", "[0,1]", 2) is True
     assert nr.is_broken("success", "[0,1]", 1) is True

@@ -16,8 +16,11 @@ if ($port -gt 0) {
 
 # a work dir must be one of the runner instances' own, never a bare drive or a profile
 if ($work -and (Test-Path -LiteralPath $work) -and $work -match '^[A-Za-z]:\\gh-runner\\\d+\\_work$') {
+    # The runner downloads this job's actions into _actions (and tools into _tool) BEFORE the hook runs; deleting them
+    # fails every step that uses an action ("Can't find 'action.yml'"). Keep the runner's own folders.
+    $keep = @('_temp', '_actions', '_tool', '_PipelineMapping')
     Get-ChildItem -LiteralPath $work -Force |
-        Where-Object { $_.Name -ne '_temp' } |
+        Where-Object { $keep -notcontains $_.Name } |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     $temp = Join-Path $work '_temp'
     if (Test-Path -LiteralPath $temp) {

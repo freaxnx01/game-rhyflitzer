@@ -67,6 +67,11 @@ test('actionFor_Train_QEStayTheSwitches', () => {
   assert.equal(actionFor('train', 'Comma'), null);
 });
 
+test('actionFor_Train_NIsNitro', () => {   // #499
+  assert.equal(actionFor('train', 'KeyN'), 'trainNitro');
+  for (const k of ['ShiftLeft', 'ShiftRight']) assert.notEqual(actionFor('train', k), 'trainNitro', k);
+});
+
 test('barEntries_Car_SpecOrder', () => {
   assert.deepEqual(barEntries('car').map(e => e.cap), ['WASD', 'N', 'Z', 'J', 'C', 'F1']);
   assert.deepEqual(barEntries('car').map(e => translate('de', e.label)), ['fahren', 'Nitro', 'aussteigen', 'springen', 'Kamera', 'alle Tasten']);
@@ -101,8 +106,8 @@ test('barEntries_Heli_FlyClimbSinkLandAndAllKeys', () => {   // a player who too
 
 test('barEntries_Train_SteamBrakeGetOutAndAllKeys', () => {
   const bar = barEntries('train');
-  assert.deepEqual(bar.map(e => e.cap), ['W', 'S', 'Z', 'F1']);
-  assert.deepEqual(bar.map(e => translate('de', e.label)), ['Dampf', 'bremsen', 'aussteigen', 'alle Tasten']);
+  assert.deepEqual(bar.map(e => e.cap), ['W', 'S', 'N', 'Z', 'F1']);   // #499: N nitro joined the core bar
+  assert.deepEqual(bar.map(e => translate('de', e.label)), ['Dampf', 'bremsen', 'Nitro', 'aussteigen', 'alle Tasten']);
 });
 
 test('barEntries_Lift_OnlyAllKeys', () => {

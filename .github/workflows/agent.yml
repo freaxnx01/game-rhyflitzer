@@ -17,7 +17,6 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}   # without it the pipeline silently falls back to claude
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # Claude implement runs bill the Max plan's monthly API credit via the Agent SDK (agent-workflow #752)
       PIPELINE_APP_ID: ${{ secrets.PIPELINE_APP_ID }}   # the App opens and pushes the PR, so its Tests run without approval (action_required otherwise)
       PIPELINE_APP_PRIVATE_KEY: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
     with:

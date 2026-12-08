@@ -161,11 +161,11 @@ test('CUB: the model rests on both wheels at groundPitch', () => {
   assert.equal(CUB.span, 10.7);
 });
 
-test('index.html: a hidden #altplate after #speedplate, red while stalled (#1430)', async () => {
+test('index.html: a hidden #planeplate after #speedplate, red while stalled (#1430)', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="altplate" class="plate"[^>]*\bhidden\b/);
-  assert.match(html, /#altplate\.stall\{[^}]*color:/);
+  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate" class="plate"[^>]*\bhidden\b/);
+  assert.match(html, /#planeplate\.stall\{[^}]*color:/);
 });
 
 test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {

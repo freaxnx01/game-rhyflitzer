@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeys, facadeLookup, facadeSource, photoBand, photoBandAbove,
+  ERAS, BAY_WIDTH, MIN_BAY, eraOf, categoryOf, fitBays, storeyLayout, STOREY_HEIGHTS, MIN_UPPER_STOREY, facadeLookup, facadeSource, photoBand, photoBandAbove,
 } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 test('eraOf_boundaries', () => {
@@ -57,13 +57,48 @@ test('bayWidth_coversEveryEra', () => {
   for (const era of ERAS) assert.ok(BAY_WIDTH[era] > 0);
 });
 
-test('storeys_atLeastOne', () => {
-  assert.equal(storeys(2, 'modern'), 1);
+// #1572: a ground storey of its own height (a shop is taller than a flat) and whole upper storeys over it, instead of the
+// eaves height cut into equal parts (8.2 m gave two storeys of 4.1 m: shop windows five metres tall)
+test('storeyLayout_285611275_eightMetresOfOldTown_isAShopAndTwoLowStoreys', () => {
+  const layout = storeyLayout(8.2, 'pre1850', 'mixed');
+  assert.equal(layout.upperCount, 2);
+  assert.equal(layout.ground, STOREY_HEIGHTS.pre1850.shop);
+  assert.ok(Math.abs(layout.upper - 2.4) < 1e-9, JSON.stringify(layout));
+  assert.ok(Math.abs(layout.rowsTop - 8.2) < 1e-9);
 });
 
-test('storeys_floorHeightByEra', () => {
-  assert.equal(storeys(17, 'gruenderzeit'), 5);
-  assert.equal(storeys(15, 'postwar'), 5);
+test('storeyLayout_everyEraAndHeight_groundUnderFourAndAHalf_upperStoreysInALivableRange_rowsUnderTheEaves', () => {
+  for (const era of ERAS) {
+    for (const category of ['mixed', 'residential', 'public', 'other', 'unknown']) {
+      for (let height = 2.4; height <= 60; height += 0.1) {
+        const layout = storeyLayout(height, era, category);
+        const text = `${era}/${category} ${height.toFixed(1)}: ${JSON.stringify(layout)}`;
+        assert.ok(layout.ground > 0 && layout.ground <= 4.5 && layout.ground <= height + 1e-9, text);
+        assert.ok(layout.rowsTop <= height + 1e-9, text);
+        assert.ok(Math.abs(layout.rowsTop - (layout.ground + layout.upperCount * layout.upper)) < 1e-9, text);
+        if (layout.upperCount > 0) assert.ok(layout.upper >= MIN_UPPER_STOREY - 1e-9 && layout.upper <= 4.0, text);
+        // no more than a frieze under the eaves is left without a storey
+        if (layout.upperCount > 0) assert.ok(height - layout.rowsTop < 1.0, text);
+      }
+    }
+  }
+});
+
+test('storeyLayout_tooLowForASecondStorey_isOneStorey', () => {
+  const layout = storeyLayout(4.0, 'modern', 'mixed');
+  assert.equal(layout.upperCount, 0);
+  assert.ok(Math.abs(layout.rowsTop - layout.ground) < 1e-9 && layout.ground <= 4.0);
+  assert.equal(storeyLayout(2.4, 'pre1850', 'residential').ground, 2.4);
+});
+
+test('storeyLayout_aFlatHasALowerGroundStoreyThanAShop', () => {
+  for (const era of ERAS) assert.ok(STOREY_HEIGHTS[era].flat < STOREY_HEIGHTS[era].shop, era);
+  assert.ok(storeyLayout(17, 'gruenderzeit', 'residential').ground < storeyLayout(17, 'gruenderzeit', 'mixed').ground);
+});
+
+test('storeyLayout_17mGruenderzeit_fiveStoreys_15mPostwar_five', () => {
+  assert.equal(storeyLayout(17, 'gruenderzeit', 'mixed').upperCount, 4);
+  assert.equal(storeyLayout(15, 'postwar', 'mixed').upperCount, 4);
 });
 
 test('facadeLookup_missing_isUnknown', () => {
@@ -90,22 +125,29 @@ test('facadeSource_proceduralMode_isProcedural', () => {
   assert.equal(facadeSource('42', { 42: { file: '42.jpg' } }, 'procedural'), 'procedural');
 });
 
+const FOUR_EQUAL = { ground: 3.4, upper: 3.4, upperCount: 3, rowsTop: 13.6 };
+
 test('photoBand_aboveTheGroundStorey_startsAtOneStoreyAndTheMatchingTextureFraction', () => {
-  // 13.6 m of pre-1850 wall: 4 storeys of 3.4 m, the photo covers the upper three
-  const band = photoBand(13.6, 'pre1850');
+  // 13.6 m of wall in 4 storeys of 3.4 m: the photo covers the upper three
+  const band = photoBand(13.6, FOUR_EQUAL);
   assert.ok(Math.abs(band.offset - 3.4) < 1e-9);
   assert.ok(Math.abs(band.v0 - 0.25) < 1e-9);
   // the upper floors keep their scale: texture share equals wall share
   assert.ok(Math.abs((13.6 - band.offset) / 13.6 - (1 - band.v0)) < 1e-9);
 });
 
+test('photoBand_285611275_startsOverTheShop', () => {
+  const band = photoBand(8.2, storeyLayout(8.2, 'pre1850', 'mixed'));
+  assert.ok(Math.abs(band.offset - 3.4) < 1e-9 && Math.abs(band.v0 - 3.4 / 8.2) < 1e-9, JSON.stringify(band));
+});
+
 test('photoBand_withOneStoreyOnly_hasNoUpperFloorsToShow', () => {
-  assert.equal(photoBand(3.2, 'pre1850'), null);
-  assert.equal(photoBand(2.4, 'modern'), null);
+  assert.equal(photoBand(3.2, storeyLayout(3.2, 'pre1850', 'mixed')), null);
+  assert.equal(photoBand(2.4, storeyLayout(2.4, 'modern', 'mixed')), null);
 });
 
 test('photoBandAbove_rowsStartAtTheGround_bandUnchanged', () => {
-  const band = photoBand(13.6, 'pre1850');
+  const band = photoBand(13.6, FOUR_EQUAL);
   assert.equal(photoBandAbove(band, 0, 13.6), band);
   assert.equal(photoBandAbove(band, band.offset, 13.6), band);
   assert.equal(photoBandAbove(null, 3, 13.6), null);
@@ -113,7 +155,7 @@ test('photoBandAbove_rowsStartAtTheGround_bandUnchanged', () => {
 
 test('photoBandAbove_rowsTwoStoreysUp_bandStartsThere_textureCutToMatch', () => {
   // #1543: 4 storeys of 3.4 m; the crop maps v0 0.25 at 3.4 m to 1 at 13.6 m, so 6.8 m is v 0.5
-  const above = photoBandAbove(photoBand(13.6, 'pre1850'), 6.8, 13.6);
+  const above = photoBandAbove(photoBand(13.6, FOUR_EQUAL), 6.8, 13.6);
   assert.ok(Math.abs(above.offset - 6.8) < 1e-9 && Math.abs(above.v0 - 0.5) < 1e-9, JSON.stringify(above));
-  assert.equal(photoBandAbove(photoBand(13.6, 'pre1850'), 13.6, 13.6), null);
+  assert.equal(photoBandAbove(photoBand(13.6, FOUR_EQUAL), 13.6, 13.6), null);
 });

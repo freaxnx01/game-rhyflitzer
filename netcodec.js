@@ -5,7 +5,7 @@
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
 
-export const CODE_VERSION = 7;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message)
+export const CODE_VERSION = 8;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -18,7 +18,7 @@ const DENY_REASONS = ['class', 'full', 'started'];
 // ---- binary pose record (#835) ----
 export const POSE_BYTES = 36;       // the record size: byteLength of a pose, asserted by the tests and read by part b
 export const POSE_KIND = 1;         // u8 at byte 0: this record kind; other kinds are refused, room is left for #836/#837
-export const START_MODES = ['cruise', 'race'];  // the modes a 'start' message may carry; 'race' adds t0/now (#837)
+export const START_MODES = ['cruise', 'race', 'sumo'];  // the modes a 'start' message may carry; 'race' and 'sumo' add t0/now (#837, #1165)
 const POS_MAX = 50000;              // m: |x| and |z| bound, "region bounds plus margin"
 const Y_MIN = -1000, Y_MAX = 10000; // m: the height band a car can plausibly be in
 const V_MAX = 150;                  // m/s: the speed bound, checked on the combined velocity
@@ -198,6 +198,7 @@ const raceTime = (t) => finite(t) && t >= 0 && t <= RACE_MS;
 const cpIndex = (i, lo) => Number.isInteger(i) && i >= lo && i <= CP_MAX;
 
 export const COURSE_WIRE_MAX = 7;   // #1117: the highest course index a race start may name (five today, room for more)
+export const SPOT_WIRE_MAX = 15;    // #1165: the highest spot index a Sumo start may name
 const SEED_MAX = 0xffffffff;
 const courseField = (m) => {
   const hasCourse = m.course !== undefined, hasSeed = m.seed !== undefined;
@@ -210,6 +211,7 @@ const courseField = (m) => {
 // the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117).
 function parseStart(m) {
   if (!START_MODES.includes(m.mode)) return null;
+  if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot } : null;
   if (m.mode !== 'race') return { type: 'start', mode: m.mode };
   const course = courseField(m);
   return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course } : null;
@@ -232,6 +234,21 @@ function parseBoard(m) {
   const rows = m.rows.map(parseRow);
   if (rows.some((r) => r === null) || new Set(rows.map((r) => r.id)).size !== rows.length) return null;
   return { type: 'board', over: m.over, rows };
+}
+
+// #1165: the host's Sumo match state -- phase, round 1..9, the score (two integers 0..2), the winner slot once there is
+// one, the host-clock T0 of the next fight, and forfeit when the other player left. The host is the only sender.
+const SUMO_PHASES = ['count', 'fight', 'won', 'draw', 'over'];
+const sumoScore = (v) => Number.isInteger(v) && v >= 0 && v <= 2;
+function parseSumo(m) {
+  if (!SUMO_PHASES.includes(m.phase) || !Number.isInteger(m.round) || m.round < 1 || m.round > 9) return null;
+  if (!Array.isArray(m.score) || m.score.length !== 2 || !m.score.every(sumoScore)) return null;
+  if (m.winner !== undefined && m.winner !== 0 && m.winner !== 1) return null;
+  if (m.t0 !== undefined && !finite(m.t0)) return null;
+  if (m.forfeit !== undefined && m.forfeit !== true) return null;
+  const out = { type: 'sumo', phase: m.phase, round: m.round, score: [...m.score] };
+  for (const k of ['winner', 't0', 'forfeit']) if (m[k] !== undefined) out[k] = m[k];
+  return out;
 }
 
 // #1112: s = primary knock sound, l = level 0..1, id stamped by the host only. #1191: k/i/a = kind, index, direction; all or none
@@ -301,6 +318,9 @@ const VALIDATORS = {
   pontoon: parsePontoon,
   // #1280: one signal flare over the sender's car.
   flare: parseFlare,
+  // #1165: the Sumo match state (host to guests) and a guest's "I am out" claim (no fields).
+  sumo: parseSumo,
+  sumoout: () => ({ type: 'sumoout' }),
 };
 
 function parsePlayer(raw, ctx) {

@@ -104,7 +104,7 @@ def test_w_takes_off_from_the_grass_and_the_altitude_plate_shows(server):
         taxi = plane_sim(page, 2)
         up = plane_sim(page, 20, ["KeyW"])
         page.evaluate(FRAMES)
-        plate = page.evaluate("() => { const el = document.getElementById('altplate'); return { hidden: el.hidden, text: el.textContent }; }")
+        plate = page.evaluate("() => { const el = document.getElementById('planeplate'); return { hidden: el.hidden, text: el.textContent }; }")
         kmh = text(page, "#kmhplate")
         b.close()
     assert taxi["ground"] is True

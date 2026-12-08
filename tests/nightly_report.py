@@ -93,10 +93,26 @@ def note(issue, state, run_url):
     return {"kind": "comment", "number": issue["number"], "body": f"{text}\n\n{GREEN if state == 'green' else RED}"}
 
 
+def run_note(issue, state, run_url):
+    text = (f"Every shard reported on main in {run_url}." if state == "green"
+            else f"Broken again on main in {run_url}.")
+    return {"kind": "comment", "number": issue["number"], "body": f"{text}\n\n{GREEN if state == 'green' else RED}"}
+
+
+def run_actions(issues, run_url, broken):
+    owner = next((i for i in issues if marker(RUN_KEY) in (i.get("body") or "")), None)
+    if owner is None:
+        return [broken_issue(run_url)] if broken else []
+    state = last_state(owner)
+    if not broken and state != "green":
+        return [run_note(owner, "green", run_url)]
+    if broken and state == "green":
+        return [run_note(owner, "red", run_url)]
+    return []
+
+
 def plan_actions(results, issues, run_url, broken):
-    actions = []
-    if broken and not any(marker(RUN_KEY) in (i.get("body") or "") for i in issues):
-        actions.append(broken_issue(run_url))
+    actions = run_actions(issues, run_url, broken)
     for test_id in sorted(results):
         state, message = results[test_id]
         owner = owner_of(test_id, issues)

@@ -6,7 +6,7 @@ import { crownFor } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
-import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt } from './timelayer.js';   // #530
+import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn } from './timelayer.js';   // #530; #1241: hallGoneIn
 import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
@@ -34,6 +34,7 @@ import { funnyName, parsePool, rerollName } from './netnames.js';   // #979: fun
 import { createLink, STUN, HOST_ID } from './netlink.js';
 import { openRelay, normalizeRoom } from './relayclient.js';   // #1198: one room code for everyone, through our own signaling relay
 import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTrack, pushPose, sampleRemote, gridPose, tagScale, tagOpacity, fadeAlpha, remoteLamps, knockAllowed, pontoonAllowed, pontoonHostOp } from './netsync.js';   // #835: the clock, the pose track and the start column (#1112: hearGain — the remote horn/knock falloff); #1190: pontoonAllowed, the host's lay/take gate; netClockOffset: ferrisride.js already owns `clockOffset`
+import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
 import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
@@ -57,6 +58,7 @@ import { buildWheel, setWheelAngle, ferrisTriangles, setWheelLights, buildFirewo
 import { RIDE as RIDE_CFG, toWheel, fromWheel, rideIdle, rideBegin, rideStep, rideAngle, rideFeet, rideAction, lowestGondola, gondolaPose, eyeShift, clockOffset } from './ferrisride.js';   // #516
 import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt, ringSpawn, spokeSigns, RING, EXIT, spokeColour, darkAlphaAt, bandAlphaAt, spokeDarkAt, ringNumberSign, RING2_STYLE } from './underground.js';
 import { translate } from './strings.js';
+import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
 import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose } from './carselect.js';
 import { beamSpot } from './beam.js';
@@ -1714,6 +1716,7 @@ function hallRect(f, a0, a1, b0, b1) {   // #411: a rectangle in the hall's own 
 // #445: the terrain under the block falls by some metres along it. The block stands on the terrain at 6c's door (street side),
 // so the hall's storeys are the façade's; a plain concrete foundation skirt runs from there down the slope to the ring's lowest ground.
 function bodenackerBuilding(b, lowest, h) {
+  INT.modern = !!b.modern;   // #1241: the hall follows the register's flag into the time layer
   let L; try { L = bodenackerLayout(b, lowest, h); } catch (e) { console.warn(e.message); return false; }   // fail loudly, never a hole
   const door = bodenackerHouse(L, INT.house).porch.entrance, plinth = bodenackerPlinth(terrainH(door.x, door.z), lowest), base = plinth.floor;
   L = bodenackerLayout(b, base, h);
@@ -2385,7 +2388,7 @@ function signW(txt, kind, x, z, faceDeg) { const tex = kind === 'ch' ? textTex(t
 const RAIL_PTS = WP([[-60, 990], [300, 960], [700, 905], [1100, 850], [1500, 795], [1960, 740]]);   // hand-traced Basel–Koblenz line stand-in
 // #411: the interior state of Bodenackerstrasse 6c -- the walkway hall, the lift, the porch door, the HUD floor. Everything
 // indoor is additive behind INT.hall (null until bodenackerBuilding built it); every glue function guards on it.
-const INT = { hall: null, house: '6c', on: false, group: null, housing: null, lift: null, cabin: null, door: { open: 0, target: 0 }, area: 'out', floor: 0, bodyOff: false, indoors: false, onRoof: false, pad: false, prompt: null, roofDoorOpen: false, roofDoorAmt: 0 };
+const INT = { hall: null, house: '6c', on: false, group: null, housing: null, lift: null, cabin: null, door: { open: 0, target: 0 }, area: 'out', floor: 0, bodyOff: false, indoors: false, onRoof: false, pad: false, prompt: null, roofDoorOpen: false, roofDoorAmt: 0, modern: false };   // #1241: modern -- the register's flag of 6c's building, the hall goes with the shell in 1952
 let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM world only)
 // ---------- build the world ----------
 {
@@ -2814,7 +2817,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #649: swissBUILDINGS3D landmarks; none without measured terrain or outside the region their OSM building is in
   CH_LM = (L && REAL && L.origin) ? chLandmarksFor(await fetch('assets/landmarks/index.json').then(r => r.ok ? r.json() : null).catch(() => null), REGION.id, L.origin, REAL.hdr.base) : [];
   CH_LM_BY_OSM = new Map(CH_LM.filter(c => c.osm != null).map(c => [c.osm, c]));
-  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => isRowHouse(b) || isBodenacker6(b) || CH_LM_BY_OSM.has(b.id));   // #530: special models stay standing in 1952; before the plates, jump entries and the building loop
+  if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => CH_LM_BY_OSM.has(b.id));   // #530: swissBUILDINGS3D landmarks stay standing in 1952; #1241: 6a–6d and the row houses follow the register; before the plates, jump entries and the building loop
   window.__mm.counts.chLandmarks = { placed: [], replaced: [] };
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
@@ -2921,12 +2924,21 @@ function updateLabels(x, z) { LABELS.ticks++; if (!LEVELS.isSurface() || CAVE_MO
 // village; one sprite per village, created the first time its name shows (the web font has loaded by then).
 // #73: not across the Rhine (national border from L.boundaries) and nothing while inside a village
 const VILLAGE_SIGNS = { shown: [], sprites: new Map(), ground: new Map(L ? REGION.villages.map(v => [v.t, terrainH(v.x, v.z)]) : []), border: L ? nationalBorder(L.boundaries, REGION.borderDe) : null };
-function villageTex(t) { return makeTex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 120px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(20,23,29,.85)'; g.strokeText(t, w / 2, h / 2 + 4); g.fillStyle = '#f5efe0'; g.fillText(t, w / 2, h / 2 + 4); }, { alpha: true }); }
-function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = new THREE.Sprite(new THREE.SpriteMaterial({ map: villageTex(t), transparent: true, depthTest: false, depthWrite: false, fog: false })); VILLAGE_SIGNS.sprites.set(t, s); scene.add(s); } return s; }
+// #539: how high the village itself lies -- measured terrain at the sign's anchor plus the region's base, null without
+// measured terrain (a made-up world has no real zero, so the sign stays one line)
+function villageAlt(t) { if (!REAL) return null; const g = VILLAGE_SIGNS.ground.get(t); return g === undefined ? null : altitudeAsl(g, REAL.hdr.base); }
+function villageAltLine(t) { const m = villageAlt(t); return m === null ? '' : tr('altitude', formatAltitude(m, window.GG_LANG, navigator.language)); }
+// #539: a second line with the altitude grows the canvas to 240 px (the name keeps its 120 px in the top 160); an empty
+// line keeps the old 1024x160 canvas, so the sprite aspect and the name's size stay as they were
+function villageTex(t, line = '') { const two = !!line; return makeTex(1024, two ? 240 : 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 120px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(20,23,29,.85)'; g.strokeText(t, w / 2, 84); g.fillStyle = '#f5efe0'; g.fillText(t, w / 2, 84); if (line) { g.font = '700 60px "Barlow Condensed", sans-serif'; g.lineWidth = 9; g.strokeText(line, w / 2, 198); g.fillText(line, w / 2, 198); } }, { alpha: true }); }
+function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = new THREE.Sprite(new THREE.SpriteMaterial({ map: villageTex(t, villageAltLine(t)), transparent: true, depthTest: false, depthWrite: false, fog: false })); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; VILLAGE_SIGNS.sprites.set(t, s); scene.add(s); } return s; }
+// #539: a language switch redraws every built sign, altitude line included
+function relabelVillageSigns() { for (const [t, s] of VILLAGE_SIGNS.sprites) { s.material.map.dispose(); s.material.map = villageTex(t, villageAltLine(t)); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; } }
 function updateVillageNames(x, z) {   // #258: none inside the cave (no sky; the sprites ignore depth, so they would show through the rock)
   VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
   for (const s of VILLAGE_SIGNS.sprites.values()) s.visible = false;
-  VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; s.scale.set(l.h * 1024 / 160, l.h, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2, l.z); });
+  // #539: the sprite keeps the name's world height l.h (the texture's own aspect, so a second line grows it downwards)
+  VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; const img = s.material.map.image, sh = l.h * img.height / 160; s.scale.set(sh * img.width / img.height, sh, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2 + (0.5 - 80 / img.height) * sh, l.z); });
 }
 const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4200);
 // #92: rear-view mirror -- a second camera into a small render target, drawn as a quad in an inset of the main canvas (see drawMirror)
@@ -3177,17 +3189,18 @@ for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); F
 ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group);
 const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
-  INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; scene.add(INT.housing);
+  const on = INT.modern ? ERA.group : scene;   // #1241: the permanent meshes of a modern building go with its shell into the time layer
+  INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; on.add(INT.housing);
   const h = INT.hall, rd = STAIRHALL.roofDoor;   // the dark roof-door panel on the housing's left face
   INT.housingPanel = new THREE.Mesh(obbBox(hallRect(h.frame, rd.a0, rd.a1, h.housing.b0 - 0.02, h.housing.b0), h.levels[STAIRHALL.storeys], h.levels[STAIRHALL.storeys] + rd.h), new THREE.MeshLambertMaterial({ color: 0x3a3f47, emissive: 0x2b2b2b }));
-  scene.add(INT.housingPanel);
+  on.add(INT.housingPanel);
   const p = h.porch, [dx, dz] = h.frame.toWorld(-p.d, STAIRHALL.door / 2);   // the hinged entrance leaf: permanent (visible from far), swings inward on E
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(STAIRHALL.door, STAIRHALL.frontDoor.h, 0.05), new THREE.MeshLambertMaterial({ color: 0x3a3f47, emissive: 0x2b2b2b }));
   leaf.position.set(STAIRHALL.door / 2, STAIRHALL.frontDoor.h / 2, 0);
-  INT.doorLeaf = new THREE.Group(); INT.doorLeaf.position.set(dx, h.levels[0], dz); INT.doorLeaf.add(leaf); scene.add(INT.doorLeaf);
+  INT.doorLeaf = new THREE.Group(); INT.doorLeaf.position.set(dx, h.levels[0], dz); INT.doorLeaf.add(leaf); on.add(INT.doorLeaf);
   const fd = STAIRHALL.frontDoor;   // #467: a dark backing in the façade's doorway while the hall is not built, so the porch glass does not look through the block
   INT.doorPlug = new THREE.Mesh(obbBox(hallRect(h.frame, 0.05, 0.08, fd.b0, fd.b1), h.levels[0], h.levels[0] + fd.h), new THREE.MeshLambertMaterial({ color: 0x2a2c30, emissive: 0x1a1a1a }));
-  scene.add(INT.doorPlug);
+  on.add(INT.doorPlug);
 }
 // Gemeinde boundaries (#48, OSM admin_level 8): a magenta strip on the ground, the road or the water, hidden until G; its own group outside MESH, so applyStyle and the collision code never see it
 const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
@@ -4589,7 +4602,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy) { if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -4897,7 +4910,7 @@ function emitTrainPuff() { const s = TRAIN_SMOKE.pool.find(p => p.userData.age <
 function stepTrainSmoke(dt) { for (const s of TRAIN_SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age, TRAIN_SMOKE); if (!a) { u.age = -1; s.visible = false; continue; } u.x += u.dx * dt; u.z += u.dz * dt; s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // one hit → damage; strength = impactStrength(closing speed), computed by the caller BEFORE the bounce
 function crashHit(strength) { hurt(impactDamage(strength, VEH.mass)); deliveryImpact(strength); }   // #107: the same strength squashes the pizza
-function hurt(amount) { if (WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
+function hurt(amount) { if (NET.sumo || WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
 function startWreck() {
   WRECK_S.on = true; WRECK_S.t = 0; WRECK_S.acc = 0; stopAuto('wreck');   // the autopilot (#18) stops; AUTO_TOASTS has no entry for 'wreck', so no toast
   const wheels = car.userData.wheels, states = detachWheels(wheels.map(w => ({ lx: w.steer.position.x, lz: w.steer.position.z, r: VEH.wheelR })), { x: P.x, y: P.y, z: P.z, th: P.th, vx: P.vx, vz: P.vz, scale: VEH.scale });
@@ -5170,6 +5183,10 @@ const parked = () => parkedBox(FOOT.car, CAR_SIZE);
 // (outdoors every walkway query answers "nothing"), and the interior of a building fills it while the walker is in it (6c, #411).
 const WALKS = emptyWalkways();
 for (const set of [INT.hall && INT.hall.walk, PLAT && PLAT.walk]) if (set) for (const k of Object.keys(WALKS)) WALKS[k] = [...WALKS[k], ...set[k]];   // #411 6c hall + #413 Plattform: new arrays, the same piece objects (door leaves, the cabin slab and wallByTag stay live; nothing is pushed after this)
+const WALKS_NO_HALL = emptyWalkways();   // #1241: 6c is not there in 1952 -- the Plattform's pieces only, the same piece objects
+for (const set of [PLAT && PLAT.walk]) if (set) for (const k of Object.keys(WALKS_NO_HALL)) WALKS_NO_HALL[k] = [...WALKS_NO_HALL[k], ...set[k]];
+const hallGone = () => hallGoneIn(ERA.on, { modern: INT.modern });   // #1241: the 6c hall exists only in the layer its building does
+const walks = () => hallGone() ? WALKS_NO_HALL : WALKS;   // #1241: no hall floor, wall or stair acts on the walker while it is gone
 const ENTER_GLOW = { sprites: new Map(), shown: [], tex: null };   // #409: one pooled additive sprite per entrance
 function enterGlowTexture() {
   if (ENTER_GLOW.tex) return ENTER_GLOW.tex;
@@ -5434,12 +5451,17 @@ function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInsid
 function collideFoot(r) { const under = caveInside(); for (const o of footSolids(P.x, P.z)) { if (!footBlocks(o, P.x, P.z, P.y, under)) continue; const hit = colliderPush(o, P.x, P.z, r); if (hit) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } } }   // #500: the Postautos are solid too (last drawn frame)
 // #412: the walkway walls push too, applied like collideFoot does -- walkwayPush() keeps only those active at the walker's height,
 // so a wall of another storey never moves the walker
-function collideWalkways(r) { for (const hit of walkwayPush(WALKS, P.x, P.z, P.y, r)) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } }
+function collideWalkways(r) { for (const hit of walkwayPush(walks(), P.x, P.z, P.y, r)) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } }   // #1241: walks() -- the gone hall pushes nothing in 1952
 // #411: inside 6c the terrain under the building must not lift the walker -- the EG slab (levels[0]) is the ground source there
-const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : groundH(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(WALKS, x, z, y));
+const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : groundH(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(walks(), x, z, y));
 // #411: the interior state of 6c, stepped from stepOnFoot, the main loop and footSim -- area, roof, HUD floor, the door
 function updateInterior() {
   if (!INT.hall) return;
+  if (hallGone()) {   // #1241: 6c is not there in 1952 -- the walker reads as outdoors, whatever the state says
+    if (INT.indoors || INT.area !== 'out' || INT.prompt) { INT.indoors = false; INT.bodyOff = false; INT.onRoof = false; INT.area = 'out'; INT.prompt = null; }
+    $('mapfloor').hidden = true;
+    return;
+  }
   if (!FOOT.on) {   // in the car or in a dialog: the door still shuts behind the walker, the HUD goes dark
     if (doorShouldClose(INT.hall, P.x, P.z, 'out')) INT.door.target = 0;
     if (INT.indoors || INT.area !== 'out' || INT.prompt) { INT.indoors = false; INT.bodyOff = false; INT.onRoof = false; INT.area = 'out'; INT.prompt = null; }
@@ -5457,7 +5479,7 @@ function updateInterior() {
   $('mapfloor').textContent = hudFloorText('6', INT.floor, window.GG_LANG);
 }
 function interiorFoot() {   // #411: the hall's own walls and ceilings, applied after collideFoot/collideWalkways
-  if (!INT.hall) return;
+  if (!INT.hall || hallGone()) return;   // #1241: nothing of the gone hall acts on the walker
   for (let pass = 0; pass < 2; pass++) for (const h of walkwayPush(INT.hall.walk, P.x, P.z, P.y, WALKER.radius)) { P.x += h.wx * h.pen; P.z += h.wz * h.pen; }
   const fl = footFloorAt(P.x, P.z, P.y), b = headBump({ y: P.y, vy: FOOT.vy }, fl, walkwayCeiling(INT.hall.walk, P.x, P.z, P.y));
   P.y = b.y; FOOT.vy = b.vy;
@@ -5465,6 +5487,12 @@ function interiorFoot() {   // #411: the hall's own walls and ceilings, applied 
 }
 function stepInterior(dt) {
   if (!INT.hall) return;
+  if (hallGone()) {   // #1241: in 1952 the hall is not built or kept near the porch -- the shell went with it
+    INT.door.target = INT.door.open = 0;
+    if (INT.on) disposeInterior();
+    updateInterior();
+    return;
+  }
   updateInterior();
   INT.door.open += (INT.door.target - INT.door.open) * Math.min(1, dt * 4);   // eases to the target and snaps within 0.01
   if (Math.abs(INT.door.target - INT.door.open) < 0.01) INT.door.open = INT.door.target;
@@ -5622,7 +5650,7 @@ function stepOnFoot(dt) {
   LIGHTS.braking = false;
   updateInterior();   // #411: area, indoors, bodyOff, floor, the door target -- before the step moves the walker
   let s = stepFoot({ x: P.x, z: P.z, y: P.y, th: P.th, vy: FOOT.vy, hover: FOOT.hover, ...FOOT.mv }, footInput(keys, touch), dt, footFloorAt);
-  const ceil = walkwayCeiling(WALKS, s.x, s.z, s.y);   // #412: the storey above stops a jump (or a rise) through it
+  const ceil = walkwayCeiling(walks(), s.x, s.z, s.y);   // #412: the storey above stops a jump (or a rise) through it; #1241: walks() -- no ceiling of a gone hall
   if (ceil !== null) s = headBump(s, footFloorAt(s.x, s.z, s.y), ceil);
   FOOT.mv = { lf: s.lf, ls: s.ls, tw: s.tw };   // #895: the eased speeds ride with the walker, whatever pushed it
   const x0 = P.x, z0 = P.z;
@@ -5723,6 +5751,7 @@ window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } =
 window.__mm.heading = () => P.th;
 window.__mm.keysDown = () => Object.keys(keys).filter(k => keys[k]);   // the J dialog must not record a game key (#41)
 window.__mm.hud = () => { const b = bearing(); return { help: !$('help').hidden, compass: `${COMPASS_PTS[Math.round(b / 45) % 8]} ${Math.round(b)}°`, trip: +P.trip.toFixed(3), total: +P.odo.toFixed(3), carVisible: car.visible, bounds: HUD.bounds, shadowVisible: shadowMesh.visible, blinker: HUD.blinker, water: HUD.water, road: HUD.road }; };
+window.__mm.altitude = () => (REAL ? altitudeAsl(P.y, REAL.hdr.base) : null);   // #539: the metres the HUD shows
 window.__mm.lights = () => ({ ...LIGHTS, ...lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn: Math.floor(performance.now() / 350) % 2 === 0 }) });
 // #463: the local lamp materials of the built car (read-only, for the test) -- these are what applyLamps recolours
 window.__mm.carLamps = () => LOCAL_LAMPS.map(l => ({ head: [l.head.color.r, l.head.color.g, l.head.color.b], tail: [l.tail.color.r, l.tail.color.g, l.tail.color.b] }));
@@ -5738,7 +5767,7 @@ window.__mm.labelSprites = () => LABELS.pool.filter(s => s.visible).length;
 window.__mm.labelTick = () => LABELS.ticks;
 window.__mm.labelCache = () => { const live = new Set(LABELS.mat.values()); return { size: LABELS.mat.size, cap: LABELS.cap, live: LABELS.pool.every(s => !s.visible || live.has(s.material)) }; };
 window.__mm.villages = () => VILLAGE_SIGNS.shown.map(l => ({ t: l.t, d: +l.d.toFixed(1), opacity: +l.opacity.toFixed(3), h: +l.h.toFixed(1) }));
-window.__mm.villageSprites = () => [...VILLAGE_SIGNS.sprites].filter(([, s]) => s.visible).map(([t, s]) => ({ t, opacity: s.material.opacity, depthTest: s.material.depthTest, fog: s.material.fog, w: s.scale.x, h: s.scale.y, y: s.position.y, ground: VILLAGE_SIGNS.ground.get(t) }));
+window.__mm.villageSprites = () => [...VILLAGE_SIGNS.sprites].filter(([, s]) => s.visible).map(([t, s]) => ({ t, opacity: s.material.opacity, depthTest: s.material.depthTest, fog: s.material.fog, w: s.scale.x, h: s.scale.y, y: s.position.y, ground: VILLAGE_SIGNS.ground.get(t), alt: s.userData.alt ?? null, lang: s.userData.lang ?? null }));
 window.__mm.villageBorder = () => VILLAGE_SIGNS.border ? VILLAGE_SIGNS.border.length : 0;
 window.__mm.stationSigns = () => STATION_SIGNS.map(s => ({ ...s }));
 window.__mm.raceFlags = () => ({ gifted: !!R.gifted, jumped: !!R.jumped, flown: !!R.flown, planed: !!R.planed, walked: !!R.walked, auto: !!R.auto, pontoon: !!R.pontoon, swapped: !!R.swapped, era: !!R.era });
@@ -5805,6 +5834,7 @@ window.__mm.platHop = () => platHop();   // #701: tests
 window.__mm.onDeck = () => platOnDeck();   // #887: tests
 // #411: the interior of 6c as the tests see it. updateInterior() first, so a headless read is fresh even between frames.
 window.__mm.interior = () => (updateInterior(), { hall: !!INT.hall, built: INT.on, area: INT.area, indoors: INT.indoors, floor: INT.floor, door: INT.door.open,
+  gone: hallGone(), housingShown: INT.housing ? chainVisible(INT.housing.parent) : false,   // #1241: the time layer's verdict on the permanent meshes (buildInterior still swaps the low-poly housing for the real interior, so the node's own flag is not the layer's)
   y: P.y, levels: INT.hall && INT.hall.levels, label: $('mapfloor').textContent, hidden: $('mapfloor').hidden,
   lift: INT.lift && { at: INT.lift.at, y: INT.lift.y, door: INT.lift.door, busy: INT.lift.busy, moving: INT.lift.moving },
   entrance: INT.hall && INT.hall.entrance, porch: INT.hall && INT.hall.porch, groundSlab: INT.group && INT.groundMat ? { meshes: INT.group.children.filter(o => o.material === INT.groundMat).length, offset: INT.groundMat.polygonOffset ? INT.groundMat.polygonOffsetFactor : null } : null, pad: INT.pad, plug: INT.doorPlug ? INT.doorPlug.visible : null });
@@ -6908,6 +6938,7 @@ const NET = {
   name: null,          // the name this device says hello with
   autoName: null,      // the generated name sitting in the field, or null
   nameCustom: false,   // true when the player typed a name distinct from the generated one
+  sumo: null,          // #1165: the Sumo match while one runs (see sumoStart)
   bad: 0,              // inbound messages parseMessage refused, over the whole session (__mm.net().bad)
   slots: new Map(),    // host only: netlink peer id -> lobby player id
   slot: null,          // host only: the peer id the code on screen belongs to
@@ -7169,6 +7200,8 @@ function netHostMessage(peerId, msg) {
     else return;                                             // a take with none: nothing changes
     netBroadcastPontoon(); return;
   }
+  if (msg.type === 'sumo') { NET.bad++; return; }   // #1165: the verdict is the host's to send, never a guest's
+  if (msg.type === 'sumoout') { netHostSumoOut(id); return; }   // #1165: a guest says its own car is out
   if (msg.type === 'cp') { if (NET.race?.state && NET.race.go) netHostPass(id, msg.i, raceMs(), peerId); return; }   // #837 part c, #1022: the host stamps a guest's pass from its own clock (never msg.t), and only once go — defense in depth vs. a forged/early pass
   if (msg.type === 'finish') { if (NET.race?.state && NET.race.go) netHostFinish(id, raceMs(), peerId); return; }   // #837 part d: the finish is stamped from the host's clock too
   if (msg.type === 'pick') {
@@ -7194,6 +7227,7 @@ function netHostBroadcast() {
 function netHostDrop(peerId) {
   const id = NET.slots.get(peerId);
   const gone = id === undefined ? null : NET.lobby.players.find((p) => p.id === id);
+  if (id !== undefined) sumoForfeitBy(id);   // #1165: a player who leaves mid-match loses it; the other wins by forfeit
   if (id !== undefined) { NET.lobby = removePlayer(NET.lobby, id); NET.slots.delete(peerId); }
   NET.link.close(peerId);
   if (gone) toast(tr('mpGuestLeft', gone.name), TOAST_S.event);
@@ -7206,12 +7240,14 @@ function netGuestMessage(msg) {
   if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.d ?? null); else NET.bad++; return; }   // #1190: the pontoon bridge arrives only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
-    if (msg.mode === 'race' && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
+    if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
+    if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
-    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null);   // #1117: the host named the course
+    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null);   // #1117: the host named the course
     return;
   }
   if (msg.type === 'pong') { NET.clock = addClockSample(NET.clock, msg.a, msg.b, performance.now()); NET.offset = netClockOffset(NET.clock); return; }
+  if (msg.type === 'sumo') { netGuestSumo(msg); return; }   // #1165: the host's match state
   if (msg.type === 'board') { if (NET.race) netApplyBoard(msg.rows, msg.over); return; }   // #837 part c: the host's standings
   if (msg.type === 'cpno') { if (NET.race) { NET.race.cpno = (NET.race.cpno ?? 0) + 1; netReopenCp(msg.i); } return; }   // #837 part c: a refused pass reopens the checkpoint
   if (msg.type === 'back') { if (NET.session) netBackToLobby(); return; }   // #837 part d: the host went back to the lobby
@@ -7274,9 +7310,13 @@ function renderLobby() {
   $('mpgo').disabled = !ready;
   $('mprace').hidden = !host || NET.session;
   $('mprace').disabled = !ready;
+  // #1165: Sumo is a duel -- hidden like the race, disabled with a hint when the field is not exactly two
+  $('mpsumo').hidden = !host || NET.session || !sumoSpotsHere().length;
+  $('mpsumo').disabled = !ready || lobby.players.length !== 2;
   // part c (#921 review): the start hint lives in the status line, not the button title -- a title is invisible on touch
   // and goes stale on a language switch; renderLobby re-runs on gg-langchange, so the text stays current.
   $('mplobbystatus').textContent = ready ? tr('mpAllReady') : lobby.players.length < 2 ? tr('mpNeedMore') : tr('mpGoHint');
+  if (host && !NET.session && lobby.players.length > 2 && sumoSpotsHere().length) $('mplobbystatus').textContent += ' · ' + tr('mpSumoTwoOnly');
 }
 function netSetReady(on) {
   if (NET.role === 'H') { NET.lobby = setReady(NET.lobby, NET.you, on); netHostBroadcast(); return; }
@@ -7356,9 +7396,10 @@ function netBump() {
 const hostNow = () => performance.now() + (NET.role === 'H' ? 0 : NET.offset ?? 0);
 
 // #837: the own car stands on the grid until T0 (host clock)
-const netHeld = () => !!NET.race && !NET.race.go && hostNow() < NET.race.t0;
+const netHeld = () => (!!NET.race && !NET.race.go && hostNow() < NET.race.t0) || sumoHeld();
 // from the loop: 3-2-1 in big toasts, then Go! -- the race clock starts at T0, not at the first movement
 function stepNetRace() {
+  if (NET.sumo) { stepNetSumo(); renderSumoHud(); return; }   // #1165: Sumo has its own rounds, no race state
   // #1119: the standings table refreshes from the loop (throttled to 4 Hz), so the metres follow the remote poses
   if (NET.race?.board && performance.now() - (NET.oppAt ?? 0) > 250) { NET.oppAt = performance.now(); renderNetBoard(); }
   // #837 part d: 60 s after the first finish the host writes off everyone still running
@@ -7425,9 +7466,10 @@ function netResultHtml(rows) {
   };
   return `<h3>${esc(tr('mpResultTitle'))}</h3>` + s.map((r) => `<div class="mp-row"><b>${r.pos}. ${esc(r.name)}</b><em>${esc(line(r))}</em></div>`).join('');
 }
-function showNetResult(rows) {
+function showNetResult(rows) { showResultDialog(netResultHtml(rows)); }
+function showResultDialog(html) {   // #1165: the race's result dialog, shared with Sumo
   const host = NET.role === 'H';
-  $('mpresult').innerHTML = netResultHtml(rows); $('mpresult').hidden = false;
+  $('mpresult').innerHTML = html; $('mpresult').hidden = false;
   $('mprematch').hidden = !host; $('mprematch').disabled = !NET.lobby || NET.lobby.players.length < 2;
   $('mpback').hidden = !host;
   $('mplobby').hidden = false; renderLobby();
@@ -7462,7 +7504,122 @@ function netReopenCp(i) {
   (NET.race.cpHold ??= new Set()).add(i);   // #1184: held until the car leaves this checkpoint, like the finish (#1169)
 }
 
-function netStartSession(mode = 'cruise', t0 = null, course = null) {
+
+// ---------- #1165: Sumo -- two cars, one ring, the first out loses the round; best of 3 ----------
+// The rules are pure (netsumo.js). The host owns the match; each device detects only its own exit (the guest asks with
+// `sumoout`, the host checks it against that guest's buffered poses); every verdict goes out as one `sumo` message.
+const sumoSpotsHere = () => NSUMO.SUMO_SPOTS[REGION.id] ?? [];
+const sumoHeld = () => !!NET.sumo && NET.sumo.fightStart === null && hostNow() < NET.sumo.t0;   // #1165: on the ring start pose until Los!
+const sumoDist = (spot, x, z) => Math.hypot(x - spot.x, z - spot.z);
+// the ring: a glowing strip on the terrain (the checkpoint material) with an opaque line in it, plus a sign outside the line
+function sumoBuildRing(spot) {
+  const r = NSUMO.SUMO.radius, n = 96, grp = new THREE.Group(), pos = [], idx = [], line = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, groundH(x, z, -Infinity) + 0.15, z); }
+    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, groundH(x, z, -Infinity) + 0.3, z);
+    const a0 = 2 * i, b0 = 2 * i + 1, c0 = 2 * ((i + 1) % n), d0 = c0 + 1;
+    idx.push(a0, b0, c0, b0, d0, c0);
+  }
+  const strip = new THREE.BufferGeometry(); strip.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); strip.setIndex(idx);
+  const edge = new THREE.BufferGeometry(); edge.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+  grp.add(new THREE.Mesh(strip, cpMat), new THREE.LineLoop(edge, new THREE.LineBasicMaterial({ color: 0xffc61a })));
+  const tex = makeTex(256, 128, (g, w, h) => { g.fillStyle = '#16202c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffc61a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffc61a'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr('sumoSign'), w / 2, h / 2 + 4); }, { alpha: true });
+  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = groundH(x, z, -Infinity);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), new THREE.MeshLambertMaterial({ color: 0x555b66 })); post.position.y = 1.7;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); board.position.y = 4;
+  sign.add(post, board); sign.position.set(x, y, z); grp.add(sign);
+  scene.add(grp); return grp;
+}
+function sumoDropRing(grp) {
+  if (!grp) return;
+  scene.remove(grp);
+  grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== cpMat) { o.material.map?.dispose(); o.material.dispose(); } });
+}
+function sumoStart(spotIdx) {
+  const spot = sumoSpotsHere()[spotIdx], ids = NET.lobby.players.map((p) => p.id).sort((a, b) => a - b);
+  const names = ids.map((id) => NET.lobby.players.find((p) => p.id === id).name);
+  return { match: NSUMO.createMatch(spot), spotIdx, slot: ids.indexOf(NET.you), ids, names, t0: null, fightStart: null, live: false, outSent: false, shown: null, bannerAt: 0, ring: sumoBuildRing(spot), dist: null };
+}
+// everyone, every round: both cars back on their ring start poses, held until t0
+function sumoRound(t0) {
+  const s = NET.sumo;
+  Object.assign(s, { t0, fightStart: null, live: false, outSent: false, shown: null, match: { ...s.match, phase: 'count', outs: [] } });
+  P.safe = NSUMO.ringStart(s.match.spot, s.slot); resetCar();
+}
+function sumoSend(msg) { NET.link.broadcast({ type: 'sumo', ...msg }); }
+function sumoWire(m, extra = {}) { return { phase: m.phase, round: m.round, score: m.score, ...(m.winner !== undefined ? { winner: m.winner } : {}), ...(m.forfeit ? { forfeit: true } : {}), ...extra }; }
+// a verdict (host: its own, guest: the host's message) shows as a banner; the match end goes through the race result path
+function sumoShow(m) {
+  const s = NET.sumo; if (!s) return;
+  s.live = false; s.match = { ...s.match, ...m, outs: [] };
+  if (m.phase === 'over') { closePause(); showSumoResult(); return; }
+  s.bannerAt = hostNow() + NSUMO.SUMO.bannerMs;
+  toastBig(m.phase === 'draw' ? tr('sumoDraw') : tr('sumoRoundWon', s.names[m.winner]), NSUMO.SUMO.bannerMs / 1000);
+}
+function sumoHostVerdict(v) {
+  const s = NET.sumo, next = NSUMO.applyVerdict(s.match, v);
+  sumoSend(sumoWire(next)); sumoShow(next);
+}
+// the host's view of the guest's car: its newest pose and whether it is fresh enough to judge on
+function sumoGuestPose() { const poses = NETCARS.get(NET.sumo.ids[1 - NET.sumo.slot])?.track.poses ?? [], q = poses[poses.length - 1]; return q ? { q, fresh: hostNow() - q.t <= NSUMO.SUMO.staleMs } : { q: null, fresh: false }; }
+function stepNetSumo() {
+  const s = NET.sumo, now = hostNow(), spot = s.match.spot, d = sumoDist(spot, car.position.x, car.position.z);
+  s.dist = d;
+  if (s.match.phase === 'over') return;
+  if (s.t0 !== null && !s.live && s.fightStart === null && s.match.phase === 'count') {
+    const left = Math.ceil((s.t0 - now) / 1000);
+    if (left > 0) { if (left <= 3 && left !== s.shown) { s.shown = left; toastBig(String(left)); } return; }
+    s.live = true; s.fightStart = s.t0; toastBig(tr('mpRaceGo'));
+  }
+  if (!s.live) { if (NET.role === 'H' && s.bannerAt && now >= s.bannerAt) { s.bannerAt = 0; const t0 = now + RACE.countdown; sumoRound(t0); sumoSend({ phase: 'count', round: s.match.round, score: s.match.score, t0 }); } return; }
+  if (!s.outSent && NSUMO.isOut(spot, car.position.x, car.position.z)) {   // only the own exit is ever detected here
+    s.outSent = true; s.outAt = now;
+    if (NET.role === 'H') s.match = NSUMO.noteOut(s.match, s.slot, now); else NET.link.send(HOST_ID, { type: 'sumoout' });
+  } else if (s.outSent && NET.role !== 'H' && now - s.outAt >= 250) { s.outAt = now; NET.link.send(HOST_ID, { type: 'sumoout' }); }   // a claim may beat the pose that crossed the line and be refused: repeat it until the verdict (the host keeps only the first exit)
+  if (NET.role !== 'H') return;
+  const g = sumoGuestPose(), gd = g.q ? sumoDist(spot, g.q.x, g.q.z) : 0, dists = s.slot === 0 ? [d, gd] : [gd, d];
+  const v = NSUMO.judge(s.match, now, s.fightStart, dists, g.fresh);
+  if (v.verdict) sumoHostVerdict(v);
+}
+// host: a guest said its car is out. Refused (NET.bad) before Los!, after the verdict, or without a pose near the line.
+function netHostSumoOut(id) {
+  const s = NET.sumo;
+  if (!s || !s.live || s.match.phase !== 'count') { NET.bad++; return; }
+  const poses = (NETCARS.get(id)?.track.poses ?? []).filter((q) => q.t >= hostNow() - 1000);
+  if (!NSUMO.claimPlausible(s.match.spot, poses)) { NET.bad++; return; }
+  s.match = NSUMO.noteOut(s.match, s.ids.indexOf(id), hostNow());
+}
+// guest: the host's state. count = the next round with its new t0; won / draw = a banner; over = the result.
+function netGuestSumo(msg) {
+  const s = NET.sumo; if (!s) { NET.bad++; return; }
+  const m = { phase: msg.phase, round: msg.round, score: msg.score, winner: msg.winner, forfeit: msg.forfeit };
+  if (msg.phase === 'count') { s.match = { ...s.match, round: msg.round, score: msg.score }; sumoRound(msg.t0 ?? hostNow() + RACE.countdown); return; }
+  if (msg.phase === 'fight') return;
+  sumoShow(m);
+}
+function sumoForfeitBy(leaverId) {
+  const s = NET.sumo; if (!s || s.match.phase === 'over') return;
+  const slot = s.ids.indexOf(leaverId); if (slot < 0) return;
+  const next = NSUMO.forfeit(s.match, slot);
+  sumoSend(sumoWire(next)); sumoShow(next);
+}
+function sumoResultHtml() {
+  const s = NET.sumo, m = s.match;
+  return `<h3>${esc(tr('sumoResultTitle'))}</h3><div class="mp-row"><b>${esc(tr(m.forfeit ? 'sumoForfeit' : 'sumoMatchWon', s.names[m.winner]))}</b><em>${m.score[0]} : ${m.score[1]}</em></div>`;
+}
+function showSumoResult() { showResultDialog(sumoResultHtml()); }
+function renderSumoHud() {
+  const s = NET.sumo, hud = $('sumohud'); hud.hidden = !s;
+  if (!s) return;
+  const left = s.live && s.fightStart !== null ? Math.max(0, Math.ceil((NSUMO.SUMO.roundMs - (hostNow() - s.fightStart)) / 1000)) : NSUMO.SUMO.roundMs / 1000, d = s.dist ?? 0, k = Math.min(1, d / NSUMO.SUMO.radius);
+  $('sumoscore').textContent = `${s.match.score[s.slot]} : ${s.match.score[1 - s.slot]}`;
+  $('sumotime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('sumoedgebar').style.width = `${Math.round(k * 100)}%`; $('sumoedge').classList.toggle('red', k >= 0.8);
+  $('sumoedgetext').textContent = tr('sumoEdge', Math.max(0, Math.round(NSUMO.SUMO.radius - d)));
+}
+
+function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null) {
   if (NET.session) return;
   NET.session = true;
   SFX.start();                                                     // #1114: the engine voice (every single-player button does this before startRace)
@@ -7473,6 +7630,7 @@ function netStartSession(mode = 'cruise', t0 = null, course = null) {
   NET.race = race ? { t0, shown: null, go: false } : null;
   if (race && NET.role === 'H') NET.race.state = createRace(NET.lobby, CPS.length);
   P.safe = (race ? raceGrid : gridPose)([START.x, START.z, START.th], NET.you); resetCar();
+  if (mode === 'sumo') { NET.sumo = sumoStart(spot); sumoRound(t0); }   // #1165: ring, sign and the first count; the cars stand on the ring start poses
   camPos.set(P.x + 12, P.y + 5, P.z);
   syncNetCars();
   NET.poseTimer = setInterval(netSendPose, POSE_MS);
@@ -7486,6 +7644,7 @@ function netEndSession() {
   knockSentAt = {}; knockSeen = {}; pontoonSeen = {}; flareSeen = {}; flareSentAt = null;   // #1112/#1179/#1190/#1280: a fresh session does not inherit the last drive's knock, pontoon and flare gates
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
   Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
+  if (NET.sumo) { sumoDropRing(NET.sumo.ring); NET.sumo = null; $('sumohud').hidden = true; }   // #1165
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
   $('netboard').hidden = true; document.body.style.removeProperty('--trdrop'); document.body.style.removeProperty('--trbottom');   // #1281: and so does the standings table, so the minimap moves back up; #1351: and the Navi back up to its own top edge
@@ -7807,10 +7966,18 @@ function netSessionPick() {
 // #837 part d, host: the same field again, a fresh countdown. The remote car meshes are rebuilt from the cached glTFs.
 function netRematch() {
   if (NET.role !== 'H' || !NET.lobby || NET.lobby.players.length < 2) return;
+  const lastSumo = NET.sumo;   // #1165: a Sumo rematch is Sumo again, at another spot
   netEndSession();
+  if (lastSumo) { netStartSumo(lastSumo.spotIdx); return; }
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
   NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
   netStartSession('race', t0, course);
+}
+// #1165: the host starts a Sumo match at a spot drawn away from the previous one
+function netStartSumo(previous) {
+  const spot = NSUMO.drawSpot(sumoSpotsHere(), Math.random, previous), now = performance.now(), t0 = now + RACE.countdown;
+  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot });
+  netStartSession('sumo', t0, null, spot);
 }
 // #837 part d / #1110: the host takes everyone back to the lobby; the link stays, the next mode is picked there
 function netHostToLobby() {
@@ -7897,6 +8064,7 @@ $('mprace').onclick = () => {
   NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
   netStartSession('race', t0, course);
 };
+$('mpsumo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby) || NET.lobby.players.length !== 2) return; netStartSumo(undefined); };
 $('mprematch').onclick = netRematch;
 $('mpback').onclick = netHostToLobby;
 $('pauselobby').onclick = netHostToLobby;
@@ -7926,7 +8094,8 @@ async function openJoinLinkAtLoad() {
 openJoinLinkAtLoad();
 window.addEventListener('hashchange', openJoinLink);
 listenForJoin({ id: TAB_ID, open: () => new BroadcastChannel('rhyflitzer-join'), canAccept: () => !REGION.generated && !NET.role, onJoin: (code) => { if (joinWithCode(code)) toast(tr('mpJoinReceived')); } });   // no toast when NET.role appeared between this tab's ready and the go: nothing visibly changed
-window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null });
+window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null, sumo: NET.sumo ? { spot: NET.sumo.spotIdx, round: NET.sumo.match.round, score: NET.sumo.match.score, phase: NET.sumo.match.phase, held: netHeld() } : null });
+window.__mm.sumoSpots = () => sumoSpotsHere().map((sp, n) => { const hs = [terrainH(sp.x, sp.z)]; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; hs.push(terrainH(sp.x + 30 * Math.cos(a), sp.z + 30 * Math.sin(a))); } return { n, x: sp.x, z: sp.z, range: Math.max(...hs) - Math.min(...hs) }; });   // #1165 test hook: the terrain range of each spot
 window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netboard').textContent, rows: [...document.querySelectorAll('#netboard .nb-row')].map((d) => ({ you: d.classList.contains('you'), text: d.textContent, right: d.querySelector('.nb-right')?.textContent ?? null })), result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the place; #1281: the standings table's rows; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
@@ -8023,7 +8192,7 @@ function stepPlaneMode(dt) {
   syncPlaneP(); PLANE.group.userData.prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
-function stepAltPlate() { const el = $('altplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
+function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
 window.__mm.planePose = (o) => {
@@ -8211,11 +8380,15 @@ window.__mm.ostriches = () => ({   // #846: the paddock's debug hook
 const chainVisible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };   // #1240: a node is shown only if every parent up to the scene is too
 window.__mm.advent = () => ({ on: ADVENT_ON, day: ADVENT_ON ? ADVENT_DAY.day : null, year: ADVENT_DAY.year, opened: [...ADV.opened], near: adventNear(), timers: { ...GIFT }, tree: { x: ADVENT.x, z: ADVENT.z, shown: !!ADV.group && chainVisible(ADV.group), drawCalls: ADV.group ? ADV.group.children.length : 0 }, dialogOpen: ADV.open });   // #1422 test hooks: the tree and the calendar
 window.__mm.adventOpen = (day) => adventOpenDoor(day);   // #1422: opens a door as a click would; the gift's first kind, or null
-window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook
+window.__mm.eraSpecials = () => {   // #1240: Hallenbad / radar / Straussenfarm debug hook; #1241: Bodenackerstrasse 6 and the row houses
   const hbAnchor = L && L.anchors.landmarks.hallenbad;
   const hbSolid = hbAnchor ? ERA.solids.find(o => Math.hypot(o.x - hbAnchor.x, o.z - hbAnchor.z) < 1) : null;
+  const b6Solid = ERA.solids.find(o => o.bodenacker6) || null;   // #1241: the block's own OBB, tagged by bodenackerBuilding
+  const rowSolids = (L ? L.buildings.filter(isRowHouse) : []).map(b => ERA.solids.find(o => Math.hypot(o.x - b.rect[0], o.z - b.rect[1]) < 1)).filter(Boolean);   // #1241: the same centre lookup as hbSolid
   return {
     hallenbad: { solidOff: !!hbSolid?.off, shown: HALLENBAD_LABEL ? chainVisible(HALLENBAD_LABEL) : false },
+    bodenacker6: { solidOff: !!b6Solid?.off },
+    rowHouses: { total: rowSolids.length, off: rowSolids.filter(o => o.off).length },
     radar: { shown: SPEEDSIGN ? chainVisible(SPEEDSIGN.group) : false },
     ostriches: { fenceOff: OST.fence.filter(o => o.off).length, fenceTotal: OST.fence.length, visible: OST.visible, steps: OST.steps },
   };
@@ -8564,8 +8737,8 @@ $('timetable').addEventListener('click', (e) => { if (e.target === $('timetable'
 window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view, uic: TTV.uic, line: TTV.line, dir: TTV.dir, page: TTV.page, near: stopNear()?.uic ?? null, text: $('timetable').innerText });   // test hook (#801)
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
-function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); }
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
+function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -8793,10 +8966,11 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   endPlane();   // #1430: the plane is not there in 1952 -- back into the parked car first
-  const wasGone = !ERA.on && goneUnderCar(); stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
+  const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
   ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
   if (!FLY.on && LEVELS.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
+  if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
   if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
@@ -8982,7 +9156,17 @@ function stepHudFade(dt) {
   $('keybar').classList.toggle('ghost', keybarPhase(KEYBAR_FADE, KEYBAR.sig, FADER.t) === 'ghost');
 }
 window.__mm.hudFade = (secs = 0) => { stepHudFade(secs); return { t: FADER.t, phases: phases(FADER), keybar: $('keybar').classList.contains('ghost') ? 'ghost' : 'awake', compass: !!$('compass'), heading: $('maphead').textContent }; };
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(PONTOON.deck, !FLY.on && atRhineBank(pontoonEnv(), P.x, P.z), nearDeck(PONTOON.deck, P.x, P.z)); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); stepAltPlate(); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+// #539: the altitude plate -- the body's own height over the sea (y plus the terrain's base), hidden without measured
+// terrain (a made-up world has no real zero to count from). The DOM is touched only when the text changes.
+function showAltitude() {
+  const m = REAL ? altitudeAsl(P.y, REAL.hdr.base) : null;
+  const text = m === null ? '' : tr('altitude', formatAltitude(m, window.GG_LANG, navigator.language));
+  if (text === HUD.altText) return;
+  HUD.altText = text;
+  $('alt').textContent = $('altline').textContent = text;
+  $('altplate').hidden = $('altline').hidden = m === null;
+}
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(PONTOON.deck, !FLY.on && atRhineBank(pontoonEnv(), P.x, P.z), nearDeck(PONTOON.deck, P.x, P.z)); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);

@@ -7,6 +7,8 @@ export function clearExempt(buildings, keep) {
   return n;
 }
 export function eraShown(entry, on) { return !(on && entry.modern); }
+// #1241: the interior of a modern building is gone in 1952, with its shell -- Bodenackerstrasse 6c's stair hall
+export function hallGoneIn(on, building) { return !!(on && building && building.modern); }
 // #530: a point is on a road gone in 1952 when a modern road covers it and no old one does (d = distance from the centre line, hw = half width).
 export function roadGoneAt(hits) {
   const on = hits.filter(h => h.d <= h.hw);
