@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, isGableDrawn, ringCentre, groundRange,
+  MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, isGableDrawn, ringCentre, groundRange, footprintSamples, plinthBase, PLINTH_MARGIN,
   buildingFacts, nearestBuilding, buildingLines
 } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 
@@ -34,6 +34,27 @@ test('ringCentre_isTheMeanOfTheVertices', () => {
 
 test('groundRange_lowestAndHighestTerrainUnderTheVertices', () => {
   assert.deepEqual(groundRange(square, (x, z) => x + z), { lo: 0, hi: 20 });
+});
+
+test('footprintSamples_longEdge_hasPointsAboutEveryStep', () => {
+  const samples = footprintSamples([[0, 0], [40, 0], [40, 2], [0, 2]], 4);
+  assert.ok(samples.some(([x, z]) => x === 20 && z === 0), 'a midpoint of the long edge');
+  assert.ok(samples.length >= 4 + 2 * 9);
+});
+
+test('groundRange_bumpBetweenVertices_isSeenAlongTheEdge', () => {
+  const dip = (x) => (x > 15 && x < 25 ? -5 : 0);
+  assert.deepEqual(groundRange([[0, 0], [40, 0], [40, 2], [0, 2]], (x) => dip(x)), { lo: -5, hi: 0 });
+});
+
+test('plinthBase_slopeAcrossFootprint_reachesTheLowestGroundMinusMargin', () => {
+  const facts = { base: 49.6, ground: { lo: 43.2, hi: 50.6 } };
+  assert.equal(plinthBase(facts), 43.2 - PLINTH_MARGIN);
+});
+
+test('plinthBase_flatGround_isTheOldBuriedDepth', () => {
+  assert.equal(plinthBase({ base: 400, ground: { lo: 400, hi: 400 } }), 400 - 1.5);
+  assert.ok(plinthBase({ base: 400, ground: { lo: 400.2, hi: 400.3 } }) <= 400 - 1.5 + 1e-9);
 });
 
 test('buildingFacts_gableOnSlope_eavesRidgeAndGwr', () => {
