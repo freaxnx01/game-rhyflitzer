@@ -4043,9 +4043,10 @@ function ringBuild(g = RINGS[0]) {
   for (const L of ROOM.layouts) if (L.ring === g.id) LEVELS.register(L.id, { groundAt: L.groundAt, colliders: gridOf(L.colliders), ceilingAt: L.ceilingAt });
   scene.add(group);
 }
-function disposeGroup(group) {   // free a thrown-away room: its own geometry, materials and textures -- never the forest's shared tree meshes, TEX.grass or the ring's concrete
+function disposeGroup(group) {   // free a thrown-away room: its own geometry (an instanced mesh's too, unless tagged sharedGeometry) and its materials and textures -- never the forest's shared tree meshes, TEX.grass or the ring's concrete
   group.traverse(o => {
-    if (o.isInstancedMesh) o.dispose(); else if (o.geometry) o.geometry.dispose();
+    if (o.isInstancedMesh) o.dispose();   // the instance buffers
+    if (o.geometry && !o.userData.sharedGeometry) o.geometry.dispose();   // #457: also an instanced mesh's own geometry; the forest's shared tree geometry stays
     for (const m of [].concat(o.material || [])) { if (m.map && m.map !== TEX.grass && m.map !== RING_TEX.wall && m.map !== RING_TEX.floor) m.map.dispose(); m.dispose(); }
   });
 }
@@ -4288,7 +4289,7 @@ function stepRide(dt) {   // replaces stepOnFoot while a ride runs: the walker i
 }
 function roomTrees(group, R) {   // #359: the single trees' species meshes (edge mix), about 1000 trees, no shadows
   const r = rng(278), trees = R.trees.map(([x, z, h]) => [x, z, h, R.y, 'edge']);
-  group.add(...speciesMeshes(trees, TREE_GEO.single, trees.map(() => [r(), r()]), false));
+  for (const im of speciesMeshes(trees, TREE_GEO.single, trees.map(() => [r(), r()]), false)) { im.userData.sharedGeometry = true; group.add(im); }   // #457: TREE_GEO is the world's too -- disposeGroup must leave it
 }
 function roomPortal(group, R) {   // #361: the tunnel portal in the tree ring -- a concrete face across the near edge with the 10 x 7 m opening, and the spoke's tunnel (s 30..100) behind it
   const [px, pz] = R.portal.c, a = R.portal.th, f = [Math.cos(a), Math.sin(a)], v = [-f[1], f[0]], y = R.y, mat = CONCRETE(), floorMat = CONCRETE_FLOOR();
@@ -4467,6 +4468,20 @@ function eiffelFootprints() {
 window.__mm.eiffel = () => ROOM.states[0] ? { ...ROOM.states[0], feet: EIFFEL.feet, footHw: EIFFEL.footHw } : null;
 window.__mm.atomium = () => ROOM.states[1] ? { ...ROOM.states[1], feet: ATOMIUM.feet, footHw: ATOMIUM.footHw } : null;   // #355
 window.__mm.fries = () => ROOM.figure && ROOM.group && ROOM.group.children.some(o => o.children.some(c => c.userData.role === 'fries')) ? { ...ROOM.figure, built: ROOM.built } : null;   // #451: the figure of the room built now
+window.__mm.leaveRoom = (k) => {   // #457: build room k and report, per geometry of the room just left, whether three freed it
+  const shared = new Set(['single', 'forest'].flatMap(d => [...Object.values(TREE_GEO[d].crowns), ...Object.values(TREE_GEO[d].trunks)])), rows = [];
+  if (ROOM.group) {
+    const shown = ROOM.models[ROOM.built];   // the loaded object model survives the change (ensureRoom re-attaches it), so it leaves the group first -- as in ensureRoom
+    if (shown && shown.parent === ROOM.group) ROOM.group.remove(shown);
+    ROOM.group.traverse(o => {
+      if (!o.geometry) return;
+      const row = { instanced: !!o.isInstancedMesh, shared: shared.has(o.geometry), disposed: false };
+      o.geometry.addEventListener('dispose', () => { row.disposed = true; }); rows.push(row);
+    });
+  }
+  ringBuild(ringOf(ROOM.layouts[k].id)); ensureRoom(k);   // as jumpBelow: the ring's levels exist before the room is built
+  return rows;
+};
 window.__mm.manneken = () => { const M = ROOM.manneken; return M && ROOM.group ? { x: M.x, z: M.z, th: M.th, y: M.y, loaded: M.loaded, tris: M.tris, height: M.height, colliders: M.colliders, built: ROOM.built } : null; };   // #585: the fountain corner of the room built now
 window.__mm.artemis = () => ROOM.artemis && ROOM.built === ROOM.artemis.built ? { ...ROOM.artemis } : null;   // #488: the Artemis stack and the capsule of the room built now
 window.__mm.rallyhall = () => ROOM.rallyhall && ROOM.built === ROOM.rallyhall.built ? { ...ROOM.rallyhall } : null;   // #859: the rally hall of the room built now
