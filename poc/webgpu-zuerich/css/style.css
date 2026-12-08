@@ -71,6 +71,11 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 
 .hud-top-left { top: 12px; left: 12px; }
 .hud-top-right { top: 12px; right: 12px; }
+/* the fullscreen button sits left of the state panel */
+.hud-top-right { display: flex; align-items: flex-start; gap: 8px; }
+.fs-toggle { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 18px; line-height: 1; padding: 6px 10px; }
+.fs-toggle:hover { border-color: #8fd8e8; }
+.fs-toggle[hidden] { display: none; }
 .hud-bottom-center { bottom: 34px; left: 50%; transform: translateX(-50%); }
 .hud-bottom-right { bottom: 34px; right: 12px; }
 .hud-bottom-left { bottom: 34px; left: 12px; }

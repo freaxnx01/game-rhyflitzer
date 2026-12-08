@@ -24,6 +24,7 @@ untouched.
   keeps 40 m inside the slice edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
   helicopter model is drawn, and buildings are not obstacles.
+- The button top right (⛶) puts the whole page into fullscreen and back (`js/zuerich-fullscreen.js`, after the game's `#fs-toggle`); hidden where the browser has no fullscreen API.
 - `§` (the key left of `1`, code `Backquote`: `` ` `` on a US keyboard; the game has no second key) records the canvas, as the game does (`record.js`: the
   format mp4/H.264 else webm, 60 fps, the bitrate by size, stop after 10 minutes). A red REC light with the time shows top left; `§` again
   stops and downloads `rhyflitzer-zuerich-YYYYMMDD-hhmmss.<mp4|webm>`. Only the canvas is recorded: the HUD is DOM, and the PoC's engine sound is not

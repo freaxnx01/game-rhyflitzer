@@ -652,3 +652,20 @@ def test_poc_shots(poc_page, tmp_path):
     for shot in shots:
         assert shot.stat().st_size > 0, shot
         assert shot.stat().st_mtime >= started - 1, f"{shot} was not written by this run"
+
+
+def test_fullscreen_button_maximises_the_page_and_back(poc_page):
+    """The button top right puts the whole page into fullscreen, a second click leaves it."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    button = poc_page.locator("#fs-toggle")
+    assert button.is_visible()
+    assert button.get_attribute("aria-pressed") == "false"
+    button.click()
+    poc_page.wait_for_function("document.fullscreenElement === document.documentElement", timeout=5000)
+    assert button.get_attribute("aria-pressed") == "true"
+    assert button.evaluate("b => b !== document.activeElement"), "the button keeps focus, Space/Enter would toggle it again"
+    button.click()
+    poc_page.wait_for_function("document.fullscreenElement === null", timeout=5000)
+    assert button.get_attribute("aria-pressed") == "false"
+    assert errors == []
