@@ -329,9 +329,31 @@ races, i18n, release or hub card. Zürich is not a game region. The Sisseln and 
 ## Jump directory (J, #1538)
 
 `J` opens a searchable directory (German UI, keyboard first: type, arrows, Enter jumps, Esc closes): the spots, nine landmarks
-(OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), every named street, and every street + house number from
-the buildings' `st`/`addr` (ranges such as `3–5` and lists such as `34,36` expanded). Search is case- and umlaut-insensitive and
-matches word starts (`lim 76` finds `Limmatquai 76`). A jump uses the map's beam: the nearest drivable road point, facing the house.
+(OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), the railway stations (below) and **one row per named street**.
+Search is case- and umlaut-insensitive and matches word starts (`lim` finds `Limmatquai`). A jump uses the map's beam: the nearest
+drivable road point, facing the house.
+
+**House numbers are a second step (#1569).** Enter on a street opens the street's numbers from the buildings' `st`/`addr` (ranges such as `3–5`
+and lists such as `34,36` expanded), naturally sorted (2, 2a, 4 ... 10), with `Strasse (Mitte)` first for the street's midpoint. Type to
+filter the numbers, arrows move through the grid, Enter jumps, Esc (or Backspace in the empty field) goes back to the street list.
+`limmatquai 76` in the first step still shows only the street, and Enter jumps straight to Limmatquai 76 (a number the street does
+not have opens the number step with it typed).
+
+**Kreis and Quartier (#1569).** Every row shows `Kreis 1 · Lindenhof` (a street across several Quartiere lists all of them), found by
+point-in-polygon in `data/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
+chips (Enter toggles, Esc returns to the field), or type a token: `k1`, `kreis 1`, `kreis1`, or a Quartier name (`lindenhof gasse`,
+`muehlebach`). A Quartier name alone stays a search for a place of that name (`rathaus` is the landmark), and lists the Quartier
+only when nothing is called so. Without `districts.json` the page has no Kreis/Quartier text and no chips.
+
+`data/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
+`admin_level=9` are the twelve Stadtkreise (`name` `Kreis N`; Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry the number in
+`alt_name`), `admin_level=10` the 34 Quartiere, each assigned to the Kreis it overlaps most. Polygons are in world metres, clipped to the
+slice plus 100 m and simplified to 2 m (8 Kreise and 17 Quartiere reach the slice, 18 KB):
+
+```bash
+osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o boundaries.osm.pbf
+python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/districts.json
+```
 
 ### Bahnhöfe (#1568)
 

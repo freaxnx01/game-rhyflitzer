@@ -295,16 +295,17 @@ def test_spot_keys_move_the_car(poc_page):
     assert errors == []
 
 
-def jump_pose_for(page, label):
-    """The pose the jump directory computes for the entry called `label` (and the entry's group)."""
+def jump_pose_for(page, label, street=None):
+    """The pose the jump directory computes for the entry called `label` (and the entry's group); `street`: a house number of it."""
     return page.evaluate(
-        """(label) => { const e = window.__poc.jump.index.entries.find((x) => x.label === label);
+        """({ label, street }) => { const entries = street ? window.__poc.jump.numbersFor(street) : window.__poc.jump.index.entries;
+        const e = entries.find((x) => x.label === label);
         return { group: e.group, pose: window.__poc.jump.poseFor(e) }; }""",
-        label,
+        {"label": label, "street": street},
     )
 
 
-def test_j_opens_the_jump_directory_and_enter_jumps_to_the_address(poc_page):
+def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
     assert poc_page.is_hidden("#jump")
@@ -312,17 +313,85 @@ def test_j_opens_the_jump_directory_and_enter_jumps_to_the_address(poc_page):
     assert poc_page.is_visible("#jump")
     assert poc_page.input_value("#jump-q") == ""   # the J itself is not typed
     assert poc_page.locator("#jump-list li").count() == 50
-    poc_page.keyboard.type("limmatquai 76")
-    assert poc_page.locator("#jump-list li").first.text_content().startswith("Limmatquai 76")
-    assert "Adressen" in poc_page.locator("#jump-list li").first.text_content()
+    poc_page.keyboard.type("limmatquai")
+    streets = poc_page.locator("#jump-list li", has_text="Strassen")
+    assert streets.count() == 1   # one row per street, no address rows
+    assert "Kreis 1" in streets.first.text_content()
+    assert poc_page.locator("#jump-list li", has_text="Adressen").count() == 0
     # typed letters (W, A, S, D, T, M ...) drive nothing while the dialog is open
     assert poc_page.evaluate("window.__poc.state().time") == "golden"
-    expected = jump_pose_for(poc_page, "Limmatquai 76")["pose"]
+    poc_page.keyboard.press("ArrowDown")   # the spot row comes first, the street second
+    poc_page.keyboard.press("Enter")
+    assert poc_page.is_visible("#jump")   # the second step: the street's house numbers
+    assert poc_page.locator("#jump-list.numbers").count() == 1
+    assert "Limmatquai" in poc_page.text_content("#jump-title")
+    assert poc_page.locator("#jump-list li").first.text_content() == "Strasse (Mitte)"
+    poc_page.keyboard.type("76")
+    assert poc_page.locator("#jump-list li").first.text_content() == "76"
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Limmatquai 76"
+    assert errors == []
+
+
+def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("limmatquai 76")
+    assert poc_page.locator("#jump-list li").first.text_content().startswith("Limmatquai")
+    assert poc_page.locator("#jump-list li", has_text="76").count() == 0   # the list shows the street only
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
+    poc_page.keyboard.press("Enter")
+    assert poc_page.is_hidden("#jump")
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
+    assert poc_page.text_content("#spot-label") == "Limmatquai 76"
+    assert errors == []
+
+
+def test_j_escape_in_the_numbers_step_goes_back_to_the_streets(poc_page):
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("bahnhofstrasse")
+    poc_page.keyboard.press("ArrowDown")
+    poc_page.keyboard.press("Enter")
+    assert poc_page.locator("#jump-list.numbers").count() == 1
+    poc_page.keyboard.press("Escape")
+    assert poc_page.is_visible("#jump") and poc_page.locator("#jump-list.numbers").count() == 0
+    assert poc_page.input_value("#jump-q") == "bahnhofstrasse"
+    poc_page.keyboard.press("ArrowDown")
+    poc_page.keyboard.press("Enter")
+    poc_page.keyboard.press("Backspace")   # empty field: back as well
+    assert poc_page.locator("#jump-list.numbers").count() == 0
+    poc_page.keyboard.press("Escape")
+    assert poc_page.is_hidden("#jump")
+
+
+def test_j_filter_k1_hides_a_kreis_4_street_and_the_chips_filter_too(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    street = poc_page.evaluate(
+        """() => window.__poc.jump.index.entries.find((e) => e.group === 'Strassen' && e.kreise.length === 1 && e.kreise[0] === 4).label"""
+    )
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type(f"{street}")
+    assert poc_page.locator("#jump-list li", has_text="Kreis 4").count() >= 1
+    poc_page.fill("#jump-q", f"k1 {street}")
+    assert poc_page.locator("#jump-list li.none").count() == 1
+    assert "Kreis 1" in poc_page.text_content("#jump-filter")
+    poc_page.fill("#jump-q", "")
+    poc_page.keyboard.press("Tab")   # into the Kreis chips, Enter toggles the focused one
+    assert poc_page.evaluate("document.activeElement.dataset.kreis") == "1"
+    poc_page.keyboard.press("Enter")
+    assert poc_page.get_attribute("#jump-chips button[data-kreis='1']", "aria-pressed") == "true"
+    texts = poc_page.locator("#jump-list li span").all_text_contents()
+    assert texts and all("Kreis" in t and "1" in t.split("Kreis")[1].split("·")[0] for t in texts), texts[:5]
+    poc_page.keyboard.press("Escape")   # back into the field, the dialog stays open
+    assert poc_page.is_visible("#jump") and poc_page.evaluate("document.activeElement.id") == "jump-q"
     assert errors == []
 
 
