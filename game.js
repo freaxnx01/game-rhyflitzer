@@ -8720,6 +8720,11 @@ $('debuglinks').addEventListener('click', e => { e.stopPropagation(); const b = 
 // #74: ? toggles the legend; neither the button nor the legend copies the panel, and the button drops focus (Enter is the horn)
 function toggleDebugLegend(e) { e.stopPropagation(); const lg = $('debuglegend'); lg.hidden = !lg.hidden; e.currentTarget.setAttribute('aria-expanded', String(!lg.hidden)); e.currentTarget.blur(); }
 $('debughelp').addEventListener('click', toggleDebugLegend);
+// #449: the header line folds the panel on a phone in portrait (CSS shows #debugfold only there). Folding closes the legend,
+// which keeps #touch hidden while it is open; no copy of the panel, no focus left for Enter (horn)
+function closeDebugLegend() { $('debuglegend').hidden = true; $('debughelp').setAttribute('aria-expanded', 'false'); }
+function toggleDebugFold(e) { e.stopPropagation(); const open = $('debug').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(open)); if (!open) closeDebugLegend(); e.currentTarget.blur(); }
+$('debugfold').addEventListener('click', toggleDebugFold);
 // #415: stand every knocked-over prop up again (no copy of the panel, no focus left for Enter = horn)
 $('knockreset').addEventListener('click', e => { e.stopPropagation(); resetProps(); e.currentTarget.blur(); });
 // #591: jump to any ring or room below from the debug panel -- the same targets as the Testhub
@@ -8834,7 +8839,7 @@ debugSection(() => [sizeLine(CAR_SIZE)]);   // #124: the size measured at build 
 debugSection(() => mapLines(TGRID.GW, TGRID.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory)]);   // #1069: frame rate and memory, for phones
-window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden });
+window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });
 if (debugFromQuery(location.search)) toggleDebug();
 // #106 Navi panel: the turn arrow, the stepped distance and the instruction, all from navi.js's description
 function naviDist(d) { return d.unit === 'km' ? new Intl.NumberFormat(window.GG_LANG === 'de' ? 'de-CH' : 'en-GB', { maximumFractionDigits: 1 }).format(d.value) + ' km' : d.value + ' m'; }

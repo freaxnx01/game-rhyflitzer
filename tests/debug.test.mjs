@@ -173,3 +173,8 @@ test('memLine: MB of used / limit; empty without performance.memory', () => {
   assert.deepEqual(memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }), ['mem 894 / 4096 MB']);
   assert.deepEqual(memLine(undefined), []);
 });
+
+test('dbgFoldBtn_bothLanguages_translated', () => {
+  assert.equal(translate('en', 'dbgFoldBtn'), 'Show or hide the debug values');
+  assert.equal(translate('de', 'dbgFoldBtn'), 'Debug-Werte ein- oder ausblenden');
+});
