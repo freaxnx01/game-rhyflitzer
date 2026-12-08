@@ -1,12 +1,11 @@
 // #1493: the PoC's maps, drawn with 2D canvases. The static layers (water, roads, buildings) are painted once into
 // an offscreen canvas of the whole slice; every frame only blits a window of it (minimap) or all of it (big map) and
 // draws the car arrow, so 4000 buildings are never redrawn. North is up (see zuerich-map-math.js).
-import { worldToMap, miniView, blitRect, arrowPoints } from './zuerich-map-math.js';
+import { worldToMap, miniView, blitRect, arrowPoints, mapLayout } from './zuerich-map-math.js';
 
 const LAYER_PX_PER_M = 1;       // the offscreen layer: 2250 px for the 2250 m slice
 const MINI_SPAN = 400;          // m the minimap shows
 const MINI_CSS = 200;           // px
-const BIG_HEIGHT_SHARE = 0.8;   // the big map's share of the viewport height
 const COLORS = {
   ground: '#1f2529', water: '#3f78b8', building: '#8a9099', road: '#d9d3c3', roadMinor: '#b9b3a4',
   car: '#ff5a3c', carEdge: '#ffffff', spot: '#ffd34d', ink: '#e9eef4'
@@ -79,16 +78,17 @@ function drawArrow(ctx, px, py, th, size) {
   ctx.stroke();
 }
 
-function fitCanvas(canvas, cssSize) {
+function fitCanvas(canvas, cssWidth, cssHeight = cssWidth) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const pixels = Math.round(cssSize * ratio);
-  if (canvas.width !== pixels) {
-    canvas.width = pixels;
-    canvas.height = pixels;
+  const width = Math.round(cssWidth * ratio);
+  const height = Math.round(cssHeight * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
   }
-  canvas.style.width = `${cssSize}px`;
-  canvas.style.height = `${cssSize}px`;
-  return pixels;
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+  return ratio;
 }
 
 /**
@@ -100,9 +100,10 @@ export function createMaps({ slice, box, spots, mini, big }) {
   const miniCtx = mini.getContext('2d');
   const bigCtx = big.getContext('2d');
   let mode = 'mini';
+  let full = false;   // Tab held: the map fills the screen, whatever `mode` is
 
   function drawMini(car) {
-    const pixels = fitCanvas(mini, MINI_CSS);
+    const pixels = Math.round(MINI_CSS * fitCanvas(mini, MINI_CSS));
     const view = miniView(car, MINI_SPAN);
     const src = blitRect(view, box, layerSize);
     miniCtx.fillStyle = COLORS.ground;
@@ -115,8 +116,9 @@ export function createMaps({ slice, box, spots, mini, big }) {
     miniCtx.fillText('N', pixels / 2, pixels * 0.1);
   }
 
-  function drawSpot(spot, pixels) {
-    const p = worldToMap(spot.x, spot.z, box, pixels);
+  // `at(x, z)` maps a world point to canvas pixels; `pixels` is the slice's side in canvas pixels
+  function drawSpot(spot, at, pixels) {
+    const p = at(spot.x, spot.z);
     const dot = pixels * 0.008;
     bigCtx.beginPath();
     bigCtx.arc(p.x, p.y, dot * 1.6, 0, Math.PI * 2);
@@ -135,15 +137,30 @@ export function createMaps({ slice, box, spots, mini, big }) {
   }
 
   function drawBig(car) {
-    const pixels = fitCanvas(big, Math.round(window.innerHeight * BIG_HEIGHT_SHARE));
-    bigCtx.drawImage(layer, 0, 0, layerSize, layerSize, 0, 0, pixels, pixels);
-    for (const spot of spots) drawSpot(spot, pixels);
-    const p = worldToMap(car.x, car.z, box, pixels);
+    const layout = mapLayout(full ? 'full' : 'big', window.innerWidth, window.innerHeight);
+    const ratio = fitCanvas(big, layout.width, layout.height);
+    const pixels = Math.round(layout.side * ratio);
+    const ox = Math.round(layout.ox * ratio);
+    const oy = Math.round(layout.oy * ratio);
+    big.classList.toggle('full', full);
+    bigCtx.fillStyle = COLORS.ground;
+    bigCtx.fillRect(0, 0, big.width, big.height);
+    bigCtx.drawImage(layer, 0, 0, layerSize, layerSize, ox, oy, pixels, pixels);
+    const at = (x, z) => {
+      const p = worldToMap(x, z, box, pixels);
+      return { x: p.x + ox, y: p.y + oy };
+    };
+    for (const spot of spots) drawSpot(spot, at, pixels);
+    const p = at(car.x, car.z);
     drawArrow(bigCtx, p.x, p.y, car.th, pixels * 0.014);
     bigCtx.fillStyle = COLORS.ink;
     bigCtx.font = `bold ${Math.round(pixels * 0.03)}px system-ui, sans-serif`;
     bigCtx.textAlign = 'center';
-    bigCtx.fillText('N', pixels / 2, pixels * 0.04);
+    bigCtx.fillText('N', ox + pixels / 2, oy + pixels * 0.04);
+  }
+
+  function showOverlay() {
+    big.parentElement.classList.toggle('open', mode === 'big' || full);
   }
 
   return {
@@ -152,13 +169,22 @@ export function createMaps({ slice, box, spots, mini, big }) {
     },
     toggle() {
       mode = mode === 'mini' ? 'big' : 'mini';
-      big.parentElement.classList.toggle('open', mode === 'big');
+      showOverlay();
       return mode;
+    },
+    get full() {
+      return full;
+    },
+    /** #1531: Tab held shows the whole-screen map; letting go returns to `mode` (the minimap or the M map). */
+    setFull(value) {
+      full = Boolean(value);
+      showOverlay();
+      return full;
     },
     /** car: { x, z, th } */
     draw(car) {
       drawMini(car);
-      if (mode === 'big') drawBig(car);
+      if (mode === 'big' || full) drawBig(car);
     }
   };
 }

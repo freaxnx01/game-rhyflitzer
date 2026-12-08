@@ -34,3 +34,21 @@ export function arrowPoints(px, py, th, size) {
 export function bearingDeg(th) {
   return ((Math.atan2(Math.cos(th), -Math.sin(th)) * 180) / Math.PI + 360) % 360;
 }
+
+const BIG_HEIGHT_SHARE = 0.8;   // the M map's share of the viewport height
+
+/**
+ * How a map canvas lies in a viewport of vw x vh CSS px (#1531). 'big' (the M map) is a square of 80 % of the height;
+ * 'full' (Tab held) fills the whole viewport and the square slice is fitted into it, centred. `ox`, `oy` is where the
+ * slice's top left corner sits in the canvas.
+ */
+export function mapLayout(mode, vw, vh) {
+  const width = Math.max(1, Math.round(vw));
+  const height = Math.max(1, Math.round(vh));
+  if (mode === 'big') {
+    const side = Math.max(1, Math.round(height * BIG_HEIGHT_SHARE));
+    return { width: side, height: side, side, ox: 0, oy: 0 };
+  }
+  const side = Math.min(width, height);
+  return { width, height, side, ox: Math.round((width - side) / 2), oy: Math.round((height - side) / 2) };
+}

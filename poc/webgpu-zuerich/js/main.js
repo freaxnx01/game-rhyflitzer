@@ -243,6 +243,17 @@ async function initApp() {
     return { gas: drive.gas, nitro: drive.nitro };
   });
 
+  // #1531: like the game, a HELD Tab shows the full-screen map; keydown must not move the focus
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (!event.repeat) maps.setFull(true);
+  });
+  window.addEventListener('keyup', (event) => {
+    if (event.code === 'Tab') maps.setFull(false);
+  });
+  window.addEventListener('blur', () => maps.setFull(false));
+
   window.addEventListener('keydown', (event) => {
     if (isDebugKey(event)) {
       event.preventDefault();   // Ctrl+D is also "bookmark"; the drive keys never see it
@@ -319,6 +330,7 @@ async function initApp() {
       heading: car.heading,
       speedKmh: car.speedKmh,
       map: maps.mode,
+      mapFull: maps.full,
       audio: sound.state,
       debug: debug.on,
       lookBack: car.lookBack

@@ -1,7 +1,7 @@
 /* #1493: the Zürich PoC's world -> map transform. North is up; world z grows to the south, so z maps to canvas y. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg, mapLayout } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
 
 const SLICE = { x0: -1125, x1: 1125, z0: -1125, z1: 1125 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -54,4 +54,21 @@ test('bearingDeg_northEastSouthWest', () => {
   near(bearingDeg(0), 90);
   near(bearingDeg(Math.PI / 2), 180);
   near(bearingDeg(Math.PI), 270);
+});
+
+test('mapLayout_bigMap_isASquareOf80PercentOfTheViewportHeight', () => {
+  assert.deepEqual(mapLayout('big', 1920, 1080), { width: 864, height: 864, side: 864, ox: 0, oy: 0 });
+});
+
+test('mapLayout_heldMap_fillsTheViewportAndFitsTheSliceCentred', () => {
+  assert.deepEqual(mapLayout('full', 1920, 1080), { width: 1920, height: 1080, side: 1080, ox: 420, oy: 0 });
+});
+
+test('mapLayout_heldMapOnAPortraitViewport_fitsTheWidth', () => {
+  assert.deepEqual(mapLayout('full', 600, 900), { width: 600, height: 900, side: 600, ox: 0, oy: 150 });
+});
+
+test('mapLayout_smallViewport_neverCollapses', () => {
+  const layout = mapLayout('full', 0, 0);
+  assert.ok(layout.width >= 1 && layout.height >= 1 && layout.side >= 1);
 });

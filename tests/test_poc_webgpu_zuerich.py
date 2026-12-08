@@ -195,6 +195,27 @@ def test_map_key_toggles_big_map(poc_page):
     assert errors == []
 
 
+def test_held_tab_shows_the_full_screen_map(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    size = poc_page.viewport_size
+    poc_page.keyboard.down("Tab")
+    poc_page.keyboard.down("Tab")   # an auto-repeat changes nothing
+    assert poc_page.evaluate("window.__poc.state().mapFull") is True
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+    assert abs(box[0] - size["width"]) <= 2 and abs(box[1] - size["height"]) <= 2, box
+    assert poc_page.evaluate("document.activeElement === document.body")   # Tab did not move the focus
+    poc_page.keyboard.up("Tab")
+    assert poc_page.evaluate("window.__poc.state().mapFull") is False
+    assert not poc_page.is_visible("#map-big") and poc_page.is_visible("#map-mini")
+    poc_page.keyboard.press("KeyM")   # back to the M map: Tab returns to it, not to the minimap
+    poc_page.keyboard.down("Tab")
+    poc_page.keyboard.up("Tab")
+    assert poc_page.evaluate("window.__poc.state().map") == "big" and poc_page.is_visible("#map-big")
+    assert errors == []
+
+
 def test_clean_view_hides_the_minimap(poc_page):
     open_rendered_page(poc_page)
     poc_page.keyboard.press("KeyH")
