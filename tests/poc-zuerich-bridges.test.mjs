@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseMmh } from '../worlds.js';
+import { cutPolyline } from '../world.js';
+import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
+import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { FIXTURE_GRID, tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import {
-  isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges
+  isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges,
+  resolveBridges, bakePieces, bridgesFromPieces, createWallIndex
 } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 
 const flat = (h) => () => h;
@@ -151,4 +158,72 @@ test('parapetWalls_onTheRunOntoTheBank_areLeftOut', () => {
   const [piece] = bridgePieces([road({ tlm: [[0, 8.5], [40, 8.5]] }), bankRoad], dip);
   const walls = parapetWalls(piece, () => -Infinity);
   assert.ok(walls.every((w) => w.ring.every((p) => p[0] >= -0.01)), 'no wall west of the deck end');
+});
+
+// #1551: the tiler resolves the bridges once over the whole frame and bakes the pieces to JSON; the page rebuilds the same API.
+const fixtureWorld = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const fixtureTerrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
+const fixtureRoads = sliceWorld(fixtureWorld).roads;
+const fixtureAt = (x, z) => heightAt(fixtureTerrain, x, z);
+const throughJson = (value) => JSON.parse(JSON.stringify(value));
+const ringKey = (ring) => JSON.stringify(ring);
+
+// `count` points along every piece: on the centre line and off it to either side, each with the deck height and no height.
+function pointsAlong(pieces, count) {
+  const points = [];
+  for (const piece of pieces) {
+    for (let k = 0; k < count; k++) {
+      const t = (piece.len * (k + 0.5)) / count;
+      const [x, z] = cutPolyline(piece.pts, t).at(-1);
+      const side = ((k % 5) - 2) * piece.hw * 0.6;
+      const y = k % 2 ? undefined : profileAlong(piece, t) + 0.3;
+      points.push({ x: x + side * 0.7, z: z + side * 0.7, y });
+    }
+  }
+  return points;
+}
+
+function assertSameBridges(actual, expected, points, label) {
+  for (const { x, z, y } of points) {
+    const a = actual.surfaceAt(x, z, y);
+    const e = expected.surfaceAt(x, z, y);
+    assert.ok(a === e || (a !== null && e !== null && Math.abs(a - e) <= 1e-9), `${label} surfaceAt(${x}, ${z}, ${y}): ${a} vs ${e}`);
+    const wa = new Set(actual.wallsNear(x, z, 6, y ?? e ?? 0).map(ringKey));
+    const we = new Set(expected.wallsNear(x, z, 6, y ?? e ?? 0).map(ringKey));
+    assert.deepEqual(wa, we, `${label} wallsNear(${x}, ${z})`);
+  }
+}
+
+test('bakedBridges_sameSurface', () => {
+  const live = createBridges(fixtureRoads, fixtureTerrain);
+  const baked = bridgesFromPieces(throughJson(bakePieces(resolveBridges(fixtureRoads, fixtureAt))), fixtureAt);
+  assert.ok(live.pieces.length > 100, live.pieces.length);
+  assert.equal(baked.pieces.length, live.pieces.length);
+  assertSameBridges(baked, live, pointsAlong(live.pieces, 2000), 'baked');
+  assert.deepEqual(baked.pieces.map((p) => p.crossing), live.pieces.map((p) => p.crossing));
+  for (const road of fixtureRoads.filter((r) => r.bridge)) {
+    assert.deepEqual(baked.pieceFor(road)?.pts ?? null, live.pieceFor(road)?.pts ?? null, `pieceFor ${road.id}`);
+  }
+});
+
+test('bakedBridges_subset_sameSurfaceOnItsPieces', () => {
+  const resolved = resolveBridges(fixtureRoads, fixtureAt);
+  const home = (piece) => {
+    const [x, z] = cutPolyline(piece.pts, piece.len / 2).at(-1);
+    const tile = tileOf(x, z, FIXTURE_GRID);
+    return tile && tileId(tile.i, tile.j);
+  };
+  const counts = new Map();
+  for (const piece of resolved.pieces) counts.set(home(piece), (counts.get(home(piece)) || 0) + 1);
+  const [busiest] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  const mine = resolved.pieces.filter((piece) => home(piece) === busiest);
+  assert.ok(mine.length >= 10 && mine.length < resolved.pieces.length, `${busiest}: ${mine.length}`);
+  const loaded = bridgesFromPieces(throughJson(bakePieces({ pieces: mine })), fixtureAt);
+  // the same pieces out of the whole frame's resolve: their decks and their walls, openings included
+  const expected = {
+    surfaceAt: createDeckIndex(mine).surfaceAt,
+    wallsNear: createWallIndex(mine.flatMap((piece) => piece.walls)).near
+  };
+  assert.ok(mine.some((piece) => piece.walls.length < parapetWalls(piece, () => -Infinity).length), 'some parapet is opened');
+  assertSameBridges(loaded, expected, pointsAlong(mine, 2000), busiest);
 });
