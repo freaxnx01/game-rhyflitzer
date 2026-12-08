@@ -27,6 +27,14 @@ under *Not in the PoC*. The maintainer wants trams for three reasons at once:
   `public_transport=platform`/`railway=tram_stop`. The timetable comes from GTFS (opentransportdata.swiss, VBZ) for
   stage 2.
 
+Answered by the maintainer later the same day (formerly the open questions):
+
+- **Tram clock:** real Zürich wall time with the weekday timetable every day, as the Postauto. `?t=HH:MM` overrides it.
+- **A tram run:** a free ride, with the delay shown and a summary at the end. No score.
+- **Car hits a tram:** the car bounces off, plus a HUD toast and a counter.
+- **Tram model:** one generic articulated tram, about 43 m in 7 modules, white and blue, no logos, built by the Fable
+  model.
+
 Decisions marked **coordinator's call** below were made while writing this document, not by the maintainer. Each one is
 the default the builder follows unless the maintainer overrides it.
 
@@ -139,7 +147,7 @@ The tiled frame (#1551, 55 km²) holds several times this. The tiler counts it a
 | Night | Real: almost no trams after about 00:30 | Always busy |
 
 The maintainer's decision names the real timetable and GTFS, so **GTFS is decided**. Invented headways are not built,
-not even as a fallback. The empty night is a clock question instead (maintainer question 1).
+not even as a fallback. The empty night is accepted: the clock is real Zürich wall time (maintainer's answer).
 
 ### Where the tram data enters the pipeline
 
@@ -312,7 +320,8 @@ Stage 2 is split in two, so the timetable part does not wait for #1578 (coordina
 ### What is visible
 
 - **Trams** drive their lines at the timetable's positions.
-  - One generic articulated low-floor tram: about 43 m long and 2.4 m wide, in 7 modules, white with a blue band.
+  - One generic articulated low-floor tram (maintainer's decision): about 43 m long and 2.4 m wide, in 7 modules, white
+    with a blue band, no logos.
   - The front display shows the line number in its OSM colour and the destination (`ledText`).
   - Bogies follow the track: each module is placed at its own arc length on the line, so the tram bends through curves
     and switches.
@@ -326,7 +335,8 @@ Stage 2 is split in two, so the timetable part does not wait for #1578 (coordina
   `BUS_HORN` is (coordinator's call). Once the car is clear it departs again.
 - **Collision:** the car's capsule against each module's box. The tram is never moved. The car gets the game's wall
   response with an immovable partner (`collide()` port in `js/zuerich-drive.js`), and the HUD shows *Kollision mit Tram*
-  for two seconds. A counter is kept on `__poc.tram.collisions`. There is no damage, because the PoC has none.
+  for two seconds. A counter is kept on `__poc.tram.collisions`. There is no damage, because the PoC has none
+  (maintainer's decision: bounce, toast, counter).
 - **Delays:** a held tram runs behind its timetable. It runs at up to its line's top speed (maxspeed, else 50 km/h) to
   catch up, and stops waiting at stops it reaches early. A tram more than 120 s late and out of view is re-placed at its
   timetable position (the Postauto's resync idea).
@@ -343,8 +353,7 @@ Stage 2 is split in two, so the timetable part does not wait for #1578 (coordina
 ### Clock
 
 The trams run on `simclock.js` (stepped in tests) over Europe/Zurich wall time, as `postauto.js` does (`zurichSeconds`),
-with the weekday timetable every day. `?t=HH:MM` sets the clock for tests and demos. The clock default is maintainer
-question 1.
+with the weekday timetable every day. `?t=HH:MM` sets the clock for tests and demos. Both are the maintainer's decision.
 
 ### Modules
 
@@ -413,8 +422,8 @@ question 1.
   - 2b on: the state of the next signal.
 - **Cameras:** `V` cycles cab view, chase view and bird's eye.
 - **The end of a run:** at the last stop of the trip inside the frame, or at the frame edge, the run ends with a short
-  summary (stops served, total delay, emergency brakes, collisions), and you are back at the car. There is no score in v1
-  (coordinator's call; maintainer question 2).
+  summary (stops served, total delay, emergency brakes, collisions), and you are back at the car. There is no score
+  (maintainer's decision).
 - Other trams and the dodging logic from stage 2 stay on: there can be a tram ahead of you. The car stays parked where it
   was, as in flight (`F`).
 
@@ -471,7 +480,8 @@ question 1.
 - **Draw calls.** Stage 1 adds up to 4 per tile, about 170 at the 1.5 km ring, about half culled. If that busts the 5 %,
   masts and anchors merge into one instanced mesh per tile, and wires fall back to far-only at more than 300 m.
 - **Clause 5.2 (update duty).** A committed timetable cut goes stale. The page shows the feed version (`feed` in `MMT1`),
-  and the refresh cadence is maintainer question 5.
+  and the cut is refreshed once per timetable year and on every
+  world rebuild (coordinator's call 18).
 
 ## Left to the builder
 
@@ -503,41 +513,15 @@ question 1.
 11. Patrol kinds *Gleis schwebt* (> 5 cm) and *Gleis versinkt* (> 2 cm).
 12. Each stage's fps budget is ≤ 5 % at the comparison spots; `?tram=0` is a measuring hook.
 13. Stage 2 is split into 2a (timetable, collisions) and 2b (signal priority after #1578).
-14. There is one generic tram, about 43 m and 7 modules, white and blue with no logos, built by the Fable model.
+14. (Now the maintainer's decision, see the top.)
 15. Braking 40 m ahead / 1.6 m off the track, a synthesised bell, 10 m between trams, re-place when > 120 s late and out of
     view.
 16. Stage 3 keys: `E` in/out, `G` bell, `O` doors, `Space` emergency brake, `V` cameras, after a key grep. The run ends at
-    the frame edge or the last stop with a summary and no score.
-17. `?t=HH:MM` sets the tram clock; the timetable day is a fp2027 Tuesday outside school holidays.
+    the frame edge or the last stop (the summary without a score is the maintainer's decision).
+17. The timetable day is a fp2027 Tuesday outside school holidays (the clock and `?t=` are the maintainer's decision).
+18. The timetable cut is refreshed once per timetable year, with the feed version shown on the page, and on every world
+    rebuild (terms clause 5.2).
 
 ## Open for the maintainer
 
-1. **What time is it for the trams?**
-   - (a) Zürich wall time, weekday timetable every day, as the Postauto (empty streets after about 00:30).
-   - (b) Always a busy daytime (e.g. 17:30) on its own clock.
-   - (c) Tied to `T`: Golden Hour, Mittag, Blaue Stunde and Nacht each map to a clock time.
-
-   *Pick: (a)* with `?t=` for demos, the same as the game.
-2. **What is a tram run for?**
-   - (a) A free ride with the delay shown and a summary at the end.
-   - (b) Scored punctuality (points per stop on time, penalties).
-   - (c) Missions (e.g. "Bellevue in 4 minutes").
-
-   *Pick: (a)* for the PoC. (b) can come later on the same data.
-3. **What happens when the car hits a tram?**
-   - (a) The car bounces off, a HUD toast, a counter.
-   - (b) Also a crash sound and a short stop (the game's wreck feel).
-   - (c) The run or drive ends.
-
-   *Pick: (a)*. The PoC has no damage model.
-4. **One generic tram or the real fleet?**
-   - (a) One generic articulated tram for all lines.
-   - (b) The VBZ types per line (Tram 2000, Cobra, Flexity), unbranded.
-
-   *Pick: (a)* in stage 2, and (b) only if the scenery asks for it.
-5. **How often is the timetable cut refreshed?** (terms clause 5.2)
-   - (a) Once per timetable year (December), the feed version on the page.
-   - (b) Each time the world is rebuilt.
-   - (c) On a schedule (monthly).
-
-   *Pick: (a) plus (b)*, the same as the Postauto cut today.
+Nothing. The questions were answered on 2026-12-08 (see the top) or settled as coordinator's call 18.
