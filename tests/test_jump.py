@@ -36,9 +36,9 @@ CHIPS = ["All", "Enterable", "Zuzgen", "Mumpf", "Hellikon", "Obermumpf", "Stein"
     + ["Eiken", "Sisseln", "Oeschgen", "Frick", "Wallbach", "Bad Säckingen", "Murg"]   # #782: Enterable moved up beside All; then the CH row, then the DE row
 EIKEN_ROWS = ["DSM-Kamin", "Bahnhof Sisseln"] + (["Bahnhof Eiken"] if WORLD46 else []) + (["LANDI-Turm"] if WORLD81 else []) + ["Südspange Sisslerfeld"] \
     + (["Güggeli-Foodtruck"] if WORLD103 else []) + ["Fahrzeug-Depot"] + ["Crash yard"]   # #553: the depot is an at, listed in any world, after its Gemeinde's last landmark (before the yard)
-ALL_ROWS = (25 if WORLD46 else 18) + (1 if WORLD81 else 0) + (1 if WORLD103 else 0) + (1 if WORLD47 else 0) + (2 if WORLD507 else 0) + 12 + 1 + 5 + 1   # landmarks shown + Random spot; the Südspange (#125), the Bergsee (#94), the Reservoir Hübel (#102) and the Rhein-Wracks (#215) and the Crash yard (#415) and the Fahrzeug-Depot (#553) are fixed points, listed in any world; #715: Kirche Stein became the two churches of Stein; #782: 10 village/halt points + Bahnhof Frick + Bahnhof Mumpf; #846: the Straussenfarm Sisseln
+ALL_ROWS = (25 if WORLD46 else 18) + (1 if WORLD81 else 0) + (1 if WORLD103 else 0) + (1 if WORLD47 else 0) + (2 if WORLD507 else 0) + 12 + 1 + 5 + 1 + 3   # landmarks shown + Random spot; the Südspange (#125), the Bergsee (#94), the Reservoir Hübel (#102) and the Rhein-Wracks (#215) and the Crash yard (#415) and the Fahrzeug-Depot (#553) are fixed points, listed in any world; #715: Kirche Stein became the two churches of Stein; #782: 10 village/halt points + Bahnhof Frick + Bahnhof Mumpf; #846: the Straussenfarm Sisseln; #1417: + A3-Brücke Mumpf, Fridolinskapelle, Rhein-Ufer Sisseln
 SISSELN_ROWS = ["DSM-Wasserturm", "Smile-Kreisel", "Hallenbad Sissila", "Bodenackerstrasse 6", "Bodenackerstrasse 10B", "Sprungschanze"] \
-    + (["Gemeindehaus Sisseln", "Schulhaus Sisseln"] if WORLD46 else []) + (["Neues Schulhaus Sisseln", "Volg Sisseln"] if WORLD507 else []) + ["Straussenfarm Sisseln"]   # #846: after Volg, like in LANDMARK_INFO
+    + (["Gemeindehaus Sisseln", "Schulhaus Sisseln"] if WORLD46 else []) + (["Neues Schulhaus Sisseln", "Volg Sisseln"] if WORLD507 else []) + ["Straussenfarm Sisseln", "Fridolinskapelle", "Rhein-Ufer Sisseln"]   # #846: after Volg, like in LANDMARK_INFO; #1417: the chapel and the Rhine bank follow
 
 
 def open_page(p, server, block_world=False):
@@ -551,7 +551,7 @@ def test_flugplatz_schupfart_is_listed_and_jumpable(server):
         page.keyboard.type("flugplatz")
         page.keyboard.press("Enter")
         c = car(page)
-        assert math.hypot(c["x"] - ax, c["z"] - az) < road + 30
+        assert math.hypot(c["x"] + 1014.6, c["z"] - 4716.9) < 30   # #1417: the jump point (the road end where Staffelweg starts), 221 m from the anchor
         b.close()
 
 
