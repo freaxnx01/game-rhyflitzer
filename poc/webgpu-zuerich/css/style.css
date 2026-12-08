@@ -126,21 +126,6 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   font: inherit;
   cursor: pointer;
 }
-/* #1511: the label over the building the debug window describes; it never takes clicks */
-.debug-mark-label {
-  position: fixed;
-  z-index: 29;
-  transform: translate(-50%, -100%);
-  padding: 2px 8px;
-  border: 1px solid #ffe14a;
-  border-radius: 4px;
-  background: rgba(10, 14, 22, 0.82);
-  color: #ffe14a;
-  font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.debug-mark-label[hidden] { display: none; }
 #debugnote { min-height: 1.4em; color: var(--accent); }
 .spot-label {
   top: 16%;
