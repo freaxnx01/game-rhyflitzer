@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-08 18:31` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) **Bodenackerstrasse 6** and the **Rhyblick row houses** in Sisseln are gone, stair hall and lift included; whoever is inside steps out onto the road.
 - `2026-12-06 23:38` Im Dezember steht beim Fahrzeug-Depot ein grosser **Weihnachtsbaum** mit **Adventskalender**: hinfahren, <kbd>E</kbd> drücken und das Türchen des Tages öffnen; dahinter warten Turbo, stärkerer Nitro, Winterreifen und mehr. Verpasste Türchen lassen sich nachholen, kommende nie.
 - `2026-12-06 22:09` The **Original** look's ambient light now comes from an **evening sky**: walls facing the sun glow **warm**, walls facing away turn **blue**, clearly visible instead of barely.
 - `2026-12-06 21:25` In the **Original** look the ambient light now comes from a real **sky**: walls facing the sun are a touch **warmer**, walls facing away a touch **cooler**. Same overall brightness as before.
