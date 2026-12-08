@@ -6,6 +6,7 @@ import {
   densify, polylineLength, offsetPolyline, makeGrid, gridAdd, gridAddSegment, gridQuery, dropRepeats, PARAPET_REACH,
   bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, profileY, seatEnd, END_SEAT, cutPolyline, nearestOnPolyline
 } from '../../../world.js';
+import { areaDeck, createAreaIndex, areaWalls } from './zuerich-area-decks.js';
 
 const FOOT_CLASSES = new Set(['footway', 'path', 'steps', 'cycleway', 'pedestrian']);
 const JOINT_GAP = 0.5;        // m: two pieces whose ends lie this close are one bridge
@@ -169,7 +170,7 @@ function finishPiece(piece, ends) {
  * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank.
  */
 export function bridgePieces(roads, terrainAt) {
-  const pieces = roads.filter((road) => road.bridge && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
+  const pieces = roads.filter((road) => road.bridge && !road.area && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
   const groundRoads = roads.filter((road) => !road.bridge);
   const ctx = { pieces, groundRoads, terrainAt, done: [] };
   for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {
@@ -327,15 +328,32 @@ export function createBridges(roads, terrain) {
   // carriageway on the deck, or the next carriageway of a wide bridge)
   const roadDecks = createDeckIndex(pieces.filter((piece) => !piece.foot));
   const openTo = (piece) => (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity);
-  const walls = createWallIndex(pieces.flatMap((piece) => parapetWalls(piece, openTo(piece))));
+  // #1545: squares over the water (the Rathausbrücke) are decks too, open where a road or a road deck meets their outline
+  const areas = roads.filter((road) => road.area).map(areaDeck);
+  const areaIndex = createAreaIndex(areas);
+  const openToAreas = (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y) ?? -Infinity);
+  const walls = createWallIndex([
+    ...pieces.flatMap((piece) => parapetWalls(piece, openTo(piece))),
+    ...areas.flatMap((area) => areaWalls(area, openToAreas))
+  ]);
   markCrossings(pieces, roadDecks);
   const byRoad = new Map(pieces.map((piece) => [piece.road, piece]));
+  const byArea = new Map(areas.map((area) => [area.road, area]));
+  const surfaceAt = (x, z, y) => {
+    const line = decks.surfaceAt(x, z, y);
+    const area = areaIndex.surfaceAt(x, z, y);
+    return line === null ? area : area === null ? line : Math.max(line, area);
+  };
   return {
     pieces,
+    areas,
     pieceFor: (road) => byRoad.get(road) || null,
-    surfaceAt: decks.surfaceAt,
+    areaFor: (road) => byArea.get(road) || null,
+    /** Where a carriageway meets a deck area's outline (its height at (x, z) for a deck at y, else -Infinity): no parapet there. */
+    areaOpenAt: openToAreas,
+    surfaceAt,
     wallsNear: walls.near,
     /** The height the car stands on: a deck it is on, else the terrain. */
-    groundAt: (x, z, y) => decks.surfaceAt(x, z, y) ?? terrainAt(x, z)
+    groundAt: (x, z, y) => surfaceAt(x, z, y) ?? terrainAt(x, z)
   };
 }

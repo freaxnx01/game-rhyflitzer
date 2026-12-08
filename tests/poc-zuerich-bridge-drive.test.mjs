@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges, isFootbridge } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -14,6 +15,7 @@ import { createCarSim } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
+slice.roads = markWaterCrossings(slice.roads, slice.water, (x, z) => heightAt(terrain, x, z));
 slice.water = prepareWater(slice, terrain);
 const bridges = createBridges(slice.roads, terrain);
 const sim = createCarSim(slice, bridges);
@@ -79,11 +81,41 @@ function driveAcross(from, to) {
   return { furthest, lowestOverWater, length };
 }
 
-const lines = crossings();
+// #1545: the deck areas (squares over the water, the Rathausbrücke) from the end of one bank road to the end of another: of the
+// ground roads ending on the outline, the two ends at least 30 m apart whose roads lead most straight onto and off the line.
+function areaCrossings() {
+  const unit = (dx, dz) => { const l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  return bridges.areas.map((area) => {
+    const onOutline = ([x, z]) => area.ring.some((p, i) => {
+      const q = area.ring[(i + 1) % area.ring.length];
+      const dx = q[0] - p[0], dz = q[1] - p[1], len2 = dx * dx + dz * dz || 1;
+      const u = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / len2));
+      return Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u) <= 2;
+    });
+    // each road end on the outline with the direction its road leads away from it
+    const ends = slice.roads.filter((r) => !r.bridge && r.pts.length >= 2).flatMap((r) => [
+      { at: r.pts[0], away: unit(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]) },
+      { at: r.pts[r.pts.length - 1], away: unit(r.pts[r.pts.length - 2][0] - r.pts[r.pts.length - 1][0], r.pts[r.pts.length - 2][1] - r.pts[r.pts.length - 1][1]) }
+    ]).filter((end) => onOutline(end.at));
+    let best = null;
+    for (const a of ends) {
+      for (const b of ends) {
+        const length = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]);
+        if (length < 30) continue;
+        const [ux, uz] = unit(b.at[0] - a.at[0], b.at[1] - a.at[1]);
+        const score = -(a.away[0] * ux + a.away[1] * uz) + (b.away[0] * ux + b.away[1] * uz);
+        if (!best || score > best.score) best = { name: `${area.road.n} ${area.road.id}`, a: a.at, b: b.at, length, score };
+      }
+    }
+    return best;
+  }).filter(Boolean);
+}
+
+const lines = [...crossings(), ...areaCrossings()];
 
 test('crossings_coverTheLimmatRoadBridges', () => {
   const names = lines.map((l) => l.name).join(' | ');
-  for (const name of ['Quaibrücke', 'Münsterbrücke', 'Rudolf-Brun-Brücke', 'Bahnhofbrücke', 'Walchebrücke', 'Hilfsbrücke Süd']) {
+  for (const name of ['Quaibrücke', 'Münsterbrücke', 'Rudolf-Brun-Brücke', 'Bahnhofbrücke', 'Walchebrücke', 'Hilfsbrücke Süd', 'Rathausbrücke']) {
     assert.ok(names.includes(name), `${name} missing in ${names}`);
   }
 });

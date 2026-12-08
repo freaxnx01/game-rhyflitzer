@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
-import { mergeGeometries } from './zuerich-mesh.js';
+import { mergeGeometries, capGeometry } from './zuerich-mesh.js';
 import { createRoadSurfaceMaterial, createLampGlobeMaterial, createStructureMaterial } from './zuerich-materials.js';
 
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
@@ -29,9 +29,23 @@ function liftRibbon(ribbon, piece, terrain) {
   }
 }
 
+// #1545: a square over the water (the Rathausbrücke) is paved all over at its deck height, not drawn as a ribbon on its outline.
+function deckAreaSurface(area) {
+  const geometry = capGeometry(area.ring, 0);
+  const position = geometry.attributes.position;
+  for (let v = 0; v < position.count; v++) position.setY(v, area.heightAt(position.getX(v), position.getZ(v)) + ROAD_LIFT);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function buildRoadSurface(roads, terrain, bridges) {
   const geometries = [];
   for (const road of roads) {
+    const area = bridges.areaFor(road);
+    if (area) {
+      geometries.push(deckAreaSurface(area));
+      continue;
+    }
     const piece = bridges.pieceFor(road);
     const ribbon = roadRibbon(piece ? piece.pts : road.pts, Math.max(road.w || 4, 2.5));
     if (ribbon.indices.length === 0) continue;
@@ -101,7 +115,7 @@ function createLampLights(scene) {
 const LAMP_OFFSET_ROOM = 2 * 1.2;
 
 function lampRoads(roads, bridges) {
-  return roads.map((road) => {
+  return roads.filter((road) => !bridges.areaFor(road)).map((road) => {
     const piece = bridges.pieceFor(road);
     return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
   });
