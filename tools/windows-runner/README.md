@@ -40,10 +40,15 @@ Pinned versions (runner, Python 3.12.10, Git, Node 24, SHA-256 each) are at the 
 - `C:\gh-runner` holds the runner credentials: inheritance is removed, only SYSTEM, Administrators and `ghrunner` can read it. The hook
   directory is read-only for `ghrunner`, as is `C:\ms-playwright`. A job can still alter its own runner instance (that is inherent to a
   self-hosted runner and the reason for the same-repo rule).
-- Chromium listens on `127.0.0.1` only. The jobs still reach your LAN, unlike the homelab runners (`lan-block.sh`). Recommended, not scripted
-  (a plain block rule would also block the router as DNS server): a Windows Firewall outbound block rule for user `ghrunner` towards
-  `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16`, with an allow for your DNS server done through the DNS server not being in those ranges or a
-  second rule order you test.
+- Chromium listens on `127.0.0.1` only. The jobs still reach your LAN, unlike the homelab runners (`lan-block.sh`). Recommended, not in the
+  script: a Windows Firewall outbound block rule for user `ghrunner` towards the private ranges. In the Windows Firewall a block always wins
+  over an allow, but no DNS exception is needed: DNS queries go through the DNS Client service (Dnscache, as NetworkService), not as
+  `ghrunner`. The rule as set up on ENTERPRISE (`<SID of ghrunner>` from `(Get-LocalUser ghrunner).SID`):
+
+  ```powershell
+  New-NetFirewallRule -Name ghrunner-block-lan-out -Direction Outbound -Action Block -Profile Any `
+    -LocalUser "D:(A;;CC;;;<SID of ghrunner>)" -RemoteAddress 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,fe80::/10
+  ```
 
 ## Shared GPU and memory
 
