@@ -853,9 +853,10 @@ def test_fullscreen_button_maximises_the_page_and_back(poc_page):
     assert button.get_attribute("aria-pressed") == "false"
     button.click()
     poc_page.wait_for_function("document.fullscreenElement === document.documentElement", timeout=5000)
-    assert button.get_attribute("aria-pressed") == "true"
+    # the label follows the fullscreenchange event, which fires after the state flips
+    poc_page.wait_for_function("document.getElementById('fs-toggle').getAttribute('aria-pressed') === 'true'", timeout=5000)
     assert button.evaluate("b => b !== document.activeElement"), "the button keeps focus, Space/Enter would toggle it again"
     button.click()
     poc_page.wait_for_function("document.fullscreenElement === null", timeout=5000)
-    assert button.get_attribute("aria-pressed") == "false"
+    poc_page.wait_for_function("document.getElementById('fs-toggle').getAttribute('aria-pressed') === 'false'", timeout=5000)
     assert errors == []
