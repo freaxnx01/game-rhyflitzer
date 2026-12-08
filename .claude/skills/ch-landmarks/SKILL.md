@@ -129,6 +129,11 @@ for (const [id, lm] of Object.entries(landmarks)) {
   `gml:id` `ID_`, das zusätzlich ein fremdes Gebäude 690 m weiter enthält. Solche Sammel-Objekte
   ohne eigene Attribute (keine EGID) löst das Skript in ihre Teile auf; der Treffer heisst dann
   `BuildingPart`. Gebäude mit eigener EGID bleiben mitsamt ihren Teilen ein Objekt.
+- **Laufzeit:** Ein Parse einer Stadt-Kachel (z. B. 1091-41, 258 MB zip) dauert 20–25 min und ~4.5 GB RAM; jedes `select()` rechnet danach alle Grundrisse neu (~10 min bei zwei Kacheln). Darum alle Landmarks **in einem Aufruf** exportieren (das Skript parst jede Kachel nur einmal pro Lauf), nicht per `--only` einzeln. Auf agent-jobs mit `nohup … python -u`, `systemd-run --user --scope -p MemoryMax=8G` und `--cache` laufen lassen.
+- **Kirche = mehrere Objekte:** Turm und Schiff können getrennte Top-Level-Objekte sein (St. Peter Zürich: Schiff `OBJEKTART` „Sakrales Gebaeude“, Turm eigenes Building „Sakraler Turm“ mit eigener EGID). Ein Punkt trifft dann nur eines. Lösung: `select.polygon` um beide Grundrisse (Eckpunkte aus den Bounds des Klärungs-Skripts) plus `egids: [...]`, dazu `expect.min_count`.
+- **Dachhöhe:** `roof_max` ist die höchste Geometrie-z, nicht `DACH_MAX` (Landesmuseum: Geometrie 456.2, `DACH_MAX` 432.6, Hauptbahnhof 433.8 gegenüber 425.65).
+- **Lock-Datei:** `landmarks.lock.json → output` steht relativ zum `--out`-Aufruf; bei Export in ein anderes Verzeichnis den Pfad nachziehen.
+- **Hohe Treffer prüfen:** Ein auffällig hoher Wert (Fraumünster 80 m) ist oft ein Turm/Helm als `BuildingPart` im selben Gebäude (hier: Teil mit 14 m² Grundriss, z bis 484.8) und kein verschmolzener Nachbar. Vor dem Anpassen die Teile mit Grundfläche und z-Bereich auflisten (Einmal-Skript, liest dieselben Parser-Funktionen).
 - **Keine Texturen:** Modelle sind untexturiert; Materialien setzt das Spiel.
 - **Normalen:** CityGML garantiert keine konsistente Orientierung. Bei Löchern im Mesh im Spiel
   `side: THREE.DoubleSide` setzen und melden.

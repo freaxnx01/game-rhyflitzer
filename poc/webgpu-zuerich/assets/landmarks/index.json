@@ -1,0 +1,96 @@
+{
+  "landmarks": {
+    "hauptbahnhof": {
+      "name": "Zürich Hauptbahnhof",
+      "file": "hauptbahnhof.glb",
+      "bounds": {
+        "min": [
+          -275.54,
+          5.22,
+          -735.6
+        ],
+        "max": [
+          -93.59,
+          34.82,
+          -575.72
+        ]
+      },
+      "attribution": "© swisstopo"
+    },
+    "landesmuseum": {
+      "name": "Landesmuseum",
+      "file": "landesmuseum.glb",
+      "bounds": {
+        "min": [
+          -271.26,
+          4.62,
+          -851.62
+        ],
+        "max": [
+          -111.66,
+          57.24,
+          -750.52
+        ]
+      },
+      "attribution": "© swisstopo"
+    },
+    "grossmuenster": {
+      "name": "Grossmünster",
+      "file": "grossmuenster.glb",
+      "bounds": {
+        "min": [
+          83.9,
+          12.73,
+          177.22
+        ],
+        "max": [
+          139.78,
+          73.33,
+          227.9
+        ]
+      },
+      "attribution": "© swisstopo"
+    },
+    "eth-hauptgebaeude": {
+      "name": "ETH Hauptgebäude",
+      "file": "eth-hauptgebaeude.glb",
+      "bounds": {
+        "min": [
+          315.38,
+          36.62,
+          -588.29
+        ],
+        "max": [
+          469.08,
+          100.31,
+          -420.57
+        ]
+      },
+      "attribution": "© swisstopo"
+    },
+    "sternwarte-urania": {
+      "name": "Sternwarte Urania",
+      "file": "sternwarte-urania.glb",
+      "bounds": {
+        "min": [
+          -254.88,
+          7.33,
+          -273.07
+        ],
+        "max": [
+          -227.5,
+          61.36,
+          -225.42
+        ]
+      },
+      "attribution": "© swisstopo"
+    }
+  },
+  "origin": {
+    "crs": "EPSG:2056",
+    "e": 2683375.0097175282,
+    "n": 1247374.9992174963,
+    "h": 399,
+    "axes": "x=E-e, y=H-h, z=-(N-n), meters"
+  }
+}
