@@ -417,6 +417,52 @@ def test_audio_starts_on_the_first_key(poc_page):
 
 
 
+PATROL = "window.__poc.patrol"
+FLOATING_HOUSE = 171055156   # its wall foot stands about 1.6 m over the 8 m terrain mesh on the slope west of the Sihl (#1535)
+
+
+def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
+    # #1535: ?patrol=1 starts the patrol around the given centre: the car drives itself, the panel shows, and the house whose
+    # walls float over the drawn ground is flagged as soon as the car comes within 60 m of it
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&patrol=1&cx=-651&cz=-59.4&r=150")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    assert poc_page.evaluate(f"{PATROL}.running") is True
+    assert poc_page.is_visible("#patrol")
+    start = poc_page.evaluate(f"{PATROL}.progress")
+    assert start["rings"] == 2 and start["total"] > 500, start
+    poc_page.wait_for_function(f"() => {PATROL}.progress.s > 30", timeout=300000, polling=500)
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] + 632.9, moved["z"] + 72.1) > 10, moved   # left the route's first node
+    poc_page.wait_for_function(
+        f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=120000, polling=500)
+    findings = poc_page.evaluate(f"{PATROL}.findings")
+    assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
+    assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
+    assert errors == []
+
+
+def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate(f"{PATROL}.running") is False
+    assert poc_page.is_hidden("#patrol")
+    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    poc_page.keyboard.press("KeyP")
+    assert poc_page.evaluate(f"{PATROL}.running") is True
+    poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
+    first = poc_page.evaluate(f"{PATROL}.findings[0]")
+    poc_page.locator(f'#patrol button[data-show="{first["key"]}"]').click()
+    assert poc_page.evaluate(f"{PATROL}.paused") is True
+    at = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(at["x"] - first["view"]["x"], at["z"] - first["view"]["z"]) < 1, (at, first["view"])
+    poc_page.locator("#patrol [data-act=pause]").click()
+    assert poc_page.evaluate(f"{PATROL}.paused") is False
+    poc_page.keyboard.press("KeyP")
+    assert poc_page.evaluate(f"{PATROL}.running") is False
+    assert errors == []
+
+
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
     are never committed."""

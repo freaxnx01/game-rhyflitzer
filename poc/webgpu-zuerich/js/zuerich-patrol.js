@@ -9,7 +9,7 @@ import { patrolRoute, PATROL_RADIUS } from './zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
   terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS
+  checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS
 } from './zuerich-patrol-checks.js';
 
 const SCAN_RADIUS = 60;     // m around the car in which things are measured
@@ -108,6 +108,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, say = (
   }
 
   function autopilot(P, dt) {
+    if (!run) return null;   // finished or stopped earlier in this frame's steps
     const { input, snap } = run.pilot.step(P, dt);
     if (snap) {
       if (snap.reason === 'stuck') add(stuckFinding(copyPose(P)));
@@ -201,6 +202,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, say = (
       if (run && !paused) {
         const { x, z, y } = car.P;
         add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
+        add(checkCarInGround({ x, z, y }, mesh));
         scanClock += dt;
         if (scanClock >= SCAN_EVERY) {
           scanClock = 0;

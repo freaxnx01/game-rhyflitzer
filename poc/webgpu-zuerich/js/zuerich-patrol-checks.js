@@ -16,17 +16,19 @@ export const KIND_LABELS = {
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
   fall: 'Auto stürzt',
+  sunk: 'Auto im Gelände',
   stuck: 'Auto steckt fest'
 };
 
 export const THRESHOLDS = {
   floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
-  buried: 1.0,       // m the drawn ground rises over the ground the facade is drawn from
+  buried: 1.5,       // m the drawn ground rises over the ground the facade is drawn from (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
   water: 0.3,        // m the drawn ground stands over the water surface
   waterShore: 3,     // m inside the outline before a water sample counts (the 8 m mesh makes every shore a slope)
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
-  fall: 1.0          // m the car drops between leaving the ground and landing
+  fall: 1.0,         // m the car drops between leaving the ground and landing
+  sunk: 1.0          // m the drawn ground stands over the car (it drives on the 4 m data, the mesh is 8 m)
 };
 
 const TERRAIN_STEP = 8;          // zuerich-ground.js
@@ -251,6 +253,13 @@ export function createFallWatch() {
       return { kind: 'fall', id: cellId(x, z), x, z, value: drop, text: `Auto stürzte ${m1(drop)} m` };
     }
   };
+}
+
+/** The car more than THRESHOLDS.sunk under the drawn ground: it vanishes into the hill it drives through. */
+export function checkCarInGround({ x, z, y }, mesh) {
+  const depth = mesh(x, z) - y;
+  if (depth <= THRESHOLDS.sunk) return null;
+  return { kind: 'sunk', id: cellId(x, z), x, z, value: depth, text: `Auto ${m1(depth)} m unter dem gezeichneten Gelände` };
 }
 
 /** The car got nowhere for a while although the autopilot drove (zuerich-autopilot.js): a 'stuck' finding at its spot. */

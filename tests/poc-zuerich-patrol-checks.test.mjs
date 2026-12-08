@@ -12,7 +12,7 @@ import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  createFindings, createScanner, createViewpoints, KIND_LABELS
+  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
@@ -54,6 +54,11 @@ test('checkBuilding_171055156_wallFootFloatsOverTheDrawnGround', () => {
 test('checkBuilding_125598643_groundBuriesTheHouse', () => {
   const buried = checkBuilding(building(125598643), world3).find((f) => f.kind === 'buried');
   assert.ok(buried && buried.value > 10, JSON.stringify(buried));
+});
+
+test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', () => {
+  // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks
+  assert.deepEqual(checkBuilding(building(51445376), world3), []);
 });
 
 test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
@@ -136,6 +141,17 @@ test('fallWatch_kerbsAndASmallHop_areNoFall', () => {
   const watch = createFallWatch();
   const samples = [[10, 10], [10.4, 10], [10.6, 10], [10.2, 10], [10, 10], [10, 10.3], [10, 10]];
   assert.deepEqual(samples.map(([y, g]) => watch.sample({ x: 0, z: 0, y, ground: g }, STEP)).filter(Boolean), []);
+});
+
+test('checkCarInGround_x148z164_carDrivesUnderTheDrawnGround', () => {
+  // x 148 z 164: the 4 m terrain the car drives on dips where the 8 m mesh does not, and the car disappears into the hill
+  const finding = checkCarInGround({ x: 148, z: 164, y: ground(148, 164) }, mesh);
+  assert.ok(finding && finding.value > 1.2, JSON.stringify(finding));
+  assert.equal(finding.kind, 'sunk');
+});
+
+test('checkCarInGround_limmatquai_isClean', () => {
+  assert.equal(checkCarInGround({ x: 16, z: -125.5, y: ground(16, -125.5) }, mesh), null);
 });
 
 test('findings_sameObjectAndKind_isListedOnce_newestFirst_countedPerKind', () => {
