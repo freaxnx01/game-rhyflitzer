@@ -1,0 +1,104 @@
+// #1535: the patrol's autopilot -- it follows a route with the page's own car simulation (gas, brake and wheel, no teleport
+// except to turn round at a dead end or to get a stuck car going again).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseMmh } from '../worlds.js';
+import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
+import { startPose } from '../poc/webgpu-zuerich/js/zuerich-start.js';
+import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import { patrolRoute } from '../poc/webgpu-zuerich/js/zuerich-patrol-route.js';
+import { createPath, pointAt, createAutopilot, STUCK_SECONDS } from '../poc/webgpu-zuerich/js/zuerich-autopilot.js';
+
+const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
+const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const slice = sliceWorld(world);
+slice.water = prepareWater(slice, terrain);
+const bridges = createBridges(slice.roads, terrain);
+
+const car = (x, z, th, speed = 0) => ({ x, z, th, vx: Math.cos(th) * speed, vz: Math.sin(th) * speed });
+
+test('createPath_pointAt_walksTheArcLength', () => {
+  const path = createPath([[0, 0], [10, 0], [10, 10]]);
+  assert.equal(path.length, 20);
+  assert.deepEqual(pointAt(path, 15), { x: 10, z: 5, th: Math.PI / 2 });
+  assert.deepEqual(pointAt(path, 99), { x: 10, z: 10, th: Math.PI / 2 });
+});
+
+test('autopilot_straightPathAhead_givesGasAndNoWheel', () => {
+  const pilot = createAutopilot(createPath([[0, 0], [200, 0]]));
+  const { input, snap } = pilot.step(car(0, 0, 0), STEP);
+  assert.equal(input.gas, 1);
+  assert.equal(input.steer, 0);
+  assert.equal(snap, null);
+});
+
+test('autopilot_pathBendsRight_steersRight_andSlowsForTheCorner', () => {
+  // z grows to the south: a car heading east (+x) turns right towards +z, which is a positive steer
+  const pilot = createAutopilot(createPath([[0, 0], [10, 0], [10, 100]]));
+  const { input } = pilot.step(car(4, 0, 0, 12), STEP);
+  assert.ok(input.steer > 0, input.steer);
+  assert.equal(input.gas, 0);
+  assert.equal(input.brake, 1);
+});
+
+test('autopilot_deadEndUTurn_turnsTheCarRoundOnTheSpot', () => {
+  const pilot = createAutopilot(createPath([[0, 0], [50, 0], [0, 0.01]]));
+  let snap = null;
+  for (let x = 0; x <= 50 && !snap; x += 1) snap = pilot.step(car(x, 0, 0, 5), STEP).snap;
+  assert.ok(snap, 'no turn');
+  assert.equal(snap.reason, 'uturn');
+  assert.ok(Math.abs(Math.abs(snap.th) - Math.PI) < 0.1, snap.th);
+});
+
+test('autopilot_carDoesNotMove_reportsStuckAfterThreeSeconds_andPutsItFurtherOn', () => {
+  const pilot = createAutopilot(createPath([[0, 0], [200, 0]]));
+  let snap = null;
+  let steps = 0;
+  while (!snap && steps < 1000) {
+    snap = pilot.step(car(0, 0, 0), STEP).snap;
+    steps++;
+  }
+  assert.ok(snap, 'never stuck');
+  assert.equal(snap.reason, 'stuck');
+  assert.ok(Math.abs(steps * STEP - STUCK_SECONDS) < 0.1, steps * STEP);
+  assert.ok(snap.x > 5, snap.x);
+});
+
+test('autopilot_carBouncesOffAWallOnTheSpot_isStuckToo', () => {
+  // a car pushing into a wall keeps some speed (the wall response bounces it), but it gets nowhere
+  const pilot = createAutopilot(createPath([[0, 0], [200, 0]]));
+  let snap = null;
+  for (let k = 0; k < 1000 && !snap; k++) snap = pilot.step(car(0.3 * (k % 2), 0, 0, k % 2 ? 2 : -1), STEP).snap;
+  assert.equal(snap?.reason, 'stuck');
+});
+
+test('autopilot_limmatquaiLoops_drivesTheRouteWithTheCarSimulation', () => {
+  const start = startPose(slice.roads, 'Limmatquai');
+  const route = patrolRoute(slice.roads, { cx: start.x, cz: start.z, r: 200 });
+  const path = createPath(route.pts);
+  const pilot = createAutopilot(path);
+  const sim = createCarSim(slice, bridges);
+  const first = pointAt(path, 0);
+  sim.setPose(first);
+  const snaps = { uturn: 0, stuck: 0, lost: 0 };
+  let off = 0;
+  let steps = 0;
+  const limit = 60 * 60 * 6;   // six simulated minutes
+  for (; steps < limit && !pilot.done; steps++) {
+    const { input, snap } = pilot.step(sim.P, STEP);
+    if (snap) {
+      snaps[snap.reason]++;
+      sim.setPose(snap);
+      continue;
+    }
+    sim.step(input);
+    const on = pointAt(path, pilot.s);
+    if (Math.hypot(sim.P.x - on.x, sim.P.z - on.z) > 6) off++;
+  }
+  assert.ok(pilot.s > Math.min(2500, path.length - 5), `only ${pilot.s.toFixed(0)} of ${path.length.toFixed(0)} m in ${(steps * STEP).toFixed(0)} s`);
+  assert.ok(off / steps < 0.05, `off the route ${(100 * off / steps).toFixed(1)} % of the time`);
+  assert.ok(snaps.stuck + snaps.lost <= 4, JSON.stringify(snaps));
+});
