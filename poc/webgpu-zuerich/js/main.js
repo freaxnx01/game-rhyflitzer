@@ -27,6 +27,9 @@ import { beamTarget } from './zuerich-beam.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { createPatrol } from './zuerich-patrol.js';
+import { createFindingMark } from './zuerich-patrol-mark.js';
+import { patrolParams } from './zuerich-patrol-route.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
@@ -256,6 +259,13 @@ async function initApp() {
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer, scene, camera });
+  // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off
+  const patrolOptions = patrolParams(location.search);
+  const patrol = createPatrol({
+    slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
+    mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
+  });
+  if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
     const drive = driveInput(input);
@@ -289,6 +299,7 @@ async function initApp() {
     }
     else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
     else if (event.code === 'KeyM') return maps.toggle();
+    else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
@@ -327,6 +338,8 @@ async function initApp() {
     setFacadeMode,
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
+    /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
+    patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
     waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
     goToSpot: (name) => {
@@ -375,7 +388,8 @@ async function initApp() {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
 
-    car.update(dt, input);
+    car.update(dt, input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
+    patrol.observe(dt);
     car.applyCamera(camera, dt);
     debug.tick(now);
     sound.update(dt);

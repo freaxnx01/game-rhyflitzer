@@ -38,6 +38,7 @@
   <link rel="modulepreload" href="./js/zuerich-building-mark.js" />
   <link rel="modulepreload" href="./js/zuerich-building-facts.js" />
   <link rel="modulepreload" href="./js/zuerich-car.js" />
+  <link rel="modulepreload" href="./js/zuerich-patrol.js" />
   <link rel="modulepreload" href="./js/zuerich-lookback.js" />
   <link rel="modulepreload" href="./js/lighting.js" />
   <link rel="modulepreload" href="./js/post-processing.js" />
@@ -82,7 +83,7 @@
       <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>F</kbd> Fassaden</span> ·
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
-      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>H</kbd> Anzeige</span>
+      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>H</kbd> Anzeige</span>
     </p>
   </footer>
 
@@ -104,6 +105,8 @@
     <div id="debugnote"></div>
   </div>
 
+  <!-- #1535: the patrol's findings (P or ?patrol=1) -->
+  <div id="patrol" class="patrol" hidden></div>
   <div id="debug-mark-label" class="debug-mark-label" hidden></div>
 
   <div id="spot-label" class="hud spot-label" role="status" aria-live="polite"></div>

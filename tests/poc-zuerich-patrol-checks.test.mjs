@@ -1,0 +1,190 @@
+// #1535: the patrol's measured checks, each against a real case from data/world.json and a clean one. They measure what the
+// page draws: the terrain mesh (one vertex every 8 m, not the 4 m data), the wall foot and the facade's ground (zuerich-building-
+// facts.js), the water levels over the carved bed, the decks' ends, the road ribbons, and the car's own simulation.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseMmh } from '../worlds.js';
+import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
+import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { prepareWater, levelWaterBodies, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import {
+  terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
+  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS
+} from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+
+const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
+const readTerrain = () => parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const slice = sliceWorld(world);
+const raw = { water: levelWaterBodies(slice.water), terrain: readTerrain() };   // before the bed is carved
+const terrain = readTerrain();
+slice.water = prepareWater(slice, terrain);
+const bridges = createBridges(slice.roads, terrain);
+const box = expandBox(SLICE, MARGIN);
+const ground = (x, z) => heightAt(terrain, x, z);
+const mesh = terrainMesh(terrain, box);
+const world3 = { ground, mesh };
+const building = (id) => slice.buildings.find((b) => b.id === id);
+const road = (id) => slice.roads.find((r) => r.id === id);
+
+test('terrainMesh_planeAndBump_followsThe8mVerticesNotThe4mData', () => {
+  const hdr = { x0: -40, z0: -40, step: 4, w: 21, h: 21 };
+  const data = new Float32Array(hdr.w * hdr.h);
+  for (let j = 0; j < hdr.h; j++) for (let i = 0; i < hdr.w; i++) data[j * hdr.w + i] = 0.1 * (hdr.x0 + i * 4) + 0.2 * (hdr.z0 + j * 4);
+  const plane = terrainMesh({ hdr, data }, { x0: -40, x1: 40, z0: -40, z1: 40 });
+  assert.ok(Math.abs(plane(3, -7) - (0.3 - 1.4)) < 1e-6, plane(3, -7));
+  data.fill(0);
+  data[10 * hdr.w + 11] = 4;   // a bump at x 4, z 0: on the 4 m data grid, between two 8 m mesh vertices
+  const bumped = { hdr, data };
+  assert.equal(heightAt(bumped, 4, 0), 4);
+  assert.equal(terrainMesh(bumped, { x0: -40, x1: 40, z0: -40, z1: 40 })(4, 0), 0);
+});
+
+test('checkBuilding_171055156_wallFootFloatsOverTheDrawnGround', () => {
+  const found = checkBuilding(building(171055156), world3);
+  const floating = found.find((f) => f.kind === 'floating');
+  assert.ok(floating, JSON.stringify(found));
+  assert.ok(floating.value > 1.2, floating.value);
+  assert.equal(floating.id, 171055156);
+  assert.match(floating.text, /über dem Gelände/);
+});
+
+test('checkBuilding_125598643_groundBuriesTheHouse', () => {
+  const buried = checkBuilding(building(125598643), world3).find((f) => f.kind === 'buried');
+  assert.ok(buried && buried.value > 10, JSON.stringify(buried));
+});
+
+test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', () => {
+  // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks
+  assert.deepEqual(checkBuilding(building(51445376), world3), []);
+});
+
+test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
+  assert.deepEqual(checkBuilding(building(33854851), world3), []);
+});
+
+test('checkWaterPoint_rathausbruecke_groundStandsInTheLimmat', () => {
+  // the Rathausbrücke is no bridge in this world's OSM data: a ground road over the river, so the bed is not carved there
+  const finding = checkWaterPoint({ x: -42, z: 42, level: 6.71, shore: 6 }, mesh);
+  assert.ok(finding && finding.value > 1, JSON.stringify(finding));
+  assert.equal(finding.kind, 'water');
+});
+
+test('checkWaterPoint_limmatWestOfRudolfBrun_isClean_butTheUncarvedTerrainWouldNotBe', () => {
+  const samples = waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings));
+  const near = samples.filter((s) => Math.abs(s.z + 192) < 4 && s.x > -40 && s.x < 10);
+  assert.ok(near.length >= 3, near.length);
+  assert.deepEqual(near.map((s) => checkWaterPoint(s, mesh)).filter(Boolean), []);
+  const uncarved = terrainMesh(raw.terrain, box);
+  assert.ok(near.some((s) => checkWaterPoint(s, uncarved)), 'the raw terrain is the water surface itself');
+});
+
+test('waterSamples_keepAwayFromTheShore', () => {
+  const samples = waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings));
+  assert.ok(samples.length > 1000, samples.length);
+  assert.ok(samples.every((s) => s.shore >= 3), 'a sample on the shore line');
+});
+
+test('checkBridgeEnd_schanzengasse_deckEndStandsOverTheStreet', () => {
+  const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
+  const end = ends.find((e) => e.piece.road.id === 125860018 && e.index === 0);
+  const finding = checkBridgeEnd(end);
+  assert.ok(finding && finding.value > 0.5, JSON.stringify(finding));
+  assert.match(finding.text, /Deck/);
+});
+
+test('checkBridgeEnd_rudolfBrunBruecke_bothEndsMeetTheirBank', () => {
+  const ends = bridgeEnds(bridges.pieces, slice.roads, ground).filter((e) => e.piece.road.id === 332455406);
+  assert.equal(ends.length, 2);
+  assert.deepEqual(ends.map(checkBridgeEnd).filter(Boolean), []);
+});
+
+test('bridgeEnds_footbridgesLeftOut', () => {
+  const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
+  assert.ok(ends.every((e) => !e.piece.foot));
+});
+
+test('checkRoad_tunnelstrasse_ribbonLeavesTheDrawnGround', () => {
+  const finding = checkRoad(road(24043178), world3);
+  assert.ok(finding && Math.abs(finding.value) > 1.5, JSON.stringify(finding));
+  assert.equal(finding.kind, 'road');
+});
+
+test('checkRoad_limmatquai_lieOnTheGround_andBridgesAreLeftOut', () => {
+  assert.equal(checkRoad(road(136124104), world3), null);
+  assert.equal(checkRoad(road(332455406), world3), null);
+});
+
+test('fallWatch_carDropsOffTheQuaibrueckeDeck_isAFall', () => {
+  const sim = createCarSim(slice, bridges);
+  const deck = slice.roads.find((r) => r.n === 'Quaibrücke' && r.bridge && r.tlm);
+  const [ax, az] = deck.pts[0];
+  const [bx, bz] = deck.pts[deck.pts.length - 1];
+  const length = Math.hypot(bx - ax, bz - az);
+  sim.setPose({ x: (ax + bx) / 2, z: (az + bz) / 2, th: 0 });
+  const watch = createFallWatch();
+  // pushed sideways past the parapet: the deck is no longer under it, the river bed is
+  sim.P.x += ((bz - az) / length) * 25;
+  sim.P.z -= ((bx - ax) / length) * 25;
+  let fall = null;
+  for (let i = 0; i < 300 && !fall; i++) {
+    sim.step({ gas: 0, brake: 0, steer: 0, hb: 0, nitro: 0 });
+    fall = watch.sample({ x: sim.P.x, z: sim.P.z, y: sim.P.y, ground: bridges.groundAt(sim.P.x, sim.P.z, sim.P.y) }, STEP);
+  }
+  assert.ok(fall && fall.value > 3, JSON.stringify(fall));
+  assert.equal(fall.kind, 'fall');
+});
+
+test('fallWatch_kerbsAndASmallHop_areNoFall', () => {
+  const watch = createFallWatch();
+  const samples = [[10, 10], [10.4, 10], [10.6, 10], [10.2, 10], [10, 10], [10, 10.3], [10, 10]];
+  assert.deepEqual(samples.map(([y, g]) => watch.sample({ x: 0, z: 0, y, ground: g }, STEP)).filter(Boolean), []);
+});
+
+test('checkCarInGround_x148z164_carDrivesUnderTheDrawnGround', () => {
+  // x 148 z 164: the 4 m terrain the car drives on dips where the 8 m mesh does not, and the car disappears into the hill
+  const finding = checkCarInGround({ x: 148, z: 164, y: ground(148, 164) }, mesh);
+  assert.ok(finding && finding.value > 1.2, JSON.stringify(finding));
+  assert.equal(finding.kind, 'sunk');
+});
+
+test('checkCarInGround_limmatquai_isClean', () => {
+  assert.equal(checkCarInGround({ x: 16, z: -125.5, y: ground(16, -125.5) }, mesh), null);
+});
+
+test('findings_sameObjectAndKind_isListedOnce_newestFirst_countedPerKind', () => {
+  const findings = createFindings();
+  assert.equal(findings.add({ kind: 'floating', id: 1, x: 0, z: 0, text: 'a' }), true);
+  assert.equal(findings.add({ kind: 'buried', id: 1, x: 0, z: 0, text: 'b' }), true);
+  assert.equal(findings.add({ kind: 'floating', id: 1, x: 5, z: 5, text: 'again' }), false);
+  assert.deepEqual(findings.list.map((f) => f.text), ['b', 'a']);
+  assert.equal(findings.counts.floating, 1);
+  assert.equal(findings.counts.buried, 1);
+  assert.equal(findings.counts.water, 0);
+  assert.equal(findings.list[0].label, KIND_LABELS.buried);
+});
+
+test('scanner_visitsEachEntryOnceWhenTheCarComesNear', () => {
+  const seen = [];
+  const scanner = createScanner([{ x: 0, z: 0, id: 'a' }, { x: 100, z: 0, id: 'b' }], 60);
+  scanner.near(10, 0, (entry) => seen.push(entry.id));
+  scanner.near(20, 0, (entry) => seen.push(entry.id));
+  scanner.near(60, 0, (entry) => seen.push(entry.id));
+  assert.deepEqual(seen, ['a', 'b']);
+});
+
+test('viewpoints_floatingHouse_carStandsOnARoadFacingIt', () => {
+  const view = createViewpoints(slice.roads);
+  const target = { x: 0, z: 0 };
+  for (const [x, z] of building(171055156).ring) {
+    target.x += x / building(171055156).ring.length;
+    target.z += z / building(171055156).ring.length;
+  }
+  const pose = view(target);
+  const distance = Math.hypot(target.x - pose.x, target.z - pose.z);
+  assert.ok(distance > 6 && distance < 45, distance);
+  const facing = Math.atan2(target.z - pose.z, target.x - pose.x);
+  assert.ok(Math.abs(Math.atan2(Math.sin(facing - pose.th), Math.cos(facing - pose.th))) < 1e-6);
+});

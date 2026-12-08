@@ -23,6 +23,7 @@ untouched.
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
 - `M` toggles the big map (see Map), `F3` or `Ctrl+D` (also `?debug=1`) the debug window (see Debug window)
+- `P` starts and stops the patrol from where the car is (see Patrol)
 
 ## Map
 
@@ -67,6 +68,48 @@ bed under the surface (`js/zuerich-water.js`, the game's `bedDepth`: 0.3 m per m
 0.4 m), except under ground roads and houses that reach into the outline. The world cuts the Limmat into 500 m tiles with levels
 from 6.64 to 7.15 m; touching pieces of one named water share the median level, so the river has no steps. The water outline is a
 wall for the car only while no part of it stands on a deck or a ground road.
+
+## Patrol
+
+`?patrol=1` (or `P`) lets the car drive the slice on its own and lists what looks wrong (#1535), for watching in a normal tab.
+`?patrol=1&cx=..&cz=..&r=..` sets the centre (world metres; default where the car is, i.e. Limmatquai) and the radius of the
+outermost loop (default 600 m).
+
+- **Route** (`js/zuerich-patrol-route.js`, node-tested): the drivable roads as a graph (no footways, nothing narrower than
+  3 m: the Altstadt lanes are too narrow for the car), and from the centre one loop per 100 m of radius, each a chain of
+  shortest paths through waypoints about 80 m apart on its circle. A leg much longer than the straight line (the other bank of
+  the Limmat) is skipped, an edge driven before costs more. Deterministic. From Limmatquai, r 400 is about 10.7 km.
+- **Autopilot** (`js/zuerich-autopilot.js`, node-tested with the car's own simulation): gas, brake and wheel along the route at
+  about 32 km/h, slower into bends, in the chase camera. It re-poses the car only to turn at a dead end of the route, to get it
+  going again after 3 s without getting 1.5 m further (a *stuck* finding), or when it has lost the route.
+- **Checks** (`js/zuerich-patrol-checks.js`, each node-tested against a real case in `world.json` and a clean one), for every
+  house, water sample, deck end and road within 60 m of the car. They measure what is drawn: the terrain mesh has a vertex
+  every 8 m (the data 4 m), so it is compared with that mesh, not with the data.
+
+  | Kind (panel) | Measured | Threshold |
+  |---|---|---|
+  | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
+  | Gelände an der Fassade | highest drawn ground along the footprint over the ground the facade starts from (centre) | 1.5 m |
+  | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
+  | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
+  | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
+  | Auto stürzt | the car lands lower than where it left the ground | 1 m |
+  | Auto im Gelände | the drawn ground over the car (it drives on the 4 m data, the mesh is 8 m) | 1 m |
+  | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
+
+- **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
+  car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
+  back where it was and drives on; *Ende* stops. While paused the keys drive.
+- `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
+  first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`.
+- **Shots for review**: `tools/patrol_shots.py` runs the patrol in the GPU browser (`PW_CDP_ENDPOINT`, as the tests) at 1920x1080
+  without the HUD, photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
+  chase view every `--every` metres, and writes `findings.json` and 4x4 contact sheets (ffmpeg) into `--out`. `?warp=` (1 to 8)
+  runs the simulation faster; the script uses 6 so r 400 fits its 9-minute `--budget`. Run it in the foreground:
+
+  ```bash
+  direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
+  ```
 
 ## Debug window
 
@@ -182,9 +225,9 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the F cycle),
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, and a drive across every Limmat road bridge.
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, and the patrol's route, autopilot and checks.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, and the Limmat above its bed.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, and the patrol (it starts, drives and flags a floating house; P and Hin).
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
