@@ -222,6 +222,73 @@ def test_spot_keys_move_the_car(poc_page):
     assert errors == []
 
 
+def jump_pose_for(page, label):
+    """The pose the jump directory computes for the entry called `label` (and the entry's group)."""
+    return page.evaluate(
+        """(label) => { const e = window.__poc.jump.index.entries.find((x) => x.label === label);
+        return { group: e.group, pose: window.__poc.jump.poseFor(e) }; }""",
+        label,
+    )
+
+
+def test_j_opens_the_jump_directory_and_enter_jumps_to_the_address(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    assert poc_page.is_hidden("#jump")
+    poc_page.keyboard.press("KeyJ")
+    assert poc_page.is_visible("#jump")
+    assert poc_page.input_value("#jump-q") == ""   # the J itself is not typed
+    assert poc_page.locator("#jump-list li").count() == 50
+    poc_page.keyboard.type("limmatquai 76")
+    assert poc_page.locator("#jump-list li").first.text_content().startswith("Limmatquai 76")
+    assert "Adressen" in poc_page.locator("#jump-list li").first.text_content()
+    # typed letters (W, A, S, D, T, M ...) drive nothing while the dialog is open
+    assert poc_page.evaluate("window.__poc.state().time") == "golden"
+    expected = jump_pose_for(poc_page, "Limmatquai 76")["pose"]
+    poc_page.keyboard.press("Enter")
+    assert poc_page.is_hidden("#jump")
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
+    assert poc_page.text_content("#spot-label") == "Limmatquai 76"
+    assert errors == []
+
+
+def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("wasd")   # drive and look keys typed into the field
+    assert poc_page.input_value("#jump-q") == "wasd"
+    assert poc_page.evaluate("window.__poc.state().speed") == 0
+    poc_page.keyboard.press("Escape")
+    assert poc_page.is_hidden("#jump")
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("gross")
+    poc_page.keyboard.press("ArrowDown")
+    selected = poc_page.text_content("#jump-list li.sel b")
+    poc_page.keyboard.press("ArrowUp")
+    poc_page.keyboard.press("ArrowUp")   # wraps to the last row
+    poc_page.keyboard.press("ArrowDown")
+    poc_page.fill("#jump-q", "grossmuenster")
+    assert poc_page.locator("#jump-list li").first.text_content().startswith("Grossmünster")
+    poc_page.locator("#jump-list li").first.click()   # the mouse works too
+    assert poc_page.is_hidden("#jump")
+    expected = jump_pose_for(poc_page, "Grossmünster")["pose"]
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected, selected)
+    assert errors == []
+
+
+def test_j_is_in_the_key_bar_within_1280px(poc_page):
+    open_rendered_page(poc_page)
+    poc_page.set_viewport_size({"width": 1280, "height": 720})
+    assert "Suchen" in poc_page.text_content("#poc-hint")
+    box = poc_page.locator("#poc-hint").bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 1280, box
+    kbd = poc_page.locator("#poc-hint kbd", has_text="J").bounding_box()
+    assert kbd["x"] + kbd["width"] <= 1280
+
+
 def test_spot_key_shows_the_spot_name(poc_page):
     open_rendered_page(poc_page)
     assert poc_page.text_content("#spot-label") == ""

@@ -14,7 +14,7 @@ function insideRing(x, z, ring) {
 }
 
 /** The nearest point on a drivable road: { x, z, th, name, distance } or null. */
-function nearestRoadPoint(x, z, roads) {
+export function nearestRoadPoint(x, z, roads) {
   let best = null;
   for (const road of roads) {
     if (UNDRIVABLE.has(road.cls)) continue;
