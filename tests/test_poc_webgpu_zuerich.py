@@ -3,6 +3,7 @@
 Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
 WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
 """
+import math
 import os
 import time
 from pathlib import Path
