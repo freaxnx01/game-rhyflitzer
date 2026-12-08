@@ -292,7 +292,13 @@ def test_debug_key_toggles_the_panel(poc_page):
     year = re.search(r"Baujahr (\d{4}|unbekannt)", text).group(1)
     label = state["debugMark"]["label"]
     assert label == (f"{year} · bldg {building_id}" if year != "unbekannt" else f"Baujahr ? · bldg {building_id}"), (label, text)
-    assert poc_page.text_content("#debug-mark-label") == label
+    # #1531: a building out of view gets an arrow in front of the label, and the label never covers the panel
+    shown = poc_page.text_content("#debug-mark-label")
+    assert re.sub(r"^[←↑→↓↖↗↘↙] ", "", shown) == label, shown
+    rects = poc_page.evaluate("""() => ['debug', 'debug-mark-label'].map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; })""")
+    (pl, pr, pt, pb), (ll, lr, lt, lb) = rects
+    assert not (ll < pr and lr > pl and lt < pb and lb > pt), rects
     poc_page.keyboard.press("F3")
     assert poc_page.evaluate("window.__poc.state().debug") is False
     assert poc_page.evaluate("window.__poc.state().debugBuilding") is None
