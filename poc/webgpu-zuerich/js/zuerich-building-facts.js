@@ -89,11 +89,27 @@ export function nearestBuilding(buildings, x, z) {
 
 const m1 = (value) => value.toFixed(1);
 
-/** The panel lines for a nearestBuilding() hit and its buildingFacts(). */
+const SECTORS = ['vorne', 'rechts vorne', 'rechts', 'rechts hinten', 'hinten', 'links hinten', 'links', 'links vorne'];
+
+/**
+ * Where `to` ([x, z]) lies as seen from a car at `from` heading `heading` (the game's convention: forward = (cos th, sin th),
+ * the right-hand side is (-sin th, cos th), z grows to the south): one of eight words, `rechts vorne` and so on.
+ */
+export function directionWord(from, heading, to) {
+  const dx = to[0] - from.x;
+  const dz = to[1] - from.z;
+  const ahead = dx * Math.cos(heading) + dz * Math.sin(heading);
+  const right = -dx * Math.sin(heading) + dz * Math.cos(heading);
+  const sector = Math.round(Math.atan2(right, ahead) / (Math.PI / 4));
+  return SECTORS[((sector % 8) + 8) % 8];
+}
+
+/** The panel lines for a nearestBuilding() hit (optionally with a `direction` word) and its buildingFacts(). */
 export function buildingLines(found, facts) {
   if (!found || !facts) return ['bldg —'];
   const { building } = found;
-  const where = found.inside ? 'innen' : `${m1(found.distance)} m`;
+  const distance = `${m1(found.distance)} m`;
+  const where = found.inside ? 'innen' : found.direction ? `${found.direction}, ${distance}` : distance;
   const roof = facts.gable
     ? `First +${m1(facts.rise)} m → ${m1(facts.ridge)} m`
     : `Flachdach (${building.roof || 'ohne roof-Tag'})`;

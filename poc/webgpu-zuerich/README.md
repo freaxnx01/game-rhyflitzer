@@ -40,6 +40,19 @@ car's speed in km/h, the throttle (W, ↑, Space, N) and the smoothed accelerati
 `fly`, `dead`, `off` and `climb` are neutral (the PoC has none of them). The audio context starts on the first key or
 pointer press and is suspended while the tab is hidden. No sound off switch, no horn, no crash sounds.
 
+## Bridges
+
+The 240 bridge pieces of the world (`bridge: true`) are drawn and driven at their swissTLM3D height profile (`tlm`, world y,
+interpolated by arc length with the game's `bridgeSurfaceAt`), not on the terrain, which is the river bed under the Limmat
+bridges (`js/zuerich-bridges.js`, node-tested). A piece without a profile runs between the deck height of the profiled piece it
+joins and the terrain. Each piece gets a deck slab (1 m, 0.3 m for footways), parapets or, on footbridges, railings, and piers
+down to the bed on spans over 20 m (`js/zuerich-bridge-mesh.js`, three merged meshes). The terrain has no quay walls, so it is
+lifted in place along each deck end as a 16 m ramp to the deck's height, and the bank roads meet the deck without a step. The
+car's ground is the deck (`bridgeAccepts`: only from 1.5 m under the surface up, so a road under a bridge keeps the terrain), and
+the parapets are walls (a chunk where a carriageway meets the deck is left open, as `parapetBlocksRoad` does in the game).
+`window.__poc.setPose({x, z, th})` puts the car anywhere (test and look-shot hook). Rathausbrücke is not a bridge in the OSM data
+of this world, so it has no deck.
+
 ## Debug window
 
 `F3` or `Ctrl+D` (the keys never reach the drive keys) or `?debug=1`, top right, refreshed every 250 ms, a click copies
@@ -49,7 +62,10 @@ the numbers the PoC draws it from (`js/zuerich-building-facts.js`, shared with `
 roof tag and height source; the terrain height at its centre (what its walls stand on) and the lowest and highest ground
 under its corners; eaves height; the ridge rise of the gable as drawn. The GWR line comes first, in German (`js/zuerich-gwr-names.js`):
 `Baujahr 1924 · Zwischenkriegszeit · Wohn-/Geschäftshaus (GWR)`, or `Baujahr unbekannt (kein GWR)`. Meant
-for reporting spots where a gable roof seems to float.
+for reporting spots where a gable roof seems to float. While the window is open it marks that building in the scene (#1511): a yellow
+outline of thin boxes along the footprint at ground and eaves height and up every corner, drawn over everything, and a label over
+the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
+direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
 ## The data
 
