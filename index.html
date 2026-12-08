@@ -138,6 +138,9 @@ body:has(#debuglegend:not([hidden])) #touch{display:none}
 #gear{display:flex;flex-direction:column;gap:6px}
 #gear .plate{position:static;font-size:16px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
 #gear .plate b{font-family:Bungee,sans-serif;font-size:22px;color:var(--sun);font-weight:400;margin-left:6px}
+/* #539: the altitude plate sits beside #gear (not inside it: #gear hides at 900px), like the gear plates to look at */
+#altplate{position:static;font-size:16px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+#altplate b{font-family:Bungee,sans-serif;font-size:22px;color:var(--sun);font-weight:400;margin-left:6px}
 #switcharrow{font:800 28px 'Barlow Condensed',sans-serif;min-width:40px;text-align:center}
 #dmg{width:120px;height:12px;background:#2a2e38;border:2px solid var(--ink);margin-top:4px}
 #dmg i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--go),var(--sun))}
@@ -378,6 +381,8 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
   /* stacked number over "km/h", centred in the gap between the stick (right edge 120) and the brake (left edge 100vw - 152) */
   #speedplate{display:block;left:calc(50% - 16px);bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:2px 8px;border-width:3px;text-align:center;font-size:11px;font-weight:800;letter-spacing:2px;line-height:1;text-transform:uppercase;color:var(--steel-l);white-space:nowrap;pointer-events:none}
   #speedplate b{display:block;font-family:Bungee,sans-serif;font-size:24px;line-height:1.1;color:var(--sun);font-weight:400;letter-spacing:0}
+  #altplate{display:none}   /* #539: on a touch screen the altitude rides in the speed plate instead */
+  #speedplate #altline:not([hidden]){display:block;margin-top:3px;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1.1;letter-spacing:1px;color:var(--cream);text-transform:none}
   #br:not(.full){top:calc(var(--trdrop) + env(safe-area-inset-top,0px));right:16px;bottom:auto;border-width:3px;box-shadow:none}
   #br:not(.full) .bar{display:none}
   #br:not(.full) #map{width:140px;height:70px}
@@ -694,8 +699,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <div id="switcharrow" class="plate" hidden></div>
       <div id="tripplate" class="plate"><span data-i18n="trip">Trip</span><b id="trip">0.0</b> km<div id="odo" style="font-size:12px;letter-spacing:1px;color:var(--steel-l)">Total 0 km · K resets trip</div></div>
     </div>
+    <div id="altplate" class="plate" hidden><span data-i18n="altitudeLabel">Altitude</span> <b id="alt"></b></div>
   </div>
-  <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h</div>   <!-- #1181: the dial's number, for phones -->
+  <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h<small id="altline" hidden></small></div>   <!-- #1181: the dial's number, for phones; #539: the altitude under it -->
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">
