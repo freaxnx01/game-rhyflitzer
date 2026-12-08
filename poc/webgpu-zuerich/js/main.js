@@ -405,6 +405,8 @@ async function initApp() {
       const target = resetPose(car.P, slice.roads);
       return Math.hypot(target.x - car.P.x, target.z - car.P.z);
     },
+    /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default); the fps check uses it. */
+    parkTreeShadows: (on) => parkTrees.setRealShadows(on),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */

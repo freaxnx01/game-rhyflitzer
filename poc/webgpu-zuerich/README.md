@@ -239,8 +239,11 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
   gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
   any (the Lindenhof's 55 limes), else a scatter one per 14 m cell at most, 2.5 m off paths, 2 m off road edges and 3 m
-  off walls; paved squares get only their mapped trees. Broadleaf trees (a trunk and a round crown), unlike the
-  forests' conifers. 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
+  off walls; paved squares get only their mapped trees. Broadleaf trees with the game's own deciduous crown
+  (`treegeo.js`, 80 triangles), unlike the forests' conifers. As the game's forest trees they cast **no real-time
+  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees are three instanced
+  meshes (blobs, trunks, crowns), three draw calls. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
+  measuring hook). 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
   (`pipeline/parks_osm.py`, the game's worlds are not touched):
 
   ```bash

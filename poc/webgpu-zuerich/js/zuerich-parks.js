@@ -65,3 +65,16 @@ export function parkGroundAt(index, x, z) {
   }
   return best ? best.park.ground : null;
 }
+
+/**
+ * The size of a park tree at (x, z), from a hash of its position so no random state is needed: a 9..16 m broadleaf tree,
+ * its crown (base height, height, radius) and the radius of the soft shadow blob on the ground under it (#1555: park
+ * trees cast no real-time shadow, the blob stands in for it).
+ */
+export function parkTreeShape(x, z) {
+  const spread = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  const height = 9 + spread * 7;
+  const crownRadius = height * 0.3;
+  const crownHeight = crownRadius * 1.8;
+  return { height, crownBase: height - crownHeight, crownHeight, crownRadius, blobRadius: crownRadius * 1.25 };
+}
