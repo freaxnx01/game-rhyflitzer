@@ -43,3 +43,14 @@ export function beamTarget({ x, z }, { roads, buildings, water }) {
   const blocked = buildings.some((b) => insideRing(x, z, b.ring)) || water.some((w) => w.rings.some((r) => insideRing(x, z, r)));
   return blocked ? null : { x, z, th: road ? road.th : 0, name: null };
 }
+
+/**
+ * #1547: where R puts the car: on the nearest drivable road point, heading along the road in the direction nearer the car's
+ * own heading `th`. Without a drivable road the pose stays as it is.
+ */
+export function resetPose({ x, z, th }, roads) {
+  const road = nearestRoadPoint(x, z, roads);
+  if (!road) return { x, z, th };
+  const ahead = Math.cos(road.th - th) >= 0;
+  return { x: road.x, z: road.z, th: ahead ? road.th : road.th + Math.PI };
+}

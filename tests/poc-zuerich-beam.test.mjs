@@ -1,7 +1,7 @@
 /* #1531: double-click on the map beams the car: the click's world point, snapped to the nearest drivable road. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beamTarget, SNAP_M } from '../poc/webgpu-zuerich/js/zuerich-beam.js';
+import { beamTarget, resetPose, SNAP_M } from '../poc/webgpu-zuerich/js/zuerich-beam.js';
 
 const roads = [
   { n: 'Limmatquai', cls: 'primary', pts: [[0, 0], [100, 0]] },
@@ -42,4 +42,17 @@ test('beamTarget_roadDirectionIsOfTheNearestSegment', () => {
   const t = beamTarget({ x: 3, z: -150 }, { roads, buildings: [], water: [] });
   assert.equal(t.name, 'Nord');
   assert.ok(Math.abs(Math.sin(t.th)) > 0.999);
+});
+
+// #1547: R puts the car back on the nearest drivable road point, heading along the road the way it was going
+test('resetPose_carOffTheRoadOnTheHill_backOnTheNearestRoadAlongIt', () => {
+  const roads = [{ cls: 'residential', n: 'Gasse', pts: [[0, 0], [100, 0]] }, { cls: 'footway', pts: [[0, 5], [100, 5]] }];
+  const pose = resetPose({ x: 40, z: 6, th: 0.3 }, roads);
+  assert.deepEqual({ x: pose.x, z: pose.z }, { x: 40, z: 0 });
+  assert.equal(pose.th, 0);
+  assert.ok(Math.abs(resetPose({ x: 40, z: 6, th: 2.9 }, roads).th - Math.PI) < 1e-9, 'facing the other way: turned along the road that way');
+});
+
+test('resetPose_noDrivableRoad_staysWhereItIs', () => {
+  assert.deepEqual(resetPose({ x: 1, z: 2, th: 0.5 }, [{ cls: 'footway', pts: [[0, 0], [9, 0]] }]), { x: 1, z: 2, th: 0.5 });
 });

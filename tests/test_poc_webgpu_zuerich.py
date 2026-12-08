@@ -84,7 +84,7 @@ def test_look_keys_switch_time_and_wetness(poc_page):
     open_rendered_page(poc_page)
     poc_page.keyboard.press("KeyT")
     assert poc_page.evaluate("window.__poc.state().time") == "midday"
-    poc_page.keyboard.press("KeyR")
+    poc_page.keyboard.press("Shift+KeyR")   # #1547: wet roads moved to Shift+R, R resets the car
     state = poc_page.evaluate("window.__poc.state()")
     assert state["wet"] is True and state["roadWetness"] == 0.9
     # a time change keeps the wet roads wet
@@ -109,6 +109,27 @@ def test_drive_keys_move_the_car(poc_page, key):
     state = poc_page.evaluate("window.__poc.state()")
     poc_page.keyboard.up(key)
     assert state["speed"] > 0 and state["speedKmh"] > 0, state
+    assert errors == []
+
+
+def test_r_puts_the_car_back_on_the_road_upright_and_stopped(poc_page):
+    # #1547: the car driving off the road on the slope above 39514468 (beamed there); R puts it on the nearest drivable road
+    # point, stopped and level, heading along the road. Shift+R is the wet roads key now, so the roads stay dry.
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setPose({x: 212.5, z: -475.2, th: -2.016})")
+    poc_page.keyboard.down("KeyW")
+    poc_page.wait_for_function("() => window.__poc.state().speed > 2", timeout=300000)
+    assert poc_page.evaluate("window.__poc.roadGap()") > 1   # off the road
+    poc_page.keyboard.up("KeyW")
+    poc_page.keyboard.press("KeyR")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["speed"] == 0, state["speed"]
+    assert poc_page.evaluate("window.__poc.roadGap()") < 0.01
+    tilt = poc_page.evaluate("window.__poc.tilt()")
+    assert abs(tilt["roll"]) < 1e-9 and abs(tilt["pitch"]) < 0.3, tilt
+    assert poc_page.text_content("#spot-label") == "Zurückgesetzt"
+    assert state["wet"] is False
     assert errors == []
 
 
