@@ -129,7 +129,8 @@ function Install-PlaywrightAndRequirements {
     [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH', $BrowsersPath, 'Machine')
     $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersPath
     Invoke-Native $PythonExe @('-m', 'pip', 'install', '--upgrade', 'pip')
-    Invoke-Native $PythonExe @('-m', 'pip', 'install', '-r', $PipelineRequirements, 'pytest', 'pillow', "playwright==$PlaywrightVersion")
+    # tzdata: Windows has no IANA time zone database, and conftest.py needs ZoneInfo('Europe/Zurich')
+    Invoke-Native $PythonExe @('-m', 'pip', 'install', '-r', $PipelineRequirements, 'pytest', 'pillow', 'tzdata', "playwright==$PlaywrightVersion")
     Invoke-Native $PythonExe @('-m', 'playwright', 'install', 'chromium')
     # the machine-wide cache is read-only for the runner user: a job cannot replace the browser for the next one
     Invoke-Native 'icacls.exe' @($BrowsersPath, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/T', '/Q')
