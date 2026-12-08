@@ -607,7 +607,7 @@ def test_debug_key_toggles_the_panel(poc_page):
 
 def bridge_pose(name):
     """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
-    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
     piece = max((r for r in world["roads"] if r.get("bridge") and r.get("n") == name and r.get("tlm")),
                 key=lambda r: r["tlm"][-1][0])
     (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
@@ -638,7 +638,7 @@ ONTO_DECK = 15         # m past the deck end that count as on the bridge
 
 def bridge_end_drive(road_id, end_index):
     """Start pose on the bank before one end of a bridge piece, heading along it, and the deck height ONTO_DECK in."""
-    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
+    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
     piece = next(r for r in world["roads"] if r.get("id") == road_id and r.get("bridge"))
     pts = piece["pts"] if end_index == 0 else piece["pts"][::-1]
     (ax, az), (bx, bz) = pts[0], pts[-1]

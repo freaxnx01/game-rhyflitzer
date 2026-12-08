@@ -12,8 +12,8 @@ import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import { patrolRoute } from '../poc/webgpu-zuerich/js/zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot, STUCK_SECONDS } from '../poc/webgpu-zuerich/js/zuerich-autopilot.js';
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
 slice.water = prepareWater(slice, terrain);
 const bridges = createBridges(slice.roads, terrain);

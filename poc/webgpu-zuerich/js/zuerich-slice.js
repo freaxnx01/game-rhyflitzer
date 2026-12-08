@@ -1,4 +1,4 @@
-// PoC Zürich (#1485): cuts the Zürich world (poc/webgpu-zuerich/data/world.json) down to the game box.
+// PoC Zürich (#1485): cuts the Zürich world (tests/fixtures/poc-zuerich/world.json) down to the game box.
 // Pure: no three.js, no DOM, so node --test can load it.
 
 // World metres around the world origin (Zürich Altstadt, LV95 2683375 / 1247374). The world file is already the

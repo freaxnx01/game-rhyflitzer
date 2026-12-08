@@ -18,8 +18,8 @@ import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/w
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { bodyAngles, PITCH_REACH } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const readTerrain = () => parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const readTerrain = () => parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
 const raw = { water: levelWaterBodies(slice.water), terrain: readTerrain() };   // before the bed is carved
 const terrain = readTerrain();
@@ -32,7 +32,7 @@ const world3 = { ground, mesh };
 const building = (id) => slice.buildings.find((b) => b.id === id);
 const planContext = {
   ground,
-  gwr: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/gwr.json', import.meta.url))),
+  gwr: JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/gwr.json', import.meta.url))),
   facadeParams: parseFacadeParams(JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url)))),
   streetPieces: streetPiecesOf(slice)
 };

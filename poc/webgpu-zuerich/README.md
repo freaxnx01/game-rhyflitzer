@@ -155,9 +155,9 @@ direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when t
 
 ## The data
 
-All data lives in `data/` and `facades/` next to the page; the game's `data/` folder and region table are unchanged.
+The slice data (world, terrain, meta, GWR, parks, stations, districts) is a test fixture in `tests/fixtures/poc-zuerich/`; the page loads it from there until generated tiles replace it (#1551). `data/` keeps only `facade-params.json`; `facades/` sits next to the page.
 
-**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` with the
+**World** (`tests/fixtures/poc-zuerich/world.json` MMW1, `tests/fixtures/poc-zuerich/terrain.mmh` MMH1, `tests/fixtures/poc-zuerich/meta.json`), built on `agent-jobs` with the
 generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC), first on
 2026-12-07, rebuilt on 2026-12-08 with every building (#1555):
 
@@ -174,12 +174,12 @@ lake). A generated world keeps only buildings within 30 m of a street plus big a
 one of the 3990 earlier buildings, is unchanged (a rebuild without the flag reproduces the 2026-12-07 file exactly).
 Still left out, as before: building types such as `roof` and `construction`, and footprints under 20 m².
 
-**Construction era** (`data/gwr.json`), from the federal building register, Kanton Zürich extract:
+**Construction era** (`tests/fixtures/poc-zuerich/gwr.json`), from the federal building register, Kanton Zürich extract:
 
 ```bash
 python pipeline/gwr_ch.py fetch --canton zh --bbox 8.515 47.352 8.569 47.392 --out cache/gwr/zuerich.json
-python pipeline/gwr_ch.py join --world poc/webgpu-zuerich/data/world.json \
-  --gwr cache/gwr/zuerich.json --out poc/webgpu-zuerich/data/gwr.json
+python pipeline/gwr_ch.py join --world tests/fixtures/poc-zuerich/world.json \
+  --gwr cache/gwr/zuerich.json --out tests/fixtures/poc-zuerich/gwr.json
 ```
 
 The fetch box is wider than the world bbox so that it covers the snapped frame. **4567 of 4653 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
@@ -189,7 +189,7 @@ plain grid), never a guessed era.
 **Limmatquai photos** (`facades/`), rectified Mapillary crops cut by `pipeline/facades.py` (#1367):
 
 ```bash
-python pipeline/facades.py --world poc/webgpu-zuerich/data/world.json --mmh poc/webgpu-zuerich/data/terrain.mmh \
+python pipeline/facades.py --world tests/fixtures/poc-zuerich/world.json --mmh tests/fixtures/poc-zuerich/terrain.mmh \
   --gemeinde Zürich --street Limmatquai --decisions pipeline/facades_zuerich.json \
   --out pipeline/cache/facades/zuerich-limmatquai
 ```
@@ -210,7 +210,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
     than a flat, `STOREY_HEIGHTS`) and whole upper storeys sharing the rest of the wall, instead of the eaves height cut
     into equal parts. The house at the Limmatquai start is 8.2 m to the eaves: that was two storeys of 4.1 m with shop
     windows five metres tall, and is now a shop of 3.4 m under two storeys of 2.4 m, as in its photo. The GWR data in
-    `data/gwr.json` has no storey count, so the count comes from the swissSURFACE3D eaves height and the era.
+    `tests/fixtures/poc-zuerich/gwr.json` has no storey count, so the count comes from the swissSURFACE3D eaves height and the era.
   - *Ground storey* (`js/zuerich-shopfront.js`, pure and unit-tested; the result rides in the wall's `shop` vertex
     attribute): shops are whole bays, about 5.5 m wide, each with one glazed door beside a pier, panes between mullions
     over a riser, and a painted fascia with a plain panel where the name would be (no text, no logos); every second shop
@@ -267,7 +267,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   about 25 m in and the band was a blur over a sharp ground floor. Under the fading photo the *derived* wall shows (the
   same house read off the same photo), so photo mode now draws the derived walls, not the era ones.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
-- **Parks and squares** (#1555, `data/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
+- **Parks and squares** (#1555, `tests/fixtures/poc-zuerich/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
   `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
   tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
   gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
@@ -280,8 +280,8 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   (`pipeline/parks_osm.py`, the game's worlds are not touched):
 
   ```bash
-  python pipeline/parks_osm.py --pbf cut.osm.pbf --world poc/webgpu-zuerich/data/world.json \
-    --out poc/webgpu-zuerich/data/parks.json
+  python pipeline/parks_osm.py --pbf cut.osm.pbf --world tests/fixtures/poc-zuerich/world.json \
+    --out tests/fixtures/poc-zuerich/parks.json
   ```
 
   `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
@@ -373,30 +373,30 @@ filter the numbers, arrows move through the grid, Enter jumps, Esc (or Backspace
 not have opens the number step with it typed).
 
 **Kreis and Quartier (#1569).** Every row shows `Kreis 1 · Lindenhof` (a street across several Quartiere lists all of them), found by
-point-in-polygon in `data/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
+point-in-polygon in `tests/fixtures/poc-zuerich/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
 chips (Enter toggles, Esc returns to the field), or type a token: `k1`, `kreis 1`, `kreis1`, or a Quartier name (`lindenhof gasse`,
 `muehlebach`). A Quartier name alone stays a search for a place of that name (`rathaus` is the landmark), and lists the Quartier
 only when nothing is called so. Without `districts.json` the page has no Kreis/Quartier text and no chips.
 
-`data/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
+`tests/fixtures/poc-zuerich/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
 `admin_level=9` are the twelve Stadtkreise (`name` `Kreis N`; Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry the number in
 `alt_name`), `admin_level=10` the 34 Quartiere, each assigned to the Kreis it overlaps most. Polygons are in world metres, clipped to the
 slice plus 100 m and simplified to 2 m (8 Kreise and 17 Quartiere reach the slice, 18 KB):
 
 ```bash
 osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o boundaries.osm.pbf
-python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/districts.json
+python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/districts.json
 ```
 
 ### Bahnhöfe (#1568)
 
 The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the slice (S-Bahn, SZU, funicular stations such as the
 Polybahn; no tram or bus stops, no `station=subway`), named as in OSM, with its kind (Bahnhof, Haltestelle, Standseilbahn) as the
-second line. `data/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
+second line. `tests/fixtures/poc-zuerich/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
 
 ```bash
 osmium extract -b 8.525,47.359,8.560,47.385 -s simple -o cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
-python pipeline/stations_osm.py --pbf cut.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/stations.json
+python pipeline/stations_osm.py --pbf cut.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/stations.json
 ```
 
 Six stations lie in the slice: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.

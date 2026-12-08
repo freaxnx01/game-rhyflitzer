@@ -74,7 +74,7 @@ export function buildTrees(scene, slice, terrain) {
 }
 
 /**
- * #1555: the trees of the OSM parks and squares (data/parks.json: mapped natural=tree where the park has any, else a
+ * #1555: the trees of the OSM parks and squares (tests/fixtures/poc-zuerich/parks.json: mapped natural=tree where the park has any, else a
  * sparse scatter off its paths), drawn as broadleaf trees with the game's own deciduous crown (treegeo.js, the 80-triangle
  * lumpy ball, flat-shaded) on a trunk, so the Lindenhof's limes do not read as the forest's conifers. As the game's forest
  * trees, they cast no real-time shadow (the Lindenhof's 55 trees in the shadow pass cost about a third of the frame rate);

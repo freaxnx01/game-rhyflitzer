@@ -65,8 +65,8 @@ test('createKeepIndex_roadsAndFootprintsKeep_bridgesAndOpenWaterDoNot', () => {
 
 // The real slice: the Limmat and the lake are drawn at their level over a terrain that is the water surface itself (swissALTI3D
 // over water), so without a bed the ground shows through (#1511 reports 2, 3 and 6).
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const realTerrain = () => parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const realTerrain = () => parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 
 function prepared() {
   const slice = sliceWorld(world);

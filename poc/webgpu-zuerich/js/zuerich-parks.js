@@ -1,4 +1,4 @@
-// #1555: the OSM parks and squares of the slice (data/parks.json, pipeline/parks_osm.py) -- which ground a point lies on,
+// #1555: the OSM parks and squares of the slice (tests/fixtures/poc-zuerich/parks.json, pipeline/parks_osm.py) -- which ground a point lies on,
 // and their trees. Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';

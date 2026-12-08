@@ -15,12 +15,13 @@ import {
 } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 
 const read = (path) => fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url));
-const slice = sliceWorld(JSON.parse(read('data/world.json')));
-const terrain = parseMmh(read('data/terrain.mmh'));
+const readFixture = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
+const slice = sliceWorld(JSON.parse(readFixture('world.json')));
+const terrain = parseMmh(readFixture('terrain.mmh'));
 slice.water = prepareWater(slice, terrain);
 const context = {
   ground: (x, z) => heightAt(terrain, x, z),
-  gwr: JSON.parse(read('data/gwr.json')),
+  gwr: JSON.parse(readFixture('gwr.json')),
   facadeParams: parseFacadeParams(JSON.parse(read('data/facade-params.json'))),
   streetPieces: streetPiecesOf(slice)
 };

@@ -7,7 +7,7 @@ import {
   LANDMARKS, foldText, expandHouseNumbers, buildIndex, search, searchWithNumber, searchNumbers, findNumber, poseFor, GROUP_ORDER, MIDDLE_LABEL
 } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 
-const world = sliceWorld(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url), 'utf8')));
+const world = sliceWorld(JSON.parse(readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url), 'utf8')));
 const index = buildIndex(world);
 const labels = (entries) => entries.map((e) => e.label);
 
@@ -168,7 +168,7 @@ test('poseFor_street_isOnThatStreet', () => {
 });
 
 // #1568: the Bahnhöfe group, from data/stations.json (optional)
-const stationsFile = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/stations.json', import.meta.url), 'utf8'));
+const stationsFile = JSON.parse(readFileSync(new URL('./fixtures/poc-zuerich/stations.json', import.meta.url), 'utf8'));
 const stationIndex = buildIndex(world, stationsFile.stations);
 const station = (name) => stationIndex.entries.find((e) => e.group === 'Bahnhöfe' && e.label === name);
 

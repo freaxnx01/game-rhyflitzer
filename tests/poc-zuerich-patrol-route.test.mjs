@@ -6,7 +6,7 @@ import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { startPose } from '../poc/webgpu-zuerich/js/zuerich-start.js';
 import { patrolParams, roadGraph, patrolRoute, PATROL_RADIUS } from '../poc/webgpu-zuerich/js/zuerich-patrol-route.js';
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const slice = sliceWorld(world);
 
 // A 9 x 9 street grid, 50 m apart, centred on the origin: rows and columns as separate roads, cut at every crossing.

@@ -45,15 +45,15 @@ import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 
 // PoC Zürich: the world, its GWR sidecar and the facade photo index live next to the page
-const WORLD_URL = './data/world.json';
-const TERRAIN_URL = './data/terrain.mmh';
-const GWR_URL = './data/gwr.json';
+const WORLD_URL = '../../tests/fixtures/poc-zuerich/world.json';
+const TERRAIN_URL = '../../tests/fixtures/poc-zuerich/terrain.mmh';
+const GWR_URL = '../../tests/fixtures/poc-zuerich/gwr.json';
 const PHOTOS_URL = './facades/photos.json';
 const FACADE_PARAMS_URL = './data/facade-params.json';
-const META_URL = './data/meta.json';
-const PARKS_URL = './data/parks.json';
-const DISTRICTS_URL = './data/districts.json';   // #1569: optional; without it the jump directory has no Kreis/Quartier
-const STATIONS_URL = './data/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
+const META_URL = '../../tests/fixtures/poc-zuerich/meta.json';
+const PARKS_URL = '../../tests/fixtures/poc-zuerich/parks.json';
+const DISTRICTS_URL = '../../tests/fixtures/poc-zuerich/districts.json';   // #1569: optional; without it the jump directory has no Kreis/Quartier
+const STATIONS_URL = '../../tests/fixtures/poc-zuerich/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
 const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {

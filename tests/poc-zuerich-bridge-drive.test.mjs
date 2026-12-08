@@ -11,8 +11,8 @@ import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges, isFootbridge } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
 slice.water = prepareWater(slice, terrain);
 const bridges = createBridges(slice.roads, terrain);
