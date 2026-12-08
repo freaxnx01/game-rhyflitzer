@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  hexToLinear, parseFacadeParams, fitBaysTo, nextFacadeMode, usableFacadeMode, SHAPE_CODE, GROUND_CODE
+  hexToLinear, parseFacadeParams, fitBaysTo, streetBays, MIN_DERIVED_BAY, nextFacadeMode, usableFacadeMode, SHAPE_CODE, GROUND_CODE
 } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 
 const entry = (over = {}) => ({
@@ -115,4 +115,16 @@ test('usableFacadeMode_fallsBackToProcedural', () => {
   assert.equal(usableFacadeMode('derived', { photo: 5, derived: 0 }), 'procedural');
   assert.equal(usableFacadeMode('photo', { photo: 5, derived: 0 }), 'photo');
   assert.equal(usableFacadeMode('nonsense', { photo: 5, derived: 5 }), 'procedural');
+});
+
+// #1572: the photo's bay count is for the whole house front; the footprint's street edge can be a short piece of it
+test('streetBays_282514039_eightBaysReadOffThePhoto_onAWallOf4m40_areTwo', () => {
+  assert.equal(streetBays(8, 4.4), 2);
+  assert.ok(4.4 / streetBays(8, 4.4) >= MIN_DERIVED_BAY);
+});
+
+test('streetBays_wallWideEnough_keepsThePhotosCount_andNeverUnderOne', () => {
+  assert.equal(streetBays(6, 10.3), 6);
+  assert.equal(streetBays(8, 36.7), 8);
+  assert.equal(streetBays(4, 1.0), 1);
 });

@@ -55,6 +55,16 @@ export function fitBaysTo(wallLength, bayWidth) {
   return bays > 0 ? { bays, bayWidth: wallLength / bays } : { bays: 0, bayWidth: 0 };
 }
 
+export const MIN_DERIVED_BAY = 1.5;   // m: a window axis with its piers
+
+/**
+ * #1572: the bays of a street wall `length` metres long whose photo showed `bays` window axes: the photo's count, but no bay under
+ * MIN_DERIVED_BAY (the footprint's street edge can be a short piece of the photographed front), and at least one.
+ */
+export function streetBays(bays, length) {
+  return Math.max(1, Math.min(bays, Math.floor(length / MIN_DERIVED_BAY)));
+}
+
 const MODE_ORDER = ['photo', 'derived', 'procedural'];
 
 /** `mode` itself when it is a facade mode with houses (`counts` = houses per mode), else 'procedural'. */

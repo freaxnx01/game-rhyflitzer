@@ -277,6 +277,26 @@ def test_every_house_in_facade_params_is_drawn_derived(poc_page):
     assert state["derivedCount"] == len(ids) == 21
 
 
+def test_photo_mode_draws_the_derived_walls_under_the_fading_photo_band(poc_page):
+    """#1572: a crop blurs within some 25 m, so the photo wall fades out there and the derived wall under it shows: photo mode
+    draws the derived walls, not the era ones, and the photo walls on top."""
+    state = open_rendered_page(poc_page)
+    if state["photoCount"] == 0 or state["derivedCount"] == 0:
+        pytest.skip("no facade photos or derived values loaded")
+    shown = {}
+    for mode in ["derived", "procedural", "photo"]:
+        poc_page.evaluate(f"window.__poc.setFacadeMode('{mode}')")
+        shown[mode] = poc_page.evaluate("window.__poc.shownWalls()")
+    era_walls_of_derived = [name for name in shown["procedural"] if name.endswith("/derived")]
+    assert era_walls_of_derived, shown["procedural"]
+    assert "walls derived" not in shown["procedural"]
+    for mode in ["derived", "photo"]:
+        assert "walls derived" in shown[mode], (mode, shown[mode])
+        assert not [name for name in shown[mode] if name.endswith("/derived")], (mode, shown[mode])
+    assert len([name for name in shown["photo"] if name.startswith("photo ")]) == state["photoCount"], shown["photo"]
+    assert not [name for name in shown["derived"] if name.startswith("photo ")], shown["derived"]
+
+
 def test_spot_keys_move_the_car(poc_page):
     errors = watch_console_errors(poc_page)
     start = open_rendered_page(poc_page)["position"]
