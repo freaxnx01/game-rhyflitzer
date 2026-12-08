@@ -47,3 +47,45 @@ export function terrainSurface(terrain, box) {
   }
   return { positions, indices, xs, zs };
 }
+
+// #1551: the perimeter of a columns x rows grid as four sides, each walked so the outside of the box is on the same hand
+// (north west to east, east north to south, south east to west, west south to north). Corners appear on both of their sides.
+function perimeterSides(columns, rows) {
+  const at = (i, j) => j * columns + i;
+  const range = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+  return [
+    range(columns, k => at(k, 0)),
+    range(rows, k => at(columns - 1, k)),
+    range(columns, k => at(columns - 1 - k, rows - 1)),
+    range(rows, k => at(0, rows - 1 - k)),
+  ];
+}
+
+/**
+ * #1551: `surface` (a columns x rows grid, as terrainSurface or coarseSurface build it) with a skirt: every perimeter vertex
+ * copied `depth` metres lower (corners twice, once per side) and one quad strip per side from the edge down to the copies,
+ * facing out of the box. It hides the crack between a detail tile and the coarse ground next to it. Adds 2 (columns + rows)
+ * vertices and 12 (columns + rows - 2) indices.
+ */
+export function withSkirts(surface, columns, rows, depth) {
+  const sides = perimeterSides(columns, rows);
+  const n = surface.positions.length / 3;
+  const added = 2 * (columns + rows);
+  const positions = new Float32Array((n + added) * 3);
+  positions.set(surface.positions);
+  const indices = new Uint32Array(surface.indices.length + 12 * (columns + rows - 2));
+  indices.set(surface.indices);
+  let vertex = n;
+  let next = surface.indices.length;
+  for (const side of sides) {
+    side.forEach((top, k) => {
+      positions.set([surface.positions[top * 3], surface.positions[top * 3 + 1] - depth, surface.positions[top * 3 + 2]], (vertex + k) * 3);
+      if (k === 0) return;
+      const [p, q, sp, sq] = [side[k - 1], top, vertex + k - 1, vertex + k];
+      indices.set([p, q, sp, q, sq, sp], next);
+      next += 6;
+    });
+    vertex += side.length;
+  }
+  return { positions, indices };
+}
