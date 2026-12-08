@@ -1,4 +1,5 @@
 // #1165: the pure Sumo rules. No DOM, no three.js, so node --test imports them like netrace.js.
+import { readFileSync, existsSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SUMO, SUMO_SPOTS, drawSpot, ringStart, isOut, claimPlausible, createMatch, noteOut, judge, applyVerdict, forfeit } from '../netsumo.js';
@@ -108,4 +109,30 @@ test('noteOut_keepsTheFirstExitPerSlot', () => {
 test('SUMO_the_settled_numbers_of_the_spec', () => {
   assert.deepEqual(SUMO, { radius: 20, wins: 2, roundMs: 60000, drawMs: 500, bannerMs: 3000, startOff: 12, staleMs: 2000, claimSlack: 3 });
   assert.ok(Array.isArray(SUMO_SPOTS.hochrhein) && SUMO_SPOTS.hochrhein.length >= 1);
+});
+
+// #1165 Task 2: every curated place is checked against the world data
+const WORLD_URL = new URL('../data/world_hochrhein.json', import.meta.url);
+const CLEAR = 30;   // m: nothing the world draws within this distance of a centre
+
+test('spots_hochrhein_atLeastFour', () => {
+  assert.ok(SUMO_SPOTS.hochrhein.length >= 4, SUMO_SPOTS.hochrhein.length);
+  for (const s of SUMO_SPOTS.hochrhein) assert.ok(s.n && Number.isFinite(s.x) && Number.isFinite(s.z), s);
+});
+
+test('spots_hochrhein_clearOfBuildingsWaterRailBridges', { skip: !existsSync(WORLD_URL) }, () => {
+  const w = JSON.parse(readFileSync(WORLD_URL, 'utf8'));
+  const stuff = [
+    ...w.buildings.flatMap((b) => b.ring.map((p) => ['building w' + b.id, p])),
+    ...w.water.flatMap((a) => a.rings.flat().map((p) => ['water', p])),
+    ...w.rail.flat().map((p) => ['rail', p]),
+    ...w.railBridges.flatMap((r) => r.pts.map((p) => ['railBridge', p])),
+    ...w.roads.flatMap((r) => r.pts.map((p) => ['road ' + r.id, p])),
+  ];
+  for (const s of SUMO_SPOTS.hochrhein) {
+    for (const [what, [x, z]] of stuff) assert.ok(Math.hypot(x - s.x, z - s.z) > CLEAR, `${s.n}: ${what} at ${x},${z} is within ${CLEAR} m`);
+  }
+  for (const [i, a] of SUMO_SPOTS.hochrhein.entries()) {
+    for (const b of SUMO_SPOTS.hochrhein.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 80, `${a.n} and ${b.n} are closer than 80 m`);
+  }
 });
