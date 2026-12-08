@@ -10,7 +10,9 @@ import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { createPostProcessing } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
 import { buildGround } from './zuerich-ground.js';
+import { heightAt } from './zuerich-geom.js';
 import { buildRoads } from './zuerich-roads.js';
+import { prepareWater, waterLevelAt } from './zuerich-water.js';
 import { createBridges } from './zuerich-bridges.js';
 import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
@@ -151,7 +153,8 @@ async function initApp() {
   await breathe();
   const lighting = new LightingSystem(scene, renderer);
 
-  // The bridges first: they lift the terrain at their deck ends, so the bank roads meet them, before anything samples it.
+  // The water first: one level per river and its bed carved into the terrain, before anything samples the terrain (#1511).
+  slice.water = prepareWater(slice, terrain);
   const bridges = createBridges(slice.roads, terrain);
 
   setStatus('Gelände, Rhein und Bäche …');
@@ -324,6 +327,8 @@ async function initApp() {
     setFacadeMode,
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
+    /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
+    waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
