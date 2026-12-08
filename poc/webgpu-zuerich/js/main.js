@@ -11,8 +11,6 @@ import { createPostProcessing } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
 import { buildGround } from './zuerich-ground.js';
 import { buildRoads } from './zuerich-roads.js';
-import { createBridges } from './zuerich-bridges.js';
-import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees } from './zuerich-trees.js';
@@ -150,17 +148,13 @@ async function initApp() {
   await breathe();
   const lighting = new LightingSystem(scene, renderer);
 
-  // The bridges first: they lift the terrain at their deck ends, so the bank roads meet them, before anything samples it.
-  const bridges = createBridges(slice.roads, terrain);
-
   setStatus('Gelände, Rhein und Bäche …');
   await breathe();
   buildGround(scene, slice, terrain, box);
 
   setStatus('Strassen und Laternen …');
   await breathe();
-  const roads = buildRoads(scene, slice, terrain, bridges);
-  buildBridgeStructures(scene, bridges.pieces, terrain);
+  const roads = buildRoads(scene, slice, terrain);
 
   setStatus('Häuser und Fassaden …');
   await breathe();
@@ -173,7 +167,7 @@ async function initApp() {
 
   setStatus('Auto …');
   await breathe();
-  const car = createCar(scene, slice, terrain, bridges);
+  const car = createCar(scene, slice, terrain);
   const carLoaded = await car.load();
   const input = createDriveInput();
 
@@ -242,7 +236,7 @@ async function initApp() {
     spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
-  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer, scene, camera });
+  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car, renderer });
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
     const drive = driveInput(input);
@@ -301,8 +295,6 @@ async function initApp() {
     derivedCount: buildings.derivedCount,
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
-    /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
-    setPose: (pose) => car.setPose(pose),
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
@@ -329,8 +321,6 @@ async function initApp() {
       map: maps.mode,
       audio: sound.state,
       debug: debug.on,
-      debugBuilding: debug.on ? debug.building.id : null,
-      debugMark: debug.building,
       lookBack: car.lookBack
     })
   };

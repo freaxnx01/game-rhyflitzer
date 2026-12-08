@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { SLICE } from './zuerich-slice.js';
+import { heightAt } from './zuerich-geom.js';
 import { startPose } from './zuerich-start.js';
 import { isDebugKey } from '../../../debug.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
@@ -94,7 +95,7 @@ function createHeadlights(chassisPivot) {
   return spots;
 }
 
-export function createCar(scene, slice, terrain, bridges) {
+export function createCar(scene, slice, terrain) {
   const root = new THREE.Group();
   root.name = 'car';
   const chassisPivot = new THREE.Group();
@@ -108,7 +109,7 @@ export function createCar(scene, slice, terrain, bridges) {
   // P in the game's convention: forward = (cos th, sin th); the mesh yaw is meshYaw(th)
   const P = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, th: 0 };
   const env = {
-    groundH: (x, z, y) => bridges.groundAt(x, z, y),
+    groundH: (x, z) => heightAt(terrain, x, z),
     roadDist: (x, z) => nearestRoad(roadGrid, x, z).gap,
     inWood: () => false
   };
@@ -126,12 +127,12 @@ export function createCar(scene, slice, terrain, bridges) {
   function settleBody() {
     const fx = Math.cos(P.th);
     const fz = Math.sin(P.th);
-    const ground = bridges.groundAt(P.x, P.z, P.y);
+    const ground = heightAt(terrain, P.x, P.z);
     const { pitch, roll } = bodyAngles({
       air: P.y > ground + AIR_CLEARANCE,
       centre: ground,
-      fore: bridges.groundAt(P.x + fx * PITCH_REACH, P.z + fz * PITCH_REACH, P.y),
-      aft: bridges.groundAt(P.x - fx * PITCH_REACH, P.z - fz * PITCH_REACH, P.y),
+      fore: heightAt(terrain, P.x + fx * PITCH_REACH, P.z + fz * PITCH_REACH),
+      aft: heightAt(terrain, P.x - fx * PITCH_REACH, P.z - fz * PITCH_REACH),
       vs: P.vx * -fz + P.vz * fx,
       vy: P.vy
     });
@@ -141,11 +142,9 @@ export function createCar(scene, slice, terrain, bridges) {
     chassisPivot.rotation.z = roll;
   }
 
-  // Walls: building footprints always, the parapets of the deck the car is on, water unless the car is on a bridge deck (the
-  // Limmat bridges cross the water rings).
+  // Walls: building footprints always, water unless the car is on a bridge deck (the Limmat bridges cross the water rings).
   function collide() {
     pushOutOfRings(P, ringsNear(footprints, P.x, P.z), body.collision, body.mass);
-    pushOutOfRings(P, bridges.wallsNear(P.x, P.z, NEAR_RINGS, P.y), body.collision, body.mass);
     const road = nearestRoad(roadGrid, P.x, P.z);
     if (road.bridge && road.gap < 0) return;
     pushOutOfRings(P, ringsNear(water, P.x, P.z), body.collision, body.mass);
@@ -182,7 +181,7 @@ export function createCar(scene, slice, terrain, bridges) {
     const fx = Math.cos(P.th) * sign;
     const fz = Math.sin(P.th) * sign;
     const wanted = new THREE.Vector3(P.x - fx * dist, P.y + height, P.z - fz * dist);
-    wanted.y = Math.max(wanted.y, bridges.groundAt(wanted.x, wanted.z, P.y) + CAMERA_MIN_CLEAR);
+    wanted.y = Math.max(wanted.y, heightAt(terrain, wanted.x, wanted.z) + CAMERA_MIN_CLEAR);
     cameraEye.lerp(wanted, cameraPlaced ? 1 - Math.exp(-CAMERA_RATE * dt) : 1);
     cameraTarget.set(P.x + fx * 6, P.y + 1.2, P.z + fz * 6);
   }
@@ -211,7 +210,7 @@ export function createCar(scene, slice, terrain, bridges) {
 
   /** PoC Zürich: puts the car on a pose ({x, z, th}, game convention), standing, with the camera snapped in behind it. */
   function setPose({ x, z, th }) {
-    Object.assign(P, { x, z, th, y: bridges.groundAt(x, z, Infinity), vx: 0, vz: 0, vy: 0 });
+    Object.assign(P, { x, z, th, y: heightAt(terrain, x, z), vx: 0, vz: 0, vy: 0 });
     accumulator = 0;
     cameraPlaced = false;
     settleBody();
