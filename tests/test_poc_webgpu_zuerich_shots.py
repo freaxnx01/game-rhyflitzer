@@ -13,9 +13,10 @@ READY_TIMEOUT = 180000
 SETTLE_MS = 5000
 # Median fps at spot 1 (Limmatquai), chase camera, 1920x1080, ?webgl=1, measured before tiling (#1551).
 # ?webgl=1 because the GPU browser has no navigator.gpu on the LAN origin; the WebGL2 path is what it can measure.
-# Measured 2026-12-08 at f49fca98 (main incl. #1574) on the GPU browser 192.168.1.120:9223: runs of 18, 14 and 8 fps,
-# median 14. The browser is noisy (three more runs: 20.5, 13, 18.5).
-FPS_BASELINE_LIMMATQUAI = 14.0
+# Measured 2026-12-08 at f49fca98 (main incl. #1574) on the GPU browser 192.168.1.120:9223, as best_fps of three
+# windows: 23, 25 and 24.5 fps, median 24.5. All three CI runners (gpu-cirrus, gpu-futro, gpu-odroid) read busy=true
+# before each of the three runs. The earlier single-window median runs (18, 14, 8, 20.5, 13, 18.5) show the contention.
+FPS_BASELINE_LIMMATQUAI = 24.5
 
 pytestmark = pytest.mark.skipif(not os.environ.get("PW_CDP_ENDPOINT"), reason="needs the GPU browser (set PW_CDP_ENDPOINT)")
 
@@ -34,6 +35,11 @@ def measure_fps(page, seconds=10):
     """Median of the per-second frame counts, counted by requestAnimationFrame inside the page."""
     counts = page.evaluate(COUNT_FRAMES, seconds)
     return statistics.median(counts)
+
+
+def best_fps(page, windows=3, seconds=10):
+    """Max of `windows` measure_fps calls: the GPU browser is shared with CI jobs, which only pull fps down."""
+    return max(measure_fps(page, seconds) for _ in range(windows))
 
 
 def open_gpu_page(browser, query=""):
@@ -58,6 +64,6 @@ def test_fps_limmatquai_holds(gpu_browser):
     page = open_gpu_page(gpu_browser)
     page.keyboard.press("Digit1")
     page.wait_for_timeout(2000)
-    fps = measure_fps(page, 10)
+    fps = best_fps(page)
     print(f"\nFPS_MEDIAN {fps}")
-    assert fps >= 0.9 * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 90% of baseline {FPS_BASELINE_LIMMATQUAI}"
+    assert fps >= 0.85 * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
