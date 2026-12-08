@@ -44,9 +44,9 @@ test('LANDMARKS_everyOneIsABuildingOfTheSliceWithItsAddress', () => {
   ]);
 });
 
-test('buildIndex_hasAllFourGroupsInOrder', () => {
+test('buildIndex_withoutStations_hasTheOtherFourGroupsInOrder', () => {
   const groups = [...new Set(index.entries.map((e) => e.group))];
-  assert.deepEqual(groups, GROUP_ORDER);
+  assert.deepEqual(groups, GROUP_ORDER.filter((g) => g !== 'Bahnhöfe'));
   assert.equal(index.entries.filter((e) => e.group === 'Orte').length, 4);
   assert.equal(index.entries.filter((e) => e.group === 'Wahrzeichen').length, LANDMARKS.length);
 });
@@ -133,4 +133,57 @@ test('poseFor_street_isOnThatStreet', () => {
   const pieces = world.roads.filter((r) => r.n === 'Bahnhofstrasse');
   const nearest = Math.min(...pieces.flatMap((r) => r.pts.map(([x, z]) => Math.hypot(x - pose.x, z - pose.z))));
   assert.ok(nearest < 120);
+});
+
+// #1568: the Bahnhöfe group, from data/stations.json (optional)
+const stationsFile = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/stations.json', import.meta.url), 'utf8'));
+const stationIndex = buildIndex(world, stationsFile.stations);
+const station = (name) => stationIndex.entries.find((e) => e.group === 'Bahnhöfe' && e.label === name);
+
+test('GROUP_ORDER_bahnhoefeComeAfterWahrzeichen', () => {
+  assert.deepEqual(GROUP_ORDER, ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen', 'Adressen']);
+});
+
+test('buildIndex_stationsMissing_hasNoBahnhoefeGroup', () => {
+  assert.equal(index.entries.filter((e) => e.group === 'Bahnhöfe').length, 0);
+  assert.equal(buildIndex(world, undefined).entries.filter((e) => e.group === 'Bahnhöfe').length, 0);
+});
+
+test('buildIndex_stations_oneEntryPerStationWithItsKind', () => {
+  const entries = stationIndex.entries.filter((e) => e.group === 'Bahnhöfe');
+  assert.equal(entries.length, stationsFile.stations.length);
+  for (const name of ['Zürich Hauptbahnhof', 'Zürich Stadelhofen', 'Zürich Selnau', 'Zürich Enge', 'Central Polybahn', 'Polyterrasse ETH']) {
+    assert.ok(station(name), name);
+  }
+  assert.equal(station('Central Polybahn').sub, 'Standseilbahn');
+  assert.equal(station('Zürich Enge').sub, 'Bahnhof');
+});
+
+test('search_stadel_findsStadelhofen_withAndWithoutTheCityPrefix', () => {
+  assert.equal(search(stationIndex, 'stadel')[0].label, 'Zürich Stadelhofen');
+  const ranked = search(stationIndex, 'stadelhofen');
+  assert.equal(ranked[0].label, 'Zürich Stadelhofen');
+  assert.equal(ranked[0].group, 'Bahnhöfe');
+  assert.equal(search(stationIndex, 'zuerich stadelhofen')[0].label, 'Zürich Stadelhofen');
+  assert.equal(search(stationIndex, 'zürich enge')[0].label, 'Zürich Enge');
+});
+
+test('search_stationWithoutPrefix_rankedBeforeStreetsWithTheSameWord', () => {
+  const found = search(stationIndex, 'selnau');
+  assert.equal(found[0].label, 'Zürich Selnau');
+});
+
+test('search_hauptbahnhof_landmarkBeforeStation', () => {
+  const found = search(stationIndex, 'hauptbahnhof');
+  assert.deepEqual(found.slice(0, 2).map((e) => `${e.group}:${e.label}`), ['Wahrzeichen:Hauptbahnhof', 'Bahnhöfe:Zürich Hauptbahnhof']);
+});
+
+test('poseFor_station_isTheNearestDrivableRoadPointHeadingTowardsIt', () => {
+  for (const s of stationsFile.stations) {
+    const pose = poseFor(station(s.name), world);
+    assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.z) && Number.isFinite(pose.th), s.name);
+    assert.ok(pose.distance < 150, `${s.name}: ${pose.distance.toFixed(0)} m from the road`);
+    const ahead = Math.cos(pose.th) * (s.x - pose.x) + Math.sin(pose.th) * (s.z - pose.z);
+    assert.ok(ahead >= 0, `${s.name}: heading towards the station`);
+  }
 });

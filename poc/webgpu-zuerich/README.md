@@ -332,3 +332,20 @@ races, i18n, release or hub card. Zürich is not a game region. The Sisseln and 
 (OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), every named street, and every street + house number from
 the buildings' `st`/`addr` (ranges such as `3–5` and lists such as `34,36` expanded). Search is case- and umlaut-insensitive and
 matches word starts (`lim 76` finds `Limmatquai 76`). A jump uses the map's beam: the nearest drivable road point, facing the house.
+
+### Bahnhöfe (#1568)
+
+The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the slice (S-Bahn, SZU, funicular stations such as the
+Polybahn; no tram or bus stops, no `station=subway`), named as in OSM, with its kind (Bahnhof, Haltestelle, Standseilbahn) as the
+second line. `data/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
+
+```bash
+osmium extract -b 8.525,47.359,8.560,47.385 -s simple -o cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
+python pipeline/stations_osm.py --pbf cut.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/stations.json
+```
+
+Six stations lie in the slice: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
+A station mapped several times under one name is merged to one entry (the station node wins over an area outline). Search matches
+with and without the `Zürich ` prefix (`stadel`, `stadelhofen` and `zürich stadelhofen` all find Zürich Stadelhofen). The jump goes to
+the nearest drivable road point, facing the station. Without `stations.json` the page simply has no Bahnhöfe group. `x`/`z` are world
+metres (`x = E - origin.E`, `z = -(N - origin.N)`), so the file carries over to the tiled world (#1551) by re-running the script with its frame.

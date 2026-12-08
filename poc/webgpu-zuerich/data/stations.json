@@ -1,0 +1,46 @@
+{
+ "stations": [
+  {
+   "name": "Central Polybahn",
+   "kind": "Standseilbahn",
+   "x": 116.2,
+   "z": -510.8,
+   "id": 29542965
+  },
+  {
+   "name": "Polyterrasse ETH",
+   "kind": "Standseilbahn",
+   "x": 277.9,
+   "z": -548.0,
+   "id": 29542967
+  },
+  {
+   "name": "Zürich Enge",
+   "kind": "Bahnhof",
+   "x": -877.5,
+   "z": 874.7,
+   "id": 1270614835
+  },
+  {
+   "name": "Zürich Hauptbahnhof",
+   "kind": "Bahnhof",
+   "x": -249.4,
+   "z": -681.6,
+   "id": 1236383343
+  },
+  {
+   "name": "Zürich Selnau",
+   "kind": "Bahnhof",
+   "x": -807.7,
+   "z": -47.7,
+   "id": 1261444104
+  },
+  {
+   "name": "Zürich Stadelhofen",
+   "kind": "Bahnhof",
+   "x": 450.0,
+   "z": 591.3,
+   "id": 1239733410
+  }
+ ]
+}

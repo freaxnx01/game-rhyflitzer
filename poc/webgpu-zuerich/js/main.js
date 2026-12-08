@@ -51,6 +51,7 @@ const PHOTOS_URL = './facades/photos.json';
 const FACADE_PARAMS_URL = './data/facade-params.json';
 const META_URL = './data/meta.json';
 const PARKS_URL = './data/parks.json';
+const STATIONS_URL = './data/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
 const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {
@@ -77,11 +78,11 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL)
+    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks) };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations };
 }
 
 function createRenderer(container) {
@@ -150,7 +151,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta, parks } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -276,8 +277,8 @@ async function initApp() {
 
   createFullscreenButton(document.getElementById('fs-toggle'));
 
-  // #1538: J opens the jump directory: spots, landmarks, streets and addresses, jumped to with the same beam as the map
-  const jumpIndex = buildIndex(slice);
+  // #1538: J opens the jump directory: spots, landmarks, stations, streets and addresses, jumped to with the same beam as the map
+  const jumpIndex = buildIndex(slice, stations);
   const jump = createJumpDialog({
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
     index: jumpIndex,

@@ -1,10 +1,10 @@
-// #1538: the Zürich jump directory (J): spots, landmarks, streets and addresses, searchable, each with a pose for the car.
+// #1538: the Zürich jump directory (J): spots, landmarks, stations (#1568), streets and addresses, searchable, each with a pose for the car.
 // Pure: no three.js, no DOM, so node --test can load it.
 import { SPOTS } from './zuerich-spots.js';
 import { startPose } from './zuerich-start.js';
 import { nearestRoadPoint } from './zuerich-beam.js';
 
-export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Strassen', 'Adressen'];
+export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen', 'Adressen'];
 export const MAX_RESULTS = 50;
 const MAX_RANGE_SPAN = 140;   // a house-number range wider than this keeps only its two ends
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
@@ -83,11 +83,20 @@ const narrowness = (addr) => {
   return Math.max(...nums) - Math.min(...nums);
 };
 
-function makeEntry(group, label, ref, sub = '') {
-  return {
-    group, label, sub, ref,
-    keys: ['ae', 'plain'].map((mode) => wordsOf(foldText(label, mode)))
-  };
+const keysOf = (text) => ['ae', 'plain'].map((mode) => wordsOf(foldText(text, mode)));
+
+/** `alias` is a second spelling that matches as well (a station without its 'Zürich ' prefix). */
+function makeEntry(group, label, ref, sub = '', alias = '') {
+  return { group, label, sub, ref, keys: keysOf(label), aliasKeys: alias ? keysOf(alias) : null };
+}
+
+const CITY_PREFIX = /^Zürich\s+/;
+
+// #1568: data/stations.json -- railway stations and halts of the slice, merged by name by pipeline/stations_osm.py
+function stationEntries(stations) {
+  return (stations ?? [])
+    .filter((s) => s.name && Number.isFinite(s.x) && Number.isFinite(s.z))
+    .map((s) => makeEntry('Bahnhöfe', s.name, { kind: 'station', x: s.x, z: s.z }, s.kind ?? '', s.name.replace(CITY_PREFIX, '')));
 }
 
 function addressEntries(buildings) {
@@ -112,8 +121,8 @@ function streetEntries(roads) {
   return names.map((name) => makeEntry('Strassen', name, { kind: 'street', street: name }));
 }
 
-/** The whole directory: { entries (group order), missing (landmarks not in the slice) }. world is { roads, buildings }. */
-export function buildIndex(world) {
+/** The whole directory: { entries (group order), missing (landmarks not in the slice) }. world is { roads, buildings }; stations optional. */
+export function buildIndex(world, stations = []) {
   const byId = new Map(world.buildings.map((building) => [building.id, building]));
   const missing = [];
   const landmarks = [];
@@ -126,7 +135,7 @@ export function buildIndex(world) {
     landmarks.push(makeEntry('Wahrzeichen', landmark.name, { kind: 'building', id: building.id, ring: building.ring }, landmark.address));
   }
   const spots = SPOTS.map((spot) => makeEntry('Orte', spot.name, { kind: 'street', street: spot.street }));
-  const entries = [...spots, ...landmarks, ...streetEntries(world.roads), ...addressEntries(world.buildings)];
+  const entries = [...spots, ...landmarks, ...stationEntries(stations), ...streetEntries(world.roads), ...addressEntries(world.buildings)];
   return { entries, missing };
 }
 
@@ -155,10 +164,11 @@ function anyOrder(queryWords, words) {
 
 function rankOf(entry, queryText) {
   let best = -1;
-  ['ae', 'plain'].forEach((mode, i) => {
-    const queryWords = wordsOf(foldText(queryText, mode));
-    const rank = matchRank(queryWords, entry.keys[i]);
-    if (rank >= 0 && (best < 0 || rank < best)) best = rank;
+  [entry.keys, entry.aliasKeys].filter(Boolean).forEach((keys) => {
+    ['ae', 'plain'].forEach((mode, i) => {
+      const rank = matchRank(wordsOf(foldText(queryText, mode)), keys[i]);
+      if (rank >= 0 && (best < 0 || rank < best)) best = rank;
+    });
   });
   return best;
 }
@@ -190,6 +200,12 @@ function ringSamples(ring) {
   return out;
 }
 
+// The road point `hit` with its heading turned along the road towards (tx, tz).
+function facing(hit, tx, tz) {
+  const ahead = Math.cos(hit.th) * (tx - hit.x) + Math.sin(hit.th) * (tz - hit.z);
+  return { x: hit.x, z: hit.z, th: ahead < 0 ? hit.th + Math.PI : hit.th, distance: hit.distance };
+}
+
 /** The road point in front of a building: the drivable road nearest its outline, heading along the road towards the house. */
 export function frontPose(ring, roads) {
   let best = null;
@@ -200,8 +216,13 @@ export function frontPose(ring, roads) {
   if (!best) return null;
   const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
   const cz = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
-  const ahead = Math.cos(best.th) * (cx - best.x) + Math.sin(best.th) * (cz - best.z);
-  return { x: best.x, z: best.z, th: ahead < 0 ? best.th + Math.PI : best.th, distance: best.distance };
+  return facing(best, cx, cz);
+}
+
+/** #1568: the drivable road point nearest a station, heading along the road towards it. */
+export function stationPose({ x, z }, roads) {
+  const hit = nearestRoadPoint(x, z, roads);
+  return hit ? facing(hit, x, z) : null;
 }
 
 function streetPose(street, roads) {
@@ -213,5 +234,7 @@ function streetPose(street, roads) {
 
 /** Where the car goes for an entry: { x, z, th, distance } (distance: metres from the building, 0 for a street) or null. */
 export function poseFor(entry, world) {
-  return entry.ref.kind === 'street' ? streetPose(entry.ref.street, world.roads) : frontPose(entry.ref.ring, world.roads);
+  const { ref } = entry;
+  if (ref.kind === 'street') return streetPose(ref.street, world.roads);
+  return ref.kind === 'station' ? stationPose(ref, world.roads) : frontPose(ref.ring, world.roads);
 }

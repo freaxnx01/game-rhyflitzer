@@ -352,6 +352,23 @@ def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
     assert errors == []
 
 
+def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("stadelhofen")
+    first = poc_page.locator("#jump-list li").first.text_content()
+    assert first.startswith("Zürich Stadelhofen") and "Bahnhöfe" in first, first
+    expected = jump_pose_for(poc_page, "Zürich Stadelhofen")
+    assert expected["group"] == "Bahnhöfe"
+    poc_page.keyboard.press("Enter")
+    assert poc_page.is_hidden("#jump")
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["pose"]["x"], moved["z"] - expected["pose"]["z"]) < 30, (moved, expected)
+    assert poc_page.text_content("#spot-label") == "Zürich Stadelhofen"
+    assert errors == []
+
+
 def test_j_is_in_the_key_bar_within_1280px(poc_page):
     open_rendered_page(poc_page)
     poc_page.set_viewport_size({"width": 1280, "height": 720})
