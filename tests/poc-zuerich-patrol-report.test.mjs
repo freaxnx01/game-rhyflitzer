@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  findingsReport, findingLine, stamp, storedFindings, restoredFindings, STORED_MAX
+  findingsReport, findingLine, stamp, storedFindings, restoredFindings, STORED_MAX, parseFindingsReport
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-report.js';
 import { KIND_LABELS } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
@@ -55,4 +55,24 @@ test('restoredFindings_garbageOrBadEntries_areDropped', () => {
   const back = restoredFindings(JSON.stringify({ run: { r: 'x' }, findings: [roof, { kind: 'roof' }, 7] }));
   assert.equal(back.run, null);
   assert.deepEqual(back.findings, [roof]);
+});
+
+test('parseFindingsReport_copiedText_givesEveryFindingBack_oldestFirst', () => {
+  const road = { kind: 'road', id: 'w123', x: -5, z: 7.25, value: -2, key: 'road:w123', label: 'Strasse vs. Gelände', mode: 'photo' };
+  const text = findingsReport({ findings: [road, roof, buried], labels: KIND_LABELS, version: 'v0.2.0', date: new Date(2026, 11, 8), run });
+  assert.deepEqual(parseFindingsReport(text).map(({ line, ...f }) => f), [
+    { kind: 'buried', id: 39514468, x: 256, z: -238, mode: 'procedural' },
+    { kind: 'roof', id: 285612569, x: 42, z: -158.3, mode: 'derived' },
+    { kind: 'road', id: 'w123', x: -5, z: 7.3, mode: 'photo' }
+  ]);
+});
+
+test('parseFindingsReport_pastedIntoChat_skipsTheHeaderAndOtherLines', () => {
+  const text = 'Hier die Funde:\r\n> ' + findingLine(roof) + '\r\nsiehe oben\nSinking @1,2 id=3,4 mode=derived kind=sinking  ';
+  const found = parseFindingsReport(text);
+  assert.equal(found.length, 2);
+  assert.equal(found[0].id, 285612569);
+  assert.deepEqual({ ...found[1], line: undefined }, { kind: 'sinking', id: '3,4', x: 1, z: 2, mode: 'derived', line: undefined });
+  assert.deepEqual(parseFindingsReport(''), []);
+  assert.deepEqual(parseFindingsReport(null), []);
 });

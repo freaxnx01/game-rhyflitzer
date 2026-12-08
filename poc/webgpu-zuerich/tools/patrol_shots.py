@@ -8,6 +8,11 @@ more of the chase view for a visual review. Per mode it writes findings.json, th
 
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> [--r 400] [--cx X --cz Z]
         [--modes derived,procedural,photo]
+    direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> --from-list funde.txt
+
+--from-list replays a pasted "Funde kopieren" text (#1547) instead of patrolling: the page parses it
+(window.__poc.patrol.parseReport), and for every finding the script sets its facade mode, beams the car to the viewpoint Hin
+uses (patrol.showAt), marks it with the red column and takes a shot; replay.json and a contact sheet go into --out.
 
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local Chromium under SwiftShader is far too slow
 for a whole patrol. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
@@ -121,10 +126,10 @@ def patrol(page, out, args):
     }
 
 
-def contact_sheets(out):
+def contact_sheets(out, prefixes=("finding", "route")):
     """4x4 contact sheets of the finding shots and of the route shots (ffmpeg's tile filter over a glob of the PNGs)."""
     sheets = []
-    for prefix in ("finding", "route"):
+    for prefix in prefixes:
         if not list(out.glob(f"{prefix}-*.png")):
             continue
         target = f"sheet-{prefix}-%02d.jpg"
@@ -156,6 +161,8 @@ def parse_args(argv):
     ap.add_argument("--every", type=float, default=150, help="metres of route between two review shots (default 150)")
     ap.add_argument("--max-per-kind", type=int, default=30, help="finding shots per kind (default 30); all stay in findings.json")
     ap.add_argument("--budget", type=float, default=540, help="wall-time budget per mode in seconds (default 540)")
+    ap.add_argument("--from-list", type=Path, default=None,
+                    help="a pasted 'Funde kopieren' text: photograph its findings instead of patrolling")
     ap.add_argument("--modes", type=parse_modes, default=list(MODES),
                     help="facade modes to patrol, comma-separated (default derived,procedural,photo)")
     return ap.parse_args(argv)
@@ -184,6 +191,37 @@ def patrol_mode(browser, base, out, args, mode):
     return record
 
 
+REPLAY = """(o) => { window.__poc.setFacadeMode(o.mode); const view = window.__poc.patrol.showAt(o);
+  return { mode: window.__poc.facadeMode, view: { x: view.x, z: view.z, th: view.th } }; }"""
+
+
+def replay(browser, base, out, args):
+    """#1547: one shot per finding of a pasted findings list, from the viewpoint Hin uses, in the finding's facade mode."""
+    out.mkdir(parents=True, exist_ok=True)
+    context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.goto(f"{base}/poc/webgpu-zuerich/?webgl=1", timeout=60000)
+    page.wait_for_function(READY, timeout=180000)
+    page.evaluate("() => document.body.classList.add('clean-view')")
+    findings = page.evaluate("(text) => window.__poc.patrol.parseReport(text)", args.from_list.read_text(encoding="utf-8"))
+    shots = []
+    for number, finding in enumerate(findings, 1):
+        mode = finding["mode"] if finding["mode"] in MODES else "derived"
+        placed = page.evaluate(REPLAY, {**finding, "mode": mode})
+        page.wait_for_timeout(SETTLE_MS)
+        name = shoot(page, out, f"replay-{number:03d}-{finding['kind']}.png")
+        shots.append({**finding, **placed, "shot": name})
+        print(f"{name}: {finding['line']}", flush=True)
+    context.close()
+    record = {"list": str(args.from_list), "findings": shots, "console_errors": errors, "sheets": contact_sheets(out, ("replay",))}
+    (out / "replay.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{out}: {len(shots)} findings replayed, sheets {record['sheets']}", flush=True)
+    return record
+
+
 def main(argv=None):
     args = parse_args(argv)
     if shutil.which("ffmpeg") is None:
@@ -198,6 +236,10 @@ def main(argv=None):
     try:
         with sync_playwright() as p:
             browser = open_browser(p, endpoint)
+            if args.from_list:
+                replay(browser, base, args.out, args)
+                browser.close()
+                return 0
             for mode in args.modes:
                 record = patrol_mode(browser, base, args.out / mode, args, mode)
                 summary[mode] = {key: record[key] for key in ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}

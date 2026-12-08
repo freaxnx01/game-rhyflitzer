@@ -60,3 +60,21 @@ export function restoredFindings(text) {
     return { run: null, findings: [] };
   }
 }
+
+const LINE_TAIL = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?) id=(\S+) mode=(\S+) kind=(\S+)\s*$/;
+
+/**
+ * The findings of a pasted "Funde kopieren" text, oldest first: [{ kind, id, x, z, mode, line }] from every line with the tail
+ * findingLine writes (`@x,z id=… mode=… kind=…`); the header and anything else (chat text around it) is skipped. An id that is
+ * a whole number comes back as a number.
+ */
+export function parseFindingsReport(text) {
+  const found = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const match = LINE_TAIL.exec(line);
+    if (!match) continue;
+    const [, x, z, id, mode, kind] = match;
+    found.push({ kind, id: /^\d+$/.test(id) ? Number(id) : id, x: Number(x), z: Number(z), mode, line: line.trim() });
+  }
+  return found;
+}

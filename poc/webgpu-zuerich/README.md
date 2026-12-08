@@ -134,6 +134,11 @@ outermost loop (default 600 m).
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
   ```
 
+  `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
+  (`parseFindingsReport`, the `@x,z id=… mode=… kind=…` tail), and for each finding the script sets its facade mode, beams the
+  car to the viewpoint *Hin* uses (`window.__poc.patrol.showAt`), marks it with the red column and takes a shot; `replay.json`
+  and a contact sheet go into `--out`. The header and any chat text around the lines are skipped.
+
 ## Debug window
 
 `F3` or `Ctrl+D` (the keys never reach the drive keys) or `?debug=1`, top right, refreshed every 250 ms, a click copies

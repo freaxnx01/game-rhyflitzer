@@ -11,7 +11,7 @@ import {
   terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody
 } from './zuerich-patrol-checks.js';
-import { STORAGE_KEY, findingsReport, storedFindings, restoredFindings } from './zuerich-patrol-report.js';
+import { STORAGE_KEY, findingsReport, storedFindings, restoredFindings, parseFindingsReport } from './zuerich-patrol-report.js';
 
 const SCAN_RADIUS = 60;     // m around the car in which things are measured
 const SCAN_EVERY = 0.25;    // s between two scans
@@ -265,6 +265,19 @@ export function createPatrol({
     return true;
   }
 
+  /**
+   * #1547: beams the car to the viewpoint *Hin* would use for a finding that may not be in the list ({ kind, id, x, z }, e.g. a
+   * line of a pasted "Funde kopieren" text) and marks it; the patrol pauses if it runs. tools/patrol_shots.py --from-list.
+   */
+  function showAt(finding) {
+    viewpoints ??= createViewpoints(slice.roads);
+    const view = viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
+    pause();
+    car.setPose({ ...view, th: view.th + SHOW_TURN });
+    mark(finding);
+    return view;
+  }
+
   panel.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -310,6 +323,9 @@ export function createPatrol({
     report,
     copy,
     clear,
+    showAt,
+    /** #1547: the findings of a pasted "Funde kopieren" text (zuerich-patrol-report.js parseFindingsReport). */
+    parseReport: parseFindingsReport,
     pause,
     resume,
     show,
