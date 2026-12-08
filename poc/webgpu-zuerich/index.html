@@ -35,6 +35,8 @@
   <link rel="modulepreload" href="./js/zuerich-map-math.js" />
   <link rel="modulepreload" href="./js/zuerich-jump.js" />
   <link rel="modulepreload" href="./js/zuerich-jump-ui.js" />
+  <link rel="modulepreload" href="./js/zuerich-districts.js" />
+  <link rel="modulepreload" href="./js/zuerich-text.js" />
   <link rel="modulepreload" href="./js/zuerich-sound.js" />
   <link rel="modulepreload" href="./js/zuerich-debug.js" />
   <link rel="modulepreload" href="./js/zuerich-building-mark.js" />
@@ -50,6 +52,7 @@
   <link rel="modulepreload" href="./js/main.js" />
   <link rel="preload" href="./data/world.json" as="fetch" crossorigin />
   <link rel="preload" href="./data/terrain.mmh" as="fetch" crossorigin />
+  <script src="../../version.js"></script>
   <script type="module" src="./js/main.js"></script>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -77,6 +80,7 @@
   </header>
 
   <div class="hud hud-top-right">
+    <button type="button" id="fs-toggle" class="panel fs-toggle" title="Vollbild" aria-label="Vollbild" aria-pressed="false">⛶</button>
     <div class="panel" id="hud-state">
       <span id="hud-time">Golden Hour</span> · <span id="hud-wet">trocken</span> · <span id="hud-facade">Abgeleitet</span>
     </div>
@@ -87,7 +91,7 @@
       <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fahren</span> ·
       <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>F</kbd> Fassaden</span> · <span class="hint"><kbd>F</kbd> fliegen</span> ·
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
-      <span class="hint"><kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
+      <span class="hint"><kbd>R</kbd> Reset</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
       <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>
@@ -116,13 +120,15 @@
 
   <!-- #1537: the recording light (§) -->
   <div id="rec" class="rec" hidden role="status"><i></i>REC <span id="rec-out">0:00</span></div>
-  <!-- #1538: the jump directory (J): spots, landmarks, streets, addresses -->
+  <!-- #1538: the jump directory (J): spots, landmarks, stations, streets; a second step lists a street's house numbers (#1569) -->
   <div id="jump" class="jump" hidden>
     <div class="jump-box" role="dialog" aria-label="Springen nach">
-      <div class="jump-title">Springen nach</div>
-      <input id="jump-q" type="search" placeholder="Ort, Wahrzeichen, Strasse oder Adresse" autocomplete="off" spellcheck="false" aria-label="Suchen" />
+      <div id="jump-title" class="jump-title">Springen nach</div>
+      <input id="jump-q" type="search" placeholder="Ort, Wahrzeichen, Bahnhof oder Strasse" autocomplete="off" spellcheck="false" aria-label="Suchen" />
+      <div id="jump-chips" class="jump-chips" role="group" aria-label="Stadtkreis filtern"></div>
+      <div id="jump-filter" class="jump-filter" hidden></div>
       <ul id="jump-list" role="listbox"></ul>
-      <div class="jump-foot"><kbd>&uarr;</kbd><kbd>&darr;</kbd> wählen · <kbd>Enter</kbd> springen · <kbd>Esc</kbd> schliessen</div>
+      <div id="jump-foot" class="jump-foot"></div>
     </div>
   </div>
 

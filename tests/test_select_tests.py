@@ -121,3 +121,26 @@ def test_the_real_map_globs_match_a_file_in_the_repo():
 def test_smoke_set_is_a_few_named_tests_of_existing_files():
     assert 1 <= len(st.SMOKE) <= 3
     assert all("::" in n and (HERE / n.split("::")[0]).is_file() for n in st.SMOKE)
+
+
+POC_EXISTING = EXISTING | {"test_poc_webgpu.py", "test_poc_webgpu_shots.py", "test_poc_webgpu_sisseln.py", "test_poc_webgpu_zuerich.py"}
+
+
+def pick_poc(*paths):
+    return st.select(list(paths), MAP, POC_EXISTING)[0]
+
+
+def test_select_a_poc_dir_selects_its_own_test_file():
+    assert pick_poc("poc/webgpu-zuerich/js/main.js") == ["test_poc_webgpu_zuerich.py"]
+
+
+def test_select_a_poc_dir_does_not_pick_the_tests_of_a_poc_with_its_name_as_prefix():
+    assert pick_poc("poc/webgpu-sisseln/index.html") == ["test_poc_webgpu_sisseln.py"]
+
+
+def test_select_the_base_poc_selects_its_test_and_its_shots_test():
+    assert pick_poc("poc/webgpu/css/a.css") == ["test_poc_webgpu.py", "test_poc_webgpu_shots.py"]
+
+
+def test_select_a_poc_without_a_test_file_selects_nothing():
+    assert pick_poc("poc/webgpu-unknown/index.html") == []

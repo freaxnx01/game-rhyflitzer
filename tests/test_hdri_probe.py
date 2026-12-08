@@ -7,7 +7,7 @@ MMH_ROUTE = "**/data/terrain_hochrhein.mmh"
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 MID_RHINE = (863.6, -647.7)   # the middle of the hand-traced Rhine, as tests/test_underwater.py
 
-ORIGINAL_HEMI = 0.95          # STYLES.original.hemi in game.js
+ORIGINAL_HEMI = 0.76          # STYLES.original.hemi in game.js (#1435: ORIGINAL_LIGHT.hemi in sunlight.js)
 SMOOTH_HEMI = 0.55            # STYLES.smooth.hemi
 PROBE_SHARE = 0.4             # hdriprobe.js
 

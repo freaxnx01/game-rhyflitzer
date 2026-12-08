@@ -120,7 +120,7 @@ def _terrain(bbox, org, cache: Path, out: Path) -> dict:
     return header
 
 
-def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step):
+def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = 30.0):
     org = frame_mod.origin(rect)
     fr = geo.Frame(*org)
     box = game_box(rect, fr)
@@ -128,7 +128,7 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step):
     step("world")
     data = osm_read.read(Path(pbf), fr)
     boundary_items = world_boundaries.read(Path(pbf), fr)
-    world = osm.build_world(pbf, out_dir / "terrain.mmh", frame_mod.lonlat_bbox(rect), org, 30.0, 1000.0, None,
+    world = osm.build_world(pbf, out_dir / "terrain.mmh", frame_mod.lonlat_bbox(rect), org, house_dist, 1000.0, None,
                             cache if dsm else None, clip_box=box, data=data, boundary_items=boundary_items,
                             near_classes=world_buildings.NEAR_GENERATED, profile_cache=cache)
     world["sources"] += ["Terrain: swissALTI3D © swisstopo"] + (["Building heights: swissSURFACE3D © swisstopo"] if dsm else [])
@@ -137,9 +137,10 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step):
 
 
 def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), dsm: bool = True,
-                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES) -> dict:
+                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = 30.0) -> dict:
     """Build the LV95 rectangle (snapped and checked here) into out_dir from `extract` (cut here) or `pbf` (already
-    cut). progress(step): cutting, terrain, world, places, done. Raises frame.FrameError for a refused frame."""
+    cut). progress(step): cutting, terrain, world, places, done. house_dist: buildings are kept within this many metres
+    of a street (plus big and public ones); None keeps every building (#1555). Raises frame.FrameError for a refused frame."""
     if (extract is None) == (pbf is None):
         raise ValueError("give exactly one of extract= (cut it) or pbf= (already cut)")
     rect = frame_mod.snap(*rect)
@@ -153,7 +154,7 @@ def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), d
             step("cutting")
             pbf = osm_cut.cut(extract, frame_mod.lonlat_bbox(rect, PAD), Path(tmp) / "cut.osm.pbf", tmp)
         step("terrain")
-        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step)
+        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step, house_dist)
         step("places")
         region = generated(world, data, lines, clip, rect, wid)
         osm.write_world(out_dir / "world.json", world)

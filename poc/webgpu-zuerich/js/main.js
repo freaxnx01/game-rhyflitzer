@@ -15,16 +15,20 @@ import { buildRoads } from './zuerich-roads.js';
 import { prepareWater, waterLevelAt } from './zuerich-water.js';
 import { createBridges } from './zuerich-bridges.js';
 import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
+import { prepareRail } from './zuerich-rail.js';
+import { buildRail } from './zuerich-rail-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
-import { buildTrees } from './zuerich-trees.js';
+import { buildTrees, buildParkTrees } from './zuerich-trees.js';
+import { parseParks, parksInBox } from './zuerich-parks.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { startPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
-import { beamTarget } from './zuerich-beam.js';
+import { beamTarget, resetPose } from './zuerich-beam.js';
 import { buildIndex, poseFor } from './zuerich-jump.js';
+import { prepareDistricts } from './zuerich-districts.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
@@ -34,6 +38,7 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { createFlight } from './zuerich-flight.js';
+import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
@@ -46,6 +51,9 @@ const GWR_URL = './data/gwr.json';
 const PHOTOS_URL = './facades/photos.json';
 const FACADE_PARAMS_URL = './data/facade-params.json';
 const META_URL = './data/meta.json';
+const PARKS_URL = './data/parks.json';
+const DISTRICTS_URL = './data/districts.json';   // #1569: optional; without it the jump directory has no Kreis/Quartier
+const STATIONS_URL = './data/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
 const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {
@@ -72,11 +80,12 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL)
+    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL),
+    loadOptionalJson(DISTRICTS_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
 }
 
 function createRenderer(container) {
@@ -145,12 +154,15 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
   const slice = sliceWorld(world);
   const box = expandBox(SLICE, MARGIN);
+  // #1555: the OSM parks and squares (lawn or gravel ground) and their trees
+  const { parks: parkAreas, trees: parkTreeSpots } = parksInBox(parks, box);
+  slice.parks = parkAreas;
 
   const renderer = createRenderer(container);
   await renderer.init();
@@ -163,6 +175,7 @@ async function initApp() {
   // The water first: one level per river and its bed carved into the terrain, before anything samples the terrain (#1511).
   slice.water = prepareWater(slice, terrain);
   const bridges = createBridges(slice.roads, terrain);
+  slice.rail = prepareRail(world, slice, terrain);   // #1553: before the ground, which is paved along the tracks
 
   setStatus('Gelände, Rhein und Bäche …');
   await breathe();
@@ -172,6 +185,7 @@ async function initApp() {
   await breathe();
   const roads = buildRoads(scene, slice, terrain, bridges);
   buildBridgeStructures(scene, bridges.pieces, terrain);
+  const rail = buildRail(scene, slice.rail, terrain);
 
   setStatus('Häuser und Fassaden …');
   await breathe();
@@ -181,6 +195,7 @@ async function initApp() {
   setStatus('Wald …');
   await breathe();
   const trees = buildTrees(scene, slice, terrain);
+  const parkTrees = buildParkTrees(scene, parkTreeSpots, terrain);
 
   setStatus('Auto …');
   await breathe();
@@ -247,6 +262,13 @@ async function initApp() {
   const hintSpots = document.getElementById('hint-spots');
   if (hintSpots) hintSpots.innerHTML = spotHints().map((hint) => `<span class="hint"><kbd>${hint.key}</kbd> ${hint.text}</span>`).join(' · ');
 
+  // #1547: R puts the car upright and stopped on the nearest drivable road, heading along it; nothing while flying
+  function resetCar() {
+    if (flight.on) return;
+    car.setPose(resetPose(car.P, slice.roads));
+    showSpotLabel('Zurückgesetzt');
+  }
+
   // #1531: a double-click on a map beams the car to that point (snapped to a road); the M map closes after it
   function beamTo(point) {
     const target = beamTarget(point, slice);
@@ -256,17 +278,20 @@ async function initApp() {
     if (maps.mode === 'big') maps.toggle();
   }
 
-  // #1538: J opens the jump directory: spots, landmarks, streets and addresses, jumped to with the same beam as the map
-  const jumpIndex = buildIndex(slice);
+  createFullscreenButton(document.getElementById('fs-toggle'));
+
+  // #1538: J opens the jump directory: spots, landmarks, stations and streets (house numbers in a second step), jumped to with the same beam as the map
+  const jumpIndex = buildIndex(slice, stations, districts);
   const jump = createJumpDialog({
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
+    chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
     index: jumpIndex,
     onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
     onPick: (entry) => {
       const pose = poseFor(entry, slice);
       if (!pose) return showSpotLabel('Hier kann nicht gesprungen werden');
       car.setPose(pose);
-      showSpotLabel(entry.label);
+      showSpotLabel(entry.title ?? entry.label);
     }
   });
 
@@ -291,6 +316,8 @@ async function initApp() {
   const patrolOptions = patrolParams(location.search);
   const patrol = createPatrol({
     slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
+    houses: buildings.houses, facadeMode: () => look.facade,
+    storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
@@ -324,6 +351,7 @@ async function initApp() {
       return;
     }
     const key = isLookKey(event);
+    if (key === 'reset') return resetCar();
     if (key === 'time') look.time = nextTimePreset(look.time);
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -365,7 +393,7 @@ async function initApp() {
       applyLook();
     },
     /** #1538: the jump directory -- open, its entries and the missing landmarks; the test reads the poses from it. */
-    jump: { index: jumpIndex, poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
+    jump: { index: jumpIndex, numbersFor: (street) => jumpIndex.numbersFor(street), poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
     get facadeMode() {
       return look.facade;
     },
@@ -376,6 +404,18 @@ async function initApp() {
     derivedCount: buildings.derivedCount,
     gwrMatchRate: buildings.gwrMatchRate,
     setFacadeMode,
+    /** #1547: wall mesh name -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
+    wallSets: buildings.wallSets,
+    /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
+    derivedDrawn: buildings.derivedDrawn,
+    /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
+    tilt: () => car.tilt,
+    roadGap: () => {
+      const target = resetPose(car.P, slice.roads);
+      return Math.hypot(target.x - car.P.x, target.z - car.P.z);
+    },
+    /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default); the fps check uses it. */
+    parkTreeShadows: (on) => parkTrees.setRealShadows(on),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
     setPose: (pose) => car.setPose(pose),
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
@@ -384,6 +424,9 @@ async function initApp() {
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
     waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
+    /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z). */
+    railNear: rail.sleepersNear,
+    railShown: rail.sleepersShown,
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
@@ -401,6 +444,9 @@ async function initApp() {
       roads: slice.roads.length,
       lamps: roads.lampCount,
       trees: trees.count,
+      parks: slice.parks.length,
+      parkTrees: parkTrees.count,
+      rail: rail.stats,
       car: carLoaded ? 'bulldog' : 'none',
       recording: recorder.recording,
       recordMime: recorder.mime,
@@ -447,6 +493,7 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     roads.update(elapsed, car.root.position);
     lighting.update(car.root.position);
+    rail.update(camera.position);
     renderPipeline.render();
 
     if (!warmedUp) {

@@ -120,3 +120,18 @@ test('the cabin floor stands on the platform at both stations, not under the gro
     assert.ok(above >= 0 && above <= 1, `cabin floor ${above.toFixed(2)} m over the ground at ${s.x}/${s.z}`);
   }
 });
+
+test('every mast keeps CABLECAR.clear.forest from the riparian forest and stands on its landward side', () => {
+  const edge = CABLECAR.forest;
+  const segDist = (x, z, [x0, z0], [x1, z1]) => {
+    const dx = x1 - x0, dz = z1 - z0, k = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - (x0 + dx * k), z - (z0 + dz * k));
+  };
+  const edgeZ = (x) => bankZ(edge, x);   // the edge runs west to east, like the banks
+  for (const t of CABLECAR.towers.filter(t => edgeZ(t.x) !== null && t.z > -500)) {   // the Swiss-bank mast(s)
+    let d = Infinity;
+    for (let i = 0; i < edge.length - 1; i++) d = Math.min(d, segDist(t.x, t.z, edge[i], edge[i + 1]));
+    assert.ok(d >= CABLECAR.clear.forest, `mast ${JSON.stringify(t)} is ${d.toFixed(1)} m from the forest`);
+    assert.ok(t.z > edgeZ(t.x), `mast ${JSON.stringify(t)} stands inside the forest (north of its edge)`);
+  }
+});
