@@ -18,6 +18,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-08 20:34` Hold <kbd>N</kbd> in the **steam loco** for **nitro**: it pulls harder and runs up to 108 km/h, then settles back to 80 when you let go.
 
+- `2026-12-08 20:18` New multiplayer mode **Sumo**: two players, a 40 m ring, push the other car out; best of three, at a place drawn per match.
+
 - `2026-12-08 18:31` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) **Bodenackerstrasse 6** and the **Rhyblick row houses** in Sisseln are gone, stair hall and lift included; whoever is inside steps out onto the road.
 
 - `2026-12-08 18:27` In the **Seilbahn** cabin a phone shows only **look around** and pause, <kbd>J</kbd> no longer drops you mid-air, and the first **mast** now stands on the meadow instead of in the riverside forest.

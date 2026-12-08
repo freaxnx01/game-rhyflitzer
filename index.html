@@ -42,6 +42,12 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #best{font-size:16px;font-weight:600;color:var(--steel)}
 /* #1281: the own place, large under the clock, then the standings table — one row per player, the own row highlighted */
 #netpos{margin-top:4px;font-size:32px;font-weight:800;font-style:italic;line-height:1;color:var(--sun)}
+/* #1165: the Sumo HUD -- the score, the round time left and the own distance to the ring line (red from 80 %) */
+#sumohud{margin-top:4px;color:var(--steel-l)}#sumohud[hidden]{display:none}
+#sumoscore{font-size:32px;font-weight:800;font-style:italic;line-height:1;color:var(--sun)}#sumotime{font-size:16px;font-weight:600}
+#sumoedge{position:relative;margin-top:4px;min-width:160px;height:18px;background:rgba(10,12,16,.55);border:1px solid var(--steel)}
+#sumoedgebar{position:absolute;left:0;top:0;bottom:0;width:0;background:#8fd8e8}#sumoedge.red #sumoedgebar{background:#ff5a3c}
+#sumoedgetext{position:relative;display:block;padding:0 6px;font-size:12px;font-weight:700;line-height:18px;color:#fff}
 #netboard{display:flex;flex-direction:column;gap:2px;margin-top:4px;min-width:200px;font-size:15px;font-weight:600;color:var(--steel-l)}#netboard[hidden]{display:none}
 .nb-row{display:grid;grid-template-columns:auto 1fr auto;gap:0 8px;align-items:baseline;padding:1px 6px;border-left:4px solid transparent}
 .nb-row.you{color:var(--cream);background:rgba(255,198,26,.18);border-left-color:var(--sun)}
@@ -615,6 +621,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="time">00:00<b>.0</b></div>
     <div id="best">Best —</div>
     <div id="netpos" hidden></div>
+    <div id="sumohud" hidden><div id="sumoscore"></div><div id="sumotime"></div><div id="sumoedge"><i id="sumoedgebar"></i><span id="sumoedgetext"></span></div></div>
     <div id="netboard" hidden></div>
   </div>
   <div id="rec" hidden><i></i><span id="recout">0:00</span></div>
@@ -1078,6 +1085,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <!-- #835: only the host sees this, and only while everybody is ready -- it puts the whole lobby on the road -->
     <button id="mpgo" class="btn primary" type="button" hidden data-i18n="mpGo">Drive together</button>
     <button id="mprace" class="btn primary" type="button" hidden data-i18n="mpRace">Start race</button>
+    <button id="mpsumo" class="btn primary" type="button" hidden data-i18n="mpSumo">Sumo</button>
     <button id="mpinvite" class="btn" type="button" hidden data-i18n="mpMakeCode"></button>
     <button id="mpleave" class="btn" type="button" data-i18n="mpLeave"></button>
     <p id="mplobbystatus" role="status"></p>
