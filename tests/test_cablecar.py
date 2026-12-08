@@ -311,3 +311,25 @@ def test_phone_shows_only_the_ride_set_aboard(server):
         assert r["pausebtn"], r                                      # pause stays, look is the finger drag
     assert car_ctx == "car" and car["tStick"] and car["tG"] and car["tMenu"], car   # the controls come back
     assert errors == []
+
+
+def test_the_frame_loop_carries_the_cabin_to_the_top_station(server):
+    """No cableRideSim: the real frame() body (via the stepped tick) moves the cabin from boarding to arrival."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        page.evaluate("() => window.__mm.stepped(true)")
+        run = page.evaluate("""() => { const seen = [];
+            for (let i = 0; i < 3000 && window.__mm.cablecar().phase !== 'arrived'; i++) {
+              window.__mm.tick(0.1); if (i % 100 === 0) seen.push({ t: window.__mm.cablecar().t, y: window.__mm.foot().y }); }
+            return { seen, cable: window.__mm.cablecar(), foot: window.__mm.foot() }; }""")
+        page.evaluate("() => window.__mm.stepped(false)")
+        b.close()
+    ts = [s["t"] for s in run["seen"]]
+    assert len(ts) > 2 and ts == sorted(ts) and ts[-1] > ts[0], ts   # the cabin only ever moves up the line
+    assert max(s["y"] for s in run["seen"]) > 40, run["seen"]        # high over the Rhine on the way
+    assert run["cable"]["phase"] == "arrived", run["cable"]
+    assert run["foot"]["on"] is True and abs(run["foot"]["z"] - c["top"]["z"]) < 3, run["foot"]
+    assert errors == []
