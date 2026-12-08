@@ -248,3 +248,29 @@ def test_osm_build_world_passes_the_tall_area_ids_to_the_ridge_cap(tmp_path, mon
                            clip_box=(-1000.0, -1000.0, 1000.0, 1000.0), data=data, boundary_items=boundary_items)
     forests = {a.id for a in data.areas if a.tags.get("landuse") == "forest"}
     assert forests and len(captured) == 1 and captured[0]["tall_ok_ids"] == forests
+
+
+@pytest.mark.parametrize("kwargs,expected", [({}, 30.0), ({"house_dist": None}, None)])
+def test_region_build_world_house_dist(tmp_path, monkeypatch, kwargs, expected):
+    """#1555: generated worlds keep the 30 m street rule by default; house_dist=None (the Zürich PoC) keeps every building."""
+    monkeypatch.setattr(region.terrain, "sample", lambda b, o, s, c, d: flat_terrain(b, o, s, 0.0, c, d))
+    no_race(monkeypatch)
+    captured = []
+    real_build = region.osm.world_buildings.build
+    monkeypatch.setattr(region.osm.world_buildings, "build",
+                        lambda *a, **kw: (captured.append(a[3]), real_build(*a, **kw))[1])
+    files = region.build_world(synth_osm.RECT, tmp_path / "out", pbf=synth_osm.write(tmp_path / "synth.osm"),
+                               cache=tmp_path / "cache", dsm=False, **kwargs)
+    assert captured == [expected]
+    assert json.loads(files["world"].read_text("utf-8"))["params"]["houseDist"] == expected
+
+
+@pytest.mark.parametrize("flag,expected", [([], 30.0), (["--all-buildings"], None)])
+def test_osm_world_cli_all_buildings_flag(monkeypatch, flag, expected):
+    """#1555: `osm.py world --all-buildings` passes house_dist=None; without the flag the default 30 m stays."""
+    captured = {}
+    monkeypatch.setattr(region, "build_world", lambda rect, out, **kw: captured.update(kw) or {})
+    rc = region.osm.main(["world", "--lv95", "2682250", "1246250", "2684500", "1248500", "--pbf", "x.osm.pbf",
+                          "--out", "o"] + flag)
+    assert rc == 0
+    assert captured["house_dist"] == expected

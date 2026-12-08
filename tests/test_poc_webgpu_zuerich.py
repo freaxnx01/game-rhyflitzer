@@ -79,6 +79,13 @@ def test_world_is_built(poc_page):
     assert state["gwrMatchRate"] > 0.5, state
 
 
+def test_parks_and_their_trees_are_drawn(poc_page):
+    """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
+    state = open_rendered_page(poc_page)
+    assert state["parks"] >= 50, state
+    assert state["parkTrees"] >= 500, state
+
+
 def test_look_keys_switch_time_and_wetness(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
