@@ -3,7 +3,7 @@
 // Pure: no three.js, no DOM, so node --test can load it.
 import { SPOTS } from './zuerich-spots.js';
 import { startPose } from './zuerich-start.js';
-import { nearestRoadPoint } from './zuerich-beam.js';
+import { nearestRoadPoint, ROAD_REACH } from './zuerich-beam.js';
 import { foldText, wordsOf, keysOf } from './zuerich-text.js';
 import { districtsOfPoints, districtLabel, parseFilter, mergeFilters, passes } from './zuerich-districts.js';
 
@@ -25,6 +25,23 @@ export const LANDMARKS = [
   { name: 'Universität', id: 123300, address: 'Karl-Schmid-Strasse 4–71' },
   { name: 'Rathaus', id: 30067765, address: 'Limmatquai 55' },
   { name: 'Opernhaus', id: 31966519, address: 'Sechseläutenplatz 1' }
+];
+
+// #1551: the landmarks and places of the whole frame; the tiler resolves the OSM ids (it fails on a missing one).
+export const FRAME_LANDMARKS = [
+  ...LANDMARKS,
+  { name: 'Prime Tower', id: 47122541, address: 'Hardstrasse 201' },
+  { name: 'Mobimo Tower', id: 55001867, address: 'Turbinenstrasse 18' },
+  { name: 'Sihlcity', id: 28566567, address: 'Kalanderplatz 1' },
+  { name: 'Masoala Regenwald', id: 23463043, address: 'Rolf-Balsiger-Strasse 18' }
+];
+
+// Zürich Altstetten is no place: it comes from stations.json (group Bahnhöfe).
+export const FRAME_PLACES = [
+  { name: 'Zoo Zürich', osm: 'r9344765' },
+  { name: 'Hardbrücke', osm: 'w377214522' },
+  { name: 'Stadion Letzigrund', osm: 'w28733849' },
+  { name: 'Zürichhorn', osm: 'n7780852122' }
 ];
 
 const HOUSE_RE = /^(\d+)([a-z]?)$/i;
@@ -149,11 +166,11 @@ function numberEntries(street, buildings, districts) {
  * The whole directory: { entries (group order), missing (landmarks not in the slice), numbersFor(street), districts }.
  * world is { roads, buildings }; stations (#1568) and the prepared districts (#1569) are optional.
  */
-export function buildIndex(world, stations = [], districts = null) {
+export function buildIndex(world, stations = [], districts = null, { landmarks: landmarkList = LANDMARKS, places = [] } = {}) {
   const byId = new Map(world.buildings.map((building) => [building.id, building]));
   const missing = [];
   const landmarks = [];
-  for (const landmark of LANDMARKS) {
+  for (const landmark of landmarkList) {
     const building = byId.get(landmark.id);
     if (!building) {
       missing.push(landmark.name);
@@ -164,7 +181,15 @@ export function buildIndex(world, stations = [], districts = null) {
   }
   const spots = SPOTS.map((spot) => makeEntry('Orte', spot.name, { kind: 'street', street: spot.street },
     { points: world.roads.filter((road) => road.n === spot.street).flatMap((road) => road.pts), districts }));
-  const entries = [...spots, ...landmarks, ...stationEntries(stations, districts), ...streetEntries(world.roads, districts)];
+  const placeEntries = [];
+  for (const place of places) {
+    if (!Number.isFinite(place.x) || !Number.isFinite(place.z)) {
+      missing.push(place.name);
+      continue;
+    }
+    placeEntries.push(makeEntry('Orte', place.name, { kind: 'place', osm: place.osm, x: place.x, z: place.z }, { points: [[place.x, place.z]], districts }));
+  }
+  const entries = [...spots, ...placeEntries, ...landmarks, ...stationEntries(stations, districts), ...streetEntries(world.roads, districts)];
   const byStreet = buildingsByStreet(world.buildings);
   const cache = new Map();
   const numbersFor = (street) => {
@@ -320,6 +345,62 @@ function streetPose(street, roads) {
 /** Where the car goes for an entry: { x, z, th, distance } (distance: metres from the building, 0 for a street) or null. */
 export function poseFor(entry, world) {
   const { ref } = entry;
+  if (entry.pose !== undefined) return entry.pose;   // from jump.json
   if (ref.kind === 'street') return streetPose(ref.street, world.roads);
-  return ref.kind === 'station' ? stationPose(ref, world.roads) : frontPose(ref.ring, world.roads);
+  if (ref.kind === 'station' || ref.kind === 'place') return stationPose(ref, world.roads);
+  return ref.ring ? frontPose(ref.ring, world.roads) : null;
+}
+
+const FRONT_REACH = 120;   // m: the roads a house's front pose looks among
+
+function poseWithView(entry, world, view) {
+  const { ref } = entry;
+  if (ref.kind === 'street') return poseFor(entry, world);
+  if (ref.kind === 'building') {
+    const [cx, cz] = centroid(ref.ring)[0];
+    return frontPose(ref.ring, view.roadsNear(cx, cz, FRONT_REACH));
+  }
+  return stationPose(ref, view.roadsNear(ref.x, ref.z, ROAD_REACH));
+}
+
+const slimRef = (ref) => (ref.kind === 'building' ? { kind: 'building', id: ref.id } : ref);
+
+/** #1551: the whole directory as plain JSON (jump.json): entries with poses, house numbers without, the prepared districts. */
+export function jumpData(index, world, view) {
+  const entries = index.entries.map((entry) => {
+    const pose = poseWithView(entry, world, view);
+    return { ...entry, ref: slimRef(entry.ref), pose: pose ? { x: pose.x, z: pose.z, th: pose.th, distance: pose.distance } : null };
+  });
+  const numbers = {};
+  for (const [street, buildings] of buildingsByStreet(world.buildings)) {
+    const rows = index.numbersFor(street).filter((entry) => entry.label !== MIDDLE_LABEL).map((entry) => {
+      const [cx, cz] = centroid(entry.ref.ring)[0];
+      return [entry.label, entry.ref.id, cx, cz];
+    });
+    if (rows.length && buildings.length) numbers[street] = rows;
+  }
+  return { entries, numbers, districts: index.districts };
+}
+
+/** #1551: the index of buildIndex's behaviour from jump.json. A house number has no pose: it is computed when picked. */
+export function indexFromJumpData(data) {
+  const districts = data.districts ?? null;
+  const cache = new Map();
+  const numbersFor = (street) => {
+    if (!cache.has(street)) cache.set(street, numberEntriesFromRows(street, data.numbers[street] ?? [], districts));
+    return cache.get(street);
+  };
+  return { entries: data.entries, missing: data.missing ?? [], numbersFor, districts };
+}
+
+function numberEntriesFromRows(street, rows, districts) {
+  const middle = { group: 'Hausnummern', label: MIDDLE_LABEL, title: street, ref: { kind: 'street', street }, keys: keysOf('mitte'), aliasKeys: null, kreise: [], quartiere: [] };
+  const numbers = rows.map(([no, id, cx, cz]) => {
+    const found = districtsOfPoints([[cx, cz]], districts);
+    return {
+      group: 'Hausnummern', label: no, title: `${street} ${no}`, ref: { kind: 'building', id, cx, cz },
+      keys: keysOf(no), aliasKeys: null, kreise: found.kreise, quartiere: found.quartiere
+    };
+  });
+  return [middle, ...numbers];
 }
