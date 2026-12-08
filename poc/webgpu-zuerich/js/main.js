@@ -28,6 +28,7 @@ import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js
 import { createMaps } from './zuerich-map.js';
 import { beamTarget, resetPose } from './zuerich-beam.js';
 import { buildIndex, poseFor } from './zuerich-jump.js';
+import { prepareDistricts } from './zuerich-districts.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
@@ -51,6 +52,8 @@ const PHOTOS_URL = './facades/photos.json';
 const FACADE_PARAMS_URL = './data/facade-params.json';
 const META_URL = './data/meta.json';
 const PARKS_URL = './data/parks.json';
+const DISTRICTS_URL = './data/districts.json';   // #1569: optional; without it the jump directory has no Kreis/Quartier
+const STATIONS_URL = './data/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
 const SPOT_LABEL_MS = 2000;
 
 const TIME_LABELS = {
@@ -77,11 +80,12 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL)
+    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL),
+    loadOptionalJson(DISTRICTS_URL)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks) };
+  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
 }
 
 function createRenderer(container) {
@@ -150,7 +154,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta, parks } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts } = await loadWorld(setStatus);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -276,17 +280,18 @@ async function initApp() {
 
   createFullscreenButton(document.getElementById('fs-toggle'));
 
-  // #1538: J opens the jump directory: spots, landmarks, streets and addresses, jumped to with the same beam as the map
-  const jumpIndex = buildIndex(slice);
+  // #1538: J opens the jump directory: spots, landmarks, stations and streets (house numbers in a second step), jumped to with the same beam as the map
+  const jumpIndex = buildIndex(slice, stations, districts);
   const jump = createJumpDialog({
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
+    chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
     index: jumpIndex,
     onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
     onPick: (entry) => {
       const pose = poseFor(entry, slice);
       if (!pose) return showSpotLabel('Hier kann nicht gesprungen werden');
       car.setPose(pose);
-      showSpotLabel(entry.label);
+      showSpotLabel(entry.title ?? entry.label);
     }
   });
 
@@ -388,7 +393,7 @@ async function initApp() {
       applyLook();
     },
     /** #1538: the jump directory -- open, its entries and the missing landmarks; the test reads the poses from it. */
-    jump: { index: jumpIndex, poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
+    jump: { index: jumpIndex, numbersFor: (street) => jumpIndex.numbersFor(street), poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
     get facadeMode() {
       return look.facade;
     },

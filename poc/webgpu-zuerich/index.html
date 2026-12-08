@@ -35,6 +35,8 @@
   <link rel="modulepreload" href="./js/zuerich-map-math.js" />
   <link rel="modulepreload" href="./js/zuerich-jump.js" />
   <link rel="modulepreload" href="./js/zuerich-jump-ui.js" />
+  <link rel="modulepreload" href="./js/zuerich-districts.js" />
+  <link rel="modulepreload" href="./js/zuerich-text.js" />
   <link rel="modulepreload" href="./js/zuerich-sound.js" />
   <link rel="modulepreload" href="./js/zuerich-debug.js" />
   <link rel="modulepreload" href="./js/zuerich-building-mark.js" />
@@ -118,13 +120,15 @@
 
   <!-- #1537: the recording light (§) -->
   <div id="rec" class="rec" hidden role="status"><i></i>REC <span id="rec-out">0:00</span></div>
-  <!-- #1538: the jump directory (J): spots, landmarks, streets, addresses -->
+  <!-- #1538: the jump directory (J): spots, landmarks, stations, streets; a second step lists a street's house numbers (#1569) -->
   <div id="jump" class="jump" hidden>
     <div class="jump-box" role="dialog" aria-label="Springen nach">
-      <div class="jump-title">Springen nach</div>
-      <input id="jump-q" type="search" placeholder="Ort, Wahrzeichen, Strasse oder Adresse" autocomplete="off" spellcheck="false" aria-label="Suchen" />
+      <div id="jump-title" class="jump-title">Springen nach</div>
+      <input id="jump-q" type="search" placeholder="Ort, Wahrzeichen, Bahnhof oder Strasse" autocomplete="off" spellcheck="false" aria-label="Suchen" />
+      <div id="jump-chips" class="jump-chips" role="group" aria-label="Stadtkreis filtern"></div>
+      <div id="jump-filter" class="jump-filter" hidden></div>
       <ul id="jump-list" role="listbox"></ul>
-      <div class="jump-foot"><kbd>&uarr;</kbd><kbd>&darr;</kbd> wählen · <kbd>Enter</kbd> springen · <kbd>Esc</kbd> schliessen</div>
+      <div id="jump-foot" class="jump-foot"></div>
     </div>
   </div>
 
