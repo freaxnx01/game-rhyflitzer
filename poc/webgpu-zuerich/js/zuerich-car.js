@@ -95,15 +95,18 @@ export function createCar(scene, slice, terrain, bridges) {
     chassisPivot.rotation.z = roll;
   }
 
-  function update(dt, down) {
+  // #1535: `autopilot(P, STEP)`, when given, drives instead of the keys and is asked every fixed step; it may put the car
+  // somewhere with setPose, which ends the frame's steps. `warp` runs that many simulated seconds per second (the patrol script).
+  function update(dt, down, autopilot = null, warp = 1) {
     const back = lookBackActive(down, CAMERAS[cameraIndex].id);
     if (back !== lookBack) cameraPlaced = false;   // snap on change, so the chase camera does not swing through the car
     lookBack = back;
-    accumulator += Math.min(dt, MAX_DT);
-    const input = driveInput(down);
+    accumulator += Math.min(dt, MAX_DT) * warp;
+    const keys = driveInput(down);
     while (accumulator >= STEP) {
-      sim.step(input);
       accumulator -= STEP;
+      const input = autopilot ? autopilot(P, STEP) : keys;
+      if (input) sim.step(input);
     }
     settleBody();
   }
@@ -159,6 +162,8 @@ export function createCar(scene, slice, terrain, bridges) {
 
   return {
     root,
+    /** The simulation state (game convention), read by the patrol's autopilot and checks; only setPose writes it. */
+    P,
     update,
     applyCamera,
     setPose,

@@ -40,16 +40,23 @@ const sectorsOut = (route, cx, cz, from) => new Set(route.pts
   .map(([x, z]) => Math.floor(((Math.atan2(z - cz, x - cx) + Math.PI) / (2 * Math.PI)) * 12) % 12)).size;
 
 test('patrolParams_patrolOn_readsCentreAndRadius', () => {
-  assert.deepEqual(patrolParams('?patrol=1&cx=10.5&cz=-20&r=300'), { on: true, cx: 10.5, cz: -20, r: 300 });
+  assert.deepEqual(patrolParams('?patrol=1&cx=10.5&cz=-20&r=300'), { on: true, cx: 10.5, cz: -20, r: 300, warp: 1 });
+});
+
+test('patrolParams_warp_isAWholeFactorFrom1To8', () => {
+  assert.equal(patrolParams('?patrol=1&warp=4').warp, 4);
+  assert.equal(patrolParams('?patrol=1&warp=20').warp, 8);
+  assert.equal(patrolParams('?patrol=1&warp=0').warp, 1);
+  assert.equal(patrolParams('?patrol=1&warp=2.6').warp, 3);
 });
 
 test('patrolParams_noPatrol_isOffWithDefaults', () => {
-  assert.deepEqual(patrolParams('?webgl=1'), { on: false, cx: null, cz: null, r: PATROL_RADIUS });
+  assert.deepEqual(patrolParams('?webgl=1'), { on: false, cx: null, cz: null, r: PATROL_RADIUS, warp: 1 });
   assert.equal(PATROL_RADIUS, 600);
 });
 
 test('patrolParams_badNumbers_fallBackToDefaults', () => {
-  assert.deepEqual(patrolParams('?patrol=1&cx=abc&r=-5'), { on: true, cx: null, cz: null, r: PATROL_RADIUS });
+  assert.deepEqual(patrolParams('?patrol=1&cx=abc&r=-5'), { on: true, cx: null, cz: null, r: PATROL_RADIUS, warp: 1 });
 });
 
 test('roadGraph_sharedEndpoints_joinTwoRoads_footwaysAndNarrowLanesLeftOut', () => {

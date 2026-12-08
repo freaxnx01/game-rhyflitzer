@@ -1,0 +1,242 @@
+// #1535: the patrol mode (?patrol=1 or P). The car drives itself along a route of loops around a centre (zuerich-patrol-route.js,
+// zuerich-autopilot.js), and every house, water sample, deck end and road it passes within SCAN_RADIUS is measured
+// (zuerich-patrol-checks.js). The findings appear in a panel, newest first, each with a button that beams the car there. The
+// maths is in the pure modules; this one wires them to the car, the DOM and window.__poc.patrol.
+import { heightAt } from './zuerich-geom.js';
+import { ringCentre } from './zuerich-building-facts.js';
+import { createKeepIndex } from './zuerich-water.js';
+import { patrolRoute, PATROL_RADIUS } from './zuerich-patrol-route.js';
+import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
+import {
+  terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
+  stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS
+} from './zuerich-patrol-checks.js';
+
+const SCAN_RADIUS = 60;     // m around the car in which things are measured
+const SCAN_EVERY = 0.25;    // s between two scans
+const LIST_MAX = 150;
+const SHOW_TURN = 0.3;      // rad the car is turned off the finding when beamed there, so it does not hide the spot from the chase camera       // findings drawn in the panel (all stay in window.__poc.patrol.findings)
+
+const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const km = (metres) => (metres / 1000).toFixed(1);
+const copyPose = (P) => ({ x: P.x, z: P.z, th: P.th });
+
+// Everything the checks look at, as scanner entries: { x, z, check() -> findings }. A road is checked once, from whichever of
+// its vertices the car comes near first.
+function scanEntries({ slice, bridges, ground, mesh }) {
+  const entries = [];
+  for (const building of slice.buildings) {
+    const [x, z] = ringCentre(building.ring);
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh }) });
+  }
+  for (const sample of waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings))) {
+    entries.push({ x: sample.x, z: sample.z, check: () => [checkWaterPoint(sample, mesh)] });
+  }
+  for (const end of bridgeEnds(bridges.pieces, slice.roads, ground)) {
+    entries.push({ x: end.x, z: end.z, check: () => [checkBridgeEnd(end)] });
+  }
+  const checkedRoads = new Set();
+  for (const road of slice.roads) {
+    const check = () => {
+      if (checkedRoads.has(road)) return [];
+      checkedRoads.add(road);
+      return [checkRoad(road, { ground, mesh })];
+    };
+    for (const [x, z] of road.pts) entries.push({ x, z, check });
+  }
+  return entries;
+}
+
+function panelHtml() {
+  const counts = Object.entries(KIND_LABELS)
+    .map(([kind, label]) => `<span class="patrol-count" data-kind="${kind}">${escapeHtml(label)} <b>0</b></span>`).join('');
+  return `<div class="patrol-head"><strong>Patrouille</strong> <span class="patrol-progress"></span>
+    <button type="button" data-act="pause">Pause</button><button type="button" data-act="stop">Ende</button></div>
+    <div class="patrol-counts">${counts}</div><ol class="patrol-list"></ol>`;
+}
+
+function findingHtml(finding) {
+  return `<li data-kind="${finding.kind}"><button type="button" data-show="${escapeHtml(finding.key)}">Hin</button>
+    <span class="patrol-kind">${escapeHtml(finding.label)}</span> ${escapeHtml(finding.text)}
+    <span class="patrol-xz">x ${finding.x.toFixed(0)} · z ${finding.z.toFixed(0)}</span></li>`;
+}
+
+/**
+ * The patrol: `drive` is the autopilot for car.update (null while off or paused), `observe(dt)` runs the checks after the car
+ * moved. `panel` is the overlay element, `say(text)` shows a short message, `mark(finding | null)` marks a finding in the scene.
+ */
+export function createPatrol({ slice, terrain, bridges, box, car, panel, say = () => {}, mark = () => {} }) {
+  const ground = (x, z) => heightAt(terrain, x, z);
+  const mesh = terrainMesh(terrain, box);
+  let viewpoints = null;
+  let run = null;          // { route, path, pilot, scanner, fall, centre, r }
+  let paused = false;
+  let parked = null;       // where the car was when the patrol paused; it goes on from there
+  let findings = createFindings();
+  let scanClock = 0;
+  let drawn = -1;
+
+  panel.innerHTML = panelHtml();
+  const list = panel.querySelector('.patrol-list');
+  const progressText = panel.querySelector('.patrol-progress');
+  const pauseButton = panel.querySelector('[data-act="pause"]');
+
+  function add(finding) {
+    if (!finding) return;
+    const view = finding.view ?? viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
+    findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null });
+  }
+
+  function render() {
+    progressText.textContent = run
+      ? `Runde ${ringAt() + 1}/${run.route.rings} · ${km(run.pilot.s)} / ${km(run.path.length)} km`
+      : 'aus';
+    pauseButton.textContent = paused ? 'Weiter' : 'Pause';
+    if (drawn === findings.size) return;
+    drawn = findings.size;
+    for (const kind of Object.keys(KIND_LABELS)) panel.querySelector(`[data-kind="${kind}"] b`).textContent = String(findings.counts[kind]);
+    list.innerHTML = findings.list.slice(0, LIST_MAX).map(findingHtml).join('');
+  }
+
+  // The loop the car is on: the route's ring index at the point nearest its progress.
+  function ringAt() {
+    if (!run) return 0;
+    const s = run.pilot.s;
+    let i = 0;
+    while (i < run.route.pts.length - 1 && run.cumulative[i + 1] <= s) i++;
+    return run.route.ring[i];
+  }
+
+  function autopilot(P, dt) {
+    const { input, snap } = run.pilot.step(P, dt);
+    if (snap) {
+      if (snap.reason === 'stuck') add(stuckFinding(copyPose(P)));
+      car.setPose(snap);
+    }
+    if (run.pilot.done) finish();
+    return input;
+  }
+
+  function finish() {
+    mark(null);
+    say(`Patrouille fertig: ${findings.size} Funde`);
+    run = null;
+    paused = false;
+    parked = null;
+  }
+
+  function start({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
+    viewpoints ??= createViewpoints(slice.roads);
+    const centre = { x: cx ?? car.P.x, z: cz ?? car.P.z };
+    const route = patrolRoute(slice.roads, { cx: centre.x, cz: centre.z, r });
+    if (route.pts.length < 2) return say('Hier gibt es keine Strassen für eine Patrouille');
+    const path = createPath(route.pts);
+    const cumulative = [0];
+    for (let i = 1; i < route.pts.length; i++) {
+      cumulative.push(cumulative[i - 1] + Math.hypot(route.pts[i][0] - route.pts[i - 1][0], route.pts[i][1] - route.pts[i - 1][1]));
+    }
+    findings = createFindings();
+    drawn = -1;
+    run = {
+      route, path, cumulative, centre, r, pilot: createAutopilot(path), fall: createFallWatch(),
+      scanner: createScanner(scanEntries({ slice, bridges, ground, mesh }), SCAN_RADIUS)
+    };
+    paused = false;
+    parked = null;
+    mark(null);
+    car.setPose(pointAt(path, 0));
+    panel.hidden = false;
+    say(`Patrouille: ${route.rings} Runden bis ${Math.round(r)} m, ${km(path.length)} km`);
+  }
+
+  function stop() {
+    mark(null);
+    run = null;
+    paused = false;
+    parked = null;
+    say('Patrouille beendet');
+  }
+
+  function pause() {
+    if (!run || paused) return;
+    paused = true;
+    parked = copyPose(car.P);
+  }
+
+  function resume() {
+    if (!run || !paused) return;
+    paused = false;
+    mark(null);
+    if (parked) car.setPose(parked);
+    parked = null;
+    run.pilot.seek(run.pilot.s);
+  }
+
+  /** Beams the car to the viewpoint of a finding (by key or by index in the newest-first list) and pauses the patrol. */
+  function show(which) {
+    const finding = typeof which === 'number' ? findings.list[which] : findings.list.find((f) => f.key === which);
+    if (!finding) return false;
+    pause();
+    car.setPose({ ...finding.view, th: finding.view.th + SHOW_TURN });
+    mark(finding);
+    return true;
+  }
+
+  panel.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    button.blur();   // a focused button would take the next Space (gas) as a click
+    if (button.dataset.show) show(button.dataset.show);
+    else if (button.dataset.act === 'pause') (paused ? resume : pause)();
+    else if (button.dataset.act === 'stop') stop();
+  });
+
+  return {
+    /** The car's autopilot for this frame, or null when the keys drive (patrol off or paused). */
+    get drive() {
+      return run && !paused ? autopilot : null;
+    },
+    /** After the car moved: watches it for falls and measures what lies within SCAN_RADIUS, every SCAN_EVERY seconds. */
+    observe(dt) {
+      if (run && !paused) {
+        const { x, z, y } = car.P;
+        add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
+        scanClock += dt;
+        if (scanClock >= SCAN_EVERY) {
+          scanClock = 0;
+          run.scanner.near(x, z, (entry) => entry.check().forEach(add));
+        }
+      }
+      render();
+    },
+    toggle(options) {
+      if (run) stop();
+      else start(options);
+    },
+    start,
+    stop,
+    pause,
+    resume,
+    show,
+    get running() {
+      return Boolean(run);
+    },
+    get paused() {
+      return paused;
+    },
+    /** For scripts: progress { s, total, fraction, ring, rings, centre, r } and the findings, newest first. */
+    get progress() {
+      if (!run) return null;
+      return {
+        s: run.pilot.s, total: run.path.length, fraction: run.path.length ? run.pilot.s / run.path.length : 1,
+        ring: ringAt(), rings: run.route.rings, centre: run.centre, r: run.r
+      };
+    },
+    get findings() {
+      return findings.list.map((f) => ({ ...f, view: { ...f.view } }));
+    },
+    get counts() {
+      return { ...findings.counts };
+    }
+  };
+}

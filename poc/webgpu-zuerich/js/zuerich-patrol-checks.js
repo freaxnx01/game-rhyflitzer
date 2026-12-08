@@ -77,20 +77,22 @@ export function terrainMesh(terrain, box, step = TERRAIN_STEP) {
  * facade is drawn from, the terrain at its centre (buried: the ground climbs up the facade). `ground` is the terrain, `mesh` the drawn one.
  */
 export function checkBuilding(building, { ground, mesh }) {
-  const [x, z] = ringCentre(building.ring);
-  const base = ground(x, z);
+  const [cx, cz] = ringCentre(building.ring);
+  const base = ground(cx, cz);
   const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
-  const drawn = footprintSamples(building.ring, FOOT_STEP).map(([px, pz]) => mesh(px, pz));
-  const lowest = Math.min(...drawn);
-  const highest = Math.max(...drawn);
+  const drawn = footprintSamples(building.ring, FOOT_STEP).map(([x, z]) => ({ x, z, y: mesh(x, z) }));
+  const lowest = drawn.reduce((a, b) => (b.y < a.y ? b : a));
+  const highest = drawn.reduce((a, b) => (b.y > a.y ? b : a));
   const found = [];
-  const at = { id: building.id, x, z };
-  if (foot - lowest > THRESHOLDS.floating) {
-    found.push({ kind: 'floating', ...at, value: foot - lowest, text: `Wandfuss ${m1(foot - lowest)} m über dem Gelände` });
+  // the finding sits where the wall is worst, so the viewpoint faces that wall
+  if (foot - lowest.y > THRESHOLDS.floating) {
+    const value = foot - lowest.y;
+    found.push({ kind: 'floating', id: building.id, x: lowest.x, z: lowest.z, value, text: `Wandfuss ${m1(value)} m über dem Gelände` });
   }
-  if (highest - base > THRESHOLDS.buried) {
-    const height = drawnHeight(building);
-    found.push({ kind: 'buried', ...at, value: highest - base, text: `Gelände ${m1(highest - base)} m über dem Hausboden (Traufe ${m1(height)} m)` });
+  if (highest.y - base > THRESHOLDS.buried) {
+    const value = highest.y - base;
+    const text = `Gelände ${m1(value)} m über dem Hausboden (Traufe ${m1(drawnHeight(building))} m)`;
+    found.push({ kind: 'buried', id: building.id, x: highest.x, z: highest.z, value, text });
   }
   return found;
 }

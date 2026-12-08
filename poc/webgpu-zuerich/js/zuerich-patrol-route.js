@@ -20,14 +20,20 @@ const positive = (value) => (Number.isFinite(value) && value > 0 ? value : null)
 const finite = (value) => (Number.isFinite(value) ? value : null);
 const numberParam = (params, name) => (params.has(name) && params.get(name) !== '' ? Number(params.get(name)) : NaN);
 
-/** `?patrol=1&cx=..&cz=..&r=..`: { on, cx, cz, r }; a missing centre is null (the car's spot), a bad radius the default. */
+const MAX_WARP = 8;
+
+/**
+ * `?patrol=1&cx=..&cz=..&r=..&warp=..`: { on, cx, cz, r, warp }; a missing centre is null (the car's spot), a bad radius the
+ * default. `warp` (1 to 8, whole) runs the car's simulation that many times faster: the patrol script uses it, a watcher does not.
+ */
 export function patrolParams(search) {
   const params = new URLSearchParams(search);
   return {
     on: params.get('patrol') === '1',
     cx: finite(numberParam(params, 'cx')),
     cz: finite(numberParam(params, 'cz')),
-    r: positive(numberParam(params, 'r')) ?? PATROL_RADIUS
+    r: positive(numberParam(params, 'r')) ?? PATROL_RADIUS,
+    warp: Math.min(MAX_WARP, Math.max(1, Math.round(positive(numberParam(params, 'warp')) ?? 1)))
   };
 }
 
