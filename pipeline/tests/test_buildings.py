@@ -268,3 +268,14 @@ def test_near_public_building_counts_as_near():
     bl, stats = B.build([house(1, 0, 20, tags={"building": "church"})], MAIN, CLIP)
     assert [b["id"] for b in bl] == [1]
     assert stats.get("kept_near") == 1 and "kept_public" not in stats
+
+
+def test_no_house_dist_keeps_every_building_however_far():
+    """#1555: house_dist None (the Zürich PoC's --all-buildings) keeps far houses; type, size and exclusions still apply."""
+    areas = [house(1, 0, 20), house(2, 0, 60), house(3, 400, 400),
+             Area(4, True, {"building": "roof"}, shapely.box(0, 300, 10, 310)),
+             Area(5, True, {"building": "house"}, shapely.box(0, 325, 3, 328)),       # 9 m2 < 20
+             house(6, 5, 315)]
+    bl, stats = B.build(areas, MAIN, CLIP, house_dist=None, exclude_ids={6})
+    assert sorted(b["id"] for b in bl) == [1, 2, 3]
+    assert stats["kept_all"] == 3 and "kept_near" not in stats

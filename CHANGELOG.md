@@ -8,10 +8,15 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Removed
+
+- `2026-12-06 10:12` **Rhyflitzer FM Cruise** spielt **„The 1980s Soft Rock Groove“** nicht mehr: Als einziger Track hatte er **Gesang**, alle anderen sind instrumental.
+
 ### Added
 
 - `2026-12-08 18:27` In the **Seilbahn** cabin a phone shows only **look around** and pause, <kbd>J</kbd> no longer drops you mid-air, and the first **mast** now stands on the meadow instead of in the riverside forest.
 
+- `2026-12-08 14:41` **Sun shadows** in the **Original** look: houses, trees and the car now cast soft shadows on roads and meadows.
 - `2026-12-06 23:38` Im Dezember steht beim Fahrzeug-Depot ein grosser **Weihnachtsbaum** mit **Adventskalender**: hinfahren, <kbd>E</kbd> drücken und das Türchen des Tages öffnen; dahinter warten Turbo, stärkerer Nitro, Winterreifen und mehr. Verpasste Türchen lassen sich nachholen, kommende nie.
 - `2026-12-06 22:09` The **Original** look's ambient light now comes from an **evening sky**: walls facing the sun glow **warm**, walls facing away turn **blue**, clearly visible instead of barely.
 - `2026-12-06 21:25` In the **Original** look the ambient light now comes from a real **sky**: walls facing the sun are a touch **warmer**, walls facing away a touch **cooler**. Same overall brightness as before.

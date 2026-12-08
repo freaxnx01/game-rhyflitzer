@@ -42,6 +42,15 @@ def mapped_tests(path, test_map):
     return [t for glob, tests in test_map.items() if fnmatch.fnmatchcase(path, glob) for t in tests]
 
 
+def poc_tests(path):
+    """#1565: `poc/<name>/...` runs `test_poc_<name>.py` (dashes as underscores) and its `_shots` companion."""
+    m = re.match(r"poc/([^/]+)/", path)
+    if not m:
+        return []
+    stem = f"test_poc_{m.group(1).replace('-', '_')}"
+    return [f"{stem}.py", f"{stem}_shots.py"]
+
+
 def select(paths, test_map, existing):
     """Returns (files, reasons, capped). `reasons` maps each file to the rules that picked it."""
     reasons, changed = {}, set()
@@ -52,7 +61,7 @@ def select(paths, test_map, existing):
 
     for path in paths:
         own = test_name(path)
-        mapped = mapped_tests(path, test_map)
+        mapped = mapped_tests(path, test_map) + poc_tests(path)
         if own:                                   # rule a
             add(own, f"a: {path} changed")
             changed.add(own)

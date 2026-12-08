@@ -12,7 +12,6 @@
   - „Cool Rider" by Emmraan, https://pixabay.com/music/rock-cool-rider-243777/, Pixabay Content License
   - „Neon Afterglow" by MemoryArcade, https://pixabay.com/music/hard-rock-neon-afterglow-480092/, Pixabay Content License
   - „California Snares and Synths" by Eliza_music, https://pixabay.com/music/rock-california-snares-and-synths-435003/, Pixabay Content License (tagged "AI generated" on Pixabay)
-  - „The 1980s soft rock danceable mid tempo four on the floor groove" by Michael-Vault, https://pixabay.com/music/rock-the-1980s-soft-rock-danceable-mid-tempo-four-on-the-floor-groove-611150/, Pixabay Content License (tagged "AI generated" on Pixabay)
   - „Melrose Place Soft Rock" by DigiCompo, https://pixabay.com/music/rock-melrose-place-soft-rock-304003/, Pixabay Content License (tagged "AI generated" on Pixabay)
   - „Gritty Riffing" by freaxnx01, made with Suno (paid plan), generated for this game
   - „Fuzz Riff Breakdown" by freaxnx01, made with Suno (paid plan), generated for this game
