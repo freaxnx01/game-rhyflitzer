@@ -101,14 +101,15 @@ def test_helicopter_and_eye_cameras_hide_the_shadow(server):
 
 
 def test_style_sets_the_base_opacity(server):
-    """#163: original 0.55 (the only shadow), smooth 0.3 (a contact darkening under the real shadow-map shadow)."""
+    """#163: original 0.3 and smooth 0.3 -- with both styles casting a real sun shadow (#1435 for original), the
+    decal is only the contact darkening under the body in each."""
     with sync_playwright() as p:
         b, page = open_hand(p, server)
         original = shadow(page)["opacity"]
         page.keyboard.press("KeyT")
         smooth = shadow(page)["opacity"]
         b.close()
-    assert original == pytest.approx(0.55, abs=1e-6) and smooth == pytest.approx(0.3, abs=1e-6), (original, smooth)
+    assert original == pytest.approx(0.3, abs=1e-6) and smooth == pytest.approx(0.3, abs=1e-6), (original, smooth)
 
 
 def test_rebuilds_keep_the_texture_count(server):
