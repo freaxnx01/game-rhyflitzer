@@ -73,3 +73,26 @@ def test_touch_shows_the_altitude_line_in_the_speed_plate(server):
     assert plate is False
     assert line
     assert text.endswith(" m a.s.l."), text
+
+
+SISSELN_OUTSIDE = (1677.6 + 1500, -329.8)   # 1.5 km east of the Sisseln place node, as in test_village_names.py
+
+
+def test_village_sign_carries_its_altitude_and_switches_language(server):
+    """The village name sprite carries the village's altitude (terrain at the anchor + base) as a second line, and a
+    language switch rebuilds the texture without a reload."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server, 1280, 800)
+        page.evaluate(f"() => window.__mm.place({SISSELN_OUTSIDE[0]}, {SISSELN_OUTSIDE[1]})")
+        page.wait_for_function("() => window.__mm.villages().some(v => v.t === 'SISSELN')", timeout=T)
+        s = page.evaluate("""() => { const s = window.__mm.villageSprites().find(v => v.t === 'SISSELN');
+          return s && { ...s, expect: Math.round(s.ground + 284) }; }""")
+        page.evaluate("() => window.ggSetLang('de')")
+        page.wait_for_function("() => (window.__mm.villageSprites().find(v => v.t === 'SISSELN') || {}).lang === 'de'", timeout=T)
+        de = page.evaluate("() => window.__mm.villageSprites().find(v => v.t === 'SISSELN')")
+        b.close()
+    assert s, "no SISSELN sprite showing"
+    assert s["alt"] == s["expect"], s
+    assert 250 <= s["alt"] <= 450, s
+    assert s["lang"] == "en"
+    assert de["alt"] == s["alt"] and de["lang"] == "de", (s, de)

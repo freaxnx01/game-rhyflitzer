@@ -14,6 +14,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-08 21:29` The HUD shows your **altitude** in m ü. M. – in the car, on foot, hovering, in the helicopter and in the steam loco – and every **village sign** shows how high the village lies.
+
 - `2026-12-08 20:34` Hold <kbd>N</kbd> in the **steam loco** for **nitro**: it pulls harder and runs up to 108 km/h, then settles back to 80 when you let go.
 
 - `2026-12-08 18:31` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) **Bodenackerstrasse 6** and the **Rhyblick row houses** in Sisseln are gone, stair hall and lift included; whoever is inside steps out onto the road.

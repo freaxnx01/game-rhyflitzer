@@ -2918,12 +2918,21 @@ function updateLabels(x, z) { LABELS.ticks++; if (!LEVELS.isSurface() || CAVE_MO
 // village; one sprite per village, created the first time its name shows (the web font has loaded by then).
 // #73: not across the Rhine (national border from L.boundaries) and nothing while inside a village
 const VILLAGE_SIGNS = { shown: [], sprites: new Map(), ground: new Map(L ? REGION.villages.map(v => [v.t, terrainH(v.x, v.z)]) : []), border: L ? nationalBorder(L.boundaries, REGION.borderDe) : null };
-function villageTex(t) { return makeTex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 120px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(20,23,29,.85)'; g.strokeText(t, w / 2, h / 2 + 4); g.fillStyle = '#f5efe0'; g.fillText(t, w / 2, h / 2 + 4); }, { alpha: true }); }
-function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = new THREE.Sprite(new THREE.SpriteMaterial({ map: villageTex(t), transparent: true, depthTest: false, depthWrite: false, fog: false })); VILLAGE_SIGNS.sprites.set(t, s); scene.add(s); } return s; }
+// #539: how high the village itself lies -- measured terrain at the sign's anchor plus the region's base, null without
+// measured terrain (a made-up world has no real zero, so the sign stays one line)
+function villageAlt(t) { if (!REAL) return null; const g = VILLAGE_SIGNS.ground.get(t); return g === undefined ? null : altitudeAsl(g, REAL.hdr.base); }
+function villageAltLine(t) { const m = villageAlt(t); return m === null ? '' : tr('altitude', formatAltitude(m, window.GG_LANG, navigator.language)); }
+// #539: a second line with the altitude grows the canvas to 240 px (the name keeps its 120 px in the top 160); an empty
+// line keeps the old 1024x160 canvas, so the sprite aspect and the name's size stay as they were
+function villageTex(t, line = '') { const two = !!line; return makeTex(1024, two ? 240 : 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '800 120px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(20,23,29,.85)'; g.strokeText(t, w / 2, 84); g.fillStyle = '#f5efe0'; g.fillText(t, w / 2, 84); if (line) { g.font = '700 60px "Barlow Condensed", sans-serif'; g.lineWidth = 9; g.strokeText(line, w / 2, 198); g.fillText(line, w / 2, 198); } }, { alpha: true }); }
+function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = new THREE.Sprite(new THREE.SpriteMaterial({ map: villageTex(t, villageAltLine(t)), transparent: true, depthTest: false, depthWrite: false, fog: false })); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; VILLAGE_SIGNS.sprites.set(t, s); scene.add(s); } return s; }
+// #539: a language switch redraws every built sign, altitude line included
+function relabelVillageSigns() { for (const [t, s] of VILLAGE_SIGNS.sprites) { s.material.map.dispose(); s.material.map = villageTex(t, villageAltLine(t)); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; } }
 function updateVillageNames(x, z) {   // #258: none inside the cave (no sky; the sprites ignore depth, so they would show through the rock)
   VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
   for (const s of VILLAGE_SIGNS.sprites.values()) s.visible = false;
-  VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; s.scale.set(l.h * 1024 / 160, l.h, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2, l.z); });
+  // #539: the sprite keeps the name's world height l.h (the texture's own aspect, so a second line grows it downwards)
+  VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; const img = s.material.map.image, sh = l.h * img.height / 160; s.scale.set(sh * img.width / img.height, sh, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2 + (0.5 - 80 / img.height) * sh, l.z); });
 }
 const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4200);
 // #92: rear-view mirror -- a second camera into a small render target, drawn as a quad in an inset of the main canvas (see drawMirror)
@@ -5750,7 +5759,7 @@ window.__mm.labelSprites = () => LABELS.pool.filter(s => s.visible).length;
 window.__mm.labelTick = () => LABELS.ticks;
 window.__mm.labelCache = () => { const live = new Set(LABELS.mat.values()); return { size: LABELS.mat.size, cap: LABELS.cap, live: LABELS.pool.every(s => !s.visible || live.has(s.material)) }; };
 window.__mm.villages = () => VILLAGE_SIGNS.shown.map(l => ({ t: l.t, d: +l.d.toFixed(1), opacity: +l.opacity.toFixed(3), h: +l.h.toFixed(1) }));
-window.__mm.villageSprites = () => [...VILLAGE_SIGNS.sprites].filter(([, s]) => s.visible).map(([t, s]) => ({ t, opacity: s.material.opacity, depthTest: s.material.depthTest, fog: s.material.fog, w: s.scale.x, h: s.scale.y, y: s.position.y, ground: VILLAGE_SIGNS.ground.get(t) }));
+window.__mm.villageSprites = () => [...VILLAGE_SIGNS.sprites].filter(([, s]) => s.visible).map(([t, s]) => ({ t, opacity: s.material.opacity, depthTest: s.material.depthTest, fog: s.material.fog, w: s.scale.x, h: s.scale.y, y: s.position.y, ground: VILLAGE_SIGNS.ground.get(t), alt: s.userData.alt ?? null, lang: s.userData.lang ?? null }));
 window.__mm.villageBorder = () => VILLAGE_SIGNS.border ? VILLAGE_SIGNS.border.length : 0;
 window.__mm.stationSigns = () => STATION_SIGNS.map(s => ({ ...s }));
 window.__mm.raceFlags = () => ({ gifted: !!R.gifted, jumped: !!R.jumped, flown: !!R.flown, walked: !!R.walked, auto: !!R.auto, pontoon: !!R.pontoon, swapped: !!R.swapped, era: !!R.era });
@@ -8501,7 +8510,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
