@@ -568,3 +568,31 @@ def test_1952_hides_bodenacker6_and_the_row_houses(server):
     assert past[0]["rowHouses"]["off"] == 16, past[0]
     assert back["bodenacker6"] == {"solidOff": False} and back["rowHouses"]["off"] == 0
     assert page.errors == []
+
+
+@needs_world
+def test_1952_has_no_6c_interior(server):
+    """#1241: in 1952 no housing, no interior built near the porch, no hall floor under the walker, no E prompt; back today it all returns."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => window.__mm.bodenacker6", timeout=240000)
+        e = page.evaluate("() => window.__mm.bodenacker6().porches.find(p => p.house === '6c').entrance")
+        out = [e["x"] - math.cos(e["th"]) * 6, e["z"] - math.sin(e["th"]) * 6, e["th"]]
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.evaluate("([x, z, th]) => window.__mm.place(x, z, th)", out)
+        page.keyboard.press("t"); page.wait_for_timeout(300)   # a style switch must not re-show the housing
+        page.keyboard.press("z"); page.wait_for_timeout(300)   # on foot at the porch
+        page.evaluate("() => window.__mm.footSim(0.5, [])")
+        past = page.evaluate("() => ({ ...window.__mm.interior(), prompt: window.__mm.enterables.prompt() })")
+        page.keyboard.press("z"); page.wait_for_timeout(300)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        page.evaluate("([x, z, th]) => window.__mm.place(x, z, th)", out)
+        page.evaluate("() => window.__mm.footSim(0.2, [])")
+        today = page.evaluate("() => window.__mm.interior()")
+        b.close()
+    assert past["gone"] is True and past["built"] is False and past["housingShown"] is False, past
+    assert past["indoors"] is False and past["prompt"] is None, past
+    assert today["gone"] is False and today["built"] is True and today["housingShown"] is True, today
+    assert page.errors == []
