@@ -23,7 +23,7 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer, s
 
   const here = () => ({ x: car.root.position.x, z: car.root.position.z });
   const ground = (x, z) => heightAt(terrain, x, z);
-  const mark = createBuildingMark({ scene, camera, labelElement: document.getElementById('debug-mark-label'), ground });
+  const mark = createBuildingMark({ scene, camera, labelElement: document.getElementById('debug-mark-label'), panelElement: panel, ground });
 
   function buildingSection({ x, z }) {
     const found = nearestBuilding(slice.buildings, x, z);
