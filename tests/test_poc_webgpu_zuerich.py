@@ -311,7 +311,7 @@ def test_poc_shots(poc_page, tmp_path):
     poc_page.screenshot(path=str(shot))
     shots.append(shot)
 
-    assert len(shots) == 14
+    assert len(shots) == 15   # 8 time/wet + 3 facade modes + 4 HUD shots
     for shot in shots:
         assert shot.stat().st_size > 0, shot
         assert shot.stat().st_mtime >= started - 1, f"{shot} was not written by this run"
