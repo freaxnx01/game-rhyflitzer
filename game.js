@@ -7219,6 +7219,7 @@ function netGuestMessage(msg) {
   if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.d ?? null); else NET.bad++; return; }   // #1190: the pontoon bridge arrives only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
+    if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
     if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
     netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null);   // #1117: the host named the course
