@@ -4598,10 +4598,11 @@ document.getElementById('tMenu').addEventListener('click', () => { if (document.
 document.getElementById('tMenuList').addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (!b) return; closeTouchMenu(); pressKey(b.dataset.cmd); });
 let touchSig = '';   // #880: the phone controls are rewritten only when what they show changes, not 60 times a second
 function stepTouch(ctx, act) {
-  const sig = `${ctx}|${act}|${FOOT.on}|${window.GG_LANG}`;
+  const ride = cableAboard();
+  const sig = `${ctx}|${act}|${FOOT.on}|${ride}|${window.GG_LANG}`;
   if (sig === touchSig) return;
   touchSig = sig;
-  $('touch').dataset.ctx = ctx;
+  $('touch').dataset.ctx = ride ? 'cable' : ctx;   // #1478: aboard the cabin, the ride set -- look by dragging, pause on #pausebtn
   $('tE').hidden = !act; if (act) $('tE').textContent = tr(contextLabel(act));
   $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(FOOT.on ? 'barJumpUp' : 'accelerate'));
 }

@@ -272,3 +272,42 @@ def test_j_does_nothing_while_riding_and_works_after_arrival(server):
     assert arrived == "arrived", arrived
     assert jump_after is True                                        # at the far station J is a way out again
     assert errors == []
+
+
+SHOWN = "(ids) => Object.fromEntries(ids.map(i => [i, (document.getElementById(i)?.getClientRects().length ?? 0) > 0]))"
+TOUCH_IDS = ["tStick", "tG", "tE", "tMenu", "pausebtn"]
+
+
+def test_phone_shows_only_the_ride_set_aboard(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, has_touch=True, locale="en-US").new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{server}/index.html?mode=future")
+        page.wait_for_function(READY, timeout=T)
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        page.evaluate(FRAME)
+        ride = page.evaluate(SHOWN, TOUCH_IDS)
+        ctx = page.evaluate("() => window.__mm.touch().ctx")
+        page.evaluate("() => window.ggSetLang('de')")
+        page.evaluate(FRAME)
+        ride_de = page.evaluate(SHOWN, TOUCH_IDS)
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        page.click("#pausetour")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=T)
+        page.click("#cruisebtn")
+        page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+        page.evaluate(FRAME)
+        car = page.evaluate(SHOWN, TOUCH_IDS)
+        car_ctx = page.evaluate("() => window.__mm.touch().ctx")
+        b.close()
+    assert ctx == "cable", ctx
+    for r in (ride, ride_de):
+        assert not r["tStick"] and not r["tG"] and not r["tE"] and not r["tMenu"], r
+        assert r["pausebtn"], r                                      # pause stays, look is the finger drag
+    assert car_ctx == "car" and car["tStick"] and car["tG"] and car["tMenu"], car   # the controls come back
+    assert errors == []
