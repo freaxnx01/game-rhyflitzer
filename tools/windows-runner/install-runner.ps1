@@ -165,13 +165,12 @@ function Install-Instance([int]$Index, [string]$Zip, [string]$Password, [string]
             '--name', $name, '--labels', $Labels, '--work', '_work', '--replace', '--runasservice',
             '--windowslogonaccount', ".\$RunnerUser", '--windowslogonpassword', $Password)
     } finally { Pop-Location }
-    # The jobs get their PATH from .path (written by config.cmd). There C:\Windows\System32 comes before Git, so `shell: bash` in
-    # tests.yml started WSL's bash.exe ("no installed distributions") instead of Git Bash. Git Bash goes first.
-    $pathFile = Join-Path $dir '.path'
-    $jobPath = if (Test-Path -LiteralPath $pathFile) { (Get-Content -LiteralPath $pathFile -Raw).Trim() } else { $env:PATH }
-    [IO.File]::WriteAllText($pathFile, "C:\Program Files\Git\bin;$jobPath")
+    # The service inherits the machine PATH, where only C:\Windows\System32\bash.exe (WSL) exists, so `shell: bash` in tests.yml failed
+    # with "no installed distributions". The runner sets every .env line as a variable at start (Runner.Listener LoadAndSetEnv), so
+    # PATH there puts Git Bash first. It is a snapshot of the machine PATH: re-run the script after installing software the jobs need.
+    $jobPath = 'C:\Program Files\Git\bin;' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $envFile = Join-Path $dir '.env'
-    $lines = @("GH_CDP_PORT=$port", "GH_RUNNER_WORK=$dir\_work", "ACTIONS_RUNNER_HOOK_JOB_STARTED=$Hook")
+    $lines = @("GH_CDP_PORT=$port", "GH_RUNNER_WORK=$dir\_work", "ACTIONS_RUNNER_HOOK_JOB_STARTED=$Hook", "PATH=$jobPath")
     [IO.File]::AppendAllText($envFile, ([string]::Join("`r`n", $lines) + "`r`n"))
     Get-Service -Name "actions.runner.$(Get-RunnerSuffix).$name" | Restart-Service
 }
