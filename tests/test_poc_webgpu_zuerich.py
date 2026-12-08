@@ -235,6 +235,16 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
     assert too_big == {}, too_big
 
 
+def test_every_house_in_facade_params_is_drawn_derived(poc_page):
+    # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
+    ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    state = open_rendered_page(poc_page)
+    drawn = poc_page.evaluate("window.__poc.derivedDrawn")
+    missing = sorted(set(map(int, ids)) - set(drawn))
+    assert missing == [], f"not drawn derived: {missing}"
+    assert state["derivedCount"] == len(ids) == 21
+
+
 def test_spot_keys_move_the_car(poc_page):
     errors = watch_console_errors(poc_page)
     start = open_rendered_page(poc_page)["position"]

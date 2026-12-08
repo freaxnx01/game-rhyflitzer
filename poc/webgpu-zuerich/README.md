@@ -212,7 +212,9 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   `js/zuerich-facades.js`) draws them from four per-vertex attributes, so 21 houses are one draw call. The four ride in
   one interleaved vertex buffer (#1547): a WebGPU device binds 8 vertex buffers unless more are asked for, and with one
   buffer each the derived walls needed 9, so WebGPU drew none of them and the 21 roofs floated (the WebGL2 test path drew
-  them). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the buffers of both wall meshes. The street wall
+  them; Limmatquai 76 "looked the same in both modes" there). `WALL_BUFFERS` in `js/zuerich-building-plan.js` lists the
+  buffers of both wall meshes; `derivedSelection` says for every house of `facade-params.json` whether it gets the derived
+  facade or why not, and `window.__poc.derivedDrawn` lists the houses whose derived walls are drawn (all 21). The street wall
   gets `bays` whole bays, the other walls of the house reuse that bay width in whole bays. Panes glow at night as on
   every other house. Houses without an entry always stay procedural.
 - **Window rows on a slope** (#1543): the storey grid of a house starts at the terrain height at its centre, but each wall

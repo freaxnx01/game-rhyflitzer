@@ -9,7 +9,7 @@ import { createFacadeMaterial, createDerivedFacadeMaterial, createPhotoMaterial 
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
-import { WALL_BUFFERS, buildingPlan, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
+import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
@@ -244,6 +244,8 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     house.wallSets = Object.fromEntries(Object.entries(house.wallMeshes).map(([set, name]) => [set, wallSets[name]]));
     delete house.wallMeshes;
   }
+  // #1547: the houses whose derived walls are drawn (in a mesh WebGPU can draw): the 21 of facade-params.json
+  const derivedDrawn = houses.filter((house) => house.derived && house.wallSets.derived && fitsLimits(house.wallSets.derived)).map((house) => house.id);
   addMesh('villageRoof', roofBatches.village, createRoofMaterial(false));
   addMesh('industrialRoof', roofBatches.industrial, createRoofMaterial(true));
 
@@ -273,6 +275,7 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     houses,
     /** #1547: wall mesh name -> { buffers, attributes } of its geometry. */
     wallSets,
+    derivedDrawn,
     setFacadeMode(mode) {
       if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
       photoGroup.visible = mode === 'photo';

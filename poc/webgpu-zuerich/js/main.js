@@ -391,6 +391,8 @@ async function initApp() {
     setFacadeMode,
     /** #1547: wall mesh name -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
     wallSets: buildings.wallSets,
+    /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
+    derivedDrawn: buildings.derivedDrawn,
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {

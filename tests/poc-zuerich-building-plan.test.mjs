@@ -11,7 +11,7 @@ import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import {
   WEBGPU_LIMITS, WALL_BUFFERS, layoutSize, fitsLimits, shownWallSet, streetPiecesOf, buildingPlan, outwardRing, signedArea,
-  rowStart, wallHigh, WINDOW_SILL
+  rowStart, wallHigh, WINDOW_SILL, derivedSelection
 } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 
 const read = (path) => fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url));
@@ -108,4 +108,34 @@ test('buildingPlan_40478435_slopeOfOneAndAHalfMetres_twoWallsStartOneStoreyUp', 
 
 test('buildingPlan_33854826_halfAMetreOfSlopeOnLimmatquai_everyWallStartsAtTheGround', () => {
   assert.deepEqual(plan(33854826).walls.map((w) => w.rowStart), plan(33854826).walls.map(() => 0));
+});
+
+// #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values must get them
+test('derivedSelection_everyHouseInFacadeParams_getsTheDerivedFacade', () => {
+  const raw = JSON.parse(read('data/facade-params.json'));
+  const selection = derivedSelection({
+    rawIds: Object.keys(raw.buildings), facadeParams: context.facadeParams, buildings: slice.buildings, streetPieces: context.streetPieces
+  });
+  assert.deepEqual(selection.skipped, []);
+  assert.equal(selection.derived.length, 21);
+  assert.ok(selection.derived.includes(285611275));
+});
+
+test('derivedSelection_badValuesNoBuildingOrNoStreetWall_sayWhy', () => {
+  const look = context.facadeParams.get('285611275');
+  const selection = derivedSelection({
+    rawIds: ['1', '2', '3', '285611275'],
+    facadeParams: new Map([['2', look], ['3', look], ['285611275', look]]),
+    buildings: [...slice.buildings, { id: 3, ring: [[0, 0], [1, 0], [1, 1], [0, 1]] }],
+    streetPieces: context.streetPieces
+  });
+  assert.deepEqual(selection.derived, [285611275]);
+  assert.deepEqual(selection.skipped.map((s) => `${s.id} ${s.why}`), ['1 Werte ungültig', '2 nicht im Ausschnitt', '3 keine Wand ≥ 3 m zur Strasse']);
+});
+
+test('buildingPlan_285611275_limmatquai76_streetWallFacesTheLimmatquai', () => {
+  const p = plan(285611275);
+  assert.equal(p.derived, true);
+  const wall = p.walls[p.derivedEdge];
+  assert.ok(Math.abs(wall.from[0] - 22) < 0.5 && Math.abs(wall.to[0] - 22) < 0.5, JSON.stringify(wall));   // the west wall, x 22
 });

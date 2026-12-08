@@ -136,3 +136,23 @@ export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Ma
     look, derivedEdge, derived: derivedEdge >= 0, walls
   };
 }
+
+/**
+ * #1547: which houses of facade-params.json get the derived facade, and why the others do not: { derived: [id], skipped:
+ * [{ id, why }] }. `rawIds` are the ids in the file, `facadeParams` the parsed Map (an entry parseFacadeParams dropped is
+ * 'Werte ungültig'), `buildings` the slice's, `streetPieces` streetPiecesOf(slice).
+ */
+export function derivedSelection({ rawIds, facadeParams, buildings, streetPieces }) {
+  const byId = new Map(buildings.map((building) => [String(building.id), building]));
+  const derived = [];
+  const skipped = [];
+  for (const id of rawIds.map(String)) {
+    const building = byId.get(id);
+    if (!facadeParams.has(id)) skipped.push({ id, why: 'Werte ungültig' });
+    else if (!building) skipped.push({ id, why: 'nicht im Ausschnitt' });
+    else if (outwardRing(building.ring).length < 3) skipped.push({ id, why: 'Grundriss unbrauchbar' });
+    else if (streetEdge(outwardRing(building.ring), streetPieces) < 0) skipped.push({ id, why: `keine Wand ≥ ${PHOTO_MIN_WALL} m zur Strasse` });
+    else derived.push(Number(id));
+  }
+  return { derived, skipped };
+}
