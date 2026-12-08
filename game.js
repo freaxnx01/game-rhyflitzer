@@ -32,6 +32,7 @@ import { funnyName, parsePool, rerollName } from './netnames.js';   // #979: fun
 import { createLink, STUN, HOST_ID } from './netlink.js';
 import { openRelay, normalizeRoom } from './relayclient.js';   // #1198: one room code for everyone, through our own signaling relay
 import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTrack, pushPose, sampleRemote, gridPose, tagScale, tagOpacity, fadeAlpha, remoteLamps, knockAllowed, pontoonAllowed, pontoonHostOp } from './netsync.js';   // #835: the clock, the pose track and the start column (#1112: hearGain — the remote horn/knock falloff); #1190: pontoonAllowed, the host's lay/take gate; netClockOffset: ferrisride.js already owns `clockOffset`
+import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
 import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
@@ -4892,7 +4893,7 @@ function emitTrainPuff() { const s = TRAIN_SMOKE.pool.find(p => p.userData.age <
 function stepTrainSmoke(dt) { for (const s of TRAIN_SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age, TRAIN_SMOKE); if (!a) { u.age = -1; s.visible = false; continue; } u.x += u.dx * dt; u.z += u.dz * dt; s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // one hit → damage; strength = impactStrength(closing speed), computed by the caller BEFORE the bounce
 function crashHit(strength) { hurt(impactDamage(strength, VEH.mass)); deliveryImpact(strength); }   // #107: the same strength squashes the pizza
-function hurt(amount) { if (WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
+function hurt(amount) { if (NET.sumo || WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
 function startWreck() {
   WRECK_S.on = true; WRECK_S.t = 0; WRECK_S.acc = 0; stopAuto('wreck');   // the autopilot (#18) stops; AUTO_TOASTS has no entry for 'wreck', so no toast
   const wheels = car.userData.wheels, states = detachWheels(wheels.map(w => ({ lx: w.steer.position.x, lz: w.steer.position.z, r: VEH.wheelR })), { x: P.x, y: P.y, z: P.z, th: P.th, vx: P.vx, vz: P.vz, scale: VEH.scale });
@@ -6898,6 +6899,7 @@ const NET = {
   name: null,          // the name this device says hello with
   autoName: null,      // the generated name sitting in the field, or null
   nameCustom: false,   // true when the player typed a name distinct from the generated one
+  sumo: null,          // #1165: the Sumo match while one runs (see sumoStart)
   bad: 0,              // inbound messages parseMessage refused, over the whole session (__mm.net().bad)
   slots: new Map(),    // host only: netlink peer id -> lobby player id
   slot: null,          // host only: the peer id the code on screen belongs to
@@ -7159,6 +7161,8 @@ function netHostMessage(peerId, msg) {
     else return;                                             // a take with none: nothing changes
     netBroadcastPontoon(); return;
   }
+  if (msg.type === 'sumo') { NET.bad++; return; }   // #1165: the verdict is the host's to send, never a guest's
+  if (msg.type === 'sumoout') { netHostSumoOut(id); return; }   // #1165: a guest says its own car is out
   if (msg.type === 'cp') { if (NET.race?.state && NET.race.go) netHostPass(id, msg.i, raceMs(), peerId); return; }   // #837 part c, #1022: the host stamps a guest's pass from its own clock (never msg.t), and only once go — defense in depth vs. a forged/early pass
   if (msg.type === 'finish') { if (NET.race?.state && NET.race.go) netHostFinish(id, raceMs(), peerId); return; }   // #837 part d: the finish is stamped from the host's clock too
   if (msg.type === 'pick') {
@@ -7184,6 +7188,7 @@ function netHostBroadcast() {
 function netHostDrop(peerId) {
   const id = NET.slots.get(peerId);
   const gone = id === undefined ? null : NET.lobby.players.find((p) => p.id === id);
+  if (id !== undefined) sumoForfeitBy(id);   // #1165: a player who leaves mid-match loses it; the other wins by forfeit
   if (id !== undefined) { NET.lobby = removePlayer(NET.lobby, id); NET.slots.delete(peerId); }
   NET.link.close(peerId);
   if (gone) toast(tr('mpGuestLeft', gone.name), TOAST_S.event);
@@ -7196,12 +7201,13 @@ function netGuestMessage(msg) {
   if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.d ?? null); else NET.bad++; return; }   // #1190: the pontoon bridge arrives only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
-    if (msg.mode === 'race' && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
+    if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
-    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null);   // #1117: the host named the course
+    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null);   // #1117: the host named the course
     return;
   }
   if (msg.type === 'pong') { NET.clock = addClockSample(NET.clock, msg.a, msg.b, performance.now()); NET.offset = netClockOffset(NET.clock); return; }
+  if (msg.type === 'sumo') { netGuestSumo(msg); return; }   // #1165: the host's match state
   if (msg.type === 'board') { if (NET.race) netApplyBoard(msg.rows, msg.over); return; }   // #837 part c: the host's standings
   if (msg.type === 'cpno') { if (NET.race) { NET.race.cpno = (NET.race.cpno ?? 0) + 1; netReopenCp(msg.i); } return; }   // #837 part c: a refused pass reopens the checkpoint
   if (msg.type === 'back') { if (NET.session) netBackToLobby(); return; }   // #837 part d: the host went back to the lobby
@@ -7264,9 +7270,13 @@ function renderLobby() {
   $('mpgo').disabled = !ready;
   $('mprace').hidden = !host || NET.session;
   $('mprace').disabled = !ready;
+  // #1165: Sumo is a duel -- hidden like the race, disabled with a hint when the field is not exactly two
+  $('mpsumo').hidden = !host || NET.session || !sumoSpotsHere().length;
+  $('mpsumo').disabled = !ready || lobby.players.length !== 2;
   // part c (#921 review): the start hint lives in the status line, not the button title -- a title is invisible on touch
   // and goes stale on a language switch; renderLobby re-runs on gg-langchange, so the text stays current.
   $('mplobbystatus').textContent = ready ? tr('mpAllReady') : lobby.players.length < 2 ? tr('mpNeedMore') : tr('mpGoHint');
+  if (host && !NET.session && lobby.players.length > 2 && sumoSpotsHere().length) $('mplobbystatus').textContent += ' · ' + tr('mpSumoTwoOnly');
 }
 function netSetReady(on) {
   if (NET.role === 'H') { NET.lobby = setReady(NET.lobby, NET.you, on); netHostBroadcast(); return; }
@@ -7346,9 +7356,10 @@ function netBump() {
 const hostNow = () => performance.now() + (NET.role === 'H' ? 0 : NET.offset ?? 0);
 
 // #837: the own car stands on the grid until T0 (host clock)
-const netHeld = () => !!NET.race && !NET.race.go && hostNow() < NET.race.t0;
+const netHeld = () => (!!NET.race && !NET.race.go && hostNow() < NET.race.t0) || sumoHeld();
 // from the loop: 3-2-1 in big toasts, then Go! -- the race clock starts at T0, not at the first movement
 function stepNetRace() {
+  if (NET.sumo) { stepNetSumo(); renderSumoHud(); return; }   // #1165: Sumo has its own rounds, no race state
   // #1119: the standings table refreshes from the loop (throttled to 4 Hz), so the metres follow the remote poses
   if (NET.race?.board && performance.now() - (NET.oppAt ?? 0) > 250) { NET.oppAt = performance.now(); renderNetBoard(); }
   // #837 part d: 60 s after the first finish the host writes off everyone still running
@@ -7415,9 +7426,10 @@ function netResultHtml(rows) {
   };
   return `<h3>${esc(tr('mpResultTitle'))}</h3>` + s.map((r) => `<div class="mp-row"><b>${r.pos}. ${esc(r.name)}</b><em>${esc(line(r))}</em></div>`).join('');
 }
-function showNetResult(rows) {
+function showNetResult(rows) { showResultDialog(netResultHtml(rows)); }
+function showResultDialog(html) {   // #1165: the race's result dialog, shared with Sumo
   const host = NET.role === 'H';
-  $('mpresult').innerHTML = netResultHtml(rows); $('mpresult').hidden = false;
+  $('mpresult').innerHTML = html; $('mpresult').hidden = false;
   $('mprematch').hidden = !host; $('mprematch').disabled = !NET.lobby || NET.lobby.players.length < 2;
   $('mpback').hidden = !host;
   $('mplobby').hidden = false; renderLobby();
@@ -7452,7 +7464,121 @@ function netReopenCp(i) {
   (NET.race.cpHold ??= new Set()).add(i);   // #1184: held until the car leaves this checkpoint, like the finish (#1169)
 }
 
-function netStartSession(mode = 'cruise', t0 = null, course = null) {
+
+// ---------- #1165: Sumo -- two cars, one ring, the first out loses the round; best of 3 ----------
+// The rules are pure (netsumo.js). The host owns the match; each device detects only its own exit (the guest asks with
+// `sumoout`, the host checks it against that guest's buffered poses); every verdict goes out as one `sumo` message.
+const sumoSpotsHere = () => NSUMO.SUMO_SPOTS[REGION.id] ?? [];
+const sumoHeld = () => !!NET.sumo && NET.sumo.fightStart === null && hostNow() < NET.sumo.t0;   // #1165: on the ring start pose until Los!
+const sumoDist = (spot, x, z) => Math.hypot(x - spot.x, z - spot.z);
+// the ring: a glowing strip on the terrain (the checkpoint material) with an opaque line in it, plus a sign outside the line
+function sumoBuildRing(spot) {
+  const r = NSUMO.SUMO.radius, n = 96, grp = new THREE.Group(), pos = [], idx = [], line = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, groundH(x, z, -Infinity) + 0.15, z); }
+    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, groundH(x, z, -Infinity) + 0.3, z);
+    const a0 = 2 * i, b0 = 2 * i + 1, c0 = 2 * ((i + 1) % n), d0 = c0 + 1;
+    idx.push(a0, b0, c0, b0, d0, c0);
+  }
+  const strip = new THREE.BufferGeometry(); strip.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); strip.setIndex(idx);
+  const edge = new THREE.BufferGeometry(); edge.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+  grp.add(new THREE.Mesh(strip, cpMat), new THREE.LineLoop(edge, new THREE.LineBasicMaterial({ color: 0xffc61a })));
+  const tex = makeTex(256, 128, (g, w, h) => { g.fillStyle = '#16202c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffc61a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffc61a'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr('sumoSign'), w / 2, h / 2 + 4); }, { alpha: true });
+  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = groundH(x, z, -Infinity);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), new THREE.MeshLambertMaterial({ color: 0x555b66 })); post.position.y = 1.7;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); board.position.y = 4;
+  sign.add(post, board); sign.position.set(x, y, z); grp.add(sign);
+  scene.add(grp); return grp;
+}
+function sumoDropRing(grp) {
+  if (!grp) return;
+  scene.remove(grp);
+  grp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== cpMat) { o.material.map?.dispose(); o.material.dispose(); } });
+}
+function sumoStart(spotIdx) {
+  const spot = sumoSpotsHere()[spotIdx], ids = NET.lobby.players.map((p) => p.id).sort((a, b) => a - b);
+  const names = ids.map((id) => NET.lobby.players.find((p) => p.id === id).name);
+  return { match: NSUMO.createMatch(spot), spotIdx, slot: ids.indexOf(NET.you), ids, names, t0: null, fightStart: null, live: false, outSent: false, shown: null, bannerAt: 0, ring: sumoBuildRing(spot), dist: null };
+}
+// everyone, every round: both cars back on their ring start poses, held until t0
+function sumoRound(t0) {
+  const s = NET.sumo;
+  Object.assign(s, { t0, fightStart: null, live: false, outSent: false, shown: null, match: { ...s.match, phase: 'count', outs: [] } });
+  P.safe = NSUMO.ringStart(s.match.spot, s.slot); resetCar();
+}
+function sumoSend(msg) { NET.link.broadcast({ type: 'sumo', ...msg }); }
+function sumoWire(m, extra = {}) { return { phase: m.phase, round: m.round, score: m.score, ...(m.winner !== undefined ? { winner: m.winner } : {}), ...(m.forfeit ? { forfeit: true } : {}), ...extra }; }
+// a verdict (host: its own, guest: the host's message) shows as a banner; the match end goes through the race result path
+function sumoShow(m) {
+  const s = NET.sumo; if (!s) return;
+  s.live = false; s.match = { ...s.match, ...m, outs: [] };
+  if (m.phase === 'over') { closePause(); showSumoResult(); return; }
+  s.bannerAt = hostNow() + NSUMO.SUMO.bannerMs;
+  toastBig(m.phase === 'draw' ? tr('sumoDraw') : tr('sumoRoundWon', s.names[m.winner]), NSUMO.SUMO.bannerMs / 1000);
+}
+function sumoHostVerdict(v) {
+  const s = NET.sumo, next = NSUMO.applyVerdict(s.match, v);
+  sumoSend(sumoWire(next)); sumoShow(next);
+}
+// the host's view of the guest's car: its newest pose and whether it is fresh enough to judge on
+function sumoGuestPose() { const poses = NETCARS.get(NET.sumo.ids[1 - NET.sumo.slot])?.track.poses ?? [], q = poses[poses.length - 1]; return q ? { q, fresh: hostNow() - q.t <= NSUMO.SUMO.staleMs } : { q: null, fresh: false }; }
+function stepNetSumo() {
+  const s = NET.sumo, now = hostNow(), spot = s.match.spot, d = sumoDist(spot, car.position.x, car.position.z);
+  s.dist = d;
+  if (s.match.phase === 'over') return;
+  if (s.t0 !== null && !s.live && s.fightStart === null && s.match.phase === 'count') {
+    const left = Math.ceil((s.t0 - now) / 1000);
+    if (left > 0) { if (left <= 3 && left !== s.shown) { s.shown = left; toastBig(String(left)); } return; }
+    s.live = true; s.fightStart = s.t0; toastBig(tr('mpRaceGo'));
+  }
+  if (!s.live) { if (NET.role === 'H' && s.bannerAt && now >= s.bannerAt) { s.bannerAt = 0; const t0 = now + RACE.countdown; sumoRound(t0); sumoSend({ phase: 'count', round: s.match.round, score: s.match.score, t0 }); } return; }
+  if (!s.outSent && NSUMO.isOut(spot, car.position.x, car.position.z)) {   // only the own exit is ever detected here
+    s.outSent = true;
+    if (NET.role === 'H') s.match = NSUMO.noteOut(s.match, s.slot, now); else NET.link.send(HOST_ID, { type: 'sumoout' });
+  }
+  if (NET.role !== 'H') return;
+  const g = sumoGuestPose(), gd = g.q ? sumoDist(spot, g.q.x, g.q.z) : 0, dists = s.slot === 0 ? [d, gd] : [gd, d];
+  const v = NSUMO.judge(s.match, now, s.fightStart, dists, g.fresh);
+  if (v.verdict) sumoHostVerdict(v);
+}
+// host: a guest said its car is out. Refused (NET.bad) before Los!, after the verdict, or without a pose near the line.
+function netHostSumoOut(id) {
+  const s = NET.sumo;
+  if (!s || !s.live || s.match.phase !== 'count') { NET.bad++; return; }
+  const poses = (NETCARS.get(id)?.track.poses ?? []).filter((q) => q.t >= hostNow() - 1000);
+  if (!NSUMO.claimPlausible(s.match.spot, poses)) { NET.bad++; return; }
+  s.match = NSUMO.noteOut(s.match, s.ids.indexOf(id), hostNow());
+}
+// guest: the host's state. count = the next round with its new t0; won / draw = a banner; over = the result.
+function netGuestSumo(msg) {
+  const s = NET.sumo; if (!s) { NET.bad++; return; }
+  const m = { phase: msg.phase, round: msg.round, score: msg.score, winner: msg.winner, forfeit: msg.forfeit };
+  if (msg.phase === 'count') { s.match = { ...s.match, round: msg.round, score: msg.score }; sumoRound(msg.t0 ?? hostNow() + RACE.countdown); return; }
+  if (msg.phase === 'fight') return;
+  sumoShow(m);
+}
+function sumoForfeitBy(leaverId) {
+  const s = NET.sumo; if (!s || s.match.phase === 'over') return;
+  const next = NSUMO.forfeit(s.match, s.ids.indexOf(leaverId));
+  sumoSend(sumoWire(next)); sumoShow(next);
+}
+function sumoResultHtml() {
+  const s = NET.sumo, m = s.match;
+  return `<h3>${esc(tr('sumoResultTitle'))}</h3><div class="mp-row"><b>${esc(tr(m.forfeit ? 'sumoForfeit' : 'sumoMatchWon', s.names[m.winner]))}</b><em>${m.score[0]} : ${m.score[1]}</em></div>`;
+}
+function showSumoResult() { showResultDialog(sumoResultHtml()); }
+function renderSumoHud() {
+  const s = NET.sumo, hud = $('sumohud'); hud.hidden = !s;
+  if (!s) return;
+  const left = s.live && s.fightStart !== null ? Math.max(0, Math.ceil((NSUMO.SUMO.roundMs - (hostNow() - s.fightStart)) / 1000)) : NSUMO.SUMO.roundMs / 1000, d = s.dist ?? 0, k = Math.min(1, d / NSUMO.SUMO.radius);
+  $('sumoscore').textContent = `${s.match.score[s.slot]} : ${s.match.score[1 - s.slot]}`;
+  $('sumotime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('sumoedgebar').style.width = `${Math.round(k * 100)}%`; $('sumoedge').classList.toggle('red', k >= 0.8);
+  $('sumoedgetext').textContent = tr('sumoEdge', Math.max(0, Math.round(NSUMO.SUMO.radius - d)));
+}
+
+function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null) {
   if (NET.session) return;
   NET.session = true;
   SFX.start();                                                     // #1114: the engine voice (every single-player button does this before startRace)
@@ -7463,6 +7589,7 @@ function netStartSession(mode = 'cruise', t0 = null, course = null) {
   NET.race = race ? { t0, shown: null, go: false } : null;
   if (race && NET.role === 'H') NET.race.state = createRace(NET.lobby, CPS.length);
   P.safe = (race ? raceGrid : gridPose)([START.x, START.z, START.th], NET.you); resetCar();
+  if (mode === 'sumo') { NET.sumo = sumoStart(spot); sumoRound(t0); }   // #1165: ring, sign and the first count; the cars stand on the ring start poses
   camPos.set(P.x + 12, P.y + 5, P.z);
   syncNetCars();
   NET.poseTimer = setInterval(netSendPose, POSE_MS);
@@ -7476,6 +7603,7 @@ function netEndSession() {
   knockSentAt = {}; knockSeen = {}; pontoonSeen = {}; flareSeen = {}; flareSentAt = null;   // #1112/#1179/#1190/#1280: a fresh session does not inherit the last drive's knock, pontoon and flare gates
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
   Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
+  if (NET.sumo) { sumoDropRing(NET.sumo.ring); NET.sumo = null; $('sumohud').hidden = true; }   // #1165
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
   $('netboard').hidden = true; document.body.style.removeProperty('--trdrop'); document.body.style.removeProperty('--trbottom');   // #1281: and so does the standings table, so the minimap moves back up; #1351: and the Navi back up to its own top edge
@@ -7797,10 +7925,18 @@ function netSessionPick() {
 // #837 part d, host: the same field again, a fresh countdown. The remote car meshes are rebuilt from the cached glTFs.
 function netRematch() {
   if (NET.role !== 'H' || !NET.lobby || NET.lobby.players.length < 2) return;
+  const lastSumo = NET.sumo;   // #1165: a Sumo rematch is Sumo again, at another spot
   netEndSession();
+  if (lastSumo) { netStartSumo(lastSumo.spotIdx); return; }
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
   NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
   netStartSession('race', t0, course);
+}
+// #1165: the host starts a Sumo match at a spot drawn away from the previous one
+function netStartSumo(previous) {
+  const spot = NSUMO.drawSpot(sumoSpotsHere(), Math.random, previous), now = performance.now(), t0 = now + RACE.countdown;
+  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot });
+  netStartSession('sumo', t0, null, spot);
 }
 // #837 part d / #1110: the host takes everyone back to the lobby; the link stays, the next mode is picked there
 function netHostToLobby() {
@@ -7887,6 +8023,7 @@ $('mprace').onclick = () => {
   NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
   netStartSession('race', t0, course);
 };
+$('mpsumo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby) || NET.lobby.players.length !== 2) return; netStartSumo(undefined); };
 $('mprematch').onclick = netRematch;
 $('mpback').onclick = netHostToLobby;
 $('pauselobby').onclick = netHostToLobby;
@@ -7916,7 +8053,8 @@ async function openJoinLinkAtLoad() {
 openJoinLinkAtLoad();
 window.addEventListener('hashchange', openJoinLink);
 listenForJoin({ id: TAB_ID, open: () => new BroadcastChannel('rhyflitzer-join'), canAccept: () => !REGION.generated && !NET.role, onJoin: (code) => { if (joinWithCode(code)) toast(tr('mpJoinReceived')); } });   // no toast when NET.role appeared between this tab's ready and the go: nothing visibly changed
-window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null });
+window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null, sumo: NET.sumo ? { spot: NET.sumo.spotIdx, round: NET.sumo.match.round, score: NET.sumo.match.score, phase: NET.sumo.match.phase, held: netHeld() } : null });
+window.__mm.sumoSpots = () => sumoSpotsHere().map((sp, n) => { const hs = [terrainH(sp.x, sp.z)]; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; hs.push(terrainH(sp.x + 30 * Math.cos(a), sp.z + 30 * Math.sin(a))); } return { n, x: sp.x, z: sp.z, range: Math.max(...hs) - Math.min(...hs) }; });   // #1165 test hook: the terrain range of each spot
 window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netboard').textContent, rows: [...document.querySelectorAll('#netboard .nb-row')].map((d) => ({ you: d.classList.contains('you'), text: d.textContent, right: d.querySelector('.nb-right')?.textContent ?? null })), result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the place; #1281: the standings table's rows; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)

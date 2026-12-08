@@ -15,10 +15,10 @@ const TIE = 0.5;   // m: at the time limit, two cars this close to equally far f
 // margin; tests/netsumo.test.mjs checks every one of them against the world data (#1165 Task 2).
 export const SUMO_SPOTS = {
   hochrhein: [
-    { n: 'Crash-Platz', x: 730, z: 742 },                 // the meadow just east of the prop rows (they end at x 700)
+    { n: 'Crash-Platz', x: 780, z: 667 },                 // the flat meadow south-east of the yard (z 740..784, x 590..700): 43 m clear of it; the first pick beside the rows was 8.9 m uneven
     { n: 'Straussenfarm Sisseln', x: 2470, z: -420 },     // the field east of the ostrich paddock, 40 m off its fence
-    { n: 'Sisslerfeld West', x: -200, z: 100 },           // open meadow, ~290 m from the nearest street or building
-    { n: 'Hochrhein Ost', x: 2180, z: 1480 },             // open field, ~165 m from any road or building
+    { n: 'Sisslerfeld West', x: -150, z: 125 },           // open meadow; moved from (-200, 100), which was 2.8 m uneven (flatness checked with __mm.sumoSpots)
+    { n: 'Hochrhein Ost', x: 2405, z: 1305 },             // open field; moved from (2180, 1480), which was 11 m uneven
   ],
 };
 
