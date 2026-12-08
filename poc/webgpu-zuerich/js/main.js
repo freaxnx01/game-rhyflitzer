@@ -295,6 +295,7 @@ async function initApp() {
   const patrol = createPatrol({
     slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
     houses: buildings.houses, facadeMode: () => look.facade,
+    storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
   });
   if (patrolOptions.on) patrol.start(patrolOptions);

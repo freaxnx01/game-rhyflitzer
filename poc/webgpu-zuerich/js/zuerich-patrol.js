@@ -11,6 +11,7 @@ import {
   terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody
 } from './zuerich-patrol-checks.js';
+import { STORAGE_KEY, findingsReport, storedFindings, restoredFindings } from './zuerich-patrol-report.js';
 
 const SCAN_RADIUS = 60;     // m around the car in which things are measured
 const SCAN_EVERY = 0.25;    // s between two scans
@@ -55,7 +56,10 @@ function panelHtml() {
     .map(([kind, label]) => `<span class="patrol-count" data-kind="${kind}">${escapeHtml(label)} <b>0</b></span>`).join('');
   return `<div class="patrol-head"><strong>Patrouille</strong> <span class="patrol-progress"></span>
     <button type="button" data-act="pause">Pause</button><button type="button" data-act="stop">Ende</button></div>
-    <div class="patrol-counts">${counts}</div><ol class="patrol-list"></ol>`;
+    <div class="patrol-counts">${counts}</div>
+    <div class="patrol-tools"><button type="button" data-act="copy">Funde kopieren</button>
+    <button type="button" data-act="clear">Liste leeren</button> <span class="patrol-copied" hidden>kopiert</span></div>
+    <ol class="patrol-list"></ol>`;
 }
 
 function findingHtml(finding) {
@@ -67,9 +71,13 @@ function findingHtml(finding) {
 /**
  * The patrol: `drive` is the autopilot for car.update (null while off or paused), `observe(dt)` runs the checks after the car
  * moved. `panel` is the overlay element, `say(text)` shows a short message, `mark(finding | null)` marks a finding in the scene.
- * `houses` is what zuerich-buildings.js drew per building and `facadeMode()` the facade mode on screen (#1547).
+ * `houses` is what zuerich-buildings.js drew per building and `facadeMode()` the facade mode on screen (#1547). The findings are
+ * kept in `storage` (localStorage) and come back after a reload; "Funde kopieren" puts them on the clipboard with `version`.
  */
-export function createPatrol({ slice, terrain, bridges, box, car, panel, houses = [], facadeMode = () => 'procedural', say = () => {}, mark = () => {} }) {
+export function createPatrol({
+  slice, terrain, bridges, box, car, panel, houses = [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
+  storage = null, version = ''
+}) {
   const ground = (x, z) => heightAt(terrain, x, z);
   const mesh = terrainMesh(terrain, box);
   let viewpoints = null;
@@ -77,6 +85,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, houses 
   let paused = false;
   let parked = null;       // where the car was when the patrol paused; it goes on from there
   let findings = createFindings();
+  let lastRun = null;      // { centre, r } of the patrol the findings come from, for the clipboard header
   let scanClock = 0;
   let drawn = -1;
 
@@ -84,11 +93,80 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, houses 
   const list = panel.querySelector('.patrol-list');
   const progressText = panel.querySelector('.patrol-progress');
   const pauseButton = panel.querySelector('[data-act="pause"]');
+  const copied = panel.querySelector('.patrol-copied');
+  let copiedTimer = 0;
+
+  // #1547: the findings survive a reload: every new one is stored, and the panel shows the stored ones on load
+  function save() {
+    try {
+      storage?.setItem(STORAGE_KEY, storedFindings({ run: lastRun, findings: findings.list }));
+    } catch {
+      // storage full or blocked: the findings stay on the page
+    }
+  }
+
+  function restore() {
+    let text = null;
+    try {
+      text = storage?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return;
+    }
+    const kept = restoredFindings(text);
+    lastRun = kept.run;
+    for (const finding of [...kept.findings].reverse()) findings.add(finding);
+    if (findings.size > 0) panel.hidden = false;
+  }
+
+  function clear() {
+    findings = createFindings();
+    lastRun = run ? { centre: run.centre, r: run.r } : null;
+    drawn = -1;
+    mark(null);
+    try {
+      storage?.removeItem(STORAGE_KEY);
+    } catch {
+      // nothing stored to remove
+    }
+  }
+
+  /** The clipboard text of the findings so far (zuerich-patrol-report.js). */
+  function report() {
+    return findingsReport({ findings: findings.list, labels: KIND_LABELS, version, date: new Date(), run: lastRun });
+  }
+
+  function copyFallback(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(area);
+    area.select();
+    const done = document.execCommand('copy');
+    area.remove();
+    return done;
+  }
+
+  async function copy() {
+    const text = report();
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      done = true;
+    } catch {
+      done = copyFallback(text);
+    }
+    copied.textContent = done ? 'kopiert' : 'Kopieren ging nicht';
+    copied.hidden = false;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copied.hidden = true; }, 2000);
+    return done;
+  }
 
   function add(finding) {
     if (!finding) return;
     const view = finding.view ?? viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
-    findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null, mode: facadeMode() });
+    if (findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null, mode: facadeMode() })) save();
   }
 
   function render() {
@@ -140,7 +218,7 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, houses 
     for (let i = 1; i < route.pts.length; i++) {
       cumulative.push(cumulative[i - 1] + Math.hypot(route.pts[i][0] - route.pts[i - 1][0], route.pts[i][1] - route.pts[i - 1][1]));
     }
-    findings = createFindings();
+    lastRun = { centre, r };   // #1547: the list goes on across runs and reloads; Ende (confirmed) or Liste leeren clears it
     drawn = -1;
     run = {
       route, path, cumulative, centre, r, pilot: createAutopilot(path), fall: createFallWatch(),
@@ -193,8 +271,14 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, houses 
     button.blur();   // a focused button would take the next Space (gas) as a click
     if (button.dataset.show) show(button.dataset.show);
     else if (button.dataset.act === 'pause') (paused ? resume : pause)();
-    else if (button.dataset.act === 'stop') stop();
+    else if (button.dataset.act === 'stop') {
+      stop();
+      if (findings.size > 0 && window.confirm(`Patrouille beendet. Die ${findings.size} Funde auch aus der Liste löschen?`)) clear();
+    } else if (button.dataset.act === 'copy') copy();
+    else if (button.dataset.act === 'clear') clear();
   });
+
+  restore();
 
   return {
     /** The car's autopilot for this frame, or null when the keys drive (patrol off or paused). */
@@ -222,6 +306,10 @@ export function createPatrol({ slice, terrain, bridges, box, car, panel, houses 
     },
     start,
     stop,
+    /** #1547: the clipboard text, copying it ("Funde kopieren"), and emptying the list ("Liste leeren"). */
+    report,
+    copy,
+    clear,
     pause,
     resume,
     show,

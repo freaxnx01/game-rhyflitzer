@@ -113,8 +113,16 @@ outermost loop (default 600 m).
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
   back where it was and drives on; *Ende* stops. While paused the keys drive.
+- **Funde kopieren / Liste leeren** (#1547): the findings stay in `localStorage` (`zh-patrol-findings`, the newest 500) and are
+  back in the panel after a reload; a new patrol adds to the list. *Funde kopieren* puts a plain-text list on the clipboard
+  (`js/zuerich-patrol-report.js`, node-tested): a header with the page version (`version.js`), the world's build date, date
+  and time, the patrol's centre and radius and the count per kind, then one line per finding, oldest first:
+  `Dach schwebt · 21.4 m · x 42.0 z -158.3 · id 285612569 · Abgeleitet @42.0,-158.3 id=285612569 mode=derived kind=roof`
+  (the tail after `@` is for tools). Without `navigator.clipboard` (plain http) it copies through a hidden textarea. *Liste
+  leeren* empties it; *Ende* asks whether to empty it too.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
-  first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`.
+  first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
+  `report()` (the clipboard text), `copy()`, `clear()`.
 - **Shots for review**: `tools/patrol_shots.py` runs the patrol in the GPU browser (`PW_CDP_ENDPOINT`, as the tests) at 1920x1080
   without the HUD, once per facade mode (`--modes`, default `derived,procedural,photo`, a fresh page each, output in
   `--out/<mode>/` and the counts of all modes in `--out/summary.json`), photographs every finding from its viewpoint (at most `--max-per-kind`, all stay in `findings.json`) and the
@@ -250,7 +258,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, storeys, photo or procedural), facade params (parsing, validation, bay fitting, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, and the patrol (it starts, drives and flags a floating house; P and Hin).
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, the patrol's findings copied as text and kept across a reload, and the patrol (it starts, drives and flags a floating house; P and Hin).
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

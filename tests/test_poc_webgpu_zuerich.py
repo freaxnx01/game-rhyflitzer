@@ -589,6 +589,37 @@ def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     assert errors == []
 
 
+def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
+    # #1547: "Funde kopieren" puts a header and one line per finding on the clipboard; the list is kept in localStorage. The test
+    # page is served over plain http on the LAN, where navigator.clipboard is missing, so the copy takes the execCommand fallback
+    # and the text is read through patrol.report(), which the button copies.
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    poc_page.keyboard.press("KeyP")
+    poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
+    poc_page.keyboard.press("KeyP")   # stop: the list stays
+    findings = poc_page.evaluate(f"{PATROL}.findings")
+    poc_page.locator("#patrol [data-act=copy]").click()
+    poc_page.wait_for_selector("#patrol .patrol-copied", state="visible", timeout=10000)
+    assert poc_page.inner_text("#patrol .patrol-copied") == "kopiert"
+    text = poc_page.evaluate(f"{PATROL}.report()")
+    lines = text.split("\n")
+    assert lines[0].startswith("Zürich-Patrouille v"), lines[0]
+    assert f"{len(findings)} Funde" in lines[0] and "r 600 m" in lines[0], lines[0]
+    assert len(lines) == 1 + len(findings), text
+    assert all(re.search(r" @-?\d+\.\d,-?\d+\.\d id=\S+ mode=\w+ kind=\w+$", line) for line in lines[1:]), text
+    poc_page.reload()
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    assert poc_page.is_visible("#patrol")
+    assert poc_page.evaluate(f"{PATROL}.findings.length") == len(findings)
+    assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
+    poc_page.locator("#patrol [data-act=clear]").click()
+    assert poc_page.evaluate(f"{PATROL}.findings.length") == 0
+    assert poc_page.evaluate("localStorage.getItem('zh-patrol-findings')") is None
+    assert errors == []
+
+
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
     are never committed."""
