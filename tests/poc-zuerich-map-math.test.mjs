@@ -1,7 +1,7 @@
 /* #1493: the Zürich PoC's world -> map transform. North is up; world z grows to the south, so z maps to canvas y. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg, mapLayout } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg, mapLayout, canvasToWorld } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
 
 const SLICE = { x0: -1125, x1: 1125, z0: -1125, z1: 1125 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -71,4 +71,20 @@ test('mapLayout_heldMapOnAPortraitViewport_fitsTheWidth', () => {
 test('mapLayout_smallViewport_neverCollapses', () => {
   const layout = mapLayout('full', 0, 0);
   assert.ok(layout.width >= 1 && layout.height >= 1 && layout.side >= 1);
+});
+
+test('canvasToWorld_roundTripsWithWorldToMapInTheFittedSlice', () => {
+  const layout = mapLayout('full', 1920, 1080);
+  for (const [x, z] of [[0, 0], [-1125, 1125], [300.5, -777.25]]) {
+    const p = worldToMap(x, z, SLICE, layout.side);
+    const back = canvasToWorld(p.x + layout.ox, p.y + layout.oy, layout, SLICE);
+    near(back.x, x);
+    near(back.z, z);
+  }
+});
+
+test('canvasToWorld_outsideTheFittedSlice_isNull', () => {
+  const layout = mapLayout('full', 1920, 1080);
+  assert.equal(canvasToWorld(10, 500, layout, SLICE), null);   // in the side strip left of the slice
+  assert.equal(canvasToWorld(960, -5, layout, SLICE), null);
 });

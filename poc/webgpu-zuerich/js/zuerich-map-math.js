@@ -52,3 +52,11 @@ export function mapLayout(mode, vw, vh) {
   const side = Math.min(width, height);
   return { width, height, side, ox: Math.round((width - side) / 2), oy: Math.round((height - side) / 2) };
 }
+
+/** The world point under a canvas pixel of a map laid out by `mapLayout`, or null outside the slice's square. */
+export function canvasToWorld(px, py, layout, slice) {
+  const x = px - layout.ox;
+  const y = py - layout.oy;
+  if (x < 0 || y < 0 || x > layout.side || y > layout.side) return null;
+  return mapToWorld(x, y, slice, layout.side);
+}

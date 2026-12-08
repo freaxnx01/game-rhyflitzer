@@ -1,7 +1,7 @@
 // #1493: the PoC's maps, drawn with 2D canvases. The static layers (water, roads, buildings) are painted once into
 // an offscreen canvas of the whole slice; every frame only blits a window of it (minimap) or all of it (big map) and
 // draws the car arrow, so 4000 buildings are never redrawn. North is up (see zuerich-map-math.js).
-import { worldToMap, miniView, blitRect, arrowPoints, mapLayout } from './zuerich-map-math.js';
+import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld } from './zuerich-map-math.js';
 
 const LAYER_PX_PER_M = 1;       // the offscreen layer: 2250 px for the 2250 m slice
 const MINI_SPAN = 400;          // m the minimap shows
@@ -95,11 +95,12 @@ function fitCanvas(canvas, cssWidth, cssHeight = cssWidth) {
  * `slice` is the sliced world, `box` the slice box, `spots` [{ name, x, z }] the named places, `car` gives
  * `root.position` (x, z) and `heading` (th, game convention). The canvases `mini` and `big` are in the page.
  */
-export function createMaps({ slice, box, spots, mini, big }) {
+export function createMaps({ slice, box, spots, mini, big, onBeam = () => {} }) {
   const { layer, size: layerSize } = paintStaticLayer(slice, box);
   const miniCtx = mini.getContext('2d');
   const bigCtx = big.getContext('2d');
   let mode = 'mini';
+  let lastCar = { x: 0, z: 0, th: 0 };
   let full = false;   // Tab held: the map fills the screen, whatever `mode` is
 
   function drawMini(car) {
@@ -157,7 +158,27 @@ export function createMaps({ slice, box, spots, mini, big }) {
     bigCtx.font = `bold ${Math.round(pixels * 0.03)}px system-ui, sans-serif`;
     bigCtx.textAlign = 'center';
     bigCtx.fillText('N', ox + pixels / 2, oy + pixels * 0.04);
+    bigCtx.font = `${Math.round(pixels * 0.02)}px system-ui, sans-serif`;
+    bigCtx.fillText('Doppelklick: hinbeamen', ox + pixels / 2, oy + pixels - pixels * 0.015);
   }
+
+  // the click's offset in the canvas's own CSS pixels (inside its border)
+  const offsetIn = (canvas, event) => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left - canvas.clientLeft, y: event.clientY - rect.top - canvas.clientTop };
+  };
+
+  big.addEventListener('dblclick', (event) => {
+    const at = offsetIn(big, event);
+    const world = canvasToWorld(at.x, at.y, mapLayout(full ? 'full' : 'big', window.innerWidth, window.innerHeight), box);
+    if (world) onBeam(world);
+  });
+
+  mini.addEventListener('dblclick', (event) => {
+    const at = offsetIn(mini, event);
+    const view = miniView(lastCar, MINI_SPAN);
+    onBeam({ x: view.x0 + (at.x / MINI_CSS) * MINI_SPAN, z: view.z0 + (at.y / MINI_CSS) * MINI_SPAN });
+  });
 
   function showOverlay() {
     big.parentElement.classList.toggle('open', mode === 'big' || full);
@@ -183,6 +204,7 @@ export function createMaps({ slice, box, spots, mini, big }) {
     },
     /** car: { x, z, th } */
     draw(car) {
+      lastCar = car;
       drawMini(car);
       if (mode === 'big' || full) drawBig(car);
     }

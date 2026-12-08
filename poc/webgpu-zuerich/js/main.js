@@ -19,6 +19,7 @@ import { createCar, createDriveInput } from './zuerich-car.js';
 import { startPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
+import { beamTarget } from './zuerich-beam.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
@@ -230,9 +231,18 @@ async function initApp() {
   const hintSpots = document.getElementById('hint-spots');
   if (hintSpots) hintSpots.innerHTML = spotHints().map((hint) => `<span class="hint"><kbd>${hint.key}</kbd> ${hint.text}</span>`).join(' · ');
 
+  // #1531: a double-click on a map beams the car to that point (snapped to a road); the M map closes after it
+  function beamTo(point) {
+    const target = beamTarget(point, slice);
+    if (!target) return showSpotLabel('Hier kann nicht gebeamt werden');
+    car.setPose(target);
+    showSpotLabel(`Gebeamt: ${target.name ?? 'freies Gelände'}`);
+    if (maps.mode === 'big') maps.toggle();
+  }
+
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
-    slice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
+    onBeam: beamTo, slice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
     spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)

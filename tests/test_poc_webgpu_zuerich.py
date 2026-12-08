@@ -216,6 +216,48 @@ def test_held_tab_shows_the_full_screen_map(poc_page):
     assert errors == []
 
 
+def beam_by_double_click(page, street, hold_tab=False):
+    """Goes to `street`, notes where the car is, moves to Limmatquai and double-clicks that spot on the open map."""
+    page.evaluate("(s) => window.__poc.goToSpot(s)", street)
+    target = page.evaluate("window.__poc.state().position")
+    page.evaluate("window.__poc.goToSpot('Limmatquai')")
+    page.wait_for_function("() => window.__poc.state().position.x !== 0", timeout=60000)
+    side = round(page.viewport_size["height"] * 0.8)
+    if hold_tab:
+        page.keyboard.down("Tab")
+        side = min(page.viewport_size["width"], page.viewport_size["height"])
+    else:
+        page.keyboard.press("KeyM")
+    page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    # the slice is 2250 m square, centred on the origin (zuerich-slice.js SLICE)
+    px, py = (target["x"] + 1125) / 2250 * side, (target["z"] + 1125) / 2250 * side
+    if hold_tab:
+        box = page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+        px, py = px + (box[0] - side) / 2, py + (box[1] - side) / 2
+    page.dblclick("#map-big", position={"x": px, "y": py})
+    return target
+
+
+def test_double_click_on_the_big_map_beams_the_car(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    target = beam_by_double_click(poc_page, "Bahnhofstrasse")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
+    assert state["map"] == "mini"   # the M map closes after beaming
+    assert "Gebeamt" in poc_page.text_content(".spot-label")
+    assert errors == []
+
+
+def test_double_click_on_the_held_tab_map_beams_the_car(poc_page):
+    open_rendered_page(poc_page)
+    target = beam_by_double_click(poc_page, "Niederdorf", hold_tab=True)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
+    assert state["mapFull"] is True   # Tab is still held
+    poc_page.keyboard.up("Tab")
+
+
 def test_clean_view_hides_the_minimap(poc_page):
     open_rendered_page(poc_page)
     poc_page.keyboard.press("KeyH")
