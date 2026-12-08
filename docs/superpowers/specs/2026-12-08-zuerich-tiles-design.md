@@ -4,15 +4,38 @@
 
 The maintainer wants Hardbrücke, Prime Tower, Altstetten, Sihlcity, both lake shores and the Zoo in the Zürich WebGPU PoC
 (`poc/webgpu-zuerich/`). Today it is one 2.25 × 2.25 km slice (LV95 E 2682250–2684500, N 1246250–1248500), built and drawn
-whole. The new frame is about 10× that area. Built the same way, it would mean about 25k buildings and a 3.5 M vertex terrain
+whole. The new frame is about 10× that area. Built the same way, it would mean about 32k buildings and a 3.5 M vertex terrain
 mesh, and that would not hold today's 37–60 fps.
 
 ## Decided by the maintainer (2026-12-08)
 
-- **Tiles with a view distance.** One continuous area in ~500 m tiles. Only tiles within ~1.5 km of the car (or of the
-  flying camera) are built and drawn. Beyond that, a coarse terrain.
+- **Tiles with a view distance.** One continuous area in ~500 m tiles. Only tiles near the car (or the flying camera) are
+  built in full. Beyond them, coarse terrain and the far city.
+- **View distance:** **1.5 km on desktop, 1.0 km on touch devices.**
 - **Seamless.** You can drive from the Zoo to Altstetten without a loading screen or a visible edge.
 - **fps must hold** (today ~37–60 fps).
+- **First fps fallback:** buildings only to 1.0 km, while terrain and roads stay at 1.5 km. The far city fills the gap.
+- **Far city:** beyond the detail ring, every building is a low grey box at its true height, one draw call per tile, so the
+  city is continuous from the air.
+- **Fade-in:** a new tile fades in over ~0.5 s. No hard pop-in.
+
+Decided by the coordinator, not the maintainer:
+
+- **Terrain tiles are stored as 16-bit centimetres** (~7 MB instead of 14 MB float32).
+
+## Data changing under this design
+
+Other issues change the slice while this is being built. The tiler takes their output as it is, and this design must not
+undo them:
+
+- **#1555** rebuilds the slice **without `houseDist`**. The pipeline then keeps every OSM building, not 80 %, so all
+  building numbers below assume 100 % kept.
+- **#1553** draws `rail`. The tiler cuts `rail` at tile edges like ground roads, and the tile builder calls #1553's rail
+  builder per tile. If #1553 lands with rail bridges, those are handled like road bridges: resolved globally, homed whole.
+- **swissBUILDINGS3D landmarks** (Urania, ETH and others) replace their OSM extrusions. A replaced building keeps its OSM
+  id for the jump directory, the map and the far city (as a box). The tile carries the model reference that issue defines
+  in a `models` key, homed like a building. The tiler passes `models` through and does not interpret it.
+- The fps baseline is **`main` after #1555**, not today's 3,990-building slice.
 
 ## Goals
 
@@ -22,14 +45,15 @@ mesh, and that would not hold today's 37–60 fps.
   time budget.
 - Driving across tile edges has no gaps, no steps and no hitches.
 - Patrol, jump directory (J), maps (minimap, M, Tab), beam, debug window and flight all work over the whole frame.
-- The fps at today's comparison spots (Limmatquai chase view) stays within 10 % of today's on the GPU browser.
+- The fps at the comparison spots (Limmatquai chase view) stays within 10 % of `main` after #1555 on the GPU browser.
+- From the air, the city is continuous up to the frame edge (far city), and no tile pops in.
 
 ## Non-goals
 
 - No change to the main game (`game.js`, `world.js`): it does not stream. It builds one world (frame ≤ 4 km) and draws a
   coarse horizon backdrop (`backdrop.js`, Copernicus 250 m), so there is nothing to reuse except that idea.
-- No rail tracks, no traffic, no new facade photos (the Limmatquai photos stay).
-- No far-field buildings past the view distance in v1 (see open questions).
+- No traffic and no new facade photos (the Limmatquai photos stay). Rail comes from #1553.
+- No detail (facades, roofs, lamps) on far-city boxes, and nothing beyond the frame edge.
 - No Web Worker build in v1. The build is time-sliced on the main thread (see risks).
 
 ## Measured numbers (2026-12-08)
@@ -40,20 +64,21 @@ building centroids in LV95):
 | Quantity | Today's slice | New frame |
 |---|---|---|
 | OSM buildings (centroid inside) | 4,964 | 31,759 |
-| World buildings (pipeline keeps 80 %: 3990/4964) | 3,990 | **~25,500** |
+| World buildings (100 % kept after #1555; 3,990 = 80 % before it) | 4,964 | **~31,800** |
 | OSM highway ways (complete_ways) | 9,940 | 44,513 → **~10,500** world roads |
-| Terrain samples at 4 m | 581 × 581 = 338k | 2126 × 1626 = **3.46 M** (13.8 MB float32) |
-| `world.json` keys the PoC uses (roads, buildings, water, streams, forests, fields) | 2.2 MB raw | ~12.5 MB raw (~3.3 MB gzip) |
+| Terrain samples at 4 m | 581 × 581 = 338k | 2126 × 1626 = **3.46 M** (6.9 MB as uint16 cm) |
+| `world.json` keys the PoC uses (roads, buildings, water, streams, forests, fields) | 2.2 MB raw | ~15 MB raw (~4 MB gzip), before rail |
 
-Buildings per tile: median 159, p90 335, max 509. The view distance R decides the load:
+Buildings per tile: median 159, p90 335, max 509. The view distance R decides the load (all buildings drawn):
 
-| R around the focus | Tiles at Limmatquai | OSM buildings there | Worst case in the frame |
+| R around the focus | Tiles at Limmatquai | Buildings there | Worst case in the frame |
 |---|---|---|---|
 | 750 m | 14 | 3,564 | 3,950 |
-| 1,000 m | 23 | 5,664 | 6,166 |
-| **1,500 m** | **42** | **9,937 (~8,000 drawn, 2.0× today)** | 11,979 (45 tiles) |
+| **1,000 m** (touch; fps fallback for buildings) | **23** | **5,664** | 6,166 |
+| **1,500 m** (desktop) | **42** | **~9,900 (2.0× the 4,964 of the slice after #1555)** | 11,979 (45 tiles) |
 
-Altstetten: 17 tiles, ~2,757 buildings at 1.5 km. The Zoo: 35 tiles, ~2,091 buildings.
+Altstetten: 17 tiles, ~2,757 buildings at 1.5 km. The Zoo: 35 tiles, ~2,091 buildings. The far city at Limmatquai is the
+other ~21,900 buildings in ~179 tiles.
 
 Landmarks, from OSM (name and address; LV95 from the WGS84 centroid; world x = E − 2683375.01, z = 1247375.00 − N):
 
@@ -95,17 +120,25 @@ Global, loaded at start (small):
 - `index.json`: `{ version, origin, base, frame: {x0,x1,z0,z1}, tile: {size: 500, x0: -4376, z0: -2628, cols: 17, rows: 13},
   step: 4, tiles: { "i_j": { bytes, buildings, roads, content: {x0,x1,z0,z1} } }, sources, license }`. `content` is the union
   of the tile's own box and the bounding boxes of everything homed in it (a building can stick out of its tile).
-- `coarse.mmh`: MMH1 terrain at **20 m** over the frame (426 × 326 = 139k samples, 555 KB), every fifth 4 m sample, with the
+- `coarse.zth`: terrain at **20 m** over the frame (426 × 326 = 139k samples, 278 KB), every fifth 4 m sample, with the
   water beds already carved.
+- `far.json`: the **far city**, per tile an array of boxes `[cx, cz, w, d, angle, y0, y1]` (0.1 m), one per building (OSM
+  `rect`; `y0` = 4 m ground at the centroid − 2 m, `y1` = ground + drawn height including the roof). About 31,800 boxes,
+  ~1.3 MB raw (~0.4 MB gzip). The big map draws its buildings from it as well.
 - `global.json`: the water bodies (outlines with one level per named water, already through `levelWaterBodies`), the
   streams, the forest and field rings, and the Limmatquai facade params. These are few and they cross many tiles, so they
   stay whole. The water surface is one global mesh and the water collision uses whole outlines, so the lake and the Limmat
   have no tile seams at all.
 
-Per tile, loaded on demand (`tiles/i_j.json`, `tiles/i_j.mmh`):
+**Terrain height format `ZTH1`** (decided by the coordinator, not the maintainer): `"ZTH1"` | uint32 LE header length |
+header JSON `{w, h, step, x0, z0, off}` | uint16 LE samples. A height is `off + v / 100` (1 cm steps, 655 m range: the
+frame spans about 310 m). The tiler quantises once on the global grid, so neighbours still share identical edge samples.
+The game's MMH1 (`parseMmh`, float32) is untouched; the PoC gets its own `parseZth`.
 
-- `i_j.mmh`: MMH1, 126 × 126 samples (63.5 KB) from the carved 4 m grid, including both edge lines. Neighbours share their
-  edge samples exactly.
+Per tile, loaded on demand (`tiles/i_j.json`, `tiles/i_j.zth`):
+
+- `i_j.zth`: 126 × 126 samples (31.8 KB) from the carved 4 m grid, including both edge lines. Neighbours share their edge
+  samples exactly.
 - `i_j.json`:
   - **buildings**: whole, homed by ring centroid, with their GWR entry inlined (`gwr` subset keyed by id, so
     `facadeLookup(gwr, id)` stays unchanged).
@@ -115,16 +148,17 @@ Per tile, loaded on demand (`tiles/i_j.json`, `tiles/i_j.mmh`):
     `prof`, `runs`, parapet `walls`, pier stations and `foot`. A piece more than 700 m outside its home tile fails the
     tiler.
   - **forests** and **fields**: cut to the tile box. They are used for vertex colours and the tree scatter.
+  - **rail** (#1553): cut at the tile box like ground roads, if the world has it.
+  - **models** (swissBUILDINGS3D landmarks): passed through as that issue defines them, homed by centroid.
 
 Lazy, on first use:
 
 - `jump.json` (first J): every directory entry with its pose precomputed.
-- `map.json` (first M or Tab): roads as rounded polylines and buildings as their `rect` (cx, cz, w, d, angle) for the big map.
+- `map.json` (first M or Tab): roads as rounded polylines for the big map. Its buildings come from `far.json`.
 
-Sizes: about 12.5 MB raw JSON over all tiles (dense tiles ~110 KB raw, ~28 KB gzip), plus 14 MB of terrain tiles. The host
-probably serves `.mmh` uncompressed. Start (750 m ring, 14 tiles): ~0.9 MB terrain plus ~1.5 MB JSON. Full 1.5 km ring:
-~2.7 MB terrain plus ~4 MB JSON. Quantising the terrain to uint16 cm would halve it. That is noted as a later step, not part
-of v1.
+Sizes: about 15 MB raw JSON over all tiles before rail (dense tiles ~130 KB raw, ~35 KB gzip), plus 7.0 MB of terrain tiles.
+The host probably serves `.zth` uncompressed. Start: `far.json` ~1.3 MB, then the 750 m ring (14 tiles) ~0.45 MB terrain
+plus ~1.8 MB JSON. Full 1.5 km ring: ~1.3 MB terrain plus ~5 MB JSON.
 
 `data/world.json`, `data/terrain.mmh` and `data/gwr.json` leave the page. They move to `tests/fixtures/poc-zuerich/`, so the
 node tests that pin real cases (bridge drive, patrol checks, water, terrain) keep working unchanged on today's slice.
@@ -142,10 +176,11 @@ node tests that pin real cases (bridge drive, patrol checks, water, terrain) kee
      committed.
 2. **`poc/webgpu-zuerich/tools/tile-world.mjs` (new, node).** It cuts the build into the format above. It imports the PoC's
    own pure modules, so the build-time results are byte-for-byte what the page would compute:
-   - `levelWaterBodies` + `carveWaterBeds` on the global 4 m grid, then cut the grid into tile `.mmh` files and the 20 m
-     `coarse.mmh`;
+   - `levelWaterBodies` + `carveWaterBeds` on the global 4 m grid, then quantise it to cm and cut it into tile `.zth` files
+     and the 20 m `coarse.zth`;
+   - the far-city boxes (`far.json`) from every building's `rect` and drawn height;
    - `bridgePieces` + `parapetWalls` + `markCrossings` over **all** roads with the global terrain;
-   - `clipPolyline` / `clipRing` for roads, forests and fields;
+   - `clipPolyline` / `clipRing` for roads, rail, forests and fields;
    - `buildIndex` + `poseFor` for `jump.json`.
 
    It runs in under 2 GB, capped: `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 node …`. It checks that
@@ -173,7 +208,7 @@ Two implementations:
 - `createTiledWorld(index, coarse, global)` (`js/zuerich-tiled-world.js`), with `addTile(data)` and `removeTile(id)`. Each
   tile keeps its own grids (footprints, road segments, deck segments, walls). A query takes the union over the loaded tiles
   whose `content` box meets the query box, at most a handful.
-  - `heightAt` uses the tile's `.mmh` when it is loaded and `coarse.mmh` otherwise.
+  - `heightAt` uses the tile's `.zth` when it is loaded and `coarse.zth` otherwise.
   - `detailAt(x, z)` returns null outside loaded tiles; the patrol uses it.
 
 ### Tile meshes
@@ -182,18 +217,39 @@ Two implementations:
 `THREE.Group`. The stages:
 
 1. terrain (the `terrainSurface` of the tile box, vertex colours from forests, fields and pavement, skirts);
-2. roads and lamp posts;
+2. roads, lamp posts and rail (#1553's builder);
 3. bridge structures;
-4. buildings, in batches of 150;
+4. buildings, in batches of 150 (and `models`, through the landmark loader);
 5. trees (scatter seeded by tile id and forest index, 600 per tile at most).
+
+Buildings are a **separate layer** of the tile with their own distance (below), so the fps fallback can drop them to 1.0 km
+without touching terrain and roads. Every tile geometry carries a constant `tileCell` attribute (the tile's index), which the
+fade reads.
 
 Materials come from one **shared cache** keyed like today's batches (`era/category`, `derived`, the roofs, the road, the
 terrain), so a new tile never compiles a shader. At start, `renderer.compileAsync` warms all 19 era/category materials plus
 the others. `disposeTile(group)` frees the geometries only.
 
+### Far city
+
+One `InstancedMesh` per tile: a unit box (top and four sides, 20 vertices, no bottom) with one instance per `far.json` box,
+in one shared grey material with the aerial fog. All 221 are built at start from `far.json` (31,800 instances, ~2 MB of
+instance matrices). No shadows cast. A tile's far city shows while its buildings layer is not shown, so the far city starts
+right where the drawn buildings end, at 1.5 km (or 1.0 km in the fallback, or on touch devices). From the air the city is
+continuous up to the frame edge. Draw calls: one per far tile, ~180 at Limmatquai, about half culled.
+
+### Fade-in
+
+A new layer fades in over **0.5 s**, and an unloaded one fades out over 0.5 s before it is removed. Materials stay shared, so
+the fade cannot be a per-material opacity. Instead, a 17 × 13 `DataTexture` holds two values per tile, detail fade and
+buildings fade. Every tile material dithers with a 4 × 4 Bayer threshold against the value at `tileCell` and discards below
+it, a TSL node shared by all of them. The far city uses `1 − buildings fade`, so boxes dissolve as the real buildings appear.
+The coarse mesh stays under a fading detail tile and is hidden once the fade reaches 1, and shown again before a fade-out
+starts. Dithered discard keeps the opaque pipeline, the depth buffer and the shadows as they are.
+
 ### Coarse far terrain
 
-Every tile also has a **coarse mesh**: 26 × 26 vertices from `coarse.mmh` with skirts. All 221 are built at start (149k
+Every tile also has a **coarse mesh**: 26 × 26 vertices from `coarse.zth` with skirts. All 221 are built at start (149k
 vertices in total). A tile's coarse mesh is hidden while its detail group is in the scene, and shown again before the
 detail is removed. Coarse vertex colours: forest from the global forest rings, grass elsewhere, and a grey tint scaled by
 the tile's building count, so the far city reads as built-up. Water is the global water mesh, which is always drawn.
@@ -214,12 +270,15 @@ the tile's building count, so the far city reads as built-up. Water is the globa
 
 - **Focus:** the car, or the flight eye while flying. It is projected 2 s ahead along the velocity, so tiles ahead come
   first.
-- **Distance:** a tile's distance is from the focus to the nearest point of its box. **Load at ≤ 1500 m, unload at > 1800 m**
-  (300 m hysteresis), so a car that drives back and forth along a boundary does not thrash.
+- **Distance:** a tile's distance is from the focus to the nearest point of its box. **Desktop: load at ≤ 1500 m, unload at
+  > 1800 m** (300 m hysteresis), so a car that drives back and forth along a boundary does not thrash. **Touch devices
+  (`pointer: coarse`): 1000 / 1300 m.** `?r=` overrides the load distance (unload = r + 300).
+- **Buildings distance:** the buildings layer has its own load distance, equal to the tile distance by default. The fps
+  fallback sets it to 1000 m (unload 1300 m) on desktop; terrain and roads stay at 1500 m. `?rb=` overrides it.
 - **Queue:** sorted by distance. Fetch up to 4 tiles in parallel and parse them off the hot path (`response.json()`,
   `arrayBuffer`).
 - **Frame budget:** a scheduler runs the build generators for at most **4 ms per frame**, one tile's stage at a time, and
-  removes at most 2 tiles per frame. The fps HUD stays honest because the budget is measured with `performance.now()`.
+  removes at most 2 tiles per frame (after their 0.5 s fade-out). The fps HUD stays honest because the budget is measured with `performance.now()`.
 - **Start:** the loading overlay waits for every tile within 750 m of the start pose (14 tiles at Limmatquai). The rest of
   the 1.5 km ring streams in after the first frame.
 - **Teleports** (spots 1–4, beam, J, patrol *Hin*, `__poc.setPose`) call `world.ensureLoaded(x, z, 500)`. Until the tiles
@@ -231,8 +290,8 @@ the tile's building count, so the far city reads as built-up. Water is the globa
 ### What stays global
 
 Water (surface, levels, collision), streams, forest and field rings, the facade params and photos, the coarse terrain, the
-index, the jump directory and the big map. Everything else (buildings, ground roads, bridges, lamps, trees, detail terrain)
-is per tile.
+far city, the fade texture, the index, the jump directory and the big map. Everything else (buildings, ground roads, rail,
+bridges, lamps, trees, detail terrain) is per tile.
 
 ### Modules that change
 
@@ -250,6 +309,8 @@ is per tile.
 | `zuerich-patrol*.js` | scan entries for the whole slice, built once | entries added and removed per tile; route from the loaded roads; r capped at 1200 m |
 | `zuerich-debug.js` | nearest building in the slice | nearest building among loaded tiles; adds tile id, loaded/queued counts, build ms per frame, vertices |
 | `zuerich-roads.js` lamp lights | 16 nearest of all lamp spots | 16 nearest among loaded tiles |
+| `zuerich-materials.js`, `-facades.js` | materials per build | one cache, plus the shared `tileFade` dither node in every tile material |
+| new `zuerich-far-city.js`, `zuerich-tile-fade.js`, `zuerich-zth.js` | – | far-city instanced boxes, the fade texture and its node, the `ZTH1` parser |
 
 ### Patrol, jump, maps, debug across tiles
 
@@ -271,53 +332,59 @@ is per tile.
 
 | Item | Today | Tiled at Limmatquai (R 1.5 km, 42 tiles) |
 |---|---|---|
-| Buildings drawn | 3,990 | ~8,000 (2.0×), about half culled by the per-tile frustum |
+| Buildings drawn | 3,990 (4,964 after #1555) | ~9,900 (2.0× the slice after #1555), about half culled by the per-tile frustum; fallback 1.0 km: 5,664 |
+| Far-city boxes | – | ~21,900 instances in ~179 tiles (20 vertices each) |
 | Terrain vertices | ~340k | 42 × 15,876 = 667k detail + ~120k coarse (outside the ring) |
-| Draw calls (main pass) | ~30 merged meshes | per tile ~22 (median 11 wall groups, max 17, + derived + 2 roofs + terrain + road + 2 lamps + 3 bridge + 2 trees) → ~920, ~450 after culling |
-| GPU memory (estimate) | ~40 MB | ~100 MB |
+| Draw calls (main pass) | ~30 merged meshes | per tile ~22 (median 11 wall groups, max 17, + derived + 2 roofs + terrain + road + 2 lamps + 3 bridge + 2 trees, + rail) → ~920, plus ~180 far city; ~550 after culling |
+| GPU memory (estimate) | ~40 MB | ~110 MB |
 | Main-thread build | all at load | ≤ 4 ms per frame |
 | fps target | 37–60 | the same spots within 10 % (GPU browser, 1920 × 1080) |
 
 Tiling also helps the shadow pass. Today a building group is one mesh over the whole slice, so a cascade that touches it
 draws all of it. Per tile, the cascades only draw the tiles inside them.
 
-**Mobile.** `?r=` overrides the view distance. Touch devices (`pointer: coarse`) default to **1000 m** (23 tiles, ~4,500
-buildings, about today's load) with unload at 1300 m. Everything else is the same.
+**Touch devices** use 1000 m (decided): 23 tiles and 5,664 buildings at Limmatquai, about the slice after #1555. The far
+city covers the rest. Everything else is the same.
 
 ## Risks
 
-- **Draw calls.** ~450 draws after culling, against ~30 today. If the fps target fails, the first lever is R for buildings
-  only (terrain and roads stay at 1.5 km, buildings at 1.0 km). The second is merging each tile's wall groups into one mesh
-  with era/category as a vertex attribute. The third is 2 × 2 tile blocks.
+- **Draw calls.** ~550 draws after culling, against ~30 today. If the fps target fails, the decided first lever is the
+  buildings distance at 1.0 km (terrain and roads stay at 1.5 km, the far city fills the gap). The second is merging each
+  tile's wall groups into one mesh with era/category as a vertex attribute. The third is 2 × 2 tile blocks.
 - **Build hitches.** A dense tile (509 buildings) may take more than one 4 ms slice per stage. The generator yields inside
   the stages (batches of 150 buildings). If frames still spike above 25 ms, the geometry builds move into a module worker.
   three's import map does not reach workers in every browser, so the worker would have to import three by URL.
-- **Pop-in from the air.** Tiles appear at 1.5 km, where the aerial fog (density 0.00054–0.00108) is ~45–70 %. It shows when
-  flying. A dither fade-in is the fix if the maintainer minds.
+- **Fade artefacts.** The dither shows as a 4 × 4 screen pattern for 0.5 s. A building that sticks into the neighbour tile
+  fades with its own tile, which is the point of `tileCell`. During a fade the coarse and the detail terrain overlap and may
+  z-fight for 0.5 s.
+- **Far-city height mismatch.** A box stands on the 4 m ground but is drawn over the 20 m coarse terrain. The 2 m sink hides
+  most floating; a steep slope can still show a gap under a far box.
 - **Bridge pieces longer than the ring lead.** The tiler fails on one, and the fix would be to cut decks at a joint.
 - **Coarse/detail skirts** can show as dark vertical slivers at grazing angles. Skirts use the terrain material and the
   terrain colour.
 - **Big build.** No frame over 4 km a side has been built (`frame.py` refuses it today), so the 55 km² build may need memory
   tuning (`world_water.sdf`, swissSURFACE3D). It runs on agent-jobs only.
+- **Data moving under the design.** #1555, #1553 and the swissBUILDINGS3D landmarks change `world.json` while this is built.
+  The tiler passes `rail` and `models` through and counts whatever buildings arrive. Task 6 must run after those merge, or
+  be rerun.
 - **Tests on new data.** Patrol numbers change with the bigger world. The old real-case tests stay on the fixture, and the
   new data gets its own assertions (tile invariants, seam checks).
 
 ## Approaches considered
 
 - **Tiles with a view distance.** Chosen by the maintainer.
-- **One big slice, coarser terrain outside the core.** Simple, but 25k buildings in merged meshes, a 3.5 M sample download
+- **One big slice, coarser terrain outside the core.** Simple, but 32k buildings in merged meshes, a 3.5 M sample download
   up front, and no culling benefit.
 - **Separate slices chosen from J.** Cheapest, but not seamless, which the maintainer asked for.
 - **Clip everything at tile edges at runtime.** Rejected. Bridges' seating and parapet openings depend on neighbours, so
   they are resolved once in the tiler.
 
-## Open questions for the maintainer
+## Decisions on the former open questions (2026-12-08)
 
-1. **View distance on phones:** is 1.0 km on touch devices fine, or should it be 1.5 km everywhere?
-2. **Fallback order if fps drops:** is buildings at 1.0 km (terrain and roads at 1.5 km) acceptable as the first lever,
-   before the facade-material merge?
-3. **Far buildings:** should the city beyond 1.5 km show as low boxes (from `rect`, one mesh) for the view from the air, or
-   is coarse terrain enough?
-4. **Pop-in:** is a dither fade-in of new tiles wanted, or is the hard pop at ~70 % fog fine?
-5. **Repo size:** is ~14 MB of float32 terrain tiles (rebuilt whole on each data refresh) acceptable, or should v1 quantise
-   to uint16 cm (~7 MB)?
+1. **View distance:** 1.0 km on touch devices, 1.5 km on desktop. (Maintainer)
+2. **First fps fallback:** buildings only to 1.0 km, terrain and roads to 1.5 km. (Maintainer)
+3. **Beyond 1.5 km:** low grey boxes at true height, one draw call per tile (far city). (Maintainer)
+4. **Fade-in:** new tiles fade in over ~0.5 s, no hard pop-in. (Maintainer)
+5. **Terrain storage:** 16-bit centimetres (~7 MB). (Coordinator's call, not the maintainer's)
+
+No open questions remain.
