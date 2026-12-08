@@ -3,7 +3,7 @@
 // state st = { edge, s, dir, v, choice, atEnd }: s metres along the edge from pts[0]; dir +1 = the loco faces towards the last point,
 // -1 = towards the first; v signed speed along the facing (negative = reversing); choice -1 left / 0 straight / +1 right for the next
 // diverging switch; atEnd = standing at a buffer stop (the toast was shown).
-export const TRAIN_CFG = { snap: 1.5, accel: 1.0, top: 22.2, coast: 0.05, brake: 1.2, reverseMax: 6.94, endBrakeDist: 210, endGap: 2,
+export const TRAIN_CFG = { snap: 1.5, accel: 1.0, top: 22.2, topNitro: 30, accelNitro: 2.0, coast: 0.05, brake: 1.2, reverseMax: 6.94, endBrakeDist: 210, endGap: 2,
   wheelR: 0.89, chuffsPerRev: 4, idleChuff: 0.6, length: 18.6, width: 3, aheadAngle: Math.PI / 2, look: 5, switchLook: 400 };
 
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -92,12 +92,17 @@ export function divergingApproaches(g, back, cfg = TRAIN_CFG) {
   return out;
 }
 
-export const trainInput = (keys) => ({ throttle: keys.KeyW || keys.ArrowUp ? 1 : 0, brake: keys.KeyS || keys.ArrowDown ? 1 : 0 });
+export const trainInput = (keys) => ({ throttle: keys.KeyW || keys.ArrowUp || keys.KeyN ? 1 : 0, brake: keys.KeyS || keys.ArrowDown ? 1 : 0, nitro: keys.KeyN ? 1 : 0 });
 
-// heavy and slow: steam up to top, a long coast, the brake stops and (held at rest) reverses up to reverseMax; throttle while reversing brakes first
+// heavy and slow: steam up to top, a long coast, the brake stops and (held at rest) reverses up to reverseMax; throttle while reversing brakes first;
+// N (#499) steams up to topNitro at accelNitro -- and above the top (N let go) the loco coasts back down instead of snapping to it
 export function speedStep(v, input, dt, cfg = TRAIN_CFG) {
   if (input.brake) return v > 0 ? Math.max(0, v - cfg.brake * dt) : Math.max(-cfg.reverseMax, v - cfg.accel * dt);
-  if (input.throttle) return v < 0 ? Math.min(0, v + cfg.brake * dt) : Math.min(cfg.top, v + cfg.accel * dt);
+  if (input.throttle) {
+    if (v < 0) return Math.min(0, v + cfg.brake * dt);
+    const top = input.nitro ? cfg.topNitro : cfg.top, rate = input.nitro ? cfg.accelNitro : cfg.accel;
+    return v > top ? Math.max(top, v - cfg.coast * dt) : Math.min(top, v + rate * dt);
+  }
   return v > 0 ? Math.max(0, v - cfg.coast * dt) : Math.min(0, v + cfg.coast * dt);
 }
 
@@ -117,8 +122,9 @@ function* trackAhead(g, st, cfg) {
 }
 
 export function distToEnd(g, st, cfg = TRAIN_CFG) {
+  const window = Math.max(cfg.endBrakeDist, st.v * st.v / (2 * cfg.brake)) + cfg.endGap;   // #499: at nitro speed the loco needs more than endBrakeDist to stop
   for (const n of trackAhead(g, st, cfg)) {
-    if (n.dist > cfg.endBrakeDist + cfg.endGap) return Infinity;
+    if (n.dist > window) return Infinity;
     if (!n.branches.length) return n.dist;
   }
   return Infinity;
