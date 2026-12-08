@@ -397,6 +397,7 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
 #tMenuList button{position:static;width:100%;height:auto;min-height:44px;border-radius:0;font-size:16px;text-align:left;padding:6px 10px}
 #touch:not([data-ctx=car]) :is(#tB,#tH){display:none}   /* brake and handbrake are the car's; on foot Gas is the jump */
 #touch:is([data-ctx=heli],[data-ctx=train]) :is(#tStick,#tG){display:none}   /* helicopter and loco: the menu (Z is in it, #1181), dedicated controls are a follow-up */
+#touch[data-ctx=cable] :is(#tStick,#tG,#tB,#tH,#tE,#tMenu,#tMenuList){display:none}   /* #1478: the cabin carries the walker -- look by dragging, pause on #pausebtn */
 #keybar{max-width:min(560px,calc(100vw - 32px));margin-bottom:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;padding:5px 12px;box-sizing:border-box;background:rgba(20,23,29,.72);color:var(--cream);font-size:15px;font-weight:700;letter-spacing:1px;pointer-events:none;user-select:none}   /* #535: first row of #tc (top centre), so it moves down with the mirror and never meets the speedometer or the minimap */
 #keybar[hidden]{display:none}
 #keybar kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px}

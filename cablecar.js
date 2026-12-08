@@ -13,7 +13,7 @@
 //   world** -- the world file's `rail` has no point north of z = 42 -- so the top station stops short of it, on the
 //   river meadow, and `clear.rail` is the distance every mast and station keeps from the siding instead.
 // * `g` of a support is the ground there, terrainH() of the Hochrhein terrain (data/terrain_hochrhein.mmh) read in the
-//   browser (#581 Task 2): 19.8 at the valley station, 9.3 / 9.6 at the masts on the two banks, 12.3 at the top station.
+//   browser (#581 Task 2): 19.8 at the valley station, 19.9 / 9.6 at the masts on the two banks, 12.3 at the top station.
 //   The meshes ask terrainH() again at build time; `g` carries the clearance maths of this module.
 
 // The rope's supports, valley to top. `y` is the rope's own height (not a height over the ground): the first support is
@@ -23,7 +23,7 @@
 const SUPPORTS = [
   { x: 1046, z: -182, g: 19.8, y: 24.4 },   // valley station, boarding at platform level (floor 0.4 m over the ground)
   { x: 1046, z: -214, g: 19.9, y: 28.0 },   // valley station head, where the rope leaves the roof
-  { x: 1046, z: -395, g: 9.3, y: 54.0 },    // mast 1, Swiss bank
+  { x: 1046, z: -352, g: 19.9, y: 54.0 },    // mast 1, Swiss bank -- #1478: on the meadow south of the riparian forest, not inside it
   { x: 1046, z: -640, g: 9.6, y: 54.0 },    // mast 2, German bank
   { x: 1046, z: -726, g: 12.3, y: 16.9 },   // top station, arrival at platform level
 ];
@@ -39,14 +39,17 @@ export const CABLECAR = {
   speed: 6,                                 // m/s along the rope: the whole line in about a minute and a half
   cabins: 8,                                // the scenery cabins circulating on the loop; none of them is boardable
   cabin: { w: 2.6, d: 3.6, h: 2.6, hang: 4.2 },   // a large cabin (~15 people); hang = rope to cabin floor
-  rope: { gauge: 5.4, sag: 1.333e-4 },      // the two ropes' spacing, and the sag per metre² of span (8 m over the 245 m river span)
+  rope: { gauge: 5.4, sag: 1.333e-4 },      // the two ropes' spacing, and the sag per metre² of span (11 m over the 288 m river span, #1478)
   board: { near: 6 },                       // E boards within this many metres of the waiting cabin
   rhine: {                                  // the two banks over the crossing, from the „Rhein" water polygons
     south: [[960, -433.5], [1000, -432.0], [1040, -421.5], [1080, -392.5], [1120, -363.5], [1160, -410.0]],
     north: [[960, -615.0], [1000, -614.5], [1040, -614.5], [1080, -616.5], [1120, -619.0], [1160, -624.0]],
   },
   rail: [[1148.3, 148.1], [1110.1, 42.0]],  // the DSM works' siding, its northern stretch
-  clear: { water: 40, rail: 15 },           // the rope's lowest point over the river; the masts' distance from the siding
+  // #1478: the landward (south) edge of the riparian forest on the Swiss bank -- forest ring 138 of data/world_hochrhein.json,
+  // which reaches from this edge to the river at x = 1046 (z -374..-416). Mast 1 stands south of it, on the open meadow.
+  forest: [[967.6, -403.1], [1015.5, -398.4], [1107.8, -321.3]],
+  clear: { water: 40, rail: 15, forest: 12 },  // the rope's lowest point over the river; the masts' distance from the siding; a mast's foot keeps this far from the forest edge, crowns included
 };
 
 const span = (a, b) => Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y);
