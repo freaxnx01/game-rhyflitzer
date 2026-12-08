@@ -33,6 +33,8 @@
   <link rel="modulepreload" href="./js/zuerich-spots.js" />
   <link rel="modulepreload" href="./js/zuerich-map.js" />
   <link rel="modulepreload" href="./js/zuerich-map-math.js" />
+  <link rel="modulepreload" href="./js/zuerich-jump.js" />
+  <link rel="modulepreload" href="./js/zuerich-jump-ui.js" />
   <link rel="modulepreload" href="./js/zuerich-sound.js" />
   <link rel="modulepreload" href="./js/zuerich-debug.js" />
   <link rel="modulepreload" href="./js/zuerich-building-mark.js" />
@@ -86,7 +88,7 @@
       <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>F</kbd> Fassaden</span> · <span class="hint"><kbd>F</kbd> fliegen</span> ·
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
-      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
+      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>
 
@@ -114,6 +116,15 @@
 
   <!-- #1537: the recording light (§) -->
   <div id="rec" class="rec" hidden role="status"><i></i>REC <span id="rec-out">0:00</span></div>
+  <!-- #1538: the jump directory (J): spots, landmarks, streets, addresses -->
+  <div id="jump" class="jump" hidden>
+    <div class="jump-box" role="dialog" aria-label="Springen nach">
+      <div class="jump-title">Springen nach</div>
+      <input id="jump-q" type="search" placeholder="Ort, Wahrzeichen, Strasse oder Adresse" autocomplete="off" spellcheck="false" aria-label="Suchen" />
+      <ul id="jump-list" role="listbox"></ul>
+      <div class="jump-foot"><kbd>&uarr;</kbd><kbd>&darr;</kbd> wählen · <kbd>Enter</kbd> springen · <kbd>Esc</kbd> schliessen</div>
+    </div>
+  </div>
 
   <div id="spot-label" class="hud spot-label" role="status" aria-live="polite"></div>
 

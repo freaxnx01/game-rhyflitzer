@@ -24,6 +24,8 @@ import { startPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
 import { beamTarget } from './zuerich-beam.js';
+import { buildIndex, poseFor } from './zuerich-jump.js';
+import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
@@ -254,6 +256,20 @@ async function initApp() {
     if (maps.mode === 'big') maps.toggle();
   }
 
+  // #1538: J opens the jump directory: spots, landmarks, streets and addresses, jumped to with the same beam as the map
+  const jumpIndex = buildIndex(slice);
+  const jump = createJumpDialog({
+    root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
+    index: jumpIndex,
+    onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
+    onPick: (entry) => {
+      const pose = poseFor(entry, slice);
+      if (!pose) return showSpotLabel('Hier kann nicht gesprungen werden');
+      car.setPose(pose);
+      showSpotLabel(entry.label);
+    }
+  });
+
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, slice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
@@ -317,7 +333,10 @@ async function initApp() {
     }
     else if (event.code === 'KeyF') return toggleFly();
     else if (spotForCode(event.code)) return goToSpot(spotForCode(event.code));
-    else if (event.code === 'KeyM') return maps.toggle();
+    else if (event.code === 'KeyJ') {
+      event.preventDefault();   // the J must not be typed into the search field it opens
+      return jump.open();
+    } else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
     else if (event.code === 'KeyV') {
@@ -345,6 +364,8 @@ async function initApp() {
       look.wet = Boolean(wet);
       applyLook();
     },
+    /** #1538: the jump directory -- open, its entries and the missing landmarks; the test reads the poses from it. */
+    jump: { index: jumpIndex, poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
     get facadeMode() {
       return look.facade;
     },

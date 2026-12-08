@@ -246,3 +246,10 @@ Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
 No real roof shapes (swissBUILDINGS3D, LoD2), no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
+
+## Jump directory (J, #1538)
+
+`J` opens a searchable directory (German UI, keyboard first: type, arrows, Enter jumps, Esc closes): the spots, nine landmarks
+(OSM buildings looked up by address, `js/zuerich-jump.js` `LANDMARKS`), every named street, and every street + house number from
+the buildings' `st`/`addr` (ranges such as `3–5` and lists such as `34,36` expanded). Search is case- and umlaut-insensitive and
+matches word starts (`lim 76` finds `Limmatquai 76`). A jump uses the map's beam: the nearest drivable road point, facing the house.
