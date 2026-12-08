@@ -14,6 +14,7 @@ const PARAPET = { height: 1.0, thick: 0.3 };
 const RAIL = { post: 0.07, posts: 4, top: 1.05, mid: 0.55, bar: 0.05 };
 const PIER = { thick: 1.6, inset: 0.6, bedSink: 0.6, minDepth: 1.2 };
 const SURFACE_SINK = 0.02;               // the slab top lies this far under the surface, which the road ribbon covers
+const RUN_FOOT = 0.3;                    // m: the fill under a run onto the bank reaches this far into the ground
 
 function arcLengths(pts) {
   const t = [0];
@@ -61,30 +62,54 @@ function surfaceHeights(piece) {
   return arcLengths(piece.pts).map((t) => profileAlong(piece, t));
 }
 
-function addSlab(piece, ys, concrete) {
+// The stretch of the centre line between arc lengths [from, to] (both on vertices: the run edges are vertices of piece.pts).
+function stretch(piece, ys, from, to) {
+  const t = arcLengths(piece.pts);
+  const keep = t.map((v) => v >= from - 1e-6 && v <= to + 1e-6);
+  return { pts: piece.pts.filter((_, i) => keep[i]), ys: ys.filter((_, i) => keep[i]) };
+}
+
+// Where the deck runs on onto the bank, its slab reaches down to the ground under it: the run is fill, not a span.
+function runDepth(part, terrain) {
+  let depth = 0;
+  part.pts.forEach(([x, z], i) => { depth = Math.max(depth, part.ys[i] - heightAt(terrain, x, z)); });
+  return depth + RUN_FOOT;
+}
+
+function addSlab(piece, ys, concrete, terrain) {
   const thick = piece.foot ? SLAB.foot : SLAB.road;
   const half = piece.hw + SLAB_OVERHANG;
-  extrude(piece.pts, ys, -half, half, -thick, -SURFACE_SINK, concrete);
+  const [deckFrom, deckTo] = piece.runs;
+  const deck = stretch(piece, ys, deckFrom, deckTo);
+  if (deck.pts.length >= 2) extrude(deck.pts, deck.ys, -half, half, -thick, -SURFACE_SINK, concrete);
+  for (const [from, to] of [[0, deckFrom], [deckTo, piece.len]]) {
+    if (to - from < 1e-6) continue;
+    const run = stretch(piece, ys, from, to);
+    if (run.pts.length >= 2) extrude(run.pts, run.ys, -half, half, -Math.max(thick, runDepth(run, terrain)), -SURFACE_SINK, concrete);
+  }
 }
 
 function addParapets(piece, ys, stone) {
+  const deck = stretch(piece, ys, ...piece.runs);
+  if (deck.pts.length < 2) return;
   for (const side of [1, -1]) {
     const from = side * piece.hw;
     const to = side * (piece.hw + PARAPET.thick);
-    extrude(piece.pts, ys, Math.min(from, to), Math.max(from, to), -SURFACE_SINK, PARAPET.height, stone);
+    extrude(deck.pts, deck.ys, Math.min(from, to), Math.max(from, to), -SURFACE_SINK, PARAPET.height, stone);
   }
 }
 
 // A railing: a top and a mid bar along each side, and a post every few metres.
 function addRailings(piece, ys, steel) {
-  const t = arcLengths(piece.pts);
+  const deck = stretch(piece, ys, ...piece.runs);
+  if (deck.pts.length < 2) return;
   const bar = RAIL.bar / 2;
   for (const side of [1, -1]) {
     const lateral = side * piece.hw;
     for (const height of [RAIL.top, RAIL.mid]) {
-      extrude(piece.pts, ys, lateral - bar, lateral + bar, height - bar, height + bar, steel);
+      extrude(deck.pts, deck.ys, lateral - bar, lateral + bar, height - bar, height + bar, steel);
     }
-    for (let d = 0; d <= t[t.length - 1] + 1e-6; d += RAIL.posts) {
+    for (let d = piece.runs[0]; d <= piece.runs[1] + 1e-6; d += RAIL.posts) {
       addPost(piece, d, lateral, steel);
     }
   }
@@ -132,7 +157,8 @@ export function buildBridgeStructures(scene, pieces, terrain) {
   const steel = newBuffers();
   for (const piece of pieces) {
     const ys = surfaceHeights(piece);
-    addSlab(piece, ys, concrete);
+    addSlab(piece, ys, concrete, terrain);
+    if (piece.crossing) continue;   // a footway across a road deck: it is the carriageway's own surface, no railing, no pier
     if (piece.foot) addRailings(piece, ys, steel);
     else addParapets(piece, ys, stone);
     addPiers(piece, terrain, concrete);

@@ -1,10 +1,10 @@
 // PoC Zürich (#1511): the bridges of the slice -- their deck height profile, where the car can stand on a deck, the parapet
-// lines and walls, the piers, and the ramp that joins a bank road to a deck end. Pure: no three.js, no DOM, so node --test
-// can load it. The height maths is the game's (world.js): profileY, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad.
+// lines and walls, and the piers. Pure: no three.js, no DOM, so node --test can load it. The height maths is the game's (world.js):
+// profileY, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, and how it seats a deck end on its bank (seatEnd, tlmProfile).
 import { heightAt } from './zuerich-geom.js';
 import {
   densify, polylineLength, offsetPolyline, makeGrid, gridAdd, gridAddSegment, gridQuery, dropRepeats, PARAPET_REACH,
-  bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad
+  bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, profileY, seatEnd, END_SEAT, cutPolyline, nearestOnPolyline
 } from '../../../world.js';
 
 const FOOT_CLASSES = new Set(['footway', 'path', 'steps', 'cycleway', 'pedestrian']);
@@ -15,9 +15,9 @@ const WALL_THICK = 0.6;       // m: the collision wall behind the parapet line; 
 const WALL_CHUNK = 4;         // m: wall pieces are this long, and each is tested against the road under it
 const PIER_SPACING = 16;
 const PIER_MIN_SPAN = 20;     // m: a shorter bridge needs no pier
-const RAMP_LENGTH = 16;       // m: a bank road climbs to a deck end over this distance
-const RAMP_SHOULDER = 2.5;    // m: the ramp fades out sideways over this width past the deck's half width
-const RAMP_MIN_RISE = 0.2;    // m: a deck end closer to the bank than this needs no ramp
+const ALONGSIDE_GAP = 4;      // m between the edges of a sidewalk piece and the road deck it runs beside
+const RUN_MAX = 30;           // m: a deck end runs on onto its bank at most this far (the game's approaches: 60 m)
+const RUN_SLACK = 0.3;        // m: the bank counts as reached this close under the deck height
 
 export const isFootbridge = (road) => FOOT_CLASSES.has(road.cls);
 
@@ -34,36 +34,148 @@ function endsOf(pts) {
 
 function makePiece(road) {
   const line = dropRepeats(road.pts);
-  const len = polylineLength(line);
   return {
-    road, len, foot: isFootbridge(road),
+    road, line, core: polylineLength(line), foot: isFootbridge(road),
     hw: Math.max(road.w || 4, 2.5) / 2,
-    pts: densify(line, SAMPLE_STEP),
-    prof: Array.isArray(road.tlm) && road.tlm.length >= 2 ? road.tlm : null
+    tlm: Array.isArray(road.tlm) && road.tlm.length >= 2 ? road.tlm : null
   };
 }
 
-// A piece without a measured profile runs between its end heights: the deck height of a profiled piece it joins, else the terrain.
-function fillEndHeights(pieces, terrainAt) {
-  const profiled = pieces.filter((p) => p.prof);
-  for (const piece of pieces) {
-    if (piece.prof) continue;
-    const heights = endsOf(piece.pts).map((end) => {
-      for (const other of profiled) {
-        const [a, b] = endsOf(other.pts);
-        if (sameEnd(end, a)) return bridgeSurfaceAt(other, 0);
-        if (sameEnd(end, b)) return bridgeSurfaceAt(other, other.len);
-      }
-      return terrainAt(end[0], end[1]);
-    });
-    piece.prof = [[0, heights[0]], [piece.len, heights[1]]];
+// The ground roads that start or end at a deck end, each oriented away from it (the game's roadsFrom).
+function groundWays(end, groundRoads) {
+  const ways = [];
+  for (const road of groundRoads) {
+    const pts = dropRepeats(road.pts);
+    if (pts.length < 2) continue;
+    if (sameEnd(pts[0], end)) ways.push(pts);
+    else if (sameEnd(pts[pts.length - 1], end)) ways.push([...pts].reverse());
   }
+  return ways;
 }
 
-/** One piece per bridge road, with its densified centre line and its deck height profile [[t, y], ...]. */
+// The deck's own axis carried on past an end, for an end no road continues from.
+function axisWay(line, endIndex) {
+  const end = endIndex === 0 ? line[0] : line[line.length - 1];
+  const prev = endIndex === 0 ? line[1] : line[line.length - 2];
+  const length = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
+  const ux = (end[0] - prev[0]) / length, uz = (end[1] - prev[1]) / length;
+  return [end, [end[0] + ux * RUN_MAX, end[1] + uz * RUN_MAX]];
+}
+
+function terrainAlong(way, terrainAt, metres) {
+  const hs = [];
+  for (let s = 0; s <= metres; s++) {
+    const cut = cutPolyline(way, s);
+    hs.push(terrainAt(...cut[cut.length - 1]));
+  }
+  return hs;
+}
+
+/** The game's seatGenericEnds: the lowest bank top the ways on climb to within END_SEAT.reach (seatEnd), or null if none does. */
+function seatOn(ways, terrainAt) {
+  let best = null;
+  for (const way of ways) {
+    const seat = seatEnd(terrainAlong(way, terrainAt, END_SEAT.reach));
+    if (seat.reach > 0 && (!best || seat.h < best.y)) best = { reach: seat.reach, way, y: seat.h };
+  }
+  return best;
+}
+
+/** Where the bank along a way first comes within RUN_SLACK of the deck height `y` (as the game's approaches run on to the bank top), or null. */
+function reachOn(ways, y, terrainAt) {
+  let best = null;
+  for (const way of ways) {
+    const hs = terrainAlong(way, terrainAt, RUN_MAX);
+    if (hs[0] >= y - RUN_SLACK) return null;   // the bank is already there
+    const k = hs.findIndex((h) => h >= y - RUN_SLACK);
+    if (k > 0 && (!best || k < best.reach)) best = { reach: k, way, y: hs[k] };
+  }
+  return best;
+}
+
+const isJoint = (piece, end, pieces) => pieces.some((other) => other !== piece && endsOf(other.line).some((e) => sameEnd(e, end)));
+const measuredEnd = (piece, endIndex) => profileY(piece.tlm, endIndex === 0 ? 0 : piece.core);
+
+// The surface of a profiled road deck a sidewalk end lies beside (OSM draws the sidewalks of a bridge as their own pieces), or null.
+function deckBeside(piece, end, decks) {
+  let best = null;
+  for (const deck of decks) {
+    if (deck.foot || deck === piece) continue;
+    const near = nearestOnPolyline(deck.pts, end[0], end[1]);
+    if (near.d > deck.hw + piece.hw + ALONGSIDE_GAP || (best && near.d >= best.d)) continue;
+    best = { d: near.d, y: bridgeSurfaceAt(deck, near.t) };
+  }
+  return best ? best.y : null;
+}
+
+function jointHeight(piece, end, finished) {
+  for (const other of finished) {
+    const [a, b] = endsOf(other.line);
+    if (sameEnd(end, a)) return bridgeSurfaceAt(other, other.runs[0]);
+    if (sameEnd(end, b)) return bridgeSurfaceAt(other, other.runs[1]);
+  }
+  return null;
+}
+
+// Where a deck end lies and how it meets the bank: its height `y`, and its `run` on along the bank road ({ reach, way, y at the run's
+// far end }) over the quay dip the terrain has there. An end only another bridge piece meets (no road goes on) is a joint: it keeps
+// its height and has no run, as in the game's fillTlmDecks.
+function endOf(piece, endIndex, ctx) {
+  const end = endIndex === 0 ? piece.line[0] : piece.line[piece.line.length - 1];
+  const roads = groundWays(end, ctx.groundRoads);
+  const joint = roads.length === 0 && isJoint(piece, end, ctx.pieces);
+  const known = piece.tlm ? measuredEnd(piece, endIndex) : jointHeight(piece, end, ctx.done) ?? deckBeside(piece, end, ctx.done);
+  if (joint) return { y: known ?? ctx.terrainAt(...end), run: null };
+  const ways = roads.length ? roads : [axisWay(piece.line, endIndex)];
+  const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt) : null;
+  if (seat) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
+  if (known === null) return { y: ctx.terrainAt(...end), run: null };
+  return { y: known, run: reachOn(ways, known, ctx.terrainAt) };
+}
+
+// The run onto the bank: the way on from the end, cut at its reach, without the end itself.
+const runPoints = (run) => (run ? cutPolyline(run.way, run.reach).slice(1) : []);
+
+// The measured profile, bent towards a seated end over the last few metres as the game's tlmProfile does (B = min(8, len / 4)).
+function seatedProfile(piece, start, finish) {
+  const blend = Math.min(8, piece.core / 4);
+  const inner = piece.tlm.filter(([t]) => t > 0 && t < piece.core && t !== blend && t !== piece.core - blend);
+  const edges = [blend, piece.core - blend].map((t) => [t, profileY(piece.tlm, t)]);   // the blend ends on the measured line
+  const samples = [[0, measuredEnd(piece, 0)], ...[...inner, ...edges].sort((a, b) => a[0] - b[0]), [piece.core, measuredEnd(piece, 1)]];
+  return samples.map(([t, y]) => {
+    const w0 = start.pinned ? Math.max(0, 1 - t / blend) : 0;
+    const w1 = finish.pinned ? Math.max(0, 1 - (piece.core - t) / blend) : 0;
+    return [t, y + (start.y - y) * w0 + (finish.y - y) * w1];
+  });
+}
+
+function finishPiece(piece, ends) {
+  const [start, finish] = ends;
+  const r0 = start.run ? start.run.reach : 0;
+  const r1 = finish.run ? finish.run.reach : 0;
+  const line = [...runPoints(start.run).reverse(), ...piece.line, ...runPoints(finish.run)];
+  const core = piece.tlm ? seatedProfile(piece, start, finish) : [[0, start.y], [piece.core, finish.y]];
+  piece.pts = densify(line, SAMPLE_STEP);
+  piece.len = polylineLength(line);
+  piece.runs = [r0, piece.len - r1];   // the deck proper lies between these arc lengths; before and after, it runs onto the bank
+  const runEnd = (end) => (end.run ? end.run.y : end.y);
+  piece.prof = [[0, runEnd(start)], ...core.map(([t, y]) => [t + r0, y]), [piece.len, runEnd(finish)]];
+}
+
+/**
+ * One piece per bridge road, with its densified centre line and its deck height profile [[t, y], ...]. `roads` are all the slice's
+ * roads (the ground roads say where a deck end meets its bank). An end joined to another piece keeps its height; an open end is
+ * seated on the bank top its road climbs to and runs on to it (the game's seatGenericEnds); a piece without a measured profile
+ * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank.
+ */
 export function bridgePieces(roads, terrainAt) {
-  const pieces = roads.filter((road) => road.bridge && road.pts.length >= 2).map(makePiece).filter((p) => p.len > 0);
-  fillEndHeights(pieces, terrainAt);
+  const pieces = roads.filter((road) => road.bridge && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
+  const groundRoads = roads.filter((road) => !road.bridge);
+  const ctx = { pieces, groundRoads, terrainAt, done: [] };
+  for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {
+    finishPiece(piece, [endOf(piece, 0, ctx), endOf(piece, 1, ctx)]);
+    ctx.done.push(piece);
+  }
   return pieces;
 }
 
@@ -82,12 +194,19 @@ export function createDeckIndex(pieces) {
   }
   return {
     pieces,
-    surfaceAt(x, z, y) {
-      let best = null;
+    surfaceAt(x, z, y, skip = null) {
+      // per piece the segment nearest the point (a neighbour's clamped end would read the deck a few metres on), then the highest piece
+      const nearest = new Map();
       for (const s of gridQuery(grid, x, z, 0)) {
         const u = s.length === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * (s.bx - s.ax) + (z - s.az) * (s.bz - s.az)) / (s.length * s.length)));
-        if (Math.hypot(x - (s.ax + (s.bx - s.ax) * u), z - (s.az + (s.bz - s.az) * u)) > s.piece.hw + DECK_EDGE_SLACK) continue;
-        const surface = bridgeSurfaceAt(s.piece, s.t0 + u * s.length);
+        const gap = Math.hypot(x - (s.ax + (s.bx - s.ax) * u), z - (s.az + (s.bz - s.az) * u));
+        if (s.piece === skip || gap > s.piece.hw + DECK_EDGE_SLACK) continue;
+        const seen = nearest.get(s.piece);
+        if (!seen || gap < seen.gap) nearest.set(s.piece, { gap, t: s.t0 + u * s.length });
+      }
+      let best = null;
+      for (const [piece, { t }] of nearest) {
+        const surface = bridgeSurfaceAt(piece, t);
         if (bridgeAccepts(surface, y) && (best === null || surface > best)) best = surface;
       }
       return best;
@@ -113,10 +232,12 @@ function wallSide(piece, sign, roadSurfaceAt) {
   let chunkT = 0;
   for (let i = 1; i < piece.pts.length; i++) {
     t += Math.hypot(piece.pts[i][0] - piece.pts[i - 1][0], piece.pts[i][1] - piece.pts[i - 1][1]);
-    if (t - chunkT < WALL_CHUNK - 1e-6 && i < piece.pts.length - 1) continue;
+    const atRunEdge = piece.runs.some((edge) => Math.abs(t - edge) < 1e-6);
+    if (t - chunkT < WALL_CHUNK - 1e-6 && i < piece.pts.length - 1 && !atRunEdge) continue;
     const mid = [(inner[chunkStart][0] + inner[i][0]) / 2, (inner[chunkStart][1] + inner[i][1]) / 2];
     const y = bridgeSurfaceAt(piece, (chunkT + t) / 2);
-    if (!parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1]))) walls.push({ ring: wallRing(inner, outer, chunkStart, i), y });
+    const onDeck = chunkT >= piece.runs[0] - 1e-6 && t <= piece.runs[1] + 1e-6;
+    if (onDeck && !parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1], y))) walls.push({ ring: wallRing(inner, outer, chunkStart, i), y });
     chunkStart = i;
     chunkT = t;
   }
@@ -126,7 +247,7 @@ function wallSide(piece, sign, roadSurfaceAt) {
 /**
  * The parapet as collision walls, in chunks of about 4 m: { ring, y } with the deck height at the chunk. A chunk where a
  * carriageway meets the deck (the game's parapetBlocksRoad: that road lies within PARAPET_REACH of the deck) is left open.
- * `roadSurfaceAt(x, z)` is the height of a ground road there, or -Infinity.
+ * `roadSurfaceAt(x, z, y)` is the height of a carriageway there (for a parapet at height y), or -Infinity.
  */
 export function parapetWalls(piece, roadSurfaceAt) {
   return [...wallSide(piece, 1, roadSurfaceAt), ...wallSide(piece, -1, roadSurfaceAt)];
@@ -134,64 +255,11 @@ export function parapetWalls(piece, roadSurfaceAt) {
 
 /** Where along a long road bridge the piers stand (arc length); footbridges and short spans have none. */
 export function pierStations(piece) {
-  if (piece.foot || piece.len < PIER_MIN_SPAN) return [];
-  const count = Math.max(1, Math.round(piece.len / PIER_SPACING) - 1);
-  return Array.from({ length: count }, (_, k) => (piece.len * (k + 1)) / (count + 1));
-}
-
-function rampAt(terrainY, deckY, s) {
-  const blend = s / RAMP_LENGTH;
-  return deckY * (1 - blend) + terrainY * blend;
-}
-
-function raiseEnd(terrain, piece, endIndex) {
-  const { hdr, data } = terrain;
-  const pts = piece.pts;
-  const end = endIndex === 0 ? pts[0] : pts[pts.length - 1];
-  const next = endIndex === 0 ? pts[1] : pts[pts.length - 2];
-  const length = Math.hypot(end[0] - next[0], end[1] - next[1]) || 1;
-  const ux = (end[0] - next[0]) / length;
-  const uz = (end[1] - next[1]) / length;
-  const deckY = bridgeSurfaceAt(piece, endIndex === 0 ? 0 : piece.len);
-  const reach = RAMP_LENGTH + piece.hw + RAMP_SHOULDER;
-  const i0 = Math.max(0, Math.floor((end[0] - reach - hdr.x0) / hdr.step));
-  const i1 = Math.min(hdr.w - 1, Math.ceil((end[0] + reach - hdr.x0) / hdr.step));
-  const j0 = Math.max(0, Math.floor((end[1] - reach - hdr.z0) / hdr.step));
-  const j1 = Math.min(hdr.h - 1, Math.ceil((end[1] + reach - hdr.z0) / hdr.step));
-  for (let j = j0; j <= j1; j++) {
-    for (let i = i0; i <= i1; i++) {
-      const dx = hdr.x0 + i * hdr.step - end[0];
-      const dz = hdr.z0 + j * hdr.step - end[1];
-      const along = dx * ux + dz * uz;
-      const lateral = Math.abs(dx * uz - dz * ux);
-      if (along < 0 || along > RAMP_LENGTH) continue;
-      const side = Math.min(1, Math.max(0, 1 - (lateral - piece.hw) / RAMP_SHOULDER));
-      const here = data[j * hdr.w + i];
-      const target = rampAt(here, deckY, along);
-      if (target > here) data[j * hdr.w + i] = here + (target - here) * side;
-    }
-  }
-}
-
-/**
- * The terrain model has no quay walls: beside a bridge the bank can lie metres under the deck's end. This lifts the terrain
- * grid in place along each deck end, as a ramp up to the end's height over RAMP_LENGTH, so the bank roads (drawn and driven
- * on the terrain) meet the deck without a step. Raises only; call before anything samples the terrain.
- */
-export function raiseApproaches(terrain, pieces) {
-  for (const piece of pieces) {
-    for (const endIndex of [0, 1]) {
-      const end = endIndex === 0 ? piece.pts[0] : piece.pts[piece.pts.length - 1];
-      const terrainY = sampleNearest(terrain, end[0], end[1]);
-      if (bridgeSurfaceAt(piece, endIndex === 0 ? 0 : piece.len) - terrainY > RAMP_MIN_RISE) raiseEnd(terrain, piece, endIndex);
-    }
-  }
-}
-
-function sampleNearest({ hdr, data }, x, z) {
-  const i = Math.min(hdr.w - 1, Math.max(0, Math.round((x - hdr.x0) / hdr.step)));
-  const j = Math.min(hdr.h - 1, Math.max(0, Math.round((z - hdr.z0) / hdr.step)));
-  return data[j * hdr.w + i];
+  const [from, to] = piece.runs;
+  const span = to - from;
+  if (piece.foot || span < PIER_MIN_SPAN) return [];
+  const count = Math.max(1, Math.round(span / PIER_SPACING) - 1);
+  return Array.from({ length: count }, (_, k) => from + (span * (k + 1)) / (count + 1));
 }
 
 /** Ground carriageways (not bridges) as an index: `surfaceAt(x, z)` is `terrainAt` where one covers the point, else -Infinity. */
@@ -237,18 +305,30 @@ export function createWallIndex(walls) {
   };
 }
 
+/** A footway piece whose middle lies on a road deck is a crossing of that carriageway (OSM draws the zebra as a footway). */
+function markCrossings(pieces, roadDecks) {
+  for (const piece of pieces) {
+    const t = (piece.runs[0] + piece.runs[1]) / 2;
+    const [x, z] = cutPolyline(piece.pts, t).at(-1);
+    piece.crossing = piece.foot && roadDecks.surfaceAt(x, z, bridgeSurfaceAt(piece, t)) !== null;
+  }
+}
+
 /**
  * Everything the PoC needs from the slice's bridges: the pieces (for drawing), the deck height under a point (for the
- * car's ground), and the parapet walls (for its collision). Lifts the terrain at the deck ends in place, so call it
- * before anything else samples the terrain.
+ * car's ground), and the parapet walls (for its collision). The terrain is left as it is: a deck end is seated on its bank.
  */
 export function createBridges(roads, terrain) {
   const terrainAt = (x, z) => heightAt(terrain, x, z);
   const pieces = bridgePieces(roads, terrainAt);
-  raiseApproaches(terrain, pieces);
   const decks = createDeckIndex(pieces);
   const groundRoads = createGroundRoadIndex(roads, terrainAt);
-  const walls = createWallIndex(pieces.flatMap((piece) => parapetWalls(piece, groundRoads.surfaceAt)));
+  // a parapet is left open where a carriageway meets it: a ground road, or another road deck (a footway crossing the
+  // carriageway on the deck, or the next carriageway of a wide bridge)
+  const roadDecks = createDeckIndex(pieces.filter((piece) => !piece.foot));
+  const openTo = (piece) => (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity);
+  const walls = createWallIndex(pieces.flatMap((piece) => parapetWalls(piece, openTo(piece))));
+  markCrossings(pieces, roadDecks);
   const byRoad = new Map(pieces.map((piece) => [piece.road, piece]));
   return {
     pieces,

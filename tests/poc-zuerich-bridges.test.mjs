@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, raiseApproaches, pierStations, profileAlong, createBridges
+  isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges
 } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 
 const flat = (h) => () => h;
@@ -86,26 +86,6 @@ test('parapetWalls_whereARoadMeetsTheDeck_areDropped', () => {
   assert.ok(walls.length > 0);
 });
 
-test('raiseApproaches_endOnTheBankBelowTheDeck_isRampedUp', () => {
-  const hdr = { x0: -40, z0: -40, step: 4, w: 31, h: 21 };
-  const data = new Float32Array(hdr.w * hdr.h).fill(6);
-  const terrain = { hdr, data };
-  const pieces = bridgePieces([road({ tlm: [[0, 10], [40, 10]] })], flat(6));
-  raiseApproaches(terrain, pieces);
-  const at = (x, z) => data[Math.round((z - hdr.z0) / 4) * hdr.w + Math.round((x - hdr.x0) / 4)];
-  assert.equal(at(-4, 0), 10 - 4 / 16 * 4);
-  assert.ok(at(-8, 0) < at(-4, 0));
-  assert.equal(at(-40, 0), 6);
-  assert.equal(at(-8, 36), 6);
-});
-
-test('raiseApproaches_endAlreadyLevel_changesNothing', () => {
-  const hdr = { x0: -40, z0: -40, step: 4, w: 31, h: 21 };
-  const data = new Float32Array(hdr.w * hdr.h).fill(10);
-  raiseApproaches({ hdr, data }, bridgePieces([road({ tlm: [[0, 10], [40, 10]] })], flat(10)));
-  assert.ok(data.every((v) => v === 10));
-});
-
 test('pierStations_longBridge_getsInteriorPiers_shortOneNone', () => {
   const [long] = bridgePieces([road({ pts: [[0, 0], [60, 0]], tlm: [[0, 10], [60, 10]] })], flat(5));
   const [short] = bridgePieces([road({ pts: [[0, 0], [12, 0]], tlm: [[0, 10], [12, 10]] })], flat(5));
@@ -135,4 +115,40 @@ test('createBridges_wallsNear_carOnTheDeckSeesThem_carUnderItDoesNot', () => {
   const bridges = createBridges([road()], terrain);
   assert.ok(bridges.wallsNear(20, 3, 6, 12).length > 0);
   assert.equal(bridges.wallsNear(20, 3, 6, 5).length, 0);
+});
+
+// #1511 follow-up: the game pins a deck end to the bank its road climbs to (seatGenericEnds / seatEnd) instead of lifting the bank.
+// the river beyond the deck end (x > 0); at the end the bank climbs from 6.9 m to its top, 8.3 m, 4 m on (Rudolf-Brun-Brücke east end)
+const dip = (x) => (x > 0 ? 5 : x <= -4 ? 8.3 : 6.9 + (-x / 4) * 1.4);
+const bankRoad = { n: 'Quai', cls: 'tertiary', w: 8, pts: [[0, 0], [-30, 0]] };
+
+test('bridgePieces_openEndInAQuayDip_isPinnedToTheBankTopAndRunsOnToIt', () => {
+  const [piece] = bridgePieces([road({ tlm: [[0, 8.5], [40, 8.5]] }), bankRoad], dip);
+  const index = createDeckIndex([piece]);
+  assert.ok(Math.abs(index.surfaceAt(-2, 0) - 8.3) < 0.05, index.surfaceAt(-2, 0));
+  assert.ok(Math.abs(index.surfaceAt(0.5, 0) - 8.3) < 0.1, index.surfaceAt(0.5, 0));
+  assert.ok(Math.abs(index.surfaceAt(20, 0) - 8.5) < 1e-9);
+  assert.equal(index.surfaceAt(-12, 0), null);
+});
+
+test('bridgePieces_sidewalkBesideARoadDeck_liesAtTheRoadDeckHeight', () => {
+  const deck = road({ tlm: [[0, 9], [40, 9.4]] });
+  const walk = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[40.5, 6], [0.5, 6]] };
+  const pieces = bridgePieces([deck, walk], flat(5));
+  const side = pieces.find((p) => p.road === walk);
+  assert.ok(Math.abs(profileAlong(side, 0) - 9.4) < 0.05, profileAlong(side, 0));
+  assert.ok(Math.abs(profileAlong(side, side.len) - 9) < 0.05, profileAlong(side, side.len));
+});
+
+test('createBridges_leavesTheTerrainUnchanged', () => {
+  const hdr = { x0: -100, z0: -100, step: 4, w: 61, h: 51 };
+  const terrain = { hdr, data: new Float32Array(hdr.w * hdr.h).fill(5) };
+  createBridges([road({ tlm: [[0, 10], [40, 10]] })], terrain);
+  assert.ok(terrain.data.every((v) => v === 5));
+});
+
+test('parapetWalls_onTheRunOntoTheBank_areLeftOut', () => {
+  const [piece] = bridgePieces([road({ tlm: [[0, 8.5], [40, 8.5]] }), bankRoad], dip);
+  const walls = parapetWalls(piece, () => -Infinity);
+  assert.ok(walls.every((w) => w.ring.every((p) => p[0] >= -0.01)), 'no wall west of the deck end');
 });
