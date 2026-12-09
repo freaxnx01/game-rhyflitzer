@@ -4,6 +4,7 @@
 
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
+import { NITRO_MODES } from './nitro.js';   // #657: the host's nitro choice — 'tank' or 'endless'
 
 export const CODE_VERSION = 10;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target; #1418: the tyres message)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
@@ -207,14 +208,24 @@ const courseField = (m) => {
   return Number.isInteger(m.seed) && m.seed >= 0 && m.seed <= SEED_MAX ? { seed: m.seed } : null;
 };
 
+// #657: the host's nitro mode — optional on lobby and start, so an older host's message (without the field) stays
+// valid and its absence reads as 'tank' to the reader. Anything but 'tank'/'endless' rejects the whole message.
+const nitroField = (m) => {
+  if (m.nitro === undefined) return {};
+  return NITRO_MODES.includes(m.nitro) ? { nitro: m.nitro } : null;
+};
+
 // parseStart — 'cruise' is the lobby cruise; 'race' carries the host-clock T0, the host's now for the offset, and
-// the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117).
+// the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117). #657: every mode may carry the
+// host's nitro choice.
 function parseStart(m) {
   if (!START_MODES.includes(m.mode)) return null;
-  if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot } : null;
-  if (m.mode !== 'race') return { type: 'start', mode: m.mode };
+  const nitro = nitroField(m);
+  if (nitro === null) return null;
+  if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot, ...nitro } : null;
+  if (m.mode !== 'race') return { type: 'start', mode: m.mode, ...nitro };
   const course = courseField(m);
-  return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course } : null;
+  return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course, ...nitro } : null;
 }
 
 // parseRow — one row of a board: id 0..3, a clean name, st ∈ run/fin/dnf, ≤ 17 finite non-decreasing times,
@@ -366,7 +377,9 @@ function parseLobby(m, ctx) {
   const ids = players.map((p) => p.id);
   if (new Set(ids).size !== ids.length || !ids.includes(m.you)) return null;
   if (m.course !== undefined && !COURSE_MODES.includes(m.course)) return null;
-  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players, ...(m.course !== undefined && { course: m.course }) };
+  const nitro = nitroField(m);
+  if (nitro === null) return null;
+  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players, ...(m.course !== undefined && { course: m.course }), ...nitro };
 }
 
 // parseMessage(raw, ctx) — the normalised message, or null for anything this version does not accept.
