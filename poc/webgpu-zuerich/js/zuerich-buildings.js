@@ -26,6 +26,10 @@ export const BUILDING_BATCH = 150;
 // #1551: vertices built, merged or interleaved per step at most (plus the one geometry or chunk that crosses the line), so the
 // merge and the roofs after the planning loop also spread over frames
 export const VERTEX_BUDGET = 8000;
+// #1551: terrain samples (buildingPlan's ground under walls and footprint, every metre) per planning step at most, plus the one
+// house that crosses the line: the samples are what a planning step spends its time on (about 1 µs each in node; at 1000 a
+// planning step on the fixture takes 0.8 ms median, 1.3-1.9 ms p95)
+export const SAMPLE_BUDGET = 1000;
 
 
 /**
@@ -238,23 +242,28 @@ function houseVertices(walls, roof, derivedGeometries, derived) {
 }
 
 /**
- * A step meter: `spend(units)` (a generator) yields once VERTEX_BUDGET units are used up since the last yield; `pause()` yields at
- * once. `meter` (optional, for the tests) gets `units` added, `largest` = the largest single spend, and `phase` = 'plan' while
- * the buildings are planned, 'meshes' after.
+ * A step meter: `spend(units, samples = 0)` (a generator) yields once VERTEX_BUDGET vertices or SAMPLE_BUDGET terrain samples are
+ * used up since the last yield; `pause()` yields at once. `meter` (optional, for the tests) gets `units` and `samples` added,
+ * `largest` / `largestSamples` = the largest single spend, and `phase` = 'plan' while the buildings are planned, 'meshes' after.
  */
 function stepMeter(meter) {
   let used = 0;
+  let sampled = 0;
   function* pause() {
     used = 0;
+    sampled = 0;
     yield;
   }
-  function* spend(units) {
+  function* spend(units, samples = 0) {
     used += units;
+    sampled += samples;
     if (meter) {
       meter.units += units;
+      meter.samples = (meter.samples ?? 0) + samples;
       meter.largest = Math.max(meter.largest ?? 0, units);
+      meter.largestSamples = Math.max(meter.largestSamples ?? 0, samples);
     }
-    if (used >= VERTEX_BUDGET) yield* pause();
+    if (used >= VERTEX_BUDGET || sampled >= SAMPLE_BUDGET) yield* pause();
   }
   return { spend, pause };
 }
@@ -278,11 +287,17 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   let matched = 0;
   const houses = [];          // #1547: per building what was drawn, for the patrol's roof check
   const gwrRows = gwr.buildings ?? gwr;   // the whole gwr.json or its `buildings` map, as facadeLookup takes it
+  let samples = 0;
+  const sampledGround = (x, z) => {
+    samples++;
+    return ground(x, z);
+  };
 
   for (let k = 0; k < buildings.length; k++) {
     if (k > 0 && k % BUILDING_BATCH === 0) yield* pause();
     const building = buildings[k];
-    const plan = buildingPlan(building, { ground, gwr, facadeParams, streetPieces });
+    samples = 0;
+    const plan = buildingPlan(building, { ground: sampledGround, gwr, facadeParams, streetPieces });
     if (!plan) continue;
     const { ring, base, height, eaves, foot, era, category, look, derivedEdge } = plan;
     if (era !== 'unknown') matched++;
@@ -325,7 +340,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
         });
       }
     }
-    yield* spend(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived));
+    yield* spend(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived), samples);
   }
   yield* pause();
   if (meter) meter.phase = 'meshes';
