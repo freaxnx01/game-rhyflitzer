@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, parkedBox, carReach, footKeyAction, footSteps, STEP_STRIDE, easeEye, smoothK, easeTo, easeLook, LOOK_EASE, footClickAction } from '../foot.js';
+import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, backToCarSpot, parkedBox, carReach, footKeyAction, footSteps, STEP_STRIDE, easeEye, smoothK, easeTo, easeLook, LOOK_EASE, footClickAction } from '../foot.js';
 import { footView } from '../camera.js';
 import { colliderPush } from '../world.js';
 import { translate } from '../strings.js';
@@ -115,6 +115,30 @@ test('exitSpots_LeftFirst_ThenRightBehindFront_ClearOfTheCar', () => {
   close(right.z, side, 1e-9); close(behind.x, -end, 1e-9); close(front.x, end, 1e-9);
 });
 
+// #584: Q -- the first free exit spot (driver's side first), facing the car
+test('backToCarSpot_AllFree_DriverSideFacingTheCar', () => {
+  const car = { x: 10, z: 5, th: 0 }, size = { w: 1.8, l: 4.2 };
+  const s = backToCarSpot(car, size, () => true), first = exitSpots(car, size)[0];
+  close(s.x, first.x, 1e-9); close(s.z, first.z, 1e-9);
+  close(Math.cos(s.th), (car.x - s.x) / Math.hypot(car.x - s.x, car.z - s.z), 1e-9);
+  close(Math.sin(s.th), (car.z - s.z) / Math.hypot(car.x - s.x, car.z - s.z), 1e-9);
+});
+
+test('backToCarSpot_DriverSideBlocked_TakesTheNext', () => {
+  const car = { x: 0, z: 0, th: 1 }, size = { w: 1.8, l: 4.2 }, spots = exitSpots(car, size);
+  const s = backToCarSpot(car, size, (x, z) => !(x === spots[0].x && z === spots[0].z));
+  close(s.x, spots[1].x, 1e-9); close(s.z, spots[1].z, 1e-9);
+});
+
+test('backToCarSpot_AllBlocked_Null', () => {
+  assert.equal(backToCarSpot({ x: 0, z: 0, th: 0 }, { w: 1.8, l: 4.2 }, () => false), null);
+});
+
+test('footKeyAction_KeyQ_BackToCar_OutdoorsAndIndoors', () => {
+  assert.equal(footKeyAction('KeyQ', false), 'back');
+  assert.equal(footKeyAction('KeyQ', true), 'back');
+});
+
 test('parkedBox_AndCarReach_MeasureToTheBody', () => {
   const b = parkedBox({ x: 10, z: 0, y: 3, th: 0 }, { l: 4, w: 2, h: 1.5 });
   assert.deepEqual(b, { x: 10, z: 0, hw: 2, hd: 1, c: 1, s: 0, h: 4.5, parked: true });
@@ -125,7 +149,7 @@ test('parkedBox_AndCarReach_MeasureToTheBody', () => {
 
 test('footKeyAction_FTogglesHover_CarKeysBlocked_RestPass', () => {
   assert.equal(footKeyAction('KeyF'), 'hover');
-  for (const k of ['KeyC', 'KeyO', 'KeyI', 'KeyU', 'KeyH', 'Enter', 'NumpadEnter', 'KeyQ', 'KeyL', 'Digit1', 'Digit2', 'KeyV']) assert.equal(footKeyAction(k), 'block', k);
+  for (const k of ['KeyC', 'KeyO', 'KeyI', 'KeyU', 'KeyH', 'Enter', 'NumpadEnter', 'KeyL', 'Digit1', 'Digit2', 'KeyV']) assert.equal(footKeyAction(k), 'block', k);
   for (const k of ['KeyR', 'KeyJ', 'KeyM', 'KeyT', 'KeyX', 'KeyG', 'KeyK', 'Tab', 'Space', 'KeyW', 'F1', 'F3', 'Escape']) assert.equal(footKeyAction(k), 'pass', k);
 });
 
@@ -138,11 +162,11 @@ test('footKeyAction_KeyE_LeavesIndoors_KeyBNeverLeaves', () => {
 });
 
 test('footKeyAction_SignalKeys_BlockedOnFoot', () => {
-  for (const k of ['Comma', 'Period', 'KeyQ']) for (const indoors of [false, true]) assert.equal(footKeyAction(k, indoors), 'block', `${k} ${indoors}`);
+  for (const k of ['Comma', 'Period']) for (const indoors of [false, true]) assert.equal(footKeyAction(k, indoors), 'block', `${k} ${indoors}`);
 });
 
 test('footKeyAction_OtherCarKeys_StayBlocked', () => {
-  for (const k of ['KeyQ', 'KeyH', 'Enter', 'Digit1']) assert.equal(footKeyAction(k), 'block', k);
+  for (const k of ['KeyH', 'Enter', 'Digit1']) assert.equal(footKeyAction(k), 'block', k);
 });
 
 test('footView_EyeHeightAndPitch', () => {
@@ -183,13 +207,14 @@ test('colliderPush_Ring_DelegatesToRingPush', () => {
 });
 
 test('footStrings_BothLanguages_SwissGerman', () => {
-  const keys = ['footOut', 'footIn', 'footHover', 'footWalk', 'footStopFirst', 'footNoRoom', 'footTooFar', 'notCountedFoot', 'keyFoot'];
+  const keys = ['footOut', 'footIn', 'footHover', 'footWalk', 'footStopFirst', 'footNoRoom', 'footTooFar', 'footBack', 'footBackOtherLevel', 'notCountedFoot', 'keyFoot', 'keyFootBack'];
   for (const k of keys) {
     const en = translate('en', k), de = translate('de', k);
     assert.ok(en && en !== k, `en ${k}`); assert.ok(de && de !== k && de !== en, `de ${k}`);
     assert.ok(!de.includes('ß'), `de ${k} uses ss`);
   }
   assert.match(translate('en', 'footOut'), /Z/); assert.match(translate('de', 'footOut'), /Zu Fuss/);
+  assert.match(translate('en', 'footTooFar'), /\bQ\b/); assert.match(translate('de', 'footTooFar'), /\bQ\b/);   // #584: the too-far toast names the way back
 });
 
 // #404: N held on foot doubles the horizontal speed (walk 4.5 -> 9, hover 11 -> 22); climb and sink stay as they are.

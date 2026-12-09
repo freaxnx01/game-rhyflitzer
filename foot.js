@@ -100,6 +100,12 @@ export function exitSpots(car, size, cfg = WALKER) {
   return [[fz, -fx, side], [-fz, fx, side], [-fx, -fz, end], [fx, fz, end]].map(([ux, uz, d]) => ({ x: car.x + ux * d, z: car.z + uz * d }));
 }
 
+// #584: where Q lands you -- the first free exit spot (the driver's door first), heading turned to face the car; null if none is free
+export function backToCarSpot(car, size, isFree, cfg = WALKER) {
+  for (const s of exitSpots(car, size, cfg)) if (isFree(s.x, s.z)) return { x: s.x, z: s.z, th: Math.atan2(car.z - s.z, car.x - s.x) };
+  return null;
+}
+
 // the parked car as a collider (same OBB shape as the world's: hw along the heading)
 export function parkedBox(car, size) {
   return { x: car.x, z: car.z, hw: size.l / 2, hd: size.w / 2, c: Math.cos(car.th), s: Math.sin(car.th), h: car.y + size.h, parked: true };
@@ -110,12 +116,14 @@ export function carReach(x, z, b) {
   return Math.hypot(Math.max(0, Math.abs(lx) - b.hw), Math.max(0, Math.abs(lz) - b.hd));
 }
 
-// keydown on foot: F toggles hover (blocked indoors, #412), E is the context key (#535: enters a glowing door outside, leaves inside);
+// keydown on foot: F toggles hover (blocked indoors, #412), E is the context key (#535: enters a glowing door outside, leaves inside),
+// Q jumps back to the parked car (#584, from anywhere on the same level);
 // the car's own controls are swallowed (incl. its signal keys); everything else is handled as usual
-const FOOT_BLOCKED = new Set(['KeyC', 'KeyO', 'KeyI', 'KeyU', 'KeyH', 'Enter', 'NumpadEnter', 'KeyQ', 'Comma', 'Period', 'KeyL', 'Digit1', 'Digit2', 'KeyV']);
+const FOOT_BLOCKED = new Set(['KeyC', 'KeyO', 'KeyI', 'KeyU', 'KeyH', 'Enter', 'NumpadEnter', 'Comma', 'Period', 'KeyL', 'Digit1', 'Digit2', 'KeyV']);
 export function footKeyAction(code, indoors = false) {
   if (code === 'KeyF') return indoors ? 'block' : 'hover';
   if (code === 'KeyE') return indoors ? 'leave' : 'enter';   // #535: E is the context key (B is only look-back)
+  if (code === 'KeyQ') return 'back';   // #584
   return FOOT_BLOCKED.has(code) ? 'block' : 'pass';
 }
 
