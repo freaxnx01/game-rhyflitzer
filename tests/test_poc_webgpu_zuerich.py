@@ -98,19 +98,25 @@ LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.st
 
 
 def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_drawn(poc_page):
-    """The seven swissBUILDINGS3D models (assets/landmarks/) load beside the page, sit where index.json says, reach under the
-    ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
-    index = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
+    """The swissBUILDINGS3D models (assets/landmarks/) that stand in the slice load beside the page, sit where index.json says,
+    reach under the ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
+    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
+    # the slice is 1125 m around the origin (js/zuerich-slice.js SLICE); the two towers of Zürich West stand west of it
+    index = {name: lm for name, lm in listed.items() if lm["bounds"]["max"][0] >= -1125 and lm["bounds"]["min"][0] <= 1125}
+    assert set(listed) - set(index) == {"prime-tower", "mobimo-tower"}
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     errors = watch_console_errors(poc_page)
     state = open_rendered_page(poc_page)
     poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
     models = poc_page.evaluate(f"{LANDMARKS}.state()")
     drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
-    assert len(index) == 7 and set(models) == set(index), models
+    assert len(index) == 17 and set(models) == set(index), models
+    # swissBUILDINGS3D has the Kunsthaus extension as a plain box (four walls); the small Wasserkirche has few windows
+    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8)}
     for name, landmark in index.items():
         model = models[name]
-        assert model["status"] == "loaded" and model["triangles"] >= 500, (name, model)
+        triangles, panels, openings = least.get(name, (500, 11, 20))
+        assert model["status"] == "loaded" and model["triangles"] >= triangles, (name, model)
         for corner in ("min", "max"):
             for axis in range(3):
                 assert abs(model["bounds"][corner][axis] - landmark["bounds"][corner][axis]) < 0.05, (name, corner, axis, model["bounds"])
@@ -121,7 +127,7 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
         assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
         assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
         # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
-        assert model["panels"] > 10 and model["openings"] >= 20, (name, model)
+        assert model["panels"] >= panels and model["openings"] >= openings, (name, model)
         assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
     assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
     # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again

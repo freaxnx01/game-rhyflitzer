@@ -71,3 +71,103 @@ landmarks:
       point: [2683134.04, 1247632.92]
     expect: {typ: "Gebaeude Einzelhaus", roof_max: 460.4, tolerance_m: 1.0}
     mode: block
+
+  # --- Second batch. Points: pole of inaccessibility of the OSM outline (Geofabrik Switzerland extract), pyproj EPSG:4326 -> 2056;
+  # `expect` from the --inspect run of 2026-12-09 (typ = OBJEKTART, roof_max = the highest geometry z).
+
+  # OSM w31966519 "Opernhaus", 2193 m², point 17.5 m inside the outline
+  - id: opernhaus
+    name: Opernhaus
+    select:
+      point: [2683714.88, 1246595.00]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 441.0, tolerance_m: 1.0}
+    mode: block
+
+  # OSM r3768127 "Kunsthaus" (the Moser building), 5915 m², point 21.3 m inside the outline
+  - id: kunsthaus
+    name: Kunsthaus
+    select:
+      point: [2683775.50, 1247170.56]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 452.7, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w506741267 "Kunsthaus Erweiterung" (Chipperfield), 3756 m², point 30.4 m inside the outline; its own object
+  - id: kunsthaus-erweiterung
+    name: Kunsthaus Erweiterungsbau
+    select:
+      point: [2683871.97, 1247287.41]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 444.5, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w30067765 "Rathaus", 591 m², point 8.1 m inside the outline
+  - id: rathaus
+    name: Rathaus
+    select:
+      point: [2683387.45, 1247317.85]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 429.7, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w112795856 "Wasserkirche", 365 m², point 6.1 m inside the outline (too small for 8 m); OBJEKTART is not "Sakrales Gebaeude"
+  - id: wasserkirche
+    name: Wasserkirche
+    select:
+      point: [2683430.87, 1247112.87]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 442.3, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w89974133 "Helmhaus", 514 m², point 9.9 m inside the outline
+  - id: helmhaus
+    name: Helmhaus
+    select:
+      point: [2683427.84, 1247145.07]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 432.3, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w47122541 "Prime Tower", 1584 m², point 14.7 m inside the outline; west of the page's world box (tile 1091-23)
+  - id: prime-tower
+    name: Prime Tower
+    select:
+      point: [2681444.57, 1248932.28]
+    expect: {typ: "Hochhaus", roof_max: 530.2, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w55001867 "Mobimo Tower", 1631 m², point 16.4 m inside the outline; west of the page's world box (tile 1091-14)
+  - id: mobimo-tower
+    name: Mobimo Tower
+    select:
+      point: [2681220.31, 1249146.17]
+    expect: {typ: "Hochhaus", roof_max: 486.9, tolerance_m: 1.0}
+    mode: block
+
+  # OSM r21997088 "Kongresshaus Zürich", 7967 m², point 26.8 m inside the outline; OSM has no object named Tonhalle, and
+  # swissBUILDINGS3D holds Kongresshaus and Tonhalle as one object
+  - id: tonhalle
+    name: Kongresshaus und Tonhalle
+    select:
+      point: [2683006.13, 1246691.84]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 431.9, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w276558284 "Schauspielhaus Pfauen", 773 m², point 12.5 m inside the outline
+  - id: schauspielhaus-pfauen
+    name: Schauspielhaus Pfauen
+    select:
+      point: [2683887.00, 1247184.02]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 442.7, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w28660060 "Kirche Enge", 894 m², point 14.5 m inside the outline; nave and tower are one object
+  - id: kirche-enge
+    name: Kirche Enge
+    select:
+      point: [2682419.58, 1246317.48]
+    expect: {typ: "Sakrales Gebaeude", roof_max: 492.6, tolerance_m: 1.0}
+    mode: block
+
+  # OSM w5937142 "Liebfrauenkirche", 1247 m², point 11.6 m inside the outline; the tower is part of the object
+  - id: liebfrauenkirche
+    name: Liebfrauenkirche
+    select:
+      point: [2683556.10, 1248224.82]
+    expect: {typ: "Sakrales Gebaeude", roof_max: 478.9, tolerance_m: 1.0}
+    mode: block
