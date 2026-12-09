@@ -1,0 +1,73 @@
+# landmarks.yaml — Zürich WebGPU PoC (#1505), swissBUILDINGS3D 3.0, for .claude/skills/ch-landmarks
+# Origin = the PoC's world frame (data/meta.json origin, base height), so an exported GLB sits at (0, 0, 0)
+# in world coordinates, except for the height: y = H − 399.
+# Points: representative points of the OSM outlines (Geofabrik Switzerland extract, 2026-12-06), converted to LV95
+# with pyproj; each lies at least 8 m inside its outline. Not read from the viewer.
+
+crs: EPSG:2056
+
+origin:
+  e: 2683375.0097175282
+  n: 1247374.9992174963
+  h: 399
+
+landmarks:
+  # OSM building=train_station, 19170 m², the station building on the Bahnhofplatz
+  - id: hauptbahnhof
+    name: Zürich Hauptbahnhof
+    select:
+      point: [2683185.46, 1248040.43]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 433.8, tolerance_m: 1.0}
+    mode: block
+
+  # OSM building=museum "Landesmuseum", 10936 m²
+  - id: landesmuseum
+    name: Landesmuseum
+    select:
+      point: [2683224.87, 1248184.67]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 456.2, tolerance_m: 1.0}
+    mode: block
+
+  # OSM building=church "Grossmünster", 1319 m²
+  - id: grossmuenster
+    name: Grossmünster
+    select:
+      point: [2683481.51, 1247174.39]
+    expect: {typ: "Sakrales Gebaeude", roof_max: 472.3, tolerance_m: 1.0}
+    mode: block
+
+  # OSM building=church "Fraumünster", 1411 m²
+  - id: fraumuenster
+    name: Fraumünster
+    select:
+      point: [2683277.33, 1247126.37]
+    expect: {typ: "Sakrales Gebaeude", roof_max: 484.8, tolerance_m: 1.0}
+    mode: block
+
+  # OSM building=church "St. Peter", 877 m²
+  - id: st-peter
+    name: St. Peter
+    select:
+      polygon: [[2683216.7, 1247262.2], [2683264.9, 1247262.2], [2683264.9, 1247297.3], [2683216.7, 1247297.3]]
+      egids: [302040793, 302040601]
+    expect: {min_count: 2, roof_max: 478.6, tolerance_m: 1.0}
+    mode: block
+
+  # ETH main building, Rämistrasse 101 (bldg 192151232 in data/world.json); point = the inner point of that
+  # OSM-derived footprint farthest from its edge (38.7 m inside), world (375, -496.47) converted with the meta.json origin
+  - id: eth-hauptgebaeude
+    name: ETH Hauptgebäude
+    select:
+      point: [2683750.01, 1247871.47]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 499.3, tolerance_m: 1.0}
+    mode: block
+
+  # Sternwarte Urania, Uraniastrasse 9 (bldg 78574952 in data/world.json, 23 m flat in OSM: tower and dome missing);
+  # point = the inner point of that footprint farthest from its edge (11.3 m inside), world (-240.97, -257.92) with the
+  # meta.json origin; the official address point (geo.admin SearchServer) is 2683123.5 / 1247636.38, 11 m away
+  - id: sternwarte-urania
+    name: Sternwarte Urania
+    select:
+      point: [2683134.04, 1247632.92]
+    expect: {typ: "Gebaeude Einzelhaus", roof_max: 460.4, tolerance_m: 1.0}
+    mode: block

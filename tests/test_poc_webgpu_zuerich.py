@@ -79,6 +79,58 @@ def test_world_is_built(poc_page):
     assert state["gwrMatchRate"] > 0.5, state
 
 
+LANDMARKS = "window.__poc.landmarks"
+LANDMARK_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/assets/landmarks"
+LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.status !== 'loading')"
+
+
+def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_drawn(poc_page):
+    """The seven swissBUILDINGS3D models (assets/landmarks/) load beside the page, sit where index.json says, reach under the
+    ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
+    index = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
+    replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    models = poc_page.evaluate(f"{LANDMARKS}.state()")
+    drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
+    assert len(index) == 7 and set(models) == set(index), models
+    for name, landmark in index.items():
+        model = models[name]
+        assert model["status"] == "loaded" and model["triangles"] >= 500, (name, model)
+        for corner in ("min", "max"):
+            for axis in range(3):
+                assert abs(model["bounds"][corner][axis] - landmark["bounds"][corner][axis]) < 0.05, (name, corner, axis, model["bounds"])
+        assert poc_page.evaluate(f"{LANDMARKS}.replaced[{json.dumps(name)}]") == replaces[name], name
+        assert replaces[name] and not set(replaces[name]) & drawn, (name, set(replaces[name]) & drawn)
+        ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder({json.dumps(name)})")
+        # the walls of a swissBUILDINGS3D model go down to its lowest cellar: under the ground everywhere, so nothing floats
+        assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
+        assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+        # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
+        assert model["panels"] > 10 and model["openings"] >= 20, (name, model)
+        assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
+    assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
+    # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
+    assert poc_page.evaluate(f"{LANDMARKS}.wings()")["landesmuseum"] == [4281153]
+    assert errors == []
+
+
+def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_page):
+    replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
+    poc_page.route("**/assets/landmarks/grossmuenster.glb", lambda route: route.fulfill(status=404, body=""))
+    poc_page.route("**/assets/landmarks/landesmuseum.glb", lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    models = poc_page.evaluate(f"{LANDMARKS}.state()")
+    drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
+    assert models["grossmuenster"]["status"] == "missing", models["grossmuenster"]
+    assert set(replaces["grossmuenster"]) <= drawn
+    assert models["fraumuenster"]["status"] == "loaded" and not set(replaces["fraumuenster"]) & drawn
+    # without the castle the whole museum outline stands, so its wing is not drawn a second time
+    assert set(replaces["landesmuseum"]) <= drawn and "landesmuseum" not in poc_page.evaluate(f"{LANDMARKS}.wings()")
+
+
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)

@@ -1,0 +1,120 @@
+{
+  "hauptbahnhof": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/hauptbahnhof.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      },
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_A0FE4398-0C2C-4A77-976B-4F83D14169A0"
+    ],
+    "zmax": 433.82,
+    "resolved_at": "2026-12-08T21:21:53+00:00"
+  },
+  "landesmuseum": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/landesmuseum.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      }
+    ],
+    "gml_ids": [
+      "ID_305B53F2-51ED-42E4-AE50-B150AE2885CC"
+    ],
+    "zmax": 456.24,
+    "resolved_at": "2026-12-08T21:30:51+00:00"
+  },
+  "grossmuenster": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/grossmuenster.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_672464AC-841B-4A97-B026-71395BDBFE9F"
+    ],
+    "zmax": 472.33,
+    "resolved_at": "2026-12-08T21:39:08+00:00"
+  },
+  "eth-hauptgebaeude": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/eth-hauptgebaeude.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_3D4CB4D4-73E1-4122-A9D2-A0166479C78A"
+    ],
+    "zmax": 499.31,
+    "resolved_at": "2026-12-08T21:47:07+00:00"
+  },
+  "sternwarte-urania": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/sternwarte-urania.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_8394BA15-9EF1-4443-AFE6-2D34B10C3149"
+    ],
+    "zmax": 460.36,
+    "resolved_at": "2026-12-08T21:55:18+00:00"
+  },
+  "fraumuenster": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/fraumuenster.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_13544A1E-8F9D-4201-9DE5-1099793C62AB"
+    ],
+    "zmax": 484.78,
+    "resolved_at": "2026-12-09T09:24:08+00:00"
+  },
+  "st-peter": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/st-peter.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_4CECFDE3-A4E5-4411-A56F-01C4D3C015BD",
+      "ID_9A1A9DBA-EA73-4A5E-8D18-86B05DC5157E"
+    ],
+    "zmax": 478.6,
+    "resolved_at": "2026-12-09T09:31:43+00:00"
+  }
+}
