@@ -5,8 +5,9 @@
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
 import { NITRO_MODES } from './nitro.js';   // #657: the host's nitro choice — 'tank' or 'endless'
+import { FLAG as FLAG_RULES } from './netflag.js';   // #1164: the win target and the guard bound the flag message's numbers are checked against
 
-export const CODE_VERSION = 10;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target; #1418: the tyres message)
+export const CODE_VERSION = 11;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target; #1418: the tyres message; #1164: the Fahnenklau start mode and flag message)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -19,7 +20,7 @@ const DENY_REASONS = ['class', 'full', 'started'];
 // ---- binary pose record (#835) ----
 export const POSE_BYTES = 36;       // the record size: byteLength of a pose, asserted by the tests and read by part b
 export const POSE_KIND = 1;         // u8 at byte 0: this record kind; other kinds are refused, room is left for #836/#837
-export const START_MODES = ['cruise', 'race', 'sumo'];  // the modes a 'start' message may carry; 'race' and 'sumo' add t0/now (#837, #1165)
+export const START_MODES = ['cruise', 'race', 'sumo', 'flag'];  // the modes a 'start' message may carry; 'race', 'sumo' and 'flag' add t0/now (#837, #1165, #1164)
 const POS_MAX = 50000;              // m: |x| and |z| bound, "region bounds plus margin"
 const Y_MIN = -1000, Y_MAX = 10000; // m: the height band a car can plausibly be in
 const V_MAX = 150;                  // m/s: the speed bound, checked on the combined velocity
@@ -217,12 +218,13 @@ const nitroField = (m) => {
 
 // parseStart — 'cruise' is the lobby cruise; 'race' carries the host-clock T0, the host's now for the offset, and
 // the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117). #657: every mode may carry the
-// host's nitro choice.
+// host's nitro choice. 'flag' carries T0/now plus the drawn first holder (#1164).
 function parseStart(m) {
   if (!START_MODES.includes(m.mode)) return null;
   const nitro = nitroField(m);
   if (nitro === null) return null;
   if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot, ...nitro } : null;
+  if (m.mode === 'flag') return finite(m.t0) && finite(m.now) && Number.isInteger(m.holder) && m.holder >= 0 && m.holder < MAX_PLAYERS ? { type: 'start', mode: 'flag', t0: m.t0, now: m.now, holder: m.holder, ...nitro } : null;
   if (m.mode !== 'race') return { type: 'start', mode: m.mode, ...nitro };
   const course = courseField(m);
   return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course, ...nitro } : null;
@@ -330,6 +332,26 @@ function parseFlare(m) {
   return m.id === undefined ? { type: 'flare', x: m.x, y: m.y, z: m.z } : { type: 'flare', x: m.x, y: m.y, z: m.z, id: m.id };
 }
 
+// #1164: the host's Fahnenklau state -- who holds the flag, the ms of protection left on it, whether the game is
+// over, and every player's held time out of the win target. The host is the only sender; a guest's rows are never
+// an input. Fresh objects, only the known fields, so nothing extra a message carries can reach the game state.
+const flagId = (v) => Number.isInteger(v) && v >= 0 && v < MAX_PLAYERS;
+function parseFlagRow(r) {
+  if (!r || typeof r !== 'object' || !flagId(r.id)) return null;
+  const name = cleanName(r.name);
+  if (!name || !finite(r.ms) || r.ms < 0 || r.ms > FLAG_RULES.win) return null;
+  return { id: r.id, name, ms: r.ms };
+}
+function parseFlag(m) {
+  if (!flagId(m.holder) || typeof m.over !== 'boolean') return null;
+  if (!finite(m.guard) || m.guard < 0 || m.guard > FLAG_RULES.guard) return null;
+  if (!Array.isArray(m.rows) || m.rows.length < 1 || m.rows.length > MAX_PLAYERS) return null;
+  const rows = m.rows.map(parseFlagRow);
+  if (rows.some((r) => r === null) || new Set(rows.map((r) => r.id)).size !== rows.length) return null;
+  if (!rows.some((r) => r.id === m.holder)) return null;   // the holder must be one of the players
+  return { type: 'flag', holder: m.holder, guard: m.guard, over: m.over, rows };
+}
+
 const VALIDATORS = {
   hello: (m) => { const name = cleanName(m.name); return name ? { type: 'hello', name, custom: m.custom === true } : null; },
   pick: (m, ctx) => (ctx.carIds.has(m.car) && ctx.paintIds.has(m.paint) ? { type: 'pick', car: m.car, paint: m.paint } : null),
@@ -356,6 +378,8 @@ const VALIDATORS = {
   // #1165: the Sumo match state (host to guests) and a guest's "I am out" claim (no fields).
   sumo: parseSumo,
   sumoout: () => ({ type: 'sumoout' }),
+  // #1164: the Fahnenklau state, host to guests only.
+  flag: parseFlag,
 };
 
 function parsePlayer(raw, ctx) {
