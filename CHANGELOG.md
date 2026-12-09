@@ -14,6 +14,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-09 23:30` In the **helicopter**, <kbd>Q</kbd> and <kbd>E</kbd> slide **sideways** without turning the nose, and holding <kbd>B</kbd> **looks back**.
+
 - `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.
 
 - `2026-12-09 16:24` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **car parks** of Sisseln and the other Swiss villages are gone, so no paved lots stand next to the old houses.
