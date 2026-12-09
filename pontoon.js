@@ -112,11 +112,23 @@ export function togglePontoon(d) { return { ...d, dir: -d.dir }; }
 // the car is within removeReach of the deck segment a-b (on it counts as 0): where the take-down hint and U apply
 export function nearDeck(d, x, z, cfg = PONTOON_CFG) {
   if (!d) return false;
-  const [t, s] = pontoonLocal(d, x, z), tc = Math.max(0, Math.min(d.len, t));
-  return Math.hypot(t - tc, s) <= cfg.removeReach;
+  return deckDist(d, x, z) <= cfg.removeReach;
 }
-// the HUD line: 'remove' near a deck, 'move' at another bank while a deck stands (#1278), 'build' at a bank with none, else nothing
-export function pontoonPrompt(deck, atBank, near) { if (deck) return near ? 'remove' : atBank ? 'move' : null; return atBank ? 'build' : null; }
+// #1415: over every player's deck (Map owner to deck): the owner of the nearest one within removeReach, else null
+export function nearestDeck(decks, x, z, cfg = PONTOON_CFG) {
+  let best = null, bd = Infinity;
+  for (const [owner, d] of decks) {
+    const dist = deckDist(d, x, z);
+    if (dist < bd) { bd = dist; best = owner; }
+  }
+  return best !== null && bd <= cfg.removeReach ? best : null;
+}
+function deckDist(d, x, z) {
+  const [t, s] = pontoonLocal(d, x, z), tc = Math.max(0, Math.min(d.len, t));
+  return Math.hypot(t - tc, s);
+}
+// the HUD line: 'remove' near any deck (#1415: the nearest one, whoever laid it), 'move' at another bank while one's own stands (#1278), 'build' at a bank with none near, else nothing
+export function pontoonPrompt(deck, atBank, near) { if (near) return 'remove'; if (deck) return atBank ? 'move' : null; return atBank ? 'build' : null; }
 
 // one frame per bay for the meshes: centre, surface heights at both ends, floating (a hull) or on the ramp (legs)
 export function bayFrames(d, cfg = PONTOON_CFG) {

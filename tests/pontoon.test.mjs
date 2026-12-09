@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PONTOON_CFG, bankNormal, marchToWater, marchToLand, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, drivableLength, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, pontoonHulls, nearDeck, pontoonPrompt } from '../pontoon.js';
+import { PONTOON_CFG, bankNormal, marchToWater, marchToLand, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, drivableLength, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, pontoonHulls, nearDeck, nearestDeck, pontoonPrompt } from '../pontoon.js';
 
 // a straight east-west Rhine between z 50 and 150 (water = negative), the car on the south bank (z < 50), a road strip at z 190..196 on the north bank
 const river = (x, z) => Math.abs(z - 100) - 50;
@@ -163,6 +163,22 @@ test('pontoonPrompt_DeckElsewhereAtBank_ReadsMove', () => {
   assert.equal(pontoonPrompt(deck, true, false), 'move');    // a bridge stands, car at another bank
   assert.equal(pontoonPrompt(deck, true, true), 'remove');   // near the deck: take it down, as before
   assert.equal(pontoonPrompt(deck, false, false), null);     // not at a bank: nothing to offer
+  assert.equal(pontoonPrompt(null, true, false), 'build');
+});
+
+// #1415: several decks stand at once, one per player -- a take aims at the nearest one, whoever laid it
+test('nearestDeck_TwoDecks_ReturnsNearerOwnerWithinReach', () => {
+  const mk = (x) => ({ a: [x, 0], b: [x, 100], len: 100, ux: 0, uz: 1 });
+  const decks = new Map([[0, mk(0)], [2, mk(40)]]);
+  assert.equal(nearestDeck(decks, 35, 50), 2);
+  assert.equal(nearestDeck(decks, 4, 50), 0);
+  assert.equal(nearestDeck(decks, 200, 50), null);       // beyond removeReach 30
+  assert.equal(nearestDeck(new Map(), 0, 0), null);
+});
+
+test('pontoonPrompt_OwnDeckAndNearAnyDeck', () => {
+  assert.equal(pontoonPrompt(null, true, true), 'remove');   // someone else's deck near, none of my own
+  assert.equal(pontoonPrompt({}, true, false), 'move');
   assert.equal(pontoonPrompt(null, true, false), 'build');
 });
 
