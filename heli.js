@@ -111,6 +111,14 @@ export function heliChaseStep(c, p, th, v, dt, cfg = HELI) {
   return { ...n, pos: { x: p.x + n.ox, y: base + n.oy, z: p.z + n.oz }, look: { x: p.x + n.lx, y: base + n.ly, z: p.z + n.lz } };
 }
 
+// #762: B in flight -- the chase cam in front, looking back; snapped on the frame B changes
+export const chaseHeading = (th, back) => back ? th + Math.PI : th;
+
+export function heliChaseSnap(p, th, v, cfg = HELI) {
+  const g = chaseGoal(th, Math.abs(v), cfg), base = p.y, n = { ox: g.ox, oy: g.oy, oz: g.oz, lx: g.lx, ly: g.ly, lz: g.lz, base, speed: Math.abs(v) };
+  return { ...n, pos: { x: p.x + n.ox, y: base + n.oy, z: p.z + n.oz }, look: { x: p.x + n.lx, y: base + n.ly, z: p.z + n.lz } };
+}
+
 // the road to land on: the nearest one ({ d, x, z, th }) if it lies within landRadius, else null -- no teleport to a far road
 export function landingSpot(spot, cfg = HELI) { return spot && spot.d <= cfg.landRadius ? spot : null; }
 

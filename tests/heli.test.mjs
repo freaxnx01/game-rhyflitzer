@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliAltitude, heliBob, heliLoad, heliChaseFrom, heliChaseStep } from '../heli.js';
+import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliAltitude, heliBob, heliLoad, heliChaseFrom, heliChaseStep, chaseHeading, heliChaseSnap } from '../heli.js';
 
 const IDLE = { fwd: 0, yaw: 0, lift: 0, nitro: 0, side: 0 };
 const NO_TOUCH = { l: 0, r: 0, g: 0, b: 0, h: 0 };
@@ -223,6 +223,24 @@ test('heliChaseStep: the offset swings round behind a turning helicopter', () =>
   let c = heliChaseFrom({ x: -HELI.camDist, y: 106, z: 0 }, P0, 0);
   for (let i = 0; i < 300; i++) c = heliChaseStep(c, P0, Math.PI / 2, 0, 1 / 60);
   close(c.pos.x, 0, 1e-3, 'x'); close(c.pos.z, -HELI.camDist, 1e-3, 'z');
+});
+
+test('chaseHeading: B turns the chase heading by PI, otherwise unchanged (#762)', () => {
+  assert.equal(chaseHeading(0.3, false), 0.3);
+  close(chaseHeading(0.3, true), 0.3 + Math.PI, 1e-12);
+});
+
+test('heliChaseSnap: sits on the goal at once -- behind for th, in front for th + PI (#762)', () => {
+  const p = { x: 100, y: 50, z: -20 };
+  const behind = heliChaseSnap(p, 0, 0), ahead = heliChaseSnap(p, chaseHeading(0, true), 0);
+  close(behind.pos.x, p.x - HELI.camDist, 1e-9); close(behind.pos.y, p.y + HELI.camH, 1e-9); close(behind.pos.z, p.z, 1e-9);
+  close(ahead.pos.x, p.x + HELI.camDist, 1e-9); assert.ok(ahead.look.x < p.x, 'looks back past the machine');
+  assert.equal(behind.base, p.y); assert.equal(behind.speed, 0);
+});
+
+test('heliChaseSnap: a stepped state continues from it without a jump (#762)', () => {
+  const p = { x: 0, y: 50, z: 0 }, c = heliChaseSnap(p, 1, 0), n = heliChaseStep(c, p, 1, 0, 1 / 60);
+  close(n.pos.x, c.pos.x, 1e-9); close(n.pos.z, c.pos.z, 1e-9);
 });
 
 test('heliAltitude: metres above the ground, and above sea level only with a datum -- #99', () => {
