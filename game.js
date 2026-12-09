@@ -726,7 +726,7 @@ function meshH(x, z) {
 // terrainH returns the patch surface there, with the mesh's own triangle split, so everything sits on what is drawn.
 const CUT_N = 16, CUT_CELLS = new Map(), CUT_BASE = new Map(), CUT_FLIPS = new Map(), CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
 // #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
-const NO_PROFILE = new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement
+const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
 const FIT_N = 4, FIT_MARGIN = fitMargin(FIT_N), FIT_CELLS = new Map(), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
 const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0 };
 // #1265: the roads a road cut's capped ramp runs on into a tail (the cap applies only there) and their paired carriageways: their fit does not yield to

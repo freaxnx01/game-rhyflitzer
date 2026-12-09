@@ -90,3 +90,19 @@ def test_hand_layout_has_no_row_houses(server):
         br.close()
     assert counts.get("rowHouses", 0) == 0
     assert "rowHouse" not in roles
+
+
+@needs_world
+def test_without_heightmap_no_road_profiles_and_flat_ground_at_the_row_houses(server):
+    """#1579: profiles carry real-terrain heights; without the .mmh they must not lift the fallback ground (#1152 fit)."""
+    w = json.loads(WORLD.read_text(encoding="utf-8"))
+    b = {x["id"]: x for x in w["buildings"]}[171822664]
+    fx, fz, cx, cz = outside_long_face(b, 0.0)   # the ground at the long face, and the footprint centre
+    with sync_playwright() as p:
+        br, page = open_page(p, server)          # blocks the .mmh
+        fit = page.evaluate("() => window.__mm.roadFit()")
+        face = page.evaluate(f"() => window.__mm.probe({fx}, {fz}).terrain")
+        ctr = page.evaluate(f"() => window.__mm.probe({cx}, {cz}).terrain")
+        br.close()
+    assert fit["noProfile"] is True, fit
+    assert abs(face - ctr) < 1.0, (face, ctr)   # main before the fix: face − ctr ≈ +2.9 m
