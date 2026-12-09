@@ -93,15 +93,20 @@ wall for the car only while no part of it stands on a deck or a ground road.
 
 ## Landmarks
 
-Seven landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
-**Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude** and the **Sternwarte Urania**. The models are
-swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no windows, no textures), exported by the
-`ch-landmarks` skill from `landmarks.yaml` into `assets/landmarks/` (Draco GLB, 25 k triangles and 85 kB in all).
+Seventeen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+**Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude**, the **Sternwarte Urania**, and from the second
+batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension** (Chipperfield), the **Rathaus**, the
+**Wasserkirche**, the **Helmhaus**, **Kongresshaus and Tonhalle** (one object), the **Schauspielhaus Pfauen**, the **Kirche
+Enge** and the **Liebfrauenkirche**. The models are swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no
+windows, no textures), exported by the `ch-landmarks` skill from `landmarks.yaml` into `assets/landmarks/` (Draco GLB, 41 k
+triangles and 145 kB in all). `index.json` lists two more, the **Prime Tower** and the **Mobimo Tower**: they stand 800 m
+and more west of the slice, where the page has no ground yet (#1551), so `landmarksInBox` leaves them out and they are not
+downloaded. The page has no far objects, and at 2 km the haze would hide them anyway.
 
 - **Frame.** The export's origin is the page's world frame (`data/meta.json` origin and base height), so a model is added
   untransformed (`tests/poc-zuerich-landmarks.test.mjs` checks that both files name the same origin). The walls of these
   models go down to the lowest cellar, 2 to 15 m under the terrain, so none floats.
-- **Loading.** `js/zuerich-landmarks.js` starts the seven downloads right after the world data and puts each model into the
+- **Loading.** `js/zuerich-landmarks.js` starts the downloads right after the world data and puts each model into the
   scene when it arrives; nothing waits for them. The Draco decoder comes from the same three release as the loader
   (`import.meta.resolve('three/addons/libs/draco/gltf/')`, jsDelivr), as in the game.
 - **Nothing stands twice.** `assets/landmarks/replaces.json` lists per model the OSM buildings it stands in for. It is
@@ -124,6 +129,24 @@ swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no window
   edge, and `storeys` rows count from one datum per model so they line up around the corners. The shader got four optional
   inputs for this (pointed head, louvres, share of bays with a window, rusticated base, vertex attribute `dExtra`); the
   houses' materials do not set them. The walls use the vertex layout `WALL_BUFFERS.landmark` (6 buffers, WebGPU allows 8).
+- **Second batch.** Opernhaus: tall round-arched windows on two storeys over a rusticated base, a taller order of arches
+  on the walls towards the Sechseläutenplatz. Kunsthaus: closed stone walls over one row of windows. Its extension is a
+  plain box in swissBUILDINGS3D (four walls): narrow slits between stone fins from base to eaves, no storeys. Rathaus:
+  regular rows with string courses over a rusticated base, and on the walls that stand in the Limmat low arches over the
+  water. Helmhaus: an arcade on the ground, windows over it. Wasserkirche: tall pointed windows between the buttresses.
+  Kongresshaus: tall windows in the high walls of the halls, rows on the wings. Schauspielhaus: regular rows. Kirche Enge and
+  Liebfrauenkirche: round-headed windows (neo-Renaissance, neo-Romanesque) and louvred openings under the tower tops, copper
+  on the dome and tower of Enge. Three additions to the plan and the material carry this:
+  - `arcade` on a `storeys` rule: the walls that reach down to the arcade's floor (`arcade` m under the first row) get the
+    houses' arcade ground storey, an arch per bay; the others keep their rows. Models with such a rule use a second
+    landmark material (`createLandmarkFacadeMaterial('arcade')`), so the other models' shader is unchanged.
+  - `notched` on a style: a wall behind a porch, a wing or buttresses has a notched bottom edge (and a lower part beside it
+    a notched top edge), so its strict clear height is zero. `wallPanels` also gives `usualTop` and `usualBottom`, the edges
+    along 70 % of the wall, and a notched style lays the wall out by those; an opening where the other part stands is
+    hidden behind it. The first seven models are laid out as before.
+  - `glass` on a style (the two towers): a curtain wall. `dExtra.w` switches the facade shader to a band of glass per
+    storey between thin posts, flush with the wall and without surround; `LANDMARK_LOOK.wall` is the spandrel. It is the
+    houses' glass (sky reflection, lit rooms at night), not a new material. Not on screen until the towers are loaded.
 - **Museum wing.** The Landesmuseum model is the old castle alone, while OSM has castle and 2016 wing as one outline (and
   `world.json` keeps no courtyards). `tools/landmark_remainders.py` writes `assets/landmarks/remainders.json`: what of a
   replaced outline lies outside the convex hull of the model's footprint, parts of 150 m² or more. The page draws these as
@@ -131,6 +154,8 @@ swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no window
   museum wing, and two parts of the Hauptbahnhof outline (360 and 430 m²) outside its model. If the model does not load, the whole
   outline stands instead. Collision is unchanged (the full outlines).
 - **Known gaps.** Openings are laid out by rule, not from photos: counts and positions are plausible, not the real ones. The
+  opera's curved porch is made of panels under 2 m and stays plain; the columns of its front are not modelled. The Helmhaus
+  and Rathaus arches are as wide as the window bays over them. The
   middle block of the ETH towards the Polyterrasse is a relief of 1.2 m strips in the model and stays plain. The part of
   the museum wing that reaches into the castle's hull (towards the courtyard) is not drawn.
 - `window.__poc.landmarks`: `state()` (status, bounds, triangles, panels, openings, wallSet per model), `replaced`,
@@ -368,7 +393,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
     Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
     catenary, platforms or signals.
-- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Seven landmarks as 3D models (see Landmarks).
+- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Seventeen landmarks as 3D models (see Landmarks).
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
 ## The car
@@ -405,7 +430,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
-- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seven models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
+- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seventeen models of the slice load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
@@ -415,7 +440,7 @@ Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2) except on the seven landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the seventeen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)
