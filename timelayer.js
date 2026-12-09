@@ -15,3 +15,8 @@ export function roadGoneAt(hits) {
   return on.length > 0 && on.every(h => h.modern);
 }
 export function eraRoads(roads, on) { return roads.filter(r => eraShown(r, on)); }
+// #1149: the tutorial runs in today's layer only; 'armed' and 'racing' are the live states (not 'finished')
+export function eraLockedBy(mode, state) {
+  if (mode !== 'tutorial') return null;
+  return state === 'armed' || state === 'racing' ? 'tutorial' : null;
+}

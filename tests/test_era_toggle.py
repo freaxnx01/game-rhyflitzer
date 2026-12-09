@@ -649,3 +649,49 @@ def test_ctrl_y_leaves_a_walker_outside_the_porch_alone(server):
         b.close()
     assert math.hypot(after["x"] - before["x"], after["z"] - before["z"]) < 0.5, (before, after)
     assert page.errors == []
+
+
+TUT_OVERLAY_HIDDEN = "() => document.querySelector('#overlay').hidden"
+
+
+@needs_world
+def test_tutorial_refuses_the_layer_and_it_works_again_afterwards(server):
+    """#1149: the tutorial runs in today's layer only; Ctrl+Y is refused while it runs."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.keyboard.press("Escape"); page.click("#pausemenu")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=60000)
+        page.click("#tutorialbtn")
+        page.wait_for_function(TUT_OVERLAY_HIDDEN, timeout=60000)
+        page.keyboard.press("Control+y")
+        refused = page.evaluate(ERA); toast = page.evaluate("() => document.querySelector('#toast').textContent")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=60000)
+        page.click("#pausetutorial")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=60000)
+        page.click("#cruisebtn")
+        page.wait_for_function(TUT_OVERLAY_HIDDEN, timeout=60000)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        b.close()
+    assert not refused["on"] and refused["visible"], refused
+    assert toast == "Not during the tutorial", toast
+    assert page.errors == []
+
+
+@needs_world
+def test_tutorial_start_switches_1952_off(server):
+    """#1149: starting the tutorial with 1952 on puts today's world back, so the Plattform photo is possible."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.keyboard.press("Escape"); page.click("#pausemenu")
+        page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=60000)
+        page.click("#tutorialbtn")
+        page.wait_for_function(TUT_OVERLAY_HIDDEN, timeout=60000)
+        era = page.evaluate(ERA); step = page.evaluate("() => window.__mm.tutorial().step")
+        b.close()
+    assert not era["on"] and era["visible"], era
+    assert step == "drive", step
+    assert page.errors == []
