@@ -1,12 +1,16 @@
 // PoC Zürich (#1511): what a bridge looks like -- a deck slab under the ribbon, parapets (road bridges) or railings
 // (footbridges), and piers down to the river bed. All pieces are boxes extruded along the centre line, merged into three
-// meshes (concrete, stone, steel), so the whole city's bridges cost three draw calls.
-import * as THREE from 'three/webgpu';
+// meshes (concrete, stone, steel), so the whole city's bridges cost three draw calls. #1551: built per tile from the tile's own
+// pieces and deck areas (buildBridgeTile, materials bridge/structure/* from the shared cache); buildBridgeStructures keeps the
+// whole-slice page. `groundAt(x, z)` is the ground under a bridge. three.js is not installed in node: fakes through `lib`.
+import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
-import { mergeGeometries, capGeometry } from './zuerich-mesh.js';
-import { createStructureMaterial } from './zuerich-materials.js';
+import { capSurface, surfaceGeometry } from './zuerich-surface.js';
+import { memoCache } from './zuerich-ground.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 const SLAB = { road: 1.0, foot: 0.3 };   // m thick, hanging from the deck surface
 const SLAB_OVERHANG = 0.25;              // m the slab reaches past the parapet line
@@ -47,15 +51,6 @@ function extrude(pts, ys, a, b, y0, y1, out) {
   strip(aLow, aHigh, false, out);    // the -lateral side
 }
 
-function toGeometry(out) {
-  if (out.indices.length === 0) return null;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out.positions), 3));
-  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(out.indices), 1));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 const newBuffers = () => ({ positions: [], indices: [] });
 
 function surfaceHeights(piece) {
@@ -70,13 +65,13 @@ function stretch(piece, ys, from, to) {
 }
 
 // Where the deck runs on onto the bank, its slab reaches down to the ground under it: the run is fill, not a span.
-function runDepth(part, terrain) {
+function runDepth(part, groundAt) {
   let depth = 0;
-  part.pts.forEach(([x, z], i) => { depth = Math.max(depth, part.ys[i] - heightAt(terrain, x, z)); });
+  part.pts.forEach(([x, z], i) => { depth = Math.max(depth, part.ys[i] - groundAt(x, z)); });
   return depth + RUN_FOOT;
 }
 
-function addSlab(piece, ys, concrete, terrain) {
+function addSlab(piece, ys, concrete, groundAt) {
   const thick = piece.foot ? SLAB.foot : SLAB.road;
   const half = piece.hw + SLAB_OVERHANG;
   const [deckFrom, deckTo] = piece.runs;
@@ -85,7 +80,7 @@ function addSlab(piece, ys, concrete, terrain) {
   for (const [from, to] of [[0, deckFrom], [deckTo, piece.len]]) {
     if (to - from < 1e-6) continue;
     const run = stretch(piece, ys, from, to);
-    if (run.pts.length >= 2) extrude(run.pts, run.ys, -half, half, -Math.max(thick, runDepth(run, terrain)), -SURFACE_SINK, concrete);
+    if (run.pts.length >= 2) extrude(run.pts, run.ys, -half, half, -Math.max(thick, runDepth(run, groundAt)), -SURFACE_SINK, concrete);
   }
 }
 
@@ -135,14 +130,14 @@ function addPost(piece, d, lateral, steel) {
   extrude(pts, [y, y], lateral - RAIL.post / 2, lateral + RAIL.post / 2, -SURFACE_SINK, RAIL.top, steel);
 }
 
-function addPiers(piece, terrain, concrete) {
+function addPiers(piece, groundAt, concrete) {
   for (const t of pierStations(piece)) {
     const here = pointAt(piece, t);
     const length = Math.hypot(here.dx, here.dz) || 1;
     const ux = (here.dx / length) * (PIER.thick / 2);
     const uz = (here.dz / length) * (PIER.thick / 2);
     const slabBottom = profileAlong(piece, t) - SLAB.road;
-    const bed = heightAt(terrain, here.x, here.z) - PIER.bedSink;
+    const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
     const pts = [[here.x - ux, here.z - uz], [here.x + ux, here.z + uz]];
     const half = piece.hw - PIER.inset;
@@ -168,31 +163,25 @@ function addTwoSidedQuad(a, b, c, d, out) {
   addQuad(d, c, b, a, out);
 }
 
-function addAreaSides(area, terrain, concrete) {
+function addAreaSides(area, groundAt, concrete) {
   const ring = area.ring;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     const [ya, yb] = [area.heightAt(...a), area.heightAt(...b)];
     // ground close under the deck (a bank) is reached; the river bed is not, there the side is the slab's
     const low = (p, y) => {
-      const ground = heightAt(terrain, ...p);
+      const ground = groundAt(...p);
       return y - ground <= AREA_FILL ? Math.min(y - SLAB.road, ground - RUN_FOOT) : y - SLAB.road;
     };
     addTwoSidedQuad([a[0], ya - SURFACE_SINK, a[1]], [b[0], yb - SURFACE_SINK, b[1]], [b[0], low(b, yb), b[1]], [a[0], low(a, ya), a[1]], concrete);
   });
 }
 
-function addAreaUnderside(area, concrete) {
-  const geometry = capGeometry(area.ring, 0);
-  const position = geometry.attributes.position;
+function addAreaUnderside(area, concrete, lib) {
+  const underside = capSurface(area.ring, (x, z) => area.heightAt(x, z) - SLAB.road, lib, true);
   const base = concrete.positions.length / 3;
-  for (let v = 0; v < position.count; v++) {
-    const x = position.getX(v), z = position.getZ(v);
-    concrete.positions.push(x, area.heightAt(x, z) - SLAB.road, z);
-  }
-  const index = geometry.index.array;
-  for (let i = 0; i < index.length; i += 3) concrete.indices.push(base + index[i], base + index[i + 2], base + index[i + 1]);
-  geometry.dispose();
+  concrete.positions.push(...underside.positions);
+  for (const index of underside.indices) concrete.indices.push(base + index);
 }
 
 function addBox(corners, y0, y1, out) {
@@ -219,7 +208,7 @@ const edgeGap = (ring, x, z) => Math.min(...ring.map((p, i) => {
   return Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u);
 }));
 
-function addAreaPiers(area, terrain, concrete) {
+function addAreaPiers(area, groundAt, concrete) {
   const xs = area.ring.map((p) => p[0]);
   const zs = area.ring.map((p) => p[1]);
   const half = PIER.thick / 2;
@@ -227,53 +216,69 @@ function addAreaPiers(area, terrain, concrete) {
     for (let z = Math.min(...zs) + AREA_PIER.edge; z <= Math.max(...zs) - AREA_PIER.edge; z += AREA_PIER.spacing) {
       if (!pointInRing(x, z, area.ring) || edgeGap(area.ring, x, z) < AREA_PIER.edge) continue;
       const slabBottom = area.heightAt(x, z) - SLAB.road;
-      const bed = heightAt(terrain, x, z) - PIER.bedSink;
+      const bed = groundAt(x, z) - PIER.bedSink;
       if (slabBottom - bed < PIER.minDepth) continue;
       addBox([[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]], bed, slabBottom + 0.02, concrete);
     }
   }
 }
 
-function addDeckArea(area, terrain, buffers) {
-  addAreaSides(area, terrain, buffers.concrete);
-  addAreaUnderside(area, buffers.concrete);
+function addDeckArea(area, groundAt, buffers, lib) {
+  addAreaSides(area, groundAt, buffers.concrete);
+  addAreaUnderside(area, buffers.concrete, lib);
   addAreaParapets(area, buffers.stone);
-  addAreaPiers(area, terrain, buffers.concrete);
+  addAreaPiers(area, groundAt, buffers.concrete);
 }
 
 /**
- * One group with the three merged meshes of every bridge piece and deck area. `areas` come from createBridges (or baked), each
- * with its parapets already left open where a carriageway meets its outline (area.parapets).
+ * The plain surfaces ({ positions, indices }) of every bridge piece and deck area: { concrete, stone, steel }. `areas` come from
+ * createBridges or bridgesFromPieces, each with its parapets already left open where a carriageway meets its outline
+ * (area.parapets).
  */
-export function buildBridgeStructures(scene, pieces, terrain, areas = []) {
-  const concrete = newBuffers();
-  const stone = newBuffers();
-  const steel = newBuffers();
-  for (const area of areas) addDeckArea(area, terrain, { concrete, stone });
+export function bridgeBuffers(pieces, areas, groundAt, lib = threeLib) {
+  const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers() };
+  for (const area of areas) addDeckArea(area, groundAt, buffers, lib);
   for (const piece of pieces) {
     const ys = surfaceHeights(piece);
-    addSlab(piece, ys, concrete, terrain);
+    addSlab(piece, ys, buffers.concrete, groundAt);
     if (piece.crossing) continue;   // a footway across a road deck: it is the carriageway's own surface, no railing, no pier
-    if (piece.foot) addRailings(piece, ys, steel);
-    else addParapets(piece, ys, stone);
-    addPiers(piece, terrain, concrete);
+    if (piece.foot) addRailings(piece, ys, buffers.steel);
+    else addParapets(piece, ys, buffers.stone);
+    addPiers(piece, groundAt, buffers.concrete);
   }
-  const group = new THREE.Group();
+  return buffers;
+}
+
+const STRUCTURES = [
+  ['bridge-slabs', 'concrete', 0x9b9a94, 0.85],
+  ['bridge-parapets', 'stone', 0xa89f8e, 0.8],
+  ['bridge-railings', 'steel', 0x3d4349, 0.5]
+];
+
+/**
+ * The bridges of one tile (or of the whole slice) as a group of at most three meshes (slabs, parapets, railings). Materials
+ * `bridge/structure/concrete|stone|steel` (layer detail) from `materials`; `cell` stamps every geometry (null: none).
+ */
+export function buildBridgeTile(pieces, areas, groundAt, materials, cell, lib = threeLib) {
+  const buffers = bridgeBuffers(pieces, areas, groundAt, lib);
+  const group = new lib.THREE.Group();
   group.name = 'bridges';
-  const materials = [
-    ['bridge-slabs', concrete, createStructureMaterial(0x9b9a94, 0.85)],
-    ['bridge-parapets', stone, createStructureMaterial(0xa89f8e, 0.8)],
-    ['bridge-railings', steel, createStructureMaterial(0x3d4349, 0.5)]
-  ];
-  for (const [name, buffers, material] of materials) {
-    const geometry = toGeometry(buffers);
+  for (const [name, kind, colour, roughness] of STRUCTURES) {
+    const material = materials.get(`bridge/structure/${kind}`, 'detail', () => city.createStructureMaterial(colour, roughness));
+    const geometry = surfaceGeometry({ ...buffers[kind], uvs: null }, cell, lib);
     if (!geometry) continue;
-    const mesh = new THREE.Mesh(mergeGeometries([geometry]), material);
+    const mesh = new lib.THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  return group;
+}
+
+/** The whole slice's bridges (pieces and deck areas), added to the scene as one group. */
+export function buildBridgeStructures(scene, pieces, terrain, areas = []) {
+  const group = buildBridgeTile(pieces, areas, (x, z) => heightAt(terrain, x, z), memoCache(), null);
   scene.add(group);
   return group;
 }

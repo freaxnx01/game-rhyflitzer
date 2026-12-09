@@ -145,3 +145,16 @@ test('nodeBuilders_runWithRecursiveProxyTsl', () => {
   assert.ok(made.maskNode && made.maskShadowNode);
   assert.equal(cache.get('road', 'detail', () => new FakeMaterial()), made);
 });
+
+// #1551 Task 16: global water and the coarse ground are shared materials that never fade (layer null).
+test('materialCache_nullLayerIsNotFaded', () => {
+  const cache = createMaterialCache(fakeFade, lib);
+  let made = 0;
+  const make = () => { made += 1; return new FakeMaterial(); };
+  const water = cache.get('water', null, make);
+  assert.equal(cache.get('water', null, make), water);
+  assert.equal(made, 1);
+  assert.equal(water.maskNode, null);
+  assert.equal(water.maskShadowNode, undefined);
+  assert.deepEqual(cache.keys(), ['water']);
+});

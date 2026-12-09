@@ -1,10 +1,14 @@
-// PoC Sisseln (#987): the OSM roads of the slice as one wet-capable asphalt ribbon, plus the street lamps along
-// them -- every lamp glows, but only the handful nearest the car cast real light.
-import * as THREE from 'three/webgpu';
+// PoC Sisseln (#987): the OSM roads as one wet-capable asphalt ribbon, plus the street lamps along them -- every lamp glows,
+// but only the handful nearest the car cast real light. #1551: buildRoadTile builds one tile's roads and lamps (materials from
+// the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
+// three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
+import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
-import { mergeGeometries, capGeometry } from './zuerich-mesh.js';
-import { createRoadSurfaceMaterial, createLampGlobeMaterial, createStructureMaterial } from './zuerich-materials.js';
+import { emptySurface, appendSurface, capSurface, surfaceGeometry } from './zuerich-surface.js';
+import { memoCache } from './zuerich-ground.js';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
 const ROAD_LIFT = 0.06;
@@ -18,97 +22,86 @@ const LAMP_LIGHT_DISTANCE = 42;
 // Moving 16 lights every frame is wasted work: the car covers under 13 m in half a second at top speed.
 const LAMP_REFRESH_SECONDS = 0.5;
 
-// The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the terrain.
-function liftRibbon(ribbon, piece, terrain) {
+// The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the ground.
+function liftRibbon(ribbon, piece, groundAt) {
   for (let v = 0; v < ribbon.positions.length / 3; v++) {
     const i = v * 3;
     const ground = piece
       ? profileAlong(piece, ribbon.uvs[v * 2 + 1])
-      : heightAt(terrain, ribbon.positions[i], ribbon.positions[i + 2]);
+      : groundAt(ribbon.positions[i], ribbon.positions[i + 2]);
     ribbon.positions[i + 1] = ground + ROAD_LIFT;
   }
 }
 
-// #1545: a square over the water (the Rathausbrücke) is paved all over at its deck height, not drawn as a ribbon on its outline.
-function deckAreaSurface(area) {
-  const geometry = capGeometry(area.ring, 0);
-  const position = geometry.attributes.position;
-  for (let v = 0; v < position.count; v++) position.setY(v, area.heightAt(position.getX(v), position.getZ(v)) + ROAD_LIFT);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function buildRoadSurface(roads, terrain, bridges) {
-  const geometries = [];
+/**
+ * The road surface of `roads` as one plain surface ({ positions, uvs, indices }, zuerich-surface.js): a ribbon per road on
+ * `groundAt` or on its bridge deck (`bridges.pieceFor`); #1545: a square over the water (the Rathausbrücke, `bridges.areaFor`)
+ * is paved all over at its deck height, not drawn as a ribbon on its outline.
+ */
+export function roadSurface(roads, groundAt, bridges, lib = threeLib) {
+  const surface = emptySurface();
   for (const road of roads) {
     const area = bridges.areaFor(road);
     if (area) {
-      geometries.push(deckAreaSurface(area));
+      appendSurface(surface, capSurface(area.ring, (x, z) => area.heightAt(x, z) + ROAD_LIFT, lib));
       continue;
     }
     const piece = bridges.pieceFor(road);
     const ribbon = roadRibbon(piece ? piece.pts : road.pts, Math.max(road.w || 4, 2.5));
     if (ribbon.indices.length === 0) continue;
-    liftRibbon(ribbon, piece, terrain);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(ribbon.positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(ribbon.uvs, 2));
-    geometry.setIndex(new THREE.BufferAttribute(ribbon.indices, 1));
-    geometry.computeVertexNormals();
-    geometries.push(geometry);
+    liftRibbon(ribbon, piece, groundAt);
+    appendSurface(surface, ribbon);
   }
-  if (geometries.length === 0) return null;
-  const mesh = new THREE.Mesh(mergeGeometries(geometries), createRoadSurfaceMaterial());
+  return surface;
+}
+
+function roadMesh(surface, material, cell, lib) {
+  const geometry = surfaceGeometry(surface, cell, lib);
+  if (!geometry) return null;
+  const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.name = 'roads';
   return mesh;
 }
 
-function placeInstance(mesh, index, x, y, z) {
-  const matrix = new THREE.Matrix4().makeTranslation(x, y, z);
-  mesh.setMatrixAt(index, matrix);
+// One translation matrix per spot (column-major, as three stores instance matrices).
+function lampMatrices(spots, lib) {
+  const array = new Float32Array(spots.length * 16);
+  spots.forEach((spot, index) => {
+    array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, spot.x, spot.ground, spot.z, 1], index * 16);
+  });
+  return new lib.THREE.InstancedBufferAttribute(array, 16);
 }
 
-/** One instanced post and one instanced head for every lamp in the slice. */
-function buildLampPosts(spots, groundAt) {
+function lampMesh(name, geometry, material, spots, lib) {
+  const mesh = new lib.THREE.InstancedMesh(geometry, material, spots.length);
+  mesh.instanceMatrix = lampMatrices(spots, lib);
+  mesh.name = name;
+  return mesh;
+}
+
+/** One instanced post and one instanced head for every spot (spot.y is set to the head's height). Null without spots. */
+function buildLampPosts(spots, groundAt, materials, cell, lib) {
+  if (spots.length === 0) return null;
+  const { THREE } = lib;
+  for (const spot of spots) {
+    spot.ground = groundAt(spot.x, spot.z);
+    spot.y = spot.ground + LAMP_HEIGHT;
+  }
+  const postGeometry = new THREE.CylinderGeometry(0.09, 0.13, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
+  const headGeometry = new THREE.BoxGeometry(0.58, 0.18, 0.3).translate(0, LAMP_HEIGHT, 0);
+  if (cell !== null) {
+    addTileCell(postGeometry, cell, lib);
+    addTileCell(headGeometry, cell, lib);
+  }
+  const posts = lampMesh('lamp-posts', postGeometry, materials.get('lamp/post', 'detail', () => city.createStructureMaterial(0x6f757b, 0.55)), spots, lib);
+  posts.castShadow = true;
+  const heads = lampMesh('lamp-heads', headGeometry, materials.get('lamp/globe', 'detail', () => city.createLampGlobeMaterial()), spots, lib);
+
   const group = new THREE.Group();
   group.name = 'lamps';
-
-  const postGeometry = new THREE.CylinderGeometry(0.09, 0.13, LAMP_HEIGHT, 6);
-  postGeometry.translate(0, LAMP_HEIGHT / 2, 0);
-  const posts = new THREE.InstancedMesh(postGeometry, createStructureMaterial(0x6f757b, 0.55), spots.length);
-  posts.castShadow = true;
-
-  const headGeometry = new THREE.BoxGeometry(0.58, 0.18, 0.3);
-  headGeometry.translate(0, LAMP_HEIGHT, 0);
-  const heads = new THREE.InstancedMesh(headGeometry, createLampGlobeMaterial(), spots.length);
-
-  spots.forEach((spot, index) => {
-    const ground = groundAt(spot.x, spot.z);
-    spot.y = ground + LAMP_HEIGHT;
-    placeInstance(posts, index, spot.x, ground, spot.z);
-    placeInstance(heads, index, spot.x, ground, spot.z);
-  });
-  posts.instanceMatrix.needsUpdate = true;
-  heads.instanceMatrix.needsUpdate = true;
-
   group.add(posts, heads);
   return group;
-}
-
-/**
- * The real lamp lights. They are created once and re-placed around the focus point, so the frame rate holds along
- * a long lit road: the cost is a fixed 16 lights however many lamp posts the slice has.
- */
-function createLampLights(scene) {
-  const lights = [];
-  for (let i = 0; i < LAMP_LIGHTS; i++) {
-    const light = new THREE.PointLight(0xffd9a8, 0, LAMP_LIGHT_DISTANCE, 2);
-    light.visible = false;
-    scene.add(light);
-    lights.push(light);
-  }
-  return lights;
 }
 
 // Lamps on a bridge stand on its parapet line, on the deck; the pseudo road is as wide as the lamp offset puts them there.
@@ -121,14 +114,38 @@ function lampRoads(roads, bridges) {
   });
 }
 
-export function buildRoads(scene, slice, terrain, bridges) {
-  const surface = buildRoadSurface(slice.roads, terrain, bridges);
-  if (surface) scene.add(surface);
+/**
+ * The roads of one tile (or of the whole slice): { surface (the `roads` mesh, or null), lamps (a group, or null), spots (the lamp
+ * spots with their y) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
+ * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none).
+ */
+export function buildRoadTile(roads, groundAt, bridges, materials, cell, lib = threeLib) {
+  const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
+  const surface = roadMesh(roadSurface(roads, groundAt, bridges, lib), material, cell, lib);
+  const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
+  const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
+  const lamps = buildLampPosts(spots, lampGround, materials, cell, lib);
+  return { surface, lamps, spots };
+}
 
-  const spots = lampSpots(lampRoads(slice.roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
-  const posts = spots.length > 0
-    ? buildLampPosts(spots, (x, z) => bridges.surfaceAt(x, z) ?? heightAt(terrain, x, z))
-    : null;
+/**
+ * The real lamp lights. They are created once and re-placed around the focus point, so the frame rate holds along
+ * a long lit road: the cost is a fixed 16 lights however many lamp posts the slice has.
+ */
+function createLampLights(scene) {
+  const lights = [];
+  for (let i = 0; i < LAMP_LIGHTS; i++) {
+    const light = new threeLib.THREE.PointLight(0xffd9a8, 0, LAMP_LIGHT_DISTANCE, 2);
+    light.visible = false;
+    scene.add(light);
+    lights.push(light);
+  }
+  return lights;
+}
+
+export function buildRoads(scene, slice, terrain, bridges) {
+  const { surface, lamps: posts, spots } = buildRoadTile(slice.roads, (x, z) => heightAt(terrain, x, z), bridges, memoCache(), null);
+  if (surface) scene.add(surface);
   if (posts) scene.add(posts);
 
   const lights = createLampLights(scene);

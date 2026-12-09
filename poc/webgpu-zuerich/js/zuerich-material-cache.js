@@ -1,5 +1,6 @@
 // #1551 Task 14: one shared material per key. Tiles never create materials; the cache makes each once and attaches the
-// tile fade as the material's maskNode from outside (the facade materials are not edited).
+// tile fade as the material's maskNode from outside (the facade materials are not edited). Layer null: a shared material that never
+// fades (the global water, the coarse ground the streamer shows and hides itself).
 import { threeLib } from './zuerich-tile-fade.js';
 
 export function createMaterialCache(fade, lib = threeLib) {
@@ -8,12 +9,16 @@ export function createMaterialCache(fade, lib = threeLib) {
   function get(key, layer, make) {
     if (materials.has(key)) return materials.get(key);
     const material = make();
+    if (layer !== null) attachFade(material, layer);
+    materials.set(key, material);
+    return material;
+  }
+
+  function attachFade(material, layer) {
     const mask = fade.maskNode(layer);
     // three 0.187 applies maskNode in the shadow pass too unless maskShadowNode is set: shadows are not dithered.
     if (!material.maskShadowNode) material.maskShadowNode = material.maskNode ?? lib.tsl.bool(true);
     material.maskNode = material.maskNode ? lib.tsl.and(material.maskNode, mask) : mask;
-    materials.set(key, material);
-    return material;
   }
 
   /** One photo material per building id; the texture is assigned when the image has loaded. */
