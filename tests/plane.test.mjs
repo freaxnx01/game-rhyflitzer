@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
-  runwayFrame, onStrip, inRunwayKeep, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB } from '../plane.js';
+  runwayFrame, onStrip, inRunwayKeep, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -192,4 +192,17 @@ test('strings: the plane hint says Space lifts her off at 65 km/h, in both langu
   const { STRINGS } = await import('../strings.js');
   assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
   assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+});
+
+test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over the plane (#1629)', async () => {
+  const { HELI, heliChaseFrom, heliChaseStep } = await import('../heli.js');
+  assert.deepEqual(PLANE_CAM, { camDist: 10, camH: 3, camAhead: 4, camUp: 2.2, camRate: 8.5, camSpeedRate: 3 });
+  assert.ok(PLANE_CAM.camDist < HELI.camDist && PLANE_CAM.camH < HELI.camH, 'closer and lower than the heli cam');
+  const p = { x: 0, y: 0, z: 0 }, th = 0.7;
+  const settled = (v) => { let c = heliChaseFrom({ x: 20, y: 10, z: 20 }, p, th, PLANE_CAM);
+    for (let i = 0; i < 600; i++) c = heliChaseStep(c, p, th, v, DT, PLANE_CAM); return c; };
+  const c = settled(0);
+  close(c.pos.x, -10 * Math.cos(th), 0.05, 'pos.x'); close(c.pos.y, 3, 0.05, 'pos.y'); close(c.pos.z, -10 * Math.sin(th), 0.05, 'pos.z');
+  close(c.look.x, 4 * Math.cos(th), 0.05, 'look.x'); close(c.look.y, 2.2, 0.05, 'look.y'); close(c.look.z, 4 * Math.sin(th), 0.05, 'look.z');
+  close(Math.hypot(settled(50).pos.x, settled(50).pos.z), 17.5, 0.1, 'the distance grows with speed');
 });

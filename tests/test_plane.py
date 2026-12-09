@@ -61,6 +61,8 @@ def test_j_lands_beside_the_plane_and_e_boards_it(server):
         pl = plane(page)
         b.close()
     assert math.hypot(c["x"] - STAND[0], c["z"] - STAND[1]) < 12, c
+    assert math.hypot(c["x"] + 1117.3, c["z"] - 4684.8) < 1.0, "the car lands on the apron point itself, no road snap"
+    assert math.hypot(c["x"] - STAND[0], c["z"] - STAND[1]) > 8, "#1629: beside the plane, not head-on in front of it"
     assert action == "board"
     assert pl["on"] is True
     assert pl["shown"] is True

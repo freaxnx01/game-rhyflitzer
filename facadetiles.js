@@ -24,6 +24,22 @@ export function facadeType(b, { pitched, isRowHouse, isBodenacker6 }) {
   return b.h > 8 ? 'block' : 'low';
 }
 
+// #1629: buildings that draw as a hall although they are under 8 m -- the Schupfart hangar row (OSM w57688327) is
+// 5.1 m, so the flat branch's height rule gave it the plastered wall tile with two rows of house windows.
+export const HALL_IDS = new Set([57688327]);
+
+// the canvas wall role of a flat-roofed building: the DSM band look for industrial, grey hall cladding for the tall
+// ones and the listed halls, plaster with house windows for the rest
+export function flatWallRole(b) {
+  if (b.palette === 'industrial') return 'hallBand';
+  return Math.max(b.h, 3) > 8 || HALL_IDS.has(b.id) ? 'hall' : 'wall';
+}
+
+// a hall's cladding spans the whole wall, so its one window strip sits once; every other role keeps the 4 x 3 m tile
+export function flatWallTile(role, wallH) {
+  return role === 'hall' ? [8, wallH] : [4, 3];
+}
+
 // a stable integer hash of any OSM id (numbers, negatives, 'w'-prefixed strings) in [0, count)
 export function facadeVariant(id, count) {
   let h = 0x811c9dc5;

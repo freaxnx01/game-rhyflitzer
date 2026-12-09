@@ -314,7 +314,7 @@ test('landmarkEntries_LookPoint_IsPassedThrough (#102)', () => {
 
 test('#47: Flugplatz Schupfart sits in its own Gemeinde, between Münchwilen and Eiken', () => {
   const e = landmarkEntries(LANDMARK_INFO, { flugplatzSchupfart: { x: -1219.4, z: 4633.6 } }, []);
-  assert.deepEqual(e.find(x => x.n === 'Flugplatz Schupfart'), { n: 'Flugplatz Schupfart', g: 'Schupfart', x: -1219.4, z: 4633.6, j: [-1102.4, 4673.3], look: [-1112.0, 4676.0], draw: [-1014.6, 4716.9] });   // #1430: J lands 10 m east of the Super Cub, facing it
+  assert.deepEqual(e.find(x => x.n === 'Flugplatz Schupfart'), { n: 'Flugplatz Schupfart', g: 'Schupfart', x: -1219.4, z: 4633.6, j: [-1117.3, 4684.8], look: [-1117.4, 4656.8], draw: [-1014.6, 4716.9] });   // #1629: J parks 7 m behind and 7.5 m left of the stand, looking 20 m ahead of the plane
   assert.deepEqual(gemeindenOf(e, GEMEINDEN), ['Wallbach', 'Zuzgen', 'Mumpf', 'Hellikon', 'Obermumpf', 'Bad Säckingen', 'Stein', 'Münchwilen', 'Schupfart', 'Eiken', 'Sisseln', 'Oeschgen', 'Frick', 'Murg']);   // #715: the Reformierte Kirche lists Stein in any world; #782: the village centres list their Gemeinden; #846: the Straussenfarm lists Sisseln (an at)
   assert.deepEqual(filterLandmarks(e, 'flugplatz', null).map(x => x.n), ['Flugplatz Schupfart']);
 });
