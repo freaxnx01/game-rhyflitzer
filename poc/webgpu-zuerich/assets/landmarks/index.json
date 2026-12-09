@@ -84,6 +84,40 @@
         ]
       },
       "attribution": "© swisstopo"
+    },
+    "fraumuenster": {
+      "name": "Fraumünster",
+      "file": "fraumuenster.glb",
+      "bounds": {
+        "min": [
+          -128.43,
+          5.76,
+          233.65
+        ],
+        "max": [
+          -67.0,
+          85.78,
+          264.46
+        ]
+      },
+      "attribution": "© swisstopo"
+    },
+    "st-peter": {
+      "name": "St. Peter",
+      "file": "st-peter.glb",
+      "bounds": {
+        "min": [
+          -157.27,
+          10.84,
+          78.74
+        ],
+        "max": [
+          -111.12,
+          79.6,
+          111.78
+        ]
+      },
+      "attribution": "© swisstopo"
     }
   },
   "origin": {

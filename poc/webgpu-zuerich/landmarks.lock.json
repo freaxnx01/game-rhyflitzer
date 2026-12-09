@@ -83,5 +83,38 @@
     ],
     "zmax": 460.36,
     "resolved_at": "2026-12-08T21:55:18+00:00"
+  },
+  "fraumuenster": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/fraumuenster.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_13544A1E-8F9D-4201-9DE5-1099793C62AB"
+    ],
+    "zmax": 484.78,
+    "resolved_at": "2026-12-09T09:24:08+00:00"
+  },
+  "st-peter": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/st-peter.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_4CECFDE3-A4E5-4411-A56F-01C4D3C015BD",
+      "ID_9A1A9DBA-EA73-4A5E-8D18-86B05DC5157E"
+    ],
+    "zmax": 478.6,
+    "resolved_at": "2026-12-09T09:31:43+00:00"
   }
 }
