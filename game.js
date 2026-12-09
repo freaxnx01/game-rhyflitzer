@@ -37,7 +37,7 @@ import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTr
 import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
-import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
+import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, liftRate, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
 import { createLevels } from './levels.js';
 import { flyAllowed, roomFlyClamp, roomFlyCeiling, ROOMS, ROOMS2, roomLayout, shipFrame, RIM, RINGS, ringOf, ringOfStop, liftStopAt, belowKind, levelY, isRingLevel, isRoomLevel } from './rooms.js';
 import { FRIES } from './fries.js';
@@ -4551,12 +4551,13 @@ function stepLift(dt) {
   const level = liftStopAt(LEVELS.id);
   if (level === null) { CAB.visible = false; setFreightPad(false); return; }   // no ride inside a room: only hide the cab if it was still showing
   const onPlatform = inCabin(P.x, P.z, FOOT.on ? 0 : carRadius()) && Math.abs(P.y - levelFloorY()) < 1;
-  const speed = Math.hypot(P.vx, P.vz), ev = LIFT_RIDE.step(dt, { onPlatform, near: nearLiftDoor(P.x, P.z, level, LIFT, speed), level, speed, to: FREIGHT_DEFAULT[level] });
+  const boost = !!keys.KeyN;   // #602: N is "faster" in the car and on foot alike; it only speeds a running ride up, it never starts one
+  const speed = Math.hypot(P.vx, P.vz), ev = LIFT_RIDE.step(dt, { onPlatform, near: nearLiftDoor(P.x, P.z, level, LIFT, speed), level, speed, to: FREIGHT_DEFAULT[level], boost });
   for (const e of ev) liftEvent(e);
   setFreightPad(onPlatform && level === LIFT_RIDE.cabin);
   for (const doorLevel of FREIGHT_STOPS) { const m = LIFT_DOORS[doorLevel]; if (m) m.position.y = m.userData.y0 + LIFT.door.h / 2 + LIFT_RIDE.doorAt(doorLevel) * (LIFT.door.h + 0.2); }
   CAB_WALL_MAT.opacity = CAB_CAP_MAT.opacity = LIFT_RIDE.gate; CAB.visible = LIFT_RIDE.busy && LIFT_RIDE.gate > 0; if (CAB.visible) {   // #382: the cab fades in as the door shuts and out as it opens, no cut
-    { const c = cabCentre(LIFT, P.y, 3.5); CAB.position.set(c.x, c.y, c.z); } CAB_WALL_MAT.map.offset.y += shaftScrollDelta(LIFT_RIDE.dir, LIFT_RIDE.phase, dt); }
+    { const c = cabCentre(LIFT, P.y, 3.5); CAB.position.set(c.x, c.y, c.z); } CAB_WALL_MAT.map.offset.y += shaftScrollDelta(LIFT_RIDE.dir, LIFT_RIDE.phase, dt * liftRate(boost)); }   // #602: the shaft walls fly past at the ride's own rate
   const fl = LIFT_RIDE.floor(); liftIndicator(fl === null ? null : String(fl).replace('-', '−'));
 }
 // #361: the dark switch. On the ring level, entering spoke k builds room k's meshes; by position and with hysteresis (underground.js)
@@ -4572,7 +4573,8 @@ function stepSpokes() {
 function liftEvent(e) {
   if (e.type === 'start') { stopAuto('reset'); P.vx = P.vz = P.vy = 0; if (R.state === 'racing' || R.state === 'armed') R.jumped = true; SFX.hum(LIFT_RIDE.times.close + e.ride + LIFT_RIDE.times.open); }
   else if (e.type === 'switch') liftSwitch(e.to);
-  else if (e.type === 'done' && e.dir === 'down' && HIDE && !HIDE.found) foundHideout();
+  else if (e.type === 'done') { SFX.humStop();   // #602: the hum ends with the ride, however fast it was
+    if (e.dir === 'down' && HIDE && !HIDE.found) foundHideout(); }
 }
 function parkCarAt([x, z, th], y) { FOOT.car = { ...FOOT.car, x, z, y, th }; car.position.set(x, y, z); car.rotation.set(0, -th, 0); }   // #489: the walker's car rides along
 // #361: down lands in the tunnel ring (built on the first ride, #308: only its own meshes exist, not any room's); up lands
@@ -4655,6 +4657,7 @@ const SFX = (() => {
   function applySound() { muted = !snd.on; save(SETTINGS_STORE.sound, snd.on ? 1 : 0); save(SETTINGS_STORE.soundVol, snd.vol); if (ac) ac.master.gain.setTargetAtTime(soundGain(snd.on, snd.vol), ac.currentTime, 0.02); }
   const knockAt = {}, kn = { played: 0, last: null }, gate = { t: -Infinity, s: 0 }, rec = { count: 0, last: null };   // #104: the crash retrigger gate, and what it let through (for the tests)
   const steps = { count: 0 }; let tyreAt = -1, siren = null; const tyreHits = { count: 0, last: null };   // #416
+  let humVoice = null;   // #602: the lift hum that is running, so a boosted ride can cut it short when it arrives
   const bv = new Map();   // #709: bus key -> { eng, es }, the Postauto engine voices
   // #842 (D1): a.mix is the hub (0.5) into the limiter; a.master is the effects bus at the sound level. The radio bypasses the effects bus, so Sound off leaves the music playing
   const ctx = () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const limit = ac.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 12; limit.connect(ac.destination); ac.limit = limit; const hub = ac.createGain(); hub.gain.value = 0.5; hub.connect(limit); ac.mix = hub; const master = ac.createGain(); master.gain.value = soundGain(snd.on, snd.vol); master.connect(hub); ac.master = master; } if (ac.state === 'suspended' && !holds.size) ac.resume(); return ac; };   // the limiter catches a horn, the engine and a crash landing at once; ac.limit feeds the recording too (#749)
@@ -4683,7 +4686,9 @@ const SFX = (() => {
     // a footstep on foot: a soft thud and a short scuff, slightly different every time
     step() { if (muted || holds.size) return; const a = ctx(), t = a.currentTime, v = stepVoice(Math.random(), Math.random()), o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(v.freq, t); o.frequency.exponentialRampToValueAtTime(v.freq * 0.55, t + 0.09); g.gain.setValueAtTime(v.gain * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.connect(g); g.connect(a.master); o.start(t); o.stop(t + 0.12); burst(0.05, v.cutoff, 0.7, v.gain); steps.count++; },
     // #277: the lift's hum, a 55 Hz sawtooth through a low-pass for `dur` seconds
-    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.master); o.start(); o.stop(a.currentTime + dur + 0.05); },
+    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.master); o.start(); o.stop(a.currentTime + dur + 0.05); humVoice = { o, g }; },
+    // #602: the hum was scheduled for the unboosted ride, so a ride sped up with N has to fade it out on arrival instead of letting it drone on
+    humStop() { if (!humVoice || !ac) return; const { o, g } = humVoice; humVoice = null; const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.2); try { o.stop(t + 0.25); } catch (e) { } },   // o.stop throws once the voice has already ended
     horn() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, VEH.sound.horn, a.currentTime); },
     hornAt(horn, g) { if (muted || holds.size || g < 0.02) return; const a = ctx(); playHorn(a, a.master, { ...horn, gain: horn.gain * g }, a.currentTime); },   // #1112: the other player's horn, scaled by the distance falloff (the sender's preset when known)
     whistle() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, WHISTLE, a.currentTime); },
