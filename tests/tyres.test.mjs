@@ -171,3 +171,22 @@ test('step_CarDrivenThroughYardStacksAt50kmh_CollapsesThemAndTheyComeToRest', ()
   Object.assign(car, FAR); run(P, 30, car);
   const s = P.state(); assert.ok(s.displaced > s.count * 0.15, `displaced ${s.displaced} of ${s.count}`); assert.equal(s.awake, 0);
 });
+
+// ---- #1418: a stack one player knocks over is reported once, and a shove from the network makes it fall without echoing ----
+test('step_CarHitsOneStack_ReportsThatStackOnce', () => {
+  const P = createTyrePhysics(C, [{ x: 0, z: 0, n: 5 }, { x: 5, z: 0, n: 5 }], 0), seen = [];
+  for (let k = 0; k < 120; k++) seen.push(...P.step(1 / 60, { x: -3 + k * 0.1, y: 0, z: 0, th: 0, vx: 6, vz: 0, l: 4, w: 1.8, h: 1.4 }).stacks);
+  const first = seen.filter(e => e.stack === 0);
+  assert.equal(first.length, 1); assert.ok(Math.abs(first[0].a) < 0.5 && first[0].v > 1);
+});
+test('pushStack_SleepingStack_FallsOnceAndIsNotEchoed', () => {
+  const P = createTyrePhysics(C, [{ x: 0, z: 0, n: 8 }], 0), echoed = [];
+  assert.equal(P.pushStack(0, 0, 8), true);
+  for (let k = 0; k < 240; k++) echoed.push(...P.step(1 / 60, null).stacks);
+  assert.ok(P.state().displaced >= 4); assert.equal(echoed.length, 0); assert.equal(P.pushStack(0, 0, 8), false);
+});
+test('pushStack_UnknownStack_IsRefused_AndResetRearms', () => {
+  const P = createTyrePhysics(C, [{ x: 0, z: 0, n: 3 }], 0);
+  assert.equal(P.pushStack(7, 0, 5), false); assert.equal(P.pushStack(-1, 0, 5), false);
+  assert.equal(P.pushStack(0, 1, 6), true); P.reset(); assert.equal(P.pushStack(0, 1, 6), true);
+});
