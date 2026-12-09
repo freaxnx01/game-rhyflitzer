@@ -159,11 +159,11 @@ test('pontoonAllowed_nonFiniteTime_dropped', () => {
   assert.equal(pontoonAllowed({}, 1, NaN), false);
 });
 
-test('pontoonHostOp_LayWhileDeckStands_IsAMove', () => {
-  assert.equal(pontoonHostOp(false, 'lay'), 'lay');
-  assert.equal(pontoonHostOp(true, 'lay'), 'move');
-  assert.equal(pontoonHostOp(true, 'take'), 'take');
-  assert.equal(pontoonHostOp(false, 'take'), null);
-  assert.equal(pontoonHostOp(true, 'sync'), null);
-  assert.equal(pontoonHostOp(false, undefined), null);
+// #1415: one bridge per player -- a lay while the sender's own deck stands moves it; a take needs the named owner's deck
+test('pontoonHostOp_PerOwner', () => {
+  assert.equal(pontoonHostOp(false, 'lay', false), 'lay');
+  assert.equal(pontoonHostOp(true, 'lay', false), 'move');    // the sender's own deck stands
+  assert.equal(pontoonHostOp(false, 'take', true), 'take');   // someone's deck stands
+  assert.equal(pontoonHostOp(false, 'take', false), null);
+  assert.equal(pontoonHostOp(true, 'sync', true), null);
 });

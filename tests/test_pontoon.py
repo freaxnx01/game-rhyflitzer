@@ -189,3 +189,61 @@ def test_a_pontoon_crossing_in_a_present_hunt_is_not_counted(server):
         seat_on_deck(page, (a["x"] + bb["x"]) / 2, (a["z"] + bb["z"]) / 2, bearing(st))
         page.wait_for_function("() => window.__mm.raceFlags().pontoon === true", timeout=120000)
         b.close()
+
+
+@needs_world
+def test_taking_a_bridge_drops_a_driving_car_mid_river_into_the_water(server):
+    """#1415 part 2: a take lowers built from the far end, the shrinking deck lets a car driving mid-river fall
+    into the Rhine -- standing or driving, whoever pressed U (here solo, the host case is the same code)."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        st = build(page)
+        a, bb = st["a"], st["b"]
+        th = bearing(st)
+        mid = ((a["x"] + bb["x"]) / 2, (a["z"] + bb["z"]) / 2)
+        seat_on_deck(page, *mid, th)
+        assert car(page)["bridge"] is True and car(page)["water"] is None
+        page.keyboard.press("KeyU")
+        assert pontoon(page)["dir"] == -1
+        for _ in range(60):                     # 6 s of 0.1 s chunks: the removal (3 s) plus the fall
+            c = car(page)
+            if pontoon(page)["on"] is False and c["bridge"] is False:
+                break
+            pontoon_sim(page, 0.1)
+            c = car(page)
+            page.evaluate("([x, z, th, y]) => window.__mm.sim(x, z, th, 8, 0.1, ['KeyW'], y)", [c["x"], c["z"], th, c["y"]])
+        c = car(page)
+        assert pontoon(page)["on"] is False
+        assert c["bridge"] is False, c
+        assert c["water"] is not None and c["submerged"] is True, c
+        b.close()
+
+
+@needs_world
+def test_taking_a_bridge_lets_a_far_ramp_car_land_on_the_bank(server):
+    """#1415 A5: the far ramp bays lie over land, so a car there leaves the sinking deck's drivable length at once
+    and lands on the bank terrain -- land stays land, it does not fall into the Rhine."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        st = build(page)
+        a, bb, n = st["a"], st["b"], st["len"]
+        th = bearing(st)
+        ux, uz = (bb["x"] - a["x"]) / n, (bb["z"] - a["z"]) / n
+        x, z = a["x"] + ux * (n - 15), a["z"] + uz * (n - 15)     # t = len - 15: on the far ramp, over land
+        seat_on_deck(page, x, z, th)
+        assert car(page)["bridge"] is True
+        page.keyboard.press("KeyU")
+        assert pontoon(page)["dir"] == -1
+        for _ in range(60):                     # the removal, then the fall to the bank
+            c = car(page)
+            if pontoon(page)["on"] is False and c["bridge"] is False and abs(c["y"] - c["terrain"]) < 1e-6:
+                break
+            pontoon_sim(page, 0.1)
+            c = car(page)
+            page.evaluate("([x, z, th, y]) => window.__mm.sim(x, z, th, 0, 0.1, [], y)", [c["x"], c["z"], th, c["y"]])
+        c = car(page)
+        assert pontoon(page)["on"] is False
+        assert c["bridge"] is False, c
+        assert c["water"] is None, c                            # the bank is land, not the Rhine
+        assert abs(c["y"] - c["terrain"]) < 1e-6, c             # it landed on the bank terrain (A5)
+        b.close()
