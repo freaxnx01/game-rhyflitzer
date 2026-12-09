@@ -539,7 +539,7 @@ def test_sprungschanze_stands_on_level_ground_and_launches_on_measured_terrain(s
 @needs_world47
 def test_flugplatz_schupfart_is_listed_and_jumpable(server):
     """#47: 'flugplatz' finds Flugplatz Schupfart under its own chip; #1430: Enter puts the car on the apron beside the Super Cub."""
-    stand = (-1112.0, 4676.0)                    # #1430: the plane's stand (plane.js STAND)
+    stand = (-1112.0, 4676.0)                    # #1430: the plane's stand (plane.js STAND); #1629: J parks beside the plane, 10.3 m away
     with sync_playwright() as p:
         b, page = open_page(p, server)
         page.keyboard.press("KeyJ")

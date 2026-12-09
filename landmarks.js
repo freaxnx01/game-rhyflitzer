@@ -34,7 +34,7 @@ export const LANDMARK_INFO = [
   { name: 'Bahnhof Stein-Säckingen', gemeinde: 'Stein', anchor: 'stationStein' },
   { name: 'Plattform Sisslerfeld', gemeinde: 'Münchwilen', anchor: 'plattform', jump: [330.0, 418.6], look: [304.75, 427.08] },   // #94 / #526: the tower stands on Parzelle 1765 south of the Geuerenstrasse; J lands 25 m east of it on the Geuerenstrasse, looking at it
   { name: 'Reservoir Hübel', gemeinde: 'Münchwilen', at: [-712.8, 1528.2], jump: [-703.3, 1419.1], look: [-703.7, 1423.6] },   // #102: the hideout in the Hübel (always listed, the name keeps the tower secret); J lands on the Hübel looking at the gate (look: the tunnel mouth)
-  { name: 'Flugplatz Schupfart', gemeinde: 'Schupfart', anchor: 'flugplatzSchupfart', jump: [-1102.4, 4673.3], look: [-1112.0, 4676.0], draw: [-1014.6, 4716.9] },   // #47: LSZI on the Tafeljura (r2782819, Gemeinde Schupfart r1684421); #1430: J lands 10 m east of the Super Cub on the apron, facing it; #1417: the random draw keeps the road end where Staffelweg starts (the apron is off the main network)
+  { name: 'Flugplatz Schupfart', gemeinde: 'Schupfart', anchor: 'flugplatzSchupfart', jump: [-1117.3, 4684.8], look: [-1117.4, 4656.8], draw: [-1014.6, 4716.9] },   // #47: LSZI on the Tafeljura (r2782819, Gemeinde Schupfart r1684421); #1629: J parks the car 7 m behind and 7.5 m left of the Super Cub's stand, looking 20 m ahead of the plane, so it stands beside it instead of in front of it; #1417: the random draw keeps the road end where Staffelweg starts (the apron is off the main network)
   { name: 'DSM-Kamin', gemeinde: 'Eiken', anchor: 'dsmChimney' },
   { name: 'Bahnhof Sisseln', gemeinde: 'Eiken', anchor: 'stationSisseln' },
   { name: 'Bahnhof Eiken', gemeinde: 'Eiken', building: 199241726 },
