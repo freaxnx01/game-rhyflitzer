@@ -16,9 +16,9 @@ PIN = """(() => { const real = window.matchMedia.bind(window);
     if (s === '(any-pointer:fine)') return fake(anyFine);
     return real(q); }; })()"""
 
-NO_SHARE = """() => { Object.defineProperty(Navigator.prototype, 'share', { configurable: true, get: () => undefined });
+NO_SHARE = """(() => { Object.defineProperty(Navigator.prototype, 'share', { configurable: true, get: () => undefined });
   Object.defineProperty(Navigator.prototype, 'clipboard', { configurable: true,
-    get: () => ({ writeText: (t) => { window.__copied = t; return Promise.resolve(); } }) }); }"""
+    get: () => ({ writeText: (t) => { window.__copied = t; return Promise.resolve(); } }) }); })()"""
 
 
 def pin_pointer(ctx, coarse, any_fine):
@@ -26,11 +26,13 @@ def pin_pointer(ctx, coarse, any_fine):
     ctx.add_init_script(PIN % (str(coarse).lower(), str(any_fine).lower()))
 
 
-def open_page(p, server, coarse, any_fine, viewport=(390, 844), query=""):
+def open_page(p, server, coarse, any_fine, viewport=(390, 844), query="", stub_share=False):
     """has_touch without is_mobile (see test_touch_controls.py): index.html has no <meta name=viewport>."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=coarse, locale="en-US")
     pin_pointer(ctx, coarse, any_fine)
+    if stub_share:
+        ctx.add_init_script(NO_SHARE)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -89,18 +91,22 @@ def test_synthetic_key_keeps_it_real_key_hides_it(server):
 
 def test_share_copies_link_without_share_api(server):
     with sync_playwright() as p:
-        b, page, errors = open_page(p, server, coarse=True, any_fine=False, query="?region=hochrhein")
-        page.add_init_script(NO_SHARE)
-        page.reload(timeout=T)
-        page.wait_for_function(READY, timeout=T)
+        b, page, errors = open_page(p, server, coarse=True, any_fine=False, query="?region=hochrhein", stub_share=True)
         page.locator("#kbhintshare").click()
-        copied = page.evaluate("() => ({ url: window.__copied, live: location.origin + location.pathname })")
-        assert page.text_content("#kbhintshare") == "Link copied"
-        page.wait_for_function("() => document.getElementById('kbhintshare').textContent === 'Share link'", timeout=10000)
+        # the "Link copied" feedback lasts 2 s, and every page round trip is slower than that in the headless game:
+        # sample the button text inside the page, before and after the revert.
+        got = page.evaluate("""() => new Promise((resolve) => {
+          const btn = document.getElementById('kbhintshare');
+          const seen = [];
+          const timer = setInterval(() => seen.push(btn.textContent), 250);
+          setTimeout(() => { clearInterval(timer);
+            resolve({ url: window.__copied, live: location.origin + location.pathname, seen }); }, 2600); })""")
         assert errors == []
         b.close()
-    assert copied["url"] == copied["live"], copied                  # the start page without a ?region= query
-    assert copied["url"].endswith("/index.html"), copied
+    assert got["url"] == got["live"], got                            # the start page without a ?region= query
+    assert got["url"].endswith("/index.html"), got
+    assert "Link copied" in got["seen"], got
+    assert got["seen"][-1] == "Share link", got                      # the feedback passes, the button reads as before
 
 
 def test_keyboard_hint_hidden_on_desktop(server):
