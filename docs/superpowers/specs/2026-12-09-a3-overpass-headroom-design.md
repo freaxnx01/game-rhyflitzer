@@ -14,7 +14,7 @@ The issue's table was measured on 2026-11-17. Since then two changes landed that
 - **#1152** — every drivable road, the A3 included, carries a smoothed swissALTI3D height profile (`r.zp`,
   `pipeline/road_profiles.py`, σ 15 m for motorways). The motorway ribbon follows it (`roadSurfH`).
 
-Re-measured at the 20 crossings (10 decks × 2 carriageways, incl. the A3 decks w4988494 / w4988504 over the
+Re-measured at the 20 crossings (9 decks × 2 carriageways, plus the A3 decks w4988494 / w4988504 once each over the
 motorway_link w60610916). `surface` = deck surface − motorway surface (the issue's measure: `max(__mm.ground(x, z, 1e4),
 rayHits.roadOsm, rayHits.motorway)` − `__mm.ground(x, z, roadSurf + 2)`), `underside` = drawn deck ledge
 (`rayHits.retaining`, 0.9 m under the surface) − motorway surface:
@@ -81,7 +81,7 @@ file alone).
 
 - **Crossings from the data:** every segment hit between a `bridge` road and a non-bridge `motorway` /
   `motorway_link` road with a lower `layer`, at least `DECK_END_GAP` (1 m, `world.js:208`) along the deck from both
-  deck ends. Today exactly the 20 rows above (data-only test, no browser): count 20, the 10 deck ids above.
+  deck ends. Today exactly the 20 rows above (data-only test, no browser): count 20, the 11 deck ids above.
 - **Headroom** at each crossing: `surface ≥ 4.5`, `underside ≥ 3.9` (lowest today 3.98; a regression floor, not a
   norm), `low − ribbon ≤ 0.05`.
 - **No dip:** ±40 m along the carriageway, 1 m steps: `low − ribbon ≤ 0.05` everywhere, no 1 m step > 0.5 m.
@@ -92,7 +92,7 @@ file alone).
 
 ## Acceptance criteria
 
-1. `tests/test_a3_overpass_headroom.py` exists and finds exactly the 20 crossings (10 decks) from the world file.
+1. `tests/test_a3_overpass_headroom.py` exists and finds exactly the 20 crossings (11 decks) from the world file.
 2. At all 20: deck surface − motorway surface ≥ 4.5 m; drawn underside − motorway surface ≥ 3.9 m; the drivable
    surface under the deck is the motorway ribbon (≤ 0.05 m above it).
 3. ±40 m along each carriageway: no point > 0.05 m above the ribbon, no 1 m step > 0.5 m.
