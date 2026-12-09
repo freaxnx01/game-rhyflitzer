@@ -41,7 +41,10 @@ class FakeSolid extends FakeGeometry {
   constructor() { super(); this.setAttribute('position', new FakeAttribute(new Float32Array(24 * 3), 3)); }
 }
 class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
-class FakeInstanced extends FakeMesh { constructor(geometry, material, count) { super(geometry, material); this.count = count; } }
+class FakeInstanced extends FakeMesh {
+  constructor(geometry, material, count) { super(geometry, material); this.count = count; this.isInstancedMesh = true; this.disposed = 0; }
+  dispose() { this.disposed += 1; }
+}
 class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
 class FakeMatrix { compose() { return this; } toArray() {} }
 class FakeVector { constructor(...v) { this.v = v; } set() { return this; } }
@@ -169,17 +172,86 @@ test('buildTile_everyGeometryHasTileCell', () => {
 test('buildTile_yieldsPerStage', () => {
   for (const stages of [DETAIL_STAGES, ['terrain'], ['terrain', 'roads']]) {
     const steps = buildTile(view.tile('2_2'), view, stubCache(), stages, fakeLib);
-    let yields = 0;
+    const named = [];
+    let inner = 0;
     let step = steps.next();
     while (!step.done) {
-      yields++;
+      if (step.value === undefined) inner++;
+      else named.push(step.value);
       step = steps.next();
     }
-    assert.equal(yields, stages.length);
+    assert.deepEqual(named, stages);
+    assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
   assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
+});
+
+// The streamer runs build steps for a few milliseconds per frame: no step may take long. Measured on the heaviest fixture tiles
+// (the HB rail field, the most buildings, the Limmat bridges) after one warm-up build. Each step is timed in three builds and its
+// fastest time counts, so a garbage collection that happens to fall into a step does not fail the test.
+test('buildTile_stepsAreShort', () => {
+  build('1_1');
+  const stepTimes = (id) => {
+    const times = [];
+    const steps = buildTile(view.tile(id), view, stubCache(), DETAIL_STAGES, fakeLib);
+    for (;;) {
+      const t0 = performance.now();
+      const step = steps.next();
+      times.push(performance.now() - t0);
+      if (step.done) return times;
+    }
+  };
+  const fastest = [];
+  for (const id of ['1_1', '2_1', '2_2', '1_2']) {
+    const runs = [stepTimes(id), stepTimes(id), stepTimes(id)];
+    fastest.push(...runs[0].map((_, k) => Math.min(...runs.map((run) => run[k]))));
+  }
+  const max = Math.max(...fastest);
+  console.log(`build steps: ${fastest.length}, slowest ${max.toFixed(2)} ms`);
+  assert.ok(max < 4, `the slowest build step takes ${max} ms`);
+});
+
+// #1551: a tile's colours depend on its own file alone, so on every shared edge two tiles built each with nothing else loaded
+// colour the edge vertices exactly alike.
+test('buildTile_edgeColoursMatchBuiltAlone', () => {
+  const { cols, rows } = FIXTURE_GRID;
+  const edges = new Map();
+  for (const id of out.tiles.keys()) {
+    const alone = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+    alone.addTile(id, out.tiles.get(id));
+    const steps = buildTile(alone.tile(id), alone, stubCache(), ['terrain'], fakeLib);
+    let step;
+    do step = steps.next(); while (!step.done);
+    const geometry = step.value.children[0].geometry;
+    const [positions, colors, paved] = ['position', 'color', 'paved'].map((name) => geometry.getAttribute(name).array);
+    const top = 146 * 146;   // the skirt copies come after the surface
+    const byPoint = new Map();
+    for (let v = 0; v < top; v++) byPoint.set(`${positions[v * 3]},${positions[v * 3 + 2]}`, [colors[v * 3], colors[v * 3 + 1], colors[v * 3 + 2], paved[v]]);
+    edges.set(id, byPoint);
+  }
+  let vertical = 0;
+  let checked = 0;
+  let differing = 0;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      for (const [di, dj] of [[1, 0], [0, 1]]) {
+        if (i + di >= cols || j + dj >= rows) continue;
+        const [a, b] = [edges.get(`${i}_${j}`), edges.get(`${i + di}_${j + dj}`)];
+        for (const [point, colour] of a) {
+          const other = b.get(point);
+          if (!other) continue;
+          checked++;
+          if (di === 1) vertical++;
+          if (colour.some((value, k) => value !== other[k])) differing++;
+        }
+      }
+    }
+  }
+  assert.equal(vertical, 1752);
+  assert.equal(checked, 2 * 1752);
+  assert.equal(differing, 0, `${differing} of ${checked} shared edge vertices differ`);
 });
 
 test('buildTile_userData', () => {
@@ -225,9 +297,12 @@ test('buildGlobalWater_waterAndStreams', () => {
 
 test('disposeTile_keepsMaterials', () => {
   const materials = stubCache();
-  const group = build('1_2', materials);
+  const group = build([...out.tiles.keys()].find((key) => view.tile(key).data.rail.tracks.length > 3), materials);
   const meshes = meshesOf(group);
   disposeTile(group);
   for (const mesh of meshes) assert.ok(mesh.geometry.disposed >= 1, `${mesh.name} geometry not disposed`);
+  const instanced = meshes.filter((mesh) => mesh.isInstancedMesh);
+  assert.ok(instanced.some((mesh) => mesh.name === 'lamp-posts') && instanced.some((mesh) => mesh.name === 'rail-sleepers'));
+  for (const mesh of instanced) assert.equal(mesh.disposed, 1, `${mesh.name}: its instance buffers are not freed`);
   for (const material of materials.all()) assert.equal(material.disposed, 0, material.key);
 });

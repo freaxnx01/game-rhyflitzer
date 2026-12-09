@@ -3,6 +3,14 @@
 // installed (the tests inject fakes through `lib`); only the polygon triangulation is three's (ShapeUtils, earcut).
 import { threeLib, addTileCell } from './zuerich-tile-fade.js';
 
+/** Runs a build generator (one that yields between bounded steps) to its end and returns its value. */
+export function finish(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 export const emptySurface = () => ({ positions: [], indices: [], uvs: [] });
 
 /** Appends `part` ({ positions, indices, uvs? }) to `out`; uvs are kept only while every part has them. */

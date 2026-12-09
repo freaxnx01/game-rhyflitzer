@@ -6,7 +6,7 @@
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
-import { capSurface, surfaceGeometry } from './zuerich-surface.js';
+import { capSurface, surfaceGeometry, finish } from './zuerich-surface.js';
 import { memoCache } from './zuerich-ground.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
 
@@ -94,8 +94,8 @@ function addParapets(piece, ys, stone) {
   }
 }
 
-// A railing: a top and a mid bar along each side, and a post every few metres.
-function addRailings(piece, ys, steel) {
+// A railing: a top and a mid bar along each side, and a post every few metres. A generator: it yields after each side.
+function* addRailings(piece, ys, steel) {
   const deck = stretch(piece, ys, ...piece.runs);
   if (deck.pts.length < 2) return;
   const bar = RAIL.bar / 2;
@@ -107,6 +107,7 @@ function addRailings(piece, ys, steel) {
     for (let d = piece.runs[0]; d <= piece.runs[1] + 1e-6; d += RAIL.posts) {
       addPost(piece, d, lateral, steel);
     }
+    yield;
   }
 }
 
@@ -233,21 +234,35 @@ function addDeckArea(area, groundAt, buffers, lib) {
 /**
  * The plain surfaces ({ positions, indices }) of every bridge piece and deck area: { concrete, stone, steel }. `areas` come from
  * createBridges or bridgesFromPieces, each with its parapets already left open where a carriageway meets its outline
- * (area.parapets).
+ * (area.parapets). A generator: it yields after every deck area and within every piece (#1551: the streamer's steps).
  */
-export function bridgeBuffers(pieces, areas, groundAt, lib = threeLib) {
+export function* bridgeBufferSteps(pieces, areas, groundAt, lib = threeLib) {
   const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers() };
-  for (const area of areas) addDeckArea(area, groundAt, buffers, lib);
+  for (const area of areas) {
+    addDeckArea(area, groundAt, buffers, lib);
+    yield;
+  }
   for (const piece of pieces) {
-    const ys = surfaceHeights(piece);
-    addSlab(piece, ys, buffers.concrete, groundAt);
-    if (piece.crossing) continue;   // a footway across a road deck: it is the carriageway's own surface, no railing, no pier
-    if (piece.foot) addRailings(piece, ys, buffers.steel);
-    else addParapets(piece, ys, buffers.stone);
-    addPiers(piece, groundAt, buffers.concrete);
+    yield* addPiece(piece, groundAt, buffers);
+    yield;
   }
   return buffers;
 }
+
+
+// One piece in three steps: slab, railings or parapets, piers (a long footbridge's railing posts alone take a millisecond or two).
+function* addPiece(piece, groundAt, buffers) {
+  const ys = surfaceHeights(piece);
+  addSlab(piece, ys, buffers.concrete, groundAt);
+  if (piece.crossing) return;   // a footway across a road deck: it is the carriageway's own surface, no railing, no pier
+  yield;
+  if (piece.foot) yield* addRailings(piece, ys, buffers.steel);
+  else addParapets(piece, ys, buffers.stone);
+  yield;
+  addPiers(piece, groundAt, buffers.concrete);
+}
+
+export const bridgeBuffers = (pieces, areas, groundAt, lib = threeLib) => finish(bridgeBufferSteps(pieces, areas, groundAt, lib));
 
 const STRUCTURES = [
   ['bridge-slabs', 'concrete', 0x9b9a94, 0.85],
@@ -257,10 +272,11 @@ const STRUCTURES = [
 
 /**
  * The bridges of one tile (or of the whole slice) as a group of at most three meshes (slabs, parapets, railings). Materials
- * `bridge/structure/concrete|stone|steel` (layer detail) from `materials`; `cell` stamps every geometry (null: none).
+ * `bridge/structure/concrete|stone|steel` (layer detail) from `materials`; `cell` stamps every geometry (null: none). A generator
+ * that yields between bounded steps; buildBridgeTile runs it to the end.
  */
-export function buildBridgeTile(pieces, areas, groundAt, materials, cell, lib = threeLib) {
-  const buffers = bridgeBuffers(pieces, areas, groundAt, lib);
+export function* bridgeTileSteps(pieces, areas, groundAt, materials, cell, lib = threeLib) {
+  const buffers = yield* bridgeBufferSteps(pieces, areas, groundAt, lib);
   const group = new lib.THREE.Group();
   group.name = 'bridges';
   for (const [name, kind, colour, roughness] of STRUCTURES) {
@@ -275,6 +291,8 @@ export function buildBridgeTile(pieces, areas, groundAt, materials, cell, lib = 
   }
   return group;
 }
+
+export const buildBridgeTile = (...args) => finish(bridgeTileSteps(...args));
 
 /** The whole slice's bridges (pieces and deck areas), added to the scene as one group. */
 export function buildBridgeStructures(scene, pieces, terrain, areas = []) {

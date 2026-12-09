@@ -12,7 +12,8 @@ function distanceToSegment(px, pz, [ax, az, bx, bz]) {
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
-function addPolyline(grid, points, closed) {
+/** Adds one polyline (a building outline with `closed`) to a pavement index, so an index can be built a few sources at a time. */
+export function addPavementLine(grid, points, closed) {
   const count = closed ? points.length : points.length - 1;
   for (let i = 0; i < count; i++) {
     const a = points[i];
@@ -23,11 +24,13 @@ function addPolyline(grid, points, closed) {
 
 /** A spatial index of every building edge and road segment, each registered in the cells within PAVE_RADIUS of it. */
 export function buildPavementIndex(buildings, roads) {
-  const grid = makeGrid(CELL);
-  for (const building of buildings) addPolyline(grid, building.ring, true);
-  for (const road of roads) addPolyline(grid, road.pts, false);
+  const grid = emptyPavementIndex();
+  for (const building of buildings) addPavementLine(grid, building.ring, true);
+  for (const road of roads) addPavementLine(grid, road.pts, false);
   return grid;
 }
+
+export const emptyPavementIndex = () => makeGrid(CELL);
 
 /** Distance from (x, z) to the nearest building edge or road segment, or Infinity when none is within PAVE_RADIUS. */
 export function distanceToPavementSource(grid, x, z) {
@@ -36,5 +39,14 @@ export function distanceToPavementSource(grid, x, z) {
   return best <= PAVE_RADIUS ? best : Infinity;
 }
 
-/** The rule: paved within PAVE_RADIUS of a building footprint or a road centreline, grass further away. */
-export const isPaved = (grid, x, z) => distanceToPavementSource(grid, x, z) !== Infinity;
+/**
+ * The rule: paved within PAVE_RADIUS of a building footprint or a road centreline, grass further away. The same answer as
+ * distanceToPavementSource(...) !== Infinity, but it reads the point's one cell and stops at the first source in reach: it runs
+ * for every ground vertex of a tile (#1551: within the streamer's few milliseconds per frame).
+ */
+export function isPaved(grid, x, z) {
+  const segments = grid.m.get(`${Math.floor(x / grid.cell)},${Math.floor(z / grid.cell)}`);
+  if (!segments) return false;
+  for (const segment of segments) if (distanceToSegment(x, z, segment) <= PAVE_RADIUS) return true;
+  return false;
+}

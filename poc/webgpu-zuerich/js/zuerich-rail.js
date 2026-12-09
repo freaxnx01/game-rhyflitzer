@@ -673,7 +673,20 @@ function cellInBox(origin, i, j, box) {
  * With `box` ({ x0, x1, z0, z1 }, on the grid's lines) only the cells whose centre lies in the half-open box are emitted: the bed of
  * one tile, which the other tiles' beds complete exactly.
  */
-export function bedSurface(tracks, groundAt, origin, box = null) {
+export const bedSurface = (tracks, groundAt, origin, box = null) => finishSteps(bedSurfaceSteps(tracks, groundAt, origin, box));
+
+function finishSteps(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// #1551: grid cells of the bed per step of bedSurfaceSteps (the streamer may stop between steps)
+const BED_BATCH = 30;
+
+/** bedSurface as a generator that yields every BED_BATCH grid cells and returns the surface. */
+export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   const cell = TRACK.bedCell;
   const reach = TRACK.bedHalf + 2 * cell;
   const near = segmentIndex(tracks, reach);
@@ -745,9 +758,11 @@ export function bedSurface(tracks, groundAt, origin, box = null) {
     }
   }
 
+  let done = 0;
   for (const key of bedCells(tracks, origin, TRACK.bedHalf)) {
     const [i, j] = key.split(',').map(Number);
     if (box && !cellInBox(origin, i, j, box)) continue;
+    if (++done % BED_BATCH === 0) yield;
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
     if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
     clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)

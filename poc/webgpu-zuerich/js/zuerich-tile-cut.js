@@ -24,12 +24,16 @@ import { prepareDistricts } from './zuerich-districts.js';
 import { startPose } from './zuerich-start.js';
 import { SPOTS } from './zuerich-spots.js';
 import { isDrivable } from './zuerich-patrol-route.js';
+import { PAVE_RADIUS } from './zuerich-pavement.js';
 
 export const FORMAT_VERSION = 1;
 export const COARSE_STEP = 20;        // m between the samples of coarse.zth
 export const BRIDGE_REACH = 700;      // m: a bridge piece may reach this far outside its home tile
 const FAR_BELOW = 2;                  // m: a far-city box starts this far under the ground at the building's centre
 const MAP_TOLERANCE = 1;              // m: Douglas-Peucker tolerance of the big map's roads (then rounded to 1 m)
+// m: the forest, field and park rings of a tile's `ground` reach this far past its box, so a vertex on the tile edge lies inside
+// the clip on both sides and gets the same colour from either tile (any margin > 0 does; one 4 m sample is plenty)
+export const GROUND_MARGIN = 4;
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const round = (value, unit) => Math.round(value / unit) * unit;
@@ -193,13 +197,37 @@ function cutRings(items, box) {
   return out;
 }
 
-function cutParks(parks, tile) {
-  for (const park of parksInBox({ parks, trees: [] }, tile.box).parks) {
-    const ring = clipRing(park.ring, tile.box);
+function cutParks(parks, box) {
+  const out = [];
+  for (const park of parksInBox({ parks, trees: [] }, box).parks) {
+    const ring = clipRing(park.ring, box);
     if (ring.length < 3) continue;
-    const holes = park.holes.filter((hole) => ringTouches(hole, tile.box)).map((hole) => clipRing(hole, tile.box)).filter((hole) => hole.length >= 3);
-    tile.parks.push({ ...park, ring, holes });
+    const holes = park.holes.filter((hole) => ringTouches(hole, box)).map((hole) => clipRing(hole, box)).filter((hole) => hole.length >= 3);
+    out.push({ ...park, ring, holes });
   }
+  return out;
+}
+
+const grown = (box, margin) => ({ x0: box.x0 - margin, x1: box.x1 + margin, z0: box.z0 - margin, z1: box.z1 + margin });
+
+/**
+ * What colours a tile's ground, so that a tile's colours depend on its own file alone and match its neighbours' on the shared
+ * edge (#1551): `paving`, the polylines that pave (zuerich-pavement.js) within PAVE_RADIUS of the box and are not already whole
+ * in the tile -- every road and rail line, and the other tiles' building outlines (closed) -- clipped to the box grown by
+ * PAVE_RADIUS; and the forest, field and park rings clipped to the box grown by GROUND_MARGIN. For colouring only: nothing here
+ * is drawn or scattered.
+ */
+function groundOf(tile, sources) {
+  const paveBox = grown(tile.box, PAVE_RADIUS);
+  const own = new Set(tile.buildings);
+  const outlines = sources.buildings.filter((building) => !own.has(building)).map((building) => [...building.ring, building.ring[0]]);
+  const lines = [...sources.roads.map((road) => road.pts), ...sources.railLines.map((line) => line.pts), ...outlines];
+  const paving = lines
+    .filter((pts) => ringTouches(pts, paveBox))
+    .flatMap((pts) => clipPolyline(pts, paveBox))
+    .filter((pts) => polylineLength(pts) > 0);
+  const ringBox = grown(tile.box, GROUND_MARGIN);
+  return { paving, forests: cutRings(sources.forests, ringBox), fields: cutRings(sources.fields, ringBox), parks: cutParks(sources.parks, ringBox) };
 }
 
 function boundsOf(lines, pad = 0, bounds = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }) {
@@ -286,7 +314,7 @@ function tileJson(tile, skirt) {
     id: tile.id, box: tile.box, content: tile.content, buildings: tile.buildings, roads: tile.roads,
     rail: { tracks: list(tile.rail?.tracks), lines: list(tile.rail?.lines) },
     bridges: bakePieces({ pieces: tile.bridgePieces, areas: tile.bridgeAreas }), forests: tile.forests, fields: tile.fields, parks: tile.parks,
-    parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt
+    parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt, ground: tile.ground
   };
 }
 
@@ -355,11 +383,15 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
   const derived = derivedIds(world, facadeParams);
   const out = new Map();
   const stats = {};
+  const groundSources = {
+    buildings, roads, railLines: list(rail.lines), forests: list(world.forests), fields: list(world.fields), parks: parks.parks
+  };
   for (const tile of tiles.values()) {
     cutGroundRoads(roads, tile);
     tile.forests = cutRings(list(world.forests), tile.box);
     tile.fields = cutRings(list(world.fields), tile.box);
-    cutParks(parks.parks, tile);
+    tile.parks = cutParks(parks.parks, tile.box);
+    tile.ground = groundOf(tile, groundSources);
     tile.gwr = gwrSubset(gwr, tile.buildings);
     tile.content = contentOf(tile);
     const heights = cutTerrain(terrain, tile.box);

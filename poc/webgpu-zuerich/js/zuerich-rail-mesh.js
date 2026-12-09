@@ -7,7 +7,8 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib` argument.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
-import { TRACK, sleeperSpots, railStrips, railHeads, bedSurface, deckSlabs, chunkSpots, chunkSurface, chunkInReach } from './zuerich-rail.js';
+import { TRACK, sleeperSpots, railStrips, railHeads, bedSurfaceSteps, deckSlabs, chunkSpots, chunkSurface, chunkInReach } from './zuerich-rail.js';
+import { finish } from './zuerich-surface.js';
 
 // the city shading (cityUniforms, noise2D) needs three as well
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -164,20 +165,28 @@ function buildSleepers(lib, spots, material, cell) {
 }
 
 // Each chunk of rails twice: { chunk: { centre, radius }, near, far }, the full rails and their heads.
-function buildRails(lib, tracks, material, cell) {
+// A generator (#1551): it yields after every track and every few chunks, so the streamer may stop between them.
+function* buildRails(lib, tracks, material, cell) {
   const full = { positions: [], indices: [] };
   const heads = { positions: [], indices: [] };
   for (const track of tracks) {
     railStrips(track, full);
     railHeads(track, heads);
+    yield;
   }
   const farOf = new Map(chunkSurface(heads).map((chunk) => [chunk.cell, chunk]));
-  return chunkSurface(full).map((chunk) => {
+  yield;
+  const chunks = chunkSurface(full);
+  yield;
+  const out = [];
+  for (const chunk of chunks) {
     const near = meshOf(lib, 'rail-rails', chunk, material, cell);
     near.geometry.computeBoundingSphere();
     const { center, radius } = near.geometry.boundingSphere;
-    return { chunk: { centre: [center.x, center.y, center.z], radius }, near, far: meshOf(lib, 'rail-rails', farOf.get(chunk.cell), material, cell) };
-  });
+    out.push({ chunk: { centre: [center.x, center.y, center.z], radius }, near, far: meshOf(lib, 'rail-rails', farOf.get(chunk.cell), material, cell) });
+    if (out.length % 4 === 0) yield;
+  }
+  return out;
 }
 
 // Which version of each chunk the eye [x, y, z] gets: the near one within TRACK.detailReach, the far one within `reach`.
@@ -195,7 +204,10 @@ function showChunks(chunks, eye, reach) {
  * emitted only for the cells inside it, so the neighbouring tiles' beds join without a gap or an overlap (no box: the whole bed).
  * `group.userData` = { stats: { drawn, bridges, drawnMetres, sleepers, draws, meshes }, update(eye), sleepersNear(x, z, r), sleepersShown() }.
  */
-export function buildRailTile(tileRail, view, materials, cell, box = null, lib = threeLib) {
+export const buildRailTile = (...args) => finish(railTileSteps(...args));
+
+/** buildRailTile as a generator that yields between bounded steps (#1551: the streamer may stop between them). */
+export function* railTileSteps(tileRail, view, materials, cell, box = null, lib = threeLib) {
   const origin = view.terrainOrigin ?? (box && { x0: box.x0, z0: box.z0 });
   if (!origin) throw new Error('buildRailTile needs a box or a view.terrainOrigin to lay the bed on');
   const tracks = tileRail.tracks;
@@ -205,9 +217,13 @@ export function buildRailTile(tileRail, view, materials, cell, box = null, lib =
   group.name = 'rail';
   const slabs = meshOf(lib, 'rail-slabs', deckSlabs(tracks), materials.get('rail/plain', 'detail', () => plainMaterial(lib, SLAB, 0.85)), cell);
   if (slabs) slabs.castShadow = true;
+  yield;
   const sleepers = buildSleepers(lib, spots, materials.get('rail/sleepers', 'detail', () => createSleeperMaterial(lib)), cell);
-  const rails = buildRails(lib, tracks, materials.get('rail/rails', 'detail', () => createRailMaterial(lib)), cell);
-  const bed = bedSurface(tracks, view.heightAt, origin, box);
+  yield;
+  const rails = yield* buildRails(lib, tracks, materials.get('rail/rails', 'detail', () => createRailMaterial(lib)), cell);
+  yield;
+  const bed = yield* bedSurfaceSteps(tracks, view.heightAt, origin, box);
+  yield;
   const versions = (chunks) => chunks.flatMap(({ near, far }) => [near, far]);
   const parts = [
     ...chunkMeshes(lib, 'rail-bed', bed, materials.get('rail/ballast', 'detail', () => createBallastMaterial(lib)), TRACK.bedChunk, cell),

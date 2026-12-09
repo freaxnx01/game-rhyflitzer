@@ -8,10 +8,10 @@ import { withSkirts } from './zuerich-terrain.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
-import { buildTerrainTile, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
-import { buildRoadTile } from './zuerich-roads.js';
-import { buildRailTile } from './zuerich-rail-mesh.js';
-import { buildBridgeTile } from './zuerich-bridge-mesh.js';
+import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
+import { roadTileSteps } from './zuerich-roads.js';
+import { railTileSteps } from './zuerich-rail-mesh.js';
+import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -30,27 +30,33 @@ const bridgesOf = (context) => {
   return context.bridges;
 };
 
-/** What each stage adds to the tile's group. Task 18 adds `trees`. */
+/**
+ * What each stage adds to the tile's group: generators that yield between bounded steps (each well under the streamer's few
+ * milliseconds per frame). Task 18 adds `trees`.
+ */
 export const STAGES = {
-  terrain({ tile, view, materials, lib, group }) {
-    group.add(buildTerrainTile(tile, view, materials, lib));
+  *terrain({ tile, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, lib));
   },
-  roads(context) {
+  *roads(context) {
     const { tile, view, materials, lib, group } = context;
-    const { surface, lamps, spots } = buildRoadTile(tile.data.roads, view.heightAt, bridgesOf(context), materials, tile.cell, lib);
+    const bridges = bridgesOf(context);
+    yield;
+    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, view.heightAt, bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
   },
-  rail(context) {
+  *rail(context) {
     const { tile, view, materials, lib, group } = context;
-    const rail = buildRailTile(tile.data.rail, view, materials, tile.cell, tile.box, lib);
+    const rail = yield* railTileSteps(tile.data.rail, view, materials, tile.cell, tile.box, lib);
     group.add(rail);
     context.rail = rail.userData;
   },
-  bridges(context) {
+  *bridges(context) {
     const { tile, view, materials, lib, group } = context;
     const { pieces, areas } = bridgesOf(context);
-    group.add(buildBridgeTile(pieces, areas, view.heightAt, materials, tile.cell, lib));
+    yield;
+    group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
   }
 };
 
@@ -69,8 +75,8 @@ function tileStats(group, railGroup, rail) {
 }
 
 /**
- * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields after each of `stages` (DETAIL_STAGES by
- * default) and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
+ * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
+ * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
  * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
  * update, sleepersNear, stats …, or null), stats: { verts, draws } }.
  */
@@ -81,17 +87,23 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
-    build(context);
-    yield;
+    yield* build(context);
+    yield stage;
   }
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail) };
   return group;
 }
 
-/** Frees the tile's geometries. The materials are the shared cache's and stay. */
+/**
+ * Frees what the tile owns: its geometries and the instance buffers of its instanced meshes (lamps, sleepers; InstancedMesh's
+ * dispose frees those and leaves the material). The materials are the shared cache's and stay.
+ */
 export function disposeTile(group) {
-  for (const mesh of meshesOf(group)) mesh.geometry.dispose();
+  for (const mesh of meshesOf(group)) {
+    mesh.geometry.dispose();
+    if (mesh.isInstancedMesh) mesh.dispose();
+  }
 }
 
 // The coarse colours: forest floor in the global forest rings, grass elsewhere, turned towards the pavement grey by `built` (0..1).

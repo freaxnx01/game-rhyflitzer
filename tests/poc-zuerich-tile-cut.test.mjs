@@ -19,7 +19,8 @@ import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.j
 import { prepareRail, sleeperSpots } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { drawnHeight, ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
-import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { cutWorld, GROUND_MARGIN } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { PAVE_RADIUS } from '../poc/webgpu-zuerich/js/zuerich-pavement.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -285,7 +286,7 @@ test('cut_globalAndIndexShape', () => {
   }
   assert.equal(out.index.totals.derived, 21);
   for (const tile of tiles) {
-    assert.deepEqual(Object.keys(tile).sort(), ['box', 'bridges', 'buildings', 'content', 'fields', 'forests', 'gwr', 'id', 'models', 'parkTrees', 'parks', 'rail', 'roads', 'skirt'].sort());
+    assert.deepEqual(Object.keys(tile).sort(), ['box', 'bridges', 'buildings', 'content', 'fields', 'forests', 'ground', 'gwr', 'id', 'models', 'parkTrees', 'parks', 'rail', 'roads', 'skirt'].sort());
     for (const id of Object.keys(tile.gwr)) assert.ok(tile.buildings.some((building) => String(building.id) === id));
     assert.ok(tile.skirt >= 0.5);
     assert.ok(out.index.tiles[tile.id].bytes > out.tiles.get(tile.id).zth.byteLength);
@@ -330,4 +331,22 @@ test('cli_fixture_writesEveryFile', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// #1551 Task 16: what colours a tile's ground reaches past its box -- the paving polylines by PAVE_RADIUS, the forest, field and
+// park rings by GROUND_MARGIN -- so a tile coloured from its own file matches its neighbour on the shared edge.
+test('cut_groundReachesPastTheBox', () => {
+  const within = (box, margin) => ([x, z]) => x >= box.x0 - margin - 1e-9 && x <= box.x1 + margin + 1e-9 && z >= box.z0 - margin - 1e-9 && z <= box.z1 + margin + 1e-9;
+  let pastEdge = 0;
+  for (const { json: tile } of out.tiles.values()) {
+    const { paving, forests, fields, parks } = tile.ground;
+    for (const pts of paving) {
+      assert.ok(pts.length >= 2 && pts.every(within(tile.box, PAVE_RADIUS)), `${tile.id}: paving outside its margin`);
+      if (!pts.every(within(tile.box, 0))) pastEdge++;
+    }
+    for (const item of [...forests, ...fields, ...parks]) assert.ok(item.ring.every(within(tile.box, GROUND_MARGIN)), `${tile.id}: ring outside its margin`);
+    // the tile's own rings are the ground rings cut back to the box: as many or fewer
+    assert.ok(tile.parks.length <= parks.length && tile.forests.length <= forests.length);
+  }
+  assert.ok(pastEdge > 100, `${pastEdge} paving lines reach past a tile edge`);
 });

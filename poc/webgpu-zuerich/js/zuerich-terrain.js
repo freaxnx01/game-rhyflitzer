@@ -29,12 +29,26 @@ export function terrainLines(hdr, box) {
  * THREE.PlaneGeometry splits them and as heightAt interpolates.
  */
 export function terrainSurface(terrain, box) {
+  const steps = terrainSurfaceSteps(terrain, box);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// #1551: rows of the surface per step of terrainSurfaceSteps (a tile's 146 rows in a handful of short steps)
+const ROW_BATCH = 24;
+
+/** terrainSurface as a generator that yields every ROW_BATCH rows (the streamer may stop between steps) and returns it. */
+export function* terrainSurfaceSteps(terrain, box) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
   const columns = xs.length;
   const positions = new Float32Array(columns * zs.length * 3);
-  zs.forEach((z, j) => {
+  for (let j = 0; j < zs.length; j++) {
+    const z = zs[j];
     xs.forEach((x, i) => positions.set([x, heightAt(terrain, x, z), z], (j * columns + i) * 3));
-  });
+    if ((j + 1) % ROW_BATCH === 0) yield;
+  }
   const indices = new Uint32Array((columns - 1) * (zs.length - 1) * 6);
   let next = 0;
   for (let j = 0; j < zs.length - 1; j++) {

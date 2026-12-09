@@ -5,10 +5,10 @@
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { makeGrid, gridAdd, gridQuery, FIELD_KINDS } from '../../../world.js';
 import { heightAt, roadRibbon, pointInRing } from './zuerich-geom.js';
-import { buildPavementIndex, isPaved, PAVE_RADIUS } from './zuerich-pavement.js';
+import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
 import { buildParkIndex, parkGroundAt } from './zuerich-parks.js';
-import { terrainSurface, withSkirts } from './zuerich-terrain.js';
-import { emptySurface, appendSurface, capSurface, surfaceGeometry } from './zuerich-surface.js';
+import { terrainSurface, terrainSurfaceSteps, withSkirts } from './zuerich-terrain.js';
+import { emptySurface, appendSurface, capSurface, surfaceGeometry, finish } from './zuerich-surface.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -27,6 +27,10 @@ const PAVEMENT_VARIATION = 0.12;
 // #1555: OSM parks and squares -- a lawn a little greener than the open grass, and a gravel square's sand
 const PARK_GROUND = { grass: linearColour(0x5f8a3c), gravel: linearColour(0xb3a58a) };
 const STREAM_LIFT = 0.03;
+// #1551: a tile's colouring runs in steps of at most this many pavement sources or vertices (each well under a millisecond in
+// node), so the streamer can stop between them and keep to its few milliseconds per frame.
+const SOURCE_BATCH = 50;
+const COLOUR_BATCH = 200;
 
 // A fixed pseudo-random 0..1 per ground point, so the pavement tone does not change between loads.
 const pavementNoise = (x, z) => {
@@ -70,14 +74,25 @@ const cropColour = (field) => CROP_COLOURS[field.kind] || CROP_COLOURS.meadow;
 
 /**
  * The vertex colours of the ground at `positions` (x, y, z per vertex): forest floor, park ground, pavement (around `buildings`,
- * `roads` and `railLines`, #1553: the ground along the tracks is yard, not meadow), crop colour, else grass. Returns
- * { colors (rgb per vertex), paved (1 where the ground is paved: it darkens when wet) }.
+ * `roads`, `railLines` and the plain polylines `paving`; #1553: the ground along the tracks is yard, not meadow), crop colour,
+ * else grass. A generator that yields between bounded steps and returns { colors (rgb per vertex), paved (1 where the ground is
+ * paved: it darkens when wet) }.
  */
-export function groundColours(positions, { buildings = [], roads = [], railLines = [], forests = [], fields = [], parks = [] }) {
-  const pavement = buildPavementIndex(buildings, [...roads, ...railLines]);
+export function* groundColourSteps(positions, { buildings = [], roads = [], railLines = [], paving = [], forests = [], fields = [], parks = [] }) {
+  const pavement = emptyPavementIndex();
+  const lines = [
+    ...buildings.map((building) => [building.ring, true]),
+    ...[...roads, ...railLines].map((line) => [line.pts, false]),
+    ...paving.map((pts) => [pts, false])
+  ];
+  for (let k = 0; k < lines.length; k++) {
+    addPavementLine(pavement, ...lines[k]);
+    if ((k + 1) % SOURCE_BATCH === 0) yield;
+  }
   const fieldIndex = indexRings(fields, cropColour);
   const forestIndex = indexRings(forests, () => FOREST_FLOOR);
   const parkIndex = buildParkIndex(parks);
+  yield;
 
   const count = positions.length / 3;
   const colors = new Float32Array(count * 3);
@@ -94,9 +109,12 @@ export function groundColours(positions, { buildings = [], roads = [], railLines
     colors[i * 3 + 1] = shade.g * tone;
     colors[i * 3 + 2] = shade.b * tone;
     paved[i] = isStreet ? 1 : 0;
+    if ((i + 1) % COLOUR_BATCH === 0) yield;
   }
   return { colors, paved };
 }
+
+export const groundColours = (positions, sources) => finish(groundColourSteps(positions, sources));
 
 /** A ground mesh of `surface` in `colours` ({ colors, paved }), named `name`, receiving shadows. */
 export function groundMesh(surface, colours, material, cell, name, lib = threeLib) {
@@ -109,35 +127,24 @@ export function groundMesh(surface, colours, material, cell, name, lib = threeLi
 
 export const createTerrainMaterial = () => city.createTerrainMaterial();
 
-// What paves a tile's ground: its own buildings and roads, and those of the loaded tiles within PAVE_RADIUS of its box, so the
-// pavement runs on across the tile edge (a building just over the edge paves this side too).
-function pavementSources(tile, view) {
-  const { box, data } = tile;
-  if (!view.buildingsNear) return { buildings: data.buildings, roads: data.roads };
-  const [cx, cz] = [(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2];
-  const reach = Math.hypot(box.x1 - box.x0, box.z1 - box.z0) / 2 + PAVE_RADIUS;
-  return {
-    buildings: [...new Set([...data.buildings, ...view.buildingsNear(cx, cz, reach)])],
-    roads: [...new Set([...data.roads, ...view.roadsNear(cx, cz, reach)])]
-  };
-}
-
 /**
  * The terrain of one tile (a TileRecord, zuerich-tiled-world.js): its 4 m heights over its box with skirts `data.skirt` deep,
- * coloured from its forests, fields, parks and pavement. One mesh, material `terrain` (layer detail), stamped with the tile's cell.
+ * coloured from its own file alone (its buildings and `data.ground`: the paving polylines and the forest, field and park rings
+ * that reach past its box, zuerich-tile-cut.js), so its edge matches the neighbour's whatever is loaded. One mesh, material
+ * `terrain` (layer detail), stamped with the tile's cell. A generator that yields between bounded steps and returns the mesh.
  */
-export function buildTerrainTile(tile, view, materials, lib = threeLib) {
-  const surface = terrainSurface(tile.heights, tile.box);
+export function* terrainTileSteps(tile, materials, lib = threeLib) {
+  const ground = tile.data.ground;
+  if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
+  const surface = yield* terrainSurfaceSteps(tile.heights, tile.box);
+  yield;
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, tile.data.skirt);
-  const colours = groundColours(skirted.positions, {
-    ...pavementSources(tile, view),
-    railLines: tile.data.rail?.lines ?? [],
-    forests: tile.data.forests,
-    fields: tile.data.fields,
-    parks: tile.data.parks
-  });
+  const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
+  yield;
   return groundMesh(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);
 }
+
+export const buildTerrainTile = (tile, materials, lib = threeLib) => finish(terrainTileSteps(tile, materials, lib));
 
 /** The water bodies: flat surfaces at their own `level`, which is what makes the Limmat sit in its valley. */
 function waterMesh(water, material, lib) {
