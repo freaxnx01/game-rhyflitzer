@@ -49,7 +49,7 @@ function landmarkGroup(id, gltf, materials, groundAt) {
   const built = landmarkGeometry(raw, id, groundAt);
   const group = new THREE.Group();
   group.name = id;
-  const walls = meshOf(`${id} walls`, built.walls, materials.wall, WALL_BUFFERS.landmark);
+  const walls = meshOf(`${id} walls`, built.walls, materials[built.ground], WALL_BUFFERS.landmark);
   group.add(walls, meshOf(`${id} roofs`, built.roofs, materials.roof));
   group.userData = { bounds: built.bounds, triangles: built.triangles, panels: built.panels, openings: built.openings, wallSet: vertexBufferSize(walls.geometry) };
   return group;
@@ -74,7 +74,7 @@ export function createLandmarks(index = {}) {
     loads = entries.map(([, landmark]) => loader.loadAsync(LANDMARKS_URL + landmark.file).catch(() => null));
     Promise.all(loads).then(() => draco.dispose());
   }
-  const materials = { wall: createLandmarkFacadeMaterial(), roof: createLandmarkRoofMaterial() };
+  const materials = { none: createLandmarkFacadeMaterial('none'), arcade: createLandmarkFacadeMaterial('arcade'), roof: createLandmarkRoofMaterial() };
   return {
     group,
     addTo(scene, groundAt, onMissing) {
