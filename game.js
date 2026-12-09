@@ -37,7 +37,7 @@ import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTr
 import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
-import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
+import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, liftRate, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
 import { createLevels } from './levels.js';
 import { flyAllowed, roomFlyClamp, roomFlyCeiling, ROOMS, ROOMS2, roomLayout, shipFrame, RIM, RINGS, ringOf, ringOfStop, liftStopAt, belowKind, levelY, isRingLevel, isRoomLevel } from './rooms.js';
 import { FRIES } from './fries.js';
@@ -4555,12 +4555,13 @@ function stepLift(dt) {
   const level = liftStopAt(LEVELS.id);
   if (level === null) { CAB.visible = false; setFreightPad(false); return; }   // no ride inside a room: only hide the cab if it was still showing
   const onPlatform = inCabin(P.x, P.z, FOOT.on ? 0 : carRadius()) && Math.abs(P.y - levelFloorY()) < 1;
-  const speed = Math.hypot(P.vx, P.vz), ev = LIFT_RIDE.step(dt, { onPlatform, near: nearLiftDoor(P.x, P.z, level, LIFT, speed), level, speed, to: FREIGHT_DEFAULT[level] });
+  const boost = !!keys.KeyN;   // #602: N is "faster" in the car and on foot alike; it only speeds a running ride up, it never starts one
+  const speed = Math.hypot(P.vx, P.vz), ev = LIFT_RIDE.step(dt, { onPlatform, near: nearLiftDoor(P.x, P.z, level, LIFT, speed), level, speed, to: FREIGHT_DEFAULT[level], boost });
   for (const e of ev) liftEvent(e);
   setFreightPad(onPlatform && level === LIFT_RIDE.cabin);
   for (const doorLevel of FREIGHT_STOPS) { const m = LIFT_DOORS[doorLevel]; if (m) m.position.y = m.userData.y0 + LIFT.door.h / 2 + LIFT_RIDE.doorAt(doorLevel) * (LIFT.door.h + 0.2); }
   CAB_WALL_MAT.opacity = CAB_CAP_MAT.opacity = LIFT_RIDE.gate; CAB.visible = LIFT_RIDE.busy && LIFT_RIDE.gate > 0; if (CAB.visible) {   // #382: the cab fades in as the door shuts and out as it opens, no cut
-    { const c = cabCentre(LIFT, P.y, 3.5); CAB.position.set(c.x, c.y, c.z); } CAB_WALL_MAT.map.offset.y += shaftScrollDelta(LIFT_RIDE.dir, LIFT_RIDE.phase, dt); }
+    { const c = cabCentre(LIFT, P.y, 3.5); CAB.position.set(c.x, c.y, c.z); } CAB_WALL_MAT.map.offset.y += shaftScrollDelta(LIFT_RIDE.dir, LIFT_RIDE.phase, dt * liftRate(boost)); }   // #602: the shaft walls fly past at the ride's own rate
   const fl = LIFT_RIDE.floor(); liftIndicator(fl === null ? null : String(fl).replace('-', '−'));
 }
 // #361: the dark switch. On the ring level, entering spoke k builds room k's meshes; by position and with hysteresis (underground.js)
@@ -4576,7 +4577,8 @@ function stepSpokes() {
 function liftEvent(e) {
   if (e.type === 'start') { stopAuto('reset'); P.vx = P.vz = P.vy = 0; if (R.state === 'racing' || R.state === 'armed') R.jumped = true; SFX.hum(LIFT_RIDE.times.close + e.ride + LIFT_RIDE.times.open); }
   else if (e.type === 'switch') liftSwitch(e.to);
-  else if (e.type === 'done' && e.dir === 'down' && HIDE && !HIDE.found) foundHideout();
+  else if (e.type === 'done') { SFX.humStop();   // #602: the hum ends with the ride, however fast it was
+    if (e.dir === 'down' && HIDE && !HIDE.found) foundHideout(); }
 }
 function parkCarAt([x, z, th], y) { FOOT.car = { ...FOOT.car, x, z, y, th }; car.position.set(x, y, z); car.rotation.set(0, -th, 0); }   // #489: the walker's car rides along
 // #361: down lands in the tunnel ring (built on the first ride, #308: only its own meshes exist, not any room's); up lands
@@ -4659,6 +4661,7 @@ const SFX = (() => {
   function applySound() { muted = !snd.on; save(SETTINGS_STORE.sound, snd.on ? 1 : 0); save(SETTINGS_STORE.soundVol, snd.vol); if (ac) ac.master.gain.setTargetAtTime(soundGain(snd.on, snd.vol), ac.currentTime, 0.02); }
   const knockAt = {}, kn = { played: 0, last: null }, gate = { t: -Infinity, s: 0 }, rec = { count: 0, last: null };   // #104: the crash retrigger gate, and what it let through (for the tests)
   const steps = { count: 0 }; let tyreAt = -1, siren = null; const tyreHits = { count: 0, last: null };   // #416
+  let humVoice = null;   // #602: the lift hum that is running, so a boosted ride can cut it short when it arrives
   const bv = new Map();   // #709: bus key -> { eng, es }, the Postauto engine voices
   // #842 (D1): a.mix is the hub (0.5) into the limiter; a.master is the effects bus at the sound level. The radio bypasses the effects bus, so Sound off leaves the music playing
   const ctx = () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const limit = ac.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 12; limit.connect(ac.destination); ac.limit = limit; const hub = ac.createGain(); hub.gain.value = 0.5; hub.connect(limit); ac.mix = hub; const master = ac.createGain(); master.gain.value = soundGain(snd.on, snd.vol); master.connect(hub); ac.master = master; } if (ac.state === 'suspended' && !holds.size) ac.resume(); return ac; };   // the limiter catches a horn, the engine and a crash landing at once; ac.limit feeds the recording too (#749)
@@ -4687,7 +4690,9 @@ const SFX = (() => {
     // a footstep on foot: a soft thud and a short scuff, slightly different every time
     step() { if (muted || holds.size) return; const a = ctx(), t = a.currentTime, v = stepVoice(Math.random(), Math.random()), o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(v.freq, t); o.frequency.exponentialRampToValueAtTime(v.freq * 0.55, t + 0.09); g.gain.setValueAtTime(v.gain * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.connect(g); g.connect(a.master); o.start(t); o.stop(t + 0.12); burst(0.05, v.cutoff, 0.7, v.gain); steps.count++; },
     // #277: the lift's hum, a 55 Hz sawtooth through a low-pass for `dur` seconds
-    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.master); o.start(); o.stop(a.currentTime + dur + 0.05); },
+    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.master); o.start(); o.stop(a.currentTime + dur + 0.05); humVoice = { o, g }; },
+    // #602: the hum was scheduled for the unboosted ride, so a ride sped up with N has to fade it out on arrival instead of letting it drone on
+    humStop() { if (!humVoice || !ac) return; const { o, g } = humVoice; humVoice = null; const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.2); try { o.stop(t + 0.25); } catch (e) { } },   // o.stop throws once the voice has already ended
     horn() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, VEH.sound.horn, a.currentTime); },
     hornAt(horn, g) { if (muted || holds.size || g < 0.02) return; const a = ctx(); playHorn(a, a.master, { ...horn, gain: horn.gain * g }, a.currentTime); },   // #1112: the other player's horn, scaled by the distance falloff (the sender's preset when known)
     whistle() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, WHISTLE, a.currentTime); },
@@ -5749,7 +5754,14 @@ function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.
 // test hooks (tests): put the car somewhere and read its state
 // #416: the Crash-Platz's tyre stacks (tyres.js). Built the first time the car is near the yard; the physics engine loads then, not before
 const tcar = { x: 0, y: 0, z: 0, th: 0, vx: 0, vz: 0, l: 4, w: 1.8, h: 1.4 };
-function ensureTyres() { if (!TYRES && YARD && inYard(P.x, P.z, 80, YARD)) TYRES = createTyreStacks(scene, THREE, yardTyreStacks(YARD), (px, pz) => groundH(px, pz, -Infinity), { onImpact: (v) => SFX.tyre(v) }); return TYRES; }
+function ensureTyres() {
+  if (!TYRES && YARD && inYard(P.x, P.z, 80, YARD)) {
+    TYRES = createTyreStacks(scene, THREE, yardTyreStacks(YARD), (px, pz) => groundH(px, pz, -Infinity), { onImpact: (v) => SFX.tyre(v), onStack: netSendTyres });   // #1418: netSendTyres is a hoisted function declaration, like netSendKnock
+    for (const m of TYRES_PENDING.values()) TYRES.pushStack(m.i, m.a, m.v);   // #1418: the shoves that arrived before the stacks were built
+    TYRES_PENDING.clear();
+  }
+  return TYRES;
+}
 function stepTyres(dt) {
   if (!ensureTyres()) return;
   if (FOOT.on) { TYRES.step(dt, null); return; }   // the parked car does not push tyres
@@ -5757,7 +5769,7 @@ function stepTyres(dt) {
   const slow = TYRES.step(dt, tcar); if (slow > 0) { P.vx *= 1 - slow; P.vz *= 1 - slow; }   // the tyres take a little of the car's speed
   if ((KROW.t += dt) > 0.25) { KROW.t = 0; const d = TYRES.state().displaced; if (d !== KROW.tyres) { KROW.tyres = d; showKnockRow(); } }   // so the Set up props button also shows when only tyres fell
 }
-function resetProps() { if (KNOCK) KNOCK.restoreAll(); if (TYRES) TYRES.reset(); KROW.tyres = 0; showKnockRow(); }   // #415 props and #416 tyres
+function resetProps() { if (KNOCK) KNOCK.restoreAll(); if (TYRES) TYRES.reset(); TYRES_PENDING.clear(); KROW.tyres = 0; showKnockRow(); }   // #415 props and #416 tyres; the reset stays local (#1418 A5), a shove that never landed goes with it
 window.__mm.tyreState = () => TYRES ? TYRES.state() : null;
 window.__mm.tyreReset = () => { if (TYRES) TYRES.reset(); };
 window.__mm.sfxTyres = () => SFX.tyres();
@@ -7232,6 +7244,7 @@ function netHostMessage(peerId, msg) {
   if (msg.type === 'ping') { NET.link.send(peerId, { type: 'pong', a: msg.a, b: performance.now() }); return; }   // #835: the host's clock is the session's clock
   if (msg.type === 'knock') { if (!knockAllowed(knockSeen, id, msg.k !== undefined ? msg.k + '#' + msg.i : msg.s, performance.now())) { NET.bad++; return; } netFallKnock(msg); netHearKnock(id, msg.s, msg.l); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, knockMsg(msg.s, msg.l, msg, id)); return; }   // #1112: the host stamps the sender's slot, an id in the guest's message is never trusted (like netPose); #1179: the host's own per-slot, per-sound gate drops a flood before it is played or relayed; #1191: gated per prop, so a pile reaches everyone
   if (msg.type === 'flare') { if (!flareAllowed(flareSeen, id, performance.now())) { NET.bad++; return; } netFlare(id, msg); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, { type: 'flare', x: msg.x, y: msg.y, z: msg.z, id }); return; }   // #1280: the host stamps the sender's slot (an id in a guest's message is never trusted) and gates one flare per slot per hostGap
+  if (msg.type === 'tyres') { if (!knockAllowed(knockSeen, id, 'tyres#' + msg.i, performance.now())) { NET.bad++; return; } netFallTyres(msg); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, { type: 'tyres', i: msg.i, a: msg.a, v: msg.v, id }); return; }   // #1418: the host stamps the sender's slot, an id in a guest's message is never trusted (like knock); gated per slot and stack, a flood wakes nothing
   if (msg.type === 'pontoon') {   // #1190/#1415: the host holds the truth, one bridge per player -- a lay lays or moves the sender's own deck (the owner is the sender's slot, never an id in the message, A3), a take names its target's owner and needs that deck to stand, a guest's sync is never an input
     if (msg.op === 'sync' || !pontoonAllowed(pontoonSeen, id, performance.now())) { NET.bad++; return; }
     const owner = id;   // the sender's slot: the lay's owner is stamped here, never read from the message (A3)
@@ -7279,6 +7292,7 @@ function netHostDrop(peerId) {
 function netGuestMessage(msg) {
   if (msg.type === 'knock') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) { netFallKnock(msg); netHearKnock(msg.id, msg.s, msg.l); } else NET.bad++; return; }   // #1112: a knock arrives only through the host, and only with its stamped id of another player
   if (msg.type === 'flare') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) netFlare(msg.id, msg); else NET.bad++; return; }   // #1280: a flare arrives only through the host, and only with its stamped id of another player
+  if (msg.type === 'tyres') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) netFallTyres(msg); else NET.bad++; return; }   // #1418: a shoved stack arrives only through the host, and only with its stamped id of another player
   if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.ds ?? []); else NET.bad++; return; }   // #1190: the pontoon bridges arrive only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
@@ -7876,6 +7890,16 @@ function netSendKnock(s, l, prop) {
 const knockMsg = (s, l, prop, id) => (prop && prop.k !== undefined ? { type: 'knock', s, l, k: prop.k, i: prop.i, a: prop.a, id } : { type: 'knock', s, l, id });
 // #1191: the other player's prop falls here too, at any distance
 function netFallKnock(msg) { if (msg.k !== undefined && KNOCK) KNOCK.knockRemote(msg.k, msg.i, msg.a, msg.l); }
+// ---------- #1418: the tyre stacks, one message per stack that falls ----------
+const TYRES_PENDING = new Map();   // #1418: a shove that arrived before the stacks exist on this device
+function netSendTyres(e) {
+  if (!NET.session || !NET.link) return;
+  const msg = { type: 'tyres', i: e.stack, a: e.a, v: e.v };
+  if (NET.role === 'H') { for (const peerId of NET.slots.keys()) NET.link.send(peerId, { ...msg, id: NET.you }); }
+  else NET.link.send(HOST_ID, msg);
+}
+// the other player's stack falls here too, at any distance: applied once the physics exists, queued until then
+function netFallTyres(msg) { if (TYRES) TYRES.pushStack(msg.i, msg.a, msg.v); else TYRES_PENDING.set(msg.i, msg); }
 // ---------- #1280: the signal flare ----------
 // A live flare is { id, color, x, y, z, t0, ball, smoke }; a ping is the ring on the map at a remote flare's spot.
 // flare.js holds every number and every phase; this is the scene, the wire and the two toasts.

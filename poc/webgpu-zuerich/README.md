@@ -91,6 +91,51 @@ bed under the surface (`js/zuerich-water.js`, the game's `bedDepth`: 0.3 m per m
 from 6.64 to 7.15 m; touching pieces of one named water share the median level, so the river has no steps. The water outline is a
 wall for the car only while no part of it stands on a deck or a ground road.
 
+## Landmarks
+
+Seven landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+**Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude** and the **Sternwarte Urania**. The models are
+swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no windows, no textures), exported by the
+`ch-landmarks` skill from `landmarks.yaml` into `assets/landmarks/` (Draco GLB, 25 k triangles and 85 kB in all).
+
+- **Frame.** The export's origin is the page's world frame (`data/meta.json` origin and base height), so a model is added
+  untransformed (`tests/poc-zuerich-landmarks.test.mjs` checks that both files name the same origin). The walls of these
+  models go down to the lowest cellar, 2 to 15 m under the terrain, so none floats.
+- **Loading.** `js/zuerich-landmarks.js` starts the seven downloads right after the world data and puts each model into the
+  scene when it arrives; nothing waits for them. The Draco decoder comes from the same three release as the loader
+  (`import.meta.resolve('three/addons/libs/draco/gltf/')`, jsDelivr), as in the game.
+- **Nothing stands twice.** `assets/landmarks/replaces.json` lists per model the OSM buildings it stands in for. It is
+  written by `tools/landmark-replaces.mjs`: the model's triangles, seen from above, are its footprint (0.5 m grid), and a
+  building is replaced when half of its outline lies in that footprint or it holds half of the footprint. Those buildings
+  are left out of the city, but stay in the slice: the car hits their outlines as before, and the map, the jump directory
+  and the debug window still know them. If a model does not load, its buildings are built after all.
+- **Look.** Faces are told apart by their normal (`classifyFaces`): walls, roofs (dark tiles, zinc) and, above a height per
+  landmark, the helmet or dome (copper on the Fraumünster and the Urania); colours from `LANDMARK_LOOK`. Triangles that are
+  in the export twice are dropped at load (`withoutDuplicates`: a third of each model).
+- **Windows and portals.** The models have none, so the walls are drawn with the houses' facade shader
+  (`createLandmarkFacadeMaterial` in `js/zuerich-facades.js`: recessed openings, glass, surrounds, string courses), not a
+  second system. `wallPanels` cuts a model's walls into flat panels (one plane, no gap) with the length, the lowest top edge,
+  the highest bottom edge and the highest ground along each; `panelOpenings` lays each panel out by `LANDMARK_STYLE`, the
+  first rule whose `when` fits: Hauptbahnhof tall round-arched windows in bays and the great arch with two smaller ones in
+  the block towards the Bahnhofplatz; ETH window axes on every storey over a rusticated base; Landesmuseum small windows in
+  about half of the bays; the churches a few tall pointed windows on the nave and louvred sound openings under the top of the
+  towers, no storey grid; the Urania windows on the building and openings only at the top of its tower. A panel shorter than
+  the rule's `minLength` (5 m as a rule) stays plain, nothing opens under the ground or over the lowest point of the top
+  edge, and `storeys` rows count from one datum per model so they line up around the corners. The shader got four optional
+  inputs for this (pointed head, louvres, share of bays with a window, rusticated base, vertex attribute `dExtra`); the
+  houses' materials do not set them. The walls use the vertex layout `WALL_BUFFERS.landmark` (6 buffers, WebGPU allows 8).
+- **Museum wing.** The Landesmuseum model is the old castle alone, while OSM has castle and 2016 wing as one outline (and
+  `world.json` keeps no courtyards). `tools/landmark_remainders.py` writes `assets/landmarks/remainders.json`: what of a
+  replaced outline lies outside the convex hull of the model's footprint, parts of 150 m² or more. The page draws these as
+  ordinary buildings with the outline's height and derived or era facade and a flat grey roof (`remainderBuildings`): the
+  museum wing, and two parts of the Hauptbahnhof outline (360 and 430 m²) outside its model. If the model does not load, the whole
+  outline stands instead. Collision is unchanged (the full outlines).
+- **Known gaps.** Openings are laid out by rule, not from photos: counts and positions are plausible, not the real ones. The
+  middle block of the ETH towards the Polyterrasse is a relief of 1.2 m strips in the model and stays plain. The part of
+  the museum wing that reaches into the castle's hull (towards the courtyard) is not drawn.
+- `window.__poc.landmarks`: `state()` (status, bounds, triangles, panels, openings, wallSet per model), `replaced`,
+  `drawnBuildings()`, `wings()`, `groundUnder(id)`.
+
 ## Patrol
 
 `?patrol=1` (or `P`) lets the car drive the slice on its own and lists what looks wrong (#1535), for watching in a normal tab.
@@ -323,7 +368,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
     Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
     catenary, platforms or signals.
-- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. No landmarks.
+- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Seven landmarks as 3D models (see Landmarks).
 - **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): a palette until the aerial photo gives real colours (#1630). An OSM roof colour comes first (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (aged red-brown to almost brown, some greyed; 6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. Flat roofs from 1950 on are gravel, bitumen and green roofs (a third green after 1980); a flat roof from before 1950 is as often a pitched one whose shape OSM does not name, so it keeps a share of clay and slate next to sheet metal and gravel. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
@@ -350,6 +395,8 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 - three.js 0.187.0 from jsDelivr via the import map (MIT).
 - Map data: © OpenStreetMap contributors, ODbL.
 - Terrain and building heights: swissALTI3D, swissSURFACE3D, swissTLM3D © swisstopo, Open Government Data.
+- Landmark models (`assets/landmarks/`): swissBUILDINGS3D 3.0 © swisstopo, Open Government Data, free use with attribution
+  (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
@@ -359,6 +406,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
+- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seven models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
@@ -368,7 +416,7 @@ Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2), no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the seven landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)

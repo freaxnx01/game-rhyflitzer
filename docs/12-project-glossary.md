@@ -52,7 +52,7 @@ Real places in the Hochrhein region, as the game names them.
 
 **Sisslerfeld**: the industrial plain between Sisseln, Eiken, Münchwilen and Stein.
 
-**DSM / DSM-Firmenich**: the chemical company whose large site lies on the Sisslerfeld; buildings there get the industrial palette. The **DSM-Kamin** (chimney, about 140 m) and the **DSM-Wasserturm** (water tower, about 59 m) are landmarks. Not to be confused with a *DSM* (digital surface model) in geodata, which this project calls DOM or swissSURFACE3D.
+**DSM / DSM-Firmenich**: the chemical company whose large site lies on the Sisslerfeld; buildings there get the industrial palette. The **DSM-Kamin** (chimney, about 140 m) and the **DSM-Wasserturm** (water tower, about 59 m) are landmarks. Not to be confused with a *DSM* (digital surface model, swissSURFACE3D) in geodata: `hsrc: "dsm"` in the world file and `dsm` in the debug panel mean a building height measured from it, see the [graphics glossary](05-glossary.md).
 
 **Hübel**: the hill in Münchwilen with the **Reservoir Hübel**; the hideout's entrance.
 

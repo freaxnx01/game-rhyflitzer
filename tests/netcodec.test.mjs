@@ -8,7 +8,7 @@ const SDP = 'v=0\r\n' + 'a=candidate:1 1 udp 1 192.168.1.2 5000 typ host\r\n'.re
 
 test('encodeCode_hostOffer_roundTripsWithRegion', async () => {
   const c = await encodeCode('H', SDP, 'hochrhein', 1000);
-  assert.match(c, /^R9H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
+  assert.match(c, /^R10H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
   assert.deepEqual(await decodeCode(c, 'H', 1010), { ok: true, t: 1000, g: 'hochrhein', sdp: SDP });
 });
 
@@ -25,13 +25,13 @@ test('encodeCode_noDeflateStream_null', async () => {
 test('decodeCode_wrongRoleVersionOrAge_namedError', async () => {
   const g = await encodeCode('G', SDP, null, 1000), h = await encodeCode('H', SDP, 'hochrhein', 1000);
   assert.equal((await decodeCode(g, 'H', 1000)).error, 'role'); assert.equal((await decodeCode(g, 'G', 1000)).ok, true);
-  assert.equal((await decodeCode(h.replace(/^R9/, 'R10'), 'H', 1000)).error, 'version');
+  assert.equal((await decodeCode(h.replace(/^R10/, 'R11'), 'H', 1000)).error, 'version');
   assert.equal(CODE_TTL, 600);
   assert.equal((await decodeCode(h, 'H', 1601)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 939)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 1600)).ok, true);
 });
 
 test('decodeCode_garbageOrHuge_formatOrSize', async () => {
-  for (const g of ['', 'hello', 'R6H.', 'R9H.!!!!', 'R9H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
+  for (const g of ['', 'hello', 'R6H.', 'R10H.!!!!', 'R10H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
   assert.equal((await decodeCode('R5H.' + 'A'.repeat(16001), 'H', 0)).error, 'size');
 });
 
@@ -235,7 +235,15 @@ test('parseMessage_flare_positionBoundsAndOptionalId', () => {
   for (const bad of [{ x: 60000, y: 0, z: 0 }, { x: 0, y: -2000, z: 0 }, { x: 0, y: 0, z: 'a' }, { x: 0, y: 0, z: 0, id: 4 }, { x: 0, y: 0, z: 0, id: 1.5 }])
     assert.equal(parseMessage(JSON.stringify({ type: 'flare', ...bad }), CTX), null);
 });
-test('codeVersion_is9', () => assert.equal(CODE_VERSION, 9));   // #1415: 8 -> 9, the per-player pontoon sync (ds on the wire, take names its target)
+// #1418: one tyre stack shoved over -- i names the stack, a the shove direction, v the horizontal speed
+test('parseMessage_tyres_validated', () => {
+  assert.deepEqual(parseMessage('{"type":"tyres","i":2,"a":-1.2,"v":8}', CTX), { type: 'tyres', i: 2, a: -1.2, v: 8 });
+  assert.deepEqual(parseMessage('{"type":"tyres","i":0,"a":3,"v":0,"id":1}', CTX), { type: 'tyres', i: 0, a: 3, v: 0, id: 1 });
+  for (const m of ['{"type":"tyres","i":-1,"a":0,"v":1}', '{"type":"tyres","i":64,"a":0,"v":1}', '{"type":"tyres","i":1.5,"a":0,"v":1}',
+    '{"type":"tyres","i":1,"a":4,"v":1}', '{"type":"tyres","i":1,"a":0,"v":61}', '{"type":"tyres","i":1,"a":0}', '{"type":"tyres","i":1,"a":0,"v":1,"id":4}'])
+    assert.equal(parseMessage(m, CTX), null, m);
+});
+test('codeVersion_is10', () => assert.equal(CODE_VERSION, 10));   // #1415: 8 -> 9, the per-player pontoon sync; #1418: 9 -> 10, the tyres message
 
 // #1165: Sumo -- a start naming the spot, the host's match state, the guest's "I am out"
 test('parseMessage_sumoStart_valid', () => {
@@ -263,4 +271,4 @@ test('parseMessage_sumo_scoreAbove2_null', () => {
 test('parseMessage_sumoout_valid', () => {
   assert.deepEqual(P({ type: 'sumoout', junk: 1 }), { type: 'sumoout' });
 });
-test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 8 + 1));
+test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 9 + 1));

@@ -14,6 +14,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-09 13:02` The landmarks in the **Zürich preview** got **windows**: round arches and the great portal on the Hauptbahnhof, window rows on the ETH, pointed church windows and belfry openings on the towers. The **Landesmuseum's new wing** stands again beside the castle.
+- `2026-12-09 12:43` Im **Frachtlift** im Reservoir Hübel beschleunigt gehaltenes <kbd>N</kbd> die **Fahrt** auf das **Dreifache** – loslassen, und es geht normal weiter.
+- `2026-12-09 11:08` In the **Zürich preview** (`/poc/webgpu-zuerich/`) the **Hauptbahnhof**, the **ETH** and the churches Grossmünster, Fraumünster and St. Peter now stand as real 3D models with their towers and domes, and so do the Landesmuseum and the Urania observatory.
 - `2026-12-09 09:40` On a **phone or tablet** the start screen now says the game is **best played on a computer with a keyboard**, with a **Share link** button to send it on or keep it for later. You can still start right away; × hides the note.
 - `2026-12-08 21:29` The HUD shows your **altitude** in m ü. M. – in the car, on foot, hovering, in the helicopter and in the steam loco – and every **village sign** shows how high the village lies.
 
@@ -59,6 +62,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-09 12:56` Tyre stacks you knock over on the Crash-Platz now **fall for everyone** in a **multiplayer** session, not only on your screen.
 - `2026-12-09 12:44` In multiplayer every player can lay their own **pontoon bridge**, up to four at once, and <kbd>U</kbd> moves only your own. Taking a bridge down now lets a car still on its water part fall into the **Rhine** instead of floating on thin air.
 - `2026-12-09 11:25` Without the height data, the ground beside the roads no longer rises into the **Bodenackerstrasse row houses**: **road profiles** run only on the real terrain.
 - `2026-12-08 19:42` Walking in and out of the rooms below no longer slowly **uses up graphics memory**.

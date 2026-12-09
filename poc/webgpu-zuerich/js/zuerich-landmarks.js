@@ -1,0 +1,91 @@
+// PoC Zürich: the landmarks as real 3D models (swissBUILDINGS3D 3.0 © swisstopo, assets/landmarks/, Draco GLB, no textures).
+// The models are in the page's world frame already (x east, z south, y = metres over meta.json `base`), so they are added as
+// they are. They load beside the rest of the page; the OSM buildings a model stands in for (assets/landmarks/replaces.json,
+// tools/landmark-replaces.mjs) are left out of the city, and built after all if their model does not load.
+import * as THREE from 'three/webgpu';
+import { Fn, float, attribute, mix, smoothstep, positionWorld } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { noise2D } from './zuerich-materials.js';
+import { createLandmarkFacadeMaterial } from './zuerich-facades.js';
+import { interleaveBuffers, vertexBufferSize } from './zuerich-mesh.js';
+import { WALL_BUFFERS } from './zuerich-building-plan.js';
+import { landmarkGeometry } from './zuerich-landmark-plan.js';
+
+export const LANDMARKS_URL = './assets/landmarks/';
+
+/** Roofs, helmets and domes of every landmark: the colour of a face rides in the vertex colour, mottled as the houses' roofs are. */
+function createLandmarkRoofMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0.0 });
+  mat.colorNode = Fn(() => {
+    const tile = noise2D(positionWorld.xz.mul(3.2));
+    return attribute('color', 'vec3').mul(mix(float(0.82), float(1.08), smoothstep(0.25, 0.8, tile)));
+  })();
+  return mat;
+}
+
+function meshOf(name, attributes, material, layout = null) {
+  const geometry = new THREE.BufferGeometry();
+  for (const [attributeName, { array, size }] of Object.entries(attributes)) geometry.setAttribute(attributeName, new THREE.BufferAttribute(array, size));
+  const mesh = new THREE.Mesh(layout ? interleaveBuffers(geometry, layout) : geometry, material);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** One model as a group of two meshes: its walls with their openings (the facade material) and its roofs. */
+function landmarkGroup(id, gltf, materials, groundAt) {
+  const parts = [];
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((node) => {
+    if (!node.isMesh) return;
+    const geometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry;
+    parts.push(geometry.applyMatrix4(node.matrixWorld).attributes.position.array);
+  });
+  const raw = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+  parts.reduce((offset, part) => (raw.set(part, offset), offset + part.length), 0);
+
+  const built = landmarkGeometry(raw, id, groundAt);
+  const group = new THREE.Group();
+  group.name = id;
+  const walls = meshOf(`${id} walls`, built.walls, materials.wall, WALL_BUFFERS.landmark);
+  group.add(walls, meshOf(`${id} roofs`, built.roofs, materials.roof));
+  group.userData = { bounds: built.bounds, triangles: built.triangles, panels: built.panels, openings: built.openings, wallSet: vertexBufferSize(walls.geometry) };
+  return group;
+}
+
+/**
+ * Starts loading every model of `index` (assets/landmarks/index.json; none without it) and returns at once.
+ * `addTo(scene, groundAt, onMissing)` puts each model into the scene as it arrives (`groundAt(x, z)` is the terrain); `onMissing(id)`
+ * is called for a model that did not load, so the page can build the OSM buildings it left out for it. `state()` says what is
+ * there, for the tests.
+ */
+export function createLandmarks(index = {}) {
+  const entries = Object.entries(index.landmarks ?? {});
+  const group = new THREE.Group();
+  group.name = 'landmarks';
+  const status = new Map(entries.map(([id]) => [id, 'loading']));
+  let loads = [];
+  if (entries.length > 0) {
+    // the decoder comes from the same three release as the loader (the importmap), as in the game
+    const draco = new DRACOLoader().setDecoderPath(import.meta.resolve('three/addons/libs/draco/gltf/'));
+    const loader = new GLTFLoader().setDRACOLoader(draco);
+    loads = entries.map(([, landmark]) => loader.loadAsync(LANDMARKS_URL + landmark.file).catch(() => null));
+    Promise.all(loads).then(() => draco.dispose());
+  }
+  const materials = { wall: createLandmarkFacadeMaterial(), roof: createLandmarkRoofMaterial() };
+  return {
+    group,
+    addTo(scene, groundAt, onMissing) {
+      scene.add(group);
+      entries.forEach(([id], i) => loads[i].then((gltf) => {
+        status.set(id, gltf ? 'loaded' : 'missing');
+        if (gltf) group.add(landmarkGroup(id, gltf, materials, groundAt));
+        else onMissing(id);
+      }));
+    },
+    /** landmark id -> { status: 'loading' | 'loaded' | 'missing', bounds: { min, max } | null, triangles, panels, openings, wallSet }. */
+    state: () => Object.fromEntries(entries.map(([id]) => [id, { status: status.get(id), bounds: null, triangles: 0, ...group.getObjectByName(id)?.userData }]))
+  };
+}
