@@ -97,6 +97,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-09 14:34` Das **Flugzeug** in Schupfart ist jetzt gelb mit schwarzem Blitz und hat Rumpf, Leitwerk und Räder, die man erkennt; die **Kamera** sitzt näher dran, <kbd>J</kbd> stellt das Auto schräg hinter die linke Flügelspitze, und die Halle daneben sieht aus wie ein **Hangar**.
 - `2026-12-07 23:04` On a phone held upright the **debug panel** (`?debug`) starts **folded** to one line; a tap opens it, and the **?** shows the legend in place of the values.
 - `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.
