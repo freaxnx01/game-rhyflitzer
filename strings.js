@@ -296,7 +296,9 @@ const en = {
   footWalk: 'Walking',
   footStopFirst: 'Stop the car first',
   footNoRoom: 'No room to get out here',
-  footTooFar: 'Walk back to the car to get in',
+  footTooFar: 'Walk back to the car to get in · Q takes you there',
+  footBack: 'Back at the car · Z gets in',   // #584
+  footBackOtherLevel: 'The car is on another level',
   // ---- the steam locomotive (#462) ----
   footLookHint: 'Look around with the mouse · click again to let it go',
   trainIn: 'All aboard! W steam, S brake, Q/E pick the next switch, H whistle, Z get out',
@@ -458,6 +460,7 @@ const en = {
   menuSignalLeft: 'Turn signal left',
   menuSignalRight: 'Turn signal right',
   menuHover: 'Hover on · off',
+  menuBackToCar: 'Back to the car',   // #584
   menuSwitchLeft: 'Next switch left',
   menuSwitchRight: 'Next switch right',
   menuWhistle: 'Whistle',
@@ -490,6 +493,7 @@ const en = {
   borderSources: 'Sources',
   keyHeli: 'helicopter: take off · land (Space climbs, Shift sinks)',
   keyFoot: 'get out · back in. On foot: W/S walk, A/D sidestep, ←/→ or the mouse turn, F hover on/off, Space up (hover) or jump, Shift down, N (hold) twice as fast',
+  keyFootBack: 'on foot: back to the car, from anywhere',   // #584
   keyZoom: 'zoom the map 1× · 2× · 4× · 8× (or the mouse wheel over it) · double-click or double-tap the map: put the car on the road there',
   keyTrip: 'reset the trip odometer',
   keyReset: 'back on the road',
@@ -1286,7 +1290,9 @@ const de = {
   footWalk: 'Gehen',
   footStopFirst: 'Zuerst anhalten',
   footNoRoom: 'Hier ist kein Platz zum Aussteigen',
-  footTooFar: 'Geh zurück zum Auto, um einzusteigen',
+  footTooFar: 'Geh zurück zum Auto, um einzusteigen · Q bringt Dich hin',
+  footBack: 'Zurück beim Auto · Z steigt ein',   // #584
+  footBackOtherLevel: 'Das Auto ist auf einer anderen Ebene',
   // ---- die Dampflok (#462) ----
   footLookHint: 'Mit der Maus umschauen · nochmals klicken zum Beenden',
   trainIn: 'Einsteigen bitte! W Dampf, S bremsen, Q/E nächste Weiche wählen, H pfeifen, Z aussteigen',
@@ -1446,6 +1452,7 @@ const de = {
   menuSignalLeft: 'Blinker links',
   menuSignalRight: 'Blinker rechts',
   menuHover: 'Schweben ein · aus',
+  menuBackToCar: 'Zurück zum Auto',   // #584
   menuSwitchLeft: 'Nächste Weiche links',
   menuSwitchRight: 'Nächste Weiche rechts',
   menuWhistle: 'Pfeifen',
@@ -1478,6 +1485,7 @@ const de = {
   borderSources: 'Quellen',
   keyHeli: 'Helikopter: abheben · landen (Leertaste steigt, Shift sinkt)',
   keyFoot: 'aussteigen · einsteigen. Zu Fuss: W/S gehen, A/D seitwärts, ←/→ oder die Maus drehen, F Schweben ein/aus, Leertaste hoch (Schweben) oder springen, Shift runter, N (halten) doppelt so schnell',
+  keyFootBack: 'zu Fuss: zurück zum Auto, von überall',   // #584
   keyZoom: 'Karte zoomen 1× · 2× · 4× · 8× (oder Mausrad darüber) · Doppelklick oder Doppeltipp auf die Karte: Auto dort auf die Strasse setzen',
   keyTrip: 'Tageskilometer zurücksetzen',
   keyReset: 'zurück auf die Strasse',

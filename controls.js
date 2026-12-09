@@ -46,6 +46,7 @@ const WALK = [
   entry('walk', MOVE, { hold: true, core: true, touch: 'button', label: 'barWalk', cap: 'WASD' }),
   entry('jumpUp', ['Space'], { hold: true, core: true, touch: 'button', label: 'barJumpUp', cap: 'Space' }),
   entry('getIn', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetIn', cap: 'Z' }),
+  menu('backToCar', ['KeyQ'], 'menuBackToCar'),   // #584: beside the parked car's driver door, from anywhere on the same level
   jumpTo(), help(),
   entry('context', ['KeyE'], {}),
   entry('down', SHIFT, { hold: true }),

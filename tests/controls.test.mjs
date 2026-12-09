@@ -178,6 +178,16 @@ test('contextKeyAction_HopWinsOverEnter_LiftAndLeaveWinOverHop', () => {   // #7
   assert.equal(contextKeyAction({ liftPrompt: false, indoors: false, doorPrompt: true }), 'enter', 'hop is optional');
 });
 
+// #584: Q on foot jumps back to the car; it is in the phone's ☰ menu; the loco keeps Q as the left switch
+test('actionFor_KeyQOnFoot_BackToCar_MenuEntry', () => {
+  for (const c of ['foot', 'indoors']) {
+    assert.equal(actionFor(c, 'KeyQ'), 'backToCar', c);
+    assert.ok(menuEntries(c).some(m => m.cmd === 'KeyQ' && m.label === 'menuBackToCar'), c);
+  }
+  assert.equal(actionFor('train', 'KeyQ'), 'switchLeft');
+  assert.equal(actionFor('car', 'KeyQ'), null);
+});
+
 // #914: the Verein's website is on V, never on E
 test('contextKeyAction_OnDeckNothingElse_IsNull', () => {
   assert.equal(contextKeyAction({ onDeck: true }), null);
