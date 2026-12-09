@@ -989,6 +989,10 @@ const en = {
   mpCourseTurn: 'Courses in turn',
   mpCourseRandom: 'Random checkpoints',
   mpCourseIs: (m) => `Course: ${m === 'random' ? 'random checkpoints' : 'courses in turn'}`,
+  mpNitroLabel: 'Nitro',   // #657: the host's lobby choice
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unlimited',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unlimited' : 'tank'}`,
   mpPickCar: 'Pick a car',
   mpReady: 'Ready',
   mpUnready: 'Not ready yet',
@@ -1992,6 +1996,10 @@ const de = {
   mpCourseTurn: 'Strecken der Reihe nach',
   mpCourseRandom: 'Zufällige Checkpoints',
   mpCourseIs: (m) => `Strecke: ${m === 'random' ? 'Zufällige Checkpoints' : 'Strecken der Reihe nach'}`,
+  mpNitroLabel: 'Nitro',   // #657: die Wahl des Hosts in der Lobby
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unendlich',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unendlich' : 'Tank'}`,
   mpPickCar: 'Auto wählen',
   mpReady: 'Bereit',
   mpUnready: 'Noch nicht bereit',

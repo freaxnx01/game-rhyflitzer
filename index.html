@@ -535,10 +535,10 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 .mp-row .mp-flag{font-size:15px;font-weight:700;color:var(--steel-l)}
 .mp-row.ready .mp-flag{color:#8fd8e8}
 .mp-class{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mp-class[hidden]{display:none}
-#mpclassbtns,#mpcoursebtns{display:flex;gap:6px;flex-wrap:wrap}
-#mpclassbtns button,#mpcoursebtns button{font:inherit;font-size:16px;font-weight:700;color:#f5efe0;background:none;border:2px solid #4a515e;padding:2px 9px;cursor:pointer}
-#mpclassbtns button[aria-pressed=true],#mpcoursebtns button[aria-pressed=true]{border-color:var(--sun);color:var(--sun);background:rgba(255,198,26,.12)}
-#mpclassbtns button:hover,#mpclassbtns button:focus-visible,#mpcoursebtns button:hover,#mpcoursebtns button:focus-visible{border-color:var(--sun);outline:none}
+#mpclassbtns,#mpcoursebtns,#mpnitrobtns{display:flex;gap:6px;flex-wrap:wrap}
+#mpclassbtns button,#mpcoursebtns button,#mpnitrobtns button{font:inherit;font-size:16px;font-weight:700;color:#f5efe0;background:none;border:2px solid #4a515e;padding:2px 9px;cursor:pointer}
+#mpclassbtns button[aria-pressed=true],#mpcoursebtns button[aria-pressed=true],#mpnitrobtns button[aria-pressed=true]{border-color:var(--sun);color:var(--sun);background:rgba(255,198,26,.12)}
+#mpclassbtns button:hover,#mpclassbtns button:focus-visible,#mpcoursebtns button:hover,#mpcoursebtns button:focus-visible,#mpnitrobtns button:hover,#mpnitrobtns button:focus-visible{border-color:var(--sun);outline:none}
 @media (max-width:700px){.mp-roles{grid-template-columns:1fr}}
 /* #7 car selection: full-screen dialog without a background -- the stage is a see-through cut-out onto the live scene and its
    huge box-shadow dims everything around it; header, panel and footer sit above the dim (z-index 1) */
@@ -1090,6 +1090,11 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <span id="mpcoursebtns"></span>
     </div>
     <p id="mpcoursetext" class="mp-hint"></p>
+    <div id="mpnitrorow" class="mp-class" hidden>   <!-- #657: the host's nitro choice, the course row's shape -->
+      <span class="mp-label" data-i18n="mpNitroLabel">Nitro</span>
+      <span id="mpnitrobtns"></span>
+    </div>
+    <p id="mpnitrotext" class="mp-hint"></p>
     <!-- #837 part d: the race result, and the host's two ways on from it -->
     <div id="mpresult" hidden aria-live="polite"></div>
     <button id="mprematch" class="btn primary" type="button" hidden data-i18n="mpRematch">Rematch</button>
