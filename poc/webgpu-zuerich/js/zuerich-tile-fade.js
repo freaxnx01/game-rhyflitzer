@@ -2,10 +2,19 @@
 // a fragment survives when that value reaches its 4 x 4 Bayer threshold, so the dither thins out and fills in over the fade.
 // The node builders are thin; the numbers (thresholds, texel layout) are plain and tested in node, where three.js is not installed.
 
-/** three + TSL, or null where they cannot be imported (node tests inject fakes through `lib`). */
+/**
+ * For a module's top-level `await import(...)`: null where three.js cannot be imported because there is no browser (node tests
+ * inject fakes through `lib`); in a browser a failed import is a real error and is rethrown, never swallowed.
+ */
+export function nullInNode(error) {
+  if (typeof window !== 'undefined' || typeof document !== 'undefined') throw error;
+  return null;
+}
+
+/** three + TSL, or null in node (see nullInNode). */
 export const threeLib = await Promise.all([import('three/webgpu'), import('three/tsl')])
   .then(([THREE, tsl]) => ({ THREE, tsl }))
-  .catch(() => null);
+  .catch(nullInNode);
 
 export const LAYERS = Object.freeze({ detail: 0, buildings: 1 });
 

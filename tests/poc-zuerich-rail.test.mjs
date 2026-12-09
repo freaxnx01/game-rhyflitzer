@@ -612,3 +612,25 @@ test('railTile_statsAndUserData', () => {
   update({ x: 1e6, y: 0, z: 1e6 });
   assert.equal(sleepersShown(), 0);
 });
+
+// fix round 1: rails, rail heads and slabs are drawn on a tile's own stretch only, so the overlap band is not doubled.
+function area3D(surface) {
+  let sum = 0;
+  const p = surface.positions;
+  for (let t = 0; t < surface.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => surface.indices[t + k] * 3);
+    const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], v = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+    sum += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  return sum;
+}
+
+for (const [name, build] of [['railStrips', railStrips], ['railHeads', railHeads], ['deckSlabs', (track, out) => deckSlabs([track], out)]]) {
+  test(`railTile_${name}_tilesAddUpToWhole`, () => {
+    const total = (tracks) => tracks.reduce((sum, track) => sum + area3D(build(track, { positions: [], indices: [] })), 0);
+    const whole = total(rail.tracks);
+    assert.ok(whole > 10);
+    // relative: a cut end is square where the whole track has a mitre joint, a few mm2 per cut
+    assert.ok(Math.abs(total(cutTracks) - whole) / whole < 1e-5, `${total(cutTracks)} vs ${whole}`);
+  });
+}

@@ -378,6 +378,28 @@ export function prepareRail(world, slice, terrain) {
   };
 }
 
+/**
+ * A run { pts, ys, at } (at: arc length of its start on the track) cut to the track's own stretch `own`, so two tiles that overlap
+ * by the bed's reach never both draw a rail or a slab: the run, or the part of it inside, ends interpolated; null if none is inside.
+ */
+function ownRun(track, run) {
+  const s0 = track.s0 ?? 0;
+  const from = (track.own?.[0] ?? -Infinity) - s0, to = (track.own?.[1] ?? Infinity) - s0;
+  const arcs = arcLengths(run.pts).map((arc) => arc + run.at);
+  if (from <= arcs[0] && to >= arcs[arcs.length - 1]) return run;
+  const pts = [], ys = [];
+  const add = (p, y) => { pts.push(p); ys.push(y); };
+  for (let i = 1; i < run.pts.length; i++) {
+    const a = Math.max(arcs[i - 1], from), b = Math.min(arcs[i], to);
+    if (b - a <= CUT_EPS) continue;
+    const span = arcs[i] - arcs[i - 1];
+    const at = (arc) => { const k = (arc - arcs[i - 1]) / span; return [[run.pts[i - 1][0] + (run.pts[i][0] - run.pts[i - 1][0]) * k, run.pts[i - 1][1] + (run.pts[i][1] - run.pts[i - 1][1]) * k], run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * k]; };
+    if (!pts.length) add(...at(a));
+    add(...at(b));
+  }
+  return pts.length >= 2 ? { pts, ys, at: Math.max(arcs[0], from) } : null;
+}
+
 // The stretches of a track that are drawn: runs of samples outside houses, each { pts, ys, at } (at: arc length of its start).
 function drawnRuns(track) {
   const runs = [];
@@ -575,7 +597,7 @@ function strip(rowA, rowB, out) {
 export function railStrips(track, out = { positions: [], indices: [] }) {
   const foot = TRACK.bedLift + TRACK.sleeper.height;
   const head = foot + TRACK.railHeight;
-  for (const run of drawnRuns(track)) {
+  for (const run of drawnRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
     const row = (offset, lift) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] + lift, p[1]]);
     for (const side of [-1, 1]) {
       const left = side * TRACK.gauge / 2 - TRACK.railWidth / 2;
@@ -591,7 +613,7 @@ export function railStrips(track, out = { positions: [], indices: [] }) {
 /** The rails from afar: the heads alone, where railStrips draws them. { positions, indices } as plain arrays. */
 export function railHeads(track, out = { positions: [], indices: [] }) {
   const head = TRACK.bedLift + TRACK.sleeper.height + TRACK.railHeight;
-  for (const run of drawnRuns(track)) {
+  for (const run of drawnRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
     const row = (offset) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] + head, p[1]]);
     for (const side of [-1, 1]) strip(row(side * TRACK.gauge / 2 - TRACK.railWidth / 2), row(side * TRACK.gauge / 2 + TRACK.railWidth / 2), out);
   }
@@ -737,12 +759,13 @@ export function bedSurface(tracks, groundAt, origin, box = null) {
 // The stretches of a track that are off the terrain, with one sample of ground on either side: runs of { pts, ys }.
 function raisedRuns(track) {
   const runs = [];
+  const arcs = arcLengths(track.pts);
   for (let i = 0; i < track.pts.length; i++) {
     if (!track.raised[i] || track.hidden[i]) continue;
     let end = i;
     while (end + 1 < track.pts.length && track.raised[end + 1] && !track.hidden[end + 1]) end++;
     const from = Math.max(0, i - 1), to = Math.min(track.pts.length - 1, end + 1);
-    if (to > from) runs.push({ pts: track.pts.slice(from, to + 1), ys: track.ys.slice(from, to + 1) });
+    if (to > from) runs.push({ pts: track.pts.slice(from, to + 1), ys: track.ys.slice(from, to + 1), at: arcs[from] });
     i = end;
   }
   return runs;
@@ -755,7 +778,7 @@ function raisedRuns(track) {
 export function deckSlabs(tracks, out = { positions: [], indices: [] }) {
   const half = TRACK.bedHalf;
   for (const track of tracks) {
-    for (const run of raisedRuns(track)) {
+    for (const run of raisedRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
       const row = (offset, drop) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] - drop, p[1]]);
       strip(row(-half, SLAB_SINK), row(half, SLAB_SINK), out);     // top
       strip(row(half, TRACK.slab), row(-half, TRACK.slab), out);   // underside

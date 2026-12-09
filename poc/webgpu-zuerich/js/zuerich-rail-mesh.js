@@ -5,12 +5,12 @@
 // the ballast before that). The geometry and the rule for the tunnels are in zuerich-rail.js (pure); the colours are the game's
 // rail ribbon (game.js TEX.rail). Every material comes from the shared cache (keys rail/*), never from a tile.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib` argument.
-import { threeLib, addTileCell } from './zuerich-tile-fade.js';
+import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
 import { TRACK, sleeperSpots, railStrips, railHeads, bedSurface, deckSlabs, chunkSpots, chunkSurface, chunkInReach } from './zuerich-rail.js';
 
 // the city shading (cityUniforms, noise2D) needs three as well
-const city = await import('./zuerich-materials.js').catch(() => null);
+const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 const BALLAST = 0x7a7468;
 const SLEEPER = 0x5a4a3a;
