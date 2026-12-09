@@ -309,6 +309,18 @@ export function capFloor(f0, caps) {
   for (const p of caps) { const f = p.ground - p.rise; if (f > out.f0) out = { f0: f, capped: p }; }
   return out;
 }
+// #388: the min and max over every point of every road -- the extent the world's roads reach
+export function roadBounds(roads) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const r of roads) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  return [x0, z0, x1, z1];
+}
+// #388: a road piece clipped at the world's edge goes on outside the world, so its end is no #120 dead end:
+// a `dead` cap within tol of any side of the bounds is dropped. Interior dead caps and `bridge` caps still cap.
+export function dropEdgeCaps(caps, bounds, tol = 1) {
+  const [x0, z0, x1, z1] = bounds, atEdge = (v, a, b) => v <= a + tol || v >= b - tol;
+  return caps.filter((p) => p.kind !== 'dead' || !(atEdge(p.x, x0, x1) || atEdge(p.z, z0, z1)));
+}
 // #120, review of #156: reach -> network -> cap until no cap lifts the floor any more. A cap only ever raises f0, so the last
 // one applied is the shallowest floor seen: if the floor has still not settled after `tries` lifts, the cut keeps that floor
 // (never the deeper one a cap rejected), rebuilds its arms from it and is flagged `unsettled` for the build to report.
