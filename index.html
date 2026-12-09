@@ -251,6 +251,10 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
+/* #547: touch-only phones and tablets: best played with a keyboard. Same row pattern as #ioshint, the Share button rides beside the text */
+#kbhint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}
+#kbhint[hidden]{display:none}#kbhint>span{flex:1}#kbhintshare{min-height:44px;flex:none}
+#kbhintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
 #worldgone{padding:0 0 8px;margin:0 0 8px;border:0;border-bottom:3px solid #a04a00}#worldgone[hidden]{display:none}#worldgone h2{margin:0 0 4px;font-size:22px;color:var(--sun)}#worldgone p{margin:4px 0 8px;font-size:16px}#worldgone .row{display:flex;flex-wrap:wrap;gap:10px}#worldgone a.btn{display:inline-flex;align-items:center;text-decoration:none}#worldgone a.btn[hidden],#worldgone [hidden]{display:none}
 #mmhstatus,#worldstatus,#worldfilestatus,#wpworld,#wpterrain{font-size:inherit;font-weight:600;color:var(--steel-l)}
 #mmhstatus.real,#worldstatus.real{color:var(--go)}
@@ -789,6 +793,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       </div>
     </div>
     <div class="foot">
+      <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
       <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
       <p class="status"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>
