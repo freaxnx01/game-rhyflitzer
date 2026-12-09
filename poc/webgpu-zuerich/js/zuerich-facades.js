@@ -574,14 +574,16 @@ export function createDerivedFacadeMaterial(ground) {
 /**
  * The walls of the landmark models (zuerich-landmarks.js): the derived facade again, laid out per wall panel by
  * zuerich-landmark-plan.js. `dPlaster` = (stone rgb, string courses), `dFrame` = (surround rgb, -), `dShape` = (w, h, shape, -)
- * with shape 3 for a pointed head, `dExtra` = (louvre, share of the bays with a window, metres of rusticated base, -).
+ * with shape 3 for a pointed head, `dExtra` = (louvre, share of the bays with a window, metres of rusticated base, curtain wall).
+ * `ground` is 'none' (the rows start over the ground) or 'arcade' for the models with a wall on arches (Rathaus, Helmhaus).
  */
-export function createLandmarkFacadeMaterial() {
+export function createLandmarkFacadeMaterial(ground = 'none') {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0.0 });
   const plaster = attribute('dPlaster', 'vec4');
   const frame = attribute('dFrame', 'vec4');
   const shape = attribute('dShape', 'vec4');
   const extra = attribute('dExtra', 'vec4');
+  const curtain = extra.w;   // 1 on a glass tower
   return applyFacade(mat, facadeNodes({
     plaster: plaster.xyz,
     stone: frame.xyz,
@@ -592,14 +594,14 @@ export function createLandmarkFacadeMaterial() {
     windowHeight: shape.y,
     arch: step(0.5, shape.z).mul(step(shape.z, 1.5)),
     pointed: step(2.5, shape.z),
-    band: float(0.0),
-    depth: float(0.38),
-    surround: float(0.16),
+    band: curtain,
+    depth: mix(float(0.38), float(0.05), curtain),
+    surround: mix(float(0.16), float(0.0), curtain),
     cornice: plaster.w,
     balcony: float(0.0),
-    ground: 'none',
+    ground,
     lit: float(0.3),
-    rough: 0.92,
+    rough: mix(float(0.92), float(0.32), curtain),
     louvre: extra.x,
     share: extra.y,
     rustic: extra.z,

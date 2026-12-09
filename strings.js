@@ -364,6 +364,7 @@ const en = {
   eraOff: 'Today',
   eraNone: 'This world has no 1952 view',
   eraNoDelivery: 'Not during a delivery',
+  eraNoTutorial: 'Not during the tutorial',   // #1149
   eraRoadGone: 'This road did not exist in 1952 · moved to the nearest old road · Ctrl+Y for today',
   keyEra: 'the villages as they stood in 1952, and back',
   debugOff: 'Debug off',
@@ -1370,6 +1371,7 @@ const de = {
   eraOff: 'Heute',
   eraNone: 'In dieser Welt gibt es kein 1952',
   eraNoDelivery: 'Nicht während einer Lieferung',
+  eraNoTutorial: 'Nicht während des Tutorials',   // #1149
   eraRoadGone: 'Diese Strasse gab es 1952 noch nicht · auf die nächste alte Strasse versetzt · Ctrl+Y für heute',
   keyEra: 'die Dörfer wie 1952, und zurück',
   debugOff: 'Debug aus',

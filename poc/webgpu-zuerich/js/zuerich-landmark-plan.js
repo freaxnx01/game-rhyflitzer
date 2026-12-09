@@ -16,7 +16,19 @@ export const LANDMARK_LOOK = {
   fraumuenster: { wall: 0x9a8a78, roof: TILE, spire: COPPER, spireFrom: 40 },
   'st-peter': { wall: 0xc4b199, roof: TILE, spire: 0x7d6a5a, spireFrom: 48 },             // plastered nave, a shingled helmet
   'eth-hauptgebaeude': { wall: SANDSTONE, roof: 0x575d62, spire: 0x7d8b84, spireFrom: 84 },
-  'sternwarte-urania': { wall: 0xa18a72, roof: 0x555b60, spire: COPPER, spireFrom: 48 }
+  'sternwarte-urania': { wall: 0xa18a72, roof: 0x555b60, spire: COPPER, spireFrom: 48 },
+  opernhaus: { wall: 0xc2b59c, roof: 0x5f6b69 },                                          // pale stone, grey-green sheet roofs
+  kunsthaus: { wall: 0xa89a80, roof: 0x6b6a66 },                                          // Moser's grey sandstone, flat roofs
+  'kunsthaus-erweiterung': { wall: 0xcdc2a7, roof: 0x77756f },                            // Chipperfield's pale Jura limestone
+  rathaus: { wall: 0xb0a189, roof: TILE },
+  wasserkirche: { wall: 0xc7baa2, roof: TILE, spire: COPPER, spireFrom: 26 },             // the ridge turret
+  helmhaus: { wall: 0xbdb19b, roof: TILE },
+  'prime-tower': { wall: 0x3f524d, roof: 0x4a4f52 },                                      // `wall` is the spandrel glass between the panes
+  'mobimo-tower': { wall: 0x5b5d58, roof: 0x55585a },
+  tonhalle: { wall: 0xc4b8a1, roof: 0x6d6f6c },
+  'schauspielhaus-pfauen': { wall: 0xd0c4ab, roof: 0x664638 },
+  'kirche-enge': { wall: 0xb7a88e, roof: 0x5f6b69, spire: COPPER, spireFrom: 60 },        // the dome over the crossing and the tower's
+  liebfrauenkirche: { wall: 0xcec0a4, roof: TILE }
 };
 export const DEFAULT_LOOK = { wall: SANDSTONE, roof: TILE };
 
@@ -36,6 +48,12 @@ export function splitReplaced(buildings, replaces = {}) {
     else replaced.get(id).push(building);
   }
   return { kept, replaced };
+}
+
+/** `index` (assets/landmarks/index.json) with only the models whose bounds reach into `box` ({ x0, x1, z0, z1 }, world metres). */
+export function landmarksInBox(index = {}, box) {
+  const inside = ([, { bounds }]) => bounds.max[0] >= box.x0 && bounds.min[0] <= box.x1 && bounds.max[2] >= box.z0 && bounds.min[2] <= box.z1;
+  return { ...index, landmarks: Object.fromEntries(Object.entries(index.landmarks ?? {}).filter(inside)) };
 }
 
 /**
@@ -116,6 +134,14 @@ const SAME_FACING = 0.999;     // cosine: ... and face the same way to within 2.
 const PANEL_GAP = 0.25;        // m: a panel ends where its plane has no wall for this far along it
 const SAMPLE_EVERY = 1.0;      // m: how densely a panel's top and bottom edges and its ground are read
 
+const USUAL_SHARE = 0.7;       // of a panel's length: what its `usualTop` and `usualBottom` hold for
+
+/** The value `share` of the sorted `values` lie under. */
+function quantile(values, share) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))];
+}
+
 /** [lowest, highest] y of triangle `t` on the vertical line at `a` metres along the panel, or null where it does not reach. */
 function triangleSpanAt(alongs, ys, a) {
   let low = Infinity;
@@ -136,7 +162,8 @@ function triangleSpanAt(alongs, ys, a) {
  * every wall triangle in one vertical plane, cut where the plane has no wall: { nx, nz, d, from, length, top, bottom, peak, ground }
  * -- the outward normal, the plane's offset, where it starts along the plane (metres along (nz, -nx)) and how long it is, the
  * height its top edge never drops under (the eaves of a gable wall), the height its bottom edge never rises over, its highest
- * point, and the highest terrain along it. Returns { panels, panelOf, along }: per vertex its panel's index (-1 for roof faces)
+ * point, and the highest terrain along it; `usualTop` and `usualBottom` are those two edges along 70 % of the wall (a wing, a
+ * porch or a buttress in front of a wall notches its bottom edge, a lower part beside it its top edge). Returns { panels, panelOf, along }: per vertex its panel's index (-1 for roof faces)
  * and its metres along the panel from `from`.
  */
 export function wallPanels(positions, kind, normal, groundAt) {
@@ -170,6 +197,8 @@ export function wallPanels(positions, kind, normal, groundAt) {
       let bottom = -Infinity;
       let peak = -Infinity;
       let ground = -Infinity;
+      const lows = [];
+      const highs = [];
       for (let i = 0; i < samples; i++) {
         const a = from + ((i + 0.5) / samples) * length;
         let low = Infinity;
@@ -181,6 +210,8 @@ export function wallPanels(positions, kind, normal, groundAt) {
           high = Math.max(high, span[1]);
         }
         if (high < low) continue;
+        lows.push(low);
+        highs.push(high);
         top = Math.min(top, high);
         bottom = Math.max(bottom, low);
         peak = Math.max(peak, high);
@@ -192,7 +223,10 @@ export function wallPanels(positions, kind, normal, groundAt) {
           along[triangle.v + k] = triangle.alongs[k] - from;
         }
       }
-      panels.push({ nx: plane.nx, nz: plane.nz, d: plane.d, from, length, top, bottom, peak, ground });
+      panels.push({
+        nx: plane.nx, nz: plane.nz, d: plane.d, from, length, top, bottom, peak, ground,
+        usualTop: quantile(highs, 1 - USUAL_SHARE), usualBottom: quantile(lows, USUAL_SHARE)
+      });
       run = [];
     };
     for (const triangle of plane.triangles) {
@@ -209,13 +243,14 @@ export function wallPanels(positions, kind, normal, groundAt) {
 export const OPENING = { rect: 0, arch: 1, pointed: 3 };   // SHAPE_CODE of zuerich-facade-params.js, and 3 for a Gothic head
 const SILL_ROOM = 0.62;        // m the facade shader leaves under a window in a storey 1 m higher than the window
 const ROWS_UNDER_EAVES = 0.6;  // m of wall kept free under the top of a panel
-const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, openings: 0 };
+const ARCADE_STEP = 0.4;       // m the ground may lie over an arcade's floor
+const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, glass: 0, openings: 0 };
 
-function ruleFits(when = {}, panel, clear) {
+function ruleFits(when = {}, panel, top, clear) {
   const facing = when.facing ? panel.nx * when.facing[0] + panel.nz * when.facing[1] : 1;
   return panel.length >= (when.minLength ?? 0) && panel.length <= (when.maxLength ?? Infinity)
     && clear >= (when.minHeight ?? 0) && clear <= (when.maxHeight ?? Infinity)
-    && panel.top - panel.ground >= (when.minTop ?? 0) && panel.top - panel.ground <= (when.maxTop ?? Infinity)
+    && top - panel.ground >= (when.minTop ?? 0) && top - panel.ground <= (when.maxTop ?? Infinity)
     && facing >= (when.facing ? 0.8 : 0);
 }
 
@@ -230,14 +265,17 @@ function bayWidthFor(length, bay, minBay) {
  * The openings of one panel by the landmark's style (LANDMARK_STYLE): the values the facade shader reads, all in metres over
  * `origin` (the world y the wall's `uv.y` counts from). `storeys` rules lay whole storeys from the style's `datum` (so the rows
  * line up around the building); `single` and `belfry` rules put one opening per bay, over the foot of the wall or under its top.
- * Nothing opens under the ground, under the highest point of the wall's bottom edge or over the lowest point of its top edge.
+ * Nothing opens under the ground, under the highest point of the wall's bottom edge or over the lowest point of its top edge
+ * (with the style's `notched`: under and over where those edges usually are).
  */
 export function panelOpenings(panel, style, datum) {
-  const foot = Math.max(panel.ground, panel.bottom);
-  const clear = panel.top - foot;
-  const rule = (style.rules ?? []).find((candidate) => ruleFits(candidate.when, panel, clear));
+  // `notched`: the wall is read where most of it is; an opening where a wing or a buttress stands in front is behind that
+  const [top, bottom] = style.notched ? [panel.usualTop, panel.usualBottom] : [panel.top, panel.bottom];
+  const foot = Math.max(panel.ground, bottom);
+  const clear = top - foot;
+  const rule = (style.rules ?? []).find((candidate) => ruleFits(candidate.when, panel, top, clear));
   const origin = rule?.kind === 'storeys' ? datum : panel.ground;
-  const plain = { ...NO_OPENINGS, origin, wallTop: panel.top - origin };
+  const plain = { ...NO_OPENINGS, glass: style.glass ? 1 : 0, origin, wallTop: top - origin };
   if (!rule || rule.kind === 'plain' || !(clear > 0)) return plain;
   const bayWidth = bayWidthFor(panel.length, rule.bay, rule.minBay ?? rule.bay * 0.7);
   if (bayWidth === 0) return plain;
@@ -246,14 +284,22 @@ export function panelOpenings(panel, style, datum) {
     rustic: rule.rustic ?? 0, openings: Math.round(panel.length / bayWidth)
   };
   if (rule.kind === 'storeys') {
+    const last = Math.floor((top - ROWS_UNDER_EAVES - datum - rule.base) / rule.storey);
+    // an arcade under the first row: its floor is `arcade` m under that row, and it is there where the wall reaches down to it
+    const arcadeFloor = datum + rule.base - (rule.arcade ?? 0);
+    if (rule.arcade && foot <= arcadeFloor + ARCADE_STEP && last >= 1) {
+      return {
+        ...look, origin: arcadeFloor, wallTop: top - arcadeFloor, storey: rule.storey, groundTop: rule.arcade, rowStart: 0,
+        rowsTop: rule.arcade + last * rule.storey, w: rule.w, h: rule.h, openings: look.openings * (last + 1)
+      };
+    }
     const first = Math.max(0, Math.ceil((foot + (foot > panel.ground ? 0.3 : 0) - datum - rule.base) / rule.storey));
-    const last = Math.floor((panel.top - ROWS_UNDER_EAVES - datum - rule.base) / rule.storey);
     if (last <= first) return plain;
     const rowStart = rule.base + first * rule.storey;
     return { ...look, storey: rule.storey, groundTop: rule.base, rowStart, rowsTop: rule.base + last * rule.storey, w: rule.w, h: rule.h, openings: look.openings * (last - first) };
   }
   // one opening per bay, from `from` to `to` (world y)
-  const to = rule.kind === 'belfry' ? panel.top - rule.drop : Math.min(panel.top - rule.head, foot + rule.sill + rule.maxHeight);
+  const to = rule.kind === 'belfry' ? top - rule.drop : Math.min(top - rule.head, foot + rule.sill + rule.maxHeight);
   const from = rule.kind === 'belfry' ? to - rule.height : foot + rule.sill;
   if (to - from < (rule.minHeight ?? 2) || from < foot + 0.5) return plain;
   const storey = to - from + 1;
@@ -262,19 +308,24 @@ export function panelOpenings(panel, style, datum) {
 }
 
 const BAHNHOFPLATZ = [-0.36, 0.93];   // the way the station's front faces
+const SECHSELAEUTENPLATZ = [-0.46, -0.89];   // the way the opera's front faces
 const GOTHIC_NAVE = { kind: 'single', when: { minLength: 7, minHeight: 7, maxTop: 24 }, bay: 6, minBay: 3.6, width: 1.5, sill: 2.6, head: 1.4, maxHeight: 9, shape: 'pointed' };
-const belfry = (when, width = 1.3, bay = 3.4) => ({ kind: 'belfry', when, bay, minBay: 2.6, width, drop: 1.6, height: 4.2, shape: 'pointed', louvre: true });
+const ROUND_NAVE = { ...GOTHIC_NAVE, shape: 'arch', width: 1.4, maxHeight: 6 };
+const belfry = (when, width = 1.3, bay = 3.4, shape = 'pointed') => ({ kind: 'belfry', when, bay, minBay: 2.6, width, drop: 1.6, height: 4.2, shape, louvre: true });
 
 /**
  * Per landmark the openings of its walls: `rules`, the first whose `when` fits a panel lays it out. `when` reads the panel's
  * length, its clear height (`minHeight`/`maxHeight`: from its foot to its top), how far its top is over the ground
  * (`minTop`/`maxTop`) and which way it faces (`facing`, a unit (x, z); z grows to the south). Lengths in metres.
- *   storeys  { base, storey, bay, w, h, shape, share, rustic, cornice }: rows of windows, `base` m of plinth under the first
- *            storey, a window `w` of the bay wide and `h` of the storey high; `share` of the windows are there; the wall is
- *            rusticated up to `rustic` m; `cornice` puts a string course on every floor line
+ *   storeys  { base, storey, bay, w, h, shape, share, rustic, cornice, arcade }: rows of windows, `base` m of plinth under the
+ *            first storey, a window `w` of the bay wide and `h` of the storey high; `share` of the windows are there; the wall
+ *            is rusticated up to `rustic` m; `cornice` puts a string course on every floor line; `arcade` m of arches under
+ *            the first row, an arch per bay, on the walls that reach down to their floor
  *   single   { bay, width, sill, head, maxHeight, shape }: one tall opening per bay from `sill` m over the foot
  *   belfry   { bay, width, drop, height, shape, louvre }: one opening per bay ending `drop` m under the top
- * `frame` is the stone of the surrounds (sRGB hex).
+ * `frame` is the stone of the surrounds (sRGB hex). `notched: true` reads a wall's top and bottom where 70 % of it are (see
+ * wallPanels): for the models whose walls stand behind porches, wings and buttresses. `glass: true` makes every wall a curtain wall: a band of glass per storey
+ * between thin posts, flush with the wall, and the wall itself (LANDMARK_LOOK `wall`) is the spandrel between the bands.
  */
 export const LANDMARK_STYLE = {
   // round-arched windows in regular bays; the triumphal arch on the Bahnhofplatz and the arches of the hall to the Bahnhofquai
@@ -305,7 +356,7 @@ export const LANDMARK_STYLE = {
   // churches: no storey grid. A few tall pointed windows in the nave, louvred sound openings near the top of a tower.
   grossmuenster: { frame: 0xc3b59c, rules: [belfry({ minLength: 5, maxLength: 14, minTop: 34 }, 1.5, 4.2), GOTHIC_NAVE] },
   fraumuenster: { frame: 0xb9ae9a, rules: [belfry({ minLength: 4, maxLength: 14, minTop: 28 }), GOTHIC_NAVE] },
-  'st-peter': { frame: 0xa89c88, rules: [belfry({ minLength: 4, maxLength: 14, minTop: 28 }), { ...GOTHIC_NAVE, shape: 'arch', width: 1.4, maxHeight: 6 }] },
+  'st-peter': { frame: 0xa89c88, rules: [belfry({ minLength: 4, maxLength: 14, minTop: 28 }), ROUND_NAVE] },
   // windows on the building; the tower is blank up to the gallery under the dome
   'sternwarte-urania': {
     frame: 0xc2b6a0, datum: true,
@@ -313,7 +364,62 @@ export const LANDMARK_STYLE = {
       { kind: 'belfry', when: { minLength: 3, maxLength: 14, minTop: 30 }, bay: 3, minBay: 2.2, width: 1.1, drop: 1.5, height: 2.6, shape: 'arch' },
       { kind: 'storeys', when: { minLength: 4.5, maxTop: 30 }, base: 4.6, storey: 3.9, bay: 3.1, minBay: 2.4, w: 0.42, h: 0.56, cornice: true }
     ]
-  }
+  },
+  // neo-baroque: tall round-arched openings in a close rhythm between the columns of the front, arched windows on two tall
+  // storeys over a rusticated base around the house
+  opernhaus: {
+    frame: 0xddd2bb, datum: true, notched: true,
+    rules: [
+      { kind: 'storeys', when: { facing: SECHSELAEUTENPLATZ, minLength: 5, minHeight: 11 }, base: 0.8, storey: 8.2, bay: 3.3, minBay: 2.6, w: 0.56, h: 0.74, shape: 'arch', cornice: true },
+      { kind: 'storeys', when: { minLength: 2.2 }, base: 1.0, storey: 5.6, bay: 3.6, minBay: 2.2, w: 0.44, h: 0.66, shape: 'arch', rustic: 5.2, cornice: true }
+    ]
+  },
+  // Moser's museum: closed walls of dressed stone over one row of windows
+  kunsthaus: {
+    frame: 0xc0b49c, notched: true,
+    rules: [{ kind: 'single', when: { minLength: 6, minHeight: 6 }, bay: 5.2, minBay: 3.8, width: 1.5, sill: 1.5, head: 2.4, maxHeight: 2.8 }]
+  },
+  // Chipperfield's extension: narrow slits between stone fins from the base to the eaves, no storeys to read
+  'kunsthaus-erweiterung': {
+    frame: 0xd9cfb6,
+    rules: [{ kind: 'single', when: { minLength: 4, minHeight: 8 }, bay: 1.25, minBay: 0.95, width: 0.42, sill: 1.1, head: 1.2, maxHeight: 24 }]
+  },
+  // Renaissance: regular rows of windows with string courses; towards the river the house stands on low arches over the water
+  rathaus: {
+    frame: 0xcfc3ab, datum: true,
+    rules: [{ kind: 'storeys', when: { minLength: 4 }, base: 1.6, storey: 4.6, bay: 3.2, minBay: 2.4, w: 0.42, h: 0.6, rustic: 5.8, cornice: true, arcade: 4.2 }]
+  },
+  // late Gothic: tall pointed windows between the buttresses, nothing else
+  wasserkirche: { frame: 0xd3c8b2, notched: true, rules: [{ ...GOTHIC_NAVE, when: { minLength: 3.5, minHeight: 9 }, bay: 4.3, minBay: 3.2, width: 1.7, sill: 3.2, maxHeight: 11 }] },
+  // an open hall of round arches on the ground, a storey of windows over it
+  helmhaus: {
+    frame: 0xd0c5ad, datum: true, notched: true,
+    rules: [{ kind: 'storeys', when: { minLength: 2.8 }, base: 5.0, storey: 4.4, bay: 3.2, minBay: 2.6, w: 0.4, h: 0.58, cornice: true, arcade: 5.0 }]
+  },
+  // glass towers: a curtain wall, storey by storey
+  'prime-tower': {
+    frame: 0x2d3a38, glass: true, datum: true,
+    rules: [{ kind: 'storeys', when: { minLength: 2.5 }, base: 0.6, storey: 3.7, bay: 2.7, minBay: 1.6, w: 1, h: 1 }]
+  },
+  'mobimo-tower': {
+    frame: 0x8a887f, glass: true, datum: true,
+    rules: [{ kind: 'storeys', when: { minLength: 2.5 }, base: 0.6, storey: 3.4, bay: 3.0, minBay: 1.8, w: 1, h: 1 }]
+  },
+  // the concert and congress halls: tall windows in the high walls of the halls, rows of windows on the lower wings
+  tonhalle: {
+    frame: 0xd6cbb4, datum: true, notched: true,
+    rules: [
+      { kind: 'single', when: { minLength: 9, minHeight: 13 }, bay: 4.4, minBay: 3.4, width: 2.0, sill: 3.4, head: 2.0, maxHeight: 9 },
+      { kind: 'storeys', when: { minLength: 4.5 }, base: 1.0, storey: 4.2, bay: 3.4, minBay: 2.6, w: 0.5, h: 0.58 }
+    ]
+  },
+  'schauspielhaus-pfauen': {
+    frame: 0xddd2ba, datum: true, notched: true,
+    rules: [{ kind: 'storeys', when: { minLength: 4 }, base: 1.0, storey: 4.0, bay: 3.0, minBay: 2.3, w: 0.42, h: 0.58, cornice: true }]
+  },
+  // neo-Renaissance and neo-Romanesque: round heads, in the nave as in the sound openings of the towers
+  'kirche-enge': { frame: 0xcabda4, notched: true, rules: [belfry({ minLength: 4, maxLength: 14, minTop: 30 }, 1.4, 3.8, 'arch'), ROUND_NAVE] },
+  liebfrauenkirche: { frame: 0xdccfb5, notched: true, rules: [belfry({ minLength: 3.5, maxLength: 12, minTop: 26 }, 1.2, 3.2, 'arch'), ROUND_NAVE] }
 };
 
 const toLinear = (channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
@@ -325,6 +431,7 @@ export const hexToLinearRgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex
  * faces told apart, the walls cut into panels and each panel given its openings.
  *   walls  the vertex attributes of the facade material (zuerich-facades.js createLandmarkFacadeMaterial), per name { array, size }
  *   roofs  { position, normal, color }: roofs, helmets and the faces that point down
+ *   ground 'arcade' when a wall of the model can stand on arches, else 'none': which facade material draws the walls
  *   panels, openings, bounds: for the tests and the README
  */
 export function landmarkGeometry(raw, id, groundAt) {
@@ -362,12 +469,13 @@ export function landmarkGeometry(raw, id, groundAt) {
     wall.dPlaster.push(...colours[FACE.wall], layout.cornice);
     wall.dFrame.push(...frame, 0);
     wall.dShape.push(layout.w, layout.h, layout.shape, 0);
-    wall.dExtra.push(layout.louvre, layout.share, layout.rustic, 0);
+    wall.dExtra.push(layout.louvre, layout.share, layout.rustic, layout.glass);
   }
   const sizes = { position: 3, normal: 3, uv: 2, facade: 3, wallTop: 1, rowStart: 1, levels: 2, shop: 2, dPlaster: 4, dFrame: 4, dShape: 4, dExtra: 4, color: 3 };
   const packed = (group) => Object.fromEntries(Object.entries(group).map(([name, values]) => [name, { array: new Float32Array(values), size: sizes[name] }]));
   return {
     walls: packed(wall), roofs: packed(roof), bounds: boundsOf(positions), triangles: positions.length / 9,
+    ground: (style.rules ?? []).some((rule) => rule.arcade) ? 'arcade' : 'none',
     panels: walls.panels.length, openings: layouts.reduce((sum, layout) => sum + layout.openings, 0)
   };
 }

@@ -142,3 +142,54 @@ def test_flag_site_leaves_the_suedspange_signs_alone():
     F.flag_site(w, SITE)
     assert lm["suedspangeBaustelleOst"]["modern"] is True
     assert "modern" not in lm["suedspangeFahrverbotOst"]
+
+
+SWISS = box(0, 0, 1000, 1000)
+
+
+def _village_world():
+    b = lambda box_, **kw: {"ring": _ring(box_), **kw}
+    return {
+        "buildings": [b((100, 100, 110, 110)),                   # old, Swiss
+                      b((300, 100, 310, 110), modern=True),      # modern, Swiss
+                      b((1500, 100, 1510, 110))],                # old, German side
+        "parking": [
+            {"ring": _ring((105, 105, 125, 115))},    # 0: overlaps the old house by 25 m2 -> stays
+            {"ring": _ring((200, 200, 220, 215))},    # 1: Swiss, no old house -> hidden
+            {"ring": _ring((300, 100, 320, 110))},    # 2: overlaps only a modern house -> hidden
+            {"ring": _ring((1500, 200, 1520, 215))},  # 3: German side -> stays
+            {"ring": _ring((500, 500, 510, 510)), "modern": True},  # 4: already flagged (site) -> stays flagged
+        ],
+    }
+
+
+def test_flag_village_parking_hides_swiss_lots_without_an_old_house():
+    w = _village_world()
+    assert F.flag_village_parking(w, SWISS) == 2
+    assert [bool(l.get("modern")) for l in w["parking"]] == [False, True, True, False, True]
+
+
+def test_flag_village_parking_ignores_a_sliver_overlap():
+    w = _village_world()
+    w["parking"][0]["ring"] = _ring((109.95, 100, 130, 110))   # 0.5 m2 over the old house: not more than 1 m2
+    F.flag_village_parking(w, SWISS)
+    assert w["parking"][0]["modern"] is True
+
+
+def test_flag_village_parking_is_idempotent():
+    w = _village_world()
+    F.flag_village_parking(w, SWISS)
+    first = json.dumps(w, sort_keys=True)
+    assert F.flag_village_parking(w, SWISS) == 0 and json.dumps(w, sort_keys=True) == first
+
+
+def test_apply_without_an_outline_skips_the_village_rule():
+    from geo import Frame
+    frame = Frame(47.55, 7.95)
+    w = _world_for_keep_out(); w["origin"] = {"lat": 47.55, "lon": 7.95}
+    w.setdefault("parking", [])
+    w["parking"] = [{"ring": _ring((2000, 2000, 2010, 2010))}]
+    corners = [(0, 0), (400, 0), (400, 150), (0, 150)]
+    lonlat = {"type": "Polygon", "coordinates": [[list(map(float, frame.game_to_lonlat(x, z))) for x, z in corners + [corners[0]]]]}
+    counts = F.apply(w, lonlat)
+    assert "village_parking" not in counts and "modern" not in w["parking"][0]

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEraKey, eraAvailable, clearExempt, eraShown, roadGoneAt, eraRoads, hallGoneIn } from '../timelayer.js';
+import { isEraKey, eraAvailable, clearExempt, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy } from '../timelayer.js';
 import { translate } from '../strings.js';
 
 test('isEraKey: Ctrl+Y by letter; a US key on QWERTZ does not count', () => {
@@ -53,4 +53,22 @@ test('hallGoneIn: only a modern building in 1952', () => {   // #1241
   assert.equal(hallGoneIn(false, { modern: true }), false);
   assert.equal(hallGoneIn(true, {}), false);
   assert.equal(hallGoneIn(true, null), false);
+});
+
+// #1149: the tutorial runs in today's layer only -- 'armed' and 'racing' are the live states (not 'finished')
+test('eraLockedBy: a running tutorial locks the layer', () => {
+  assert.equal(eraLockedBy('tutorial', 'armed'), 'tutorial');
+  assert.equal(eraLockedBy('tutorial', 'racing'), 'tutorial');
+});
+
+test('eraLockedBy: a finished tutorial and every other mode leave it free', () => {
+  assert.equal(eraLockedBy('tutorial', 'finished'), null);
+  assert.equal(eraLockedBy('cruise', 'racing'), null);
+  assert.equal(eraLockedBy('trial', 'armed'), null);
+  assert.equal(eraLockedBy('view', 'racing'), null);
+});
+
+test('eraNoTutorial is translated in en and de', () => {
+  assert.equal(translate('en', 'eraNoTutorial'), 'Not during the tutorial');
+  assert.equal(translate('de', 'eraNoTutorial'), 'Nicht während des Tutorials');
 });
