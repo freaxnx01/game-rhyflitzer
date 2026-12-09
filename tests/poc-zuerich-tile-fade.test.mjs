@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { FIXTURE_GRID, TILE } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { createTileFade, addTileCell, bayerIndex, bayerThreshold, BAYER_THRESHOLDS, cellToIJ, layerVisible, farVisible } from '../poc/webgpu-zuerich/js/zuerich-tile-fade.js';
 import { createMaterialCache } from '../poc/webgpu-zuerich/js/zuerich-material-cache.js';
+import { farMaterial } from '../poc/webgpu-zuerich/js/zuerich-far-city.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeTexture { constructor(data, width, height) { this.image = { data, width, height }; } }
@@ -124,4 +125,23 @@ test('materialCache_shadowMask_keepsOwnMaskNotTheFade', () => {
   const material = cache.get('cut', 'buildings', () => Object.assign(new FakeMaterial(), { maskNode: own }));
   assert.equal(material.maskShadowNode, own);
   assert.notDeepEqual(material.maskShadowNode, material.maskNode);
+});
+
+// A recursive Proxy stands in for TSL: every property is a callable returning another proxy, so the builders run for real in
+// node and any free identifier or missing destructured import throws a ReferenceError.
+const chain = () => new Proxy(function node() {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : chain()), apply: () => chain() });
+const proxyLib = { THREE: { ...lib.THREE }, tsl: chain() };
+
+test('nodeBuilders_runWithRecursiveProxyTsl', () => {
+  const fade = createTileFade(TILE, proxyLib);
+  assert.ok(fade.maskNode('detail'));
+  assert.ok(fade.maskNode('buildings'));
+  assert.ok(fade.farMaskNode());
+  assert.throws(() => fade.maskNode('nope'), /unknown tile layer/);
+  const material = farMaterial(fade, proxyLib);
+  assert.ok(material.maskNode && material.maskShadowNode);
+  const cache = createMaterialCache(fade, proxyLib);
+  const made = cache.get('road', 'detail', () => new FakeMaterial());
+  assert.ok(made.maskNode && made.maskShadowNode);
+  assert.equal(cache.get('road', 'detail', () => new FakeMaterial()), made);
 });

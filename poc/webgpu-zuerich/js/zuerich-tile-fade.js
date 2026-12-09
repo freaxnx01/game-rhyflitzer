@@ -70,7 +70,7 @@ export function createTileFade(grid, lib = threeLib) {
 
   // The fragment's Bayer threshold from the screen pixel, and the tile's value from the tileCell attribute.
   function valueNode() {
-    const { attribute, float, vec2, screenCoordinate, floor, texture: sample } = lib.tsl;
+    const { attribute, float, vec2, screenCoordinate, mod, floor, texture: sample } = lib.tsl;
     const cell = attribute('tileCell', 'float');
     const j = floor(cell.add(0.5).div(grid.cols)); // see cellToIJ
     const i = cell.sub(j.mul(grid.cols));
