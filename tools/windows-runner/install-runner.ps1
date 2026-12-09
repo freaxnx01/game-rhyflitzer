@@ -131,14 +131,16 @@ function Install-PlaywrightAndRequirements {
     Invoke-Native $PythonExe @('-m', 'pip', 'install', '--upgrade', 'pip')
     Invoke-Native $PythonExe @('-m', 'pip', 'install', '-r', $PipelineRequirements, 'pytest', 'pillow', "playwright==$PlaywrightVersion")
     Invoke-Native $PythonExe @('-m', 'playwright', 'install', 'chromium')
-    # the machine-wide cache is read-only for the runner user: a job cannot replace the browser for the next one
-    Invoke-Native 'icacls.exe' @($BrowsersPath, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/T', '/Q')
+    # the machine-wide cache is read-only for the runner user: a job cannot replace the browser for the next one. Inheritance
+    # is removed: a new folder on C:\ inherits Modify for Authenticated Users, which includes the runner user
+    Invoke-Native 'icacls.exe' @($BrowsersPath, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q') | Out-Null
 }
 
 function Protect-Directory([string]$Path, [string]$UserRight) {
     New-Item -ItemType Directory -Path $Path -Force | Out-Null
     # no inheritance: only SYSTEM, the administrators and the runner user see the runner files (they hold the runner credentials)
-    Invoke-Native 'icacls.exe' @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "$RunnerUser`:(OI)(CI)$UserRight", '/Q')
+    # icacls' summary line must not reach the pipeline: it would become part of Install-Hooks' return value (the hook path)
+    Invoke-Native 'icacls.exe' @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "$RunnerUser`:(OI)(CI)$UserRight", '/Q') | Out-Null
 }
 
 function Get-RunnerSuffix { return ($Repo -replace '/', '-') }
