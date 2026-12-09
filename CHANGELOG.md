@@ -14,6 +14,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-09 08:55` Im **Frachtlift** im **Reservoir Hübel** beschleunigt <kbd>N</kbd> (gedrückt halten) die **Fahrt**: dreimal so schnell, loslassen und es geht normal weiter.
+
 - `2026-12-08 21:29` The HUD shows your **altitude** in m ü. M. – in the car, on foot, hovering, in the helicopter and in the steam loco – and every **village sign** shows how high the village lies.
 
 - `2026-12-08 20:50` The **random course** now reaches the whole map: far places like **Mumpf** (under the A3 bridge) and **Flugplatz Schupfart** can be checkpoints, as can the **Fridolinskapelle** and the **Rhine bank** in Sisseln.
