@@ -79,6 +79,19 @@ def test_world_is_built(poc_page):
     assert state["gwrMatchRate"] > 0.5, state
 
 
+def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
+    """The roof palette (zuerich-roof-colours.js): clay is the largest kind but not the only one, and all roofs stay one mesh."""
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    kinds = state["roofKinds"]
+    total = sum(kinds.values())
+    assert total >= 1000, kinds
+    assert set(kinds) >= {"clay", "eternit", "sheet", "gravel", "green", "bitumen"}, kinds
+    assert 0.35 <= kinds["clay"] / total <= 0.7, kinds
+    assert state["roofMeshes"] == ["villageRoof"], state["roofMeshes"]
+    assert errors == []
+
+
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)
