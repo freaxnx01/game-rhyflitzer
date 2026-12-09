@@ -8,7 +8,7 @@ const SDP = 'v=0\r\n' + 'a=candidate:1 1 udp 1 192.168.1.2 5000 typ host\r\n'.re
 
 test('encodeCode_hostOffer_roundTripsWithRegion', async () => {
   const c = await encodeCode('H', SDP, 'hochrhein', 1000);
-  assert.match(c, /^R8H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
+  assert.match(c, /^R9H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
   assert.deepEqual(await decodeCode(c, 'H', 1010), { ok: true, t: 1000, g: 'hochrhein', sdp: SDP });
 });
 
@@ -25,13 +25,13 @@ test('encodeCode_noDeflateStream_null', async () => {
 test('decodeCode_wrongRoleVersionOrAge_namedError', async () => {
   const g = await encodeCode('G', SDP, null, 1000), h = await encodeCode('H', SDP, 'hochrhein', 1000);
   assert.equal((await decodeCode(g, 'H', 1000)).error, 'role'); assert.equal((await decodeCode(g, 'G', 1000)).ok, true);
-  assert.equal((await decodeCode(h.replace(/^R8/, 'R9'), 'H', 1000)).error, 'version');
+  assert.equal((await decodeCode(h.replace(/^R9/, 'R10'), 'H', 1000)).error, 'version');
   assert.equal(CODE_TTL, 600);
   assert.equal((await decodeCode(h, 'H', 1601)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 939)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 1600)).ok, true);
 });
 
 test('decodeCode_garbageOrHuge_formatOrSize', async () => {
-  for (const g of ['', 'hello', 'R6H.', 'R8H.!!!!', 'R8H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
+  for (const g of ['', 'hello', 'R6H.', 'R9H.!!!!', 'R9H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
   assert.equal((await decodeCode('R5H.' + 'A'.repeat(16001), 'H', 0)).error, 'size');
 });
 
@@ -145,16 +145,22 @@ test('parseMessage_knock_validated', () => {
 });
 
 const WD = { a: [0, 0], b: [100, 0], h: [3, 2.5, 2.5], r: [10, 10], built: 0, dir: 1 };
+const WDS = (o, over = {}) => ({ o, ...WD, ...over });   // #1415: one deck of a sync list, with its owner
 test('parseMessage_pontoon_validated', () => {
   const j = (o) => JSON.stringify({ type: 'pontoon', ...o });
-  assert.deepEqual(parseMessage(j({ op: 'lay', d: WD }), CTX), { type: 'pontoon', op: 'lay', d: WD });
-  assert.deepEqual(parseMessage(j({ op: 'take' }), CTX), { type: 'pontoon', op: 'take' });
-  assert.deepEqual(parseMessage(j({ op: 'sync' }), CTX), { type: 'pontoon', op: 'sync' });
-  assert.equal(parseMessage(j({ op: 'sync', d: { ...WD, built: 0.4, dir: -1 } }), CTX).d.built, 0.4);
+  assert.deepEqual(parseMessage(j({ op: 'lay', d: WD }), CTX), { type: 'pontoon', op: 'lay', d: WD });   // a lay stays one deck, no owner: the host stamps it
+  for (const o of [0, 1, 2, 3]) assert.deepEqual(parseMessage(j({ op: 'take', o }), CTX), { type: 'pontoon', op: 'take', o });
+  assert.deepEqual(parseMessage(j({ op: 'sync' }), CTX), { type: 'pontoon', op: 'sync' });   // no ds: no bridges stand
+  assert.deepEqual(parseMessage(j({ op: 'sync', ds: [WDS(0), WDS(1, { built: 0.4, dir: -1 })] }), CTX),
+    { type: 'pontoon', op: 'sync', ds: [{ o: 0, ...WD }, { o: 1, ...WD, built: 0.4, dir: -1 }] });
   for (const o of [{ op: 'x' }, { op: 'lay' }, { op: 'lay', d: { ...WD, built: 0.5 } }, { op: 'lay', d: { ...WD, dir: -1 } },
-    { op: 'sync', d: { ...WD, dir: 0 } }, { op: 'sync', d: { ...WD, b: [700, 0] } }, { op: 'sync', d: { ...WD, a: [60000, 0] } },
-    { op: 'sync', d: { ...WD, r: [60, 60] } }, { op: 'sync', d: { ...WD, r: [-1, 5] } }, { op: 'sync', d: { ...WD, h: [3, 2.5, 99999] } },
-    { op: 'sync', d: { ...WD, built: 2 } }, { op: 'sync', d: { ...WD, b: [0, 0] } }, { op: 'take', d: WD }, { op: 'sync', d: { ...WD, a: [null, 0] } }])
+    { op: 'take' }, { op: 'take', o: 4 }, { op: 'take', o: 1.5 }, { op: 'take', o: '1' }, { op: 'take', o: 0, d: WD },   // a take names its target, carries no deck
+    { op: 'sync', ds: [WDS(0), WDS(0)] },                                                                                                    // a repeated owner
+    { op: 'sync', ds: [WDS(0), WDS(1), WDS(2), WDS(3), WDS(0)] },                                                                            // five decks
+    { op: 'sync', ds: [WDS(0), WDS(4)] }, { op: 'sync', ds: [WDS(0), WDS(1.5)] }, { op: 'sync', ds: [WDS(0), { ...WD }] },                    // an owner out of range, not an integer, missing
+    { op: 'sync', ds: [WDS(0), WDS(1, { r: [60, 60] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { r: [-1, 5] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { h: [3, 2.5, 99999] })] },
+    { op: 'sync', ds: [WDS(0), WDS(1, { built: 2 })] }, { op: 'sync', ds: [WDS(0), WDS(1, { b: [0, 0] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { b: [700, 0] })] },
+    { op: 'sync', ds: [WDS(0), WDS(1, { a: [60000, 0] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { a: [null, 0] })] }, { op: 'sync', ds: WD }, { op: 'sync', ds: [0] }])
     assert.equal(parseMessage(j(o), CTX), null, JSON.stringify(o));
 });
 
@@ -229,7 +235,7 @@ test('parseMessage_flare_positionBoundsAndOptionalId', () => {
   for (const bad of [{ x: 60000, y: 0, z: 0 }, { x: 0, y: -2000, z: 0 }, { x: 0, y: 0, z: 'a' }, { x: 0, y: 0, z: 0, id: 4 }, { x: 0, y: 0, z: 0, id: 1.5 }])
     assert.equal(parseMessage(JSON.stringify({ type: 'flare', ...bad }), CTX), null);
 });
-test('codeVersion_is8', () => assert.equal(CODE_VERSION, 8));   // #1165: 7 -> 8, the Sumo messages
+test('codeVersion_is9', () => assert.equal(CODE_VERSION, 9));   // #1415: 8 -> 9, the per-player pontoon sync (ds on the wire, take names its target)
 
 // #1165: Sumo -- a start naming the spot, the host's match state, the guest's "I am out"
 test('parseMessage_sumoStart_valid', () => {
@@ -257,4 +263,4 @@ test('parseMessage_sumo_scoreAbove2_null', () => {
 test('parseMessage_sumoout_valid', () => {
   assert.deepEqual(P({ type: 'sumoout', junk: 1 }), { type: 'sumoout' });
 });
-test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 7 + 1));
+test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 8 + 1));
