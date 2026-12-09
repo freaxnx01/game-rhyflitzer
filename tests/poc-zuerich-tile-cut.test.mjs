@@ -3,6 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseMmh } from '../worlds.js';
 import { polylineLength, dropRepeats } from '../world.js';
 import { FIXTURE_GRID, tileBox, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -263,4 +267,32 @@ test('clipPolyline_keepsSegmentCrossingCorner', () => {
   assert.ok(near(pieces[0][0], [0, 40]) && near(pieces[0][1], [40, 0]), JSON.stringify(pieces));
   // A line in, out and in again gives two pieces, each cut on the edge.
   assert.equal(clipPolyline([[-10, 10], [10, 10], [10, -10], [20, -10], [20, 10]], { x0: 0, x1: 100, z0: 0, z1: 100 }).length, 2);
+});
+
+test('cli_fixture_writesEveryFile', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-tiler-'));
+  try {
+    const fixture = (name) => fileURLToPath(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
+    const poc = (name) => fileURLToPath(new URL(`../poc/webgpu-zuerich/${name}`, import.meta.url));
+    const emptyPlaces = path.join(dir, 'places-empty.json');
+    fs.writeFileSync(emptyPlaces, '[]');
+    const outDir = path.join(dir, 'out');
+    const run = spawnSync(process.execPath, [poc('tools/tile-world.mjs'),
+      '--world', fixture('world.json'), '--terrain', fixture('terrain.mmh'), '--gwr', fixture('gwr.json'),
+      '--parks', fixture('parks.json'), '--stations', fixture('stations.json'), '--districts', fixture('districts.json'),
+      '--places', emptyPlaces, '--facade-params', poc('data/facade-params.json'), '--meta', fixture('meta.json'),
+      '--out', outDir, '--fixture-grid'], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    for (const name of ['index.json', 'global.json', 'far.json', 'jump.json', 'map.json', 'meta.json']) JSON.parse(fs.readFileSync(path.join(outDir, name)));
+    assert.ok(fs.statSync(path.join(outDir, 'coarse.zth')).size > 0);
+    const index = JSON.parse(fs.readFileSync(path.join(outDir, 'index.json')));
+    assert.equal(index.totals.buildings, 4653);
+    const files = fs.readdirSync(path.join(outDir, 'tiles'));
+    assert.equal(files.filter((f) => f.endsWith('.json')).length, 16);
+    assert.equal(files.filter((f) => f.endsWith('.zth')).length, 16);
+    for (const f of files.filter((n) => n.endsWith('.json'))) JSON.parse(fs.readFileSync(path.join(outDir, 'tiles', f)));
+    assert.match(run.stdout, /gzip/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
