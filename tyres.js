@@ -253,7 +253,7 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
   mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh); scene.add(group);
   slots.forEach((s, i) => mesh.setColorAt(i, tint.setRGB(...PAINT[paintFor(s)])));   // the paint never changes, so it is uploaded once
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), pos = [0, 0, 0], quat = [0, 0, 0, 1];
-  const S = { phys: null, failed: false, loading: true, since: 0, steps: 0, lastHit: -1, disposed: false };
+  const S = { phys: null, failed: false, loading: true, since: 0, steps: 0, lastHit: -1, disposed: false, pending: new Map() };   // pending: #1418 shoves that arrived before the engine did, last write wins per stack
 
   function upload(all) {
     for (let i = 0; i < slots.length; i++) {
@@ -269,14 +269,25 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
   const ready = Promise.resolve().then(load).then((C) => {
     if (S.disposed) return;
     S.phys = createTyrePhysics(C, placements, groundY, opts.size);
+    for (const m of S.pending.values()) S.phys.pushStack(m.i, m.a, m.v);   // #1418: the shoves that arrived first
+    S.pending.clear();
     upload(true);
   }).catch((e) => { S.failed = true; console.warn('Tyre physics unavailable, the stacks stand still:', e && e.message); }).finally(() => { S.loading = false; });
+
+  // #1418: one shove from the network -- applied at once once the physics exists, queued until then; false only when the engine failed
+  function pushStack(i, a, v) {
+    if (S.failed) return false;
+    if (S.phys) return S.phys.pushStack(i, a, v);
+    S.pending.set(i, { i, a, v });
+    return true;
+  }
 
   // car: { x, y, z, th, vx, vz, l, w, h }; returns the fraction of speed the tyres took (0 .. slowCap), 0 while the engine is not there
   function step(dt, car) {
     if (!S.phys) return 0;
     try {
       const r = S.phys.step(dt, car); S.steps++;
+      for (const e of r.stacks) opts.onStack?.(e);   // #1418: this stack fell here, once
       upload(false);
       if (r.impact > 0 && opts.onImpact) { S.since += dt; if (S.since >= HITS.gap) { S.since = 0; opts.onImpact(r.impact); } } else S.since += dt;
       return r.slow;
@@ -288,5 +299,5 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
     const base = S.phys ? S.phys.state() : { count: slots.length, awake: 0, asleep: slots.length, displaced: 0, far: 0, upright: slots.length, fastest: 0, settled: false };
     return { ...base, engine: S.phys ? 'ready' : S.failed ? 'failed' : 'loading', steps: S.steps, groundY };
   }
-  return { group, mesh, ready, step, reset, dispose, state, slots };
+  return { group, mesh, ready, step, reset, dispose, state, slots, pushStack };
 }
