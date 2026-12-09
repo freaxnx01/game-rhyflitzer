@@ -11,6 +11,9 @@ import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
  * @property {(x: number, z: number, r: number, y: number) => Array<Array<[number, number]>>} wallsNear  parapet rings around a car at height y
  * @property {(x: number, z: number, y: number) => number} groundAt  what the car stands on: a deck it is on, else the terrain
  * @property {(road: object) => (object|null)} pieceFor  the bridge piece drawn for a road, or null
+ * @property {(road: object) => (object|null)} areaFor  the deck area (#1583) drawn for a road, or null
+ * @property {object[]} pieces  the bridge pieces (for drawing)
+ * @property {object[]} areas  the deck areas (for drawing)
  */
 
 /**
@@ -60,14 +63,14 @@ function ringBox(ring) {
 }
 
 /** Items with a ring in a grid; `near` keeps the ones whose ring reaches (x, z), in the grid's order. */
-function ringIndex(items, ringOf, cell) {
+export function ringIndex(items, ringOf, cell) {
   const grid = makeGrid(cell);
   for (const item of items) gridAdd(grid, ...ringBox(ringOf(item)), item);
   return (x, z, r) => [...gridQuery(grid, x, z, r)].filter((item) => ringReaches(ringOf(item), x, z, r));
 }
 
 /** Roads by the cells their segments cross; `near` gives each road once, in the slice's order. */
-function roadIndex(roads) {
+export function roadIndex(roads) {
   const grid = makeGrid(ROAD_CELL);
   roads.forEach((road, order) => {
     for (let i = 1; i < road.pts.length; i++) {
@@ -85,9 +88,13 @@ function roadIndex(roads) {
 
 function bridgesOf(bridges, heightAt) {
   if (!bridges) {
-    return { surfaceAt: () => null, wallsNear: () => [], groundAt: (x, z) => heightAt(x, z), pieceFor: () => null };
+    return {
+      surfaceAt: () => null, wallsNear: () => [], groundAt: (x, z) => heightAt(x, z), pieceFor: () => null, areaFor: () => null,
+      pieces: [], areas: []
+    };
   }
-  return { surfaceAt: bridges.surfaceAt, wallsNear: bridges.wallsNear, groundAt: bridges.groundAt, pieceFor: bridges.pieceFor };
+  const { surfaceAt, wallsNear, groundAt, pieceFor, areaFor, pieces, areas } = bridges;
+  return { surfaceAt, wallsNear, groundAt, pieceFor, areaFor, pieces, areas };
 }
 
 /**

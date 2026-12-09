@@ -1,0 +1,188 @@
+// #1551: the WorldView over loaded tiles instead of one slice. Each tile brings its own grids (buildings, roads, bridges) and
+// heights; a query asks the loaded tiles whose content box meets it and takes the union, the heights come from the terrain
+// field (a tile's 4 m grid, else the coarse 20 m one). Water is global. Pure: no three.js, no DOM, no fetch -- the loader adds
+// the tiles it fetched, ensureLoaded only waits for them.
+import { ringIndex, roadIndex } from './zuerich-worldview.js';
+import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR } from './zuerich-driveworld.js';
+import { bridgesFromPieces } from './zuerich-bridges.js';
+import { createTerrainField } from './zuerich-terrain-field.js';
+import { parseZth } from './zuerich-zth.js';
+import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
+
+const BUILDING_CELL = 32;
+const WATER_CELL = 64;
+
+/**
+ * @typedef {object} TileRecord
+ * @property {string} id
+ * @property {number} i
+ * @property {number} j
+ * @property {number} cell  tileCell(i, j)
+ * @property {{x0: number, x1: number, z0: number, z1: number}} box
+ * @property {object} data  the tile JSON
+ * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1
+ */
+
+function grow(box, pts) {
+  for (const [x, z] of pts) {
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.z0 = Math.min(box.z0, z);
+    box.z1 = Math.max(box.z1, z);
+  }
+  return box;
+}
+
+// The tile's content box, grown by its deck areas and their walls (the tiler's content box holds the pieces, not the areas).
+function reachOf(data) {
+  const box = { ...data.content };
+  for (const area of data.bridges.areas || []) {
+    grow(box, area.ring);
+    for (const wall of area.walls || []) grow(box, wall.ring);
+  }
+  return box;
+}
+
+// The road grid's cells as a box of cell indices: a tile answers nearestRoad for a cell only if it has a segment there.
+function cellRange(grid) {
+  const range = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  for (const key of grid.m.keys()) grow(range, [key.split(',').map(Number)]);
+  return range;
+}
+
+const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <= z1 && box.z1 >= z0;
+
+function buildTile(id, { json, zth }, grid, terrainAt) {
+  const data = typeof json === 'string' ? JSON.parse(json) : json;
+  const { i, j } = parseTileId(id);
+  const roadGrid = buildRoadGrid(data.roads);
+  return {
+    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights: parseZth(zth) },
+    reach: reachOf(data),
+    roadGrid,
+    roadCells: cellRange(roadGrid),
+    buildingsNear: ringIndex(data.buildings, (building) => building.ring, BUILDING_CELL),
+    roadsNear: roadIndex(data.roads),
+    bridges: bridgesFromPieces(data.bridges, terrainAt)
+  };
+}
+
+/**
+ * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth}) / removeTile(id),
+ * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
+ * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
+ * `global` the global JSON (water), `index` the tile index (its frame is the view's box).
+ */
+export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
+  const field = createTerrainField(parseZth(coarse), grid);
+  const tiles = new Map();
+  const listeners = new Set();
+  let waiters = [];
+
+  const water = global.water || [];
+  const waterRingsNear = ringIndex(water.flatMap((body) => body.rings), (ring) => ring, WATER_CELL);
+
+  const tilesMeeting = (x, z, r) => [...tiles.values()].filter((tile) => meets(tile.reach, x - r, z - r, x + r, z + r));
+
+  function emit(change) {
+    for (const fn of listeners) fn(change);
+  }
+
+  function settleWaiters() {
+    waiters = waiters.filter(({ ids, resolve }) => {
+      if (!ids.every((id) => tiles.has(id))) return true;
+      resolve();
+      return false;
+    });
+  }
+
+  function nearestRoadAt(x, z) {
+    // the cells nearestRoad reads in a tile's road grid; only tiles with a segment there can answer
+    const ci0 = Math.floor((x - ROAD_REACH) / ROAD_CELL), ci1 = Math.floor((x + ROAD_REACH) / ROAD_CELL);
+    const cj0 = Math.floor((z - ROAD_REACH) / ROAD_CELL), cj1 = Math.floor((z + ROAD_REACH) / ROAD_CELL);
+    let best = { gap: FAR, bridge: false };
+    for (const tile of tiles.values()) {
+      if (!meets(tile.roadCells, ci0, cj0, ci1, cj1)) continue;
+      const found = nearestRoad(tile.roadGrid, x, z);
+      if (found.gap < best.gap) best = found;
+    }
+    return best;
+  }
+
+  function surfaceAt(x, z, y) {
+    let best = null;
+    for (const tile of tilesMeeting(x, z, 0)) {
+      const surface = tile.bridges.surfaceAt(x, z, y);
+      if (surface !== null && (best === null || surface > best)) best = surface;
+    }
+    return best;
+  }
+
+  const firstOf = (lookup) => (road) => {
+    for (const tile of tiles.values()) {
+      const deck = tile.bridges[lookup](road);
+      if (deck) return deck;
+    }
+    return null;
+  };
+
+  const bridges = {
+    surfaceAt,
+    wallsNear: (x, z, r, y) => tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
+    groundAt: (x, z, y) => surfaceAt(x, z, y) ?? field.heightAt(x, z),
+    pieceFor: firstOf('pieceFor'),
+    areaFor: firstOf('areaFor'),
+    get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
+    get areas() { return [...tiles.values()].flatMap((tile) => tile.bridges.areas); }
+  };
+
+  function removeTile(id) {
+    if (!tiles.delete(id)) return;
+    field.removeTile(id);
+    emit({ added: [], removed: [id] });
+  }
+
+  function wanted(x, z, r) {
+    const out = [];
+    for (let j = 0; j < grid.rows; j++) {
+      for (let i = 0; i < grid.cols; i++) {
+        const distance = boxDistance(tileBox(i, j, grid), x, z);
+        if (distance <= r) out.push({ id: tileId(i, j), distance });
+      }
+    }
+    return out.sort((a, b) => a.distance - b.distance).map((tile) => tile.id);
+  }
+
+  return {
+    box: index.frame,
+    heightAt: field.heightAt,
+    buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
+    roadsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r)),
+    nearestRoad: nearestRoadAt,
+    waterRingsNear,
+    water,
+    bridges,
+    addTile(id, files) {
+      if (tiles.has(id)) removeTile(id);
+      const tile = buildTile(id, files, grid, field.heightAt);
+      tiles.set(id, tile);
+      field.addTile(id, tile.record.heights);
+      emit({ added: [id], removed: [] });
+      settleWaiters();
+    },
+    removeTile,
+    loadedIds: () => [...tiles.keys()],
+    tile: (id) => tiles.get(id)?.record ?? null,
+    detailAt: field.detailAt,
+    wanted,
+    ensureLoaded(x, z, r) {
+      const ids = wanted(x, z, r);
+      if (ids.every((id) => tiles.has(id))) return Promise.resolve();
+      return new Promise((resolve) => waiters.push({ ids, resolve }));
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
+}

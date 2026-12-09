@@ -12,6 +12,10 @@ import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges, isFootbridge } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
+import { FIXTURE_GRID, tileOf } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
+import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
@@ -60,13 +64,13 @@ function crossings() {
 }
 
 // Gas held, the wheel only to keep the line (a look 10 m ahead), as a player keeping to the road would.
-function driveAcross(from, to) {
+function driveAcross(from, to, car = sim) {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const ux = (to[0] - from[0]) / length;
   const uz = (to[1] - from[1]) / length;
   const heading = Math.atan2(uz, ux);
-  sim.setPose({ x: from[0] - ux * APPROACH, z: from[1] - uz * APPROACH, th: heading });
-  const P = sim.P;
+  car.setPose({ x: from[0] - ux * APPROACH, z: from[1] - uz * APPROACH, th: heading });
+  const P = car.P;
   let furthest = -Infinity;
   let lowestOverWater = Infinity;
   for (let i = 0; i < 60 * 30; i++) {
@@ -74,7 +78,7 @@ function driveAcross(from, to) {
     const side = (P.x - from[0]) * -uz + (P.z - from[1]) * ux;
     let turn = heading + Math.atan2(-side, 10) - P.th;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    sim.step({ gas: 1, brake: 0, steer: turn > 0.02 ? 1 : turn < -0.02 ? -1 : 0, hb: 0, nitro: 0 });
+    car.step({ gas: 1, brake: 0, steer: turn > 0.02 ? 1 : turn < -0.02 ? -1 : 0, hb: 0, nitro: 0 });
     furthest = Math.max(furthest, along);
     if (along > length * 0.3 && along < length * 0.7) lowestOverWater = Math.min(lowestOverWater, P.y);
     if (along > length + PAST) break;
@@ -130,3 +134,24 @@ for (const line of lines) {
     });
   }
 }
+
+// #1551: the same drive with the car on the tiled world (cutWorld on the fixture, all 16 tiles of FIXTURE_GRID loaded), over a
+// crossing whose two ends lie in different tiles.
+test('driveAcross_tiledWorld_overATileEdge', () => {
+  const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
+  const readJson = (name) => JSON.parse(read(name));
+  const out = cutWorld({
+    world, terrain: parseMmh(read('terrain.mmh')), gwr: readJson('gwr.json'), parks: readJson('parks.json'),
+    stations: readJson('stations.json'), districts: readJson('districts.json'), places: [],
+    facadeParams: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))),
+    meta: readJson('meta.json')
+  }, FIXTURE_GRID, { landmarks: LANDMARKS });
+  const tiled = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+  for (const [id, files] of out.tiles) tiled.addTile(id, files);
+  const tileKey = ([x, z]) => { const t = tileOf(x, z, FIXTURE_GRID); return `${t.i}_${t.j}`; };
+  const line = lines.find((l) => tileKey(l.a) !== tileKey(l.b));
+  assert.ok(line, 'a crossing over a tile edge');
+  const run = driveAcross(line.a, line.b, createCarSim(tiled));
+  assert.ok(run.furthest >= run.length + PAST, `${line.name}: stopped ${run.furthest.toFixed(1)} m along a ${run.length.toFixed(1)} m crossing`);
+  assert.ok(run.lowestOverWater > 8, `${line.name}: dropped to ${run.lowestOverWater.toFixed(2)} m over the river`);
+});
