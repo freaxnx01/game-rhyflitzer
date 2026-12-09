@@ -103,6 +103,23 @@ test('createTyreStacks_EngineFailsToLoad_StaysStaticAndNeverThrows', async () =>
   assert.equal(t.state().count, 5); t.reset(); t.dispose();
 });
 
+// ---- #1418: a network shove reaches the stacks through createTyreStacks, queued while the engine loads, and never echoes ----
+function makeStacks(opts = {}) {
+  const scene = { add() {}, remove() {} };
+  return createTyreStacks(scene, fakeThree(), [{ x: 0, z: 0, n: 8 }], () => 0, { engine: () => Promise.resolve(C), ...opts });
+}
+test('createTyreStacks_PushBeforeEngineLoads_AppliesWhenReady', async () => {
+  const T = makeStacks();
+  assert.equal(T.pushStack(0, 0, 8), true); await T.ready;
+  for (let k = 0; k < 200; k++) T.step(1 / 60, null);
+  assert.ok(T.state().displaced > 0);
+});
+test('createTyreStacks_PushedStack_IsNotSentToOnStack', async () => {
+  const got = [], T = makeStacks({ onStack: (e) => got.push(e) }); await T.ready;
+  T.pushStack(0, 0, 8); for (let k = 0; k < 60; k++) T.step(1 / 60, null);
+  assert.equal(got.length, 0);
+});
+
 import { yardTyreStacks } from '../crashyard.js';
 
 test('TYRE_Size_IsOneAndAHalfTimesTheOriginal', () => {
