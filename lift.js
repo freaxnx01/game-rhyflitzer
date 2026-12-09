@@ -1,12 +1,17 @@
 // #277 / #361: the freight lift's ride as a pure state machine (no three.js, no DOM): idle -> closing -> descending -> opening
 // -> idle, plus the cabin's level ('top' | 'bottom') and its proximity-driven door. step(dt, { onPlatform, near, level,
-// speed, dir }) returns the events of that step: { type: 'start' | 'switch' | 'done', dir }. The 'switch' (both the level
+// speed, dir, to, boost }) returns the events of that step: { type: 'start' | 'switch' | 'done', dir }. The 'switch' (both the level
 // changes and the cabin flips) comes exactly at the midpoint of the descent. dir is 'down' (surface -> ring) or 'up'. The
 // door at the cabin's level opens as a vehicle comes near and the cabin is on that level, closes as it leaves; while idle,
 // `level` defaults to the cabin's own level and `near` to `onPlatform` (single-level callers keep working unchanged). After
 // a ride the lift is disarmed until the car has left the platform, so arriving on it does not send the car straight back.
 // #489: three stops (FREIGHT_*), a dwell's target (to) and a chosen stop (call).
 export const LIFT_TIMES = { dwell: 1, close: 1, ride: 6, open: 1, stopSpeed: 0.5, floors: 12 };
+
+// #602: a held N speeds a running ride up -- the busy phases' clock (gate, descent, indicator) runs LIFT_BOOST times faster.
+// Only the clock is scaled, so letting go mid-ride carries on from where the ride is; the idle dwell before a ride is never scaled.
+export const LIFT_BOOST = 3;
+export const liftRate = (boost) => (boost ? LIFT_BOOST : 1);
 
 // #489: the freight lift's stops, top down, and each one's depth in indicator floors (12 per ring step: a step takes T.ride)
 export const FREIGHT_STOPS = ['top', 'bottom', 'ring2'];
@@ -62,7 +67,7 @@ export function createLift(times = LIFT_TIMES, depth = { top: 0, bottom: times.f
     setTimes(partial) { T = { ...T, ...partial }; },
     get times() { return { ...T }; },
     abort() { phase = 'idle'; t = 0; dwell = 0; armed = false; door = 0; chosen = null; },   // a jump ends a ride at once
-    step(dt, { onPlatform, near = onPlatform, level = cabin, speed, dir, to }) {
+    step(dt, { onPlatform, near = onPlatform, level = cabin, speed, dir, to, boost }) {
       const out = [];
       if (phase === 'idle') {
         const here = level === cabin;
@@ -76,7 +81,7 @@ export function createLift(times = LIFT_TIMES, depth = { top: 0, bottom: times.f
         if (to === undefined) begin(cabin === 'top' ? 'bottom' : 'top', dir, out); else begin(to, dirTo(to), out);
         return out;
       }
-      t += dt; advance(out);
+      t += dt * liftRate(boost); advance(out);   // #602
       return out;
     },
   };
