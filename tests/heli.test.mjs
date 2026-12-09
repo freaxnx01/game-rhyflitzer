@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliAltitude, heliBob, heliLoad, heliChaseFrom, heliChaseStep } from '../heli.js';
 
-const IDLE = { fwd: 0, yaw: 0, lift: 0, nitro: 0 };
+const IDLE = { fwd: 0, yaw: 0, lift: 0, nitro: 0, side: 0 };
 const NO_TOUCH = { l: 0, r: 0, g: 0, b: 0, h: 0 };
 const run = (s, input, secs, ground = 0, floor = ground + HELI.clearance) => { for (let i = 0; i < secs * 60; i++) s = stepHeli(s, input, 1 / 60, ground, floor); return s; };
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
@@ -12,7 +12,7 @@ const box = (o) => ({ x: 0, z: 0, hw: 5, hd: 5, c: 1, s: 0, h: 30, ...o });
 
 test('HELI: the agreed flight constants', () => {
   assert.deepEqual(HELI, { takeoffAgl: 120, clearance: 3, maxAgl: 400, top: 40, topNitro: 60, back: 10, accel: 20, accelNitro: 30, drag: 1.8,
-    rest: 0.05, yawRate: 1.2, climb: 16, climbAccel: 22, climbDrag: 3.5, assistStop: 5, pitchMax: 0.24, rollMax: 0.28, tiltRate: 5,
+    rest: 0.05, side: 15, sideAccel: 20, yawRate: 1.2, climb: 16, climbAccel: 22, climbDrag: 3.5, assistStop: 5, pitchMax: 0.24, rollMax: 0.28, tiltRate: 5,
     bobAmp: 0.18, bobRate: 2.6, rotorMargin: 8, landRadius: 150, camDist: 16, camH: 6, camAhead: 8, camUp: 2, camRate: 8.5, camSpeedRate: 3 });
 });
 
@@ -31,18 +31,60 @@ test('landingSpot: the nearest road counts only within landRadius -- review of #
 
 test('heliInput: W/S and arrows fly, A/D and arrows yaw, Space climbs, Shift sinks, touch buttons too', () => {
   assert.deepEqual(heliInput({}, NO_TOUCH), IDLE);
-  assert.deepEqual(heliInput({ KeyW: true, KeyD: true, Space: true }, NO_TOUCH), { fwd: 1, yaw: 1, lift: 1, nitro: 0 });
-  assert.deepEqual(heliInput({ ArrowDown: true, ArrowLeft: true, ShiftRight: true }, NO_TOUCH), { fwd: -1, yaw: -1, lift: -1, nitro: 0 });
-  assert.deepEqual(heliInput({ ArrowUp: true, ArrowRight: true, ShiftLeft: true }, NO_TOUCH), { fwd: 1, yaw: 1, lift: -1, nitro: 0 });
+  assert.deepEqual(heliInput({ KeyW: true, KeyD: true, Space: true }, NO_TOUCH), { fwd: 1, yaw: 1, lift: 1, nitro: 0, side: 0 });
+  assert.deepEqual(heliInput({ ArrowDown: true, ArrowLeft: true, ShiftRight: true }, NO_TOUCH), { fwd: -1, yaw: -1, lift: -1, nitro: 0, side: 0 });
+  assert.deepEqual(heliInput({ ArrowUp: true, ArrowRight: true, ShiftLeft: true }, NO_TOUCH), { fwd: 1, yaw: 1, lift: -1, nitro: 0, side: 0 });
   assert.deepEqual(heliInput({ KeyW: true, KeyS: true, KeyA: true, KeyD: true, Space: true, ShiftLeft: true }, NO_TOUCH), IDLE);
-  assert.deepEqual(heliInput({ KeyW: false }, { ...NO_TOUCH, g: 1, l: 1 }), { fwd: 1, yaw: -1, lift: 0, nitro: 0 });
-  assert.deepEqual(heliInput({}, { ...NO_TOUCH, b: 1, r: 1 }), { fwd: -1, yaw: 1, lift: 0, nitro: 0 });
-  assert.deepEqual(heliInput({ KeyN: true }, NO_TOUCH), { fwd: 1, yaw: 0, lift: 0, nitro: 1 });            // N alone flies forward, like gas
-  assert.deepEqual(heliInput({ KeyN: true, KeyS: true }, NO_TOUCH), { fwd: 0, yaw: 0, lift: 0, nitro: 1 });
+  assert.deepEqual(heliInput({ KeyW: false }, { ...NO_TOUCH, g: 1, l: 1 }), { fwd: 1, yaw: -1, lift: 0, nitro: 0, side: 0 });
+  assert.deepEqual(heliInput({}, { ...NO_TOUCH, b: 1, r: 1 }), { fwd: -1, yaw: 1, lift: 0, nitro: 0, side: 0 });
+  assert.deepEqual(heliInput({ KeyN: true }, NO_TOUCH), { fwd: 1, yaw: 0, lift: 0, nitro: 1, side: 0 });            // N alone flies forward, like gas
+  assert.deepEqual(heliInput({ KeyN: true, KeyS: true }, NO_TOUCH), { fwd: 0, yaw: 0, lift: 0, nitro: 1, side: 0 });
+});
+
+test('heliInput: Q slides left, E slides right, both cancel (#762)', () => {
+  assert.equal(heliInput({ KeyQ: true }, NO_TOUCH).side, -1);
+  assert.equal(heliInput({ KeyE: true }, NO_TOUCH).side, 1);
+  assert.equal(heliInput({ KeyQ: true, KeyE: true }, NO_TOUCH).side, 0);
+  assert.equal(heliInput({ KeyE: true }, NO_TOUCH).yaw, 0);
 });
 
 test('heliStart: where the car is, standing, with the take-off climb armed', () => {
-  assert.deepEqual(heliStart(10, -20, 3, 1.5, 3), { x: 10, z: -20, y: 3, th: 1.5, v: 0, vy: 0, pitch: 0, roll: 0, assist: 3 + HELI.takeoffAgl });
+  assert.deepEqual(heliStart(10, -20, 3, 1.5, 3), { x: 10, z: -20, y: 3, th: 1.5, v: 0, u: 0, vy: 0, pitch: 0, roll: 0, assist: 3 + HELI.takeoffAgl });
+});
+
+test('stepHeli: E slides right at up to HELI.side without turning the nose (#762)', () => {
+  const s = run(at(50), { ...IDLE, side: 1 }, 2);
+  close(s.u, HELI.side, 1e-9, 'top side speed');
+  assert.equal(s.th, 0); assert.equal(s.v, 0);
+  assert.ok(s.z > 10 && Math.abs(s.x) < 1e-9, `th = 0 faces +x, right is +z: ${s.x} ${s.z}`);
+});
+
+test('stepHeli: Q slides left, facing +z (th = PI/2) that is +x (#762)', () => {
+  const s = run(at(50, Math.PI / 2), { ...IDLE, side: -1 }, 2);
+  assert.ok(s.x > 10, String(s.x)); close(s.th, Math.PI / 2, 1e-12);
+});
+
+test('stepHeli: released, the slide brakes to a stop (#762)', () => {
+  const s = run(run(at(50), { ...IDLE, side: 1 }, 2), IDLE, 6);
+  assert.equal(s.u, 0);
+});
+
+test('stepHeli: strafing keeps the forward speed, the path is diagonal (#762)', () => {
+  const s = run({ ...MOVING(HELI.top), u: 0 }, { ...IDLE, fwd: 1, side: 1 }, 1);
+  close(s.v, HELI.top, 1e-9); assert.ok(s.u > 10 && s.x > 30 && s.z > 5, JSON.stringify(s));
+});
+
+test('stepHeli: a state without u (old callers) flies as before (#762)', () => {
+  assert.equal(stepHeli(at(50), IDLE, 1 / 60, 0, 3).u, 0);
+});
+
+test('stepHeli: the machine rolls into the slide (#762)', () => {
+  assert.ok(run(at(50), { ...IDLE, side: 1 }, 1).roll > 0.1);
+  assert.ok(run(at(50), { ...IDLE, side: -1 }, 1).roll < -0.1);
+});
+
+test('heliLoad: sliding works the engine harder than hovering (#762)', () => {
+  assert.ok(heliLoad(0, 0, { ...IDLE, side: 1 }) > heliLoad(0, 0, IDLE));
 });
 
 test('stepHeli: from take-off it climbs by itself to about takeoffAgl and hovers there', () => {
