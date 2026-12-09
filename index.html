@@ -26,6 +26,9 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #pips{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}
 #pips div{height:14px;background:#2a2e38;border:2px solid var(--steel)}
 #pips div.on{background:var(--sun);border-color:var(--ink)}
+#nitrorow .nitrobar{display:inline-block;width:96px;height:10px;background:#2a2e38;border:2px solid var(--steel);margin-left:6px;vertical-align:baseline}   /* #657: the nitro tank's level bar */
+#nitrofill{display:block;height:100%;width:100%;background:var(--sun)}
+#nitrorow.low{opacity:.45}   /* dimmed while the boost is locked out on an empty tank */
 #tc{position:fixed;left:50%;top:calc(12px + var(--mirror-drop,0px) + env(safe-area-inset-top,0px));transform:translateX(-50%);width:max-content;max-width:100vw;display:flex;flex-direction:column;align-items:center;gap:2px;z-index:1}
 #arrow{width:80px;height:60px;transition:transform .12s linear}
 #dist{background:rgba(20,23,29,.82);border:3px solid var(--sun);padding:2px 14px;font-size:26px;font-weight:800;font-style:italic;color:var(--sun);line-height:1.1}
@@ -153,7 +156,7 @@ body:has(#debuglegend:not([hidden])) #touch{display:none}
 #dmg.crit i{background:linear-gradient(90deg,var(--sun),var(--red))}
 body.below #br{display:none}
 body.below #arrow,body.below #dist,body.below #cpname{display:none}   /* the Eiffel room has no checkpoints to point at */
-body.cruise #tl .cps:not(#knockrow),body.cruise #pips,body.cruise #tr,body.cruise #arrow,body.cruise #dist,body.cruise #cpname,body.delivery #tl .cps:not(#knockrow),body.delivery #pips,body.delivery #tr,body.delivery #arrow,body.delivery #dist,body.delivery #cpname{display:none}   /* #551: cruise has no clock and nothing to point at; #107: nor has a delivery shift */
+body.cruise #tl .cps:not(#knockrow):not(#nitrorow),body.cruise #pips,body.cruise #tr,body.cruise #arrow,body.cruise #dist,body.cruise #cpname,body.delivery #tl .cps:not(#knockrow):not(#nitrorow),body.delivery #pips,body.delivery #tr,body.delivery #arrow,body.delivery #dist,body.delivery #cpname{display:none}   /* #551: cruise has no clock and nothing to point at; #107: nor has a delivery shift; #657: the nitro bar stays, a shared cruise may run with the tank */
 body.mpdone #arrow,body.mpdone #dist,body.mpdone #cpname{display:none}   /* #1120: the own MP finish -- nothing left to point at */
 body.tutorial #tr,body.future #tr{display:none}#tutorialbtn.first{outline:4px solid var(--sun);outline-offset:3px}   /* #534: no clock in the tutorial; its button glows on the first visit */
 body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so no clock */
@@ -601,6 +604,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div class="mode" id="modetext">Time trial · Hochrhein</div>
     <div class="cps"><span id="cpn">0</span> / <span id="cpt">5</span> <span data-i18n="checkpointsLabel">checkpoints</span></div>
     <div class="cps" id="knockrow" style="display:none"><span data-i18n="knockedLabel">knocked over</span>: <span id="knockn">0</span></div>
+    <div class="cps" id="nitrorow" hidden><span data-i18n="nitroLabel">Nitro</span> <span class="nitrobar"><i id="nitrofill"></i></span></div>   <!-- #657: the tank level, only where the tank applies; .low while the boost is locked out -->
     <div id="pips"><div></div><div></div><div></div><div></div><div></div></div>
   </div>
   <div id="tc">
