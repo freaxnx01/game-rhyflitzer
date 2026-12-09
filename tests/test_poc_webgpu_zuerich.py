@@ -671,6 +671,49 @@ def test_car_drives_from_the_bank_onto_the_bridge(poc_page, road_id, end_index):
     assert errors == []
 
 
+RATHAUS_BANK_ROADS = (60708573, 15506601)   # #1545: the bank roads ending on the Rathausbrücke square: east (start), west (end)
+
+
+def rathaus_banks():
+    """The two bank road ends on the Rathausbrücke square (OSM has it untagged, the PoC makes it a deck), east then west,
+    each as (end, unit vector along its road away from the square)."""
+    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
+    roads = {r["id"]: r for r in world["roads"] if r.get("id") in RATHAUS_BANK_ROADS}
+    east = roads[RATHAUS_BANK_ROADS[0]]["pts"]
+    west = roads[RATHAUS_BANK_ROADS[1]]["pts"][::-1]
+
+    def bank(pts):
+        (ax, az), (bx, bz) = pts[0], pts[1]
+        length = math.hypot(bx - ax, bz - az)
+        return (ax, az), ((bx - ax) / length, (bz - az) / length)
+    return bank(east), bank(west)
+
+
+@pytest.mark.parametrize("from_east", [True, False])
+def test_car_drives_across_the_rathausbruecke_bridge_on_its_deck(poc_page, from_east):
+    # #1545: the Rathausbrücke is a square over the Limmat without bridge=yes; its outline lay on the carved river bed
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    east, west = rathaus_banks()
+    ((ax, az), (ox, oz)), ((bx, bz), _) = (east, west) if from_east else (west, east)
+    ux, uz = -ox, -oz   # along the bank road onto the square
+    half = math.hypot(bx - ax, bz - az) / 2
+    start = {"x": ax + ox * BRIDGE_APPROACH, "z": az + oz * BRIDGE_APPROACH, "th": math.atan2(uz, ux)}
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", start)
+    along = f"(() => {{ const p = window.__poc.state().position; return (p.x - {ax}) * {ux} + (p.z - {az}) * {uz}; }})()"
+    poc_page.keyboard.down("KeyW")
+    try:
+        poc_page.wait_for_function(f"() => {along} > {half}", timeout=300000, polling=250)
+    finally:
+        poc_page.keyboard.up("KeyW")
+    p = poc_page.evaluate("window.__poc.state().position")
+    here = poc_page.evaluate("([x, z]) => window.__poc.waterAt(x, z)", [p["x"], p["z"]])
+    assert here["water"] is not None, (p, here)            # over the Limmat
+    assert here["ground"] < here["water"] - 0.3, here      # the bed under the deck is carved, no slab in the river
+    assert p["y"] > here["water"] + 2, (p, here)            # the car is on the deck, at bank height
+    assert errors == []
+
+
 def test_the_limmat_west_of_the_rudolf_brun_bank_lies_above_its_bed(poc_page):
     # #1511 report 2: at x 14.9 z -191.9 looking west the river stopped; the ground stood over the water surface
     open_rendered_page(poc_page)

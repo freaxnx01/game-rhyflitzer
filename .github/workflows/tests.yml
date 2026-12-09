@@ -135,7 +135,8 @@ jobs:
             # #746: the nightly too -- on hosted runners (SwiftShader) the full suite never fit its time limit
             if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || { [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" = "$REPO" ]; }; then gpu=true; fi
           fi
-          if [ "$gpu" = true ]; then labels='["self-hosted","gpu-browser"]'; else labels='["ubuntu-latest"]'; fi
+          # #1566: the Windows runners fail every job at the first bash step; Linux only until that is fixed
+          if [ "$gpu" = true ]; then labels='["self-hosted","gpu-browser","Linux"]'; else labels='["ubuntu-latest"]'; fi
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests

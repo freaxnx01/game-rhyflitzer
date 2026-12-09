@@ -68,8 +68,19 @@ car's ground is the deck (`bridgeAccepts`: only from 1.5 m under the surface up,
 the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game) or another
 road deck. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
 from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPose({x, z, th})` puts the car anywhere and
-`window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks). Rathausbrücke is not a
-bridge in the OSM data of this world (only its temporary Hilfsbrücke Süd is), so it has no deck.
+`window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks).
+
+**Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
+crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
+starts and ends on land, is 8 m long or more and reaches 3 m or more into the water is split there, and that stretch (2 m onto
+each bank) becomes a bridge piece as above. A square (a closed outline) that reaches 3 m or more into the water and has two
+or more stretches of its outline on land (its banks, 2 m or more each) becomes a deck area: a plane through its banks, each at
+the median height of the terrain along it before the bed is carved, paved all over in the road surface, with a 1 m slab side,
+parapets on the outline wherever it is not on a bank and no road meets it, and piers on a 12 m grid where the bed is deep.
+The bed under it is carved as under any bridge. A quay that grazes the water outline, a road ending in the water and a square
+reaching out from one bank stay on the ground. In this world the rule catches only the Rathausbrücke (road 8147286, a
+pedestrian square with layer 1; its temporary Hilfsbrücke Süd is tagged); the Bahnhofquai (its end reaches into the Limmat
+outline) and the lake promenade 28938433 (0.4 m into the lake) stay ground roads.
 
 ## Water
 
@@ -346,10 +357,10 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the water bed, a drive across every Limmat road bridge, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
   Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`

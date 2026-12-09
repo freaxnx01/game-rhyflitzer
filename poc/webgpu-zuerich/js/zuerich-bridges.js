@@ -6,6 +6,7 @@ import {
   densify, polylineLength, offsetPolyline, makeGrid, gridAdd, gridAddSegment, gridQuery, dropRepeats, PARAPET_REACH,
   bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, profileY, seatEnd, END_SEAT, cutPolyline, nearestOnPolyline
 } from '../../../world.js';
+import { areaDeck, createAreaIndex, areaWalls } from './zuerich-area-decks.js';
 
 const FOOT_CLASSES = new Set(['footway', 'path', 'steps', 'cycleway', 'pedestrian']);
 const JOINT_GAP = 0.5;        // m: two pieces whose ends lie this close are one bridge
@@ -169,7 +170,7 @@ function finishPiece(piece, ends) {
  * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank.
  */
 export function bridgePieces(roads, terrainAt) {
-  const pieces = roads.filter((road) => road.bridge && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
+  const pieces = roads.filter((road) => road.bridge && !road.area && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
   const groundRoads = roads.filter((road) => !road.bridge);
   const ctx = { pieces, groundRoads, terrainAt, done: [] };
   for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {
@@ -323,16 +324,20 @@ function addParapets(pieces, groundRoads, roadDecks) {
 
 /**
  * The bridges resolved once over all the roads there are: the pieces with their profiles, parapet walls (openings decided against
- * every road), piers and crossing marks, and all the walls. The steps are one chain; a further step on the pieces (#1583: untagged
- * crossings, area decks) goes in before bridgePieces or between it and the parapets.
+ * every road), piers and crossing marks; the deck areas (#1545: squares over the water, the Rathausbrücke, marked by
+ * markWaterCrossings) with theirs, open where a road or a road deck meets their outline; and all the walls. One chain.
  */
 export function resolveBridges(roads, terrainAt) {
   const pieces = bridgePieces(roads, terrainAt);
   const roadDecks = createDeckIndex(pieces.filter((piece) => !piece.foot));
-  addParapets(pieces, createGroundRoadIndex(roads, terrainAt), roadDecks);
+  const groundRoads = createGroundRoadIndex(roads, terrainAt);
+  addParapets(pieces, groundRoads, roadDecks);
+  const areas = roads.filter((road) => road.area).map(areaDeck);
+  const areaOpenAt = (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y) ?? -Infinity);
+  for (const area of areas) area.walls = areaWalls(area, areaOpenAt);
   markCrossings(pieces, roadDecks);
   for (const piece of pieces) piece.piers = pierStations(piece);
-  return { pieces, walls: pieces.flatMap((piece) => piece.walls) };
+  return { pieces, areas, areaOpenAt, walls: [...pieces, ...areas].flatMap((deck) => deck.walls) };
 }
 
 // The piece a road is drawn as: the road itself, else (pieces baked to JSON) one of its id that starts where the road does.
@@ -353,19 +358,30 @@ function pieceLookup(pieces) {
 }
 
 /**
- * Everything the PoC needs from resolved bridges: the pieces (for drawing), the deck height under a point (for the car's ground),
- * and the parapet walls (for its collision). The terrain is left as it is: a deck end is seated on its bank.
+ * Everything the PoC needs from resolved bridges: the pieces and deck areas (for drawing), the deck height under a point (for the
+ * car's ground), and the parapet walls (for its collision). The terrain is left as it is: a deck end is seated on its bank.
  */
-export function assembleBridges({ pieces, walls }, terrainAt) {
+export function assembleBridges({ pieces, areas = [], areaOpenAt = () => -Infinity, walls }, terrainAt) {
   const decks = createDeckIndex(pieces);
+  const areaIndex = createAreaIndex(areas);
   const wallIndex = createWallIndex(walls);
+  const byArea = new Map(areas.map((area) => [area.road, area]));
+  const surfaceAt = (x, z, y) => {
+    const line = decks.surfaceAt(x, z, y);
+    const area = areaIndex.surfaceAt(x, z, y);
+    return line === null ? area : area === null ? line : Math.max(line, area);
+  };
   return {
     pieces,
+    areas,
     pieceFor: pieceLookup(pieces),
-    surfaceAt: decks.surfaceAt,
+    areaFor: (road) => byArea.get(road) || null,
+    /** Where a carriageway meets a deck area's outline (its height at (x, z) for a deck at y, else -Infinity): no parapet there. */
+    areaOpenAt,
+    surfaceAt,
     wallsNear: wallIndex.near,
     /** The height the car stands on: a deck it is on, else the terrain. */
-    groundAt: (x, z, y) => decks.surfaceAt(x, z, y) ?? terrainAt(x, z)
+    groundAt: (x, z, y) => surfaceAt(x, z, y) ?? terrainAt(x, z)
   };
 }
 

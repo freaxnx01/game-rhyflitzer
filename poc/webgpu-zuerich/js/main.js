@@ -14,6 +14,7 @@ import { heightAt } from './zuerich-geom.js';
 import { buildRoads } from './zuerich-roads.js';
 import { prepareWater, waterLevelAt } from './zuerich-water.js';
 import { createBridges } from './zuerich-bridges.js';
+import { markWaterCrossings } from './zuerich-crossings.js';
 import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
 import { prepareRail } from './zuerich-rail.js';
 import { buildRail } from './zuerich-rail-mesh.js';
@@ -173,7 +174,9 @@ async function initApp() {
   await breathe();
   const lighting = new LightingSystem(scene, renderer);
 
-  // The water first: one level per river and its bed carved into the terrain, before anything samples the terrain (#1511).
+  // #1545: roads and squares over the water without a bridge tag (the Rathausbrücke) become bridges, their banks read before
+  // the bed is carved. Then the water: one level per river and its bed carved into the terrain, before anything samples it (#1511).
+  slice.roads = markWaterCrossings(slice.roads, slice.water, (x, z) => heightAt(terrain, x, z));
   slice.water = prepareWater(slice, terrain);
   const bridges = createBridges(slice.roads, terrain);
   slice.rail = prepareRail(world, slice, terrain);   // #1553: before the ground, which is paved along the tracks
@@ -185,7 +188,7 @@ async function initApp() {
   setStatus('Strassen und Laternen …');
   await breathe();
   const roads = buildRoads(scene, slice, terrain, bridges);
-  buildBridgeStructures(scene, bridges.pieces, terrain);
+  buildBridgeStructures(scene, bridges.pieces, terrain, bridges.areas, bridges.areaOpenAt);
   const rail = buildRail(scene, slice.rail, terrain);
 
   setStatus('Häuser und Fassaden …');
