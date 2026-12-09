@@ -9,6 +9,7 @@ import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-gri
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
@@ -84,7 +85,7 @@ const fakeLib = {
   THREE: {
     Group: FakeGroup, Mesh: FakeMesh, InstancedMesh: FakeInstanced, BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute,
     InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix, Vector3: FakeVector, Vector2: FakeVector2, Quaternion: FakeQuaternion,
-    Sphere: FakeVector, DoubleSide: 2, CylinderGeometry: FakeSolid, BoxGeometry: FakeSolid, ShapeUtils: FakeShapeUtils,
+    Sphere: FakeVector, DoubleSide: 2, CylinderGeometry: FakeSolid, ConeGeometry: FakeSolid, PlaneGeometry: FakeSolid, BoxGeometry: FakeSolid, ShapeUtils: FakeShapeUtils,
     Color: FakeColor, Shape: FakeShape, ShapeGeometry: FakeShapeGeometry, InterleavedBuffer: FakeInterleavedBuffer,
     InterleavedBufferAttribute: FakeInterleavedAttribute
   },
@@ -212,7 +213,7 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges']);
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -550,4 +551,75 @@ test('buildings_stepsAreBoundedByWork', () => {
   }
   console.log(`building steps: ${steps}, most ${mostUnits} vertices, most ${mostSamples} samples (one house ${mostHouseSamples}); plan steps median ${planTimes.sort((a, b) => a - b)[planTimes.length >> 1].toFixed(2)} ms, p95 ${planTimes[Math.floor(planTimes.length * 0.95)].toFixed(2)} ms, slowest ${slowest.plan.toFixed(2)} ms; slowest mesh step ${slowest.meshes.toFixed(2)} ms`);
   assert.equal(BUILDING_BATCH, 150);
+});
+
+// ---------------------------------------------------------------- #1551 Task 18: trees and park trees per tile
+
+const tileIds = [...out.tiles.keys()];
+
+test('trees_onlyInsideTileBox_atMost600', () => {
+  let total = 0;
+  for (const id of tileIds) {
+    const tile = view.tile(id);
+    const spots = treeSpots(tile);
+    assert.ok(spots.length <= 600, `${id}: ${spots.length} trees`);
+    assert.equal(TILE_TREE_BUDGET, 600);
+    for (const { x, z } of spots) assert.ok(x >= tile.box.x0 && x <= tile.box.x1 && z >= tile.box.z0 && z <= tile.box.z1, `${id}: tree at ${x}, ${z}`);
+    total += spots.length;
+  }
+  assert.ok(total > 0, 'the fixture has forest trees');
+});
+
+test('trees_sameSeedSameTrees', () => {
+  const id = tileIds.find((key) => treeSpots(view.tile(key)).length > 0);
+  assert.deepEqual(treeSpots(view.tile(id)), treeSpots(view.tile(id)));
+  const other = tileIds.find((key) => key !== id && treeSpots(view.tile(key)).length > 0);
+  if (other) assert.notDeepEqual(treeSpots(view.tile(other)), treeSpots(view.tile(id)));
+});
+
+test('parkTrees_perTile_sumIs880', () => {
+  const sum = tileIds.reduce((total, id) => total + view.tile(id).data.parkTrees.length, 0);
+  assert.equal(sum, 880);
+  const drawn = tileIds.reduce((total, id) => total + buildTreesForTile(view.tile(id), view, stubCache(), fakeLib).userData.parkCount, 0);
+  assert.equal(drawn, 880);
+});
+
+test('buildTile_treesStageAppended', () => {
+  assert.equal(DETAIL_STAGES.at(-1), 'trees');
+});
+
+test('trees_materialKeysAndTileCell', () => {
+  const materials = stubCache();
+  const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0 && treeSpots(view.tile(key)).length > 0);
+  const group = buildTreesForTile(view.tile(id), view, materials, fakeLib);
+  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/trunk', 'tree/foliage', 'tree/trunk']);
+  for (const mesh of meshesOf(group)) assert.ok(mesh.geometry.getAttribute('tileCell'), mesh.name);
+  const parkGroup = group.children.find((child) => child.name === 'park-trees');
+  const [blobs, trunks, crowns] = parkGroup.children;
+  group.userData.setRealShadows(true);
+  assert.deepEqual([blobs.visible, trunks.castShadow, crowns.castShadow], [false, true, true]);
+  group.userData.setRealShadows(false);
+  assert.deepEqual([blobs.visible, trunks.castShadow, crowns.castShadow], [true, false, false]);
+});
+
+test('trees_stepsAreBoundedByWork', () => {
+  const id = tileIds.reduce((best, key) => (view.tile(key).data.parkTrees.length > view.tile(best).data.parkTrees.length ? key : best));
+  const tile = view.tile(id);
+  const steps = treeTileSteps(tile, view, stubCache(), fakeLib);
+  let yields = 0;
+  while (!steps.next().done) yields++;
+  const spots = treeSpots(tile).length;
+  // forests: one step each; then one step per batch of TREE_BATCH trees, forest and park trees
+  const expected = (tile.data.forests?.length ?? 0) + Math.ceil(spots / TREE_BATCH) + Math.ceil(tile.data.parkTrees.length / TREE_BATCH);
+  assert.equal(yields, expected);
+  assert.ok(tile.data.parkTrees.length > TREE_BATCH, 'the tile needs more park trees than one batch');
+});
+
+test('disposeTile_freesTreeInstances', () => {
+  const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0);
+  const group = build(id);
+  const trees = meshesOf(group).filter((mesh) => mesh.isInstancedMesh && /tree/.test(mesh.name));
+  assert.ok(trees.length >= 3);
+  disposeTile(group);
+  for (const mesh of trees) assert.equal(mesh.disposed, 1, mesh.name);
 });

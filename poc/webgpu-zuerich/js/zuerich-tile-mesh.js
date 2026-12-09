@@ -12,10 +12,11 @@ import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS
 import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
+import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -32,7 +33,7 @@ const bridgesOf = (context) => {
 
 /**
  * What each stage adds to the tile's group: generators that yield between bounded steps (each well under the streamer's few
- * milliseconds per frame). Task 18 adds `trees`.
+ * milliseconds per frame).
  */
 export const STAGES = {
   *terrain({ tile, materials, lib, group }) {
@@ -57,6 +58,9 @@ export const STAGES = {
     const { pieces, areas } = bridgesOf(context);
     yield;
     group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+  },
+  *trees({ tile, view, materials, lib, group }) {
+    group.add(yield* treeTileSteps(tile, view, materials, lib));
   }
 };
 

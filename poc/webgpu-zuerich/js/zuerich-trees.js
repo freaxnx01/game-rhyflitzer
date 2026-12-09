@@ -1,11 +1,15 @@
 // PoC Sisseln (#987): the forests of the slice. The world file holds forest polygons, not single trees, so trees
 // are scattered inside the rings with a seeded generator and drawn as two instanced meshes.
-import * as THREE from 'three/webgpu';
+// #1551 Task 18: the same trees per tile (buildTreesForTile / treeTileSteps). three.js is not installed in node: the module loads
+// without it there, the node tests inject fakes through the trailing `lib`.
+import { threeLib, nullInNode, addTileCell } from './zuerich-tile-fade.js';
 import { heightAt, scatterInRing } from './zuerich-geom.js';
-import { createFoliageMaterial, createStructureMaterial } from './zuerich-materials.js';
 import { parkTreeShape } from './zuerich-parks.js';
 import { crownFor } from '../../../treegeo.js';
-import { color, smoothstep, uv } from 'three/tsl';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
+const { THREE } = threeLib ?? {};
+const { createFoliageMaterial, createStructureMaterial } = city ?? {};
 
 // Trees per square metre of a forest ring's bounding box, and the budget for the whole slice.
 const TREE_DENSITY = 0.006;
@@ -80,7 +84,8 @@ export function buildTrees(scene, slice, terrain) {
  * trees, they cast no real-time shadow (the Lindenhof's 55 trees in the shadow pass cost about a third of the frame rate);
  * a soft blob on the ground, turned to the slope, stands in for it. Three instanced meshes, three draw calls for all of them.
  */
-function crownGeometry() {
+function crownGeometry(lib = threeLib) {
+  const { THREE } = lib;
   const crown = crownFor('deciduous', 'fine');
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(crown.position, 3));
@@ -89,7 +94,9 @@ function crownGeometry() {
   return geometry;
 }
 
-function createBlobMaterial() {
+function createBlobMaterial(lib = threeLib) {
+  const { THREE } = lib;
+  const { color, smoothstep, uv } = lib.tsl;
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   material.colorNode = color(0x0b0e08);
   material.opacityNode = smoothstep(1.0, 0.45, uv().sub(0.5).length().mul(2)).mul(BLOB_OPACITY);
@@ -101,7 +108,7 @@ function createBlobMaterial() {
 
 const BLOB_OPACITY = 0.6;
 const BLOB_LIFT = 0.06;
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = THREE ? new THREE.Vector3(0, 1, 0) : null;
 
 function groundNormal(terrain, x, z, out) {
   const step = 1.5;
@@ -169,3 +176,180 @@ export function buildParkTrees(scene, trees, terrain) {
   };
   return { count: trees.length, group, setRealShadows };
 }
+
+// ---------------------------------------------------------------- #1551 Task 18: the trees of one tile
+
+/** At most this many forest trees per tile, thinned evenly over the tile's forests. */
+export const TILE_TREE_BUDGET = 600;
+/** Trees (or park trees) written per generator step, so a step stays short. */
+export const TREE_BATCH = 100;
+
+// FNV-1a of the tile id: the seed of a tile's forests, the forest's index added.
+function seedOf(tileId) {
+  let hash = 0x811c9dc5;
+  for (const char of String(tileId)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return hash >>> 0;
+}
+
+const insideBox = (point, box) => point.x >= box.x0 && point.x <= box.x1 && point.z >= box.z0 && point.z <= box.z1;
+
+/**
+ * The forest trees of one tile, a generator that yields after each forest and returns the spots {x, z}: scattered inside the tile's
+ * forests (cut to the tile box) with a seed from the tile id and the forest's index, so the same tile always gets the same trees,
+ * at most TILE_TREE_BUDGET, thinned evenly.
+ */
+export function* treeSpotSteps(tile) {
+  const seed = seedOf(tile.id);
+  const spots = [];
+  const forests = tile.data.forests ?? [];
+  for (let index = 0; index < forests.length; index++) {
+    for (const point of scatterInRing(forests[index].ring, TREE_DENSITY, seed + index)) if (insideBox(point, tile.box)) spots.push(point);
+    yield;
+  }
+  if (spots.length <= TILE_TREE_BUDGET) return spots;
+  const stride = spots.length / TILE_TREE_BUDGET;
+  return Array.from({ length: TILE_TREE_BUDGET }, (_, i) => spots[Math.floor(i * stride)]);
+}
+
+function finish(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+export const treeSpots = (tile) => finish(treeSpotSteps(tile));
+
+// Column-major TRS matrix into `array` at instance `index` (three stores instance matrices as 16 floats); q = (x, y, z, w).
+function composeInto(array, index, position, q, scale) {
+  const [x, y, z, w] = q;
+  const [sx, sy, sz] = scale;
+  array.set([
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    position[0], position[1], position[2], 1
+  ], index * 16);
+}
+
+const IDENTITY = [0, 0, 0, 1];
+const turnAbout = (angle) => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
+
+// The rotation taking (0, 1, 0) to the unit vector n.
+function tiltTo(n) {
+  const s = 1 + n.y;
+  if (s < 1e-6) return [1, 0, 0, 0];
+  const length = Math.hypot(n.z, -n.x, s);
+  return [n.z / length, 0, -n.x / length, s / length];
+}
+
+function groundNormalAt(heightOf, x, z) {
+  const step = 1.5;
+  const dx = heightOf(x + step, z) - heightOf(x - step, z);
+  const dz = heightOf(x, z + step) - heightOf(x, z - step);
+  const length = Math.hypot(dx, 2 * step, dz);
+  return { x: -dx / length, y: 2 * step / length, z: -dz / length };
+}
+
+function instanced(name, geometry, material, count, cell, lib) {
+  addTileCell(geometry, cell, lib);
+  const mesh = new lib.THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix = new lib.THREE.InstancedBufferAttribute(new Float32Array(count * 16), 16);
+  mesh.name = name;
+  return mesh;
+}
+
+function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
+  if (spots.length === 0) return null;
+  const { THREE } = lib;
+  const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.26, 1, 5);
+  trunkGeometry.translate(0, 0.5, 0);
+  const crownCone = new THREE.ConeGeometry(1, 1, 7);
+  crownCone.translate(0, 0.5, 0);
+  const trunks = instanced('trees-trunks', trunkGeometry, materials.get('tree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), spots.length, cell, lib);
+  const crowns = instanced('trees-crowns', crownCone, materials.get('tree/foliage', 'detail', () => createFoliageMaterial()), spots.length * 2, cell, lib);
+  trunks.castShadow = true;
+  crowns.castShadow = true;
+  for (let from = 0; from < spots.length; from += TREE_BATCH) {
+    for (let index = from; index < Math.min(from + TREE_BATCH, spots.length); index++) {
+      const { x, z } = spots[index];
+      // As the slice's trees: the size spread from the tree's own coordinates
+      const spread = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+      const height = 9 + spread * 11;
+      const radius = height * (0.21 + spread * 0.08);
+      const ground = heightOf(x, z);
+      const trunk = height * 0.35;
+      composeInto(trunks.instanceMatrix.array, index, [x, ground, z], IDENTITY, [1, trunk, 1]);
+      composeInto(crowns.instanceMatrix.array, index * 2, [x, ground + trunk, z], IDENTITY, [radius, height * 0.5, radius]);
+      composeInto(crowns.instanceMatrix.array, index * 2 + 1, [x, ground + trunk + height * 0.3, z], IDENTITY, [radius * 0.72, height * 0.42, radius * 0.72]);
+    }
+    yield;
+  }
+  const group = new THREE.Group();
+  group.name = 'trees';
+  group.add(trunks, crowns);
+  return group;
+}
+
+function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
+  if (spots.length === 0) return null;
+  const { THREE } = lib;
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  trunkGeometry.translate(0, 0.5, 0);
+  const blobGeometry = new THREE.PlaneGeometry(2, 2);
+  blobGeometry.rotateX(-Math.PI / 2);
+  const crownMaterial = () => {
+    const foliage = createFoliageMaterial();
+    foliage.vertexColors = true;
+    foliage.flatShading = true;
+    return foliage;
+  };
+  const blobs = instanced('park-tree-blobs', blobGeometry, materials.get('parkTree/blob', 'detail', () => createBlobMaterial(lib)), spots.length, cell, lib);
+  const trunks = instanced('park-tree-trunks', trunkGeometry, materials.get('parkTree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), spots.length, cell, lib);
+  const crowns = instanced('park-tree-crowns', crownGeometry(lib), materials.get('parkTree/crown', 'detail', crownMaterial), spots.length, cell, lib);
+  blobs.renderOrder = 1;
+  for (let from = 0; from < spots.length; from += TREE_BATCH) {
+    for (let index = from; index < Math.min(from + TREE_BATCH, spots.length); index++) {
+      const { x, z } = spots[index];
+      const shape = parkTreeShape(x, z);
+      const ground = heightOf(x, z);
+      const turn = turnAbout((shape.height * 7.31) % (Math.PI * 2));
+      composeInto(trunks.instanceMatrix.array, index, [x, ground, z], turn, [1, shape.crownBase + shape.crownHeight * 0.3, 1]);
+      composeInto(crowns.instanceMatrix.array, index, [x, ground + shape.crownBase, z], turn, [shape.crownRadius, shape.crownHeight, shape.crownRadius]);
+      composeInto(blobs.instanceMatrix.array, index, [x, ground + BLOB_LIFT, z], tiltTo(groundNormalAt(heightOf, x, z)), [shape.blobRadius, 1, shape.blobRadius]);
+    }
+    yield;
+  }
+  const group = new THREE.Group();
+  group.name = 'park-trees';
+  group.add(blobs, trunks, crowns);
+  return group;
+}
+
+/**
+ * The forest trees and park trees of one tile (a THREE.Group), a generator that yields after each forest and after every
+ * TREE_BATCH trees. `view.heightAt` is the ground; materials `tree/foliage`, `tree/trunk`, `parkTree/blob|crown|trunk` (layer detail)
+ * come from `materials`; every geometry carries the tile's cell. group.userData.setRealShadows(on) switches the park trees between
+ * the ground blobs (default) and real-time shadows.
+ */
+export function* treeTileSteps(tile, view, materials, lib = threeLib) {
+  const group = new lib.THREE.Group();
+  group.name = 'tile-trees';
+  const forest = yield* forestTreeSteps(yield* treeSpotSteps(tile), view.heightAt, materials, tile.cell, lib);
+  const park = yield* parkTreeSteps(tile.data.parkTrees ?? [], view.heightAt, materials, tile.cell, lib);
+  for (const part of [forest, park]) if (part) group.add(part);
+  group.userData = {
+    forestCount: forest ? forest.children[0].count : 0,
+    parkCount: park ? park.children[0].count : 0,
+    setRealShadows: (on) => {
+      if (!park) return;
+      const [blobs, trunks, crowns] = park.children;
+      trunks.castShadow = on;
+      crowns.castShadow = on;
+      blobs.visible = !on;
+    }
+  };
+  return group;
+}
+
+export const buildTreesForTile = (tile, view, materials, lib = threeLib) => finish(treeTileSteps(tile, view, materials, lib));
