@@ -588,6 +588,10 @@ const en = {
   ytChannel: 'Our videos on YouTube',   // #1076: the installed fullscreen app has no browser bar to reload from
   iosHint: 'Play as an app: Share ⬆ → Add to Home Screen',   // #1080: iPhone/iPad, in the browser only
   iosHintClose: 'Dismiss',
+  kbHint: 'Best played on a computer with a keyboard. You can still play here.',   // #547: touch-only phones and tablets
+  kbHintShare: 'Share link',
+  kbHintCopied: 'Link copied',
+  kbHintClose: 'Dismiss',
   setTitle: 'Settings',
   setSub: 'Sound, music and display',
   setDisplay: 'Display',
@@ -1576,6 +1580,10 @@ const de = {
   ytChannel: 'Unsere Videos auf YouTube',
   iosHint: 'Als App spielen: Teilen ⬆ → Zum Home-Bildschirm',
   iosHintClose: 'Schliessen',
+  kbHint: 'Am besten am Computer mit Tastatur spielen. Du kannst trotzdem hier spielen.',
+  kbHintShare: 'Link teilen',
+  kbHintCopied: 'Link kopiert',
+  kbHintClose: 'Schliessen',
   setTitle: 'Einstellungen',
   setSub: 'Ton, Musik und Anzeige',
   setDisplay: 'Anzeige',
