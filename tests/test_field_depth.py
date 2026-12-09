@@ -116,6 +116,10 @@ def test_no_meadow_through_the_cereal_field_from_the_helicopter(server):
             st = page.evaluate("() => window.__mm.flySim(8, ['Space'])")   # Space climbs: ~400 m up
         print("fly:", st)
         assert st["on"] and st["y"] > 300, st
+        # #925: flySim moves only the physics; the chase camera eases in the render loop -- measure from where it arrives
+        arrived = ("() => { const f = window.__mm.fly(), d = Math.hypot(f.x - f.cam.x, f.z - f.cam.z);"
+                   " return d > 15 && d < 17 && Math.abs(f.cam.y - (f.y + 6)) < 1; }")
+        page.wait_for_function(arrived, timeout=120000)
         res = page.evaluate("""async (pts) => {
           const shots = [];
           for (const [x, z] of pts) {

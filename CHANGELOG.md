@@ -15,6 +15,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Added
 
 - `2026-12-09 16:24` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **car parks** of Sisseln and the other Swiss villages are gone, so no paved lots stand next to the old houses.
+
+- `2026-12-09 15:14` Ten more landmarks stand as real 3D models in the **Zürich preview**: the **Opernhaus**, the **Kunsthaus** with its extension, the **Rathaus** on its arches over the Limmat, Helmhaus and Wasserkirche, Kongresshaus and Tonhalle, the Schauspielhaus, the Kirche Enge and the Liebfrauenkirche.
 - `2026-12-09 13:02` The landmarks in the **Zürich preview** got **windows**: round arches and the great portal on the Hauptbahnhof, window rows on the ETH, pointed church windows and belfry openings on the towers. The **Landesmuseum's new wing** stands again beside the castle.
 - `2026-12-09 12:43` Im **Frachtlift** im Reservoir Hübel beschleunigt gehaltenes <kbd>N</kbd> die **Fahrt** auf das **Dreifache** – loslassen, und es geht normal weiter.
 - `2026-12-09 11:08` In the **Zürich preview** (`/poc/webgpu-zuerich/`) the **Hauptbahnhof**, the **ETH** and the churches Grossmünster, Fraumünster and St. Peter now stand as real 3D models with their towers and domes, and so do the Landesmuseum and the Urania observatory.
