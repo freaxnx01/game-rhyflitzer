@@ -20,7 +20,7 @@ import { prepareRail } from './zuerich-rail.js';
 import { buildRail } from './zuerich-rail-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { createLandmarks, LANDMARKS_URL } from './zuerich-landmarks.js';
-import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
+import { splitReplaced, remainderBuildings, landmarksInBox } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees, buildParkTrees } from './zuerich-trees.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
@@ -159,8 +159,9 @@ async function initApp() {
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
   const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces, landmarkRemainders } = await loadWorld(setStatus);
-  // the landmark models load from here on, beside everything below; they are put into the scene after the houses
-  const landmarks = createLandmarks(landmarkIndex);
+  // the landmark models load from here on, beside everything below; they are put into the scene after the houses.
+  // index.json also lists models outside the slice (Prime Tower, Mobimo Tower: no ground there yet, #1551); those are not loaded.
+  const landmarks = createLandmarks(landmarksInBox(landmarkIndex, SLICE));
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -482,6 +483,8 @@ async function initApp() {
       photoCount: buildings.photoCount,
       derivedCount: buildings.derivedCount,
       gwrMatchRate: buildings.gwrMatchRate,
+      roofKinds: buildings.roofKinds,
+      roofMeshes: buildings.roofMeshes,
       time: look.time,
       wet: look.wet,
       roadWetness: cityUniforms.uRoadWetness.value,

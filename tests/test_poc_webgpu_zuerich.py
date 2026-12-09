@@ -79,25 +79,44 @@ def test_world_is_built(poc_page):
     assert state["gwrMatchRate"] > 0.5, state
 
 
+def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
+    """The roof palette (zuerich-roof-colours.js): clay is the largest kind but not the only one, and all roofs stay one mesh."""
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    kinds = state["roofKinds"]
+    total = sum(kinds.values())
+    assert total >= 1000, kinds
+    assert set(kinds) >= {"clay", "eternit", "sheet", "gravel", "green", "bitumen"}, kinds
+    assert 0.35 <= kinds["clay"] / total <= 0.7, kinds
+    assert state["roofMeshes"] == ["villageRoof"], state["roofMeshes"]
+    assert errors == []
+
+
 LANDMARKS = "window.__poc.landmarks"
 LANDMARK_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/assets/landmarks"
 LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.status !== 'loading')"
 
 
 def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_drawn(poc_page):
-    """The seven swissBUILDINGS3D models (assets/landmarks/) load beside the page, sit where index.json says, reach under the
-    ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
-    index = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
+    """The swissBUILDINGS3D models (assets/landmarks/) that stand in the slice load beside the page, sit where index.json says,
+    reach under the ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
+    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
+    # the slice is 1125 m around the origin (js/zuerich-slice.js SLICE); the two towers of Zürich West stand west of it
+    index = {name: lm for name, lm in listed.items() if lm["bounds"]["max"][0] >= -1125 and lm["bounds"]["min"][0] <= 1125}
+    assert set(listed) - set(index) == {"prime-tower", "mobimo-tower"}
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     errors = watch_console_errors(poc_page)
     state = open_rendered_page(poc_page)
     poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
     models = poc_page.evaluate(f"{LANDMARKS}.state()")
     drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
-    assert len(index) == 7 and set(models) == set(index), models
+    assert len(index) == 17 and set(models) == set(index), models
+    # swissBUILDINGS3D has the Kunsthaus extension as a plain box (four walls); the small Wasserkirche has few windows
+    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8)}
     for name, landmark in index.items():
         model = models[name]
-        assert model["status"] == "loaded" and model["triangles"] >= 500, (name, model)
+        triangles, panels, openings = least.get(name, (500, 11, 20))
+        assert model["status"] == "loaded" and model["triangles"] >= triangles, (name, model)
         for corner in ("min", "max"):
             for axis in range(3):
                 assert abs(model["bounds"][corner][axis] - landmark["bounds"][corner][axis]) < 0.05, (name, corner, axis, model["bounds"])
@@ -108,7 +127,7 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
         assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
         assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
         # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
-        assert model["panels"] > 10 and model["openings"] >= 20, (name, model)
+        assert model["panels"] >= panels and model["openings"] >= openings, (name, model)
         assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
     assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
     # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
@@ -321,12 +340,15 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
 
 def test_every_house_in_facade_params_is_drawn_derived(poc_page):
     # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
+    # A house a landmark model stands in for (assets/landmarks/replaces.json, e.g. the Rathaus 30067765) is not drawn at all.
     ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    replaced = {i for ids_ in json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8")).values() for i in ids_}
+    houses = set(map(int, ids)) - replaced
     state = open_rendered_page(poc_page)
     drawn = poc_page.evaluate("window.__poc.derivedDrawn")
-    missing = sorted(set(map(int, ids)) - set(drawn))
+    missing = sorted(houses - set(drawn))
     assert missing == [], f"not drawn derived: {missing}"
-    assert state["derivedCount"] == len(ids) == 21
+    assert len(ids) == 21 and state["derivedCount"] == len(houses)
 
 
 def test_photo_mode_draws_the_derived_walls_under_the_fading_photo_band(poc_page):

@@ -82,8 +82,11 @@ def test_every_underpass_has_headroom(server):
     xs = run(server, lambda page: page.evaluate("() => window.__mm.crossings()"))
     print(json.dumps(xs, indent=1))
     assert len(xs) >= 2
-    # #120: side roads descend with the cut, so nothing caps it any more and every underpass has the full headroom
-    bad = [c for c in xs if (c["clearance"] < 4.45 and c["depth"] < 5.99) or c["railGap"] >= 0.3]
+    # #120: side roads descend with the cut, so nothing caps it any more and every underpass has the full headroom;
+    # #996: a swissTLM3D deck sits at its measured height with at least TLM_CLEAR_MIN (world.js) under it
+    TLM_CLEAR_MIN = 3.0
+    need = lambda c: TLM_CLEAR_MIN if c.get("tlm") else 4.45
+    bad = [c for c in xs if (c["clearance"] < need(c) and c["depth"] < 5.99) or c["railGap"] >= 0.3]
     assert not bad, bad
     assert not [c for c in xs if c["capped"]], [(c["road"], c["capped"]) for c in xs if c["capped"]]
     assert not [c for c in xs if c["unsettled"]], [(c["road"], c["x"], c["z"]) for c in xs if c["unsettled"]]   # review of #156

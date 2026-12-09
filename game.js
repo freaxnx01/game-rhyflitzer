@@ -3,10 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
-import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn } from './timelayer.js';   // #530; #1241: hallGoneIn
+import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
 import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
@@ -63,6 +63,7 @@ import { esc } from './escape.js';
 import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
+import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
@@ -882,7 +883,8 @@ if (L && !NO_PROFILE) { liftBankProfiles(); matchTwinDecks(); }
 fillBridgeHeights();
 // #76/#119/#120: one cut per rail-deck/road crossing, an absolute floor sized on the uncut mesh (meshH): level across the
 // corridor, ramping out until it meets the ground. Side roads and the cut road's next piece joining inside it descend with
-// it on arms (cutNetwork); only what cannot (dead ends, bridges, arms out of budget) still caps the floor. Then the patches
+// it on arms (cutNetwork); only what cannot (dead ends inside the world, bridges, arms out of budget) still caps the floor.
+// Then the patches
 // for every cell an arm touches.
 // the lowest deck surface over the road's band at a crossing
 function deckMinAt(c, deck = RAIL_DECKS[c.bridge]) {
@@ -913,7 +915,8 @@ function makeCut(c, deck = RAIL_DECKS[c.bridge], minFloor = -Infinity, skip = ne
   settleCut(cut, (c) => {
     const r = armReach(c, groundAt, len); c.reach = r.map((p) => p.s); c.stop = r.map((p) => p.why); c.out = budgetRunOut(c, r, groundAt);   // #147: a side out of budget runs out to the ground, as an arm's does
     if (b.tlm) c.tail = armTail(c, (s) => roadwayGround(uncutH, c.pts, c.t + s, hw + UNDERPASS.margin + UNDERPASS.wall / 2), len, L.junctions);   // #1196: a TLM cut's ramp runs on until it clears the carriageway
-    return cutNetwork(c, near, L.junctions, uncutH, undefined, !!b.tlm); });
+    const net = cutNetwork(c, near, L.junctions, uncutH, undefined, !!b.tlm);   // #388: a `dead` cap on the world's edge is dropped
+    return ROAD_BOUNDS ? { ...net, caps: dropEdgeCaps(net.caps, ROAD_BOUNDS) } : net; });
   if (cut.unsettled) console.warn(`underpass at ${c.road.n} (${c.x.toFixed(0)}, ${c.z.toFixed(0)}): the cut floor did not settle; kept the shallowest capped floor`);
   for (const a of cut.arms) a.deck = b;
   cut.depth = Math.max(0, groundAt(0) - cut.f0);
@@ -990,6 +993,7 @@ function cellFlips(i, j) {
   }
   return any ? out : null;
 }
+const ROAD_BOUNDS = L ? roadBounds(L.roads) : null;   // #388: a road clipped at the world's edge goes on outside it, so its end is no dead end
 function buildCuts() {
   const crossings = railRoadCrossings(L.roads, L.railBridges);
   const PADS = hallTerrainPads();   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab
@@ -2194,6 +2198,14 @@ function propGeometries() {
 let TYRES = null;   // #416: the Crash-Platz's tyre stacks, built on first approach
 const KROW = { props: 0, tyres: 0, t: 0 };   // the "knocked over" row counts knocked props and tyres off their start pose
 function showKnockRow() { const n = KROW.props + KROW.tyres; $('knockn').textContent = n; $('knockrow').style.display = n ? '' : 'none'; }
+// #657: the tank bar in the #tl plate — only where the tank applies, dimmed while the boost is locked out
+function showNitroRow() {
+  const on = nitroOn();
+  $('nitrorow').hidden = !on;
+  if (!on) return;
+  $('nitrofill').style.width = `${Math.round(NITRO_S.tank.level * 100)}%`;
+  $('nitrorow').classList.toggle('low', NITRO_S.tank.locked);
+}
 let KNOCK = null;   // #415: knock.js's controller, built with the props
 const PROP_SOLID = { lamp: { size: 0.3, h: 6 }, hydrant: { size: 0.4, h: 0.9 } };
 // car parks (#40): asphalt draped 1 cm under the road ribbons, white bay lines on top, a "P" sign where the lot has a name
@@ -2258,7 +2270,7 @@ function propMeshes(props) {
   }
   const kcar = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1 };   // reused: no allocation per frame
   KNOCK = createKnock({ THREE, parent: signs, terrainH, groups, car: () => { kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
-    play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session
+    play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); const d = knockDelta(NITRO_S.knocks, n); NITRO_S.knocks = n; if (d && nitroOn()) NITRO_S.tank = addKnockBonus(NITRO_S.tank, d); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session; #657: every newly knocked prop tops the tank up, where one applies (remote knocks and resets never do: they carry no delta)
   window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.i) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook
   window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null })); window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
 }
@@ -6182,6 +6194,8 @@ window.__mm.camStep = (dt, from) => { if (from) camPos.set(...from); stepCamera(
 window.__mm.camPull = () => ({ ...CAM.pull });   // #777: the chase cam's eased pull-in state, read-only, for the test
 window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near }; };   // back/look: #65
 window.__mm.drive = () => ({ gas: P.gas, nitro: P.nitro, back: CAM.back });   // #535
+window.__mm.nitroTank = () => ({ on: nitroOn(), level: NITRO_S.tank.level, locked: NITRO_S.tank.locked, shown: !$('nitrorow').hidden });   // #657 test hook
+window.__mm.setNitroLevel = (l) => { NITRO_S.tank = { level: l, locked: l <= 0 }; };   // #657 test hook
 // speed lost on a hit scales with the impact: a hard hit halves it, scraping along a wall or bridge rail barely slows; a heavier vehicle (VEH.mass) loses less and takes less damage
 // bridge rails only block a car at deck level (hand path: deck at 0; OSM walls carry y0 = lowest deck end - 1.5)
 // #277: under the hill only the cave's own walls (secret) count -- a forest edge wall over the lobby used to stop the car on the lift platform
@@ -6205,7 +6219,8 @@ function stepCar(dt) {
   const ap = down || mh ? null : autoInputs(dt), nitro = ap ? 0 : (inp.KeyN ? 1 : 0), gas = mh ? mh.gas : ap ? ap.gas : ((inp.Space || inp.KeyW || inp.ArrowUp || tch.g || nitro) ? 1 : 0), brake = mh ? mh.brake : ap ? ap.brake : ((inp.KeyS || inp.ArrowDown || tch.b) ? 1 : 0), steer = ap ? ap.steer : Math.max(-1, Math.min(1, ((inp.KeyD || inp.ArrowRight) ? 1 : 0) - ((inp.KeyA || inp.ArrowLeft) ? 1 : 0) + (tch.x || 0))),   /* #535: the phone's stick steers analog (tch is NO_INPUT in a wreck, so tch.x is undefined there) */ hb = ap ? 0 : ((inp.ControlLeft || inp.ControlRight || tch.h) ? 1 : 0);
   const gh = groundH(P.x, P.z, P.y); const air = P.y > gh + 0.15;
   const wet = waterLevelAt(P.x, P.z, P.y) !== null;   // #101: on the riverbed the engine runs, but slowly (every water modifier is gated on wet: the land trace is unchanged)
-  P.gas = gas; P.air = air; P.nitro = nitro || ((SURP.turbo > 0 || (GIFT.turbo > 0 && !NET.session)) && gas) ? 1 : 0; { const d = Math.hypot(P.vx, P.vz) * dt / 1000; P.trip += d; P.odo += d; }
+  const nb = nitroOn() ? nitroBoost(!!nitro, dt) : nitro;   // #657: where the tank applies, it gates the N-key boost (the key still feeds gas below); the surprise and gift turbos bypass it
+  P.gas = gas; P.air = air; P.nitro = nb || ((SURP.turbo > 0 || (GIFT.turbo > 0 && !NET.session)) && gas) ? 1 : 0; { const d = Math.hypot(P.vx, P.vz) * dt / 1000; P.trip += d; P.odo += d; }
   stepWheels(dt, steer, vf, speed);   // #132: the visible wheel angle and roll follow the same steer input as the physics
   for (const s of car.userData.spin ?? []) { s.node.rotateX(s.rate * dt); s.turned += s.rate * dt; }   // e.g. the mixer's drum, always turning
   stepScanner(dt); stepSiren(dt);
@@ -6324,6 +6339,12 @@ const R = { state: 'ready', mode: 'trial', t: 0, left: 0, timeUp: false, best: n
 try { const b = localStorage.getItem(REGION.bestKey); if (b) R.best = +b; } catch (e) { }   // #127: a best time per region
 try { const b = localStorage.getItem('mm.blitzBest'); if (b) R.blitzBest = +b; } catch (e) { }
 try { const b = Number(localStorage.getItem('mm.huntBest') || NaN); if (Number.isFinite(b)) R.huntBest = b; } catch (e) { }   // a corrupt value would be NaN, and no time beats NaN
+// #657: the nitro tank — trial, Blitz and the track (#515) get one; it drains under boost and refills with time
+// and per knocked-over prop. In multiplayer NET.nitro is the host's choice for the whole session (null outside one).
+const NITRO_S = { tank: fullTank(), knocks: 0 };
+const nitroOn = () => nitroLimited(R.mode, NET.session ? NET.nitro : null);
+// nitroBoost(held, dt) — one fixed step of the tank while the N key is held; returns the boost flag the drive reads
+function nitroBoost(held, dt) { const r = stepTank(NITRO_S.tank, held, dt); NITRO_S.tank = r.tank; return r.boost ? 1 : 0; }
 const PRESENT_CANDS = presentCandidates(ROADS, L ? deckFootprints(L.roads, L.railBridges) : []);   // never under a road or rail deck: the box would sit on top, out of reach
 // #508: the viewpoint hunt -- only the OSM world carries the landmark anchors the viewpoints stand on
 const VIEWPOINTS = L ? resolveViewpoints(viewpointsFor(REGION), L.anchors.landmarks, terrainH) : [];
@@ -6364,6 +6385,7 @@ const startPose = (mode) => mode === 'tutorial' && TUT_ON ? [TUT_DEF.start.x, TU
 const COURSE = { list: courseList(REGION.id, !!L, CPS, FINISH), cur: null, ref: null };
 COURSE.cur = COURSE.list[0] ?? null;
 const courseMode = () => { try { return courseModeFrom(localStorage.getItem(COURSE_STORE.mode)); } catch (e) { return 'turn'; } };
+const nitroMode = () => { try { return nitroModeFrom(localStorage.getItem(NITRO_STORE)); } catch (e) { return 'tank'; } };   // #657: the host's lobby choice, 'tank' unless picked otherwise
 const courseIdxKey = () => `${COURSE_STORE.idx}.${REGION.id}`;
 function storedCourseIdx() { try { return localStorage.getItem(courseIdxKey()); } catch (e) { return null; } }
 // today's road graph, whatever the local 1952 layer: the random draw must not depend on device state (spec A14)
@@ -6404,7 +6426,7 @@ function courseIntro() { const next = peekCourse(); if (!next) return tr('introC
 function courseFinished() { return !COURSE.cur || COURSE.cur.id === 'classic' ? tr(REGION.strings.finished) : tr('finishedCourse', COURSE.cur.finish.n); }
 function courseNextText() { const next = peekCourse(); return next ? tr('courseNext', tr(next.key)) : tr('courseNextRandom'); }
 const courseWire = (c) => (c.id === 'random' ? { seed: c.seed } : { course: c.idx ?? 0 });   // #1117: what the host's race start names -- the rotation index, or the seed of its random draw
-function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
+function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
 function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: groundH(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
 const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'future' ? 'modeFuture' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
 function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('future', R.mode === 'future'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial', tour = R.mode === 'future' && FUTURE_ON; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : tour ? 'tourStationsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : tour ? TOUR_DEF.stations.length : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock; #582: the tour counts its stations
@@ -7011,6 +7033,7 @@ const NET = {
   pingTimer: null,     // guest only: the clock sync
   helloTimer: null,    // #1019: the guest's hello retry until the lobby (or deny) arrives
   race: null,          // #837: { t0, shown, go } while a network race runs
+  nitro: null,         // #657: the host's nitro choice while a session runs ('tank' | 'endless'), null outside one
 };
 const MP_NAME_KEY = 'mm.mpName', MP_JOIN_KEY = 'mm.mpJoin';
 // #1198: our own small signaling relay (docs/relay-protocol.md, ADR 0001). An empty url switches it off: the dialog is
@@ -7268,14 +7291,14 @@ function netHostMessage(peerId, msg) {
   netHostBroadcast();
 }
 function netHostHello(peerId, name, custom) {
-  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId), courseMode())); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
+  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId), courseMode(), nitroMode())); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
   const added = admitHello(NET.lobby, name, !!NET.session, { custom, pool: namePool() });   // #916: nobody joins a drive that already runs; #979: a colliding generated name is renamed
   if (added.deny) { NET.link.send(peerId, { type: 'deny', reason: added.deny }); NET.link.close(peerId); return; }
   NET.lobby = added.lobby; NET.slots.set(peerId, added.id);
   openLobby(); netHostBroadcast();
 }
 function netHostBroadcast() {
-  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id, courseMode()));
+  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id, courseMode(), nitroMode()));
   if (NET.session) syncNetCars();                        // #835: a new car, a new paint or a player gone
   renderLobby();
 }
@@ -7299,7 +7322,7 @@ function netGuestMessage(msg) {
     if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
     if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
-    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null);   // #1117: the host named the course
+    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null, msg.nitro);   // #1117: the host named the course; #657: and the nitro mode (absent = the old host's default 'tank')
     return;
   }
   if (msg.type === 'pong') { NET.clock = addClockSample(NET.clock, msg.a, msg.b, performance.now()); NET.offset = netClockOffset(NET.clock); return; }
@@ -7355,6 +7378,11 @@ function renderLobby() {
   $('mpcourserow').hidden = !host;
   if (host) $('mpcoursebtns').innerHTML = ['turn', 'random'].map((m) => `<button type="button" data-course="${m}" aria-pressed="${m === course}">${esc(tr(m === 'turn' ? 'mpCourseTurn' : 'mpCourseRandom'))}</button>`).join('');
   $('mpcoursetext').textContent = host ? '' : tr('mpCourseIs', course);
+  // #657: the host's nitro choice, same shape as the course row — buttons for the host, the setting as text for the guest
+  const nitro = host ? nitroMode() : nitroModeFrom(lobby.nitro);
+  $('mpnitrorow').hidden = !host;
+  if (host) $('mpnitrobtns').innerHTML = ['tank', 'endless'].map((m) => `<button type="button" data-nitro="${m}" aria-pressed="${m === nitro}">${esc(tr(m === 'tank' ? 'mpNitroTank' : 'mpNitroEndless'))}</button>`).join('');
+  $('mpnitrotext').textContent = host ? '' : tr('mpNitroIs', nitro);
   $('mpready').textContent = tr(me && me.ready ? 'mpUnready' : 'mpReady');
   $('mpready').setAttribute('aria-pressed', String(!!(me && me.ready)));
   $('mpready').disabled = !me || !me.car;
@@ -7675,9 +7703,10 @@ function renderSumoHud() {
   $('sumoedgetext').textContent = tr('sumoEdge', Math.max(0, Math.round(NSUMO.SUMO.radius - d)));
 }
 
-function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null) {
+function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null, nitro = 'tank') {
   if (NET.session) return;
   NET.session = true;
+  NET.nitro = nitroModeFrom(nitro);   // #657: before startRace, which runs on the session's nitro mode
   SFX.start();                                                     // #1114: the engine voice (every single-player button does this before startRace)
   CARSEL.mp = false;
   stopCodeClock(); $('mplobby').hidden = true; $('mp').hidden = true;
@@ -7699,7 +7728,7 @@ function netEndSession() {
   for (const id of [...NETCARS.keys()]) dropNetCar(id);
   knockSentAt = {}; knockSeen = {}; pontoonSeen = {}; flareSeen = {}; flareSentAt = null;   // #1112/#1179/#1190/#1280: a fresh session does not inherit the last drive's knock, pontoon and flare gates
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
-  Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
+  Object.assign(NET, { session: false, seq: 0, poseTimer: null, nitro: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving); #657: outside a session there is no session nitro mode
   if (NET.sumo) { sumoDropRing(NET.sumo.ring); NET.sumo = null; $('sumohud').hidden = true; }   // #1165
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
@@ -8036,14 +8065,14 @@ function netRematch() {
   netEndSession();
   if (lastSumo) { netStartSumo(lastSumo.spotIdx); return; }
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
-  netStartSession('race', t0, course);
+  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course), nitro: nitroMode() });   // #657: the rematch keeps the host's nitro choice
+  netStartSession('race', t0, course, null, nitroMode());
 }
 // #1165: the host starts a Sumo match at a spot drawn away from the previous one
 function netStartSumo(previous) {
   const spot = NSUMO.drawSpot(sumoSpotsHere(), Math.random, previous), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot });
-  netStartSession('sumo', t0, null, spot);
+  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot, nitro: nitroMode() });
+  netStartSession('sumo', t0, null, spot, nitroMode());
 }
 // #837 part d / #1110: the host takes everyone back to the lobby; the link stays, the next mode is picked there
 function netHostToLobby() {
@@ -8121,14 +8150,20 @@ $('mpcoursebtns').onclick = (e) => {
   try { localStorage.setItem(COURSE_STORE.mode, courseModeFrom(b.dataset.course)); } catch (e2) { /* no storage: the mode stays */ }
   renderSettings(); revertModeText(); renderLobby(); netHostBroadcast();
 };
+// #657: the host's nitro choice — stored, re-rendered and broadcast like the course row
+$('mpnitrobtns').onclick = (e) => {
+  const b = e.target.closest('button[data-nitro]'); if (!b || NET.role !== 'H' || !NET.lobby) return;
+  try { localStorage.setItem(NITRO_STORE, nitroModeFrom(b.dataset.nitro)); } catch (e2) { /* no storage: the choice stays */ }
+  renderLobby(); netHostBroadcast();
+};
 $('mppick').onclick = openLobbyCarSel;
 $('mpready').onclick = () => { const me = NET.lobby && NET.lobby.players.find((p) => p.id === NET.you); if (me) netSetReady(!me.ready); };
-$('mpgo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; NET.link.broadcast({ type: 'start', mode: 'cruise' }); netStartSession(); };
+$('mpgo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; NET.link.broadcast({ type: 'start', mode: 'cruise', nitro: nitroMode() }); netStartSession('cruise', null, null, null, nitroMode()); };
 $('mprace').onclick = () => {
   if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return;
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
-  netStartSession('race', t0, course);
+  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course), nitro: nitroMode() });
+  netStartSession('race', t0, course, null, nitroMode());
 };
 $('mpsumo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby) || NET.lobby.players.length !== 2) return; netStartSumo(undefined); };
 $('mprematch').onclick = netRematch;
@@ -9030,6 +9065,7 @@ const solidHolds = (o, x, z) => !!colliderPush(o, x, z, 0);
 function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and back
   if (!eraAvailable(WORLD)) { toast(tr('eraNone')); return; }
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
+  if (eraLockedBy(R.mode, R.state)) { toast(tr('eraNoTutorial')); return; }   // #1149: the tutorial runs in today's layer only
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   endPlane();   // #1430: the plane is not there in 1952 -- back into the parked car first
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
@@ -9232,7 +9268,7 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);

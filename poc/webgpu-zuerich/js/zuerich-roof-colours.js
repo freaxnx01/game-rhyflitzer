@@ -1,0 +1,164 @@
+// Zürich roofs from the air: which colour a building's roof gets. The slice was one orange; real colours from the aerial
+// photo come with #1630. Until then a palette picked per building: an OSM roof colour first (world.json `rc`, already a
+// validated hex from roof:colour / roof:material), else by GWR year band, roof shape and building class, with a stable hash
+// of the building id so a house keeps its roof and neighbours differ a little. Pure: no three.js, no DOM.
+
+const hex = (value) => [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16) / 255);
+const tone = (kind, value) => ({ kind, rgb: hex(value) });
+
+/** The palette: sRGB 0..1 per named tone, and the family (`kind`) it belongs to. */
+export const ROOF_TONES = {
+  // weathered Biberschwanz clay: aged red-brown to almost brown, some greyed by soot and moss -- as red as the old
+  // orange in hue, but far darker, so the sun does not lift it to orange or pink
+  clayDark: tone('clay', '#412119'),
+  clayRed: tone('clay', '#51281b'),
+  clayWarm: tone('clay', '#5a301e'),
+  clayBrown: tone('clay', '#3b241b'),
+  clayGrey: tone('clay', '#483329'),
+  clayMoss: tone('clay', '#413528'),
+  clayNew: tone('clay', '#5d3321'),
+  // fibre cement (Eternit) and slate
+  eternit: tone('eternit', '#4c4d4c'),
+  eternitDark: tone('eternit', '#52514e'),
+  eternitWarm: tone('eternit', '#575149'),
+  slate: tone('eternit', '#514f4b'),
+  // sheet metal (zinc, tin) and patinated copper
+  sheet: tone('sheet', '#5c5f60'),
+  copper: tone('copper', '#4f7565'),
+  copperDark: tone('copper', '#42645a'),
+  // flat roofs: gravel, extensive greening, bitumen
+  gravel: tone('gravel', '#57534b'),
+  gravelLight: tone('gravel', '#635e54'),
+  gravelDark: tone('gravel', '#4a4843'),
+  green: tone('green', '#434d36'),
+  greenDry: tone('green', '#524f3b'),
+  bitumen: tone('bitumen', '#2c2d2f'),
+  bitumenWarm: tone('bitumen', '#343230')
+};
+
+/** The kinds that read as grey from the air. */
+export const GREY_KINDS = new Set(['eternit', 'sheet']);
+
+// [tone, weight] per year band; the weights of a list need not add up to anything in particular
+const PITCHED = {
+  old: [['clayRed', 26], ['clayDark', 22], ['clayBrown', 14], ['clayWarm', 13], ['clayGrey', 11], ['clayMoss', 8], ['slate', 3], ['eternitWarm', 2], ['sheet', 1]],
+  early: [['clayRed', 26], ['clayDark', 16], ['clayWarm', 18], ['clayGrey', 10], ['clayBrown', 9], ['clayMoss', 6], ['eternitWarm', 5], ['eternit', 4], ['slate', 4], ['sheet', 2]],
+  postwar: [['clayNew', 16], ['clayRed', 14], ['clayWarm', 8], ['clayGrey', 8], ['clayBrown', 6], ['eternit', 18], ['eternitDark', 12], ['eternitWarm', 10], ['sheet', 8]],
+  recent: [['clayNew', 20], ['clayRed', 10], ['clayGrey', 8], ['clayBrown', 5], ['eternit', 17], ['eternitDark', 15], ['eternitWarm', 8], ['sheet', 17]]
+};
+// A flat roof from before 1950 is as often a pitched one whose shape the data does not know: it keeps a share of clay and slate.
+const FLAT = {
+  old: [['clayBrown', 14], ['clayDark', 12], ['clayGrey', 9], ['sheet', 20], ['slate', 7], ['gravel', 12], ['gravelDark', 8], ['bitumen', 8], ['bitumenWarm', 5], ['green', 3], ['greenDry', 2]],
+  postwar: [['gravel', 26], ['gravelLight', 16], ['gravelDark', 14], ['bitumen', 14], ['bitumenWarm', 6], ['green', 10], ['greenDry', 6], ['sheet', 8]],
+  recent: [['gravel', 22], ['gravelLight', 14], ['gravelDark', 10], ['green', 20], ['greenDry', 12], ['bitumen', 10], ['sheet', 12]]
+};
+PITCHED.unknown = PITCHED.early;
+FLAT.early = FLAT.old;
+FLAT.unknown = FLAT.old;
+const COPPER = [['copper', 3], ['copperDark', 2]];
+
+const CHURCH_GKLAS = 1272;                                             // GWR: buildings for worship
+const PUBLIC_GKLAS = new Set([1261, 1262, 1263, 1264, 1265, 1274]);    // culture, museums, schools, hospitals, sport, other
+const COPPER_SHARE = { church: 0.35, public: 0.1 };
+// how much of a roof the slow patches of soot and moss may take, [least, most] per kind
+const WEATHER = { clay: [0.2, 0.6], eternit: [0.1, 0.35], sheet: [0.05, 0.2], copper: [0.1, 0.3], gravel: [0.1, 0.3], green: [0.35, 0.75], bitumen: [0.05, 0.2] };
+const OLD_CLAY_WEATHER = 0.15;     // roofs from before 1900 carry this much more
+const LIGHTNESS_SWING = 0.1;       // a building's roof is up to this much lighter or darker than its tone
+const WARMTH_SWING = 0.035;        // and this much warmer or cooler
+const OSM_SATURATION = 0.45;       // a mapped roof colour is taken, but no brighter or louder than a weathered roof
+const OSM_VALUE = [0.15, 0.42];
+
+/** GWR year of construction -> 'old' (before 1900), 'early' (to 1949), 'postwar' (to 1979), 'recent', or 'unknown'. */
+export function yearBand(year) {
+  if (!Number.isFinite(year)) return 'unknown';
+  if (year < 1900) return 'old';
+  if (year < 1950) return 'early';
+  return year < 1980 ? 'postwar' : 'recent';
+}
+
+/** A pitched roof in reality (the page draws a hipped one flat, but it is tiled all the same). */
+export const isPitched = (building) => building.roof !== 'flat';
+
+/** A number in [0, 1) from a building id; `salt` gives independent draws for the same building. */
+function hash01(id, salt) {
+  let h = ((Number(id) % 4294967296) ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function pick(weighted, draw) {
+  const total = weighted.reduce((sum, [, weight]) => sum + weight, 0);
+  let left = draw * total;
+  for (const [name, weight] of weighted) {
+    left -= weight;
+    if (left < 0) return name;
+  }
+  return weighted[weighted.length - 1][0];
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const between = ([low, high], draw) => low + (high - low) * draw;
+
+function copperShare(row) {
+  if (row?.gklas === CHURCH_GKLAS) return COPPER_SHARE.church;
+  return PUBLIC_GKLAS.has(row?.gklas) && row.year < 1950 ? COPPER_SHARE.public : 0;
+}
+
+function toneFor(building, row) {
+  const band = yearBand(row?.year);
+  if (!isPitched(building)) return pick(FLAT[band], hash01(building.id, 1));
+  if (hash01(building.id, 2) < copperShare(row)) return pick(COPPER, hash01(building.id, 1));
+  return pick(PITCHED[band], hash01(building.id, 1));
+}
+
+/** The tone's colour as this building wears it: a little lighter or darker, a little warmer or cooler. */
+function worn(rgb, id) {
+  const light = 1 + (hash01(id, 3) * 2 - 1) * LIGHTNESS_SWING;
+  const warm = (hash01(id, 4) * 2 - 1) * WARMTH_SWING;
+  return [clamp(rgb[0] * light * (1 + warm), 0, 1), clamp(rgb[1] * light, 0, 1), clamp(rgb[2] * light * (1 - warm), 0, 1)];
+}
+
+const isHex = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+/** The family an OSM roof colour belongs to, by how grey, dark, green or blue it is. */
+function osmKind(rgb, pitched) {
+  const [r, g, b] = rgb;
+  const high = Math.max(r, g, b);
+  if (high - Math.min(r, g, b) < 0.15 * high) {
+    if (high < 0.3) return 'bitumen';
+    return pitched ? 'eternit' : 'gravel';
+  }
+  if (g === high) return pitched ? 'copper' : 'green';
+  return b === high ? 'sheet' : 'clay';
+}
+
+/** An OSM roof colour, pulled into the range of a weathered roof: its hue stays, loudness and brightness are capped. */
+function tamed(rgb) {
+  const high = Math.max(...rgb);
+  if (high === 0) return rgb.map(() => OSM_VALUE[0]);
+  const value = clamp(high, ...OSM_VALUE);
+  const saturation = (high - Math.min(...rgb)) / high;
+  const keep = saturation > OSM_SATURATION ? OSM_SATURATION / saturation : 1;
+  return rgb.map((channel) => (1 - (1 - channel / high) * keep) * value);
+}
+
+/**
+ * The roof of one building: `{ kind, tone, base, weather }`. `building` is a world.json building ({ id, roof, rc? }), `row` its
+ * GWR row ({ year, gkat, gklas }) or undefined. `kind` is the family (clay, eternit, sheet, copper, gravel, green, bitumen),
+ * `tone` the palette entry of ROOF_TONES it was drawn from ('osm' for a mapped roof colour), `base` its sRGB colour 0..1 and
+ * `weather` (0..1) how much of the roof the patches of soot and moss take.
+ */
+export function roofStyle(building, row) {
+  const pitched = isPitched(building);
+  const mapped = isHex(building.rc) ? hex(building.rc) : null;
+  const name = mapped ? 'osm' : toneFor(building, row);
+  const kind = mapped ? osmKind(mapped, pitched) : ROOF_TONES[name].kind;
+  const aged = kind === 'clay' && yearBand(row?.year) === 'old' ? OLD_CLAY_WEATHER : 0;
+  return {
+    kind,
+    tone: name,
+    base: mapped ? tamed(mapped) : worn(ROOF_TONES[name].rgb, building.id),
+    weather: clamp(between(WEATHER[kind], hash01(building.id, 5)) + aged, 0, 1)
+  };
+}

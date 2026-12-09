@@ -269,15 +269,27 @@ function createIndustrialWallMaterial() {
   return mat;
 }
 
-/** Clay-tile roofs for the village, standing-seam grey for the works; `palette` picks the colour. */
+/**
+ * Roofs. The works keep their standing-seam grey; every other roof takes its colour from the `roofTint` vertex attribute
+ * (zuerich-buildings.js: linear rgb of zuerich-roof-colours.js roofStyle, and in w how weathered the roof is), so one
+ * mesh shows clay, Eternit, copper, gravel, green and bitumen roofs. Tiles vary a little; slow patches of soot and moss
+ * take as much of the roof as w allows.
+ */
 function createRoofMaterial(industrial = false) {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: industrial ? 0.25 : 0.0 });
-  const warm = industrial ? color(0x6e747a) : color(0xa6512f);
-  const cool = industrial ? color(0x565c62) : color(0x7e3d26);
+  if (industrial) {
+    mat.colorNode = Fn(() => mix(color(0x565c62), color(0x6e747a), smoothstep(0.25, 0.8, noise2D(positionWorld.xz.mul(1.4)))))();
+    return mat;
+  }
+  const soot = color(0x33352c);
 
   mat.colorNode = Fn(() => {
-    const tile = noise2D(positionWorld.xz.mul(industrial ? 1.4 : 3.2));
-    return mix(cool, warm, smoothstep(0.25, 0.8, tile));
+    const tint = attribute('roofTint', 'vec4');
+    const tile = noise2D(positionWorld.xz.mul(3.2));
+    const patch = noise2D(positionWorld.xz.mul(0.31).add(7.3));
+    const base = tint.xyz.mul(mix(float(0.88), float(1.08), smoothstep(0.25, 0.8, tile)));
+    const worn = smoothstep(float(0.8).sub(tint.w.mul(0.55)), float(1.0).sub(tint.w.mul(0.3)), patch);
+    return mix(base, mix(base, soot, 0.4), worn);
   })();
   return mat;
 }

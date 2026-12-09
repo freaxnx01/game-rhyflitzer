@@ -97,6 +97,7 @@ const en = {
   mode: (r) => `Time trial · ${r}`,
   checkpointsLabel: 'checkpoints',
   knockedLabel: 'knocked over',
+  nitroLabel: 'Nitro',
   crashYard: 'Crash yard',
   knockReset: 'Set up props',
   ready: 'Ready',
@@ -364,6 +365,7 @@ const en = {
   eraOff: 'Today',
   eraNone: 'This world has no 1952 view',
   eraNoDelivery: 'Not during a delivery',
+  eraNoTutorial: 'Not during the tutorial',   // #1149
   eraRoadGone: 'This road did not exist in 1952 · moved to the nearest old road · Ctrl+Y for today',
   keyEra: 'the villages as they stood in 1952, and back',
   debugOff: 'Debug off',
@@ -987,6 +989,10 @@ const en = {
   mpCourseTurn: 'Courses in turn',
   mpCourseRandom: 'Random checkpoints',
   mpCourseIs: (m) => `Course: ${m === 'random' ? 'random checkpoints' : 'courses in turn'}`,
+  mpNitroLabel: 'Nitro',   // #657: the host's lobby choice
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unlimited',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unlimited' : 'tank'}`,
   mpPickCar: 'Pick a car',
   mpReady: 'Ready',
   mpUnready: 'Not ready yet',
@@ -1104,6 +1110,7 @@ const de = {
   mode: (r) => `Zeitfahren · ${r}`,
   checkpointsLabel: 'Checkpoints',
   knockedLabel: 'umgefahren',
+  nitroLabel: 'Nitro',
   crashYard: 'Crash-Platz',
   knockReset: 'Objekte aufstellen',
   ready: 'Bereit',
@@ -1370,6 +1377,7 @@ const de = {
   eraOff: 'Heute',
   eraNone: 'In dieser Welt gibt es kein 1952',
   eraNoDelivery: 'Nicht während einer Lieferung',
+  eraNoTutorial: 'Nicht während des Tutorials',   // #1149
   eraRoadGone: 'Diese Strasse gab es 1952 noch nicht · auf die nächste alte Strasse versetzt · Ctrl+Y für heute',
   keyEra: 'die Dörfer wie 1952, und zurück',
   debugOff: 'Debug aus',
@@ -1988,6 +1996,10 @@ const de = {
   mpCourseTurn: 'Strecken der Reihe nach',
   mpCourseRandom: 'Zufällige Checkpoints',
   mpCourseIs: (m) => `Strecke: ${m === 'random' ? 'Zufällige Checkpoints' : 'Strecken der Reihe nach'}`,
+  mpNitroLabel: 'Nitro',   // #657: die Wahl des Hosts in der Lobby
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unendlich',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unendlich' : 'Tank'}`,
   mpPickCar: 'Auto wählen',
   mpReady: 'Bereit',
   mpUnready: 'Noch nicht bereit',
