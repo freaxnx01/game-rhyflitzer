@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OSM ways w545663868 (Königsweg, south piece) and w56451841 (the track it continues into), fetched from
+     api.openstreetmap.org on 2026-12-06. © OpenStreetMap contributors, ODbL 1.0. #388 -->
+<osm version="0.6">
+  <node id="707519091" lat="47.5002182" lon="8.0277764"/>
+  <node id="707519101" lat="47.5001032" lon="8.0277812"/>
+  <node id="707523189" lat="47.4999059" lon="8.0268167"/>
+  <node id="707523191" lat="47.4997116" lon="8.0263348"/>
+  <node id="707523193" lat="47.4992996" lon="8.0256796"/>
+  <node id="1794866109" lat="47.4999762" lon="8.0272101"/>
+  <node id="1794866110" lat="47.5000069" lon="8.0276075"/>
+  <node id="6916874935" lat="47.5000749" lon="8.0277349"/>
+  <node id="6916874936" lat="47.5000377" lon="8.0276786"/>
+  <node id="6916874937" lat="47.4999988" lon="8.0275431"/>
+  <node id="6916874938" lat="47.4999462" lon="8.0270134"/>
+  <node id="6916874939" lat="47.4998330" lon="8.0266044"/>
+  <node id="6916874940" lat="47.4997632" lon="8.0264394"/>
+  <node id="6916874941" lat="47.4996282" lon="8.0261913"/>
+  <way id="56451841"><nd ref="707519101"/><nd ref="6916874935"/><nd ref="6916874936"/><nd ref="1794866110"/><nd ref="6916874937"/><nd ref="1794866109"/><nd ref="6916874938"/><nd ref="707523189"/><nd ref="6916874939"/><nd ref="6916874940"/><nd ref="707523191"/><nd ref="6916874941"/><nd ref="707523193"/>
+    <tag k="highway" v="track"/>
+    <tag k="maxspeed" v="80"/>
+    <tag k="source:maxspeed" v="CH:rural"/>
+    <tag k="surface" v="paved"/>
+    <tag k="tracktype" v="grade1"/>
+  </way>
+  <way id="545663868"><nd ref="707519091"/><nd ref="707519101"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lane_markings" v="no"/>
+    <tag k="maxspeed" v="80"/>
+    <tag k="name" v="Königsweg"/>
+    <tag k="source" v="GPS"/>
+    <tag k="source:maxspeed" v="CH:rural"/>
+    <tag k="surface" v="asphalt"/>
+  </way>
+</osm>

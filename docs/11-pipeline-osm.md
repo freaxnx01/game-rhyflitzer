@@ -221,8 +221,15 @@ gravel roads although `world_roads.keep()` drops them (`highway=track`, `path`, 
 already accepts stays an ordinary road. The prototype draws them with the gravel texture and light on the
 minimap. Ehrendingen lists the eight `highway=track` ways of the Wanderweg (Hofrain, then Steinbuckweg:
 `w28183399`, `w685318985`, `w685318986`, `w28183458`, `w702208313`, `w347967817`, `w702208308`,
-`w702208309`); the two residential Hofrain ways are ordinary roads already. Hochrhein has no `trails` key,
-so its world file is byte-for-byte unaffected.
+`w702208309`); the two residential Hofrain ways are ordinary roads already. Hochrhein keeps one trail, the paved
+track the Königsweg runs into at the map's south edge (`w56451841`, #388): it is merged into the committed world file
+by an idempotent step, like `road_profiles.py` (a CI runner has no OSM extract — the trail comes from the committed
+excerpt `pipeline/koenigsweg_trail.osm`):
+
+```bash
+cd pipeline
+.venv/bin/python world_trails.py --world ../data/world_hochrhein.json --osm koenigsweg_trail.osm --anchors anchors.json
+```
 
 **The region in the game.** `regions.js` holds the table (data URLs, the IndexedDB and best-time
 keys, villages, Gemeinden, landmarks, tree box and forest line per region). `?region=ehrendingen` or the
