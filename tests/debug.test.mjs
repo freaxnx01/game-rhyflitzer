@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from '../debug.js';
+import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -101,8 +101,9 @@ test('DEBUG_LABEL_NDC_MAX: 0.8 leaves a tenth of the screen above the label cent
 test('lineLabelKey: one label key per panel line, by prefix; null for anything else', () => {
   const p = { x: 1234.54, z: -253.26, E: 2641015.9, N: 1267040.3, lat: 47.552843, lon: 7.983451 };
   const lines = [...positionLines(p, 312.44, 86.6), ...buildingLines({ id: 171822634, t: '22.8 m +1.2 dsm' }), sizeLine({ l: 4.66, w: 2.18, h: 1.55 }), ...mapLines(9440, 4392),
-    fpsLine(59.6, 16.78), gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), ...memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 })];
-  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem']);
+    fpsLine(59.6, 16.78), gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), ...memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }),
+    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU')];
+  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice']);
   const bare = [...positionLines({ x: 1, z: 2, E: null, N: null, lat: null, lon: null }, 0, 0), ...buildingLines(undefined)];
   assert.deepEqual(bare.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabBldg']);
   for (const other of ['', 'xyz', 'LV9', 'something else', 'building 1']) assert.equal(lineLabelKey(other), null, other);
@@ -169,9 +170,31 @@ test('gpuLine: renderer.info counts, thousands with apostrophe-free compact k/M'
   assert.equal(gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), 'gpu 470 calls · 2.94 M tris · 812 geo · 41 tex');
   assert.equal(gpuLine({ render: { calls: 3, triangles: 1200 }, memory: { geometries: 2, textures: 0 } }), 'gpu 3 calls · 1.2 k tris · 2 geo · 0 tex');
 });
-test('memLine: MB of used / limit; empty without performance.memory', () => {
+test('memLine: MB of used / limit; n/a without performance.memory', () => {
   assert.deepEqual(memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }), ['mem 894 / 4096 MB']);
-  assert.deepEqual(memLine(undefined), []);
+  assert.deepEqual(memLine(undefined), ['mem n/a']);
+});
+test('screenLine: window size, device and render pixel ratio, trailing zeros dropped', () => {
+  assert.equal(screenLine(1280, 720, 2, 1.5), 'screen 1280 × 720 · ratio 2 · render 1.5');
+  assert.equal(screenLine(412, 915, 2.625, 2.625), 'screen 412 × 915 · ratio 2.63 · render 2.63');
+  assert.equal(screenLine(1536, 864, 1.25, 1), 'screen 1536 × 864 · ratio 1.25 · render 1');
+});
+test('deviceLine: CPU cores and GPU name, n/a when unknown, long names cut', () => {
+  assert.equal(deviceLine(8, 'Apple GPU'), 'device 8 cores · Apple GPU');
+  assert.equal(deviceLine(undefined, null), 'device n/a cores · n/a');
+  assert.equal(deviceLine(0, ''), 'device n/a cores · n/a');
+  const long = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  const line = deviceLine(4, long);
+  assert.equal(line, `device 4 cores · ${long.slice(0, 59)}…`);
+});
+test('glRendererName: unmasked name first, then RENDERER, null when nothing usable', () => {
+  const ext = { UNMASKED_RENDERER_WEBGL: 0x9246 };
+  const gl = (extension, values) => ({ RENDERER: 0x1F01, getExtension: n => n === 'WEBGL_debug_renderer_info' ? extension : null, getParameter: p => values[p] });
+  assert.equal(glRendererName(gl(ext, { 0x9246: 'Mali-G78', 0x1F01: 'WebKit WebGL' })), 'Mali-G78');
+  assert.equal(glRendererName(gl(null, { 0x1F01: 'WebKit WebGL' })), 'WebKit WebGL');
+  assert.equal(glRendererName(gl(null, { 0x1F01: '' })), null);
+  assert.equal(glRendererName({ RENDERER: 1, getExtension: () => { throw new Error('lost'); }, getParameter: () => 'x' }), null);
+  assert.equal(glRendererName(null), null);
 });
 
 test('dbgFoldBtn_bothLanguages_translated', () => {

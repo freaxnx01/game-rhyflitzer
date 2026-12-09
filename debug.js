@@ -66,9 +66,21 @@ export function fpsLine(fps, ms) { return `fps ${Math.round(fps)} · ${ms.toFixe
 const count = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : `${n}`;
 export function gpuLine(info) { return `gpu ${info.render.calls} calls · ${count(info.render.triangles)} tris · ${info.memory.geometries} geo · ${info.memory.textures} tex`; }
 export function memLine(mem) {
-  if (!mem) return [];
+  if (!mem) return ['mem n/a'];   // #655: the line stays and says n/a where the browser reports no heap
   const mb = b => Math.round(b / 2 ** 20);
   return [`mem ${mb(mem.usedJSHeapSize)} / ${mb(mem.jsHeapSizeLimit)} MB`];
+}
+
+// #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
+const ratio = r => String(+r.toFixed(2));
+export function screenLine(width, height, dpr, renderRatio) { return `screen ${width} × ${height} · ratio ${ratio(dpr)} · render ${ratio(renderRatio)}`; }
+export function deviceLine(cores, gpuName) { return `device ${cores > 0 ? `${cores} cores` : 'n/a cores'} · ${gpuName ? (gpuName.length > 60 ? `${gpuName.slice(0, 59)}…` : gpuName) : 'n/a'}`; }
+export function glRendererName(gl) {
+  try {
+    const ext = gl && gl.getExtension && gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+    return unmasked || gl.getParameter(gl.RENDERER) || null;
+  } catch { return null; }
 }
 
 // #70: keep debug height labels on screen. view = camera.matrixWorldInverse.elements (column-major), tanHalf = tan(fov / 2).
@@ -87,7 +99,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;
