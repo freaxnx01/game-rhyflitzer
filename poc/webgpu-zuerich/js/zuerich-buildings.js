@@ -14,13 +14,13 @@ import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } fr
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 import { roofStyle } from './zuerich-roof-colours.js';
 import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
+import { applyFacadeMode } from './zuerich-facade-switch.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 const facades = await import('./zuerich-facades.js').catch(nullInNode);
 
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
 const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the procedural wall
-export const FACADE_MODES = ['photo', 'derived', 'procedural'];
 // #1551: buildings planned per step of the tile generator; the streamer spends a few milliseconds per frame on them
 export const BUILDING_BATCH = 150;
 
@@ -345,17 +345,6 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
 }
 
 /**
- * #1572: shows the wall sets of facade `mode` ('photo' | 'derived' | 'procedural'). The photo band fades out near the camera and
- * the derived walls show under it (shownWallSet).
- */
-export function applyFacadeMode(facadeSets, mode) {
-  if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
-  facadeSets.photo.visible = mode === 'photo';
-  if (facadeSets.derived) facadeSets.derived.visible = mode !== 'procedural';
-  for (const mesh of facadeSets.proceduralOfDerived) mesh.visible = mode === 'procedural';
-}
-
-/**
  * #1551: the buildings layer of one loaded tile (a TileRecord of zuerich-tiled-world.js) as a generator that yields between
  * batches of BUILDING_BATCH buildings and returns the THREE.Group. `view` is the WorldView (heightAt), the GWR rows come from
  * `tile.data.gwr`, `photos` is facades/photos.json, `facadeParams` the parsed facade-params.json, `landmarks` =
@@ -375,30 +364,6 @@ export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = ne
   group.name = `buildings ${tile.id}`;
   group.userData = { id: tile.id, ...stats, replaced };
   return group;
-}
-
-/**
- * #1551: the facade mode across every loaded buildings layer (Shift+F). `register(group)` (a buildTileBuildings group) gives it the
- * current mode at once, `unregister(id)` lets it go, `set(mode)` switches every registered group.
- */
-export function createFacadeSwitch(initial = 'derived') {
-  const groups = new Map();
-  let mode = initial;
-  return {
-    get mode() { return mode; },
-    register(group) {
-      groups.set(group.userData.id, group);
-      applyFacadeMode(group.userData.facadeSets, mode);
-    },
-    unregister(id) {
-      groups.delete(id);
-    },
-    set(next) {
-      if (!FACADE_MODES.includes(next)) throw new Error(`unknown facade mode: ${next}`);
-      mode = next;
-      for (const group of groups.values()) applyFacadeMode(group.userData.facadeSets, mode);
-    }
-  };
 }
 
 /**

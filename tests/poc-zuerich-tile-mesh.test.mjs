@@ -11,7 +11,8 @@ import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
-import { buildTileBuildings, createFacadeSwitch, buildingTotals } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { buildTileBuildings, buildingTotals } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
