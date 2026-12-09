@@ -78,8 +78,38 @@ def test_z_gets_out_and_back_in_next_to_the_car(server):
     assert "Z" in out_toast, out_toast
     assert abs(walked["carMesh"]["x"] - x) < 0.01, walked                   # the car stayed where it stopped
     assert far["foot"] is True and ("car" in far["toast"] or "Auto" in far["toast"]), far
+    assert "Q" in far["toast"], far                                        # #584: the too-far toast names the way back
     assert back["on"] is False and abs(back["x"] - x) < 0.01 and abs(back["z"] - z) < 0.01, back
     assert reset["on"] is False, reset                                      # R puts you back in the car
+
+
+def test_q_jumps_back_beside_the_car_and_z_gets_in(server):   # #584
+    with sync_playwright() as p:
+        b, page, errors = open_hand(p, server)
+        x, z = ROAD
+        page.evaluate(f"() => window.__mm.place({x}, {z}, 0)")
+        page.wait_for_function(f"() => Math.abs(window.__mm.foot().carMesh.x - {x}) < 0.01", timeout=60000)
+        press_z(page)
+        page.keyboard.press("KeyF")                  # hover ...
+        page.wait_for_timeout(100)
+        foot_sim(page, 2, ["Space"])                 # ... up
+        away = foot_sim(page, 3, ["KeyS"])           # and away
+        page.keyboard.press("KeyQ")
+        page.wait_for_timeout(200)
+        back = foot(page)
+        back_toast = toast(page)
+        press_z(page)
+        inside = foot(page)
+        b.close()
+    assert errors == []
+    assert math.hypot(away["x"] - x, away["z"] - z) > 10, away
+    assert back["on"] is True and back["hover"] is False, back
+    assert 1.0 < math.hypot(back["x"] - x, back["z"] - z) < 3.0, back            # beside the car, within enterReach
+    assert abs(back["y"] - back["ground"]) < 0.05, back                          # on the ground, not in the air
+    assert math.cos(back["th"] - math.atan2(z - back["z"], x - back["x"])) > 0.99, back   # facing the car
+    assert abs(back["carMesh"]["x"] - x) < 0.01, back                            # the car did not move
+    assert "Z" in back_toast, back_toast
+    assert inside["on"] is False and abs(inside["x"] - x) < 0.01 and abs(inside["z"] - z) < 0.01, inside
 
 
 def test_walls_stop_the_walker_and_hover_lands_on_the_roof(server):
