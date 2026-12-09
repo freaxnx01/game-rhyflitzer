@@ -340,12 +340,15 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
 
 def test_every_house_in_facade_params_is_drawn_derived(poc_page):
     # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
+    # A house a landmark model stands in for (assets/landmarks/replaces.json, e.g. the Rathaus 30067765) is not drawn at all.
     ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    replaced = {i for ids_ in json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8")).values() for i in ids_}
+    houses = set(map(int, ids)) - replaced
     state = open_rendered_page(poc_page)
     drawn = poc_page.evaluate("window.__poc.derivedDrawn")
-    missing = sorted(set(map(int, ids)) - set(drawn))
+    missing = sorted(houses - set(drawn))
     assert missing == [], f"not drawn derived: {missing}"
-    assert state["derivedCount"] == len(ids) == 21
+    assert len(ids) == 21 and state["derivedCount"] == len(houses)
 
 
 def test_photo_mode_draws_the_derived_walls_under_the_fading_photo_band(poc_page):
