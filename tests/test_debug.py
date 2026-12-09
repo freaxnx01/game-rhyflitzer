@@ -192,6 +192,19 @@ def test_panel_shows_fps_and_gpu_lines(server):
     assert any(l.startswith("gpu ") and " calls · " in l and " tris · " in l for l in lines), lines
 
 
+def test_panel_shows_screen_and_device_lines(server):
+    """#655: screen size + pixel ratios, CPU cores + GPU name."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server, block_world=True, query="?debug")
+        page.wait_for_function("() => window.__mm.debug().lines.some(l => l.startsWith('device '))", timeout=60000)
+        lines = page.evaluate("() => window.__mm.debug().lines")
+        size = page.evaluate("() => [innerWidth, innerHeight]")
+        br.close()
+    assert any(l.startswith(f"screen {size[0]} × {size[1]} · ratio ") and " · render " in l for l in lines), lines
+    dev = next(l for l in lines if l.startswith("device "))
+    assert " cores · " in dev and not dev.endswith("· n/a"), dev   # swiftshader exposes a RENDERER string
+
+
 @needs_world
 def test_panel_shows_world_map_extent(server):
     with sync_playwright() as p:
@@ -229,7 +242,7 @@ def test_tall_building_label_stays_on_screen(server, bid):
 
 
 # #74: a short label left of every line, drawn by CSS ::before so the line text and the copied text stay bare
-HAND_LABELS = ["car", "Swiss", "nearest", "car body", "world", "frame", "GPU", "memory"]
+HAND_LABELS = ["car", "Swiss", "nearest", "car body", "world", "frame", "GPU", "memory", "screen", "device"]
 
 
 def test_every_panel_line_has_a_label(server):
@@ -240,14 +253,10 @@ def test_every_panel_line_has_a_label(server):
         drawn = page.evaluate("() => [...document.querySelectorAll('#debugtext > div')].map(d => getComputedStyle(d, '::before').content)")
         text = page.inner_text("#debug")
         br.close()
-    expected = list(HAND_LABELS)
-    # #1069: 'memory' is only present where the browser exposes performance.memory (Chrome/Edge/Brave); Safari/iOS leave it out
-    if "memory" not in dbg["labels"] and "memory" in expected:
-        expected = [l for l in expected if l != "memory"]
-    assert dbg["labels"] == expected, dbg
+    assert dbg["labels"] == HAND_LABELS, dbg   # #655: 'memory' always shows (n/a without performance.memory)
     assert len(dbg["labels"]) == len(dbg["lines"])
     assert all(dbg["labels"]), dbg["labels"]                               # no line is left unexplained
-    assert drawn == [f'"{l}"' for l in expected], drawn                    # drawn by ::before, not a text node
+    assert drawn == [f'"{l}"' for l in HAND_LABELS], drawn                 # drawn by ::before, not a text node
     assert text.startswith("x ") and "LV95 —" in text and "bldg —" in text, text
 
 
@@ -258,7 +267,7 @@ def test_world_layout_labels_every_line(server):
         page.wait_for_function("() => (window.__mm.debug().labels || []).includes('GPU')", timeout=120000)
         dbg = page.evaluate("() => window.__mm.debug()")
         br.close()
-    perf = ["frame", "GPU"] + (["memory"] if "memory" in dbg["labels"] else [])   # #1069: 'memory' only where performance.memory exists
+    perf = ["frame", "GPU", "memory", "screen", "device"]   # #655: 'memory' always shows (n/a without performance.memory)
     assert dbg["labels"] == ["car", "Swiss", "GPS", "nearest", "car body", "world"] + perf, dbg
     assert dbg["lines"][2].startswith("WGS84 "), dbg["lines"]
 
@@ -365,9 +374,10 @@ def test_labels_and_legend_follow_the_language(server):
         copy = page.evaluate("() => window.__mm.debug().copy")
         page.evaluate("() => window.ggSetLang('en')")                         # gg-lang is shared across the site's games
         br.close()
-    perf = ["Bild", "GPU"] + (["Speicher"] if "Speicher" in labels else [])   # #1069: 'Speicher' only where performance.memory exists
+    perf = ["Bild", "GPU", "Speicher", "Bildschirm", "Gerät"]   # #655: 'Speicher' always shows (n/a without performance.memory)
     assert labels == ["Auto", "Schweiz", "nächstes", "Karosserie", "Welt"] + perf, labels
     assert "Traufe" in legend and "Dach" in legend and "2.5 m" in legend and "digitales Oberflächenmodell (DSM)" in legend, legend
+    assert "Bildschirm" in legend and "Gerät" in legend, legend   # #655: the legend explains the new lines too
     assert aria == "Debug-Werte erklären"
     assert copy.startswith("x ") and " | LV95 —" in copy                      # the copied text stays language-neutral
 
