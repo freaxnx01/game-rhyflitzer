@@ -1,5 +1,6 @@
 """#530: Ctrl+Y shows the Swiss villages as in 1952 (newer buildings hidden, colliders off) and back; the borders toggle stays put.
 Needs the Hochrhein world (run pipeline/osm.py build first). Slow (Playwright): run in the foreground."""
+import json
 import math
 from pathlib import Path
 
@@ -338,7 +339,8 @@ def test_1952_fields_appear_only_in_1952(server):
 
 
 @needs_world
-def test_1952_hides_site_parking_and_dsm_landmarks(server):
+def test_1952_hides_village_and_site_parking_and_dsm_landmarks(server):
+    hidden_lots = sum(1 for lot in json.loads(WORLD.read_text(encoding="utf-8"))["parking"] if lot.get("modern"))
     with sync_playwright() as p:
         b, page = open_game(p, server)
         e0 = page.evaluate(ERA)
@@ -348,7 +350,7 @@ def test_1952_hides_site_parking_and_dsm_landmarks(server):
         b.close()
     assert e0["landmarkSolidsOff"] == 0 and e0["parkingHidden"] == 0, e0
     assert e1["landmarkSolidsOff"] == 2, e1
-    assert e1["parkingHidden"] == 3, e1
+    assert e1["parkingHidden"] == hidden_lots and hidden_lots > 200, e1   # #1148: 3 site lots + the Swiss village lots
     assert page.errors == []
 
 
