@@ -318,7 +318,7 @@ const en = {
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
-  planeIn: 'W opens the throttle, she lifts off at 65 km/h',
+  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   planeHard: 'Hard landing!',
@@ -1320,7 +1320,7 @@ const de = {
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
-  planeIn: 'W gibt Gas, ab 65 km/h hebt sie ab',
+  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   planeHard: 'Harte Landung!',

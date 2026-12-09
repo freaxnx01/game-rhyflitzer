@@ -179,3 +179,17 @@ test('stepPlane: below vFull without enough pitch the plane sinks, at vFull and 
   assert.ok(stepPlane(air({ v: 18, pitch: 0, throttle: 0.5 }), { ...IDLE, throttle: 0 }, DT, 0).vy < 0);
   assert.ok(stepPlane(air({ v: 30, pitch: 0.05, throttle: 0.5 }), IDLE, DT, 0).vy > 0);
 });
+
+test('game.js: in the plane no context action, the mirror stays off and the pontoon prompt is not offered (#1430 review)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+  assert.match(src, /function contextAction\(\) \{\n\s*if \(PLANE\.on\) return null;/);
+  assert.match(src, /flying: FLY\.on \|\| FOOT\.on \|\| PLANE\.on/);
+  assert.equal((src.match(/!FLY\.on && !PLANE\.on && atRhineBank\(pontoonEnv\(\)/g) || []).length, 3);
+});
+
+test('strings: the plane hint says Space lifts her off at 65 km/h, in both languages (#1430 review)', async () => {
+  const { STRINGS } = await import('../strings.js');
+  assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
+  assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+});
