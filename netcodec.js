@@ -5,7 +5,7 @@
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
 
-export const CODE_VERSION = 9;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target)
+export const CODE_VERSION = 10;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target; #1418: the tyres message)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -263,6 +263,16 @@ function parseKnock(m) {
   return { ...out, k: m.k, i: m.i, a: m.a };
 }
 
+// #1418: one tyre stack shoved over. i = stack index 0..63 (the wire leaves room; pushStack refuses one beyond the real
+// stacks), a = shove direction (rad), v = horizontal speed in m/s; id stamped by the host only (like knock).
+const TYRES_I_MAX = 63;
+function parseTyres(m) {
+  if (!Number.isInteger(m.i) || m.i < 0 || m.i > TYRES_I_MAX) return null;
+  if (!finite(m.a) || Math.abs(m.a) > Math.PI || !finite(m.v) || m.v < 0 || m.v > 60) return null;
+  if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id < MAX_PLAYERS)) return null;
+  return m.id === undefined ? { type: 'tyres', i: m.i, a: m.a, v: m.v } : { type: 'tyres', i: m.i, a: m.a, v: m.v, id: m.id };
+}
+
 // #1190/#1415: the pontoon bridge actions, one bridge per player. lay/take are a guest's request to the host (the host
 // stamps the lay's owner from the sender's slot; a take names its target's owner o), sync the host's decks to the guests
 // (ds absent = no bridges). Each deck carries only the geometry that cannot be re-derived; everything else is
@@ -326,6 +336,8 @@ const VALIDATORS = {
   back: () => ({ type: 'back' }),
   // #1112: one knocked-over prop. #1191: k/i/a name it and say which way it went.
   knock: parseKnock,
+  // #1418: one tyre stack shoved over on the Crash-Platz.
+  tyres: parseTyres,
   // #1190: one pontoon bridge action -- a guest's lay/take request or the host's sync.
   pontoon: parsePontoon,
   // #1280: one signal flare over the sender's car.
