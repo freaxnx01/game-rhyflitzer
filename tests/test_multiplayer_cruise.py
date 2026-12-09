@@ -13,6 +13,8 @@ import math
 import pytest
 from playwright.sync_api import sync_playwright
 
+from test_knock import jump_to_yard
+from test_tyres import drive_into_stacks, wait_engine
 from test_multiplayer_lobby import ARGS, T, connect, net, open_page, READY
 
 # two pages in one browser: without these the background page's setInterval drops to 1 Hz and its rAF stops
@@ -390,5 +392,23 @@ def test_a_prop_knocked_over_falls_for_the_other_player(pair_world):
                                    arg=[prop["k"], prop["i"]], polling=250, timeout=T)
         d = receiver.evaluate("() => window.__mm.knock()")
         assert d["remote"] == 1 and d["count"] == own, d
+    assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
+    assert errors == []
+
+
+def test_a_tyre_stack_knocked_over_falls_for_the_other_player(pair_world):
+    """#1418: a tyre stack one player knocks over falls on the other screen too."""
+    host, guest, errors = pair_world
+    connect(host, guest)
+    ready_both(host, guest)
+    host.click("#mpgo")
+    for page in (host, guest):
+        page.wait_for_function(
+            "() => window.__mm.net().session && document.querySelector('#mplobby').hidden", timeout=T)
+        jump_to_yard(page)
+        wait_engine(page)
+    assert guest.evaluate("() => window.__mm.tyreState().displaced") == 0
+    drive_into_stacks(host)
+    guest.wait_for_function("() => window.__mm.tyreState().displaced > 0", polling=250, timeout=T)
     assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
     assert errors == []
