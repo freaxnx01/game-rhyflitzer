@@ -135,6 +135,9 @@ for (const [id, lm] of Object.entries(landmarks)) {
 - **Dachhöhe:** `roof_max` ist die höchste Geometrie-z, nicht `DACH_MAX` (Landesmuseum: Geometrie 456.2, `DACH_MAX` 432.6, Hauptbahnhof 433.8 gegenüber 425.65).
 - **Lock-Datei:** `landmarks.lock.json → output` steht relativ zum `--out`-Aufruf; bei Export in ein anderes Verzeichnis den Pfad nachziehen.
 - **Hohe Treffer prüfen:** Ein auffällig hoher Wert (Fraumünster 80 m) ist oft ein Turm/Helm als `BuildingPart` im selben Gebäude (hier: Teil mit 14 m² Grundriss, z bis 484.8) und kein verschmolzener Nachbar. Vor dem Anpassen die Teile mit Grundfläche und z-Bereich auflisten (Einmal-Skript, liest dieselben Parser-Funktionen).
+- **Ersetzte OSM-Gebäude (Zürich-PoC):** Nach jedem Export `poc/webgpu-zuerich/tools/landmark-replaces.mjs` laufen lassen (Aufruf im Dateikopf, braucht `draco3dgltf` in einem Ordner ausserhalb des Repos). Es schreibt `assets/landmarks/replaces.json`: welche OSM-Gebäude aus `data/world.json` ein Modell ersetzt, gewählt nach Grundriss-Überlappung. Ohne Eintrag steht das Gebäude doppelt.
+- **Doppelte Dreiecke:** Im Export steht jedes Dreieck zweimal (gleiche Orientierung, Befund Zürich 2026-12-09); die Dreieckszahl der Ausgabe ist also das Doppelte der sichtbaren Flächen. Harmlos, aber beim Zählen beachten.
+- **Wände reichen unter das Gelände:** Die Modelle gehen bis zum tiefsten Keller (Zürich: 2 bis 15 m unter swissALTI3D). Die Unterkante ist darum kein Mass für die Höhenlage; `roof_max` gegen das Gelände prüfen.
 - **Keine Texturen:** Modelle sind untexturiert; Materialien setzt das Spiel.
 - **Normalen:** CityGML garantiert keine konsistente Orientierung. Bei Löchern im Mesh im Spiel
   `side: THREE.DoubleSide` setzen und melden.

@@ -19,6 +19,8 @@ import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
 import { prepareRail } from './zuerich-rail.js';
 import { buildRail } from './zuerich-rail-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
+import { createLandmarks, LANDMARKS_URL } from './zuerich-landmarks.js';
+import { splitReplaced } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees, buildParkTrees } from './zuerich-trees.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
@@ -81,12 +83,12 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL),
-    loadOptionalJson(DISTRICTS_URL)
+    loadOptionalJson(DISTRICTS_URL), loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`)
   ]);
-  return { world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
+  return { landmarkIndex, landmarkReplaces, world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
 }
 
 function createRenderer(container) {
@@ -155,7 +157,9 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces } = await loadWorld(setStatus);
+  // the landmark models load from here on, beside everything below; they are put into the scene after the houses
+  const landmarks = createLandmarks(landmarkIndex);
   setStatus('Zürich wird ausgeschnitten …');
   await breathe();
   // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
@@ -192,8 +196,12 @@ async function initApp() {
 
   setStatus('Häuser und Fassaden …');
   await breathe();
-  const buildings = buildBuildings(scene, slice, terrain, { gwr, photos, facadeParams });
+  // The OSM buildings a landmark model stands in for are not drawn (they stay in the slice: the car still hits their outlines,
+  // the jump directory and the maps still know them); one whose model does not load is built after all.
+  const { kept, replaced } = splitReplaced(slice.buildings, landmarkReplaces);
+  const buildings = buildBuildings(scene, { ...slice, buildings: kept }, terrain, { gwr, photos, facadeParams });
   await buildings.ready;
+  const standIns = [];
 
   setStatus('Wald …');
   await breathe();
@@ -239,9 +247,15 @@ async function initApp() {
   function setFacadeMode(mode) {
     look.facade = usableFacadeMode(mode, facadeCounts);
     buildings.setFacadeMode(look.facade);
+    for (const standIn of standIns) standIn.setFacadeMode(look.facade);
     if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
   }
   setFacadeMode(look.facade);
+  landmarks.addTo(scene, (x, z) => heightAt(terrain, x, z), (id) => {
+    const standIn = buildBuildings(scene, { ...slice, buildings: replaced.get(id) ?? [] }, terrain, { gwr, photos, facadeParams });
+    standIn.setFacadeMode(look.facade);
+    standIns.push(standIn);
+  });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
     return look.facade === 'procedural'
@@ -411,6 +425,20 @@ async function initApp() {
     wallSets: buildings.wallSets,
     /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
     derivedDrawn: buildings.derivedDrawn,
+    /**
+     * The landmark models: `state()` = id -> { status, bounds, triangles }, `replaced` = id -> the OSM building ids left out for it,
+     * `drawnBuildings()` = the ids of every building that is drawn as an OSM footprint, `groundUnder(id)` = { min, max } of the
+     * terrain along the outlines of the buildings the model replaces.
+     */
+    landmarks: {
+      state: landmarks.state,
+      replaced: Object.fromEntries([...replaced].map(([id, list]) => [id, list.map((building) => building.id)])),
+      drawnBuildings: () => [buildings, ...standIns].flatMap((built) => built.houses.map((house) => house.id)),
+      groundUnder: (id) => {
+        const heights = (replaced.get(id) ?? []).flatMap((building) => building.ring.map(([x, z]) => heightAt(terrain, x, z)));
+        return { min: Math.min(...heights), max: Math.max(...heights) };
+      }
+    },
     /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
     shownWalls: buildings.shownWalls,
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
