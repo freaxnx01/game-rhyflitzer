@@ -9,12 +9,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseMmh } from '../worlds.js';
 import { polylineLength, dropRepeats } from '../world.js';
-import { FIXTURE_GRID, tileBox, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { FIXTURE_GRID, tileBox, tileId, tileOf } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { clipPolyline } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { levelWaterBodies, carveWaterBeds, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
-import { resolveBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { resolveBridges, bridgesFromPieces } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.js';
 import { prepareRail, sleeperSpots } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { drawnHeight, ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
@@ -33,12 +34,15 @@ const inputs = (over = {}) => ({
 const out = cutWorld(inputs(), FIXTURE_GRID, { landmarks: LANDMARKS });
 const tiles = [...out.tiles.values()].map((tile) => tile.json);
 const raw = freshTerrain();
+const throughJson = (value) => JSON.parse(JSON.stringify(value));
 
 // The carved grid, built independently of cutWorld: what the bridges and the tile heights must be measured against.
 const carved = freshTerrain();
 carved.data = new Float32Array(carved.data);
 const levelled = levelWaterBodies(world.water);
-carveWaterBeds(carved, levelled, createKeepIndex(world.roads, world.buildings));
+// #1583: the untagged water crossings marked on the raw grid first (their banks read the quay tops), as the page does
+const marked = markWaterCrossings(world.roads, world.water, (x, z) => heightAt(raw, x, z));
+carveWaterBeds(carved, levelled, createKeepIndex(marked, world.buildings));
 const carvedAt = (x, z) => heightAt(carved, x, z);
 
 const inBox = (box, [x, z], eps = 1e-6) => x >= box.x0 - eps && x <= box.x1 + eps && z >= box.z0 - eps && z <= box.z1 + eps;
@@ -56,7 +60,8 @@ test('cut_roadLengthPreserved', () => {
   const original = world.roads.filter((road) => !road.bridge).reduce((sum, road) => sum + polylineLength(road.pts), 0);
   const pieces = tiles.flatMap((tile) => tile.roads);
   for (const piece of pieces) assert.ok(piece.origId !== undefined && piece.origId !== null, 'piece keeps origId');
-  const cut = pieces.filter((piece) => !piece.bridge).reduce((sum, piece) => sum + polylineLength(piece.pts), 0);
+  // the stretches over the water that #1583 made bridges (and the squares made deck areas) are ground roads in world.json
+  const cut = pieces.filter((piece) => !piece.bridge || piece.untagged || piece.area).reduce((sum, piece) => sum + polylineLength(piece.pts), 0);
   assert.ok(Math.abs(cut - original) <= 0.5, `${cut} vs ${original}`);
   assert.equal(out.index.totals.roads, pieces.length);
 });
@@ -119,7 +124,7 @@ test('cut_waterCarvedBeforeCut', () => {
 });
 
 test('cut_bridgeSeatedOnCarvedGrid', () => {
-  const { pieces } = resolveBridges(world.roads, carvedAt);
+  const { pieces } = resolveBridges(marked, carvedAt);
   const key = (id, [x, z]) => `${id}@${x},${z}`;
   const expected = new Map(pieces.map((piece) => [key(piece.road.id, piece.line[0]), piece]));
   const baked = tiles.flatMap((tile) => tile.bridges.pieces);
@@ -136,6 +141,36 @@ test('cut_bridgeSeatedOnCarvedGrid', () => {
       const road = tile.roads.find((r) => r.bridge && r.id === piece.road.id && dropRepeats(r.pts)[0][0] === piece.start[0] && dropRepeats(r.pts)[0][1] === piece.start[1]);
       assert.ok(road, `bridge road ${piece.road.id} in tile ${tile.id}`);
     }
+  }
+});
+
+test('cut_areaDeckBakedInItsHomeTileWithItsRoad', () => {
+  // #1583: the Rathausbrücke square is a deck area; it bakes whole into the tile of its outline's centre, with its road
+  const { areas } = resolveBridges(marked, carvedAt);
+  assert.deepEqual(areas.map((area) => area.road.id), [8147286]);
+  const baked = tiles.flatMap((tile) => (tile.bridges.areas || []).map((area) => ({ tile, area })));
+  assert.equal(baked.length, areas.length);
+  for (const { tile, area } of baked) {
+    const live = areas.find((a) => a.road.id === area.road.id);
+    const home = tileOf(...ringCentre(live.ring), FIXTURE_GRID);
+    assert.equal(tile.id, tileId(home.i, home.j));
+    const road = tile.roads.find((r) => r.area && r.id === area.road.id);
+    assert.ok(road, `area road ${area.road.id} in tile ${tile.id}`);
+    const loaded = bridgesFromPieces(tile.bridges, carvedAt);
+    assert.ok(loaded.areaFor(road), 'areaFor finds the baked area from the tile road');
+    const xs = live.ring.map((p) => p[0]);
+    const zs = live.ring.map((p) => p[1]);
+    let inside = 0;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) {
+      for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.5) {
+        if (!pointInRing(x, z, live.ring)) continue;
+        inside++;
+        const y = live.heightAt(x, z);
+        assert.ok(Math.abs(loaded.surfaceAt(x, z, y + 0.3) - y) <= 1e-9, `surfaceAt(${x}, ${z})`);
+      }
+    }
+    assert.ok(inside > 1000, inside);
+    assert.deepEqual(loaded.areaFor(road).walls, throughJson(live.walls));
   }
 });
 

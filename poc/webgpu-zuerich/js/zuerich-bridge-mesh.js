@@ -7,7 +7,6 @@ import { heightAt, pointInRing } from './zuerich-geom.js';
 import { mergeGeometries, capGeometry } from './zuerich-mesh.js';
 import { createStructureMaterial } from './zuerich-materials.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
-import { parapetChunks } from './zuerich-area-decks.js';
 
 const SLAB = { road: 1.0, foot: 0.3 };   // m thick, hanging from the deck surface
 const SLAB_OVERHANG = 0.25;              // m the slab reaches past the parapet line
@@ -206,8 +205,8 @@ function addBox(corners, y0, y1, out) {
   addTwoSidedQuad(...corners.map((p) => at(p, y1)), out);
 }
 
-function addAreaParapets(area, roadSurfaceAt, stone) {
-  for (const { a, b, n, y } of parapetChunks(area, roadSurfaceAt)) {
+function addAreaParapets(area, stone) {
+  for (const { a, b, n, y } of area.parapets) {
     const out = (p) => [p[0] + n[0] * PARAPET.thick, p[1] + n[1] * PARAPET.thick];
     addBox([a, b, out(b), out(a)], y - SURFACE_SINK, y + PARAPET.height, stone);
   }
@@ -235,22 +234,22 @@ function addAreaPiers(area, terrain, concrete) {
   }
 }
 
-function addDeckArea(area, terrain, roadSurfaceAt, buffers) {
+function addDeckArea(area, terrain, buffers) {
   addAreaSides(area, terrain, buffers.concrete);
   addAreaUnderside(area, buffers.concrete);
-  addAreaParapets(area, roadSurfaceAt, buffers.stone);
+  addAreaParapets(area, buffers.stone);
   addAreaPiers(area, terrain, buffers.concrete);
 }
 
 /**
- * One group with the three merged meshes of every bridge piece and deck area. `areas` and `roadSurfaceAt` (the height of a
- * carriageway at (x, z, y), or -Infinity: where one meets a deck area its parapet is left open) come from createBridges.
+ * One group with the three merged meshes of every bridge piece and deck area. `areas` come from createBridges (or baked), each
+ * with its parapets already left open where a carriageway meets its outline (area.parapets).
  */
-export function buildBridgeStructures(scene, pieces, terrain, areas = [], roadSurfaceAt = () => -Infinity) {
+export function buildBridgeStructures(scene, pieces, terrain, areas = []) {
   const concrete = newBuffers();
   const stone = newBuffers();
   const steel = newBuffers();
-  for (const area of areas) addDeckArea(area, terrain, roadSurfaceAt, { concrete, stone });
+  for (const area of areas) addDeckArea(area, terrain, { concrete, stone });
   for (const piece of pieces) {
     const ys = surfaceHeights(piece);
     addSlab(piece, ys, concrete, terrain);

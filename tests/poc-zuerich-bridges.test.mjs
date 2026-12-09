@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { cutPolyline } from '../world.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.js';
 import { FIXTURE_GRID, tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import {
   isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges,
@@ -163,8 +164,11 @@ test('parapetWalls_onTheRunOntoTheBank_areLeftOut', () => {
 // #1551: the tiler resolves the bridges once over the whole frame and bakes the pieces to JSON; the page rebuilds the same API.
 const fixtureWorld = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const fixtureTerrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
-const fixtureRoads = sliceWorld(fixtureWorld).roads;
 const fixtureAt = (x, z) => heightAt(fixtureTerrain, x, z);
+const fixtureSlice = sliceWorld(fixtureWorld);
+// as the page and the tiler do: the untagged water crossings marked (#1583), so the Rathausbrücke square is a deck area
+const fixtureRoads = markWaterCrossings(fixtureSlice.roads, fixtureSlice.water, fixtureAt);
+const RATHAUSBRUECKE = 8147286;
 const throughJson = (value) => JSON.parse(JSON.stringify(value));
 const ringKey = (ring) => JSON.stringify(ring);
 
@@ -178,6 +182,22 @@ function pointsAlong(pieces, count) {
       const side = ((k % 5) - 2) * piece.hw * 0.6;
       const y = k % 2 ? undefined : profileAlong(piece, t) + 0.3;
       points.push({ x: x + side * 0.7, z: z + side * 0.7, y });
+    }
+  }
+  return points;
+}
+
+// `step` m apart over every deck area: inside its outline and just past it (where the parapet stands), with and without a height.
+function pointsOnAreas(areas, step) {
+  const points = [];
+  for (const area of areas) {
+    const xs = area.ring.map((p) => p[0]);
+    const zs = area.ring.map((p) => p[1]);
+    for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x += step) {
+      for (let z = Math.min(...zs) - 1; z <= Math.max(...zs) + 1; z += step) {
+        const k = points.length;
+        points.push({ x, z, y: k % 2 ? undefined : area.heightAt(x, z) + 0.3 });
+      }
     }
   }
   return points;
@@ -203,6 +223,20 @@ test('bakedBridges_sameSurface', () => {
   assert.deepEqual(baked.pieces.map((p) => p.crossing), live.pieces.map((p) => p.crossing));
   for (const road of fixtureRoads.filter((r) => r.bridge)) {
     assert.deepEqual(baked.pieceFor(road)?.pts ?? null, live.pieceFor(road)?.pts ?? null, `pieceFor ${road.id}`);
+  }
+  // #1583: the deck areas bake too (the Rathausbrücke): the same deck, parapet walls and drawn parapets from the baked data
+  assert.deepEqual(live.areas.map((area) => area.road.id), [RATHAUSBRUECKE]);
+  assert.equal(baked.areas.length, live.areas.length);
+  const onAreas = pointsOnAreas(live.areas, 0.5);
+  assert.ok(onAreas.filter(({ x, z }) => live.areas.some((area) => pointInRing(x, z, area.ring))).length > 1000, onAreas.length);
+  assertSameBridges(baked, live, onAreas, 'baked area');
+  assert.ok(live.areas[0].walls.length > 0, 'the Rathausbrücke has parapet walls');
+  for (const road of fixtureRoads.filter((r) => r.area)) {
+    const [mine, theirs] = [baked.areaFor(road), live.areaFor(road)];
+    assert.ok(mine && theirs, `areaFor ${road.id}`);
+    assert.deepEqual(mine.ring, theirs.ring);
+    assert.deepEqual(mine.parapets, theirs.parapets);
+    for (const { x, z } of onAreas) assert.ok(Math.abs(mine.heightAt(x, z) - theirs.heightAt(x, z)) <= 1e-9);
   }
 });
 

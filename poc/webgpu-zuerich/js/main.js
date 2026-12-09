@@ -188,7 +188,7 @@ async function initApp() {
   setStatus('Strassen und Laternen …');
   await breathe();
   const roads = buildRoads(scene, slice, terrain, bridges);
-  buildBridgeStructures(scene, bridges.pieces, terrain, bridges.areas, bridges.areaOpenAt);
+  buildBridgeStructures(scene, bridges.pieces, terrain, bridges.areas);
   const rail = buildRail(scene, slice.rail, terrain);
 
   setStatus('Häuser und Fassaden …');

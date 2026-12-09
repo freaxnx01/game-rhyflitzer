@@ -1,8 +1,8 @@
 // #1551: the tile cut -- one world (world.json, its terrain and sidecars) cut into the files the tiled PoC loads: per tile a
 // JSON and a ZTH1 height file, and the global index, coarse heights, global features, far city, big map and jump directory.
-// The order is fixed: level the water, carve its beds into the global grid, resolve the bridges and seat the rail on that
-// carved grid, cut the rail, measure the far city, quantise the grid to cm, then cut everything into tiles. Pure: no three.js,
-// no DOM, no fs (tools/tile-world.mjs writes the files).
+// The order is fixed: mark the untagged water crossings, level the water, carve its beds into the global grid, resolve the
+// bridges and seat the rail on that carved grid, cut the rail, measure the far city, quantise the grid to cm, then cut everything
+// into tiles. Pure: no three.js, no DOM, no fs (tools/tile-world.mjs writes the files).
 import { cutPolyline, dropRepeats, polylineLength } from '../../../world.js';
 import { heightAt } from './zuerich-geom.js';
 import { tileId, tileBox, tileOf, boxDistance } from './zuerich-tile-grid.js';
@@ -10,6 +10,7 @@ import { encodeZth, parseZth } from './zuerich-zth.js';
 import { cutTerrain, skirtDepth } from './zuerich-terrain-field.js';
 import { levelWaterBodies, carveWaterBeds, createKeepIndex } from './zuerich-water.js';
 import { resolveBridges, bakePieces } from './zuerich-bridges.js';
+import { markWaterCrossings } from './zuerich-crossings.js';
 import { prepareRail, cutRail, TRACK } from './zuerich-rail.js';
 import { buildIndex, jumpData, FRAME_LANDMARKS } from './zuerich-jump.js';
 import { viewFromSlice } from './zuerich-worldview.js';
@@ -77,7 +78,7 @@ function makeTiles(grid) {
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
       tiles.set(tileId(i, j), {
-        id: tileId(i, j), box: tileBox(i, j, grid), buildings: [], roads: [], bridgePieces: [], forests: [], fields: [], parks: [],
+        id: tileId(i, j), box: tileBox(i, j, grid), buildings: [], roads: [], bridgePieces: [], bridgeAreas: [], forests: [], fields: [], parks: [],
         parkTrees: [], models: [], railDrawn: 0
       });
     }
@@ -117,22 +118,26 @@ function coarseOf(terrain, grid) {
 
 // ---------------------------------------------------------------- bridges
 
-function homeBridges(pieces, grid, tiles) {
-  for (const piece of pieces) {
-    const [mx, mz] = midpoint(piece.pts);
-    const tile = tileAt(tiles, mx, mz, grid);
-    const outside = Math.max(...piece.pts.map(([x, z]) => boxDistance(tile.box, x, z)));
-    if (outside > BRIDGE_REACH) {
-      throw new Error(`bridge piece of road ${piece.road.id} reaches ${Math.round(outside)} m outside its home tile ${tile.id} (> ${BRIDGE_REACH} m)`);
-    }
-    tile.bridgePieces.push(piece);
+// The tile a bridge deck (its points `pts`, homed at (mx, mz)) goes to whole; throws when it reaches too far outside it.
+function bridgeHome(road, pts, [mx, mz], grid, tiles) {
+  const tile = tileAt(tiles, mx, mz, grid);
+  const outside = Math.max(...pts.map(([x, z]) => boxDistance(tile.box, x, z)));
+  if (outside > BRIDGE_REACH) {
+    throw new Error(`bridge piece of road ${road.id} reaches ${Math.round(outside)} m outside its home tile ${tile.id} (> ${BRIDGE_REACH} m)`);
   }
+  return tile;
 }
 
-// A bridge road goes to its tile whole (the baked piece is found again by id and first point): the tile of its piece.
-function homeBridgeRoads(roads, pieces, grid, tiles) {
+// Pieces by the midpoint of their line, deck areas (#1583: squares over the water) by the centre of their outline.
+function homeBridges({ pieces, areas }, grid, tiles) {
+  for (const piece of pieces) bridgeHome(piece.road, piece.pts, midpoint(piece.pts), grid, tiles).bridgePieces.push(piece);
+  for (const area of areas) bridgeHome(area.road, area.ring, ringCentre(area.ring), grid, tiles).bridgeAreas.push(area);
+}
+
+// A bridge road goes to its tile whole (the baked piece or area is found again by id and first point): the tile of its deck.
+function homeBridgeRoads(roads, grid, tiles) {
   const homeOfPiece = new Map();
-  for (const tile of tiles.values()) for (const piece of tile.bridgePieces) homeOfPiece.set(piece.road, tile);
+  for (const tile of tiles.values()) for (const deck of [...tile.bridgePieces, ...tile.bridgeAreas]) homeOfPiece.set(deck.road, tile);
   for (const road of roads) {
     if (!road.bridge) continue;
     const pts = dropRepeats(road.pts);
@@ -280,7 +285,7 @@ function tileJson(tile, skirt) {
   return {
     id: tile.id, box: tile.box, content: tile.content, buildings: tile.buildings, roads: tile.roads,
     rail: { tracks: list(tile.rail?.tracks), lines: list(tile.rail?.lines) },
-    bridges: bakePieces({ pieces: tile.bridgePieces }), forests: tile.forests, fields: tile.fields, parks: tile.parks,
+    bridges: bakePieces({ pieces: tile.bridgePieces, areas: tile.bridgeAreas }), forests: tile.forests, fields: tile.fields, parks: tile.parks,
     parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt
   };
 }
@@ -313,19 +318,19 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
   checkGrid(inputs.terrain, grid);
   checkDirectory(world, landmarks, places);
 
-  const roads = list(world.roads);
   const buildings = list(world.buildings);
   const terrain = copyTerrain(inputs.terrain);
   const groundAt = (x, z) => heightAt(terrain, x, z);
   const tiles = makeTiles(grid);
+  // 0. the untagged water crossings made bridges and deck areas (#1583), their banks read before the beds are carved
+  const roads = markWaterCrossings(list(world.roads), list(world.water), groundAt);
 
   // 1. the water: one level per named water, its beds carved into the global grid
   const water = levelWaterBodies(list(world.water));
   carveWaterBeds(terrain, water, createKeepIndex(roads, buildings));
-  // 2. the bridges, resolved over all roads on the carved grid, homed whole by midpoint
-  const { pieces } = resolveBridges(roads, groundAt);
-  homeBridges(pieces, grid, tiles);
-  homeBridgeRoads(roads, pieces, grid, tiles);
+  // 2. the bridges, resolved over all roads on the carved grid, homed whole: pieces by midpoint, deck areas by their centre
+  homeBridges(resolveBridges(roads, groundAt), grid, tiles);
+  homeBridgeRoads(roads, grid, tiles);
   // 3. the rail, seated on the carved grid, then cut
   const rail = prepareRail(world, { water }, terrain);
   homeRail(rail, cutRail(rail, grid), grid, tiles);

@@ -80,7 +80,9 @@ parapets on the outline wherever it is not on a bank and no road meets it, and p
 The bed under it is carved as under any bridge. A quay that grazes the water outline, a road ending in the water and a square
 reaching out from one bank stay on the ground. In this world the rule catches only the Rathausbrücke (road 8147286, a
 pedestrian square with layer 1; its temporary Hilfsbrücke Süd is tagged); the Bahnhofquai (its end reaches into the Limmat
-outline) and the lake promenade 28938433 (0.4 m into the lake) stay ground roads.
+outline) and the lake promenade 28938433 (0.4 m into the lake) stay ground roads. The tile cut (#1551) marks them the same way
+before it carves the beds; a deck area resolves with the bridge pieces and is baked whole, plane and parapets included, into the
+tile of its outline's centre.
 
 ## Water
 
