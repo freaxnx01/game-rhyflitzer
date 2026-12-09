@@ -136,3 +136,7 @@ export function planeKeyAction(code) {
 // the code-built model's sizes (m, x forward from the main wheels, y up from the ground under them); the datum sits mainY over the
 // main wheels and tailY over the tailwheel, so the resting attitude atan(0.92 / 4.8) equals groundPitch
 export const CUB = { span: 10.7, len: 6.9, wingY: 1.95, mainX: 0, mainY: 1.2, mainR: 0.4, tailX: -4.8, tailY: 0.28, tailR: 0.1, propX: 2.1, propR: 0.95 };
+
+// #1629: the plane's own chase camera -- closer and lower than the heli's, passed as cfg to heliChaseFrom/heliChaseStep.
+// 10 m behind and 3 m over the main wheels, looking 4 m ahead and 2.2 m up (just over the wing), so the plane reads in the lower middle.
+export const PLANE_CAM = { camDist: 10, camH: 3, camAhead: 4, camUp: 2.2, camRate: 8.5, camSpeedRate: 3 };

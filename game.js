@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, starShape, boxRing } from './adventtree.js';   // #1422: where the tree's decorations sit
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
@@ -6260,8 +6260,8 @@ function underCeiling(x, z, y) { const lid = LEVELS.isSurface() ? (caveInside() 
 // #10 / #731: one heli chase cam, close and level behind the helicopter, eased in its frame (slop-newyork); C does nothing while flying
 function flyCamera(dt) { if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, P.th); const c = FLY.cam = heliChaseStep(FLY.cam, P, P.th, FLY.v, dt);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
-// #1430: the plane flies with the heli's chase cam; C does nothing in it
-function planeCamera(dt) { if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, P.th); const c = PLANE.cam = heliChaseStep(PLANE.cam, P, P.th, PLANE.st.v, dt);
+// #1430: the plane flies with the heli's chase cam; C does nothing in it. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up
+function planeCamera(dt) { if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, P.th, PLANE_CAM); const c = PLANE.cam = heliChaseStep(PLANE.cam, P, P.th, PLANE.st.v, dt, PLANE_CAM);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
 function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the chase cam in front of the loco, the cab looking back over the tender
