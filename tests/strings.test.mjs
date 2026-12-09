@@ -373,3 +373,13 @@ test('notCountedGift_BothLanguages_NamesTheAdventGift', () => {   // #1422: a bo
   assert.equal(translate('en', 'notCountedGift'), 'with an Advent gift active, not counted · ');
   assert.equal(translate('de', 'notCountedGift'), 'mit Adventsgeschenk, zählt nicht · ');
 });
+
+test('plane strings exist in both languages (#1430)', () => {
+  for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
+    'notCountedPlane', 'barThrottle', 'barBank', 'barPullUp', 'barPushDown']) {
+    for (const l of ['en', 'de']) assert.ok(STRINGS[l][key] !== undefined, `${l} ${key}`);
+  }
+  assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
+  assert.equal(translate('en', 'planeAlt', 120, 80), '↑ 120 m · throttle 80 %');
+  assert.match(translate('de', 'planePrompt'), /^E: /);
+});

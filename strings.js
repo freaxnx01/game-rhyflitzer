@@ -86,6 +86,7 @@ const en = {
   finished: 'Finished',
   notCountedJump: 'with a jump, not counted · ',
   notCountedHeli: 'with the helicopter, not counted · ',
+  notCountedPlane: 'with the plane, not counted · ',   // #1430
   notCountedFoot: 'on foot, not counted · ',
   notCountedSwap: 'with a vehicle change, not counted · ',
   notCountedEra: 'in 1952, not counted · ',
@@ -315,6 +316,16 @@ const en = {
   ridePrompt: 'E · Ride the Ferris wheel',   // #516
   rideExit: 'E · Get out',
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
+  // #1430: the Super Cub at Flugplatz Schupfart
+  planePrompt: 'E: get into the plane',
+  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  planeGround: 'Land and stop first',
+  planeLanded: 'Landed!',
+  planeHard: 'Hard landing!',
+  planeCrash: 'Crash landing! Back to the hangar',
+  planeStall: 'Stall! Nose down, more throttle',
+  planeEdge: 'End of the map: turning back',
+  planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
   depotIn: (n) => `Now driving: ${n}`,   // #553
   // ---- the PostAuto timetable (#801) ----
   ttPrompt: 'E: timetable',
@@ -452,6 +463,7 @@ const en = {
   barClimb: 'climb',
   barSink: 'sink',
   barLand: 'land',
+  barThrottle: 'throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1430
   barSteam: 'steam',
   barBrake: 'brake',
   keyWebsite: 'Verein website ↗',   // #914
@@ -1082,6 +1094,7 @@ const de = {
   finished: 'Im Ziel',
   notCountedJump: 'mit Sprung, zählt nicht · ',
   notCountedHeli: 'mit Helikopter, zählt nicht · ',
+  notCountedPlane: 'mit Flugzeug, zählt nicht · ',   // #1430
   notCountedFoot: 'zu Fuss, zählt nicht · ',
   notCountedSwap: 'mit Fahrzeugwechsel, zählt nicht · ',
   notCountedEra: 'in 1952, zählt nicht · ',
@@ -1309,6 +1322,16 @@ const de = {
   ridePrompt: 'E · Riesenrad fahren',   // #516
   rideExit: 'E · Aussteigen',
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
+  // #1430: die Super Cub auf dem Flugplatz Schupfart
+  planePrompt: 'E: ins Flugzeug steigen',
+  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  planeGround: 'Erst landen und anhalten',
+  planeLanded: 'Gelandet!',
+  planeHard: 'Harte Landung!',
+  planeCrash: 'Bruchlandung! Zurück zum Hangar',
+  planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
+  planeEdge: 'Ende der Karte: Du kehrst um',
+  planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
   // ---- der Postauto-Fahrplan (#801) ----
   ttPrompt: 'E: Fahrplan',
@@ -1444,6 +1467,7 @@ const de = {
   barClimb: 'steigen',
   barSink: 'sinken',
   barLand: 'landen',
+  barThrottle: 'Gas', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1430
   barSteam: 'Dampf',
   barBrake: 'bremsen',
   keyWebsite: 'Verein-Website ↗',   // #914

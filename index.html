@@ -378,6 +378,9 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #touch button#tMenu{width:48px;height:48px;border-radius:0;font-size:24px;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
+#planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
+#planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
+body.hud-off #planeplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
    on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
@@ -410,7 +413,8 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
 #touch>:not(#tMenuList){transition:opacity .4s}
 #touch.faded>:not(#tMenuList){opacity:.3}
 #tMenuList button{position:static;width:100%;height:auto;min-height:44px;border-radius:0;font-size:16px;text-align:left;padding:6px 10px}
-#touch:not([data-ctx=car]) :is(#tB,#tH){display:none}   /* brake and handbrake are the car's; on foot Gas is the jump */
+#touch:not([data-ctx=car]):not([data-ctx=plane]) :is(#tB,#tH){display:none}   /* brake and handbrake are the car's; on foot Gas is the jump */
+#touch[data-ctx=plane] #tH{display:none}   /* #1430: in the plane ▲ ▼ are the throttle, the stick banks and pitches */
 #touch:is([data-ctx=heli],[data-ctx=train]) :is(#tStick,#tG){display:none}   /* helicopter and loco: the menu (Z is in it, #1181), dedicated controls are a follow-up */
 #touch[data-ctx=cable] :is(#tStick,#tG,#tB,#tH,#tE,#tMenu,#tMenuList){display:none}   /* #1478: the cabin carries the walker -- look by dragging, pause on #pausebtn */
 #keybar{max-width:min(560px,calc(100vw - 32px));margin-bottom:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;padding:5px 12px;box-sizing:border-box;background:rgba(20,23,29,.72);color:var(--cream);font-size:15px;font-weight:700;letter-spacing:1px;pointer-events:none;user-select:none}   /* #535: first row of #tc (top centre), so it moves down with the mirror and never meets the speedometer or the minimap */
@@ -713,6 +717,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="altplate" class="plate" hidden><span data-i18n="altitudeLabel">Altitude</span> <b id="alt"></b></div>
   </div>
   <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h<small id="altline" hidden></small></div>   <!-- #1181: the dial's number, for phones; #539: the altitude under it -->
+  <div id="planeplate" class="plate" aria-live="off" hidden></div>   <!-- #1430: height above ground and throttle in the plane -->
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">

@@ -2,7 +2,7 @@
 // the phone ☰ menu and the keydown dispatcher's signal and context keys. Pure: no DOM, no three.js (node --test imports it).
 // Labels are strings.js keys. `cap` is what the key bar shows on the key cap. `cmd` of a menu entry = its first key code,
 // the same format as a help row's data-cmd (helpfilter.js), so a tap runs exactly what the key does.
-export const CONTEXTS = ['car', 'foot', 'indoors', 'heli', 'train', 'lift'];
+export const CONTEXTS = ['car', 'foot', 'indoors', 'heli', 'train', 'lift', 'plane'];
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const SHIFT = ['ShiftLeft', 'ShiftRight'];
@@ -65,6 +65,11 @@ const TABLE = {
     entry('land', ['KeyF'], { core: true, touch: 'menu', label: 'barLand', cap: 'F' }), entry('leaveHeli', ['KeyZ'], { touch: 'menu', label: 'barGetOut' }), ...radio(), ...camPath(), help()],   // the bar says how to land: a hint can put a new player in the air
   train: [entry('steam', ['KeyW'], { hold: true, core: true, label: 'barSteam', cap: 'W' }), entry('trainBrake', ['KeyS'], { hold: true, core: true, label: 'barBrake', cap: 'S' }), entry('trainNitro', ['KeyN'], { hold: true, core: true, label: 'barNitro', cap: 'N' }), menu('switchLeft', ['KeyQ'], 'menuSwitchLeft'), menu('switchRight', ['KeyE'], 'menuSwitchRight'),
     menu('whistle', ['KeyH'], 'menuWhistle'), menu('trainReset', ['KeyR'], 'keyReset'), entry('trainCamera', ['KeyC'], {}), entry('turnLeft', ['KeyA'], {}), entry('turnRight', ['KeyD'], {}), entry('leaveTrain', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'Z' }), ...radio(), ...camPath(), help()],
+  // #1430: the Super Cub -- W/S throttle (S at idle brakes), A/D bank, Space/Shift nose up/down; E or Z gets out once stopped, R back to the stand
+  plane: [entry('throttle', ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], { hold: true, core: true, label: 'barThrottle', cap: 'W S' }),
+    entry('bank', ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], { hold: true, core: true, label: 'barBank', cap: 'A D' }),
+    entry('pullUp', ['Space'], { hold: true, core: true, label: 'barPullUp', cap: 'Space' }), entry('pushDown', SHIFT, { hold: true, core: true, label: 'barPushDown', cap: 'Shift' }),
+    entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), menu('planeReset', ['KeyR'], 'keyReset'), ...radio(), ...camPath(), help()],
   lift: [entry('floor', ['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'], {}), entry('roof', ['KeyD'], {}), entry('context', ['KeyE'], {}), help()],
 };
 

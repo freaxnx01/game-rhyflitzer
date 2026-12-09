@@ -5,7 +5,7 @@
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
 
-export const CODE_VERSION = 8;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages)
+export const CODE_VERSION = 9;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -263,8 +263,9 @@ function parseKnock(m) {
   return { ...out, k: m.k, i: m.i, a: m.a };
 }
 
-// #1190: one pontoon bridge action. lay/take are a guest's request to the host, sync the host's state to the guests
-// (d absent = no bridge). The deck carries only the geometry that cannot be re-derived; everything else is
+// #1190/#1415: the pontoon bridge actions, one bridge per player. lay/take are a guest's request to the host (the host
+// stamps the lay's owner from the sender's slot; a take names its target's owner o), sync the host's decks to the guests
+// (ds absent = no bridges). Each deck carries only the geometry that cannot be re-derived; everything else is
 // range-checked against what crossingLine can produce, so a forged deck cannot place a bridge in the sky.
 const PONTOON_LEN_MAX = 600;        // m: maxWidth 400 + roadReach 80 + aprons
 function parseDeck(d) {
@@ -282,9 +283,20 @@ function parseDeck(d) {
   return { a: [...d.a], b: [...d.b], h: [...d.h], r: [...d.r], built: d.built, dir: d.dir };
 }
 function parsePontoon(m) {
-  if (m.op === 'take') return m.d === undefined ? { type: 'pontoon', op: 'take' } : null;          // a take carries no deck
-  if (m.op === 'lay') { const d = parseDeck(m.d); return d && d.built === 0 && d.dir === 1 ? { type: 'pontoon', op: 'lay', d } : null; }   // a lay is a fresh build
-  if (m.op === 'sync') { const d = m.d === undefined ? undefined : parseDeck(m.d); return d ? { type: 'pontoon', op: 'sync', d } : d === undefined ? { type: 'pontoon', op: 'sync' } : null; }
+  if (m.op === 'take') return m.d === undefined && Number.isInteger(m.o) && m.o >= 0 && m.o < MAX_PLAYERS ? { type: 'pontoon', op: 'take', o: m.o } : null;   // a take names its target's owner, carries no deck
+  if (m.op === 'lay') { const d = parseDeck(m.d); return d && d.built === 0 && d.dir === 1 ? { type: 'pontoon', op: 'lay', d } : null; }   // a lay is a fresh build, its owner never on the wire
+  if (m.op === 'sync') {
+    if (m.ds === undefined) return { type: 'pontoon', op: 'sync' };   // no ds: no bridges stand
+    if (!Array.isArray(m.ds) || m.ds.length > MAX_PLAYERS) return null;
+    const ds = [], owners = new Set();
+    for (const e of m.ds) {
+      if (!Number.isInteger(e?.o) || e.o < 0 || e.o >= MAX_PLAYERS || owners.has(e.o)) return null;
+      const d = parseDeck(e);
+      if (!d) return null;
+      owners.add(e.o); ds.push({ o: e.o, ...d });
+    }
+    return { type: 'pontoon', op: 'sync', ds };
+  }
   return null;
 }
 
