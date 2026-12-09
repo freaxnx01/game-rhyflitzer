@@ -4,8 +4,10 @@
 
 import { KINDS, KNOCKABLE, KNOCK_SOUNDS } from './knock.js';   // #1112: the sounds a knock message may carry; #1191: the kinds and their sounds. knock.js is pure too
 import { COURSE_MODES } from './courses.js';
+import { NITRO_MODES } from './nitro.js';   // #657: the host's nitro choice — 'tank' or 'endless'
+import { FLAG as FLAG_RULES } from './netflag.js';   // #1164: the win target and the guard bound the flag message's numbers are checked against
 
-export const CODE_VERSION = 8;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages)
+export const CODE_VERSION = 11;      // the R<version> prefix: a code from another game version is refused, not misread (#1112: bit 6 became the horn bit, so old and new builds must not mix; #1191: knock names the prop; #1190: the pontoon message; #1117: the race start names its course; #1279: bit 7 became the siren bit; #1280: the flare message; #1165: the Sumo messages; #1415: one bridge per player, sync carries ds, take names its target; #1418: the tyres message; #1164: the Fahnenklau start mode and flag message)
 export const CODE_TTL = 600;        // seconds a code stays valid (10 minutes, shown as a countdown)
 export const CODE_SKEW = 60;        // seconds a code may lie in the future before it reads as expired (clock skew between devices)
 export const CODE_MAX = 16000;      // characters: a longer code is refused unread
@@ -18,7 +20,7 @@ const DENY_REASONS = ['class', 'full', 'started'];
 // ---- binary pose record (#835) ----
 export const POSE_BYTES = 36;       // the record size: byteLength of a pose, asserted by the tests and read by part b
 export const POSE_KIND = 1;         // u8 at byte 0: this record kind; other kinds are refused, room is left for #836/#837
-export const START_MODES = ['cruise', 'race', 'sumo'];  // the modes a 'start' message may carry; 'race' and 'sumo' add t0/now (#837, #1165)
+export const START_MODES = ['cruise', 'race', 'sumo', 'flag'];  // the modes a 'start' message may carry; 'race', 'sumo' and 'flag' add t0/now (#837, #1165, #1164)
 const POS_MAX = 50000;              // m: |x| and |z| bound, "region bounds plus margin"
 const Y_MIN = -1000, Y_MAX = 10000; // m: the height band a car can plausibly be in
 const V_MAX = 150;                  // m/s: the speed bound, checked on the combined velocity
@@ -207,14 +209,25 @@ const courseField = (m) => {
   return Number.isInteger(m.seed) && m.seed >= 0 && m.seed <= SEED_MAX ? { seed: m.seed } : null;
 };
 
+// #657: the host's nitro mode — optional on lobby and start, so an older host's message (without the field) stays
+// valid and its absence reads as 'tank' to the reader. Anything but 'tank'/'endless' rejects the whole message.
+const nitroField = (m) => {
+  if (m.nitro === undefined) return {};
+  return NITRO_MODES.includes(m.nitro) ? { nitro: m.nitro } : null;
+};
+
 // parseStart — 'cruise' is the lobby cruise; 'race' carries the host-clock T0, the host's now for the offset, and
-// the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117).
+// the course: `course` (rotation index) or `seed` (random draw), exactly one (#1117). #657: every mode may carry the
+// host's nitro choice. 'flag' carries T0/now plus the drawn first holder (#1164).
 function parseStart(m) {
   if (!START_MODES.includes(m.mode)) return null;
-  if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot } : null;
-  if (m.mode !== 'race') return { type: 'start', mode: m.mode };
+  const nitro = nitroField(m);
+  if (nitro === null) return null;
+  if (m.mode === 'sumo') return finite(m.t0) && finite(m.now) && Number.isInteger(m.spot) && m.spot >= 0 && m.spot <= SPOT_WIRE_MAX ? { type: 'start', mode: 'sumo', t0: m.t0, now: m.now, spot: m.spot, ...nitro } : null;
+  if (m.mode === 'flag') return finite(m.t0) && finite(m.now) && Number.isInteger(m.holder) && m.holder >= 0 && m.holder < MAX_PLAYERS ? { type: 'start', mode: 'flag', t0: m.t0, now: m.now, holder: m.holder, ...nitro } : null;
+  if (m.mode !== 'race') return { type: 'start', mode: m.mode, ...nitro };
   const course = courseField(m);
-  return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course } : null;
+  return finite(m.t0) && finite(m.now) && course ? { type: 'start', mode: 'race', t0: m.t0, now: m.now, ...course, ...nitro } : null;
 }
 
 // parseRow — one row of a board: id 0..3, a clean name, st ∈ run/fin/dnf, ≤ 17 finite non-decreasing times,
@@ -263,8 +276,19 @@ function parseKnock(m) {
   return { ...out, k: m.k, i: m.i, a: m.a };
 }
 
-// #1190: one pontoon bridge action. lay/take are a guest's request to the host, sync the host's state to the guests
-// (d absent = no bridge). The deck carries only the geometry that cannot be re-derived; everything else is
+// #1418: one tyre stack shoved over. i = stack index 0..63 (the wire leaves room; pushStack refuses one beyond the real
+// stacks), a = shove direction (rad), v = horizontal speed in m/s; id stamped by the host only (like knock).
+const TYRES_I_MAX = 63;
+function parseTyres(m) {
+  if (!Number.isInteger(m.i) || m.i < 0 || m.i > TYRES_I_MAX) return null;
+  if (!finite(m.a) || Math.abs(m.a) > Math.PI || !finite(m.v) || m.v < 0 || m.v > 60) return null;
+  if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id < MAX_PLAYERS)) return null;
+  return m.id === undefined ? { type: 'tyres', i: m.i, a: m.a, v: m.v } : { type: 'tyres', i: m.i, a: m.a, v: m.v, id: m.id };
+}
+
+// #1190/#1415: the pontoon bridge actions, one bridge per player. lay/take are a guest's request to the host (the host
+// stamps the lay's owner from the sender's slot; a take names its target's owner o), sync the host's decks to the guests
+// (ds absent = no bridges). Each deck carries only the geometry that cannot be re-derived; everything else is
 // range-checked against what crossingLine can produce, so a forged deck cannot place a bridge in the sky.
 const PONTOON_LEN_MAX = 600;        // m: maxWidth 400 + roadReach 80 + aprons
 function parseDeck(d) {
@@ -282,9 +306,20 @@ function parseDeck(d) {
   return { a: [...d.a], b: [...d.b], h: [...d.h], r: [...d.r], built: d.built, dir: d.dir };
 }
 function parsePontoon(m) {
-  if (m.op === 'take') return m.d === undefined ? { type: 'pontoon', op: 'take' } : null;          // a take carries no deck
-  if (m.op === 'lay') { const d = parseDeck(m.d); return d && d.built === 0 && d.dir === 1 ? { type: 'pontoon', op: 'lay', d } : null; }   // a lay is a fresh build
-  if (m.op === 'sync') { const d = m.d === undefined ? undefined : parseDeck(m.d); return d ? { type: 'pontoon', op: 'sync', d } : d === undefined ? { type: 'pontoon', op: 'sync' } : null; }
+  if (m.op === 'take') return m.d === undefined && Number.isInteger(m.o) && m.o >= 0 && m.o < MAX_PLAYERS ? { type: 'pontoon', op: 'take', o: m.o } : null;   // a take names its target's owner, carries no deck
+  if (m.op === 'lay') { const d = parseDeck(m.d); return d && d.built === 0 && d.dir === 1 ? { type: 'pontoon', op: 'lay', d } : null; }   // a lay is a fresh build, its owner never on the wire
+  if (m.op === 'sync') {
+    if (m.ds === undefined) return { type: 'pontoon', op: 'sync' };   // no ds: no bridges stand
+    if (!Array.isArray(m.ds) || m.ds.length > MAX_PLAYERS) return null;
+    const ds = [], owners = new Set();
+    for (const e of m.ds) {
+      if (!Number.isInteger(e?.o) || e.o < 0 || e.o >= MAX_PLAYERS || owners.has(e.o)) return null;
+      const d = parseDeck(e);
+      if (!d) return null;
+      owners.add(e.o); ds.push({ o: e.o, ...d });
+    }
+    return { type: 'pontoon', op: 'sync', ds };
+  }
   return null;
 }
 
@@ -295,6 +330,26 @@ function parseFlare(m) {
   if (Math.abs(m.x) > POS_MAX || Math.abs(m.z) > POS_MAX || m.y < Y_MIN || m.y > Y_MAX) return null;
   if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id < MAX_PLAYERS)) return null;
   return m.id === undefined ? { type: 'flare', x: m.x, y: m.y, z: m.z } : { type: 'flare', x: m.x, y: m.y, z: m.z, id: m.id };
+}
+
+// #1164: the host's Fahnenklau state -- who holds the flag, the ms of protection left on it, whether the game is
+// over, and every player's held time out of the win target. The host is the only sender; a guest's rows are never
+// an input. Fresh objects, only the known fields, so nothing extra a message carries can reach the game state.
+const flagId = (v) => Number.isInteger(v) && v >= 0 && v < MAX_PLAYERS;
+function parseFlagRow(r) {
+  if (!r || typeof r !== 'object' || !flagId(r.id)) return null;
+  const name = cleanName(r.name);
+  if (!name || !finite(r.ms) || r.ms < 0 || r.ms > FLAG_RULES.win) return null;
+  return { id: r.id, name, ms: r.ms };
+}
+function parseFlag(m) {
+  if (!flagId(m.holder) || typeof m.over !== 'boolean') return null;
+  if (!finite(m.guard) || m.guard < 0 || m.guard > FLAG_RULES.guard) return null;
+  if (!Array.isArray(m.rows) || m.rows.length < 1 || m.rows.length > MAX_PLAYERS) return null;
+  const rows = m.rows.map(parseFlagRow);
+  if (rows.some((r) => r === null) || new Set(rows.map((r) => r.id)).size !== rows.length) return null;
+  if (!rows.some((r) => r.id === m.holder)) return null;   // the holder must be one of the players
+  return { type: 'flag', holder: m.holder, guard: m.guard, over: m.over, rows };
 }
 
 const VALIDATORS = {
@@ -314,6 +369,8 @@ const VALIDATORS = {
   back: () => ({ type: 'back' }),
   // #1112: one knocked-over prop. #1191: k/i/a name it and say which way it went.
   knock: parseKnock,
+  // #1418: one tyre stack shoved over on the Crash-Platz.
+  tyres: parseTyres,
   // #1190: one pontoon bridge action -- a guest's lay/take request or the host's sync.
   pontoon: parsePontoon,
   // #1280: one signal flare over the sender's car.
@@ -321,6 +378,8 @@ const VALIDATORS = {
   // #1165: the Sumo match state (host to guests) and a guest's "I am out" claim (no fields).
   sumo: parseSumo,
   sumoout: () => ({ type: 'sumoout' }),
+  // #1164: the Fahnenklau state, host to guests only.
+  flag: parseFlag,
 };
 
 function parsePlayer(raw, ctx) {
@@ -342,7 +401,9 @@ function parseLobby(m, ctx) {
   const ids = players.map((p) => p.id);
   if (new Set(ids).size !== ids.length || !ids.includes(m.you)) return null;
   if (m.course !== undefined && !COURSE_MODES.includes(m.course)) return null;
-  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players, ...(m.course !== undefined && { course: m.course }) };
+  const nitro = nitroField(m);
+  if (nitro === null) return null;
+  return { type: 'lobby', you: m.you, region: m.region, cls: m.cls, players, ...(m.course !== undefined && { course: m.course }), ...nitro };
 }
 
 // parseMessage(raw, ctx) — the normalised message, or null for anything this version does not accept.

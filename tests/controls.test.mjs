@@ -239,3 +239,20 @@ test('contextLabel_Advent_NamesTheCalendarInTheKeyBar', () => {
   assert.equal(contextLabel('advent'), 'barAdvent');
   for (const l of ['en', 'de']) assert.notEqual(translate(l, 'barAdvent'), 'barAdvent', l);
 });
+
+test('plane context (#1430): throttle, bank, pull up / push down, get out, back to the stand', () => {
+  assert.ok(CONTEXTS.includes('plane'));
+  const by = (a) => entriesFor('plane').find(e => e.action === a);
+  assert.deepEqual(by('throttle').keys.slice().sort(), ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW']);
+  assert.equal(by('throttle').core, true);
+  assert.deepEqual(by('bank').keys.slice().sort(), ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+  assert.equal(by('bank').core, true);
+  assert.deepEqual(by('pullUp').keys, ['Space']);
+  assert.deepEqual(by('pushDown').keys, ['ShiftLeft', 'ShiftRight']);
+  assert.deepEqual(by('leavePlane').keys, ['KeyE', 'KeyZ']);
+  assert.equal(by('leavePlane').core, true);
+  assert.equal(by('leavePlane').touch, 'menu');
+  assert.deepEqual(by('planeReset').keys, ['KeyR']);
+  assert.equal(actionFor('plane', 'KeyF'), null);   // no landing key: the plane lands on the runway
+  assert.deepEqual(conflicts(), []);
+});

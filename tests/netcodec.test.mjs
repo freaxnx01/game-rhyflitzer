@@ -8,7 +8,7 @@ const SDP = 'v=0\r\n' + 'a=candidate:1 1 udp 1 192.168.1.2 5000 typ host\r\n'.re
 
 test('encodeCode_hostOffer_roundTripsWithRegion', async () => {
   const c = await encodeCode('H', SDP, 'hochrhein', 1000);
-  assert.match(c, /^R8H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
+  assert.match(c, /^R11H\.[A-Za-z0-9_-]+$/); assert.ok(c.length < SDP.length);
   assert.deepEqual(await decodeCode(c, 'H', 1010), { ok: true, t: 1000, g: 'hochrhein', sdp: SDP });
 });
 
@@ -25,13 +25,13 @@ test('encodeCode_noDeflateStream_null', async () => {
 test('decodeCode_wrongRoleVersionOrAge_namedError', async () => {
   const g = await encodeCode('G', SDP, null, 1000), h = await encodeCode('H', SDP, 'hochrhein', 1000);
   assert.equal((await decodeCode(g, 'H', 1000)).error, 'role'); assert.equal((await decodeCode(g, 'G', 1000)).ok, true);
-  assert.equal((await decodeCode(h.replace(/^R8/, 'R9'), 'H', 1000)).error, 'version');
+  assert.equal((await decodeCode(h.replace(/^R11/, 'R12'), 'H', 1000)).error, 'version');
   assert.equal(CODE_TTL, 600);
   assert.equal((await decodeCode(h, 'H', 1601)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 939)).error, 'expired'); assert.equal((await decodeCode(h, 'H', 1600)).ok, true);
 });
 
 test('decodeCode_garbageOrHuge_formatOrSize', async () => {
-  for (const g of ['', 'hello', 'R6H.', 'R8H.!!!!', 'R8H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
+  for (const g of ['', 'hello', 'R6H.', 'R11H.!!!!', 'R11H.' + btoa('not deflate')]) assert.equal((await decodeCode(g, 'H', 0)).error, 'format', g);
   assert.equal((await decodeCode('R5H.' + 'A'.repeat(16001), 'H', 0)).error, 'size');
 });
 
@@ -64,6 +64,26 @@ test('parseLobby_course_validAbsentAndInvalid', () => {
   assert.equal('course' in P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }] }), false);
   assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 'zigzag' }), null);
   assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 3 }), null);
+});
+
+// #657: the host's nitro choice — optional on lobby and start (an older host sends none), 'tank' or 'endless', never anything else
+test('parseLobby_nitro_validAbsentAndInvalid', () => {
+  const L = (o) => ({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], ...o });
+  assert.equal(P(L({ nitro: 'endless' })).nitro, 'endless');
+  assert.equal(P(L({ nitro: 'tank' })).nitro, 'tank');
+  assert.equal('nitro' in P(L()), false);            // absent stays absent: a missing field means 'tank' to the reader
+  for (const bad of ['turbo', 1, null]) assert.equal(P(L({ nitro: bad })), null, String(bad));
+});
+
+test('parseStart_nitro_cruiseAndRace', () => {
+  assert.deepEqual(P({ type: 'start', mode: 'cruise', nitro: 'endless' }), { type: 'start', mode: 'cruise', nitro: 'endless' });
+  assert.deepEqual(P({ type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 'tank' }), { type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 'tank' });
+  assert.equal(P({ type: 'start', mode: 'cruise', nitro: 'turbo' }), null);
+  assert.equal(P({ type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 7 }), null);
+});
+
+test('parseStart_nitro_absent_stillValid', () => {
+  assert.deepEqual(P({ type: 'start', mode: 'cruise' }), { type: 'start', mode: 'cruise' });
 });
 
 // #835 part a: the binary pose record and the ping/pong/start messages.
@@ -145,16 +165,22 @@ test('parseMessage_knock_validated', () => {
 });
 
 const WD = { a: [0, 0], b: [100, 0], h: [3, 2.5, 2.5], r: [10, 10], built: 0, dir: 1 };
+const WDS = (o, over = {}) => ({ o, ...WD, ...over });   // #1415: one deck of a sync list, with its owner
 test('parseMessage_pontoon_validated', () => {
   const j = (o) => JSON.stringify({ type: 'pontoon', ...o });
-  assert.deepEqual(parseMessage(j({ op: 'lay', d: WD }), CTX), { type: 'pontoon', op: 'lay', d: WD });
-  assert.deepEqual(parseMessage(j({ op: 'take' }), CTX), { type: 'pontoon', op: 'take' });
-  assert.deepEqual(parseMessage(j({ op: 'sync' }), CTX), { type: 'pontoon', op: 'sync' });
-  assert.equal(parseMessage(j({ op: 'sync', d: { ...WD, built: 0.4, dir: -1 } }), CTX).d.built, 0.4);
+  assert.deepEqual(parseMessage(j({ op: 'lay', d: WD }), CTX), { type: 'pontoon', op: 'lay', d: WD });   // a lay stays one deck, no owner: the host stamps it
+  for (const o of [0, 1, 2, 3]) assert.deepEqual(parseMessage(j({ op: 'take', o }), CTX), { type: 'pontoon', op: 'take', o });
+  assert.deepEqual(parseMessage(j({ op: 'sync' }), CTX), { type: 'pontoon', op: 'sync' });   // no ds: no bridges stand
+  assert.deepEqual(parseMessage(j({ op: 'sync', ds: [WDS(0), WDS(1, { built: 0.4, dir: -1 })] }), CTX),
+    { type: 'pontoon', op: 'sync', ds: [{ o: 0, ...WD }, { o: 1, ...WD, built: 0.4, dir: -1 }] });
   for (const o of [{ op: 'x' }, { op: 'lay' }, { op: 'lay', d: { ...WD, built: 0.5 } }, { op: 'lay', d: { ...WD, dir: -1 } },
-    { op: 'sync', d: { ...WD, dir: 0 } }, { op: 'sync', d: { ...WD, b: [700, 0] } }, { op: 'sync', d: { ...WD, a: [60000, 0] } },
-    { op: 'sync', d: { ...WD, r: [60, 60] } }, { op: 'sync', d: { ...WD, r: [-1, 5] } }, { op: 'sync', d: { ...WD, h: [3, 2.5, 99999] } },
-    { op: 'sync', d: { ...WD, built: 2 } }, { op: 'sync', d: { ...WD, b: [0, 0] } }, { op: 'take', d: WD }, { op: 'sync', d: { ...WD, a: [null, 0] } }])
+    { op: 'take' }, { op: 'take', o: 4 }, { op: 'take', o: 1.5 }, { op: 'take', o: '1' }, { op: 'take', o: 0, d: WD },   // a take names its target, carries no deck
+    { op: 'sync', ds: [WDS(0), WDS(0)] },                                                                                                    // a repeated owner
+    { op: 'sync', ds: [WDS(0), WDS(1), WDS(2), WDS(3), WDS(0)] },                                                                            // five decks
+    { op: 'sync', ds: [WDS(0), WDS(4)] }, { op: 'sync', ds: [WDS(0), WDS(1.5)] }, { op: 'sync', ds: [WDS(0), { ...WD }] },                    // an owner out of range, not an integer, missing
+    { op: 'sync', ds: [WDS(0), WDS(1, { r: [60, 60] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { r: [-1, 5] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { h: [3, 2.5, 99999] })] },
+    { op: 'sync', ds: [WDS(0), WDS(1, { built: 2 })] }, { op: 'sync', ds: [WDS(0), WDS(1, { b: [0, 0] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { b: [700, 0] })] },
+    { op: 'sync', ds: [WDS(0), WDS(1, { a: [60000, 0] })] }, { op: 'sync', ds: [WDS(0), WDS(1, { a: [null, 0] })] }, { op: 'sync', ds: WD }, { op: 'sync', ds: [0] }])
     assert.equal(parseMessage(j(o), CTX), null, JSON.stringify(o));
 });
 
@@ -229,7 +255,15 @@ test('parseMessage_flare_positionBoundsAndOptionalId', () => {
   for (const bad of [{ x: 60000, y: 0, z: 0 }, { x: 0, y: -2000, z: 0 }, { x: 0, y: 0, z: 'a' }, { x: 0, y: 0, z: 0, id: 4 }, { x: 0, y: 0, z: 0, id: 1.5 }])
     assert.equal(parseMessage(JSON.stringify({ type: 'flare', ...bad }), CTX), null);
 });
-test('codeVersion_is8', () => assert.equal(CODE_VERSION, 8));   // #1165: 7 -> 8, the Sumo messages
+// #1418: one tyre stack shoved over -- i names the stack, a the shove direction, v the horizontal speed
+test('parseMessage_tyres_validated', () => {
+  assert.deepEqual(parseMessage('{"type":"tyres","i":2,"a":-1.2,"v":8}', CTX), { type: 'tyres', i: 2, a: -1.2, v: 8 });
+  assert.deepEqual(parseMessage('{"type":"tyres","i":0,"a":3,"v":0,"id":1}', CTX), { type: 'tyres', i: 0, a: 3, v: 0, id: 1 });
+  for (const m of ['{"type":"tyres","i":-1,"a":0,"v":1}', '{"type":"tyres","i":64,"a":0,"v":1}', '{"type":"tyres","i":1.5,"a":0,"v":1}',
+    '{"type":"tyres","i":1,"a":4,"v":1}', '{"type":"tyres","i":1,"a":0,"v":61}', '{"type":"tyres","i":1,"a":0}', '{"type":"tyres","i":1,"a":0,"v":1,"id":4}'])
+    assert.equal(parseMessage(m, CTX), null, m);
+});
+test('codeVersion_is11', () => assert.equal(CODE_VERSION, 11));   // #1415: 8 -> 9, the per-player pontoon sync; #1418: 9 -> 10, the tyres message; #1164: 10 -> 11, the Fahnenklau start mode and flag message
 
 // #1165: Sumo -- a start naming the spot, the host's match state, the guest's "I am out"
 test('parseMessage_sumoStart_valid', () => {
@@ -257,4 +291,34 @@ test('parseMessage_sumo_scoreAbove2_null', () => {
 test('parseMessage_sumoout_valid', () => {
   assert.deepEqual(P({ type: 'sumoout', junk: 1 }), { type: 'sumoout' });
 });
-test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 7 + 1));
+test('CODE_VERSION_bumped', () => assert.equal(CODE_VERSION, 10 + 1));
+
+// #1164: Fahnenklau — a start naming the first holder, and the host's flag state
+test('parseMessage_flagStart_valid', () => {
+  assert.deepEqual(P({ type: 'start', mode: 'flag', t0: 5000, now: 1000, holder: 2 }), { type: 'start', mode: 'flag', t0: 5000, now: 1000, holder: 2 });
+});
+test('parseMessage_flagStart_badHolder_null', () => {
+  for (const holder of [4, -1, 1.5, undefined]) assert.equal(P({ type: 'start', mode: 'flag', t0: 5000, now: 1000, holder }), null, String(holder));
+});
+const FM = { type: 'flag', holder: 1, guard: 1200, over: false, rows: [{ id: 0, name: 'Anna', ms: 3000 }, { id: 1, name: 'Ben', ms: 0 }] };
+test('parseMessage_flag_valid', () => {
+  assert.deepEqual(P(FM), FM);
+});
+test('parseMessage_flag_msOverWin_null', () => {
+  assert.equal(P({ ...FM, rows: [{ id: 0, name: 'Anna', ms: 60001 }, { id: 1, name: 'Ben', ms: 0 }] }), null);
+});
+test('parseMessage_flag_duplicateIds_null', () => {
+  assert.equal(P({ ...FM, rows: [FM.rows[0], FM.rows[0]] }), null);
+});
+test('parseMessage_flag_holderNotInRows_null', () => {
+  assert.equal(P({ ...FM, holder: 3 }), null);
+});
+test('parseMessage_flag_guardOutOfRange_null', () => {
+  for (const guard of [-1, 2501, NaN]) assert.equal(P({ ...FM, guard }), null, String(guard));
+});
+test('parseMessage_flag_overNotBoolean_null', () => {
+  assert.equal(P({ ...FM, over: 1 }), null);
+});
+test('parseMessage_flag_extraFieldsDropped', () => {
+  assert.deepEqual(P({ ...FM, evil: 1, rows: [{ id: 0, name: 'Anna', ms: 3000, x: 1 }, { id: 1, name: 'Ben', ms: 0 }] }), FM);
+});

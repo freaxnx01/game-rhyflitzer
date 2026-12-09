@@ -52,10 +52,11 @@ export function pontoonAllowed(seen, slot, now) {
   return true;
 }
 
-// #1278: what the host does with a guest's pontoon message: a lay while a deck stands moves it (one bridge always); a take needs a deck; a sync is never an input
-export function pontoonHostOp(hasDeck, op) {
-  if (op === 'lay') return hasDeck ? 'move' : 'lay';
-  if (op === 'take') return hasDeck ? 'take' : null;
+// #1278/#1415: what the host does with a guest's pontoon message, one bridge per player: a lay while the sender's own
+// deck stands moves it; a take needs the named owner's deck to stand; a sync is never an input
+export function pontoonHostOp(hasOwn, op, targetExists) {
+  if (op === 'lay') return hasOwn ? 'move' : 'lay';
+  if (op === 'take') return targetExists ? 'take' : null;
   return null;
 }
 

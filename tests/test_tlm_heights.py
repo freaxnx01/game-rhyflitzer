@@ -16,8 +16,6 @@ DECK = 1.2            # UNDERPASS.deck: the stone box under the surface
 TOL = 0.5             # AC-3: deck and road within 0.5 m of TLM
 needs_world = pytest.mark.skipif(not (WORLD.exists() and MMH.exists()), reason="run pipeline/osm.py build and terrain.py first")
 STEIN = (-888, 1206)
-# AC-4: Königsweg's cut is capped by the dead end 20 m on, which lifts its floor; the clearance only has to stay positive there
-KOENIGSWEG = (4609, 5563)
 # crossings whose road passes under a deck farther from every tlmUnder sample than TLM_UNDER_REACH (8 m): the world data has no measured
 # road height for them, the cut keeps its pre-TLM depth. test_uncovered_crossings_are_really_uncovered checks the exemption against the data.
 UNCOVERED = [(-650, 1062), (-610, 1064), (-3996, 498)]
@@ -62,7 +60,7 @@ def test_matched_crossings_follow_tlm(world):
     for f in FIXTURE:
         if f["tlm"] is None:
             continue
-        if math.hypot(f["x"] - KOENIGSWEG[0], f["z"] - KOENIGSWEG[1]) < 6 or any(math.hypot(f["x"] - x, f["z"] - z) < 3 for x, z in UNCOVERED):
+        if any(math.hypot(f["x"] - x, f["z"] - z) < 3 for x, z in UNCOVERED):
             continue
         g = game_at(world, f)
         n += 1
@@ -79,10 +77,8 @@ def test_matched_crossings_follow_tlm(world):
 
 @needs_world
 def test_koenigsweg_and_ankengasse(world):
-    def near(x, z):
-        return [(c, c["clearance"]) for c in world["rail"] if math.hypot(c["x"] - x, c["z"] - z) < 6]
-    koenig = near(4609, 5561)
-    assert koenig and all(cl > 0 for _, cl in koenig), koenig
+    koenig = [c for c in world["rail"] if math.hypot(c["x"] - 4609, c["z"] - 5563) < 6]
+    assert len(koenig) == 2 and all(c["capped"] is None for c in koenig), koenig   # #388: the track w56451841 goes on
     for f in FIXTURE:
         if f["road"] != "Ankengasse" or f["tlm"] is None:
             continue

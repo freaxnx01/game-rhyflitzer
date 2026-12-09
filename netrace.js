@@ -64,10 +64,11 @@ export function canStart(lobby) {
   return lobby.players.length >= 2 && lobby.players.every((p) => p.ready);
 }
 
-// lobbyMessage(lobby, you) — the `lobby` message as one peer sees it; `you` tells that peer which row is its own
-export function lobbyMessage(lobby, you, course = 'turn') {
+// lobbyMessage(lobby, you, course, nitro) — the `lobby` message as one peer sees it; `you` tells that peer which
+// row is its own. course (#1285) and nitro (#657) are the host's choices; both default to the standard.
+export function lobbyMessage(lobby, you, course = 'turn', nitro = 'tank') {
   return {
-    type: 'lobby', you, region: lobby.region, cls: lobby.cls, course,
+    type: 'lobby', you, region: lobby.region, cls: lobby.cls, course, nitro,
     players: lobby.players.map((p) => ({ id: p.id, name: p.name, car: p.car, paint: p.paint, ready: p.ready })),
   };
 }

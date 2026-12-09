@@ -122,6 +122,8 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 
 **DEM / DGM / DOM**: elevation models. DGM (Digitales Geländemodell) is the bare ground; DOM (Digitales Oberflächenmodell) includes buildings and trees. DEM is the general English term.
 
+**DSM / DTM**: the English names for DOM and DGM. A DSM (digital surface model) includes buildings and trees, a DTM (digital terrain model) is the bare ground. In this project the DSM is swisstopo's swissSURFACE3D, the DTM swissALTI3D. A building's height is DSM minus DTM over its footprint; the world file marks such a measured height with `hsrc: "dsm"`, and the debug panel shows it as `dsm` (e.g. `22.8 m +3.9 dsm`). Not the company DSM on the Sisslerfeld, see the [project glossary](12-project-glossary.md).
+
 **Orthophoto**: an aerial photo corrected so it's geometrically accurate like a map. Useful as ground texture or color source.
 
 **Photogrammetry**: building a 3D model from many photos taken from different angles.

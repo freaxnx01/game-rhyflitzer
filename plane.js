@@ -1,0 +1,142 @@
+// #1430: the Super Cub at Flugplatz Schupfart -- flight model and rules, pure (no three.js, no DOM), tested with `node --test tests/plane.test.mjs`.
+// Units m, m/s, rad. Same frame as the car and the heli: x east, z south, th = heading (0 = +x; D makes it grow).
+// Playful, not a simulator: a stall noses down and recovers by itself, the wings level themselves when the keys are let go.
+// Spec: docs/superpowers/specs/2026-12-08-super-cub-flight-design.md
+export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4, brake: 5, vRotate: 18, vLiftAuto: 23,
+  vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
+  rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
+  softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
+  reachCar: 12, reachFoot: 5 };
+
+// OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
+export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
+export const STAND = { x: -1112.0, z: 4676.0, th: -1.8464 };
+// the terrain grid of terrain_hochrhein.mmh minus 300 m: past it the plane turns home by itself
+export const BOUNDS = { x0: -4396, x1: 4484, z0: -2116, z1: 5356 };
+
+const G = 9.81;
+const STALL_EASE = 1.5;   // 1/s: how fast the sink rate settles at -stallSink in a stall
+const HOME_CONE = Math.PI / 6;   // boundsTurn levels the wings once the nose is within 30° of home
+
+const held = (keys, codes) => codes.some(c => keys[c]);
+const axis = (plus, minus) => (plus ? 1 : 0) - (minus ? 1 : 0);
+const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+const unit = (value) => clamp(value, -1, 1);
+const settle = (value, target, rate, dt) => value + (target - value) * Math.min(1, rate * dt);
+const approach = (value, target, maxStep) => value + clamp(target - value, -maxStep, maxStep);
+
+// keys: KeyboardEvent.code → bool; touch: { g, b (▲ ▼ buttons), x, y (stick, y up = nose up) }
+export function planeInput(keys, touch) {
+  return {
+    throttle: unit(axis(held(keys, ['KeyW', 'ArrowUp']) || touch.g, held(keys, ['KeyS', 'ArrowDown']) || touch.b)),
+    bank: unit(axis(held(keys, ['KeyD', 'ArrowRight']), held(keys, ['KeyA', 'ArrowLeft'])) + (touch.x || 0)),
+    pitch: unit(axis(held(keys, ['Space']), held(keys, ['ShiftLeft', 'ShiftRight'])) + (touch.y || 0)),
+  };
+}
+
+export function planeStart(pose, ground, cfg = PLANE) {
+  return { x: pose.x, z: pose.z, y: ground, th: pose.th, v: 0, vy: 0, pitch: cfg.groundPitch, roll: 0, throttle: 0, ground: true, stalled: false };
+}
+
+export const planeLoad = (throttle) => 0.3 + 0.6 * throttle;
+
+const moved = (s, th, v, dt) => ({ x: s.x + Math.cos(th) * v * dt, z: s.z + Math.sin(th) * v * dt });
+
+// tailwheel roll: tail down at rest, tail up above tailUpV; lift-off with pull-up from vRotate, or by itself at vLiftAuto
+function stepGround(s, input, throttle, dt, ground, cfg) {
+  const braking = input.throttle < 0 && throttle === 0;
+  const dv = throttle * cfg.accel - cfg.drag * s.v - (s.v > 0 ? cfg.rollDrag : 0) - (braking ? cfg.brake : 0);
+  const v = Math.max(0, s.v + dv * dt);
+  const th = s.th + input.bank * cfg.taxiTurn * clamp(v / 4, 0.4, 1) * dt;
+  const pitch = cfg.groundPitch + (cfg.trim - cfg.groundPitch) * clamp(v / cfg.tailUpV, 0, 1);
+  const lifts = (v >= cfg.vRotate && input.pitch > 0) || v >= cfg.vLiftAuto;
+  return { ...moved(s, th, v, dt), y: ground, th, v, vy: 0, pitch, roll: 0, throttle, ground: !lifts, stalled: false };
+}
+
+function stepAir(s, input, throttle, dt, ground, cfg) {
+  const stalled = s.v < cfg.vStall;
+  const pitchTarget = stalled ? cfg.stallNose : null;
+  const pitch = pitchTarget !== null ? settle(s.pitch, pitchTarget, cfg.levelRate, dt)
+    : input.pitch !== 0 ? clamp(s.pitch + input.pitch * cfg.pitchRate * dt, -cfg.pitchMax, cfg.pitchMax)
+    : settle(s.pitch, cfg.trim, cfg.levelRate, dt);
+  const roll = settle(s.roll, input.bank * cfg.rollMax, cfg.rollRate, dt);
+  const yaw = clamp(G * Math.tan(s.roll) / Math.max(s.v, cfg.vStall), -cfg.yawMax, cfg.yawMax);
+  const th = s.th + yaw * dt;
+  const v = Math.max(0, s.v + (throttle * cfg.accel - cfg.drag * s.v - cfg.gravPath * G * Math.sin(pitch)) * dt);
+  const lift = clamp((v - cfg.vStall) / (cfg.vFull - cfg.vStall), 0, 1);
+  // below vFull the missing lift sinks the plane, up to the stall's sink rate at vStall, so a throttle-0 glide settles onto the ground
+  let vy = stalled ? settle(s.vy, -cfg.stallSink, STALL_EASE, dt) : v * Math.sin(pitch) * lift - (1 - lift) * cfg.stallSink;
+  let y = s.y + vy * dt;
+  if (y > ground + cfg.maxAgl) { y = ground + cfg.maxAgl; vy = Math.min(vy, 0); }
+  const touched = y <= ground;   // the step that reaches the ground keeps vy, roll and pitch for touchdown()
+  return { ...moved(s, th, v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, throttle, ground: touched, stalled: stalled && !touched };
+}
+
+// one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
+export function stepPlane(s, input, dt, ground, cfg = PLANE) {
+  const throttle = approach(s.throttle, input.throttle > 0 ? 1 : input.throttle < 0 ? 0 : s.throttle, cfg.throttleRate * dt);
+  return s.ground ? stepGround(s, input, throttle, dt, ground, cfg) : stepAir(s, input, throttle, dt, ground, cfg);
+}
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// past the world's edge: a bank that turns the plane towards home (0 once the nose is within 30° of it); null inside
+export function boundsTurn(s, bounds = BOUNDS, home = STAND) {
+  if (s.x >= bounds.x0 && s.x <= bounds.x1 && s.z >= bounds.z0 && s.z <= bounds.z1) return null;
+  const off = wrap(Math.atan2(home.z - s.z, home.x - s.x) - s.th);
+  return Math.abs(off) < HOME_CONE ? 0 : Math.sign(off);
+}
+
+// the runway frame: along from threshold 07 (a) towards 25 (b), cross to the right of the centreline (z south), len the measured 529.4 m
+export function runwayFrame(x, z) {
+  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+  const dx = x - ax, dz = z - az;
+  return { along: dx * ux + dz * uz, cross: -dx * uz + dz * ux, len };
+}
+
+// where a touchdown counts: within landHalfWidth of the centreline, from overrun before a to overrun past b
+export function onStrip(x, z, cfg = PLANE) {
+  const f = runwayFrame(x, z);
+  return Math.abs(f.cross) <= cfg.landHalfWidth && f.along >= -cfg.overrun && f.along <= f.len + cfg.overrun;
+}
+
+const KEEP_STRIP = 5, KEEP_STAND = 12;
+// trees and props keep off the drawn strip (+5 m) and the stand (12 m); pad is the prop's own radius
+export function inRunwayKeep(x, z, pad = 0) {
+  if (Math.hypot(x - STAND.x, z - STAND.z) <= KEEP_STAND + pad) return true;
+  const f = runwayFrame(x, z), reach = KEEP_STRIP + pad;
+  return Math.abs(f.cross) <= RUNWAY.width / 2 + reach && f.along >= -reach && f.along <= f.len + reach;
+}
+
+// an airborne plane reaching the ground: 'crash' off the strip, too steep, banked or nose down; 'hard' when firm; else 'landed'
+export function touchdown(s, strip, cfg = PLANE) {
+  if (!strip || s.vy < -cfg.crashSink || Math.abs(s.roll) > cfg.landRoll || s.pitch < cfg.noseMin) return 'crash';
+  return s.vy < -cfg.softSink ? 'hard' : 'landed';
+}
+
+// inside any non-bridge box footprint (+ hitMargin) and below its top; boxes as the OBB grid's { x, z, hw, hd, c, s, h }
+export function planeHits(boxes, x, z, y, cfg = PLANE) {
+  for (const o of boxes) {
+    if (o.bridge || o.off || y >= o.h) continue;
+    const dx = x - o.x, dz = z - o.z, lx = dx * o.c + dz * o.s, lz = -dx * o.s + dz * o.c;
+    if (Math.abs(lx) <= o.hw + cfg.hitMargin && Math.abs(lz) <= o.hd + cfg.hitMargin) return true;
+  }
+  return false;
+}
+
+// car-only keys that do nothing in the plane (lights, camera, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass
+export const PLANE_BLOCKED = ['KeyF', 'KeyC', 'KeyN', 'KeyB', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+  'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
+export function planeKeyAction(code) {
+  if (code === 'KeyE') return 'leave';
+  if (code === 'KeyR') return 'reset';
+  return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
+}
+
+// the code-built model's sizes (m, x forward from the main wheels, y up from the ground under them); the datum sits mainY over the
+// main wheels and tailY over the tailwheel, so the resting attitude atan(0.92 / 4.8) equals groundPitch
+export const CUB = { span: 10.7, len: 6.9, wingY: 1.95, mainX: 0, mainY: 1.2, mainR: 0.4, tailX: -4.8, tailY: 0.28, tailR: 0.1, propX: 2.1, propR: 0.95 };
+
+// #1629: the plane's own chase camera -- closer and lower than the heli's, passed as cfg to heliChaseFrom/heliChaseStep.
+// 10 m behind and 3 m over the main wheels, looking 4 m ahead and 2.2 m up (just over the wing), so the plane reads in the lower middle.
+export const PLANE_CAM = { camDist: 10, camH: 3, camAhead: 4, camUp: 2.2, camRate: 8.5, camSpeedRate: 3 };

@@ -10,8 +10,8 @@ drawn from a seeded RNG, so the same site always gives the same strips.
 
 `keep_out_of` is what stays visible in 1952 (old roads and their kept stretches, rail, streams, forest, water, today's
 fields, old buildings and car parks). `flag_site` sets `modern: true` on the car parks, props and DSM landmarks inside the
-site (`plattform` is never flagged). `apply` does both and writes `world["era"]["fields"]`; run it after `era_1952.py`
-and `era_roads.py`:
+site (`plattform` is never flagged). `flag_village_parking` then flags the other Swiss car parks unless they overlap an
+old building. `apply` does both and writes `world["era"]["fields"]`; run it after `era_1952.py` and `era_roads.py`:
 
     python era_fields.py --world ../data/world_hochrhein.json
 """
@@ -22,10 +22,11 @@ import json
 import random
 from pathlib import Path
 
-from shapely import affinity
+from shapely import STRtree, affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import substring, unary_union
 
+from era_1952 import _load_outline, _outline_to_game
 from era_roads import SUEDSPANGE_SIGNS, _to_game
 from geo import Frame
 from world_fields import FIELD_GAP, MIN_AREA, PARKING_GAP, RAIL_GAP, SEAM, STREAM_GAP, _entry, _polys, direction
@@ -131,13 +132,35 @@ def flag_site(world, site):
     return counts
 
 
-def apply(world, industrial_lonlat):
+def flag_village_parking(world, swiss, min_overlap=1.0):
+    """#1148: flag the Swiss car parks outside the site `modern` unless an old building owns the lot."""
+    olds = [Polygon(b["ring"]) for b in world.get("buildings", [])
+            if not b.get("modern") and swiss.contains(Polygon(b["ring"]).centroid)]
+    tree = STRtree(olds)
+    flagged = 0
+    for lot in world.get("parking", []):
+        if lot.get("modern"):
+            continue
+        ring = Polygon(lot["ring"])
+        if not swiss.contains(ring.centroid):
+            continue
+        hits = tree.query(ring, predicate="intersects")
+        if any(ring.intersection(olds[j]).area > min_overlap for j in hits):
+            continue
+        lot["modern"] = True
+        flagged += 1
+    return flagged
+
+
+def apply(world, industrial_lonlat, outline_lv95=None):
     """Retrofit `world` in place; returns the flag counts plus `fields`."""
     if "era" not in world:
         raise ValueError("world has no `era`: run era_1952.py first")
     frame = Frame(world["origin"]["lat"], world["origin"]["lon"])
     site = _to_game(industrial_lonlat, frame)
     counts = flag_site(world, site)
+    if outline_lv95 is not None:
+        counts["village_parking"] = flag_village_parking(world, _outline_to_game(outline_lv95, frame))
     world["era"]["fields"] = layout(site, keep_out_of(world))
     counts["fields"] = len(world["era"]["fields"])
     return counts
@@ -147,11 +170,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--world", required=True, type=Path, help="the world json to patch in place")
     ap.add_argument("--industrial", type=Path, default=HERE / "industrial_sisslerfeld.geojson")
+    ap.add_argument("--outline", type=Path, default=HERE / "ch_outline.geojson")
     a = ap.parse_args(argv)
     world = json.loads(a.world.read_text(encoding="utf-8"))
     geo = json.loads(a.industrial.read_text(encoding="utf-8"))
     geometry = geo["features"][0]["geometry"] if geo.get("type") == "FeatureCollection" else geo.get("geometry", geo)
-    counts = apply(world, geometry)
+    counts = apply(world, geometry, _load_outline(a.outline))
     a.world.write_text(json.dumps(world, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"era_fields: {counts}")
     return 0

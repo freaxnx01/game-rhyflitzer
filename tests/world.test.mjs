@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
-import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece } from '../world.js';
+import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
@@ -658,6 +658,17 @@ test('capFloor raises the floor until every cap point is at its own ground', () 
   assert.ok(Math.abs(one.f0 - 11.88) < 1e-9); assert.equal(one.capped.kind, 'dead');
   const two = capFloor(10, [{ rise: 1.12, ground: 13, kind: 'dead' }, { rise: 0.32, ground: 12, kind: 'bridge' }]);
   assert.ok(Math.abs(two.f0 - 11.88) < 1e-9); assert.equal(two.capped.kind, 'dead');
+});
+
+test('roadBounds spans every road point', () => {
+  assert.deepEqual(roadBounds([{ pts: [[0, 5], [10, -2]] }, { pts: [[-3, 1]] }]), [-3, -2, 10, 5]);
+});
+test('dropEdgeCaps drops dead caps on the world edge only', () => {
+  const b = [-100, -100, 100, 100];
+  const edge = { x: 40, z: 99.5, kind: 'dead' }, inner = { x: 40, z: 90, kind: 'dead' }, bridge = { x: 40, z: 100, kind: 'bridge' };
+  assert.deepEqual(dropEdgeCaps([edge, inner, bridge], b), [inner, bridge]);
+  assert.deepEqual(dropEdgeCaps([{ x: -100.8, z: 0, kind: 'dead' }], b), []);
+  assert.deepEqual(dropEdgeCaps([{ x: -98.9, z: 0, kind: 'dead' }], b).length, 1);
 });
 
 // review of #156: makeCut's reach -> network -> cap loop, pulled out so its iteration limit can be tested

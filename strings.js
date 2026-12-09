@@ -86,6 +86,7 @@ const en = {
   finished: 'Finished',
   notCountedJump: 'with a jump, not counted · ',
   notCountedHeli: 'with the helicopter, not counted · ',
+  notCountedPlane: 'with the plane, not counted · ',   // #1430
   notCountedFoot: 'on foot, not counted · ',
   notCountedSwap: 'with a vehicle change, not counted · ',
   notCountedEra: 'in 1952, not counted · ',
@@ -96,6 +97,7 @@ const en = {
   mode: (r) => `Time trial · ${r}`,
   checkpointsLabel: 'checkpoints',
   knockedLabel: 'knocked over',
+  nitroLabel: 'Nitro',
   crashYard: 'Crash yard',
   knockReset: 'Set up props',
   ready: 'Ready',
@@ -315,6 +317,16 @@ const en = {
   ridePrompt: 'E · Ride the Ferris wheel',   // #516
   rideExit: 'E · Get out',
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
+  // #1430: the Super Cub at Flugplatz Schupfart
+  planePrompt: 'E: get into the plane',
+  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  planeGround: 'Land and stop first',
+  planeLanded: 'Landed!',
+  planeHard: 'Hard landing!',
+  planeCrash: 'Crash landing! Back to the hangar',
+  planeStall: 'Stall! Nose down, more throttle',
+  planeEdge: 'End of the map: turning back',
+  planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
   depotIn: (n) => `Now driving: ${n}`,   // #553
   // ---- the PostAuto timetable (#801) ----
   ttPrompt: 'E: timetable',
@@ -353,6 +365,7 @@ const en = {
   eraOff: 'Today',
   eraNone: 'This world has no 1952 view',
   eraNoDelivery: 'Not during a delivery',
+  eraNoTutorial: 'Not during the tutorial',   // #1149
   eraRoadGone: 'This road did not exist in 1952 · moved to the nearest old road · Ctrl+Y for today',
   keyEra: 'the villages as they stood in 1952, and back',
   debugOff: 'Debug off',
@@ -371,6 +384,8 @@ const en = {
   dbgLabFps: 'frame',
   dbgLabGpu: 'GPU',
   dbgLabMem: 'memory',
+  dbgLabScreen: 'screen',
+  dbgLabDevice: 'device',
   dbgLegendBtn: 'Explain the debug values',
   dbgFoldBtn: 'Show or hide the debug values',
   dbgJumpLabel: 'Hideout',
@@ -412,7 +427,7 @@ const en = {
   dbgPaBack: 'Back to car',
   dbgPaGone: 'Postauto left the map',
   paThanks: 'Thank you!',   // #800
-  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br>Click the panel to copy all lines.',
+  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br>Click the panel to copy all lines.',
   boundsOn: 'Gemeinde boundaries on',
   boundsOff: 'Gemeinde boundaries off',
   boundsNoData: 'Gemeinde boundaries: no data',
@@ -452,6 +467,7 @@ const en = {
   barClimb: 'climb',
   barSink: 'sink',
   barLand: 'land',
+  barThrottle: 'throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1430
   barSteam: 'steam',
   barBrake: 'brake',
   keyWebsite: 'Verein website ↗',   // #914
@@ -588,6 +604,10 @@ const en = {
   ytChannel: 'Our videos on YouTube',   // #1076: the installed fullscreen app has no browser bar to reload from
   iosHint: 'Play as an app: Share ⬆ → Add to Home Screen',   // #1080: iPhone/iPad, in the browser only
   iosHintClose: 'Dismiss',
+  kbHint: 'Best played on a computer with a keyboard. You can still play here.',   // #547: touch-only phones and tablets
+  kbHintShare: 'Share link',
+  kbHintCopied: 'Link copied',
+  kbHintClose: 'Dismiss',
   setTitle: 'Settings',
   setSub: 'Sound, music and display',
   setDisplay: 'Display',
@@ -971,6 +991,10 @@ const en = {
   mpCourseTurn: 'Courses in turn',
   mpCourseRandom: 'Random checkpoints',
   mpCourseIs: (m) => `Course: ${m === 'random' ? 'random checkpoints' : 'courses in turn'}`,
+  mpNitroLabel: 'Nitro',   // #657: the host's lobby choice
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unlimited',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unlimited' : 'tank'}`,
   mpPickCar: 'Pick a car',
   mpReady: 'Ready',
   mpUnready: 'Not ready yet',
@@ -989,6 +1013,15 @@ const en = {
   sumoForfeit: (name) => `${name} wins by forfeit`,
   sumoResultTitle: 'Sumo result',
   sumoEdge: (m) => `${m} m to the line`,
+  mpFlag: 'Steal the flag',
+  flagYouHave: 'You have the flag!',
+  flagHas: (name) => `${name} has the flag`,
+  flagYouLost: (name) => `${name} stole your flag!`,
+  flagChase: (name) => `Chase ${name}`,
+  flagTarget: (name) => `Flag: ${name}`,
+  flagChaserTarget: (name) => `Nearest chaser: ${name}`,
+  flagResultTitle: 'Steal the flag — result',
+  flagHeld: (s) => `${s} / 60 s`,
   mpRaceGo: 'Go!',
   mpRaceFinished: 'Finished! Waiting for the others',
   mpNoSwitch: 'Not possible during the race',
@@ -1078,6 +1111,7 @@ const de = {
   finished: 'Im Ziel',
   notCountedJump: 'mit Sprung, zählt nicht · ',
   notCountedHeli: 'mit Helikopter, zählt nicht · ',
+  notCountedPlane: 'mit Flugzeug, zählt nicht · ',   // #1430
   notCountedFoot: 'zu Fuss, zählt nicht · ',
   notCountedSwap: 'mit Fahrzeugwechsel, zählt nicht · ',
   notCountedEra: 'in 1952, zählt nicht · ',
@@ -1087,6 +1121,7 @@ const de = {
   mode: (r) => `Zeitfahren · ${r}`,
   checkpointsLabel: 'Checkpoints',
   knockedLabel: 'umgefahren',
+  nitroLabel: 'Nitro',
   crashYard: 'Crash-Platz',
   knockReset: 'Objekte aufstellen',
   ready: 'Bereit',
@@ -1305,6 +1340,16 @@ const de = {
   ridePrompt: 'E · Riesenrad fahren',   // #516
   rideExit: 'E · Aussteigen',
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
+  // #1430: die Super Cub auf dem Flugplatz Schupfart
+  planePrompt: 'E: ins Flugzeug steigen',
+  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  planeGround: 'Erst landen und anhalten',
+  planeLanded: 'Gelandet!',
+  planeHard: 'Harte Landung!',
+  planeCrash: 'Bruchlandung! Zurück zum Hangar',
+  planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
+  planeEdge: 'Ende der Karte: Du kehrst um',
+  planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
   // ---- der Postauto-Fahrplan (#801) ----
   ttPrompt: 'E: Fahrplan',
@@ -1343,6 +1388,7 @@ const de = {
   eraOff: 'Heute',
   eraNone: 'In dieser Welt gibt es kein 1952',
   eraNoDelivery: 'Nicht während einer Lieferung',
+  eraNoTutorial: 'Nicht während des Tutorials',   // #1149
   eraRoadGone: 'Diese Strasse gab es 1952 noch nicht · auf die nächste alte Strasse versetzt · Ctrl+Y für heute',
   keyEra: 'die Dörfer wie 1952, und zurück',
   debugOff: 'Debug aus',
@@ -1360,6 +1406,8 @@ const de = {
   dbgLabFps: 'Bild',
   dbgLabGpu: 'GPU',
   dbgLabMem: 'Speicher',
+  dbgLabScreen: 'Bildschirm',
+  dbgLabDevice: 'Gerät',
   dbgLegendBtn: 'Debug-Werte erklären',
   dbgFoldBtn: 'Debug-Werte ein- oder ausblenden',
   dbgJumpLabel: 'Höhle',
@@ -1401,7 +1449,7 @@ const de = {
   dbgPaBack: 'Zurück zum Auto',
   dbgPaGone: 'Das Postauto hat die Karte verlassen',
   paThanks: 'Vielen Dank!',   // #800
-  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br>Ein Klick aufs Panel kopiert alle Zeilen.',
+  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br>Ein Klick aufs Panel kopiert alle Zeilen.',
   boundsOn: 'Gemeindegrenzen an',
   boundsOff: 'Gemeindegrenzen aus',
   boundsNoData: 'Gemeindegrenzen: keine Daten',
@@ -1440,6 +1488,7 @@ const de = {
   barClimb: 'steigen',
   barSink: 'sinken',
   barLand: 'landen',
+  barThrottle: 'Gas', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1430
   barSteam: 'Dampf',
   barBrake: 'bremsen',
   keyWebsite: 'Verein-Website ↗',   // #914
@@ -1576,6 +1625,10 @@ const de = {
   ytChannel: 'Unsere Videos auf YouTube',
   iosHint: 'Als App spielen: Teilen ⬆ → Zum Home-Bildschirm',
   iosHintClose: 'Schliessen',
+  kbHint: 'Am besten am Computer mit Tastatur spielen. Du kannst trotzdem hier spielen.',
+  kbHintShare: 'Link teilen',
+  kbHintCopied: 'Link kopiert',
+  kbHintClose: 'Schliessen',
   setTitle: 'Einstellungen',
   setSub: 'Ton, Musik und Anzeige',
   setDisplay: 'Anzeige',
@@ -1956,6 +2009,10 @@ const de = {
   mpCourseTurn: 'Strecken der Reihe nach',
   mpCourseRandom: 'Zufällige Checkpoints',
   mpCourseIs: (m) => `Strecke: ${m === 'random' ? 'Zufällige Checkpoints' : 'Strecken der Reihe nach'}`,
+  mpNitroLabel: 'Nitro',   // #657: die Wahl des Hosts in der Lobby
+  mpNitroTank: 'Tank',
+  mpNitroEndless: 'Unendlich',
+  mpNitroIs: (m) => `Nitro: ${m === 'endless' ? 'unendlich' : 'Tank'}`,
   mpPickCar: 'Auto wählen',
   mpReady: 'Bereit',
   mpUnready: 'Noch nicht bereit',
@@ -1974,6 +2031,15 @@ const de = {
   sumoForfeit: (name) => `${name} gewinnt durch Aufgabe`,
   sumoResultTitle: 'Sumo-Ergebnis',
   sumoEdge: (m) => `${m} m bis zur Linie`,
+  mpFlag: 'Fahnenklau',
+  flagYouHave: 'Du hast die Fahne!',
+  flagHas: (name) => `${name} hat die Fahne`,
+  flagYouLost: (name) => `${name} hat Dir die Fahne geklaut!`,
+  flagChase: (name) => `Jag ${name}`,
+  flagTarget: (name) => `Fahne: ${name}`,
+  flagChaserTarget: (name) => `Nächster Jäger: ${name}`,
+  flagResultTitle: 'Fahnenklau — Ergebnis',
+  flagHeld: (s) => `${s} / 60 s`,
   mpRaceGo: 'Los!',
   mpRaceFinished: 'Im Ziel! Warte auf die anderen',
   mpNoSwitch: 'Im Rennen nicht möglich',

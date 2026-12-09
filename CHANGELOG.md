@@ -14,11 +14,25 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-09 22:54` The **debug panel** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now also shows your **screen** (window size, pixel ratio) and **device** (CPU cores, graphics chip), and says **n/a** for memory where the browser does not report it. The <kbd>?</kbd> legend explains all of these lines.
+- `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.
+
+- `2026-12-09 16:24` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **car parks** of Sisseln and the other Swiss villages are gone, so no paved lots stand next to the old houses.
+
+- `2026-12-09 15:39` **Nitro** (<kbd>N</kbd>) now comes from a **tank** in time trial and Blitz; in multiplayer the host picks **tank or unlimited**.
+- `2026-12-09 15:33` New multiplayer mode **Fahnenklau**: bump the car with the **flag** on its roof to steal it, first to hold it 60 s wins.
+- `2026-12-09 15:14` Ten more landmarks stand as real 3D models in the **Zürich preview**: the **Opernhaus**, the **Kunsthaus** with its extension, the **Rathaus** on its arches over the Limmat, Helmhaus and Wasserkirche, Kongresshaus and Tonhalle, the Schauspielhaus, the Kirche Enge and the Liebfrauenkirche.
+- `2026-12-09 13:02` The landmarks in the **Zürich preview** got **windows**: round arches and the great portal on the Hauptbahnhof, window rows on the ETH, pointed church windows and belfry openings on the towers. The **Landesmuseum's new wing** stands again beside the castle.
+- `2026-12-09 12:43` Im **Frachtlift** im Reservoir Hübel beschleunigt gehaltenes <kbd>N</kbd> die **Fahrt** auf das **Dreifache** – loslassen, und es geht normal weiter.
+- `2026-12-09 11:08` In the **Zürich preview** (`/poc/webgpu-zuerich/`) the **Hauptbahnhof**, the **ETH** and the churches Grossmünster, Fraumünster and St. Peter now stand as real 3D models with their towers and domes, and so do the Landesmuseum and the Urania observatory.
+- `2026-12-09 09:40` On a **phone or tablet** the start screen now says the game is **best played on a computer with a keyboard**, with a **Share link** button to send it on or keep it for later. You can still start right away; × hides the note.
 - `2026-12-08 21:29` The HUD shows your **altitude** in m ü. M. – in the car, on foot, hovering, in the helicopter and in the steam loco – and every **village sign** shows how high the village lies.
 
 - `2026-12-08 20:50` The **random course** now reaches the whole map: far places like **Mumpf** (under the A3 bridge) and **Flugplatz Schupfart** can be checkpoints, as can the **Fridolinskapelle** and the **Rhine bank** in Sisseln.
 
 - `2026-12-08 20:34` Hold <kbd>N</kbd> in the **steam loco** for **nitro**: it pulls harder and runs up to 108 km/h, then settles back to 80 when you let go.
+
+- `2026-12-08 20:32` Auf dem **Flugplatz Schupfart** wartet ein kleines **Flugzeug**: hinfahren, <kbd>E</kbd> drücken, mit <kbd>W</kbd> Gas geben, über die Graspiste abheben und wieder **landen**. Zu hart aufgesetzt? Dann steht es wieder vor dem Hangar.
 
 - `2026-12-08 20:18` New multiplayer mode **Sumo**: two players, a 40 m ring, push the other car out; best of three, at a place drawn per match.
 
@@ -56,6 +70,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-09 16:31` The **tutorial** now always runs in today's world: <kbd>Ctrl</kbd>+<kbd>Y</kbd> is refused while it runs, and starting it switches **1952** off, so the **Plattform photo** can always be taken.
+- `2026-12-09 12:56` Tyre stacks you knock over on the Crash-Platz now **fall for everyone** in a **multiplayer** session, not only on your screen.
+- `2026-12-09 12:44` In multiplayer every player can lay their own **pontoon bridge**, up to four at once, and <kbd>U</kbd> moves only your own. Taking a bridge down now lets a car still on its water part fall into the **Rhine** instead of floating on thin air.
+- `2026-12-09 11:25` Without the height data, the ground beside the roads no longer rises into the **Bodenackerstrasse row houses**: **road profiles** run only on the real terrain.
 - `2026-12-08 19:42` Walking in and out of the rooms below no longer slowly **uses up graphics memory**.
 - `2026-12-07 23:25` Behind the **Kapfstrasse** railway underpass the road no longer drops over a **1.5 m step** where the cut ends; it now ramps back up to the ground.
 - `2026-12-06 23:56` On the **Holzbrücke** the car no longer **tips towards the river** when it stops against the wall or a **chapel**; it stays level on the deck.
@@ -88,6 +106,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-09 14:34` Das **Flugzeug** in Schupfart ist jetzt gelb mit schwarzem Blitz und hat Rumpf, Leitwerk und Räder, die man erkennt; die **Kamera** sitzt näher dran, <kbd>J</kbd> stellt das Auto schräg hinter die linke Flügelspitze, und die Halle daneben sieht aus wie ein **Hangar**.
+- `2026-12-09 13:37` Zürich PoC: the old town's **roofs** are a warmer, clearly **red-brown** clay again from the air, with less grey between them; slate roofs no longer turn black in the evening shade.
+- `2026-12-09 12:57` Zürich PoC: the **roofs** are no longer one orange. From the air the old town shows **weathered clay** from brown-red to almost brown, with slate and **Eternit grey** between, copper green on some churches, and gravel, green or bitumen on the flat roofs; every house keeps its own tone.
 - `2026-12-07 23:04` On a phone held upright the **debug panel** (`?debug`) starts **folded** to one line; a tap opens it, and the **?** shows the legend in place of the values.
 - `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.

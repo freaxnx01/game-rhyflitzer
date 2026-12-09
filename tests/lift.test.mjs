@@ -1,7 +1,7 @@
 // #277: the lift's ride -- pure state machine. node --test tests/lift.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLift, LIFT_TIMES } from '../lift.js';
+import { createLift, LIFT_TIMES, LIFT_BOOST, liftRate } from '../lift.js';
 
 const STOP = { onPlatform: true, speed: 0, dir: 'down' };
 const run = (lift, secs, input = STOP, dt = 0.05) => { const ev = []; for (let t = 0; t < secs - 1e-9; t += dt) ev.push(...lift.step(dt, input)); return ev; };
@@ -212,4 +212,35 @@ test('CAB_FACE_SCROLLS_FourWallsScrollCeilingAndFloorStayStill', () => {
 test('cabCentre_CarOffTheAxis_SitsOnTheLiftAxisNotOnTheCar', () => {
   const lift = { c: [100, 200], th: 0.7 };
   assert.deepEqual(cabCentre(lift, 5, 3.5), { x: 100, y: 8.5, z: 200 });
+});
+
+// #602: a held N speeds the ride up -- only the busy phases' clock, never the dwell before a ride
+const BOOST = { ...STOP, boost: true };
+const RIDE = LIFT_TIMES.close + LIFT_TIMES.ride + LIFT_TIMES.open;
+
+test('liftRate_BoostHeld_IsLiftBoost', () => {
+  assert.equal(LIFT_BOOST, 3); assert.equal(liftRate(true), 3); assert.equal(liftRate(false), 1); assert.equal(liftRate(undefined), 1);
+});
+
+test('step_BoostHeldThroughTheRide_FinishesInAThirdOfTheTime', () => {
+  const l = createLift(); run(l, LIFT_TIMES.dwell + 0.05); assert.equal(l.phase, 'closing');
+  const ev = run(l, RIDE / LIFT_BOOST + 0.1, BOOST);
+  assert.equal(l.phase, 'idle');
+  assert.deepEqual(ev.map(e => e.type), ['switch', 'done'], 'exactly one switch and one done');
+});
+
+test('step_BoostHeldWhileIdle_DoesNotShortenTheDwell', () => {
+  const l = createLift(); run(l, LIFT_TIMES.dwell * 0.6, BOOST); assert.equal(l.phase, 'idle');
+});
+
+test('step_BoostReleasedMidRide_ContinuesAtNormalSpeed', () => {
+  const l = createLift(); run(l, LIFT_TIMES.dwell + 0.05);
+  run(l, LIFT_TIMES.close / LIFT_BOOST + 0.05, BOOST); assert.equal(l.phase, 'descending');
+  const f = l.floor(); run(l, 0.05); assert.ok(Math.abs(l.floor() - f) <= 1, 'no jump on release');
+  run(l, LIFT_TIMES.ride - 0.4); assert.equal(l.phase, 'descending', 'unboosted rest still takes its time');
+});
+
+test('step_Boosted_FloorStaysWithinTheRide', () => {
+  const l = createLift(); run(l, LIFT_TIMES.dwell + 0.05);
+  for (let t = 0; t < RIDE / LIFT_BOOST; t += 0.05) { l.step(0.05, BOOST); const f = l.floor(); if (f !== null) assert.ok(f <= -1 && f >= -LIFT_TIMES.floors, `floor ${f}`); }
 });

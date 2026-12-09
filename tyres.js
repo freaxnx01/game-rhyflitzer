@@ -103,12 +103,13 @@ export function createTyrePhysics(C, placements, groundY, size = 60) {
   }
   const anyAwake = () => asleep() < n;
   function near(c) { for (let i = 0; i < placements.length; i++) { if (Math.abs(placements[i].x - c.x) < PHYS.near && Math.abs(placements[i].z - c.z) < PHYS.near) return true; } return false; }
-  const hit = { slow: 0, impact: 0 };
+  const hit = { slow: 0, impact: 0, stacks: [] };
+  const reported = new Set();   // #1418: the stacks this physics has already told the world about, one entry per stack until reset
 
   // one frame: sync the car (box + velocity), run the fixed steps, measure what the tyres took and the hardest knock
   const acc = { v: 0 }, fwd = [0, 0];
   function step(dt, c) {
-    hit.slow = 0; hit.impact = 0;
+    hit.slow = 0; hit.impact = 0; hit.stacks.length = 0;
     const active = anyAwake(), close = c && near(c);
     if (!active && !close) { acc.v = 0; return hit; }
     if (close) { carBox(c, box); fitCar(box); const b = carBody(); C.rigidBody.setTransform(world, b, [box.x, box.y, box.z], box.q, false); C.rigidBody.setLinearVelocity(world, b, [c.vx, 0, c.vz]); }
@@ -122,6 +123,8 @@ export function createTyrePhysics(C, placements, groundY, size = 60) {
         const b = body(i); if (b.sleeping) continue;
         const v = b.motionProperties.linearVelocity, j = i * 3, dx = v[0] - prevV[j], dy = v[1] - prevV[j + 1], dz = v[2] - prevV[j + 2];
         prevV[j] = v[0]; prevV[j + 1] = v[1]; prevV[j + 2] = v[2];
+        // #1418: the first tyre of a stack that wakes up names the whole stack once: the car's shove while it is near, else the tyre's own motion (a falling neighbour)
+        if (!reported.has(slots[i].stack)) { reported.add(slots[i].stack); hit.stacks.push({ stack: slots[i].stack, a: close ? Math.atan2(c.vz, c.vx) : Math.atan2(v[2], v[0]), v: Math.min(60, close ? Math.hypot(c.vx, c.vz) : Math.hypot(v[0], v[2])) }); }
         const d = Math.hypot(dx, dy, dz); if (d > hit.impact) hit.impact = d;
         const along = dx * fwd[0] + dz * fwd[1]; if (along > 0) gained += along * TYRE.mass;
       }
@@ -143,9 +146,28 @@ export function createTyrePhysics(C, placements, groundY, size = 60) {
     }
   }
 
+  // #1418: one shove from the network: a sleeping, not yet reported stack is woken and pushed along `a` at speed `v`,
+  // scaled 0.4 (bottom) to 1.0 (top) over the stack's height. An unknown index, an already reported stack or a tyre
+  // already moving (this device simulated the fall itself) changes nothing and returns false, so a shove never echoes.
+  function pushStack(stack, a, v) {
+    if (!Number.isInteger(stack) || stack < 0 || stack >= placements.length || reported.has(stack)) return false;
+    let levels = 0;
+    for (let i = 0; i < n; i++) if (slots[i].stack === stack) { if (!body(i).sleeping) return false; levels++; }
+    reported.add(stack);
+    for (let i = 0; i < n; i++) {
+      if (slots[i].stack !== stack) continue;
+      const top = slots[i].level / Math.max(1, levels - 1), s = v * (0.4 + 0.6 * top), vx = Math.cos(a) * s, vz = Math.sin(a) * s;
+      const b = body(i);
+      C.rigidBody.wake(world, b);
+      C.rigidBody.setLinearVelocity(world, b, [vx, 0, vz]);
+      prevV[i * 3] = vx; prevV[i * 3 + 1] = 0; prevV[i * 3 + 2] = vz;   // so the shove itself does not read as an impact
+    }
+    return true;
+  }
+
   function reset() {
     for (let i = 0; i < n; i++) C.rigidBody.remove(world, body(i));
-    makeTyres(); sleepAll(); flags.awakeFor = 0;
+    makeTyres(); sleepAll(); flags.awakeFor = 0; reported.clear();
   }
 
   function pose(i, outPos, outQuat) { const b = body(i); outPos[0] = b.position[0]; outPos[1] = b.position[1]; outPos[2] = b.position[2]; outQuat[0] = b.quaternion[0]; outQuat[1] = b.quaternion[1]; outQuat[2] = b.quaternion[2]; outQuat[3] = b.quaternion[3]; return !b.sleeping; }
@@ -165,7 +187,7 @@ export function createTyrePhysics(C, placements, groundY, size = 60) {
     return { count: n, awake, asleep: n - awake, displaced, far, upright, fastest, settled: flags.warm };
   }
 
-  return { count: n, slots, step, reset, pose, poseSleeping, state, asleep, world };
+  return { count: n, slots, step, reset, pushStack, pose, poseSleeping, state, asleep, world };
 }
 
 // ---------- the look: low-poly tyres painted red and white like a track barrier, black rubber in the grooves and the hole, a grey rim ----------
@@ -231,7 +253,7 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
   mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh); scene.add(group);
   slots.forEach((s, i) => mesh.setColorAt(i, tint.setRGB(...PAINT[paintFor(s)])));   // the paint never changes, so it is uploaded once
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), pos = [0, 0, 0], quat = [0, 0, 0, 1];
-  const S = { phys: null, failed: false, loading: true, since: 0, steps: 0, lastHit: -1, disposed: false };
+  const S = { phys: null, failed: false, loading: true, since: 0, steps: 0, lastHit: -1, disposed: false, pending: new Map() };   // pending: #1418 shoves that arrived before the engine did, last write wins per stack
 
   function upload(all) {
     for (let i = 0; i < slots.length; i++) {
@@ -247,14 +269,25 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
   const ready = Promise.resolve().then(load).then((C) => {
     if (S.disposed) return;
     S.phys = createTyrePhysics(C, placements, groundY, opts.size);
+    for (const m of S.pending.values()) S.phys.pushStack(m.i, m.a, m.v);   // #1418: the shoves that arrived first
+    S.pending.clear();
     upload(true);
   }).catch((e) => { S.failed = true; console.warn('Tyre physics unavailable, the stacks stand still:', e && e.message); }).finally(() => { S.loading = false; });
+
+  // #1418: one shove from the network -- applied at once once the physics exists, queued until then; false only when the engine failed
+  function pushStack(i, a, v) {
+    if (S.failed) return false;
+    if (S.phys) return S.phys.pushStack(i, a, v);
+    S.pending.set(i, { i, a, v });
+    return true;
+  }
 
   // car: { x, y, z, th, vx, vz, l, w, h }; returns the fraction of speed the tyres took (0 .. slowCap), 0 while the engine is not there
   function step(dt, car) {
     if (!S.phys) return 0;
     try {
       const r = S.phys.step(dt, car); S.steps++;
+      for (const e of r.stacks) opts.onStack?.(e);   // #1418: this stack fell here, once
       upload(false);
       if (r.impact > 0 && opts.onImpact) { S.since += dt; if (S.since >= HITS.gap) { S.since = 0; opts.onImpact(r.impact); } } else S.since += dt;
       return r.slow;
@@ -266,5 +299,5 @@ export function createTyreStacks(scene, THREE, placements, groundHeightFn, opts 
     const base = S.phys ? S.phys.state() : { count: slots.length, awake: 0, asleep: slots.length, displaced: 0, far: 0, upright: slots.length, fastest: 0, settled: false };
     return { ...base, engine: S.phys ? 'ready' : S.failed ? 'failed' : 'loading', steps: S.steps, groundY };
   }
-  return { group, mesh, ready, step, reset, dispose, state, slots };
+  return { group, mesh, ready, step, reset, dispose, state, slots, pushStack };
 }

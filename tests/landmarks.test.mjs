@@ -97,7 +97,7 @@ test('LANDMARK_INFO has the #1417 targets: A3 bridge Mumpf, Fridolinskapelle, Rh
   assert.deepEqual(by('A3-Brücke Mumpf'), { name: 'A3-Brücke Mumpf', gemeinde: 'Mumpf', at: [-3385, 692], modern: true });
   assert.deepEqual(by('Rhein-Ufer Sisseln'), { name: 'Rhein-Ufer Sisseln', gemeinde: 'Sisseln', at: [1404.4, -425.5], look: [1401.4, -443.5] });
   assert.equal(by('Fridolinskapelle').building, 171822707);
-  assert.deepEqual(by('Flugplatz Schupfart').jump, [-1014.6, 4716.9]);
+  assert.deepEqual(by('Flugplatz Schupfart').draw, [-1014.6, 4716.9]);   // #1430: J lands beside the plane, the random draw keeps the road end
 });
 
 test('#46 entries resolve from their buildings, sort into their Gemeinde and are found accent-blind', () => {
@@ -314,7 +314,7 @@ test('landmarkEntries_LookPoint_IsPassedThrough (#102)', () => {
 
 test('#47: Flugplatz Schupfart sits in its own Gemeinde, between Münchwilen and Eiken', () => {
   const e = landmarkEntries(LANDMARK_INFO, { flugplatzSchupfart: { x: -1219.4, z: 4633.6 } }, []);
-  assert.deepEqual(e.find(x => x.n === 'Flugplatz Schupfart'), { n: 'Flugplatz Schupfart', g: 'Schupfart', x: -1219.4, z: 4633.6, j: [-1014.6, 4716.9] });   // #1417: J lands where Staffelweg starts, the airfield's own service roads are off the main network
+  assert.deepEqual(e.find(x => x.n === 'Flugplatz Schupfart'), { n: 'Flugplatz Schupfart', g: 'Schupfart', x: -1219.4, z: 4633.6, j: [-1117.3, 4684.8], look: [-1117.4, 4656.8], draw: [-1014.6, 4716.9] });   // #1629: J parks 7 m behind and 7.5 m left of the stand, looking 20 m ahead of the plane
   assert.deepEqual(gemeindenOf(e, GEMEINDEN), ['Wallbach', 'Zuzgen', 'Mumpf', 'Hellikon', 'Obermumpf', 'Bad Säckingen', 'Stein', 'Münchwilen', 'Schupfart', 'Eiken', 'Sisseln', 'Oeschgen', 'Frick', 'Murg']);   // #715: the Reformierte Kirche lists Stein in any world; #782: the village centres list their Gemeinden; #846: the Straussenfarm lists Sisseln (an at)
   assert.deepEqual(filterLandmarks(e, 'flugplatz', null).map(x => x.n), ['Flugplatz Schupfart']);
 });

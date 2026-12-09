@@ -1,0 +1,208 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
+  runwayFrame, onStrip, inRunwayKeep, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM } from '../plane.js';
+
+const DT = 1 / 60;
+const IDLE = { throttle: 0, bank: 0, pitch: 0 };
+const FULL = { throttle: 1, bank: 0, pitch: 0 };
+const run = (s, input, secs, ground = 0) => { for (let i = 0; i < Math.round(secs * 60); i++) s = stepPlane(s, input, DT, ground); return s; };
+const air = (o) => ({ x: 0, z: 0, y: 300, th: 0, v: 30, vy: 0, pitch: PLANE.trim, roll: 0, throttle: 0.5, ground: false, stalled: false, ...o });
+const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
+
+test('PLANE: the agreed flight constants (#1430 spec)', () => {
+  assert.deepEqual(PLANE, { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4, brake: 5, vRotate: 18, vLiftAuto: 23,
+    vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
+    rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
+    softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
+    reachCar: 12, reachFoot: 5 });
+  assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
+  assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
+  assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
+});
+
+test('planeInput: W/S throttle, A/D bank, Space/Shift pitch, touch buttons and stick, all clamped to [-1, 1]', () => {
+  assert.deepEqual(planeInput({}, {}), IDLE);
+  assert.deepEqual(planeInput({ KeyW: true, KeyD: true, Space: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
+  assert.deepEqual(planeInput({ ArrowDown: true, ArrowLeft: true, ShiftLeft: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25 });
+  assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1 });
+  assert.equal(planeInput({ KeyD: true }, { x: 1 }).bank, 1);
+  assert.equal(planeInput({ Space: true }, { y: 1 }).pitch, 1);
+});
+
+test('planeStart: on the ground, at rest, tail down, throttle 0', () => {
+  const s = planeStart(STAND, 260);
+  assert.deepEqual(s, { x: STAND.x, z: STAND.z, y: 260, th: STAND.th, v: 0, vy: 0, pitch: PLANE.groundPitch, roll: 0, throttle: 0, ground: true, stalled: false });
+});
+
+test('stepPlane: W held lifts off within 12 s and 250 m, at or above vRotate', () => {
+  const start = planeStart({ x: 0, z: 0, th: 0 }, 0);
+  let s = start, liftV = null;
+  for (let i = 0; i < 12 * 60; i++) {
+    const was = s.ground; s = stepPlane(s, FULL, DT, 0);
+    if (was && !s.ground && liftV === null) liftV = s.v;
+  }
+  assert.equal(s.ground, false);
+  assert.ok(liftV >= PLANE.vRotate, `lift-off at ${liftV}`);
+  assert.ok(Math.hypot(s.x - start.x, s.z - start.z) < 250, `distance ${Math.hypot(s.x, s.z)}`);
+});
+
+test('stepPlane: throttle 0 never leaves the ground', () => {
+  const s = run(planeStart({ x: 0, z: 0, th: 0 }, 0), { ...IDLE, pitch: 1 }, 30);
+  assert.equal(s.ground, true);
+  assert.equal(s.y, 0);
+});
+
+test('stepPlane: below vStall the plane stalls, ignores pull-up, noses down, and recovers with throttle within 6 s', () => {
+  let s = stepPlane(air({ v: 14 }), { throttle: 0, bank: 0, pitch: 1 }, DT, 0);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch < PLANE.trim, `pull-up ignored: pitch ${s.pitch}`);
+  s = run(air({ v: 14, throttle: 1, stalled: true }), { throttle: 1, bank: 0, pitch: 1 }, 6);
+  assert.equal(s.stalled, false);
+  const nose = run(air({ v: 10, y: 3000 }), IDLE, 2);
+  assert.ok(nose.pitch < 0 && nose.vy < 0, `nose ${nose.pitch} vy ${nose.vy}`);
+});
+
+test('stepPlane: bank-to-turn at g·tan(roll)/v', () => {
+  const s = stepPlane(air({ v: 30, roll: 0.5 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0);
+  close(s.th, 9.81 * Math.tan(0.5) / 30 * DT, 1e-6);
+});
+
+test('stepPlane: with no input, roll and pitch ease back towards level and trim', () => {
+  const s0 = air({ roll: 0.5, pitch: 0.3 });
+  const s = run(s0, { throttle: 0, bank: 0, pitch: 0 }, 1);
+  assert.ok(Math.abs(s.roll) < Math.abs(s0.roll));
+  assert.ok(Math.abs(s.pitch - PLANE.trim) < Math.abs(s0.pitch - PLANE.trim));
+});
+
+test('stepPlane: the ceiling is ground + maxAgl', () => {
+  const s = run(air({ y: 590, v: 45, throttle: 1 }), { throttle: 1, bank: 0, pitch: 1 }, 30, 0);
+  assert.ok(s.y <= PLANE.maxAgl + 1e-9, `y ${s.y}`);
+});
+
+test('stepPlane: S at throttle 0 on the ground brakes, never below 0', () => {
+  const s0 = { ...planeStart({ x: 0, z: 0, th: 0 }, 0), v: 10 };
+  let s = stepPlane(s0, { throttle: -1, bank: 0, pitch: 0 }, DT, 0);
+  assert.ok(s.v < s0.v);
+  s = run(s, { throttle: -1, bank: 0, pitch: 0 }, 10);
+  assert.equal(s.v, 0);
+});
+
+test('boundsTurn: null inside BOUNDS, a bank towards the stand outside', () => {
+  assert.equal(boundsTurn({ x: 0, z: 0, th: 0 }), null);
+  const east = boundsTurn({ x: BOUNDS.x1 + 10, z: STAND.z, th: 0 });
+  assert.equal(typeof east, 'number');
+  assert.notEqual(east, 0);
+  assert.equal(boundsTurn({ x: BOUNDS.x1 + 10, z: STAND.z, th: Math.PI }), 0);   // already pointing home: wings level
+  // flying north (th = -π/2) at the east edge: home lies west, so turning left (th falling) is the short way
+  assert.ok(boundsTurn({ x: BOUNDS.x1 + 10, z: STAND.z, th: -Math.PI / 2 }) < 0);
+});
+
+test('planeLoad: 0.3 idle up to 0.9 at full throttle', () => {
+  close(planeLoad(0), 0.3, 1e-12);
+  close(planeLoad(1), 0.9, 1e-12);
+});
+
+const [AX, AZ] = RUNWAY.a, [BX, BZ] = RUNWAY.b;
+const LEN = Math.hypot(BX - AX, BZ - AZ), UX = (BX - AX) / LEN, UZ = (BZ - AZ) / LEN;   // along a → b
+const strip = (along, cross = 0) => [AX + UX * along - UZ * cross, AZ + UZ * along + UX * cross];
+
+test('runwayFrame: along from threshold 07, cross off the centreline, the measured length', () => {
+  const f = runwayFrame(...strip(100, 7));
+  close(f.along, 100, 1e-9); close(f.cross, 7, 1e-9); close(f.len, 529.4, 0.1);
+});
+
+test('onStrip: both thresholds and the middle count; 50 m past b and 30 m off the centreline do not', () => {
+  assert.equal(onStrip(AX, AZ), true);
+  assert.equal(onStrip(BX, BZ), true);
+  assert.equal(onStrip((AX + BX) / 2, (AZ + BZ) / 2), true);
+  assert.equal(onStrip(...strip(LEN + 50)), false);
+  assert.equal(onStrip(...strip(LEN / 2, 30)), false);
+});
+
+test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashes', () => {
+  const down = (o) => ({ ...air({ y: 0, ground: true, pitch: 0.05 }), ...o });
+  assert.equal(touchdown(down({ vy: -1.5 }), true), 'landed');
+  assert.equal(touchdown(down({ vy: -3.5 }), true), 'hard');
+  assert.equal(touchdown(down({ vy: -6 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5, roll: 0.4 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
+  assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
+});
+
+test('inRunwayKeep: the strip plus 5 m and the stand keep props off; 60 m off is free', () => {
+  assert.equal(inRunwayKeep(STAND.x, STAND.z), true);
+  assert.equal(inRunwayKeep(...strip(200)), true);
+  assert.equal(inRunwayKeep(...strip(200, RUNWAY.width / 2 + 4)), true);
+  assert.equal(inRunwayKeep(...strip(200, 60)), false);
+  assert.equal(inRunwayKeep(...strip(200, 60), 50), true);   // a big prop's radius reaches in
+});
+
+test('planeHits: inside a box footprint below its top hits; above it, bridges and switched-off boxes do not', () => {
+  const box = { x: 0, z: 0, hw: 5, hd: 5, c: 1, s: 0, h: 30 };
+  assert.equal(planeHits([box], 6, 0, 10), true);   // within hitMargin of the wall
+  assert.equal(planeHits([box], 0, 0, 31), false);
+  assert.equal(planeHits([box], 20, 0, 10), false);
+  assert.equal(planeHits([{ ...box, bridge: true }], 0, 0, 10), false);
+  assert.equal(planeHits([{ ...box, off: true }], 0, 0, 10), false);
+});
+
+test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {
+  assert.equal(planeKeyAction('KeyE'), 'leave');
+  assert.equal(planeKeyAction('KeyR'), 'reset');
+  for (const k of ['KeyF', 'KeyC', 'KeyO', 'KeyI']) assert.equal(planeKeyAction(k), 'block', k);
+  assert.equal(planeKeyAction('KeyT'), 'pass');
+  assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
+});
+
+test('CUB: the model rests on both wheels at groundPitch', () => {
+  close(Math.atan((CUB.mainY - CUB.tailY) / (CUB.mainX - CUB.tailX)), PLANE.groundPitch, 0.01);
+  assert.equal(CUB.span, 10.7);
+});
+
+test('index.html: a hidden #planeplate after #speedplate, red while stalled (#1430)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate" class="plate"[^>]*\bhidden\b/);
+  assert.match(html, /#planeplate\.stall\{[^}]*color:/);
+});
+
+test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {
+  let s = air({ y: 2, v: 25, vy: -1.5, pitch: Math.asin(-1.5 / 25), throttle: 0 }), touched = null;
+  for (let i = 0; i < 4 * 60 && !touched; i++) { const was = s.ground; s = stepPlane(s, IDLE, DT, 0); if (!was && s.ground) touched = s; }
+  assert.ok(touched, `still airborne at y ${s.y}`);
+  assert.equal(touchdown(touched, true), 'landed');
+});
+
+test('stepPlane: below vFull without enough pitch the plane sinks, at vFull and above it does not', () => {
+  assert.ok(stepPlane(air({ v: 18, pitch: 0, throttle: 0.5 }), { ...IDLE, throttle: 0 }, DT, 0).vy < 0);
+  assert.ok(stepPlane(air({ v: 30, pitch: 0.05, throttle: 0.5 }), IDLE, DT, 0).vy > 0);
+});
+
+test('game.js: in the plane no context action, the mirror stays off and the pontoon prompt is not offered (#1430 review)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+  assert.match(src, /function contextAction\(\) \{\n\s*if \(PLANE\.on\) return null;/);
+  assert.match(src, /flying: FLY\.on \|\| FOOT\.on \|\| PLANE\.on/);
+  assert.equal((src.match(/!FLY\.on && !PLANE\.on && atRhineBank\(pontoonEnv\(\)/g) || []).length, 3);
+});
+
+test('strings: the plane hint says Space lifts her off at 65 km/h, in both languages (#1430 review)', async () => {
+  const { STRINGS } = await import('../strings.js');
+  assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
+  assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+});
+
+test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over the plane (#1629)', async () => {
+  const { HELI, heliChaseFrom, heliChaseStep } = await import('../heli.js');
+  assert.deepEqual(PLANE_CAM, { camDist: 10, camH: 3, camAhead: 4, camUp: 2.2, camRate: 8.5, camSpeedRate: 3 });
+  assert.ok(PLANE_CAM.camDist < HELI.camDist && PLANE_CAM.camH < HELI.camH, 'closer and lower than the heli cam');
+  const p = { x: 0, y: 0, z: 0 }, th = 0.7;
+  const settled = (v) => { let c = heliChaseFrom({ x: 20, y: 10, z: 20 }, p, th, PLANE_CAM);
+    for (let i = 0; i < 600; i++) c = heliChaseStep(c, p, th, v, DT, PLANE_CAM); return c; };
+  const c = settled(0);
+  close(c.pos.x, -10 * Math.cos(th), 0.05, 'pos.x'); close(c.pos.y, 3, 0.05, 'pos.y'); close(c.pos.z, -10 * Math.sin(th), 0.05, 'pos.z');
+  close(c.look.x, 4 * Math.cos(th), 0.05, 'look.x'); close(c.look.y, 2.2, 0.05, 'look.y'); close(c.look.z, 4 * Math.sin(th), 0.05, 'look.z');
+  close(Math.hypot(settled(50).pos.x, settled(50).pos.z), 17.5, 0.1, 'the distance grows with speed');
+});

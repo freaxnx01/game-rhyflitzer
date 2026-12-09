@@ -1,0 +1,317 @@
+{
+  "hauptbahnhof": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/hauptbahnhof.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      },
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_A0FE4398-0C2C-4A77-976B-4F83D14169A0"
+    ],
+    "zmax": 433.82,
+    "resolved_at": "2026-12-08T21:21:53+00:00"
+  },
+  "landesmuseum": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/landesmuseum.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      }
+    ],
+    "gml_ids": [
+      "ID_305B53F2-51ED-42E4-AE50-B150AE2885CC"
+    ],
+    "zmax": 456.24,
+    "resolved_at": "2026-12-08T21:30:51+00:00"
+  },
+  "grossmuenster": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/grossmuenster.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_672464AC-841B-4A97-B026-71395BDBFE9F"
+    ],
+    "zmax": 472.33,
+    "resolved_at": "2026-12-08T21:39:08+00:00"
+  },
+  "eth-hauptgebaeude": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/eth-hauptgebaeude.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_3D4CB4D4-73E1-4122-A9D2-A0166479C78A"
+    ],
+    "zmax": 499.31,
+    "resolved_at": "2026-12-08T21:47:07+00:00"
+  },
+  "sternwarte-urania": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/sternwarte-urania.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_8394BA15-9EF1-4443-AFE6-2D34B10C3149"
+    ],
+    "zmax": 460.36,
+    "resolved_at": "2026-12-08T21:55:18+00:00"
+  },
+  "fraumuenster": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/fraumuenster.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_13544A1E-8F9D-4201-9DE5-1099793C62AB"
+    ],
+    "zmax": 484.78,
+    "resolved_at": "2026-12-09T09:24:08+00:00"
+  },
+  "st-peter": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/st-peter.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_4CECFDE3-A4E5-4411-A56F-01C4D3C015BD",
+      "ID_9A1A9DBA-EA73-4A5E-8D18-86B05DC5157E"
+    ],
+    "zmax": 478.6,
+    "resolved_at": "2026-12-09T09:31:43+00:00"
+  },
+  "opernhaus": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/opernhaus.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_D8B33F55-0C78-4598-AF5F-6243297884E7"
+    ],
+    "zmax": 440.97,
+    "resolved_at": "2026-12-09T12:51:42+00:00"
+  },
+  "kunsthaus": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/kunsthaus.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_A4B314D1-3552-4B2E-BF7C-4C4EEC16379C"
+    ],
+    "zmax": 452.75,
+    "resolved_at": "2026-12-09T12:57:22+00:00"
+  },
+  "kunsthaus-erweiterung": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/kunsthaus-erweiterung.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_BFE365CF-DBA2-47B0-A8C8-A87AD3791DBD"
+    ],
+    "zmax": 444.47,
+    "resolved_at": "2026-12-09T13:03:56+00:00"
+  },
+  "rathaus": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/rathaus.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_40629ED1-6743-4A20-92F6-CA05B599848E"
+    ],
+    "zmax": 429.7,
+    "resolved_at": "2026-12-09T13:09:39+00:00"
+  },
+  "wasserkirche": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/wasserkirche.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_3A36D013-C220-4633-9D28-57901A11F9BE"
+    ],
+    "zmax": 442.33,
+    "resolved_at": "2026-12-09T13:17:19+00:00"
+  },
+  "helmhaus": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/helmhaus.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_758EC652-65E7-4408-A721-57B64C8DED78"
+    ],
+    "zmax": 432.35,
+    "resolved_at": "2026-12-09T13:22:23+00:00"
+  },
+  "prime-tower": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/prime-tower.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      }
+    ],
+    "gml_ids": [
+      "ID_85D5F868-817F-4596-B09E-1BF7FE23728B"
+    ],
+    "zmax": 530.21,
+    "resolved_at": "2026-12-09T13:32:15+00:00"
+  },
+  "mobimo-tower": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/mobimo-tower.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-14",
+        "asset": "swissbuildings3d_3_0_2025_1091-14_2056_5728.citygml.zip",
+        "multihash": "1220A0DC1E6914A8DC1A0148A312FF4F69F2533AC5C594079DEBF1F73521D61D3DDB"
+      },
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      }
+    ],
+    "gml_ids": [
+      "ID_0A974ED3-AA5C-42B1-AB74-64E5D99998F8"
+    ],
+    "zmax": 486.87,
+    "resolved_at": "2026-12-09T13:41:37+00:00"
+  },
+  "tonhalle": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/tonhalle.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_01AA3D33-58D7-4D3B-8E68-A3177EC47A4F"
+    ],
+    "zmax": 431.94,
+    "resolved_at": "2026-12-09T13:48:44+00:00"
+  },
+  "schauspielhaus-pfauen": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/schauspielhaus-pfauen.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_00EE4A24-BC0C-4E70-9AAB-8320CF8C6696"
+    ],
+    "zmax": 442.67,
+    "resolved_at": "2026-12-09T13:55:34+00:00"
+  },
+  "kirche-enge": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/kirche-enge.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-41",
+        "asset": "swissbuildings3d_3_0_2025_1091-41_2056_5728.citygml.zip",
+        "multihash": "122012BED8111BE75F6008FBD3EA8AAD7494C406ACB1837710AEE26F616FE5F63239"
+      }
+    ],
+    "gml_ids": [
+      "ID_F5E1066C-DD95-4F7D-8233-0A2260A30A99"
+    ],
+    "zmax": 492.55,
+    "resolved_at": "2026-12-09T14:00:45+00:00"
+  },
+  "liebfrauenkirche": {
+    "mode": "block",
+    "output": "poc/webgpu-zuerich/assets/landmarks/liebfrauenkirche.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2025_1091-23",
+        "asset": "swissbuildings3d_3_0_2025_1091-23_2056_5728.citygml.zip",
+        "multihash": "12203F476B03E87A311DC8DBB9B7E08ECE450CE9AF3616FA025AAC97AE92B97BA3E9"
+      }
+    ],
+    "gml_ids": [
+      "ID_0379A407-3997-459C-AC8F-8F74B53BC0E4"
+    ],
+    "zmax": 478.92,
+    "resolved_at": "2026-12-09T14:03:33+00:00"
+  }
+}
