@@ -110,7 +110,7 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView } from './camera.js';
-import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync
+import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
 import { SHADOW, shadowSize, shadowAlpha, groundTilt, sunShift, shadowOpacity, shadowShown } from './shadow.js';
@@ -497,10 +497,14 @@ const ownsEnd = (b, x, z) => { const e = pastEnd(b.r.pts, x, z); return e === 0 
 // #137: a hero span is drawn (deck, rails) on one straight chord, but its OSM pieces bend up to 1.55 m off it. A point between the
 // drawn rails is deck, measured against the chord, for the hero piece nearest to it (whose surface hAt draws there)
 function inHeroDeck(b, x, z, d) { const h = b.hero; if (!h) return false; const [t, s] = bridgeLocal(h, x, z); if (t < 0 || t > h.len || Math.abs(s) > h.hw) return false; return h.pcs.every(o => o === b || nearestOnPolyline(o.r.pts, x, z).d >= d); }
-// #100: the one runtime pontoon bridge; declared before onBridge, which already runs while the world is built
-const PONTOON = { deck: null, error: null, group: null };
+// #100/#1415: the runtime pontoon bridges, one per player (owner = the lobby player id, host 0, solo 0); declared before
+// onBridge, which already runs while the world is built. Each entry is { deck, group }.
+const PONTOON = { decks: new Map(), error: null };
+const ownerId = () => (NET.session && NET.you != null ? NET.you : 0);   // A3: the lobby player id, solo 0
+const decksOnly = () => new Map([...PONTOON.decks].map(([o, e]) => [o, e.deck]));
+const ownDeck = () => PONTOON.decks.get(ownerId())?.deck ?? null;
 function onBridge(x, z, y) {
-  const ph = pontoonHit(PONTOON.deck, x, z, y); if (ph) return ph;
+  for (const e of PONTOON.decks.values()) { const ph = pontoonHit(e.deck, x, z, y); if (ph) return ph; }
   // an abutment (#78) is solid ground at any height: nothing drives under one, so a car or a J spot lands on it, not on the bank road it buries
   if (L) { let fill = null;
     for (const b of gridQuery(BRIDGE_GRID, x, z, 1)) {
@@ -5446,7 +5450,7 @@ function footBlocks(o, x, z, y, under) {
   if (o.bridge) return y >= (o.y0 ?? 0.4);
   if (y >= o.h - 0.05) return false;
   if (buriedSolid(o, terrainH(x, z))) return false;   // #1200
-  return !(o.forest && PONTOON.deck && pontoonCorridor(PONTOON.deck, x, z));
+  return !(o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z)));
 }
 const footSolids = (x, z) => [...gridQuery(OBB_GRID, x, z, WALKER.radius + 2)].filter(o => !o.off && !o.carOnly && !(o.bodenacker6 && INT.bodyOff) && !(o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)).concat((FOOT.car ? [parked()] : []), POSTAUTO.colliders);   // #567: carOnly colliders (the Plattform core) are not the walker's; #500: Postautos too
 function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInside(); if (waterLevelAt(x, z, y) !== null) return false; return !footSolids(x, z).some(o => footBlocks(o, x, z, y, under) && colliderPush(o, x, z, WALKER.radius)); }
@@ -5666,37 +5670,46 @@ const CAM_NEAR = { out: 0.5, indoors: 0.05 };
 function setCameraNear(near) { if (camera.near === near) return; camera.near = near; camera.updateProjectionMatrix(); }
 function footCamera(dt) { const steady = !FOOT.hover && FOOT.vy === 0 && !LIFT_RIDE.busy; FOOT.eye = easeEye(FOOT.eye, P.y, steady, dt); FOOT.view = easeLook(FOOT.view, P.th, FOOT.pitch, dt); const v = footView(P.x, P.y + FOOT.eye.off, P.z, FOOT.view.th, FOOT.view.pitch, WALKER.eye, CAM.back); camPos.set(...v.eye); camera.position.copy(camPos); camera.lookAt(...v.at); setCameraNear(INT.indoors ? CAM_NEAR.indoors : CAM_NEAR.out); }   // #895: the view trails the body's heading by LOOK_EASE.tau (~40 ms); movement and aim keep the undamped P.th
 // #100: pontoon bridge (U). Rules in pontoon.js; here the world adapters, the key, the step and the hooks (meshes: buildPontoonMeshes below)
-const pontoonEnv = () => ({ dist: riverDist, nameAt: L ? (x, z) => WATER.nameAt(x, z) : () => 'Rhein', waterLevel: (x, z) => (L && REAL ? WATER.levelAt(x, z) : 0) ?? 0, roadAt: (x, z) => roadDist(x, z) <= 0, bridgeNear: L ? (x, z) => [...gridQuery(BRIDGE_GRID, x, z, PONTOON_CFG.bridgeClear)].some(b => b.kind !== 'rail' && nearestOnPolyline(b.r.pts, x, z).d <= PONTOON_CFG.bridgeClear) : (x, z) => BRIDGES.some(b => segDist(x, z, ...b.a, ...b.b) <= PONTOON_CFG.bridgeClear), ground: (x, z) => groundH(x, z, 1e4) });
+// #1415 A7: a new deck may not start within bridgeClear of another player's deck (the own one is excluded, so a move can reuse its spot)
+const nearOtherDeck = (x, z) => [...PONTOON.decks].some(([o, e]) => o !== ownerId() && segDist(x, z, e.deck.a[0], e.deck.a[1], e.deck.b[0], e.deck.b[1]) <= PONTOON_CFG.bridgeClear);
+const pontoonEnv = () => ({ dist: riverDist, nameAt: L ? (x, z) => WATER.nameAt(x, z) : () => 'Rhein', waterLevel: (x, z) => (L && REAL ? WATER.levelAt(x, z) : 0) ?? 0, roadAt: (x, z) => roadDist(x, z) <= 0, bridgeNear: (x, z) => (L ? [...gridQuery(BRIDGE_GRID, x, z, PONTOON_CFG.bridgeClear)].some(b => b.kind !== 'rail' && nearestOnPolyline(b.r.pts, x, z).d <= PONTOON_CFG.bridgeClear) : BRIDGES.some(b => segDist(x, z, ...b.a, ...b.b) <= PONTOON_CFG.bridgeClear)) || nearOtherDeck(x, z), ground: (x, z) => groundH(x, z, 1e4) });
 const PONTOON_ERR = { noBank: 'pontoonNoBank', noFarBank: 'pontoonNoFarBank', hasBridge: 'pontoonHasBridge' };
-// #1190: in a session a guest does not build itself -- it asks the host and waits for the sync (A6, one round trip), so
-// two lay requests can never build two bridges. The host (also a player) applies locally and broadcasts.
+// #1190/#1415: in a session a guest does not build itself -- it asks the host and waits for the sync (A6, one round trip),
+// so two lay requests can never build two bridges. The host (also a player) applies locally and broadcasts. U near any
+// deck takes the nearest one down, whoever laid it; at a bank with none near it lays or moves the player's own deck.
 function pressPontoon() {
   if ($('overlay').hidden === false || FLY.on) return;
   const guest = NET.session && NET.link && NET.role === 'G';
-  const standing = PONTOON.deck && nearDeck(PONTOON.deck, P.x, P.z);
-  if (PONTOON.deck) {
-    if (standing) { if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'take' }); return; } PONTOON.deck = togglePontoon(PONTOON.deck); toast(tr(PONTOON.deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event); }
-    else { const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null; if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; } movePontoon(line); }
+  const near = nearestDeck(decksOnly(), P.x, P.z);
+  if (near !== null) {
+    if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'take', o: near }); return; }
+    takePontoon(near);
   } else {
-    const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null; if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; } PONTOON.deck = line; buildPontoonMeshes(line); toast(tr('pontoonBuilding'), TOAST_S.event);
+    const line = crossingLine(pontoonEnv(), P.x, P.z); if (line.error) { PONTOON.error = line.error; toast(tr(PONTOON_ERR[line.error])); return; } PONTOON.error = null;
+    if (guest) { NET.link.send(HOST_ID, { type: 'pontoon', op: 'lay', d: deckToWire(line) }); return; }
+    if (PONTOON.decks.has(ownerId())) movePontoon(ownerId(), line); else layPontoon(ownerId(), line);
   }
   if (NET.session && NET.link) netBroadcastPontoon();
 }
-function stepPontoonWorld(dt) { if (!PONTOON.deck) return; PONTOON.deck = stepPontoon(PONTOON.deck, dt); if (!PONTOON.deck) { freePontoon(); return; } updatePontoonMeshes(PONTOON.deck); }
-// #1278: replace the standing deck by a fresh line at this bank; the toast names where the old one stood (its near end's road)
-function movePontoon(line) {
-  const old = PONTOON.deck, where = roadNameAt(gridQuery(ROAD_GRID, old.a[0], old.a[1], 1), old.a[0], old.a[1]);
-  PONTOON.deck = line; buildPontoonMeshes(line);
-  toast(tr('pontoonMoved', where), TOAST_S.event);
+function stepPontoonWorld(dt) { for (const [owner, e] of [...PONTOON.decks]) { e.deck = stepPontoon(e.deck, dt); if (!e.deck) { freePontoon(owner); PONTOON.decks.delete(owner); continue; } updatePontoonMeshes(owner); } }
+// #1415: the local player's own actions, per owner -- the host handler calls these with the sender's slot instead
+function layPontoon(owner, line) { PONTOON.decks.set(owner, { deck: line, group: null }); buildPontoonMeshes(owner); toast(tr('pontoonBuilding'), TOAST_S.event); }
+// #1278: replace the owner's deck by a fresh line at this bank; the toast names where the old one stood (its near end's road)
+function movePontoon(owner, line) {
+  const old = PONTOON.decks.get(owner)?.deck, where = roadNameAt(gridQuery(ROAD_GRID, old.a[0], old.a[1], 1), old.a[0], old.a[1]);
+  PONTOON.decks.get(owner).deck = line; buildPontoonMeshes(owner);
+  if (owner === ownerId()) toast(tr('pontoonMoved', where), TOAST_S.event);   // #1415: only the player whose bridge moved is told where it stood
 }
-window.__mm.pontoon = () => { const d = PONTOON.deck, prompt = pontoonPrompt(d, !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearDeck(d, P.x, P.z)); return d ? { on: true, built: d.built, dir: d.dir, len: d.len, a: { x: d.a[0], z: d.a[1] }, b: { x: d.b[0], z: d.b[1] }, bOnRoad: roadDist(d.b[0], d.b[1]) <= 0, deckH: d.deckH, nBays: d.nBays, prompt, error: PONTOON.error } : { on: false, prompt, error: PONTOON.error }; };
+// #1190 A11: no occupancy check -- a deck under a car comes down on purpose; a car on its water bays falls into the Rhine (#1415)
+function takePontoon(owner) { const e = PONTOON.decks.get(owner); if (!e) return; e.deck = togglePontoon(e.deck); toast(tr(e.deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event); }
+window.__mm.pontoon = () => { const d = ownDeck(), prompt = pontoonPrompt(d, !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null), all = [...PONTOON.decks].map(([owner, e]) => ({ owner, built: e.deck.built, dir: e.deck.dir, a: { x: e.deck.a[0], z: e.deck.a[1] }, b: { x: e.deck.b[0], z: e.deck.b[1] } })); return d ? { on: true, built: d.built, dir: d.dir, len: d.len, a: { x: d.a[0], z: d.a[1] }, b: { x: d.b[0], z: d.b[1] }, bOnRoad: roadDist(d.b[0], d.b[1]) <= 0, deckH: d.deckH, nBays: d.nBays, prompt, all, error: PONTOON.error } : { on: false, prompt, all, error: PONTOON.error }; };
 window.__mm.pontoonSim = (secs) => { for (let i = 0; i < secs * 60; i++) stepPontoonWorld(1 / 60); return window.__mm.pontoon(); };
 window.__mm.pressPontoon = () => pressPontoon();
 // pontoon look: olive-grey deck slabs, drab hulls under the floating bays, trestle legs under the ramp bays, posts and a rail bar. Own materials, like the helicopter: not part of the merged MESH roles
 const PONTOON_MAT = { deck: new THREE.MeshLambertMaterial({ color: 0x6e6a50 }), hull: new THREE.MeshLambertMaterial({ color: 0x4b5a3a }), rail: new THREE.MeshLambertMaterial({ color: 0x9a9d86 }) };
 const pontoonPart = (w, h, d, x, y, z, mat, tilt = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.z = tilt; m.castShadow = true; return m; };
-function buildPontoonMeshes(d) {
-  freePontoon(); const g = new THREE.Group(), rot = Math.atan2(d.uz, d.ux);
+function buildPontoonMeshes(owner) {
+  freePontoon(owner); const e = PONTOON.decks.get(owner), d = e.deck, g = new THREE.Group(), rot = Math.atan2(d.uz, d.ux);
   for (const f of bayFrames(d)) {   // bay frame: local +x along the deck, +z across it (rotation.y = -rot, as box() does)
     const bay = new THREE.Group(), len = f.t1 - f.t0, ym = (f.y0 + f.y1) / 2, tilt = Math.atan2(f.y1 - f.y0, len); bay.position.set(f.x, 0, f.z); bay.rotation.y = -rot;
     bay.add(pontoonPart(len, 0.3, d.hw * 2, 0, ym - 0.15, 0, PONTOON_MAT.deck, tilt));
@@ -5705,24 +5718,29 @@ function buildPontoonMeshes(d) {
     else for (const s of [-1, 1]) { const gy = terrainH(f.x - d.uz * s * 1.5, f.z + d.ux * s * 1.5), top = ym - 0.3, h = Math.max(0.1, top - gy); bay.add(pontoonPart(0.3, h, 0.3, 0, top - h / 2, s * 1.5, PONTOON_MAT.hull)); }
     bay.visible = false; g.add(bay);
   }
-  scene.add(g); PONTOON.group = g; updatePontoonMeshes(d);
+  scene.add(g); e.group = g; updatePontoonMeshes(owner);
 }
-function updatePontoonMeshes(d) { if (!PONTOON.group) return; PONTOON.group.children.forEach((bay, i) => { bay.visible = bayVisible(d, i); bay.position.y = bayDrop(d, i); }); }
-function freePontoon() { if (!PONTOON.group) return; PONTOON.group.traverse(o => o.geometry?.dispose()); scene.remove(PONTOON.group); PONTOON.group = null; }
+function updatePontoonMeshes(owner) { const e = PONTOON.decks.get(owner); if (!e?.group) return; e.group.children.forEach((bay, i) => { bay.visible = bayVisible(e.deck, i); bay.position.y = bayDrop(e.deck, i); }); }
+function freePontoon(owner) { const e = PONTOON.decks.get(owner); if (!e?.group) return; e.group.traverse(o => o.geometry?.dispose()); scene.remove(e.group); e.group = null; }
 // #1190: adopt the host's pontoon sync -- the guest's world becomes the host's, whatever it had (a fresh line rebuilds
 // the meshes, the same line only updates built/dir). Each device runs its own stepPontoonWorld from there (A4).
-function adoptPontoon(w) {
-  if (!w) { PONTOON.deck = null; freePontoon(); return; }
-  const deck = deckFromWire(w), had = PONTOON.deck;
-  const sameLine = had && had.a[0] === deck.a[0] && had.a[1] === deck.a[1] && had.b[0] === deck.b[0] && had.b[1] === deck.b[1];
-  if (sameLine) { PONTOON.deck = { ...had, built: deck.built, dir: deck.dir }; updatePontoonMeshes(PONTOON.deck); }
-  else { PONTOON.deck = deck; buildPontoonMeshes(deck); }
-  if (!had || had.dir !== deck.dir) toast(tr(deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event);   // a bridge appeared, or its direction flipped
-  else if (!sameLine) { const where = roadNameAt(gridQuery(ROAD_GRID, had.a[0], had.a[1], 1), had.a[0], had.a[1]); toast(tr('pontoonMoved', where), TOAST_S.event); }   // #1278: it moved -- name where the old one stood (its near end's road); the sync is the only path guests take, so the move toast must land here too
+// #1415: one deck per owner; an owner missing from the list is freed, pontoonMoved toasts only for the guest's own move.
+function adoptPontoon(ds) {
+  const next = new Map(ds.map((w) => [w.o, deckFromWire(w)]));
+  for (const owner of [...PONTOON.decks.keys()]) if (!next.has(owner)) { freePontoon(owner); PONTOON.decks.delete(owner); }
+  for (const [owner, deck] of next) {
+    const had = PONTOON.decks.get(owner)?.deck ?? null;
+    const sameLine = had && had.a[0] === deck.a[0] && had.a[1] === deck.a[1] && had.b[0] === deck.b[0] && had.b[1] === deck.b[1];
+    if (!had) { PONTOON.decks.set(owner, { deck, group: null }); buildPontoonMeshes(owner); }
+    else if (sameLine) { PONTOON.decks.get(owner).deck = { ...had, built: deck.built, dir: deck.dir }; updatePontoonMeshes(owner); }
+    else { PONTOON.decks.get(owner).deck = deck; buildPontoonMeshes(owner); }
+    if (!had || had.dir !== deck.dir) toast(tr(deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event);   // a bridge appeared, or its direction flipped
+    else if (!sameLine && owner === ownerId()) { const where = roadNameAt(gridQuery(ROAD_GRID, had.a[0], had.a[1], 1), had.a[0], had.a[1]); toast(tr('pontoonMoved', where), TOAST_S.event); }   // #1278: it moved -- name where the old one stood (its near end's road); the sync is the only path guests take, so the move toast must land here too
+  }
 }
 // #1190: the host's pontoon state to everyone in the session -- at a lay, a take and the drive's start (A2: late joiners)
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
-function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.deck ? { d: deckToWire(PONTOON.deck) } : {}) }); }
+function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.decks.size ? { ds: [...PONTOON.decks].map(([o, e]) => ({ o, ...deckToWire(e.deck) })) } : {}) }); }
 function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.z), floor = heliFloor(ground, gridQuery(OBB_GRID, P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = LEVELS.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
   const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
   P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; FLY.v = s.v; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
@@ -6163,7 +6181,7 @@ const YAW_GAIN = 1.0, YAW_CLAMP = 0.05;
 // steering turns the car the other way in reverse; across a standstill of the forward speed it fades through zero instead of
 // flipping, or a car sliding sideways (handbrake turn: forward speed ~0) flips its own sign with each step and shakes left-right
 const STEER_FADE = 2;   // m/s
-function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && PONTOON.deck && pontoonCorridor(PONTOON.deck, P.x, P.z)) continue; /* #100: the pontoon's ends lie in the woods */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
+function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z))) continue; /* #100: the pontoon's ends lie in the woods */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
 function stepCar(dt) {
   LIGHTS.braking = false;   // #230: reset every step so it never sticks (airborne, flying, coasting)
   if (LIFT_RIDE.busy) { P.vx = P.vz = P.vy = 0; car.position.set(P.x, P.y, P.z); return; }   // #277: input is locked for the ride
@@ -7214,12 +7232,13 @@ function netHostMessage(peerId, msg) {
   if (msg.type === 'ping') { NET.link.send(peerId, { type: 'pong', a: msg.a, b: performance.now() }); return; }   // #835: the host's clock is the session's clock
   if (msg.type === 'knock') { if (!knockAllowed(knockSeen, id, msg.k !== undefined ? msg.k + '#' + msg.i : msg.s, performance.now())) { NET.bad++; return; } netFallKnock(msg); netHearKnock(id, msg.s, msg.l); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, knockMsg(msg.s, msg.l, msg, id)); return; }   // #1112: the host stamps the sender's slot, an id in the guest's message is never trusted (like netPose); #1179: the host's own per-slot, per-sound gate drops a flood before it is played or relayed; #1191: gated per prop, so a pile reaches everyone
   if (msg.type === 'flare') { if (!flareAllowed(flareSeen, id, performance.now())) { NET.bad++; return; } netFlare(id, msg); for (const other of NET.slots.keys()) if (other !== peerId) NET.link.send(other, { type: 'flare', x: msg.x, y: msg.y, z: msg.z, id }); return; }   // #1280: the host stamps the sender's slot (an id in a guest's message is never trusted) and gates one flare per slot per hostGap
-  if (msg.type === 'pontoon') {   // #1190: the host holds the truth -- one lay while none stands (as locally), one take while one stands (anyone's, A1), a guest's sync is never an input; #1278: a lay while a deck stands moves it
+  if (msg.type === 'pontoon') {   // #1190/#1415: the host holds the truth, one bridge per player -- a lay lays or moves the sender's own deck (the owner is the sender's slot, never an id in the message, A3), a take names its target's owner and needs that deck to stand, a guest's sync is never an input
     if (msg.op === 'sync' || !pontoonAllowed(pontoonSeen, id, performance.now())) { NET.bad++; return; }
-    const op = pontoonHostOp(!!PONTOON.deck, msg.op);
-    if (op === 'lay') { PONTOON.deck = deckFromWire(msg.d); buildPontoonMeshes(PONTOON.deck); toast(tr('pontoonBuilding'), TOAST_S.event); }
-    else if (op === 'move') { movePontoon(deckFromWire(msg.d)); }
-    else if (op === 'take') { PONTOON.deck = togglePontoon(PONTOON.deck); toast(tr(PONTOON.deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event); }   // A11: no occupancy check -- a deck under a car comes down on purpose
+    const owner = id;   // the sender's slot: the lay's owner is stamped here, never read from the message (A3)
+    const op = pontoonHostOp(PONTOON.decks.has(owner), msg.op, msg.o !== undefined && PONTOON.decks.has(msg.o));
+    if (op === 'lay') layPontoon(owner, deckFromWire(msg.d));
+    else if (op === 'move') movePontoon(owner, deckFromWire(msg.d));
+    else if (op === 'take') takePontoon(msg.o);   // A11: no occupancy check -- a deck under a car comes down on purpose
     else return;                                             // a take with none: nothing changes
     netBroadcastPontoon(); return;
   }
@@ -7260,7 +7279,7 @@ function netHostDrop(peerId) {
 function netGuestMessage(msg) {
   if (msg.type === 'knock') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) { netFallKnock(msg); netHearKnock(msg.id, msg.s, msg.l); } else NET.bad++; return; }   // #1112: a knock arrives only through the host, and only with its stamped id of another player
   if (msg.type === 'flare') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) netFlare(msg.id, msg); else NET.bad++; return; }   // #1280: a flare arrives only through the host, and only with its stamped id of another player
-  if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.d ?? null); else NET.bad++; return; }   // #1190: the pontoon bridge arrives only through the host's sync -- a lay/take a guest receives is not its to apply
+  if (msg.type === 'pontoon') { if (msg.op === 'sync') adoptPontoon(msg.ds ?? []); else NET.bad++; return; }   // #1190: the pontoon bridges arrive only through the host's sync -- a lay/take a guest receives is not its to apply
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
     if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
@@ -7658,7 +7677,7 @@ function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null)
   syncNetCars();
   NET.poseTimer = setInterval(netSendPose, POSE_MS);
   if (NET.race?.state) netRaceBoard();   // #837 part c: every HUD shows its start position
-  if (NET.role === 'H') netBroadcastPontoon();   // #1190: the drive starts with the host's bridge, a guest's own leftover one is replaced
+  if (NET.role === 'H') netBroadcastPontoon();   // #1190/#1415: the drive starts with the host's decks, a guest's own leftover ones are replaced
 }
 // leaves the shared drive: the timers stop and every remote car is taken off the scene. The run itself keeps going.
 function netEndSession() {
@@ -8961,7 +8980,7 @@ function drawFlarePings(v) {
 }
 function drawMap() { const raceMarks = () => hasCheckpoints(R.mode) && !document.body.classList.contains('mpdone'); if (mapWant && (mapC.width !== mapWant.w || mapC.height !== mapWant.h)) { mapK = mapWant.k; mapC.width = mapWant.w; mapC.height = mapWant.h; }   /* #1063: backing follows css x DPR; drawing stays in logical 800x400 px */ mg.setTransform(mapK, 0, 0, mapK, 0, 0); const v = mapView(), w = MW, h = MH, flags = (HUD.bounds ? '1' : '0') + (HUD.borders ? '1' : '0'), over = MAP.full ? 1 : 1.5;   /* #1063: the big map caches exactly its view (no pan exists), the minimap 1.5x so following the car rebuilds rarely */
   if (needsRebuild(MAPBASE.c, v, mapK, flags, MAPBASE.ver, w, h)) { const cv = { z: v.z, cx: v.ox, cy: v.oy, ow: w * over, oh: h * over }; MAPBASE.cv.width = Math.round(cv.ow * mapK); MAPBASE.cv.height = Math.round(cv.oh * mapK); const g = MAPBASE.cv.getContext('2d'); g.setTransform(mapK, 0, 0, mapK, 0, 0); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, cv.ow, cv.oh); paintScene(g, cv); if (HUD.bounds) paintBounds(g, cv); if (HUD.borders) paintBorders(g, cv); MAPBASE.c = { z: v.z, cx: v.ox, cy: v.oy, over, k: mapK, flags, ver: MAPBASE.ver }; MAPBASE.rebuilds++; }
-  const s = blitSrc(v, MAPBASE.c, w, h, MAPBASE.c.k); mg.setTransform(1, 0, 0, 1, 0, 0); mg.drawImage(MAPBASE.cv, s.sx, s.sy, s.sw, s.sh, 0, 0, mapC.width, mapC.height); mg.setTransform(mapK, 0, 0, mapK, 0, 0); { const cr = currentRoute(); if (cr) drawRoute(v, cr.route, cr.s); } if (PONTOON.deck) { const d = PONTOON.deck, A = mapPt(v, d.a[0], d.a[1]), B = mapPt(v, d.b[0], d.b[1]); mg.lineCap = 'round'; mg.beginPath(); mg.moveTo(A[0], A[1]); mg.lineTo(B[0], B[1]); mg.strokeStyle = '#1e2414'; mg.lineWidth = 5; mg.stroke(); mg.strokeStyle = '#8a8f5a'; mg.lineWidth = 3; mg.stroke(); } if (raceMarks()) { CPS.forEach((c, i) => { const d = cpObjs[i].done, [cx, cy] = mapPt(v, c.x, c.z); mg.beginPath(); mg.arc(cx, cy, 7, 0, 7); mg.fillStyle = d ? '#7fe0a0' : (R.target && R.target.i === i ? '#ffc61a' : '#4a515e'); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = d ? '#1c1f26' : '#ffc61a'; mg.stroke(); if (!d) { mg.fillStyle = R.target && R.target.i === i ? '#1c1f26' : '#ffc61a'; mg.font = '800 11px "Barlow Condensed", sans-serif'; mg.textAlign = 'center'; mg.fillText(String(i + 1), cx, cy + 4); mg.textAlign = 'left'; } }); } else if (R.mode === 'hunt') { HUNT_RUN.spots.forEach((s, i) => { if (HUNT_RUN.found[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.arc(cx, cy, 6, 0, 7); mg.fillStyle = '#ff5fb0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); } else if (R.mode === 'view') drawViewMarks(v); if (deliveryActive() && DEL.depot) drawDelivMarks(v); MAP_MARKS.list = enterableMapMarks(); for (const m of MAP_MARKS.list) drawEnterableDoor(v, m); drawPostautoMarks(v); drawNetMarks(v); drawFlarePings(v); const [px, py] = mapPt(v, P.x, P.z); if (raceMarks()) { const [fx, fy] = mapPt(v, FINISH.x, FINISH.z); mg.fillStyle = R.done === 5 ? '#e0322d' : '#6a2a2a'; mg.fillRect(fx - 6, fy - 6, 12, 12); mg.strokeStyle = '#1c1f26'; mg.strokeRect(fx - 6, fy - 6, 12, 12); } mg.save(); mg.translate(px, py); mg.rotate(P.th); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath(); mg.fillStyle = '#f5efe0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#1c1f26'; mg.stroke(); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(22, 0); mg.lineWidth = 2; mg.strokeStyle = '#ffc61a'; mg.stroke();   /* #773: the heading needle, the compass lives here now */ mg.restore(); }
+  const s = blitSrc(v, MAPBASE.c, w, h, MAPBASE.c.k); mg.setTransform(1, 0, 0, 1, 0, 0); mg.drawImage(MAPBASE.cv, s.sx, s.sy, s.sw, s.sh, 0, 0, mapC.width, mapC.height); mg.setTransform(mapK, 0, 0, mapK, 0, 0); { const cr = currentRoute(); if (cr) drawRoute(v, cr.route, cr.s); } for (const e of PONTOON.decks.values()) { const d = e.deck, A = mapPt(v, d.a[0], d.a[1]), B = mapPt(v, d.b[0], d.b[1]); mg.lineCap = 'round'; mg.beginPath(); mg.moveTo(A[0], A[1]); mg.lineTo(B[0], B[1]); mg.strokeStyle = '#1e2414'; mg.lineWidth = 5; mg.stroke(); mg.strokeStyle = '#8a8f5a'; mg.lineWidth = 3; mg.stroke(); } if (raceMarks()) { CPS.forEach((c, i) => { const d = cpObjs[i].done, [cx, cy] = mapPt(v, c.x, c.z); mg.beginPath(); mg.arc(cx, cy, 7, 0, 7); mg.fillStyle = d ? '#7fe0a0' : (R.target && R.target.i === i ? '#ffc61a' : '#4a515e'); mg.fill(); mg.lineWidth = 2; mg.strokeStyle = d ? '#1c1f26' : '#ffc61a'; mg.stroke(); if (!d) { mg.fillStyle = R.target && R.target.i === i ? '#1c1f26' : '#ffc61a'; mg.font = '800 11px "Barlow Condensed", sans-serif'; mg.textAlign = 'center'; mg.fillText(String(i + 1), cx, cy + 4); mg.textAlign = 'left'; } }); } else if (R.mode === 'hunt') { HUNT_RUN.spots.forEach((s, i) => { if (HUNT_RUN.found[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.arc(cx, cy, 6, 0, 7); mg.fillStyle = '#ff5fb0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); } else if (R.mode === 'view') drawViewMarks(v); if (deliveryActive() && DEL.depot) drawDelivMarks(v); MAP_MARKS.list = enterableMapMarks(); for (const m of MAP_MARKS.list) drawEnterableDoor(v, m); drawPostautoMarks(v); drawNetMarks(v); drawFlarePings(v); const [px, py] = mapPt(v, P.x, P.z); if (raceMarks()) { const [fx, fy] = mapPt(v, FINISH.x, FINISH.z); mg.fillStyle = R.done === 5 ? '#e0322d' : '#6a2a2a'; mg.fillRect(fx - 6, fy - 6, 12, 12); mg.strokeStyle = '#1c1f26'; mg.strokeRect(fx - 6, fy - 6, 12, 12); } mg.save(); mg.translate(px, py); mg.rotate(P.th); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(-7, 6); mg.lineTo(-4, 0); mg.lineTo(-7, -6); mg.closePath(); mg.fillStyle = '#f5efe0'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = '#1c1f26'; mg.stroke(); mg.beginPath(); mg.moveTo(10, 0); mg.lineTo(22, 0); mg.lineWidth = 2; mg.strokeStyle = '#ffc61a'; mg.stroke();   /* #773: the heading needle, the compass lives here now */ mg.restore(); }
 // #508: the open viewpoints as cyan squares, the arrow's target ringed yellow
 function drawViewMarks(v) { const skip = viewSkip(); VIEWPOINTS.forEach((s, i) => { if (skip[i]) return; const [cx, cy] = mapPt(v, s.x, s.z); mg.beginPath(); mg.rect(cx - 6, cy - 6, 12, 12); mg.fillStyle = '#5fd0ff'; mg.fill(); mg.lineWidth = 2; mg.strokeStyle = R.target && R.target.view && R.target.i === i ? '#ffc61a' : '#1c1f26'; mg.stroke(); }); }
 // compass bearing: 0 = north (-z), 90 = east (+x)
@@ -9189,7 +9208,7 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(PONTOON.deck, !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearDeck(PONTOON.deck, P.x, P.z)); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
