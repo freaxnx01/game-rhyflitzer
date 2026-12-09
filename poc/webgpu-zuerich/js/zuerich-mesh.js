@@ -28,6 +28,24 @@ export function capGeometry(ring, y, lib = threeLib) {
  * carry `uv`, `baseY` and `facade` on top of position and normal), not just a fixed list.
  */
 export function mergeGeometries(geometries, lib = threeLib) {
+  return runSteps(mergeGeometrySteps(geometries, idle, lib));
+}
+
+/** Runs a step generator to its end and returns its value. */
+export function runSteps(steps) {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// A `spend` that never yields: the one-shot versions of the step generators below.
+function* idle() {}
+
+/**
+ * #1551: mergeGeometries as a generator for the tile streamer: after each source geometry it hands the vertices it copied to
+ * `spend(units)` (a generator that yields when its budget is used up) and returns the merged geometry.
+ */
+export function* mergeGeometrySteps(geometries, spend, lib = threeLib) {
   const { THREE } = lib;
   const merged = new THREE.BufferGeometry();
   const names = Object.keys(geometries[0].attributes).filter((name) =>
@@ -53,6 +71,7 @@ export function mergeGeometries(geometries, lib = threeLib) {
     for (let i = 0; i < geometry.index.count; i++) indices[index + i] = geometry.index.array[i] + vertex;
     vertex += geometry.attributes.position.count;
     index += geometry.index.count;
+    yield* spend(geometry.attributes.position.count);
   }
 
   for (const name of names) {
@@ -86,21 +105,33 @@ export function vertexBufferSize(geometry) {
  * one-name groups stay as they are.
  */
 export function interleaveBuffers(geometry, layout, lib = threeLib) {
+  return runSteps(interleaveSteps(geometry, layout, idle, lib));
+}
+
+// #1551: vertices interleaved between two calls of `spend` in interleaveSteps
+const INTERLEAVE_CHUNK = 2048;
+
+/** #1551: interleaveBuffers as a generator: hands `spend` the vertices it wrote, INTERLEAVE_CHUNK at a time per buffer. */
+export function* interleaveSteps(geometry, layout, spend, lib = threeLib) {
   const { THREE } = lib;
   for (const names of layout.filter((group) => group.length > 1)) {
     const parts = names.map((name) => geometry.getAttribute(name));
     const stride = parts.reduce((sum, part) => sum + part.itemSize, 0);
     const count = parts[0].count;
     const array = new Float32Array(count * stride);
-    let offset = 0;
-    for (const part of parts) {
-      for (let i = 0; i < count; i++) {
-        for (let k = 0; k < part.itemSize; k++) array[i * stride + offset + k] = part.array[i * part.itemSize + k];
+    for (let start = 0; start < count; start += INTERLEAVE_CHUNK) {
+      const end = Math.min(count, start + INTERLEAVE_CHUNK);
+      let offset = 0;
+      for (const part of parts) {
+        for (let i = start; i < end; i++) {
+          for (let k = 0; k < part.itemSize; k++) array[i * stride + offset + k] = part.array[i * part.itemSize + k];
+        }
+        offset += part.itemSize;
       }
-      offset += part.itemSize;
+      yield* spend(end - start);
     }
     const buffer = new THREE.InterleavedBuffer(array, stride);
-    offset = 0;
+    let offset = 0;
     names.forEach((name, index) => {
       geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, parts[index].itemSize, offset));
       offset += parts[index].itemSize;

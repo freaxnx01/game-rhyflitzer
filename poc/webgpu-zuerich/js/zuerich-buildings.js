@@ -5,7 +5,7 @@
 // buildBuildings, a wrapper over the same steps. three.js is not installed in node: the node tests inject fakes through `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
-import { capGeometry, interleaveBuffers, mergeGeometries, setBaseY, vertexBufferSize } from './zuerich-mesh.js';
+import { capGeometry, interleaveSteps, mergeGeometrySteps, runSteps, setBaseY, vertexBufferSize } from './zuerich-mesh.js';
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
@@ -23,6 +23,9 @@ const MIN_WALL = 0.05;       // shorter edges have no usable normal
 const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the procedural wall
 // #1551: buildings planned per step of the tile generator; the streamer spends a few milliseconds per frame on them
 export const BUILDING_BATCH = 150;
+// #1551: vertices built, merged or interleaved per step at most (plus the one geometry or chunk that crosses the line), so the
+// merge and the roofs after the planning loop also spread over frames
+export const VERTEX_BUDGET = 8000;
 
 
 /**
@@ -190,12 +193,12 @@ function photoQuad(from, to, base, top, v0, lib) {
  * #1572: the derived walls as one mesh with a material per kind of ground storey (shop, arcade, plain) over the groups of its
  * geometry: a shader that had to work out all three for every pixel cost a third of the frame rate in front of such a wall.
  */
-function addDerivedMesh(addMesh, derived, materials) {
+function* addDerivedMesh(addMesh, derived, materials) {
   if (derived.length === 0) return null;
   const kinds = Object.keys(GROUND_CODE).filter((ground) => derived.some((entry) => entry.ground === ground));
   const sorted = kinds.flatMap((ground) => derived.filter((entry) => entry.ground === ground));
   const looks = kinds.map((ground) => materials.get(`facade/derived/${ground}`, 'buildings', () => facades.createDerivedFacadeMaterial(ground)));
-  const mesh = addMesh('walls derived', sorted.map((entry) => entry.geometry), looks, WALL_BUFFERS.derived);
+  const mesh = yield* addMesh('walls derived', sorted.map((entry) => entry.geometry), looks, WALL_BUFFERS.derived);
   let start = 0;
   kinds.forEach((ground, materialIndex) => {
     const count = sorted.filter((entry) => entry.ground === ground).reduce((sum, entry) => sum + entry.geometry.index.count, 0);
@@ -228,14 +231,44 @@ export function drawnBuildings(buildings, { replaces = {}, remainders = {}, miss
   return { buildings: drawn, replaced: hidden };
 }
 
+/** The vertices one house adds: its walls, its roof and, for a derived house, its derived walls (the last derived geometry). */
+function houseVertices(walls, roof, derivedGeometries, derived) {
+  const count = (geometry) => geometry.getAttribute('position').count;
+  return count(walls) + count(roof) + (derived ? count(derivedGeometries[derivedGeometries.length - 1].geometry) : 0);
+}
+
 /**
- * The wall, roof and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings and between the
- * meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
+ * A step meter: `spend(units)` (a generator) yields once VERTEX_BUDGET units are used up since the last yield; `pause()` yields at
+ * once. `meter` (optional, for the tests) gets `units` added, `largest` = the largest single spend, and `phase` = 'plan' while
+ * the buildings are planned, 'meshes' after.
+ */
+function stepMeter(meter) {
+  let used = 0;
+  function* pause() {
+    used = 0;
+    yield;
+  }
+  function* spend(units) {
+    used += units;
+    if (meter) {
+      meter.units += units;
+      meter.largest = Math.max(meter.largest ?? 0, units);
+    }
+    if (used >= VERTEX_BUDGET) yield* pause();
+  }
+  return { spend, pause };
+}
+
+/**
+ * The wall, roof and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings, whenever
+ * VERTEX_BUDGET vertices are built, merged or interleaved (stepMeter), and between the meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
  * facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
  * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`).
  */
-function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib }) {
+function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter }) {
   const { THREE } = lib;
+  const { spend, pause } = stepMeter(meter);
+  if (meter) meter.phase = 'plan';
   const wallBatches = new Map();
   const derivedGeometries = [];
   let derivedCount = 0;
@@ -247,7 +280,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   const gwrRows = gwr.buildings ?? gwr;   // the whole gwr.json or its `buildings` map, as facadeLookup takes it
 
   for (let k = 0; k < buildings.length; k++) {
-    if (k > 0 && k % BUILDING_BATCH === 0) yield;
+    if (k > 0 && k % BUILDING_BATCH === 0) yield* pause();
     const building = buildings[k];
     const plan = buildingPlan(building, { ground, gwr, facadeParams, streetPieces });
     if (!plan) continue;
@@ -292,14 +325,16 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
         });
       }
     }
+    yield* spend(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived));
   }
-  yield;
+  yield* pause();
+  if (meter) meter.phase = 'meshes';
 
   const group = new THREE.Group();
-  const addMesh = (name, geometries, material, layout = null) => {
+  const addMesh = function* (name, geometries, material, layout = null) {
     if (geometries.length === 0) return null;
-    const merged = mergeGeometries(geometries, lib);
-    const mesh = new THREE.Mesh(layout ? interleaveBuffers(merged, layout, lib) : merged, material);
+    const merged = yield* mergeGeometrySteps(geometries, spend, lib);
+    const mesh = new THREE.Mesh(layout ? yield* interleaveSteps(merged, layout, spend, lib) : merged, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = name;
@@ -309,12 +344,12 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   const proceduralOfDerived = [];
   for (const [key, batch] of wallBatches) {
     const material = materials.get(`facade/${batch.era}/${batch.category}`, 'buildings', () => facades.createFacadeMaterial(batch.era, batch.category));
-    const mesh = addMesh(`walls ${key}`, batch.geometries, material, WALL_BUFFERS.procedural);
+    const mesh = yield* addMesh(`walls ${key}`, batch.geometries, material, WALL_BUFFERS.procedural);
     if (batch.hiddenWhenDerived) proceduralOfDerived.push(mesh);
   }
   // #1547: the four look vectors in one interleaved buffer; one buffer each made 9 and WebGPU drew none of these walls
-  const derivedMesh = addDerivedMesh(addMesh, derivedGeometries, materials);
-  yield;
+  const derivedMesh = yield* addDerivedMesh(addMesh, derivedGeometries, materials);
+  yield* pause();
   // #1547: the size of each wall mesh as drawn, { buffers, attributes }; every house gets the sizes of the meshes its walls are in
   const wallSets = Object.fromEntries(group.children.filter((mesh) => mesh.name.startsWith('walls ')).map((mesh) => [mesh.name, vertexBufferSize(mesh.geometry)]));
   for (const house of houses) {
@@ -323,8 +358,8 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   }
   // #1547: the houses whose derived walls are drawn (in a mesh WebGPU can draw): the 21 of facade-params.json
   const derivedDrawn = houses.filter((house) => house.derived && house.wallSets.derived && fitsLimits(house.wallSets.derived)).map((house) => house.id);
-  addMesh('villageRoof', roofBatches.village, materials.get('roof/village', 'buildings', () => city.createRoofMaterial(false)));
-  addMesh('industrialRoof', roofBatches.industrial, materials.get('roof/industrial', 'buildings', () => city.createRoofMaterial(true)));
+  yield* addMesh('villageRoof', roofBatches.village, materials.get('roof/village', 'buildings', () => city.createRoofMaterial(false)));
+  yield* addMesh('industrialRoof', roofBatches.industrial, materials.get('roof/industrial', 'buildings', () => city.createRoofMaterial(true)));
 
   const photoGroup = new THREE.Group();
   photoGroup.name = 'facade photos';
@@ -337,6 +372,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     mesh.name = `photo ${wall.file}`;
     mesh.userData = { buildingId: wall.id };
     photoGroup.add(mesh);
+    yield* spend(quad.getAttribute('position').count);
   }
   return {
     group, houses, wallSets, derivedDrawn, photoCount: photoWalls.length, derivedCount, count: buildings.length, matched, roofKinds,
@@ -349,16 +385,16 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
  * batches of BUILDING_BATCH buildings and returns the THREE.Group. `view` is the WorldView (heightAt), the GWR rows come from
  * `tile.data.gwr`, `photos` is facades/photos.json, `facadeParams` the parsed facade-params.json, `landmarks` =
  * { replaces, remainders, missing } (drawnBuildings), `materials` the shared cache (layer 'buildings'; photo walls through
- * `materials.photo(id, url)`). The derived walls' street is the tile's own Limmatquai pieces. `models` (swissBUILDINGS3D) are
+ * `materials.photo(id, url)`), `meter` (optional) counts the vertices of each step (stepMeter). The derived walls' street is the tile's own Limmatquai pieces. `models` (swissBUILDINGS3D) are
  * not drawn here: the landmark models load page-wide (zuerich-landmarks.js).
  * group.userData = { id, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds, replaced,
  * facadeSets: { derived, proceduralOfDerived, photo } }.
  */
-export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {} } = {}, materials, lib = threeLib) {
+export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {}, meter } = {}, materials, lib = threeLib) {
   const { buildings, replaced } = drawnBuildings(tile.data.buildings, landmarks);
   const layer = yield* layerSteps(buildings, {
     ground: view.heightAt, gwr: tile.data.gwr ?? {}, photos, facadeParams, streetPieces: streetPiecesOf(tile.data),
-    cell: tile.cell, materials, lib
+    cell: tile.cell, materials, lib, meter
   });
   const { group, ...stats } = layer;
   group.name = `buildings ${tile.id}`;
@@ -425,12 +461,9 @@ function sliceMaterials(lib) {
 export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, facadeParams = new Map() } = {}) {
   const lib = threeLib;
   const materials = sliceMaterials(lib);
-  const steps = layerSteps(slice.buildings, {
+  const { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, matched, roofKinds, facadeSets } = runSteps(layerSteps(slice.buildings, {
     ground: (x, z) => heightAt(terrain, x, z), gwr, photos, facadeParams, streetPieces: streetPiecesOf(slice), cell: 0, materials, lib
-  });
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  const { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, matched, roofKinds, facadeSets } = step.value;
+  }));
   group.name = 'buildings';
   const photoGroup = facadeSets.photo;
   const ready = materials.ready().then(() => {

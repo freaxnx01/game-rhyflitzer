@@ -11,7 +11,7 @@ import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
-import { buildTileBuildings, buildingTotals } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 
@@ -503,4 +503,40 @@ test('buildings_roofsCarryTint_fromTileGwr', () => {
   assert.equal(Object.values(kinds).reduce((sum, n) => sum + n, 0), group.userData.count);
   assert.ok(group.userData.matched > 0 && group.userData.matched <= group.userData.count, 'GWR rows come from tile.data.gwr');
   for (const material of meshesOf(group).map((mesh) => mesh.material).flat()) assert.equal(material.layer, 'buildings', material.key);
+});
+
+// The streamer gives a layer a few milliseconds per frame, so every step after the planning loop -- the merge and interleave of
+// the walls, the roofs, the photo quads -- is cut by work done, not by the clock (a wall-clock assert flakes under load): no step
+// does more than VERTEX_BUDGET vertices plus the one geometry or 2048-vertex chunk that crosses the line, and the mesh phase takes
+// several steps on a big tile. Measured on every fixture tile; the slowest step per phase goes to the log only.
+test('buildings_stepsAreBoundedByWork', () => {
+  const slowest = { plan: 0, meshes: 0 };
+  let steps = 0;
+  let mostUnits = 0;
+  for (const id of out.tiles.keys()) {
+    const meter = { units: 0, largest: 0 };
+    const generator = buildTileBuildings(view.tile(id), view, { photos, facadeParams, landmarks, meter }, stubCache(), fakeLib);
+    let total = 0;
+    let meshSteps = 0;
+    for (;;) {
+      const phase = meter.phase ?? 'plan';
+      const t0 = performance.now();
+      const step = generator.next();
+      slowest[phase] = Math.max(slowest[phase], performance.now() - t0);
+      if (phase === 'meshes') meshSteps++;
+      assert.ok(meter.units <= VERTEX_BUDGET + meter.largest, `${id}: ${meter.units} vertices in one step`);
+      mostUnits = Math.max(mostUnits, meter.units);
+      total += meter.units;
+      meter.units = 0;
+      steps++;
+      if (step.done) break;
+    }
+    assert.ok(meter.largest <= 4096, `${id}: one geometry of ${meter.largest} vertices`);
+    const merged = meshesOf(housesOf(id)).reduce((sum, mesh) => sum + mesh.geometry.getAttribute('position').count, 0);
+    // built once, merged once, the walls interleaved once more: the metered work covers every vertex at least twice
+    assert.ok(total >= 2 * merged, `${id}: only ${total} of the vertices metered (built + merged)`);
+    assert.ok(meshSteps >= Math.floor((2 * merged) / (VERTEX_BUDGET + 4096)), `${id}: ${meshSteps} mesh steps for ${merged} vertices`);
+  }
+  console.log(`building steps: ${steps}, most ${mostUnits} vertices; slowest plan step ${slowest.plan.toFixed(2)} ms, mesh step ${slowest.meshes.toFixed(2)} ms`);
+  assert.equal(BUILDING_BATCH, 150);
 });
