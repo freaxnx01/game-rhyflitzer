@@ -637,14 +637,21 @@ function bedCells(tracks, origin, reach) {
   return cells;
 }
 
+function cellInBox(origin, i, j, box) {
+  const x = origin.x0 + (i + 0.5) * TRACK.bedCell, z = origin.z0 + (j + 0.5) * TRACK.bedCell;
+  return x >= box.x0 && x < box.x1 && z >= box.z0 && z < box.z1;
+}
+
 /**
  * The ballast bed of all tracks as ONE surface: { positions, indices }. Every point within TRACK.bedHalf of a drawn centre line
  * is ballast once, however many tracks are near it, so parallel tracks and switches share the bed and nothing z-fights. It is cut
  * out of a TRACK.bedCell grid on the terrain's own lines (`origin`: the terrain header's x0 / z0), in the terrain's own triangles
  * (marching triangles on the distance to the nearest track), so with every vertex at least TRACK.bedLift over the ground the
  * whole of it is: the drawn ground never shows through. Under a track it lies level at the seat, at its edge on the ground.
+ * With `box` ({ x0, x1, z0, z1 }, on the grid's lines) only the cells whose centre lies in the half-open box are emitted: the bed of
+ * one tile, which the other tiles' beds complete exactly.
  */
-export function bedSurface(tracks, groundAt, origin) {
+export function bedSurface(tracks, groundAt, origin, box = null) {
   const cell = TRACK.bedCell;
   const reach = TRACK.bedHalf + 2 * cell;
   const near = segmentIndex(tracks, reach);
@@ -718,6 +725,7 @@ export function bedSurface(tracks, groundAt, origin) {
 
   for (const key of bedCells(tracks, origin, TRACK.bedHalf)) {
     const [i, j] = key.split(',').map(Number);
+    if (box && !cellInBox(origin, i, j, box)) continue;
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
     if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
     clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)

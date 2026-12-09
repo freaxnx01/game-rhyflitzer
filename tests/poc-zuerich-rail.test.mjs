@@ -10,6 +10,7 @@ import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-gri
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import { buildRailTile } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
 import {
   TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
@@ -516,4 +517,98 @@ test('cutRail_ysInterpolatedAtCut', () => {
     }
   }
   assert.ok(cuts > 4, `${cuts} cut points checked`);
+});
+
+// #1551 Task 15: the rail meshes per tile. three.js is not installed in node: tiny fakes through the `lib` argument.
+class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
+class FakeGeometry {
+  constructor() { this.attributes = {}; this.index = null; }
+  getAttribute(name) { return this.attributes[name]; }
+  setAttribute(name, attribute) { this.attributes[name] = attribute; }
+  setIndex(attribute) { this.index = attribute; }
+  computeVertexNormals() {}
+  computeBoundingSphere() { this.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 1 }; }
+}
+class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
+class FakeInstanced extends FakeMesh { constructor(geometry, material, count) { super(geometry, material); this.count = count; } }
+class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
+class FakeMatrix { compose() { return this; } toArray() {} }
+class FakeVector { constructor(...v) { this.v = v; } set() { return this; } }
+class FakeQuaternion { setFromAxisAngle() { return this; } }
+const fakeLib = {
+  THREE: {
+    Group: FakeGroup, Mesh: FakeMesh, InstancedMesh: FakeInstanced, BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute,
+    InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix, Vector3: FakeVector, Quaternion: FakeQuaternion, Sphere: FakeVector, DoubleSide: 2
+  },
+  tsl: {}
+};
+function stubCache() {
+  const keys = new Set();
+  return { keys, get: (key, layer, make) => { keys.add(`${layer}:${key}`); return { key, layer }; } };
+}
+const tileBoxOf = (id) => { const [i, j] = id.split('_').map(Number); return tileBox(i, j, FIXTURE_GRID); };
+const viewOf = { heightAt: ground };
+const buildTileOf = (id, materials = stubCache()) => {
+  const [i, j] = id.split('_').map(Number);
+  return buildRailTile(cut.get(id), viewOf, materials, j * FIXTURE_GRID.cols + i, tileBoxOf(id), fakeLib);
+};
+const bedOf = (group) => group.children.filter((mesh) => mesh.name === 'rail-bed');
+
+test('railTile_bedInsideBox', () => {
+  let checked = 0;
+  for (const id of cut.keys()) {
+    const box = tileBoxOf(id);
+    for (const mesh of bedOf(buildTileOf(id))) {
+      const positions = mesh.geometry.getAttribute('position').array;
+      for (let v = 0; v < positions.length; v += 3) {
+        assert.ok(positions[v] >= box.x0 - 1e-6 && positions[v] <= box.x1 + 1e-6, `${id}: bed x ${positions[v]}`);
+        assert.ok(positions[v + 2] >= box.z0 - 1e-6 && positions[v + 2] <= box.z1 + 1e-6, `${id}: bed z ${positions[v + 2]}`);
+        checked++;
+      }
+      assert.ok(mesh.geometry.getAttribute('tileCell'), 'every tile geometry carries its cell');
+    }
+  }
+  assert.ok(checked > 1000, `${checked} bed vertices checked`);
+});
+
+function meshArea(mesh) {
+  const positions = mesh.geometry.getAttribute('position').array;
+  const indices = mesh.geometry.index.array;
+  let area = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    area += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]) - (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2;
+  }
+  return area;
+}
+
+test('railTile_bedUnionCoversWhole', () => {
+  const whole = triangles(bedSurface(rail.tracks, ground, terrain.hdr)).reduce((sum, tri) => sum + areaXZ(tri), 0);
+  const parts = [...cut.keys()].reduce((sum, id) => sum + bedOf(buildTileOf(id)).reduce((inner, mesh) => inner + meshArea(mesh), 0), 0);
+  assert.ok(whole > 5000);
+  assert.ok(Math.abs(parts - whole) / whole < 0.01, `${parts} m2 in tiles, ${whole} m2 whole`);
+});
+
+test('railTile_materialsFromCache', () => {
+  const materials = stubCache();
+  const [first, second] = [...cut.keys()];
+  buildTileOf(first, materials);
+  const after = new Set(materials.keys);
+  assert.ok(after.size >= 3);
+  for (const key of after) assert.match(key, /^detail:rail\//);
+  buildTileOf(second, materials);
+  assert.deepEqual([...materials.keys].sort(), [...after].sort());
+});
+
+test('railTile_statsAndUserData', () => {
+  const id = [...cut.keys()].find((key) => cut.get(key).tracks.length > 3);
+  const group = buildTileOf(id);
+  const { stats, update, sleepersNear, sleepersShown } = group.userData;
+  assert.equal(stats.drawn, cut.get(id).stats.drawn);
+  assert.equal(stats.drawnMetres, cut.get(id).stats.drawnMetres);
+  assert.ok(stats.sleepers > 0 && stats.draws > 0);
+  assert.equal(typeof update, 'function');
+  assert.equal(sleepersNear(-1e6, -1e6, 10), 0);
+  update({ x: 1e6, y: 0, z: 1e6 });
+  assert.equal(sleepersShown(), 0);
 });
