@@ -2,6 +2,18 @@ name: Claude
 on:
   issues:
     types: [labeled]
+  # retry-dispatch.sh re-dispatches this workflow after a transient failure or a
+  # run that hit its turn cap. Without this trigger and the two inputs the retry
+  # fails with HTTP 422 and the issue stays ai:failed (agent-workflow#351).
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Issue number to implement.
+        required: true
+      attempt:
+        description: 1-based retry attempt counter.
+        required: false
+        default: '1'
 
 permissions:            # a reusable workflow can't be granted more than its
   contents: write       # caller; the repo's default GITHUB_TOKEN is read-only,
@@ -12,7 +24,9 @@ permissions:            # a reusable workflow can't be granted more than its
 
 jobs:
   claude:
-    if: github.event.label.name == 'ai-implement'
+    # github.event.label is null under workflow_dispatch; keep the label check
+    # for the issues event, or every label on any issue would start a run.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ai-implement'
     uses: freaxnx01/agent-workflow/.github/workflows/agent-implement.yml@v2
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -20,7 +34,9 @@ jobs:
       PIPELINE_APP_ID: ${{ secrets.PIPELINE_APP_ID }}   # the App opens and pushes the PR, so its Tests run without approval (action_required otherwise)
       PIPELINE_APP_PRIVATE_KEY: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
     with:
-      issue-number: ${{ github.event.issue.number }}
+      # Dispatch inputs are strings, agent-implement.yml types both as number.
+      issue-number: ${{ inputs.issue-number && fromJSON(inputs.issue-number) || github.event.issue.number }}
+      attempt: ${{ inputs.attempt && fromJSON(inputs.attempt) || 1 }}
       runner-labels: '["ubuntu-latest"]'
       default-model: z-ai/glm-5.3  # implementation on OpenRouter; design issues get labels agent:claude + model:fable
       pipeline-ref: v2
