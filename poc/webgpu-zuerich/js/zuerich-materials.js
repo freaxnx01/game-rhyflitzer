@@ -289,7 +289,7 @@ function createRoofMaterial(industrial = false) {
     const patch = noise2D(positionWorld.xz.mul(0.31).add(7.3));
     const base = tint.xyz.mul(mix(float(0.88), float(1.08), smoothstep(0.25, 0.8, tile)));
     const worn = smoothstep(float(0.8).sub(tint.w.mul(0.55)), float(1.0).sub(tint.w.mul(0.3)), patch);
-    return mix(base, mix(base, soot, 0.5), worn);
+    return mix(base, mix(base, soot, 0.4), worn);
   })();
   return mat;
 }

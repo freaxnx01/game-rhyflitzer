@@ -49,7 +49,7 @@ test('roofStyle_Slice_NoToneDominatesThePitchedRoofs', () => {
   for (const [tone, count] of byTone) assert.ok(count / pitched.length <= 0.45, `${tone}: ${count / pitched.length}`);
   assert.ok(byTone.size >= 8, `only ${byTone.size} tones`);
   const clay = share(pitched, ({ style }) => style.kind === 'clay');
-  assert.ok(clay >= 0.6 && clay <= 0.88, `clay ${clay}`);   // the Altstadt stays a clay town, but not only
+  assert.ok(clay >= 0.8 && clay <= 0.93, `clay ${clay}`);   // from above the Altstadt is a red-brown clay town, but not only
 });
 
 test('roofStyle_PostwarPitched_AtLeastFifteenPercentGrey', () => {
@@ -57,8 +57,9 @@ test('roofStyle_PostwarPitched_AtLeastFifteenPercentGrey', () => {
   assert.ok(postwar.length > 100);
   const grey = share(postwar, ({ style }) => GREY_KINDS.has(style.kind));
   assert.ok(grey >= 0.15, `grey ${grey}`);
-  const old = styled.filter(({ building, row }) => isPitched(building) && row?.year < 1900);
-  assert.ok(share(old, ({ style }) => GREY_KINDS.has(style.kind)) < grey, 'roofs from before 1900 must be less grey than post-war ones');
+  const old = styled.filter(({ building, row }) => isPitched(building) && row?.year < 1950);
+  assert.ok(share(old, ({ style }) => style.kind === 'clay') >= 0.85, 'pitched roofs from before 1950 are clay');
+  assert.ok(share(old, ({ style }) => GREY_KINDS.has(style.kind)) < grey, 'roofs from before 1950 must be less grey than post-war ones');
 });
 
 test('roofStyle_PostwarFlatRoofs_GravelSomeGreenSomeBitumenNoClay', () => {
@@ -79,13 +80,14 @@ test('roofStyle_OldFlatRoofs_KeepAShareOfClayButNoMajority', () => {
   for (const [tone, count] of counts(flat, ({ style }) => style.tone)) assert.ok(count / flat.length <= 0.3, `${tone}: ${count / flat.length}`);
 });
 
-test('roofStyle_NoRomanOrange_ClayIsMutedAndDark', () => {
+test('roofStyle_NoRomanOrange_ClayIsDarkRedBrown', () => {
   for (const [name, tone] of Object.entries(ROOF_TONES)) {
     if (tone.kind !== 'clay') continue;
     const [r, g, b] = tone.rgb;
-    assert.ok(saturation(tone.rgb) <= 0.6, `${name} too saturated`);
+    // aged red-brown: the old orange (#a6512f) had the hue but was far brighter and louder
+    assert.ok(saturation(tone.rgb) <= 0.68, `${name} too saturated`);
     assert.ok(r <= 0.45, `${name} too bright`);
-    assert.ok(g / r >= 0.55 && b / r >= 0.36, `${name} too orange`);
+    assert.ok(r > g && g >= b, `${name} is not a red-brown`);
   }
 });
 

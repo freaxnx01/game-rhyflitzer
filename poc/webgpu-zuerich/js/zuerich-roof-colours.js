@@ -8,19 +8,20 @@ const tone = (kind, value) => ({ kind, rgb: hex(value) });
 
 /** The palette: sRGB 0..1 per named tone, and the family (`kind`) it belongs to. */
 export const ROOF_TONES = {
-  // weathered Biberschwanz clay: brown-red to almost brown, some greyed by soot and moss -- never the fresh orange
-  clayDark: tone('clay', '#472c22'),
-  clayRed: tone('clay', '#553323'),
-  clayWarm: tone('clay', '#5e3d29'),
-  clayBrown: tone('clay', '#3f2e24'),
-  clayGrey: tone('clay', '#4e3d33'),
-  clayMoss: tone('clay', '#453e31'),
-  clayNew: tone('clay', '#63412f'),
+  // weathered Biberschwanz clay: aged red-brown to almost brown, some greyed by soot and moss -- as red as the old
+  // orange in hue, but far darker, so the sun does not lift it to orange or pink
+  clayDark: tone('clay', '#412119'),
+  clayRed: tone('clay', '#51281b'),
+  clayWarm: tone('clay', '#5a301e'),
+  clayBrown: tone('clay', '#3b241b'),
+  clayGrey: tone('clay', '#483329'),
+  clayMoss: tone('clay', '#413528'),
+  clayNew: tone('clay', '#5d3321'),
   // fibre cement (Eternit) and slate
   eternit: tone('eternit', '#4c4d4c'),
-  eternitDark: tone('eternit', '#454543'),
+  eternitDark: tone('eternit', '#52514e'),
   eternitWarm: tone('eternit', '#575149'),
-  slate: tone('eternit', '#3f3e3b'),
+  slate: tone('eternit', '#514f4b'),
   // sheet metal (zinc, tin) and patinated copper
   sheet: tone('sheet', '#5c5f60'),
   copper: tone('copper', '#4f7565'),
@@ -40,8 +41,8 @@ export const GREY_KINDS = new Set(['eternit', 'sheet']);
 
 // [tone, weight] per year band; the weights of a list need not add up to anything in particular
 const PITCHED = {
-  old: [['clayDark', 22], ['clayRed', 20], ['clayBrown', 16], ['clayGrey', 14], ['clayMoss', 10], ['clayWarm', 8], ['slate', 5], ['eternitWarm', 3], ['sheet', 2]],
-  early: [['clayRed', 22], ['clayDark', 15], ['clayWarm', 14], ['clayGrey', 10], ['clayBrown', 8], ['clayMoss', 6], ['eternitWarm', 8], ['eternit', 7], ['slate', 6], ['sheet', 4]],
+  old: [['clayRed', 26], ['clayDark', 22], ['clayBrown', 14], ['clayWarm', 13], ['clayGrey', 11], ['clayMoss', 8], ['slate', 3], ['eternitWarm', 2], ['sheet', 1]],
+  early: [['clayRed', 26], ['clayDark', 16], ['clayWarm', 18], ['clayGrey', 10], ['clayBrown', 9], ['clayMoss', 6], ['eternitWarm', 5], ['eternit', 4], ['slate', 4], ['sheet', 2]],
   postwar: [['clayNew', 16], ['clayRed', 14], ['clayWarm', 8], ['clayGrey', 8], ['clayBrown', 6], ['eternit', 18], ['eternitDark', 12], ['eternitWarm', 10], ['sheet', 8]],
   recent: [['clayNew', 20], ['clayRed', 10], ['clayGrey', 8], ['clayBrown', 5], ['eternit', 17], ['eternitDark', 15], ['eternitWarm', 8], ['sheet', 17]]
 };
