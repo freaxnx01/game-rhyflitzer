@@ -41,13 +41,16 @@ landmarks:
     name: Fraumünster
     select:
       point: [2683277.33, 1247126.37]
+    expect: {typ: "Sakrales Gebaeude", roof_max: 484.8, tolerance_m: 1.0}
     mode: block
 
   # OSM building=church "St. Peter", 877 m²
   - id: st-peter
     name: St. Peter
     select:
-      point: [2683239.46, 1247277.94]
+      polygon: [[2683216.7, 1247262.2], [2683264.9, 1247262.2], [2683264.9, 1247297.3], [2683216.7, 1247297.3]]
+      egids: [302040793, 302040601]
+    expect: {min_count: 2, roof_max: 478.6, tolerance_m: 1.0}
     mode: block
 
   # ETH main building, Rämistrasse 101 (bldg 192151232 in data/world.json); point = the inner point of that
