@@ -63,7 +63,7 @@ import { esc } from './escape.js';
 import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
-import { nitroLimited, fullTank, stepTank, addKnockBonus, knockDelta } from './nitro.js';   // #657: the limited nitro tank — pure rules
+import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
@@ -6382,6 +6382,7 @@ const startPose = (mode) => mode === 'tutorial' && TUT_ON ? [TUT_DEF.start.x, TU
 const COURSE = { list: courseList(REGION.id, !!L, CPS, FINISH), cur: null, ref: null };
 COURSE.cur = COURSE.list[0] ?? null;
 const courseMode = () => { try { return courseModeFrom(localStorage.getItem(COURSE_STORE.mode)); } catch (e) { return 'turn'; } };
+const nitroMode = () => { try { return nitroModeFrom(localStorage.getItem(NITRO_STORE)); } catch (e) { return 'tank'; } };   // #657: the host's lobby choice, 'tank' unless picked otherwise
 const courseIdxKey = () => `${COURSE_STORE.idx}.${REGION.id}`;
 function storedCourseIdx() { try { return localStorage.getItem(courseIdxKey()); } catch (e) { return null; } }
 // today's road graph, whatever the local 1952 layer: the random draw must not depend on device state (spec A14)
@@ -7287,14 +7288,14 @@ function netHostMessage(peerId, msg) {
   netHostBroadcast();
 }
 function netHostHello(peerId, name, custom) {
-  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId), courseMode())); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
+  if (NET.slots.has(peerId)) { NET.link.send(peerId, lobbyMessage(NET.lobby, NET.slots.get(peerId), courseMode(), nitroMode())); return; }   // #1019: a repeated hello gets the lobby again (the first answer may be lost)
   const added = admitHello(NET.lobby, name, !!NET.session, { custom, pool: namePool() });   // #916: nobody joins a drive that already runs; #979: a colliding generated name is renamed
   if (added.deny) { NET.link.send(peerId, { type: 'deny', reason: added.deny }); NET.link.close(peerId); return; }
   NET.lobby = added.lobby; NET.slots.set(peerId, added.id);
   openLobby(); netHostBroadcast();
 }
 function netHostBroadcast() {
-  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id, courseMode()));
+  for (const [peerId, id] of NET.slots) NET.link.send(peerId, lobbyMessage(NET.lobby, id, courseMode(), nitroMode()));
   if (NET.session) syncNetCars();                        // #835: a new car, a new paint or a player gone
   renderLobby();
 }
@@ -7318,7 +7319,7 @@ function netGuestMessage(msg) {
     if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
     if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
-    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null);   // #1117: the host named the course
+    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null, msg.nitro);   // #1117: the host named the course; #657: and the nitro mode (absent = the old host's default 'tank')
     return;
   }
   if (msg.type === 'pong') { NET.clock = addClockSample(NET.clock, msg.a, msg.b, performance.now()); NET.offset = netClockOffset(NET.clock); return; }
@@ -7374,6 +7375,11 @@ function renderLobby() {
   $('mpcourserow').hidden = !host;
   if (host) $('mpcoursebtns').innerHTML = ['turn', 'random'].map((m) => `<button type="button" data-course="${m}" aria-pressed="${m === course}">${esc(tr(m === 'turn' ? 'mpCourseTurn' : 'mpCourseRandom'))}</button>`).join('');
   $('mpcoursetext').textContent = host ? '' : tr('mpCourseIs', course);
+  // #657: the host's nitro choice, same shape as the course row — buttons for the host, the setting as text for the guest
+  const nitro = host ? nitroMode() : nitroModeFrom(lobby.nitro);
+  $('mpnitrorow').hidden = !host;
+  if (host) $('mpnitrobtns').innerHTML = ['tank', 'endless'].map((m) => `<button type="button" data-nitro="${m}" aria-pressed="${m === nitro}">${esc(tr(m === 'tank' ? 'mpNitroTank' : 'mpNitroEndless'))}</button>`).join('');
+  $('mpnitrotext').textContent = host ? '' : tr('mpNitroIs', nitro);
   $('mpready').textContent = tr(me && me.ready ? 'mpUnready' : 'mpReady');
   $('mpready').setAttribute('aria-pressed', String(!!(me && me.ready)));
   $('mpready').disabled = !me || !me.car;
@@ -7694,9 +7700,10 @@ function renderSumoHud() {
   $('sumoedgetext').textContent = tr('sumoEdge', Math.max(0, Math.round(NSUMO.SUMO.radius - d)));
 }
 
-function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null) {
+function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null, nitro = 'tank') {
   if (NET.session) return;
   NET.session = true;
+  NET.nitro = nitroModeFrom(nitro);   // #657: before startRace, which runs on the session's nitro mode
   SFX.start();                                                     // #1114: the engine voice (every single-player button does this before startRace)
   CARSEL.mp = false;
   stopCodeClock(); $('mplobby').hidden = true; $('mp').hidden = true;
@@ -7718,7 +7725,7 @@ function netEndSession() {
   for (const id of [...NETCARS.keys()]) dropNetCar(id);
   knockSentAt = {}; knockSeen = {}; pontoonSeen = {}; flareSeen = {}; flareSentAt = null;   // #1112/#1179/#1190/#1280: a fresh session does not inherit the last drive's knock, pontoon and flare gates
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
-  Object.assign(NET, { session: false, seq: 0, poseTimer: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving)
+  Object.assign(NET, { session: false, seq: 0, poseTimer: null, nitro: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving); #657: outside a session there is no session nitro mode
   if (NET.sumo) { sumoDropRing(NET.sumo.ring); NET.sumo = null; $('sumohud').hidden = true; }   // #1165
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
@@ -8055,14 +8062,14 @@ function netRematch() {
   netEndSession();
   if (lastSumo) { netStartSumo(lastSumo.spotIdx); return; }
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
-  netStartSession('race', t0, course);
+  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course), nitro: nitroMode() });   // #657: the rematch keeps the host's nitro choice
+  netStartSession('race', t0, course, null, nitroMode());
 }
 // #1165: the host starts a Sumo match at a spot drawn away from the previous one
 function netStartSumo(previous) {
   const spot = NSUMO.drawSpot(sumoSpotsHere(), Math.random, previous), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot });
-  netStartSession('sumo', t0, null, spot);
+  NET.link.broadcast({ type: 'start', mode: 'sumo', t0, now, spot, nitro: nitroMode() });
+  netStartSession('sumo', t0, null, spot, nitroMode());
 }
 // #837 part d / #1110: the host takes everyone back to the lobby; the link stays, the next mode is picked there
 function netHostToLobby() {
@@ -8140,14 +8147,20 @@ $('mpcoursebtns').onclick = (e) => {
   try { localStorage.setItem(COURSE_STORE.mode, courseModeFrom(b.dataset.course)); } catch (e2) { /* no storage: the mode stays */ }
   renderSettings(); revertModeText(); renderLobby(); netHostBroadcast();
 };
+// #657: the host's nitro choice — stored, re-rendered and broadcast like the course row
+$('mpnitrobtns').onclick = (e) => {
+  const b = e.target.closest('button[data-nitro]'); if (!b || NET.role !== 'H' || !NET.lobby) return;
+  try { localStorage.setItem(NITRO_STORE, nitroModeFrom(b.dataset.nitro)); } catch (e2) { /* no storage: the choice stays */ }
+  renderLobby(); netHostBroadcast();
+};
 $('mppick').onclick = openLobbyCarSel;
 $('mpready').onclick = () => { const me = NET.lobby && NET.lobby.players.find((p) => p.id === NET.you); if (me) netSetReady(!me.ready); };
-$('mpgo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; NET.link.broadcast({ type: 'start', mode: 'cruise' }); netStartSession(); };
+$('mpgo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; NET.link.broadcast({ type: 'start', mode: 'cruise', nitro: nitroMode() }); netStartSession('cruise', null, null, null, nitroMode()); };
 $('mprace').onclick = () => {
   if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return;
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
-  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course) });
-  netStartSession('race', t0, course);
+  NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course), nitro: nitroMode() });
+  netStartSession('race', t0, course, null, nitroMode());
 };
 $('mpsumo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby) || NET.lobby.players.length !== 2) return; netStartSumo(undefined); };
 $('mprematch').onclick = netRematch;
