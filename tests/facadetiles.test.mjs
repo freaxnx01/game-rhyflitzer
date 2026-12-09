@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { FACADE_TYPES, FACADE_TILES, facadeType, facadeVariant, tileFor } from '../facadetiles.js';
+import { FACADE_TYPES, FACADE_TILES, HALL_IDS, facadeType, facadeVariant, tileFor, flatWallRole, flatWallTile } from '../facadetiles.js';
 
 const H = { pitched: new Set(['gable', 'hipped']), isRowHouse: () => false, isBodenacker6: () => false };
 const B = (o) => ({ id: 1, palette: 'village', roof: 'gable', h: 6, ...o });
@@ -46,4 +46,24 @@ test('FACADE_TILES_shipped_everyTileFileExists', () => {
     for (const name of names) for (const suffix of ['', '@2x'])
       assert.ok(existsSync(new URL(`../textures/facades/${name}${suffix}.png`, import.meta.url)), `${name}${suffix}.png`);
   }
+});
+
+// #1629: the flat branch's wall role and tile, so the Schupfart hangar row can be a hall under 8 m
+test('flatWallRole_industrialTallOrHallId_hallBandHallElseWall', () => {
+  assert.equal(flatWallRole(B({ palette: 'industrial', roof: 'flat', h: 5 })), 'hallBand');
+  assert.equal(flatWallRole(B({ roof: 'flat', h: 9 })), 'hall');
+  assert.equal(flatWallRole(B({ roof: 'flat', h: 5.1 })), 'wall');
+  assert.equal(flatWallRole(B({ id: 57688327, roof: 'flat', h: 5.1 })), 'hall');
+  assert.equal(flatWallRole(B({ roof: 'flat', h: 2 })), 'wall');   // the 3 m floor keeps today's h logic
+});
+
+test('flatWallTile_hall_spansTheWholeWallHeight', () => {
+  assert.deepEqual(flatWallTile('hall', 6.2), [8, 6.2]);
+  assert.deepEqual(flatWallTile('wall', 6.2), [4, 3]);
+  assert.deepEqual(flatWallTile('hallBand', 6.2), [4, 3]);
+});
+
+test('HALL_IDS_shipped_isTheSchupfartHangarRow', () => {
+  assert.ok(HALL_IDS.has(57688327));
+  assert.equal(HALL_IDS.size, 1);
 });

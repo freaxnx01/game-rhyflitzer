@@ -21,7 +21,7 @@ import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chape
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
 import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
 import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
-import { FACADE_TILES, facadeType, tileFor } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty
+import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -1571,7 +1571,7 @@ function osmBuildingDraw(b) {
   const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly
   if (row) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), 'rowHouse', col('#8f8a84'), rowHouseTile(b), true);
   else if (tile) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), `fac_${tile.type}_${tile.n}`, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), tile.type === 'industrial' ? [8, wallH] : [4, 3]);
-  else extrudeFootprint(b.ring, base, wallH, b.fc ? col(b.fc) : wc, ind ? 'hallBand' : (h > 8 ? 'hall' : 'wall'), b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), !ind && h > 8 ? [8, wallH] : [4, 3]);
+  else { const role = flatWallRole(b); extrudeFootprint(b.ring, base, wallH, b.fc ? col(b.fc) : wc, role, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), flatWallTile(role, wallH)); }   // #1629: HALL_IDS draw as a hall
   const solid = { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true }; pushOBB(solid); BUILDING_TOP.set(b.id, solid.h);   // #36: walls drawn from the ring collide as the ring; the rectangle stays for the grid, free() and the camera
   contactStrip(b.ring);   // #1366: after all draws, around the ring the walls stand on
 }
