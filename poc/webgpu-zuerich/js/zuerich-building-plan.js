@@ -29,7 +29,9 @@ export const WEBGPU_LIMITS = { buffers: 8, attributes: 16 };
  */
 export const WALL_BUFFERS = {
   procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop']],
-  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']]
+  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']],
+  // the walls of a landmark model (zuerich-landmarks.js): the derived layout with `dExtra` (louvre, share, rustic) for the shutters
+  landmark: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShape', 'dExtra']]
 };
 
 /** How many vertex buffers and attributes a buffer layout (as WALL_BUFFERS) binds. */

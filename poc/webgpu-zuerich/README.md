@@ -109,14 +109,32 @@ swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no window
   building is replaced when half of its outline lies in that footprint or it holds half of the footprint. Those buildings
   are left out of the city, but stay in the slice: the car hits their outlines as before, and the map, the jump directory
   and the debug window still know them. If a model does not load, its buildings are built after all.
-- **Look.** One material for all (`createLandmarkMaterial`): per face a hard normal and a colour from `LANDMARK_LOOK`
-  (`js/zuerich-landmark-plan.js`, node-tested). Walls are dressed stone in courses, clouded and rain-streaked like the
-  plaster of the houses and darker at the foot; faces that point up are roof (dark tiles, zinc), and the roof faces above a
-  height per landmark are the helmet or dome (copper on the Fraumünster and the Urania).
-- **Known gaps.** No windows or portals: the walls are plain stone. The Landesmuseum model is the old castle alone; OSM has
-  castle and 2016 wing as one outline, so the wing is not drawn but still stops the car. Every triangle is in the export
-  twice (same winding).
-- `window.__poc.landmarks`: `state()` (status, bounds, triangles per model), `replaced`, `drawnBuildings()`, `groundUnder(id)`.
+- **Look.** Faces are told apart by their normal (`classifyFaces`): walls, roofs (dark tiles, zinc) and, above a height per
+  landmark, the helmet or dome (copper on the Fraumünster and the Urania); colours from `LANDMARK_LOOK`. Triangles that are
+  in the export twice are dropped at load (`withoutDuplicates`: a third of each model).
+- **Windows and portals.** The models have none, so the walls are drawn with the houses' facade shader
+  (`createLandmarkFacadeMaterial` in `js/zuerich-facades.js`: recessed openings, glass, surrounds, string courses), not a
+  second system. `wallPanels` cuts a model's walls into flat panels (one plane, no gap) with the length, the lowest top edge,
+  the highest bottom edge and the highest ground along each; `panelOpenings` lays each panel out by `LANDMARK_STYLE`, the
+  first rule whose `when` fits: Hauptbahnhof tall round-arched windows in bays and the great arch with two smaller ones in
+  the block towards the Bahnhofplatz; ETH window axes on every storey over a rusticated base; Landesmuseum small windows in
+  about half of the bays; the churches a few tall pointed windows on the nave and louvred sound openings under the top of the
+  towers, no storey grid; the Urania windows on the building and openings only at the top of its tower. A panel shorter than
+  the rule's `minLength` (5 m as a rule) stays plain, nothing opens under the ground or over the lowest point of the top
+  edge, and `storeys` rows count from one datum per model so they line up around the corners. The shader got four optional
+  inputs for this (pointed head, louvres, share of bays with a window, rusticated base, vertex attribute `dExtra`); the
+  houses' materials do not set them. The walls use the vertex layout `WALL_BUFFERS.landmark` (6 buffers, WebGPU allows 8).
+- **Museum wing.** The Landesmuseum model is the old castle alone, while OSM has castle and 2016 wing as one outline (and
+  `world.json` keeps no courtyards). `tools/landmark_remainders.py` writes `assets/landmarks/remainders.json`: what of a
+  replaced outline lies outside the convex hull of the model's footprint, parts of 150 m² or more. The page draws these as
+  ordinary buildings with the outline's height and derived or era facade and a flat grey roof (`remainderBuildings`): the
+  museum wing, and two parts of the Hauptbahnhof outline (360 and 430 m²) outside its model. If the model does not load, the whole
+  outline stands instead. Collision is unchanged (the full outlines).
+- **Known gaps.** Openings are laid out by rule, not from photos: counts and positions are plausible, not the real ones. The
+  middle block of the ETH towards the Polyterrasse is a relief of 1.2 m strips in the model and stays plain. The part of
+  the museum wing that reaches into the castle's hull (towards the courtyard) is not drawn.
+- `window.__poc.landmarks`: `state()` (status, bounds, triangles, panels, openings, wallSet per model), `replaced`,
+  `drawnBuildings()`, `wings()`, `groundUnder(id)`.
 
 ## Patrol
 
@@ -387,7 +405,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
-- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seven models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
+- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seven models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.

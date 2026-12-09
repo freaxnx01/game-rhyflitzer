@@ -20,7 +20,7 @@ import { prepareRail } from './zuerich-rail.js';
 import { buildRail } from './zuerich-rail-mesh.js';
 import { buildBuildings } from './zuerich-buildings.js';
 import { createLandmarks, LANDMARKS_URL } from './zuerich-landmarks.js';
-import { splitReplaced } from './zuerich-landmark-plan.js';
+import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { buildTrees, buildParkTrees } from './zuerich-trees.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
@@ -83,12 +83,13 @@ async function loadWorld(setStatus) {
   const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
   if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
   if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces] = await Promise.all([
+  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces, landmarkRemainders] = await Promise.all([
     worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL),
-    loadOptionalJson(DISTRICTS_URL), loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`)
+    loadOptionalJson(DISTRICTS_URL), loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
+    loadOptionalJson(`${LANDMARKS_URL}remainders.json`)
   ]);
-  return { landmarkIndex, landmarkReplaces, world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
+  return { landmarkIndex, landmarkReplaces, landmarkRemainders, world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
 }
 
 function createRenderer(container) {
@@ -157,7 +158,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces } = await loadWorld(setStatus);
+  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces, landmarkRemainders } = await loadWorld(setStatus);
   // the landmark models load from here on, beside everything below; they are put into the scene after the houses
   const landmarks = createLandmarks(landmarkIndex);
   setStatus('Zürich wird ausgeschnitten …');
@@ -202,6 +203,9 @@ async function initApp() {
   const buildings = buildBuildings(scene, { ...slice, buildings: kept }, terrain, { gwr, photos, facadeParams });
   await buildings.ready;
   const standIns = [];
+  // What a replaced outline has beside its model (remainders.json: the museum's 2016 wing) is a building again, by landmark.
+  const wings = new Map(Object.entries(remainderBuildings(slice.buildings, landmarkRemainders))
+    .map(([id, list]) => [id, buildBuildings(scene, { ...slice, buildings: list }, terrain, { gwr, photos, facadeParams })]));
 
   setStatus('Wald …');
   await breathe();
@@ -247,7 +251,7 @@ async function initApp() {
   function setFacadeMode(mode) {
     look.facade = usableFacadeMode(mode, facadeCounts);
     buildings.setFacadeMode(look.facade);
-    for (const standIn of standIns) standIn.setFacadeMode(look.facade);
+    for (const built of [...standIns, ...wings.values()]) built.setFacadeMode(look.facade);
     if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
   }
   setFacadeMode(look.facade);
@@ -255,6 +259,7 @@ async function initApp() {
     const standIn = buildBuildings(scene, { ...slice, buildings: replaced.get(id) ?? [] }, terrain, { gwr, photos, facadeParams });
     standIn.setFacadeMode(look.facade);
     standIns.push(standIn);
+    if (wings.has(id)) wings.get(id).group.visible = false;   // the whole outline stands again
   });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
@@ -426,14 +431,16 @@ async function initApp() {
     /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
     derivedDrawn: buildings.derivedDrawn,
     /**
-     * The landmark models: `state()` = id -> { status, bounds, triangles }, `replaced` = id -> the OSM building ids left out for it,
-     * `drawnBuildings()` = the ids of every building that is drawn as an OSM footprint, `groundUnder(id)` = { min, max } of the
-     * terrain along the outlines of the buildings the model replaces.
+     * The landmark models: `state()` = id -> { status, bounds, triangles, panels, openings, wallSet }, `replaced` = id -> the OSM
+     * building ids left out for it, `drawnBuildings()` = the ids of every building that is drawn whole as an OSM footprint,
+     * `wings()` = id -> the building ids whose rest beside the model is drawn, `groundUnder(id)` = { min, max } of the terrain
+     * along the outlines of the buildings the model replaces.
      */
     landmarks: {
       state: landmarks.state,
       replaced: Object.fromEntries([...replaced].map(([id, list]) => [id, list.map((building) => building.id)])),
       drawnBuildings: () => [buildings, ...standIns].flatMap((built) => built.houses.map((house) => house.id)),
+      wings: () => Object.fromEntries([...wings].filter(([, built]) => built.group.visible).map(([id, built]) => [id, built.houses.map((house) => house.id)])),
       groundUnder: (id) => {
         const heights = (replaced.get(id) ?? []).flatMap((building) => building.ring.map(([x, z]) => heightAt(terrain, x, z)));
         return { min: Math.min(...heights), max: Math.max(...heights) };

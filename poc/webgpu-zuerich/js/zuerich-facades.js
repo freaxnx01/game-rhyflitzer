@@ -64,6 +64,8 @@ const FASCIA = 0.8;            // from the top of the shop window to the ground 
 const BAR_PITCH = 0.13;        // between balcony bars
 const ARCADE_DEPTH = 3.2;      // from the arches to the back wall of the arcade
 const ARCADE_PIER = 0.7;       // thickness of the arcade's piers
+const RUSTIC_COURSE = 0.62;    // height of a course of a rusticated base
+const LOUVRE_PITCH = 0.3;      // between the slats of a belfry opening
 
 /** One of `paints` (hex colours) by r in 0..1. */
 const pickPaint = (paints, r) => paints.slice(1).reduce((picked, hex, i) => mix(picked, color(hex), step((i + 1) / paints.length, r)), color(paints[0]));
@@ -105,10 +107,12 @@ function wallFrame() {
 }
 
 // Mask of an opening around its centre: p across and up from the centre in metres, half-size h. `arch` (a node, or null for a
-// plain rectangle) blends in a segmental head: an ellipse on top of the rectangle.
-function openingMask(p, h, arch, fw) {
+// plain rectangle) blends in a segmental head: an ellipse on top of the rectangle. `pointed` (a node, or null) blends in a
+// Gothic head instead: two arcs, each struck from the foot of the other.
+function openingMask(p, h, arch, fw, pointed = null) {
   const px = abs(p.x);
   const rect = span(px, -1.0, h.x, fw.x).mul(span(abs(p.y), -1.0, h.y, fw.y));
+  if (pointed) return mix(openingMask(p, h, arch, fw), pointedMask(p, h, fw), pointed);
   if (!arch) return rect;
   const ry = min(h.x, h.y.mul(0.9));
   const spring = h.y.sub(ry);
@@ -118,6 +122,14 @@ function openingMask(p, h, arch, fw) {
   const d = select(p.y.greaterThan(spring), headD, lowerD);
   const archMask = clamp(float(0.5).sub(d.div(max(fw.x, fw.y))), 0.0, 1.0);
   return mix(rect, archMask, arch);
+}
+
+function pointedMask(p, h, fw) {
+  const px = abs(p.x);
+  const spring = h.y.sub(min(h.x.mul(1.732), h.y.mul(1.4)));
+  const headD = length(vec2(px.add(h.x), p.y.sub(spring))).sub(h.x.mul(2.0));
+  const lowerD = max(px.sub(h.x), h.y.negate().sub(p.y));
+  return clamp(float(0.5).sub(select(p.y.greaterThan(spring), headD, lowerD).div(max(fw.x, fw.y))), 0.0, 1.0);
 }
 
 /**
@@ -130,13 +142,13 @@ function openingMask(p, h, arch, fw) {
  *   sunlit  1 where the sun reaches the back, less in the shadow the wall casts into the recess
  * `mirror` is -1 where p.x runs against the wall's own direction (a mirrored shop).
  */
-function recess(f, p, h, depth, arch = null, mirror = float(1.0)) {
+function recess(f, p, h, depth, arch = null, mirror = float(1.0), pointed = null) {
   const ray = vec2(f.ray.x.mul(mirror), f.ray.y);
   const sunRay = vec2(f.sunRay.x.mul(mirror), f.sunRay.y);
   const q = p.add(ray.mul(depth));
-  const open = openingMask(p, h, arch, f.fw);
-  const back = openingMask(q, h, arch, f.fw).mul(open);
-  const lit = openingMask(q.add(sunRay.mul(depth)), h, arch, f.fw);
+  const open = openingMask(p, h, arch, f.fw, pointed);
+  const back = openingMask(q, h, arch, f.fw, pointed).mul(open);
+  const lit = openingMask(q.add(sunRay.mul(depth)), h, arch, f.fw, pointed);
   const overTop = step(h.y, q.y);
   const under = step(q.y, h.y.negate());
   const jambSun = max(f.sunAlong.mul(mirror).mul(select(q.x.greaterThan(0.0), float(-1.0), float(1.0))), 0.0);
@@ -159,9 +171,9 @@ function paneReflection(f, wobble) {
 /**
  * A window behind its glass at q (half-size h): the wooden casement around it, a post between the leaves (posts every 1.1 m in a
  * band), a transom in a tall one, and behind the glass a dark room, a pair of curtains or a blind, by the cell's hashes r.
- * Returns { colour, glass, cover } -- glass is 1 on the panes, cover 1 where a curtain or blind hangs.
+ * Returns { colour, glass, cover } -- glass is 1 on the panes, cover 1 where a curtain or blind hangs (never with `bare`).
  */
-function casementWindow(f, q, h, r, casementColour, band) {
+function casementWindow(f, q, h, r, casementColour, band, bare = false) {
   const edge = not(span(abs(q.x), -1.0, h.x.sub(CASEMENT), f.fw.x).mul(span(abs(q.y), -1.0, h.y.sub(CASEMENT), f.fw.y)));
   const pairPost = line(abs(q.x), GLAZING_BAR, f.fw.x).mul(step(0.36, h.x));
   const bandPost = line(abs(fract(q.x.div(1.1)).sub(0.5)).mul(1.1), GLAZING_BAR, f.fw.x);
@@ -169,6 +181,7 @@ function casementWindow(f, q, h, r, casementColour, band) {
   const wood = clamp(max(max(edge, mix(pairPost, bandPost, band)), transom), 0.0, 1.0);
 
   const room = mix(DARK_ROOM, color(0x2c2f33), r.x);
+  if (bare) return { colour: mix(room, casementColour, wood), glass: not(wood), cover: float(0.0) };   // a hall or a nave: no curtains
   const folds = sin(q.x.mul(48.0)).mul(0.12).add(0.88);
   const drawn = step(h.x.mul(r.y.mul(0.55).add(0.2)), abs(q.x));
   const curtain = step(r.z, 0.42).mul(mix(drawn, float(1.0), step(r.z, 0.1)));
@@ -188,8 +201,13 @@ function wallSurfaces(f, look) {
   const weathered = float(1.0).add(clouds.sub(0.5).mul(0.11)).add(mottle.sub(0.5).mul(0.05)).add(grain.mul(0.07));
   const splash = mix(float(0.9), float(1.0), smoothstep(0.3, 2.2, f.y));   // the foot of a wall is a little dirtier
   const stone = look.stone.mul(float(1.0).add(mottle.sub(0.5).mul(0.08)));
+  // a rusticated base (`look.rustic` metres high): courses of blocks with deep joints between them
+  const groove = look.rustic
+    ? line(abs(fract(f.y.div(RUSTIC_COURSE)).sub(0.5)).mul(RUSTIC_COURSE), 0.045, f.fw.y).mul(step(f.y, look.rustic)).mul(not(smoothstep(0.08, 0.25, f.fw.y)))
+    : float(0.0);
+  const rusticShade = look.rustic ? mix(float(1.0), float(0.9), step(f.y, look.rustic)).mul(mix(float(1.0), float(0.6), groove)) : float(1.0);
   return {
-    plaster: look.plaster.mul(weathered).mul(splash),
+    plaster: look.plaster.mul(weathered).mul(splash).mul(rusticShade),
     stone,
     plinth: span(f.y, -99.0, PLINTH, f.fw.y),
     plinthColour: mix(PLINTH_STONE, stone, 0.35).mul(mix(float(0.92), float(1.1), smoothstep(PLINTH - 0.07, PLINTH, f.y))),
@@ -199,13 +217,15 @@ function wallSurfaces(f, look) {
 }
 
 /** The upper storeys: per bay and storey a recessed window with surround, sill, hood and shutters; balconies; string courses. */
-function upperStoreys(f, look, s, on) {
+function upperStoreys(f, look, s, rowsOn) {
   const { fw } = f;
   const bayAt = f.x.div(f.bayWidth);
   const storeyAt = f.y.sub(f.ground).div(f.storey);
   const storeyIndex = floor(storeyAt);
   const cell = vec2(floor(bayAt), storeyIndex).add(vec2(fract(f.seed.mul(0.618)).mul(17.0), fract(f.seed.mul(0.377)).mul(23.0)));
   const r = vec3(hash(cell), hash(cell.add(vec2(5.2, 1.3))), hash(cell.add(vec2(1.7, 9.2))));
+  // `look.share` of the bays have a window (a castle wall), all of them without it
+  const on = look.share ? rowsOn.mul(step(hash(cell.add(vec2(3.7, 4.1))), look.share)) : rowsOn;
   const fromAxis = fract(bayAt).sub(0.5).mul(f.bayWidth);
   const overFloor = fract(storeyAt).mul(f.storey);
   const single = not(look.band);
@@ -214,16 +234,21 @@ function upperStoreys(f, look, s, on) {
   const sillAt = min(float(WINDOW_SILL), f.storey.sub(windowHeight).mul(0.62));
   const half = vec2(halfWidth, windowHeight.mul(0.5));
   const p = vec2(fromAxis, overFloor.sub(sillAt).sub(half.y));
-  const win = recess(f, p, half, look.depth, look.arch);
-  const pane = casementWindow(f, win.q, half, r, look.casement, look.band);
+  const win = recess(f, p, half, look.depth, look.arch, float(1.0), look.pointed ?? null);
+  // `look.hall`: a wide opening is glazed between posts like a band, and no curtain hangs in it
+  const glazing = casementWindow(f, win.q, half, r, look.casement, look.hall ? max(look.band, step(1.2, half.x)) : look.band, Boolean(look.hall));
+  // `look.louvre`: slats instead of glass, as in the sound openings of a belfry
+  const slat = fract(win.q.y.div(LOUVRE_PITCH));
+  const slats = mix(color(0x14110e), color(0x54473a).mul(mix(float(0.7), float(1.1), slat)), step(0.4, slat));
+  const pane = look.louvre ? { colour: mix(glazing.colour, slats, look.louvre), glass: glazing.glass.mul(not(look.louvre)), cover: glazing.cover } : glazing;
   const surroundHalf = half.add(look.surround);
-  const surround = openingMask(p, surroundHalf, look.arch, fw).mul(not(win.open));
+  const surround = openingMask(p, surroundHalf, look.arch, fw, look.pointed ?? null).mul(not(win.open));
   const sillReach = half.x.add(look.surround).add(SILL_REACH);
   const underSill = half.y.negate().sub(SILL_DROP).sub(p.y);
   const sill = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y, half.y.negate().sub(SILL_DROP), half.y.negate(), fw.y)).mul(single);
   const sillShadow = span(abs(p.x), -1.0, sillReach, fw.x).mul(fall(underSill, 0.26)).mul(step(0.0, underSill)).mul(single);
   // a hood over the window on a house with string courses
-  const hood = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y.sub(surroundHalf.y), 0.0, 0.07, fw.y)).mul(look.cornice).mul(look.arch ? not(look.arch) : 1.0).mul(single);
+  const hood = span(abs(p.x), -1.0, sillReach, fw.x).mul(span(p.y.sub(surroundHalf.y), 0.0, 0.07, fw.y)).mul(look.cornice).mul(look.arch ? not(look.arch) : 1.0).mul(look.pointed ? not(look.pointed) : 1.0).mul(single);
 
   // shutters: a leaf of slats on each side of the opening where the bay has room for one
   const leafWidth = clamp(min(half.x.mul(0.92), f.bayWidth.mul(0.5).sub(half.x).sub(look.surround).sub(0.05)), 0.0, 9.0);
@@ -245,7 +270,7 @@ function upperStoreys(f, look, s, on) {
 
   // a string course on every floor line, with its shadow on the wall under it
   const toFloor = min(fract(storeyAt), not(fract(storeyAt))).mul(f.storey);
-  const floorLine = step(0.5, floor(storeyAt.add(0.5))).mul(on).mul(look.cornice);
+  const floorLine = step(0.5, floor(storeyAt.add(0.5))).mul(rowsOn).mul(look.cornice);
   const course = line(toFloor, COURSE * 0.7, fw.y).mul(floorLine);
   const courseShadow = step(0.5, fract(storeyAt)).mul(fall(toFloor.sub(COURSE * 0.7), 0.24)).mul(floorLine);
 
@@ -437,8 +462,9 @@ function facadeNodes(look) {
   const inUpper = step(max(f.ground, f.rowStart).sub(0.001), f.y).mul(step(f.y, min(f.rowsTop, f.wallTop).add(0.001))).mul(f.hasBays);
   const upper = upperStoreys(f, look, s, inUpper);
   // the ground storey as this material's houses have it: only that one is worked out
-  const ground = look.ground === 'shop' ? shopGround(f, s) : look.ground === 'arcade' ? arcadeGround(f, s, upper.fromAxis) : plainGround(f, look, s, upper);
-  const groundOn = look.ground === 'shop' ? inGround.mul(step(0.5, f.unitWidth)) : inGround;
+  const noGround = { wall: s.plaster, glass: float(0.0), lamp: float(0.0), glow: vec3(0.0) };   // 'none': a landmark wall, its rows start over the ground
+  const ground = look.ground === 'none' ? noGround : look.ground === 'shop' ? shopGround(f, s) : look.ground === 'arcade' ? arcadeGround(f, s, upper.fromAxis) : plainGround(f, look, s, upper);
+  const groundOn = look.ground === 'none' ? float(0.0) : look.ground === 'shop' ? inGround.mul(step(0.5, f.unitWidth)) : inGround;
 
   // the belt course over the ground storey and the cornice under the eaves, each with its shadow on the wall below
   const belt = groundShown.mul(f.hasBays).mul(step(f.ground.add(COURSE), f.wallTop));
@@ -542,6 +568,42 @@ export function createDerivedFacadeMaterial(ground) {
     ground,
     lit: float(0.5),
     rough: 0.9
+  }));
+}
+
+/**
+ * The walls of the landmark models (zuerich-landmarks.js): the derived facade again, laid out per wall panel by
+ * zuerich-landmark-plan.js. `dPlaster` = (stone rgb, string courses), `dFrame` = (surround rgb, -), `dShape` = (w, h, shape, -)
+ * with shape 3 for a pointed head, `dExtra` = (louvre, share of the bays with a window, metres of rusticated base, -).
+ */
+export function createLandmarkFacadeMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0.0 });
+  const plaster = attribute('dPlaster', 'vec4');
+  const frame = attribute('dFrame', 'vec4');
+  const shape = attribute('dShape', 'vec4');
+  const extra = attribute('dExtra', 'vec4');
+  return applyFacade(mat, facadeNodes({
+    plaster: plaster.xyz,
+    stone: frame.xyz,
+    casement: mix(color(0x2e3033), frame.xyz, 0.25),
+    shutter: vec3(0.0),
+    hasShutter: float(0.0),
+    windowWidth: shape.x,
+    windowHeight: shape.y,
+    arch: step(0.5, shape.z).mul(step(shape.z, 1.5)),
+    pointed: step(2.5, shape.z),
+    band: float(0.0),
+    depth: float(0.38),
+    surround: float(0.16),
+    cornice: plaster.w,
+    balcony: float(0.0),
+    ground: 'none',
+    lit: float(0.3),
+    rough: 0.92,
+    louvre: extra.x,
+    share: extra.y,
+    rustic: extra.z,
+    hall: true
   }));
 }
 

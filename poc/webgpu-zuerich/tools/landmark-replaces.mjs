@@ -10,7 +10,9 @@
 // Usage (from a folder OUTSIDE the repo that has the npm package; the page is buildless and ships no package.json):
 //   npm i --prefix <scratch>/prep draco3dgltf
 //   cp poc/webgpu-zuerich/tools/landmark-replaces.mjs <scratch>/prep/ && cd <scratch>/prep
-//   node landmark-replaces.mjs <repo>/poc/webgpu-zuerich
+//   node landmark-replaces.mjs <repo>/poc/webgpu-zuerich [<scratch>/footprints.json]
+// With the second argument it also writes every model's triangles seen from above ({ <landmark id>: [[x, z, x, z, x, z], ...] }),
+// which tools/landmark_remainders.py needs to work out what of a replaced outline the model does not cover (the museum's wing).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import draco3d from 'draco3dgltf';
@@ -118,9 +120,11 @@ const { buildings } = JSON.parse(readFileSync(join(pocDir, 'data', 'world.json')
 const decoderModule = await draco3d.createDecoderModule({});
 
 const replaces = {};
+const footprints = {};
 for (const [id, landmark] of Object.entries(landmarks)) {
   const triangles = trianglesOf(decoderModule, join(landmarkDir, landmark.file));
   const footprint = footprintCells(triangles);
+  footprints[id] = triangles.map((triangle) => triangle.flatMap(([x, , z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]));
   const lowest = Math.min(...triangles.flat().map((p) => p[1]));
   console.log(`${id}: ${triangles.length} triangles, footprint ${(footprint.size * CELL * CELL).toFixed(0)} m², lowest y ${lowest.toFixed(2)}`);
   replaces[id] = [];
@@ -136,3 +140,4 @@ for (const [id, landmark] of Object.entries(landmarks)) {
   replaces[id].sort((a, b) => a - b);
 }
 writeFileSync(join(landmarkDir, 'replaces.json'), `${JSON.stringify(replaces, null, 1)}\n`);
+if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify(footprints));

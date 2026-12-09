@@ -107,13 +107,19 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
         # the walls of a swissBUILDINGS3D model go down to its lowest cellar: under the ground everywhere, so nothing floats
         assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
         assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+        # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
+        assert model["panels"] > 10 and model["openings"] >= 20, (name, model)
+        assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
     assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
+    # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
+    assert poc_page.evaluate(f"{LANDMARKS}.wings()")["landesmuseum"] == [4281153]
     assert errors == []
 
 
 def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_page):
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     poc_page.route("**/assets/landmarks/grossmuenster.glb", lambda route: route.fulfill(status=404, body=""))
+    poc_page.route("**/assets/landmarks/landesmuseum.glb", lambda route: route.fulfill(status=404, body=""))
     open_rendered_page(poc_page)
     poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
     models = poc_page.evaluate(f"{LANDMARKS}.state()")
@@ -121,6 +127,8 @@ def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_
     assert models["grossmuenster"]["status"] == "missing", models["grossmuenster"]
     assert set(replaces["grossmuenster"]) <= drawn
     assert models["fraumuenster"]["status"] == "loaded" and not set(replaces["fraumuenster"]) & drawn
+    # without the castle the whole museum outline stands, so its wing is not drawn a second time
+    assert set(replaces["landesmuseum"]) <= drawn and "landesmuseum" not in poc_page.evaluate(f"{LANDMARKS}.wings()")
 
 
 def test_parks_and_their_trees_are_drawn(poc_page):
