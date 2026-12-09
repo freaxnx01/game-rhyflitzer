@@ -86,17 +86,29 @@ test('randomCourse_sameSeed_sameCourse', () => {
   assert.equal(a.cps.length, 5);
 });
 
-test('randomCourse_rules_gapRadiusAndLength', () => {
+test('randomCourse_rules_gapAndLength', () => {
   const ref = 6000;
   for (let seed = 1; seed <= 20; seed++) {
     const c = randomCourse(POOL, START, seededRng(seed), straight, ref);
     assert.ok(c, `seed ${seed}`);
     const all = [...c.cps, c.finish];
-    for (const q of all) assert.ok(straight(q, START) <= RANDOM.radius, `seed ${seed} radius`);
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(straight(all[i], all[j]) >= RANDOM.minGap, `seed ${seed} gap`);
     const len = nearestFirstLength(START, c.cps, c.finish, straight);
     assert.ok(len >= RANDOM.lo * ref && len <= RANDOM.hi * ref, `seed ${seed} length ${len}`);
   }
+});
+
+// #1417: the reach limit is gone -- only the course length decides how far a target may be
+test('RANDOM_hasNoRadius_lengthIsTheOnlyReach', () => {
+  assert.equal('radius' in RANDOM, false);
+});
+
+test('randomCourse_farPool_stillDrawsWhenTheLengthFits', () => {
+  const FAR = [];
+  for (let i = 0; i < 8; i++) FAR.push({ n: `F${i}`, x: 8000 + i * 400, z: 0 });
+  const c = randomCourse(FAR, START, seededRng(5), straight, 9000);   // everything is 8-11 km out
+  assert.ok(c);
+  for (const q of [...c.cps, c.finish]) assert.ok(straight(q, START) > 4000);
 });
 
 test('randomCourse_pointsKeepTheirNames', () => {

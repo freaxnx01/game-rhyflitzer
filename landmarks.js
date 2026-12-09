@@ -13,6 +13,7 @@ export const LANDMARK_INFO = [
   // #782: village centre = OSM place node; the station building w1556606688
   { name: 'Dorfzentrum Mumpf', gemeinde: 'Mumpf', at: [-3484.8, 596.6] },
   { name: 'Bahnhof Mumpf', gemeinde: 'Mumpf', building: 1556606688 },
+  { name: 'A3-Brücke Mumpf', gemeinde: 'Mumpf', at: [-3385, 692], modern: true },   // #1417: Ankengasse under the A3 bridge (the debug spot dbgSpotA3West); J snaps to Ankengasse 1.4 m away; the bridge is not there in 1952
   // #782: village centre = OSM place node, J snaps to the nearest road
   { name: 'Dorfzentrum Hellikon', gemeinde: 'Hellikon', at: [-3142.8, 4582.5] },
   // #782: village centre = OSM place node, J snaps to the nearest road
@@ -33,7 +34,7 @@ export const LANDMARK_INFO = [
   { name: 'Bahnhof Stein-Säckingen', gemeinde: 'Stein', anchor: 'stationStein' },
   { name: 'Plattform Sisslerfeld', gemeinde: 'Münchwilen', anchor: 'plattform', jump: [330.0, 418.6], look: [304.75, 427.08] },   // #94 / #526: the tower stands on Parzelle 1765 south of the Geuerenstrasse; J lands 25 m east of it on the Geuerenstrasse, looking at it
   { name: 'Reservoir Hübel', gemeinde: 'Münchwilen', at: [-712.8, 1528.2], jump: [-703.3, 1419.1], look: [-703.7, 1423.6] },   // #102: the hideout in the Hübel (always listed, the name keeps the tower secret); J lands on the Hübel looking at the gate (look: the tunnel mouth)
-  { name: 'Flugplatz Schupfart', gemeinde: 'Schupfart', anchor: 'flugplatzSchupfart', jump: [-1102.4, 4673.3], look: [-1112.0, 4676.0] },   // #47: LSZI on the Tafeljura (r2782819, Gemeinde Schupfart r1684421); #1430: J lands 10 m east of the Super Cub on the apron, facing it
+  { name: 'Flugplatz Schupfart', gemeinde: 'Schupfart', anchor: 'flugplatzSchupfart', jump: [-1102.4, 4673.3], look: [-1112.0, 4676.0], draw: [-1014.6, 4716.9] },   // #47: LSZI on the Tafeljura (r2782819, Gemeinde Schupfart r1684421); #1430: J lands 10 m east of the Super Cub on the apron, facing it; #1417: the random draw keeps the road end where Staffelweg starts (the apron is off the main network)
   { name: 'DSM-Kamin', gemeinde: 'Eiken', anchor: 'dsmChimney' },
   { name: 'Bahnhof Sisseln', gemeinde: 'Eiken', anchor: 'stationSisseln' },
   { name: 'Bahnhof Eiken', gemeinde: 'Eiken', building: 199241726 },
@@ -53,6 +54,8 @@ export const LANDMARK_INFO = [
   { name: 'Neues Schulhaus Sisseln', gemeinde: 'Sisseln', building: 282842878 },   // #507
   { name: 'Volg Sisseln', gemeinde: 'Sisseln', building: 171822900 },               // #507: Hauptstrasse 17
   { name: 'Straussenfarm Sisseln', gemeinde: 'Sisseln', at: [2345, -318], look: [2385, -400], modern: true },   // #846: the ostrich paddock beside the farm; J snaps to the Hauptstrasse in front, looking at the fence; #1240: not there in 1952
+  { name: 'Fridolinskapelle', gemeinde: 'Sisseln', building: 171822707 },   // #1417: OSM w171822707, the chapel of Sisseln
+  { name: 'Rhein-Ufer Sisseln', gemeinde: 'Sisseln', at: [1404.4, -425.5], look: [1401.4, -443.5] },   // #1417: the bend of Innermattstrasse, 18 m from the Rhine bank; look = the nearest bank point
   // #782: village centre = OSM place node, J snaps to the nearest road
   { name: 'Dorfzentrum Oeschgen', gemeinde: 'Oeschgen', at: [3788.1, 3471.3] },
   // #782: village centre = OSM place node; the station building w164951714
@@ -104,7 +107,7 @@ export function landmarkEntries(info, anchors, buildings, gemeinden = GEMEINDEN,
   info.forEach((item, i) => {
     if (item.advent && !advent) return;
     const p = sourcePos(item, anchors || {}, byId);
-    if (p) found.push({ n: item.name, g: item.gemeinde, x: p.x, z: p.z, ...(p.modern || item.modern ? { modern: true } : {}), ...(item.jump ? { j: [...item.jump] } : {}), ...(item.look ? { look: [...item.look] } : {}), ...(item.ramp ? { ramp: true } : {}), ...(item.wreck ? { wreck: true } : {}), ...(item.depot ? { depot: true } : {}), i });
+    if (p) found.push({ n: item.name, g: item.gemeinde, x: p.x, z: p.z, ...(p.modern || item.modern ? { modern: true } : {}), ...(item.jump ? { j: [...item.jump] } : {}), ...(item.look ? { look: [...item.look] } : {}), ...(item.draw ? { draw: [...item.draw] } : {}), ...(item.ramp ? { ramp: true } : {}), ...(item.wreck ? { wreck: true } : {}), ...(item.depot ? { depot: true } : {}), i });
   });
   found.sort((a, b) => gemeinden.indexOf(a.g) - gemeinden.indexOf(b.g) || a.i - b.i);
   return found.map(({ i, ...entry }) => entry);

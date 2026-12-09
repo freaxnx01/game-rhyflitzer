@@ -85,6 +85,7 @@ import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, co
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
+import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
 import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint } from './tutorial.js';   // #534
 import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySource, createChangeReporter, activityOf, activityData, vehicleData, vehicleSource, modeData, modeEndData, jumpData, createOnceReporter, regionData, createPlayClock } from './analytics.js';   // #538
@@ -6338,7 +6339,7 @@ function storedCourseIdx() { try { return localStorage.getItem(courseIdxKey()); 
 // today's road graph, whatever the local 1952 layer: the random draw must not depend on device state (spec A14)
 function todayGraph() { if (!AUTOP.graphs.today) { const graph = buildGraph(eraRoads(ROADS, false)); AUTOP.graphs.today = { graph, streets: streetEntries(graph, REGION.villages) }; } return AUTOP.graphs.today.graph; }
 function courseLegLen(a, b) { const g = todayGraph(), sa = snapToGraph(g, a.x, a.z, 60), sb = snapToGraph(g, b.x, b.z, 60); const r = sa && sb && findRoute(g, sa, [sb]); return r ? r.len : Infinity; }
-function randomPool() { const g = todayGraph(); return JUMP_ENTRIES.filter((e) => !e.ramp && !e.wreck && !e.depot).map((e) => ({ n: e.n, x: e.j ? e.j[0] : e.x, z: e.j ? e.j[1] : e.z })).filter((q) => snapToGraph(g, q.x, q.z, 60)); }
+function randomPool() { const g = todayGraph(); return JUMP_ENTRIES.filter((e) => !e.ramp && !e.wreck && !e.depot).map((e) => { const [x, z] = e.draw || e.j || [e.x, e.z]; return { n: e.n, x, z }; }).filter((q) => snapToGraph(g, q.x, q.z, 60)); }   // #1417 / #1430: a landmark whose J lands off the road network names its own draw point
 function drawRandomCourse(seed) {
   if (!L || !COURSE.list.length) return COURSE.list[0];
   const start = { x: START.x, z: START.z }, own = COURSE.list[0];
@@ -6782,6 +6783,27 @@ function aboutKey(e) {
   e.preventDefault(); selectAboutTab(aboutTabIndex(e.code, at), true);
 }
 $('aboutbtn').onclick = () => openAbout('start'); $('aboutback').onclick = closeAbout; $('reloadbtn').onclick = () => location.reload();
+// #547: pass the game on (or keep it for later): the share sheet where there is one, else the clipboard, else the URL itself.
+// A cancelled sheet (AbortError) is the reader's own doing, not a failure to show; the start page goes out, no ?region= query.
+function shareGameLink(btn) {
+  const url = location.origin + location.pathname;
+  const copied = () => {
+    if (!navigator.clipboard) { btn.textContent = url; return; }
+    navigator.clipboard.writeText(url).then(() => {
+      btn.textContent = tr('kbHintCopied'); setTimeout(() => { btn.textContent = tr('kbHintShare'); }, 2000);
+    }, () => { btn.textContent = url; });
+  };
+  if (!navigator.share) { copied(); return; }
+  navigator.share({ title: 'Rhyflitzer', url }).catch((e) => { if (e?.name !== 'AbortError') copied(); });
+}
+// #547: touch-only visitors: best played with a keyboard. Decided at boot; a real key press hides it for the session, × for good.
+{ const hint = $('kbhint');
+  let dismissed = false; try { dismissed = localStorage.getItem(KB_HINT_KEY) === '1'; } catch (e) { }
+  hint.hidden = !shouldShowKeyboardHint({ coarse: matchMedia('(pointer: coarse)').matches, anyFine: matchMedia('(any-pointer: fine)').matches, dismissed, keyboardSeen: false });
+  $('kbhintx').onclick = () => { hint.hidden = true; try { localStorage.setItem(KB_HINT_KEY, '1'); } catch (e) { } };
+  addEventListener('keydown', (e) => { if (e.isTrusted) hint.hidden = true; });   // a keyboard is attached -- the ☰ menu's synthetic keys (pressKey) are not
+  $('kbhintshare').onclick = () => shareGameLink($('kbhintshare'));
+  window.__mm.kbHint = () => ({ shown: !hint.hidden }); }
 // #1080: iPhone/iPad in the browser: how to add the game to the home screen. Decided once at boot; the foot sits below the sticky bar and #1071's ResizeObserver re-pins the scroll.
 { const IOS_HINT_KEY = 'mm.iosHintDismissed', hint = $('ioshint');
   let dismissed = false; try { dismissed = localStorage.getItem(IOS_HINT_KEY) === '1'; } catch (e) { }

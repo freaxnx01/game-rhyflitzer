@@ -39,8 +39,8 @@ export function courseBestKey(baseKey, id) {
   return id === 'classic' ? baseKey : `${baseKey}.${id}`;
 }
 
-// the random draw (#1117): within `radius` m of the start, `minGap` m apart, length lo..hi x course 1's
-export const RANDOM = Object.freeze({ radius: 4000, minGap: 300, lo: 0.75, hi: 1.25, tries: 200 });
+// the random draw (#1117, #1417): points minGap m apart, length lo..hi x course 1's; no reach limit, the length decides how far a target may be
+export const RANDOM = Object.freeze({ minGap: 300, lo: 0.75, hi: 1.25, tries: 200 });
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -64,10 +64,10 @@ function shuffled(list, rng) {
   return out;
 }
 
-function sixApart(points, start) {
+function sixApart(points) {
   const six = [];
   for (const q of points) {
-    if (dist(q, start) > RANDOM.radius || six.some((s) => dist(s, q) < RANDOM.minGap)) continue;
+    if (six.some((s) => dist(s, q) < RANDOM.minGap)) continue;
     six.push(q);
     if (six.length === 6) return six;
   }
@@ -77,7 +77,7 @@ function sixApart(points, start) {
 // deterministic for a given pool order and rng: the same seed gives every device the same course
 export function randomCourse(pool, start, rng, legLen, ref) {
   for (let t = 0; t < RANDOM.tries; t++) {
-    const six = sixApart(shuffled(pool, rng), start);
+    const six = sixApart(shuffled(pool, rng));
     if (!six) continue;   // the greedy pick follows the shuffled order: another order may well find six
     const cps = six.slice(0, 5).map(({ n, x, z }) => ({ n, x, z })), finish = (({ n, x, z }) => ({ n, x, z }))(six[5]);
     const len = nearestFirstLength(start, cps, finish, legLen);
