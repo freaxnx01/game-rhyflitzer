@@ -45,6 +45,13 @@ test('lobbyMessage_courseArg_carriedAndDefaultsToTurn', () => {
   assert.equal(lobbyMessage(lobby, 0, 'random').course, 'random');
 });
 
+// #657: the host's nitro choice travels in the lobby message too — 'tank' unless the host says otherwise
+test('lobbyMessage_nitro_defaultTankAndPassedThrough', () => {
+  const lobby = createLobby('hochrhein', 'Host');
+  assert.equal(lobbyMessage(lobby, 0).nitro, 'tank');
+  assert.equal(lobbyMessage(lobby, 0, 'turn', 'endless').nitro, 'endless');
+});
+
 test('admitHello_sessionRunning_deniesStarted', () => {
   const l = createLobby('hochrhein', 'Host');
   assert.deepEqual(admitHello(l, 'B', true), { deny: 'started' });

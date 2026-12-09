@@ -66,6 +66,26 @@ test('parseLobby_course_validAbsentAndInvalid', () => {
   assert.equal(P({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], course: 3 }), null);
 });
 
+// #657: the host's nitro choice — optional on lobby and start (an older host sends none), 'tank' or 'endless', never anything else
+test('parseLobby_nitro_validAbsentAndInvalid', () => {
+  const L = (o) => ({ type: 'lobby', you: 0, region: 'hochrhein', cls: 'B', players: [{ id: 0, name: 'A', car: null, paint: null, ready: false }], ...o });
+  assert.equal(P(L({ nitro: 'endless' })).nitro, 'endless');
+  assert.equal(P(L({ nitro: 'tank' })).nitro, 'tank');
+  assert.equal('nitro' in P(L()), false);            // absent stays absent: a missing field means 'tank' to the reader
+  for (const bad of ['turbo', 1, null]) assert.equal(P(L({ nitro: bad })), null, String(bad));
+});
+
+test('parseStart_nitro_cruiseAndRace', () => {
+  assert.deepEqual(P({ type: 'start', mode: 'cruise', nitro: 'endless' }), { type: 'start', mode: 'cruise', nitro: 'endless' });
+  assert.deepEqual(P({ type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 'tank' }), { type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 'tank' });
+  assert.equal(P({ type: 'start', mode: 'cruise', nitro: 'turbo' }), null);
+  assert.equal(P({ type: 'start', mode: 'race', t0: 5000, now: 1000, course: 2, nitro: 7 }), null);
+});
+
+test('parseStart_nitro_absent_stillValid', () => {
+  assert.deepEqual(P({ type: 'start', mode: 'cruise' }), { type: 'start', mode: 'cruise' });
+});
+
 // #835 part a: the binary pose record and the ping/pong/start messages.
 const POSE = { id: 2, seq: 65535, t: 4294967000, x: 1234.5, y: 312.25, z: -876.125, rx: 0.05, ry: -3.1, rz: -0.2, vx: 30.12, vz: -4.5, steer: 0.31, flags: 0b100011 };
 
