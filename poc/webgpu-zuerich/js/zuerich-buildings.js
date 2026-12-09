@@ -12,6 +12,7 @@ import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-faca
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
 import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
+import { roofStyle } from './zuerich-roof-colours.js';
 
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
 const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the procedural wall
@@ -140,6 +141,19 @@ function roofOf(building, ring, eaves) {
 }
 
 /**
+ * Gives every vertex of a roof its building's colour as `roofTint`: the linear rgb of `style.base` (sRGB, zuerich-roof-colours.js)
+ * and in w how weathered the roof is. A vertex attribute, so all roofs stay one mesh.
+ */
+function setRoofTint(geometry, style) {
+  const { r, g, b } = new THREE.Color().setRGB(...style.base, THREE.SRGBColorSpace);
+  const count = geometry.attributes.position.count;
+  const tint = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) tint.set([r, g, b, style.weather], i * 4);
+  geometry.setAttribute('roofTint', new THREE.BufferAttribute(tint, 4));
+  return geometry;
+}
+
+/**
  * One wall quad, pushed a little out of the wall so it wins the depth test. The uv runs 0..1 along the wall and `v0`..1
  * up it: the texture's lower part, which showed the ground floor, is cut off.
  */
@@ -200,12 +214,14 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
   const derivedGeometries = [];
   let derivedCount = 0;
   const roofBatches = { village: [], industrial: [] };
+  const roofKinds = {};       // roof kind (zuerich-roof-colours.js) -> how many roofs got it
   const photoWalls = [];
   const streetPieces = streetPiecesOf(slice);
   let matched = 0;
 
   const houses = [];          // #1547: per building what was drawn, for the patrol's roof check
   const ground = (x, z) => heightAt(terrain, x, z);
+  const gwrRows = gwr.buildings ?? gwr;   // the whole gwr.json or its `buildings` map, as facadeLookup takes it
 
   for (const building of slice.buildings) {
     const plan = buildingPlan(building, { ground, gwr, facadeParams, streetPieces });
@@ -232,7 +248,9 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
       derivedCount++;
       wallMeshes.derived = 'walls derived';
     }
-    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(roof.geometry);
+    const style = roofStyle(building, gwrRows[building.id]);
+    roofKinds[style.kind] = (roofKinds[style.kind] ?? 0) + 1;
+    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(setRoofTint(roof.geometry, style));
     houses.push({
       id: plan.id, x: plan.x, z: plan.z, base, eaves, derived: plan.derived, wallMeshes,
       walls: plan.walls.map(({ from, to, rowStart }) => ({ from, to, rowStart })),
@@ -308,6 +326,9 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     /** #1547: wall mesh name -> { buffers, attributes } of its geometry. */
     wallSets,
     derivedDrawn,
+    /** How many roofs each kind of zuerich-roof-colours.js got, and the roof meshes drawn (all roofs of a palette are one). */
+    roofKinds,
+    roofMeshes: group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name),
     /** #1572: the names of the wall meshes and photo walls that are drawn in the facade mode set last. */
     shownWalls: () => [...group.children, ...(photoGroup.visible ? photoGroup.children : [])].filter((mesh) => mesh.isMesh && mesh.visible && /^(walls|photo) /.test(mesh.name)).map((mesh) => mesh.name),
     setFacadeMode(mode) {

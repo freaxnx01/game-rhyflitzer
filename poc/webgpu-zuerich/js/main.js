@@ -482,6 +482,8 @@ async function initApp() {
       photoCount: buildings.photoCount,
       derivedCount: buildings.derivedCount,
       gwrMatchRate: buildings.gwrMatchRate,
+      roofKinds: buildings.roofKinds,
+      roofMeshes: buildings.roofMeshes,
       time: look.time,
       wet: look.wet,
       roadWetness: cityUniforms.uRoadWetness.value,

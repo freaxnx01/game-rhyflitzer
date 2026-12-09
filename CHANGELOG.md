@@ -97,6 +97,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-09 13:37` Zürich PoC: the old town's **roofs** are a warmer, clearly **red-brown** clay again from the air, with less grey between them; slate roofs no longer turn black in the evening shade.
+- `2026-12-09 12:57` Zürich PoC: the **roofs** are no longer one orange. From the air the old town shows **weathered clay** from brown-red to almost brown, with slate and **Eternit grey** between, copper green on some churches, and gravel, green or bitumen on the flat roofs; every house keeps its own tone.
 - `2026-12-07 23:04` On a phone held upright the **debug panel** (`?debug`) starts **folded** to one line; a tap opens it, and the **?** shows the legend in place of the values.
 - `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.

@@ -79,6 +79,19 @@ def test_world_is_built(poc_page):
     assert state["gwrMatchRate"] > 0.5, state
 
 
+def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
+    """The roof palette (zuerich-roof-colours.js): clay is the largest kind but not the only one, and all roofs stay one mesh."""
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    kinds = state["roofKinds"]
+    total = sum(kinds.values())
+    assert total >= 1000, kinds
+    assert set(kinds) >= {"clay", "eternit", "sheet", "gravel", "green", "bitumen"}, kinds
+    assert 0.35 <= kinds["clay"] / total <= 0.7, kinds
+    assert state["roofMeshes"] == ["villageRoof"], state["roofMeshes"]
+    assert errors == []
+
+
 LANDMARKS = "window.__poc.landmarks"
 LANDMARK_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/assets/landmarks"
 LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.status !== 'loading')"
