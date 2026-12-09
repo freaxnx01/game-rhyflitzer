@@ -13,8 +13,14 @@ const POC = new URL('../poc/webgpu-zuerich/', import.meta.url);
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, POC), 'utf8'));
 const index = readJson('assets/landmarks/index.json');
 const replaces = readJson('assets/landmarks/replaces.json');
-const world = readJson('data/world.json');
-const meta = readJson('data/meta.json');
+// #1551: the slice the page draws today became the test fixture; the frame's tiles (data/tiles) are where the tiled page reads
+// the buildings from, so every replaced outline must be in them too (the buildings layer hides it per tile)
+const FIXTURE = new URL('./fixtures/poc-zuerich/', import.meta.url);
+const readFixture = (name) => JSON.parse(readFileSync(new URL(name, FIXTURE), 'utf8'));
+const world = readFixture('world.json');
+const meta = readFixture('meta.json');
+const frameTiles = readJson('data/index.json').tiles;
+const frameBuildings = () => new Map(Object.keys(frameTiles).flatMap((id) => readJson(`data/tiles/${id}.json`).buildings.map((building) => [building.id, building])));
 
 test('splitReplaced_BuildingsOfTwoLandmarks_GroupsThemAndKeepsTheRest', () => {
   const buildings = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
@@ -88,6 +94,21 @@ test('landmarkData_EveryModel_HasALookAndReplacesBuildingsOfTheWorld', () => {
   }
   const all = Object.values(replaces).flat();
   assert.equal(new Set(all).size, all.length, 'a building is replaced by one model only');
+});
+
+test('landmarkData_EveryReplacedBuilding_IsInTheFrameTilesUnderItsModel', () => {
+  const byId = frameBuildings();
+  const all = Object.entries(replaces).flatMap(([id, buildingIds]) => buildingIds.map((buildingId) => [id, buildingId]));
+  assert.ok(all.length >= 18, `${all.length} replaced buildings`);
+  for (const [id, buildingId] of all) {
+    const building = byId.get(buildingId);
+    assert.ok(building, `${id}: building ${buildingId} is in no frame tile`);
+    const { min, max } = index.landmarks[id].bounds;
+    const xs = building.ring.map((point) => point[0]);
+    const zs = building.ring.map((point) => point[1]);
+    assert.ok(Math.max(...xs) > min[0] && Math.min(...xs) < max[0] && Math.max(...zs) > min[2] && Math.min(...zs) < max[2], `${id}: ${buildingId} lies outside the model`);
+  }
+  for (const parts of Object.values(readJson('assets/landmarks/remainders.json'))) for (const part of parts) assert.ok(byId.has(part.of), `remainder of ${part.of} is in no frame tile`);
 });
 
 // --- round 2: openings on the walls, the rest of a replaced outline -------------------------------------------------------------

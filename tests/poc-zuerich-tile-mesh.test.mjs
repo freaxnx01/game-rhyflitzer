@@ -11,6 +11,8 @@ import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
+import { buildTileBuildings, createFacadeSwitch, buildingTotals } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -35,6 +37,8 @@ class FakeGeometry {
   computeVertexNormals() {}
   computeBoundingSphere() { this.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 1 }; }
   translate() { return this; }
+  rotateX() { return this; }
+  addGroup(start, count, materialIndex) { (this.groups ??= []).push({ start, count, materialIndex }); }
   dispose() { this.disposed += 1; }
 }
 class FakeSolid extends FakeGeometry {
@@ -53,13 +57,35 @@ class FakeVector2 {
   equals(other) { return other.x === this.x && other.y === this.y; }
 }
 class FakeQuaternion { setFromAxisAngle() { return this; } }
+class FakeColor { setRGB(r, g, b) { Object.assign(this, { r, g, b }); return this; } }
+class FakeShape {
+  constructor() { this.points = []; }
+  moveTo(x, y) { this.points.push([x, y]); }
+  lineTo(x, y) { this.points.push([x, y]); }
+  closePath() {}
+}
+// a flat cap as a fan over the shape's points
+class FakeShapeGeometry extends FakeGeometry {
+  constructor(shape) {
+    super();
+    const n = shape.points.length;
+    this.setAttribute('position', new FakeAttribute(new Float32Array(shape.points.flatMap(([x, y]) => [x, 0, -y])), 3));
+    this.setIndex(new FakeAttribute(Uint32Array.from({ length: (n - 2) * 3 }, (_, k) => (k % 3 === 0 ? 0 : Math.floor(k / 3) + (k % 3))), 1));
+  }
+}
+class FakeInterleavedBuffer { constructor(array, stride) { this.array = array; this.stride = stride; this.count = array.length / stride; } }
+class FakeInterleavedAttribute {
+  constructor(data, itemSize, offset) { Object.assign(this, { data, itemSize, offset, count: data.count, isInterleavedBufferAttribute: true }); }
+}
 // A fan is enough for the counts these tests check; three's earcut does the real triangulation in the browser.
 const FakeShapeUtils = { triangulateShape: (contour) => contour.slice(2).map((_, k) => [0, k + 1, k + 2]) };
 const fakeLib = {
   THREE: {
     Group: FakeGroup, Mesh: FakeMesh, InstancedMesh: FakeInstanced, BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute,
     InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix, Vector3: FakeVector, Vector2: FakeVector2, Quaternion: FakeQuaternion,
-    Sphere: FakeVector, DoubleSide: 2, CylinderGeometry: FakeSolid, BoxGeometry: FakeSolid, ShapeUtils: FakeShapeUtils
+    Sphere: FakeVector, DoubleSide: 2, CylinderGeometry: FakeSolid, BoxGeometry: FakeSolid, ShapeUtils: FakeShapeUtils,
+    Color: FakeColor, Shape: FakeShape, ShapeGeometry: FakeShapeGeometry, InterleavedBuffer: FakeInterleavedBuffer,
+    InterleavedBufferAttribute: FakeInterleavedAttribute
   },
   tsl: {}
 };
@@ -72,6 +98,7 @@ function stubCache() {
       if (!made.has(key)) made.set(key, { key, layer, disposed: 0, dispose() { this.disposed += 1; } });
       return made.get(key);
     },
+    photo(id, url) { return this.get(`photo:${id}`, 'buildings', () => url); },
     all: () => [...made.values()],
     keys: () => [...made.keys()]
   };
@@ -305,4 +332,174 @@ test('disposeTile_keepsMaterials', () => {
   assert.ok(instanced.some((mesh) => mesh.name === 'lamp-posts') && instanced.some((mesh) => mesh.name === 'rail-sleepers'));
   for (const mesh of instanced) assert.equal(mesh.disposed, 1, `${mesh.name}: its instance buffers are not freed`);
   for (const material of materials.all()) assert.equal(material.disposed, 0, material.key);
+});
+
+// ---------------------------------------------------------------- #1551 Task 17: the buildings layer per tile
+
+const photos = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/facades/photos.json', import.meta.url)));
+const facadeParams = parseFacadeParams(JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))));
+const POC = new URL('../poc/webgpu-zuerich/', import.meta.url);
+const landmarks = {
+  replaces: JSON.parse(fs.readFileSync(new URL('assets/landmarks/replaces.json', POC))),
+  remainders: JSON.parse(fs.readFileSync(new URL('assets/landmarks/remainders.json', POC)))
+};
+
+/** Runs buildTileBuildings to the end: { group, yields }. */
+function buildHouses(tile, materials = stubCache(), options = { photos, facadeParams, landmarks }) {
+  const steps = buildTileBuildings(tile, view, options, materials, fakeLib);
+  let yields = 0;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return { group: step.value, yields };
+    yields++;
+  }
+}
+
+const builtHouses = new Map();
+const housesOf = (id) => {
+  if (!builtHouses.has(id)) builtHouses.set(id, buildHouses(view.tile(id)).group);
+  return builtHouses.get(id);
+};
+const tileWith = (hit) => [...out.tiles.keys()].find((id) => hit(view.tile(id)));
+const photoTile = tileWith((tile) => tile.data.buildings.some((building) => Object.hasOwn(photos, String(building.id))));
+const derivedTile = tileWith((tile) => out.index.tiles[tile.id].derived > 0);
+
+test('buildings_batchOf150_yields', () => {
+  const id = tileWith((tile) => tile.data.buildings.length >= 400);
+  const tile = view.tile(id);
+  const { group, yields } = buildHouses({ ...tile, data: { ...tile.data, buildings: tile.data.buildings.slice(0, 400) } }, stubCache(), { photos, facadeParams });
+  assert.ok(yields >= 3, `${yields} yields`);
+  assert.equal(group.userData.count, 400);
+});
+
+test('buildings_wallsCarryTileCell', () => {
+  let walls = 0;
+  for (const id of out.tiles.keys()) {
+    const tile = view.tile(id);
+    for (const mesh of meshesOf(housesOf(id))) {
+      const cell = mesh.geometry.getAttribute('tileCell');
+      assert.ok(cell, `${id}: ${mesh.name} has no tileCell`);
+      if (!mesh.name.startsWith('walls ')) {
+        assert.ok(cell.array.every((value) => value === tile.cell), `${id}: ${mesh.name}`);
+        continue;
+      }
+      // the walls' cell rides in the interleaved buffer of WALL_BUFFERS (one more attribute, no further vertex buffer)
+      assert.equal(cell.isInterleavedBufferAttribute, true, `${id}: ${mesh.name}`);
+      assert.equal(cell.data, mesh.geometry.getAttribute('wallTop').data, `${id}: ${mesh.name}`);
+      for (let v = 0; v < cell.count; v++) assert.equal(cell.data.array[v * cell.data.stride + cell.offset], tile.cell, `${id}: ${mesh.name} vertex ${v}`);
+      walls++;
+    }
+  }
+  assert.ok(walls > 16, `${walls} wall meshes checked`);
+});
+
+test('facadeSwitch_appliesToLaterTiles', () => {
+  const facades = createFacadeSwitch();
+  assert.equal(facades.mode, 'derived');
+  facades.set('procedural');
+  facades.set('derived');
+  const group = housesOf(derivedTile);
+  const { derived, proceduralOfDerived, photo } = group.userData.facadeSets;
+  derived.visible = false;
+  for (const mesh of proceduralOfDerived) mesh.visible = true;
+  facades.register(group);
+  assert.equal(derived.visible, true);
+  assert.ok(proceduralOfDerived.length > 0);
+  for (const mesh of proceduralOfDerived) assert.equal(mesh.visible, false, mesh.name);
+  assert.equal(photo.visible, false);
+  facades.set('procedural');
+  assert.equal(derived.visible, false);
+  for (const mesh of proceduralOfDerived) assert.equal(mesh.visible, true, mesh.name);
+  facades.unregister(group.userData.id);
+  facades.set('derived');
+  assert.equal(derived.visible, false, 'an unregistered group is left alone');
+  assert.throws(() => facades.set('nope'), /nope/);
+});
+
+test('buildingTotals_sumOverTiles', () => {
+  const groups = [housesOf(photoTile), housesOf(derivedTile === photoTile ? '0_0' : derivedTile)];
+  const totals = buildingTotals(groups);
+  const sum = (key) => groups.reduce((total, group) => total + group.userData[key], 0);
+  for (const key of ['count', 'photoCount', 'derivedCount']) assert.equal(totals[key], sum(key), key);
+  assert.ok(totals.count > 0 && totals.photoCount > 0 && totals.derivedCount > 0, JSON.stringify(totals));
+  assert.equal(totals.houses.length, groups.reduce((total, group) => total + group.userData.houses.length, 0));
+  assert.equal(totals.derivedDrawn.length, groups.reduce((total, group) => total + group.userData.derivedDrawn.length, 0));
+  assert.equal(Object.keys(totals.wallSets).length, groups.reduce((total, group) => total + Object.keys(group.userData.wallSets).length, 0));
+  assert.deepEqual(buildingTotals([]), { count: 0, photoCount: 0, derivedCount: 0, wallSets: {}, derivedDrawn: [], houses: [] });
+});
+
+test('buildings_photoMaterialsFromCache', () => {
+  const materials = stubCache();
+  const tile = view.tile(photoTile);
+  const twin = { ...tile, id: 'twin', cell: tile.cell + 1 };
+  const first = buildHouses(tile, materials).group;
+  const keys = materials.keys().filter((key) => key.startsWith('photo:'));
+  assert.ok(keys.length > 0);
+  assert.equal(keys.length, first.userData.photoCount);
+  const second = buildHouses(twin, materials).group;
+  assert.equal(second.userData.photoCount, first.userData.photoCount);
+  assert.deepEqual(materials.keys().filter((key) => key.startsWith('photo:')), keys, 'the same photo id is one cache entry');
+  const quads = meshesOf(second.userData.facadeSets.photo);
+  assert.equal(quads.length, keys.length);
+  for (const quad of quads) assert.equal(quad.material.layer, 'buildings');
+  for (const material of materials.all()) assert.equal(material.layer, 'buildings', material.key);
+});
+
+// the tiles together draw what the whole fixture does: every building once, the same houses derived as the tiler counted
+// over the whole world, less the Rathaus (30067765), a derived Limmatquai house whose outline its landmark model replaces
+test('buildings_tilesTogether_drawTheFixture', () => {
+  const ids = [...out.tiles.keys()];
+  const all = ids.reduce((sum, id) => sum + view.tile(id).data.buildings.length, 0);
+  const derivedInIndex = Object.values(out.index.tiles).reduce((sum, stats) => sum + stats.derived, 0);
+  const plain = buildingTotals(ids.map((id) => buildHouses(view.tile(id), stubCache(), { photos, facadeParams }).group));
+  assert.equal(plain.count, all);
+  assert.equal(plain.derivedCount, derivedInIndex);
+  assert.equal(plain.derivedDrawn.length, derivedInIndex);
+
+  const totals = buildingTotals(ids.map(housesOf));
+  const replaced = Object.values(landmarks.replaces).flat();
+  const remainders = Object.values(landmarks.remainders).flat().length;
+  assert.equal(totals.count, all - replaced.length + remainders);
+  const derivedReplaced = plain.houses.filter((house) => house.derived && replaced.includes(house.id)).map((house) => house.id);
+  assert.deepEqual(derivedReplaced, [30067765]);
+  assert.equal(totals.derivedCount, derivedInIndex - 1);
+  assert.equal(totals.derivedDrawn.length, totals.derivedCount);
+  assert.equal(new Set(totals.houses.map((house) => `${house.id} ${house.x} ${house.z}`)).size, totals.houses.length);
+});
+
+// #1635/#1652: the OSM outlines a landmark model stands in for are not drawn; what an outline has beside the model
+// (remainders.json) is; a landmark whose model did not load gets its whole outline back
+test('buildings_landmarkOutlines_hiddenRemaindersDrawn', () => {
+  const [ofId] = landmarks.remainders.hauptbahnhof.map((part) => part.of);
+  const id = tileWith((tile) => tile.data.buildings.some((building) => building.id === ofId));
+  const tile = view.tile(id);
+  const ids = (group) => group.userData.houses.map((house) => house.id);
+  const replacedHere = Object.values(landmarks.replaces).flat().filter((buildingId) => tile.data.buildings.some((building) => building.id === buildingId));
+  const group = housesOf(id);
+  const ownRemainders = Object.values(landmarks.remainders).flat().filter((part) => replacedHere.includes(part.of));
+  assert.equal(ids(group).filter((houseId) => replacedHere.includes(houseId)).length, ownRemainders.length);
+  assert.ok(ids(group).filter((houseId) => houseId === ofId).length >= 1, 'the station wing stands');
+  assert.deepEqual(group.userData.replaced.hauptbahnhof.sort(), landmarks.replaces.hauptbahnhof.filter((buildingId) => replacedHere.includes(buildingId)).sort());
+  const missing = buildHouses(tile, stubCache(), { photos, facadeParams, landmarks: { ...landmarks, missing: new Set(['hauptbahnhof']) } }).group;
+  const station = landmarks.replaces.hauptbahnhof.filter((buildingId) => replacedHere.includes(buildingId));
+  for (const buildingId of station) assert.equal(ids(missing).filter((houseId) => houseId === buildingId).length, 1, `${buildingId}: the whole outline, once`);
+  const plain = buildHouses(tile, stubCache(), { photos, facadeParams }).group;
+  assert.equal(plain.userData.count, tile.data.buildings.length, 'without replaces.json every building is drawn');
+});
+
+// #1637: every roof carries its building's colour (roofStyle with the tile's own GWR rows) as the vec4 `roofTint`
+test('buildings_roofsCarryTint_fromTileGwr', () => {
+  const group = housesOf(photoTile);
+  const roofs = meshesOf(group).filter((mesh) => /Roof$/.test(mesh.name));
+  assert.ok(roofs.length >= 1);
+  for (const roof of roofs) {
+    const tint = roof.geometry.getAttribute('roofTint');
+    assert.equal(tint.itemSize, 4);
+    assert.equal(tint.count, roof.geometry.getAttribute('position').count);
+    assert.ok(tint.array.every((value) => value >= 0 && value <= 1), roof.name);
+  }
+  const kinds = group.userData.roofKinds;
+  assert.equal(Object.values(kinds).reduce((sum, n) => sum + n, 0), group.userData.count);
+  assert.ok(group.userData.matched > 0 && group.userData.matched <= group.userData.count, 'GWR rows come from tile.data.gwr');
+  for (const material of meshesOf(group).map((mesh) => mesh.material).flat()) assert.equal(material.layer, 'buildings', material.key);
 });

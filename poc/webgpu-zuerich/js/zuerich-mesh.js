@@ -1,6 +1,7 @@
 // PoC Sisseln (#987): the handful of geometry chores every builder here needs -- ring winding, a flat cap over a
 // polygon, and merging many small geometries into one draw call.
-import * as THREE from 'three/webgpu';
+// #1551: three comes through a trailing `lib` (zuerich-tile-fade.js threeLib), so the node tests can pass fakes.
+import { threeLib } from './zuerich-tile-fade.js';
 
 // #1547: the ring winding moved to the pure zuerich-building-plan.js, which the patrol's node tests load
 export { signedArea, outwardRing } from './zuerich-building-plan.js';
@@ -9,7 +10,8 @@ export { signedArea, outwardRing } from './zuerich-building-plan.js';
  * A flat, upward-facing cap over a polygon at height `y`. three's Shape triangulates concave rings for us; the
  * shape is laid out as (x, -z) so that rotating it up around x maps it back onto the world's xz plane.
  */
-export function capGeometry(ring, y) {
+export function capGeometry(ring, y, lib = threeLib) {
+  const { THREE } = lib;
   const shape = new THREE.Shape();
   shape.moveTo(ring[0][0], -ring[0][1]);
   for (let i = 1; i < ring.length; i++) shape.lineTo(ring[i][0], -ring[i][1]);
@@ -25,7 +27,8 @@ export function capGeometry(ring, y) {
  * to fetch for a job this small. PoC Zürich: every attribute the geometries all share is merged (the facade walls
  * carry `uv`, `baseY` and `facade` on top of position and normal), not just a fixed list.
  */
-export function mergeGeometries(geometries) {
+export function mergeGeometries(geometries, lib = threeLib) {
+  const { THREE } = lib;
   const merged = new THREE.BufferGeometry();
   const names = Object.keys(geometries[0].attributes).filter((name) =>
     geometries.every((geometry) => geometry.attributes[name]));
@@ -60,7 +63,8 @@ export function mergeGeometries(geometries) {
 }
 
 /** Fills a `baseY` attribute with one value, so a merged facade knows where each building's ground is. */
-export function setBaseY(geometry, baseY) {
+export function setBaseY(geometry, baseY, lib = threeLib) {
+  const { THREE } = lib;
   const count = geometry.attributes.position.count;
   geometry.setAttribute('baseY', new THREE.BufferAttribute(new Float32Array(count).fill(baseY), 1));
   return geometry;
@@ -81,7 +85,8 @@ export function vertexBufferSize(geometry) {
  * vertex buffer) into one interleaved buffer, so the geometry binds one vertex buffer per group. Attributes not in the layout and
  * one-name groups stay as they are.
  */
-export function interleaveBuffers(geometry, layout) {
+export function interleaveBuffers(geometry, layout, lib = threeLib) {
+  const { THREE } = lib;
   for (const names of layout.filter((group) => group.length > 1)) {
     const parts = names.map((name) => geometry.getAttribute(name));
     const stride = parts.reduce((sum, part) => sum + part.itemSize, 0);

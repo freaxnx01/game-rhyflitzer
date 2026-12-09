@@ -73,6 +73,19 @@ test('wallBuffers_everyWallSet_fitsTheWebGpuLimits', () => {
   assert.deepEqual(WEBGPU_LIMITS, { buffers: 8, attributes: 16 });
 });
 
+// #1551: the walls carry their tile's cell (the fade reads it) in the interleaved buffer of wallTop and rowStart, so no wall set
+// binds another vertex buffer. The brief's 7 / 11 attributes predate #1572's `levels` and `shop`: 9 / 13 now.
+test('wallBuffers_withTileCell_fitLimits', () => {
+  for (const set of ['procedural', 'derived']) {
+    const shared = WALL_BUFFERS[set].find((buffer) => buffer.includes('wallTop'));
+    assert.deepEqual(shared, ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell'], set);
+  }
+  assert.deepEqual(layoutSize(WALL_BUFFERS.procedural), { buffers: 5, attributes: 9 });
+  assert.deepEqual(layoutSize(WALL_BUFFERS.derived), { buffers: 6, attributes: 13 });
+  assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.procedural)));
+  assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.derived)));
+});
+
 // #1543: per wall, the window rows start at the first whole storey above the highest ground along that wall
 const EQUAL = { ground: 3.4, upper: 3.4 };
 test('rowStart_groundAtTheFacadeFloorOrJustOver_rowsStartAtTheGround', () => {

@@ -1,11 +1,11 @@
 // PoC Zürich (#1485): the OSM building footprints of the world, extruded to their height, with a gable roof where
 // the data says so. Walls get a facade material per (GWR era, category) group; the Limmatquai buildings that have a
 // Mapillary crop get that crop on their street-facing wall, shown in photo mode.
-import * as THREE from 'three/webgpu';
+// #1551 Task 17: each loaded tile gets its own buildings layer (buildTileBuildings), built in batches; the whole-slice page keeps
+// buildBuildings, a wrapper over the same steps. three.js is not installed in node: the node tests inject fakes through `lib`.
+import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
 import { capGeometry, interleaveBuffers, mergeGeometries, setBaseY, vertexBufferSize } from './zuerich-mesh.js';
-import { createRoofMaterial } from './zuerich-materials.js';
-import { createFacadeMaterial, createDerivedFacadeMaterial, createPhotoMaterial } from './zuerich-facades.js';
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
@@ -13,10 +13,16 @@ import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
 import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 import { roofStyle } from './zuerich-roof-colours.js';
+import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
+const facades = await import('./zuerich-facades.js').catch(nullInNode);
 
 const MIN_WALL = 0.05;       // shorter edges have no usable normal
 const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the procedural wall
-const FACADE_MODES = ['photo', 'derived', 'procedural'];
+export const FACADE_MODES = ['photo', 'derived', 'procedural'];
+// #1551: buildings planned per step of the tile generator; the streamer spends a few milliseconds per frame on them
+export const BUILDING_BATCH = 150;
 
 
 /**
@@ -31,7 +37,8 @@ const FACADE_MODES = ['photo', 'derived', 'procedural'];
  * derived facade, and the bay width comes from the street wall (`streetBays` whole bays across it), not from the era.
  * PoC Zürich: edges under MIN_WALL are dropped -- a zero-area face has no normal and would light as NaN.
  */
-function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
+function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec, lib) {
+  const { THREE } = lib;
   const positions = [];
   const uvs = [];
   const facade = [];
@@ -77,7 +84,8 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec) {
   if (derivedValues) for (const name of Object.keys(look)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(look[name]), 4));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
   geometry.computeVertexNormals();
-  return setBaseY(geometry, ground);
+  addTileCell(geometry, facadeSpec.cell, lib);
+  return setBaseY(geometry, ground, lib);
 }
 
 /** The street wall gets `streetBays` whole bays; every other wall of the house reuses that bay width, in whole bays: { bays, bayWidth }. */
@@ -99,7 +107,8 @@ function derivedAttributes(look) {
  * A gable roof on the footprint ring: the ring is triangulated, cut at the ridge line and every vertex lifted by the
  * height rule of zuerich-roof.js, so the roof never leaves the walls. Returns null when the ring will not triangulate.
  */
-function gableGeometry(ring, rect, eaves) {
+function gableGeometry(ring, rect, eaves, lib) {
+  const { THREE } = lib;
   const faces = THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
   if (faces.length === 0) return null;
   const { triangles } = gableRoof(ring, rect, eaves, faces);
@@ -114,25 +123,25 @@ function gableGeometry(ring, rect, eaves) {
 
 /** The lowest y of a geometry's positions: where a roof starts. */
 function lowestY(geometry) {
-  const positions = geometry.attributes.position;
+  const { array, count } = geometry.attributes.position;
   let lowest = Infinity;
-  for (let i = 0; i < positions.count; i++) lowest = Math.min(lowest, positions.getY(i));
+  for (let i = 0; i < count; i++) lowest = Math.min(lowest, array[i * 3 + 1]);
   return lowest;
 }
 
 /** The lowest top of a wall geometry (wallGeometry: every odd vertex is the top of its column). */
 function lowestTop(geometry) {
-  const positions = geometry.attributes.position;
+  const { array, count } = geometry.attributes.position;
   let lowest = Infinity;
-  for (let i = 1; i < positions.count; i += 2) lowest = Math.min(lowest, positions.getY(i));
+  for (let i = 1; i < count; i += 2) lowest = Math.min(lowest, array[i * 3 + 1]);
   return lowest;
 }
 
 /** The roof geometry and the top edge of the walls under it, which follows the roof for a gable. */
-function roofOf(building, ring, eaves) {
-  const gable = isGableDrawn(building) ? gableGeometry(ring, building.rect, eaves) : null;
+function roofOf(building, ring, eaves, lib) {
+  const gable = isGableDrawn(building) ? gableGeometry(ring, building.rect, eaves, lib) : null;
   if (!gable) {
-    return { geometry: capGeometry(ring, eaves), topOf: (from, to) => [{ x: from[0], z: from[1], y: eaves }, { x: to[0], z: to[1], y: eaves }] };
+    return { geometry: capGeometry(ring, eaves, lib), topOf: (from, to) => [{ x: from[0], z: from[1], y: eaves }, { x: to[0], z: to[1], y: eaves }] };
   }
   const axis = ridgeAxis(building.rect);
   const halfWidth = ringHalfWidth(ring, axis);
@@ -144,7 +153,8 @@ function roofOf(building, ring, eaves) {
  * Gives every vertex of a roof its building's colour as `roofTint`: the linear rgb of `style.base` (sRGB, zuerich-roof-colours.js)
  * and in w how weathered the roof is. A vertex attribute, so all roofs stay one mesh.
  */
-function setRoofTint(geometry, style) {
+function setRoofTint(geometry, style, lib) {
+  const { THREE } = lib;
   const { r, g, b } = new THREE.Color().setRGB(...style.base, THREE.SRGBColorSpace);
   const count = geometry.attributes.position.count;
   const tint = new Float32Array(count * 4);
@@ -157,7 +167,8 @@ function setRoofTint(geometry, style) {
  * One wall quad, pushed a little out of the wall so it wins the depth test. The uv runs 0..1 along the wall and `v0`..1
  * up it: the texture's lower part, which showed the ground floor, is cut off.
  */
-function photoQuad(from, to, base, top, v0) {
+function photoQuad(from, to, base, top, v0, lib) {
+  const { THREE } = lib;
   const dx = to[0] - from[0];
   const dz = to[1] - from[1];
   const length = Math.hypot(dx, dz);
@@ -179,11 +190,12 @@ function photoQuad(from, to, base, top, v0) {
  * #1572: the derived walls as one mesh with a material per kind of ground storey (shop, arcade, plain) over the groups of its
  * geometry: a shader that had to work out all three for every pixel cost a third of the frame rate in front of such a wall.
  */
-function addDerivedMesh(addMesh, derived) {
+function addDerivedMesh(addMesh, derived, materials) {
   if (derived.length === 0) return null;
   const kinds = Object.keys(GROUND_CODE).filter((ground) => derived.some((entry) => entry.ground === ground));
   const sorted = kinds.flatMap((ground) => derived.filter((entry) => entry.ground === ground));
-  const mesh = addMesh('walls derived', sorted.map((entry) => entry.geometry), kinds.map((ground) => createDerivedFacadeMaterial(ground)), WALL_BUFFERS.derived);
+  const looks = kinds.map((ground) => materials.get(`facade/derived/${ground}`, 'buildings', () => facades.createDerivedFacadeMaterial(ground)));
+  const mesh = addMesh('walls derived', sorted.map((entry) => entry.geometry), looks, WALL_BUFFERS.derived);
   let start = 0;
   kinds.forEach((ground, materialIndex) => {
     const count = sorted.filter((entry) => entry.ground === ground).reduce((sum, entry) => sum + entry.geometry.index.count, 0);
@@ -193,50 +205,63 @@ function addDerivedMesh(addMesh, derived) {
   return mesh;
 }
 
-function loadPhotoTexture(loader, file) {
-  return new Promise((resolve) => {
-    loader.load(`./facades/${file}`, (map) => {
-      map.colorSpace = THREE.SRGBColorSpace;
-      resolve(map);
-    }, undefined, () => resolve(null)); // a missing crop just stays procedural
-  });
+/**
+ * #1635/#1652: the buildings a tile draws. The OSM outlines a landmark model stands in for (`replaces`, assets/landmarks/replaces.json)
+ * are left out -- they stay in the tile data, so the car still hits them -- and what such an outline has beside its model
+ * (`remainders`, remainders.json) is drawn instead; a landmark in `missing` (its model did not load) gets its whole outline back.
+ * Returns { buildings, replaced: landmark id -> the ids of this tile's buildings it replaces }.
+ */
+export function drawnBuildings(buildings, { replaces = {}, remainders = {}, missing = new Set() } = {}) {
+  const { kept, replaced } = splitReplaced(buildings, replaces);
+  const wings = remainderBuildings(buildings, remainders);
+  const drawn = [...kept];
+  const hidden = {};
+  for (const [id, list] of replaced) {
+    if (list.length === 0) continue;
+    if (missing.has(id)) {
+      drawn.push(...list);
+      continue;
+    }
+    drawn.push(...(wings[id] ?? []));
+    hidden[id] = list.map((building) => building.id);
+  }
+  return { buildings: drawn, replaced: hidden };
 }
 
 /**
- * Every building in the slice, merged into one wall mesh per (era, category) group plus two roof meshes.
- * `data.gwr` is gwr.json, `data.photos` is facades/photos.json (either may be empty). Returns
- * `setFacadeMode('photo' | 'derived' | 'procedural')` (#1504: `facadeParams` is the parsed facade-params.json; a house
- * in it is drawn twice, procedural and derived, and only one of the two shows), the photo count (buildings that really got a photo wall), the GWR match
- * rate, and `ready`, a promise for the photo textures.
+ * The wall, roof and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings and between the
+ * meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
+ * facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
+ * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`).
  */
-export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, facadeParams = new Map() } = {}) {
+function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib }) {
+  const { THREE } = lib;
   const wallBatches = new Map();
   const derivedGeometries = [];
   let derivedCount = 0;
   const roofBatches = { village: [], industrial: [] };
   const roofKinds = {};       // roof kind (zuerich-roof-colours.js) -> how many roofs got it
   const photoWalls = [];
-  const streetPieces = streetPiecesOf(slice);
   let matched = 0;
-
   const houses = [];          // #1547: per building what was drawn, for the patrol's roof check
-  const ground = (x, z) => heightAt(terrain, x, z);
   const gwrRows = gwr.buildings ?? gwr;   // the whole gwr.json or its `buildings` map, as facadeLookup takes it
 
-  for (const building of slice.buildings) {
+  for (let k = 0; k < buildings.length; k++) {
+    if (k > 0 && k % BUILDING_BATCH === 0) yield;
+    const building = buildings[k];
     const plan = buildingPlan(building, { ground, gwr, facadeParams, streetPieces });
     if (!plan) continue;
     const { ring, base, height, eaves, foot, era, category, look, derivedEdge } = plan;
     if (era !== 'unknown') matched++;
 
     const spec = {
-      era, storeyHeight: plan.storeyHeight, groundHeight: plan.groundHeight, rowsTop: plan.rowsTop, seed: plan.seed,
+      era, storeyHeight: plan.storeyHeight, groundHeight: plan.groundHeight, rowsTop: plan.rowsTop, seed: plan.seed, cell,
       groundKind: category === 'mixed' ? 'shop' : 'plain', rowStarts: plan.walls.map((wall) => wall.rowStart)
     };
     const key = plan.derived ? `${era}/${category}/derived` : `${era}/${category}`;
     if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [], hiddenWhenDerived: plan.derived });
-    const roof = roofOf(building, ring, eaves);
-    const walls = wallGeometry(ring, foot, roof.topOf, base, eaves, spec);
+    const roof = roofOf(building, ring, eaves, lib);
+    const walls = wallGeometry(ring, foot, roof.topOf, base, eaves, spec, lib);
     wallBatches.get(key).geometries.push(walls);
     const wallMeshes = { procedural: `walls ${key}` };
     if (plan.derived) {
@@ -244,13 +269,13 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
       const to = ring[(derivedEdge + 1) % ring.length];
       const streetBay = Math.hypot(to[0] - from[0], to[1] - from[1]) / plan.streetBays;
       const derived = { look, streetEdge: derivedEdge, streetBays: plan.streetBays, streetBay };
-      derivedGeometries.push({ ground: look.ground, geometry: wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, groundKind: look.ground, derived }) });
+      derivedGeometries.push({ ground: look.ground, geometry: wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, groundKind: look.ground, derived }, lib) });
       derivedCount++;
       wallMeshes.derived = 'walls derived';
     }
     const style = roofStyle(building, gwrRows[building.id]);
     roofKinds[style.kind] = (roofKinds[style.kind] ?? 0) + 1;
-    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(setRoofTint(roof.geometry, style));
+    roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(setRoofTint(addTileCell(roof.geometry, cell, lib), style, lib));
     houses.push({
       id: plan.id, x: plan.x, z: plan.z, base, eaves, derived: plan.derived, wallMeshes,
       walls: plan.walls.map(({ from, to, rowStart }) => ({ from, to, rowStart })),
@@ -262,19 +287,19 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
       const band = edge >= 0 ? photoBandAbove(photoBand(height, plan.layout), plan.walls[edge].rowStart, height) : null;
       if (band) {
         photoWalls.push({
-          file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length],
+          id: building.id, file: photos[building.id].file, from: ring[edge], to: ring[(edge + 1) % ring.length],
           base: base + band.offset, eaves, v0: band.v0
         });
       }
     }
   }
+  yield;
 
   const group = new THREE.Group();
-  group.name = 'buildings';
   const addMesh = (name, geometries, material, layout = null) => {
     if (geometries.length === 0) return null;
-    const merged = mergeGeometries(geometries);
-    const mesh = new THREE.Mesh(layout ? interleaveBuffers(merged, layout) : merged, material);
+    const merged = mergeGeometries(geometries, lib);
+    const mesh = new THREE.Mesh(layout ? interleaveBuffers(merged, layout, lib) : merged, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = name;
@@ -283,11 +308,13 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
   };
   const proceduralOfDerived = [];
   for (const [key, batch] of wallBatches) {
-    const mesh = addMesh(`walls ${key}`, batch.geometries, createFacadeMaterial(batch.era, batch.category), WALL_BUFFERS.procedural);
+    const material = materials.get(`facade/${batch.era}/${batch.category}`, 'buildings', () => facades.createFacadeMaterial(batch.era, batch.category));
+    const mesh = addMesh(`walls ${key}`, batch.geometries, material, WALL_BUFFERS.procedural);
     if (batch.hiddenWhenDerived) proceduralOfDerived.push(mesh);
   }
   // #1547: the four look vectors in one interleaved buffer; one buffer each made 9 and WebGPU drew none of these walls
-  const derivedMesh = addDerivedMesh(addMesh, derivedGeometries);
+  const derivedMesh = addDerivedMesh(addMesh, derivedGeometries, materials);
+  yield;
   // #1547: the size of each wall mesh as drawn, { buffers, attributes }; every house gets the sizes of the meshes its walls are in
   const wallSets = Object.fromEntries(group.children.filter((mesh) => mesh.name.startsWith('walls ')).map((mesh) => [mesh.name, vertexBufferSize(mesh.geometry)]));
   for (const house of houses) {
@@ -296,28 +323,160 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
   }
   // #1547: the houses whose derived walls are drawn (in a mesh WebGPU can draw): the 21 of facade-params.json
   const derivedDrawn = houses.filter((house) => house.derived && house.wallSets.derived && fitsLimits(house.wallSets.derived)).map((house) => house.id);
-  addMesh('villageRoof', roofBatches.village, createRoofMaterial(false));
-  addMesh('industrialRoof', roofBatches.industrial, createRoofMaterial(true));
+  addMesh('villageRoof', roofBatches.village, materials.get('roof/village', 'buildings', () => city.createRoofMaterial(false)));
+  addMesh('industrialRoof', roofBatches.industrial, materials.get('roof/industrial', 'buildings', () => city.createRoofMaterial(true)));
 
   const photoGroup = new THREE.Group();
   photoGroup.name = 'facade photos';
   photoGroup.visible = false;
   group.add(photoGroup);
-  const loader = new THREE.TextureLoader();
-  const ready = Promise.all(photoWalls.map(async (wall) => {
-    const map = await loadPhotoTexture(loader, wall.file);
-    if (!map) return;
-    const mesh = new THREE.Mesh(photoQuad(wall.from, wall.to, wall.base, wall.eaves, wall.v0), createPhotoMaterial(map));
+  for (const wall of photoWalls) {
+    const quad = addTileCell(photoQuad(wall.from, wall.to, wall.base, wall.eaves, wall.v0, lib), cell, lib);
+    const mesh = new THREE.Mesh(quad, materials.photo(wall.id, `./facades/${wall.file}`));
     mesh.receiveShadow = true;
     mesh.name = `photo ${wall.file}`;
+    mesh.userData = { buildingId: wall.id };
     photoGroup.add(mesh);
-  }));
+  }
+  return {
+    group, houses, wallSets, derivedDrawn, photoCount: photoWalls.length, derivedCount, count: buildings.length, matched, roofKinds,
+    facadeSets: { derived: derivedMesh, proceduralOfDerived, photo: photoGroup }
+  };
+}
+
+/**
+ * #1572: shows the wall sets of facade `mode` ('photo' | 'derived' | 'procedural'). The photo band fades out near the camera and
+ * the derived walls show under it (shownWallSet).
+ */
+export function applyFacadeMode(facadeSets, mode) {
+  if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
+  facadeSets.photo.visible = mode === 'photo';
+  if (facadeSets.derived) facadeSets.derived.visible = mode !== 'procedural';
+  for (const mesh of facadeSets.proceduralOfDerived) mesh.visible = mode === 'procedural';
+}
+
+/**
+ * #1551: the buildings layer of one loaded tile (a TileRecord of zuerich-tiled-world.js) as a generator that yields between
+ * batches of BUILDING_BATCH buildings and returns the THREE.Group. `view` is the WorldView (heightAt), the GWR rows come from
+ * `tile.data.gwr`, `photos` is facades/photos.json, `facadeParams` the parsed facade-params.json, `landmarks` =
+ * { replaces, remainders, missing } (drawnBuildings), `materials` the shared cache (layer 'buildings'; photo walls through
+ * `materials.photo(id, url)`). The derived walls' street is the tile's own Limmatquai pieces. `models` (swissBUILDINGS3D) are
+ * not drawn here: the landmark models load page-wide (zuerich-landmarks.js).
+ * group.userData = { id, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds, replaced,
+ * facadeSets: { derived, proceduralOfDerived, photo } }.
+ */
+export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {} } = {}, materials, lib = threeLib) {
+  const { buildings, replaced } = drawnBuildings(tile.data.buildings, landmarks);
+  const layer = yield* layerSteps(buildings, {
+    ground: view.heightAt, gwr: tile.data.gwr ?? {}, photos, facadeParams, streetPieces: streetPiecesOf(tile.data),
+    cell: tile.cell, materials, lib
+  });
+  const { group, ...stats } = layer;
+  group.name = `buildings ${tile.id}`;
+  group.userData = { id: tile.id, ...stats, replaced };
+  return group;
+}
+
+/**
+ * #1551: the facade mode across every loaded buildings layer (Shift+F). `register(group)` (a buildTileBuildings group) gives it the
+ * current mode at once, `unregister(id)` lets it go, `set(mode)` switches every registered group.
+ */
+export function createFacadeSwitch(initial = 'derived') {
+  const groups = new Map();
+  let mode = initial;
+  return {
+    get mode() { return mode; },
+    register(group) {
+      groups.set(group.userData.id, group);
+      applyFacadeMode(group.userData.facadeSets, mode);
+    },
+    unregister(id) {
+      groups.delete(id);
+    },
+    set(next) {
+      if (!FACADE_MODES.includes(next)) throw new Error(`unknown facade mode: ${next}`);
+      mode = next;
+      for (const group of groups.values()) applyFacadeMode(group.userData.facadeSets, mode);
+    }
+  };
+}
+
+/**
+ * #1551: the buildings of the loaded layers together: { count, photoCount, derivedCount, wallSets ("<tile> <mesh name>" -> size),
+ * derivedDrawn, houses }.
+ */
+export function buildingTotals(groups) {
+  const totals = { count: 0, photoCount: 0, derivedCount: 0, wallSets: {}, derivedDrawn: [], houses: [] };
+  for (const { userData } of groups) {
+    totals.count += userData.count;
+    totals.photoCount += userData.photoCount;
+    totals.derivedCount += userData.derivedCount;
+    for (const [name, size] of Object.entries(userData.wallSets)) totals.wallSets[`${userData.id} ${name}`] = size;
+    totals.derivedDrawn.push(...userData.derivedDrawn);
+    totals.houses.push(...userData.houses);
+  }
+  return totals;
+}
+
+/**
+ * The whole-slice page's materials: made once per key, never faded; a photo wall's crop loads on its own and `ready()` waits for
+ * every crop (`failed` = the building ids whose crop did not load).
+ */
+function sliceMaterials(lib) {
+  const { THREE } = lib;
+  const made = new Map();
+  const loads = [];
+  const failed = new Set();
+  const loader = new THREE.TextureLoader();
+  const get = (key, layer, make) => {
+    if (!made.has(key)) made.set(key, make());
+    return made.get(key);
+  };
+  const photo = (id, url) => get(`photo:${id}`, 'buildings', () => {
+    let map;
+    loads.push(new Promise((resolve) => {
+      map = loader.load(url, (loaded) => {
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        resolve();
+      }, undefined, () => {
+        failed.add(id);
+        resolve();
+      });
+    }));
+    map.colorSpace = THREE.SRGBColorSpace;
+    return facades.createPhotoMaterial(map);
+  });
+  return { get, photo, ready: () => Promise.all(loads), failed };
+}
+
+/**
+ * Every building in the slice, merged into one wall mesh per (era, category) group plus two roof meshes: the steps of a tile layer
+ * run at once over the whole slice (cell 0, materials not faded). `data.gwr` is gwr.json, `data.photos` is facades/photos.json
+ * (either may be empty). Returns `setFacadeMode('photo' | 'derived' | 'procedural')` (#1504: `facadeParams` is the parsed
+ * facade-params.json; a house in it is drawn twice, procedural and derived, and only one of the two shows), the photo count
+ * (buildings that really got a photo wall), the GWR match rate, and `ready`, a promise for the photo textures (a crop that does
+ * not load leaves its wall procedural).
+ */
+export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, facadeParams = new Map() } = {}) {
+  const lib = threeLib;
+  const materials = sliceMaterials(lib);
+  const steps = layerSteps(slice.buildings, {
+    ground: (x, z) => heightAt(terrain, x, z), gwr, photos, facadeParams, streetPieces: streetPiecesOf(slice), cell: 0, materials, lib
+  });
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, matched, roofKinds, facadeSets } = step.value;
+  group.name = 'buildings';
+  const photoGroup = facadeSets.photo;
+  const ready = materials.ready().then(() => {
+    for (const mesh of [...photoGroup.children]) if (materials.failed.has(mesh.userData.buildingId)) photoGroup.remove(mesh);
+  });
 
   scene.add(group);
   return {
     group,
     count: slice.buildings.length,
-    photoCount: photoWalls.length,
+    photoCount,
     derivedCount,
     gwrMatchRate: slice.buildings.length ? matched / slice.buildings.length : 0,
     ready,
@@ -331,12 +490,6 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     roofMeshes: group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name),
     /** #1572: the names of the wall meshes and photo walls that are drawn in the facade mode set last. */
     shownWalls: () => [...group.children, ...(photoGroup.visible ? photoGroup.children : [])].filter((mesh) => mesh.isMesh && mesh.visible && /^(walls|photo) /.test(mesh.name)).map((mesh) => mesh.name),
-    setFacadeMode(mode) {
-      if (!FACADE_MODES.includes(mode)) throw new Error(`unknown facade mode: ${mode}`);
-      // #1572: the photo band fades out near the camera and the derived walls show under it (shownWallSet)
-      photoGroup.visible = mode === 'photo';
-      if (derivedMesh) derivedMesh.visible = mode !== 'procedural';
-      for (const mesh of proceduralOfDerived) mesh.visible = mode === 'procedural';
-    }
+    setFacadeMode: (mode) => applyFacadeMode(facadeSets, mode)
   };
 }
