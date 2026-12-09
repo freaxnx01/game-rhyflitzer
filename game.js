@@ -35,6 +35,7 @@ import { createLink, STUN, HOST_ID } from './netlink.js';
 import { openRelay, normalizeRoom } from './relayclient.js';   // #1198: one room code for everyone, through our own signaling relay
 import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTrack, pushPose, sampleRemote, gridPose, tagScale, tagOpacity, fadeAlpha, remoteLamps, knockAllowed, pontoonAllowed, pontoonHostOp } from './netsync.js';   // #835: the clock, the pose track and the start column (#1112: hearGain — the remote horn/knock falloff); #1190: pontoonAllowed, the host's lay/take gate; netClockOffset: ferrisride.js already owns `clockOffset`
 import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
+import * as NFLAG from './netflag.js';   // #1164: the Fahnenklau rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
 import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, liftRate, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
@@ -5186,7 +5187,7 @@ function stepNavi(dt) {
   NAVIS.route = r; NAVIS.replans++; afterReplan(NAVIS.st); toast(tr('naviReroute'), TOAST_S.event);
 }
 // #10: F takes off from the car's spot and lands the car on the nearest jumpable road below (not a jump: the flight already marks the run). R, J, the map and Start end a flight through resetCar
-const raceBlocksSwitch = () => { if (!raceLocksSwitch(NET.race)) return false; toast(tr('mpNoSwitch')); return true; };   // #1115: no heli, loco or walking in a network race
+const raceBlocksSwitch = () => { if (!raceLocksSwitch(NET.race) && !NFLAG.flagLocksSwitch(NET.flag)) return false; toast(tr('mpNoSwitch')); return true; };   // #1115: no heli, loco or walking in a network race; #1164: the same lock while a Fahnenklau game runs
 function toggleFly() { if (WRECK_S.on) return; if (FLY.on) land(); else if (!raceBlocksSwitch()) takeOff(); }
 const currentRoom = () => ROOM.layouts && ROOM.layouts[roomIndex(LEVELS.id)];
 const belowRoof = () => isRingLevel(LEVELS.id) || LEVELS.ceilingAt(P.x, P.z) !== null;   // #361: the ring, its spokes and a room's portal tunnel have no sky
@@ -6434,7 +6435,7 @@ function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 
 function setPipCount(n) { $('cpt').textContent = n; const pips = $('pips'); if (pips.children.length === n) return; pips.replaceChildren(...Array.from({ length: n }, () => document.createElement('div'))); pips.style.gridTemplateColumns = `repeat(${n},1fr)`; }
 function updatePips() { const on = R.mode === 'hunt' ? HUNT_RUN.found : R.mode === 'view' ? VIEWPOINTS.filter(v => eraShown(v, ERA.on)).map(v => VIEW_RUN.shot[VIEWPOINTS.indexOf(v)]) : R.mode === 'tutorial' ? TUT_RUN.st.steps.slice(0, -1).map((_, k) => k < TUT_RUN.st.i) : R.mode === 'future' && FUTURE_ON ? TOUR_DEF.stations.map((_, k) => k < TOUR_RUN.i) : cpObjs.map(c => c.done); $('cpn').textContent = R.mode === 'view' ? viewShotOffered() : R.done; [...$('pips').children].forEach((d, i) => d.classList.toggle('on', !!on[i])); }
 // armed -> racing is deliberately outside the !FLY.on gate below: helicopter movement starts the clock too, and it runs on in flight (#10)
-function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = null; return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (R.mode === 'future') { stepTour(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !PLANE.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = onBridge(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
+function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = netFlagArrow(); return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker; #1164: a Fahnenklau game points the arrow at the flag */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (R.mode === 'future') { stepTour(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !PLANE.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = onBridge(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
 function stepHunt(dt) { if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; { const ob = onBridge(P.x, P.z, P.y); if (ob && ob.pontoon) R.pontoon = true; } SURP = tickSurprises(SURP, dt); animatePresents(dt); drawConfetti(dt); if (HUNT_RUN.endIn > 0) { HUNT_RUN.endIn -= dt; if (HUNT_RUN.endIn <= 0) showHuntResult(); } const i = nearestPresent(HUNT_RUN.spots, HUNT_RUN.found, P.x, P.z); R.target = i < 0 ? null : { ...HUNT_RUN.spots[i], n: '', i, hunt: true }; if (i >= 0 && canCollect(HUNT_RUN.spots[i], P, R.state, FLY.on || PLANE.on || FOOT.on)) collectPresent(i); }
 // #508: the clock runs from the first movement; the arrow leads to the nearest open viewpoint, and once there to its subject
 function stepView(dt) {
@@ -7014,6 +7015,8 @@ const NET = {
   autoName: null,      // the generated name sitting in the field, or null
   nameCustom: false,   // true when the player typed a name distinct from the generated one
   sumo: null,          // #1165: the Sumo match while one runs (see sumoStart)
+  flag: null,          // #1164: the Fahnenklau game while one runs ({ t0, go, shown, sentAt, state, view }; state is host-only)
+  lastMode: null,       // #1164: 'race' | 'flag' — the mode Rematch restarts
   bad: 0,              // inbound messages parseMessage refused, over the whole session (__mm.net().bad)
   slots: new Map(),    // host only: netlink peer id -> lobby player id
   slot: null,          // host only: the peer id the code on screen belongs to
@@ -7279,6 +7282,7 @@ function netHostMessage(peerId, msg) {
     netBroadcastPontoon(); return;
   }
   if (msg.type === 'sumo') { NET.bad++; return; }   // #1165: the verdict is the host's to send, never a guest's
+  if (msg.type === 'flag') { NET.bad++; return; }   // #1164: the flag state is the host's to send, never a guest's
   if (msg.type === 'sumoout') { netHostSumoOut(id); return; }   // #1165: a guest says its own car is out
   if (msg.type === 'cp') { if (NET.race?.state && NET.race.go) netHostPass(id, msg.i, raceMs(), peerId); return; }   // #837 part c, #1022: the host stamps a guest's pass from its own clock (never msg.t), and only once go — defense in depth vs. a forged/early pass
   if (msg.type === 'finish') { if (NET.race?.state && NET.race.go) netHostFinish(id, raceMs(), peerId); return; }   // #837 part d: the finish is stamped from the host's clock too
@@ -7311,6 +7315,10 @@ function netHostDrop(peerId) {
   if (gone) toast(tr('mpGuestLeft', gone.name), TOAST_S.event);
   netHostBroadcast();
   if (NET.race?.state && id !== undefined) { NET.race.state = dropRacer(NET.race.state, id); netRaceBoard(); }   // #837 part d: a guest who drops mid-race is DNF
+  if (NET.flag?.state && id !== undefined) {   // #1164: the flag game loses a player; a dropped carrier passes it on, and the game ends with fewer than two
+    const dropped = NFLAG.dropFlagPlayer(NET.flag.state, id, performance.now());
+    if (dropped !== NET.flag.state) { NET.flag.state = dropped; netFlagSend(); }
+  }
 }
 function netGuestMessage(msg) {
   if (msg.type === 'knock') { if (msg.id !== undefined && msg.id !== NET.you && NET.lobby?.players.some((p) => p.id === msg.id)) { netFallKnock(msg); netHearKnock(msg.id, msg.s, msg.l); } else NET.bad++; return; }   // #1112: a knock arrives only through the host, and only with its stamped id of another player
@@ -7320,13 +7328,14 @@ function netGuestMessage(msg) {
   if (msg.type === 'lobby') { stopHello(); NET.lobby = msg; NET.you = msg.you; if (NET.session) syncNetCars(); openLobby(); return; }
   if (msg.type === 'start') {
     if (msg.mode === 'sumo' && !(Number.isInteger(msg.spot) && msg.spot < sumoSpotsHere().length)) { NET.bad++; return; }   // #1165: the wire allows 0..15, this region may hold fewer spots
-    if ((msg.mode === 'race' || msg.mode === 'sumo') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
+    if ((msg.mode === 'race' || msg.mode === 'sumo' || msg.mode === 'flag') && NET.offset === null) NET.offset = msg.now - performance.now();   // no pong yet: latency ignored once
     if (NET.session) netEndSession();   // #837 part d: a rematch restarts the guest too
-    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null, msg.nitro);   // #1117: the host named the course; #657: and the nitro mode (absent = the old host's default 'tank')
+    netStartSession(msg.mode, msg.t0 ?? null, msg.mode === 'race' ? courseFromWire(msg) : null, msg.spot ?? null, msg.nitro, msg.holder ?? null);   // #1117: the host named the course; #657: and the nitro mode (absent = the old host's default 'tank'); #1164: and the first carrier
     return;
   }
   if (msg.type === 'pong') { NET.clock = addClockSample(NET.clock, msg.a, msg.b, performance.now()); NET.offset = netClockOffset(NET.clock); return; }
   if (msg.type === 'sumo') { netGuestSumo(msg); return; }   // #1165: the host's match state
+  if (msg.type === 'flag') { netApplyFlag(msg); return; }   // #1164: the host's flag state
   if (msg.type === 'board') { if (NET.race) netApplyBoard(msg.rows, msg.over); return; }   // #837 part c: the host's standings
   if (msg.type === 'cpno') { if (NET.race) { NET.race.cpno = (NET.race.cpno ?? 0) + 1; netReopenCp(msg.i); } return; }   // #837 part c: a refused pass reopens the checkpoint
   if (msg.type === 'back') { if (NET.session) netBackToLobby(); return; }   // #837 part d: the host went back to the lobby
@@ -7394,6 +7403,9 @@ function renderLobby() {
   $('mpgo').disabled = !ready;
   $('mprace').hidden = !host || NET.session;
   $('mprace').disabled = !ready;
+  // #1164: Fahnenklau starts like the race -- the host's button, enabled once everyone is ready
+  $('mpflag').hidden = !host || NET.session;
+  $('mpflag').disabled = !ready;
   // #1165: Sumo is a duel -- hidden like the race, disabled with a hint when the field is not exactly two
   $('mpsumo').hidden = !host || NET.session || !sumoSpotsHere().length;
   $('mpsumo').disabled = !ready || lobby.players.length !== 2;
@@ -7480,7 +7492,7 @@ function netBump() {
 const hostNow = () => performance.now() + (NET.role === 'H' ? 0 : NET.offset ?? 0);
 
 // #837: the own car stands on the grid until T0 (host clock)
-const netHeld = () => (!!NET.race && !NET.race.go && hostNow() < NET.race.t0) || sumoHeld();
+const netHeld = () => (!!NET.race && !NET.race.go && hostNow() < NET.race.t0) || sumoHeld() || flagHeld();
 // from the loop: 3-2-1 in big toasts, then Go! -- the race clock starts at T0, not at the first movement
 function stepNetRace() {
   if (NET.sumo) { stepNetSumo(); renderSumoHud(); return; }   // #1165: Sumo has its own rounds, no race state
@@ -7703,19 +7715,196 @@ function renderSumoHud() {
   $('sumoedgetext').textContent = tr('sumoEdge', Math.max(0, Math.round(NSUMO.SUMO.radius - d)));
 }
 
-function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null, nitro = 'tank') {
+// ---------- #1164: Fahnenklau -- one car carries the flag, bumping the carrier steals it, 60 s held wins ----------
+// The rules are pure (netflag.js). The host owns the game and decides every handover from the poses it receives
+// (carShape + carContact, the same BUMP_DY band a bump uses) -- a guest never sends anything flag-related. `view`
+// is the last applied flag state, on every device including the host: the plate, the roof flag and the arrow read
+// only that, so every device shows the same game.
+const flagHeld = () => !!NET.flag && !NET.flag.go && hostNow() < NET.flag.t0;   // on the race grid until T0
+const netFlagPose = (id) => { const e = NETCARS.get(id); return e ? sampleRemote(e.track, hostNow()) : null; };
+
+// the roof flag: one small pole + cloth, re-parented onto the holder's car at roof height. While the guard
+// protects the flag it blinks (~6 Hz), so the chasers see the handover coming.
+const FLAGV = { group: null, on: null, parent: null };
+function flagMesh() {
+  if (FLAGV.group) return FLAGV.group;
+  const grp = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.2, 6), new THREE.MeshLambertMaterial({ color: 0xf3ead4 }));
+  pole.position.y = 0.6;
+  const cloth = new THREE.BufferGeometry();
+  cloth.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.15, 0, 0, 1.15, 0.75, 0, 0.75, 0], 3));
+  cloth.computeVertexNormals();
+  grp.add(pole, new THREE.Mesh(cloth, new THREE.MeshLambertMaterial({ color: 0xe23b2e, side: THREE.DoubleSide })));
+  FLAGV.group = grp;
+  return grp;
+}
+function dropFlagVisual() {
+  if (FLAGV.parent) FLAGV.parent.remove(flagMesh());
+  FLAGV.parent = null; FLAGV.on = null; flagMesh().visible = false;
+}
+// from the loop: the flag follows the holder's car (own mesh or the NETCARS entry's), blinking while protected
+function stepFlagVisual() {
+  const f = NET.flag, v = f?.view, holder = f && !v.over ? v.holder : null;
+  const entry = holder === null || holder === NET.you ? null : NETCARS.get(holder);
+  const target = holder === null ? null : holder === NET.you ? car : entry?.mesh ?? null;
+  if (target && FLAGV.parent !== target) {
+    target.add(flagMesh());
+    FLAGV.parent = target; FLAGV.on = holder;
+    flagMesh().position.set(0, (holder === NET.you ? new THREE.Box3().setFromObject(car).getSize(new THREE.Vector3()).y : entry.roof) + 0.05, 0);
+  }
+  if (!target && FLAGV.parent) { FLAGV.parent.remove(flagMesh()); FLAGV.parent = null; FLAGV.on = null; }
+  flagMesh().visible = holder !== null && !(v.guard > 0 && Math.floor(performance.now() / 83) % 2 === 0);
+}
+
+// host: whose bump steals the flag now -- the carrier's shape against every other car: the host's own from P
+// (skipped while its player is out of the car), a guest's from its sampled pose, within the bump height band.
+function netFlagTaker() {
+  const s = NET.flag.state, holder = s.holder, own = holder === NET.you;
+  const entry = own ? null : NETCARS.get(holder);
+  const def = own ? VEH : VEHICLES[entry?.car];
+  if (!def || (!own && entry.leaving != null)) return null;
+  const hp = own ? { x: P.x, y: P.y, z: P.z, ry: -P.th, flags: FLAG.visible } : netFlagPose(holder);
+  if (!hp || !(hp.flags & FLAG.visible)) return null;
+  const holderShape = carShape(hp.x, hp.z, own ? P.th : -hp.ry, def.collision, def.scale);
+  const others = [];
+  for (const id of Object.keys(s.times).map(Number)) {
+    if (id === holder) continue;
+    if (id === NET.you) {
+      if (FOOT.on || FLY.on) continue;   // P is the walker or the heli, not the parked car
+      others.push({ id, shape: carShape(P.x, P.z, P.th, VEH.collision, VEH.scale), dy: P.y - hp.y });
+      continue;
+    }
+    const e = NETCARS.get(id), d = e?.car && VEHICLES[e.car];
+    const q = d && e.leaving == null ? netFlagPose(id) : null;
+    if (!q || !(q.flags & FLAG.visible)) continue;
+    others.push({ id, shape: carShape(q.x, q.z, -q.ry, d.collision, d.scale), dy: q.y - hp.y });
+  }
+  return NFLAG.flagTaker(holderShape, others);
+}
+
+// host: the state goes out as one `flag` message; every device, this one included, applies it through the same
+// netApplyFlag, so the plate, the toasts and the roof flag behave identically everywhere.
+function netFlagSend() {
+  const msg = NFLAG.flagMessage(NET.flag.state, hostNow());
+  NET.link.broadcast(msg);
+  NET.flag.sentAt = performance.now();
+  netApplyFlag(msg);
+}
+
+// from the loop, beside stepNetRace: the countdown on every device, then the host ticks the game, judges the
+// bumps and broadcasts the state (on every handover and at the end, otherwise at 4 Hz so the times tick everywhere)
+function stepNetFlag() {
+  const f = NET.flag; if (!f) return;
+  stepFlagVisual();
+  if (!f.go) {
+    const left = Math.ceil((f.t0 - hostNow()) / 1000);
+    if (left > 0) { if (left <= 3 && left !== f.shown) { f.shown = left; toastBig(String(left)); } return; }
+    f.go = true; R.state = 'racing'; R.t = 0; toastBig(tr('mpRaceGo'));
+  }
+  if (f.view.over || NET.role !== 'H') return;
+  const now = hostNow();
+  f.state = NFLAG.tickFlag(f.state, now);
+  if (!f.state.over && now >= f.state.guardUntil) {
+    const taker = netFlagTaker();
+    if (taker !== null) f.state = NFLAG.stealFlag(f.state, taker, now).flag;
+  }
+  if (f.state.over || f.state.holder !== f.view.holder || performance.now() - (f.sentAt ?? 0) > 250) netFlagSend();
+}
+
+// everyone: the host's flag state -- the plate, the roof flag, a toast and a sound on a handover, the result at
+// the end. A message without a running game counts as bad, like the sumo state.
+function netApplyFlag(msg) {
+  const f = NET.flag;
+  if (!f) { NET.bad++; return; }
+  const was = f.view.holder;
+  f.view = { holder: msg.holder, guard: msg.guard, over: msg.over, rows: msg.rows };
+  if (msg.holder !== was) {
+    const name = msg.rows.find((r) => r.id === msg.holder)?.name ?? '';
+    toast(tr(msg.holder === NET.you ? 'flagYouHave' : was === NET.you ? 'flagYouLost' : 'flagHas', name), TOAST_S.event);
+    SFX.checkpoint();
+  }
+  renderFlagBoard();
+  if (msg.over) { closePause(); showFlagResult(); }
+}
+
+// the plate: every player with held time out of the win, the carrier marked; the chase line above it. Names go
+// in via textContent (nbRow's pattern), they come from peers. #1351/#1181: the same --trbottom/--trdrop the race
+// plate sets, so the Navi and the phone HUD move out of its way.
+function renderFlagBoard() {
+  const v = NET.flag?.view, pos = $('netpos'), board = $('netboard');
+  pos.hidden = board.hidden = !v;
+  if (!v) return;
+  pos.textContent = v.holder === NET.you ? tr('flagYouHave') : tr('flagChase', v.rows.find((r) => r.id === v.holder)?.name ?? '');
+  board.replaceChildren(...v.rows.map((r, k) => {
+    const d = document.createElement('div');
+    d.className = r.id === NET.you ? 'nb-row you' : 'nb-row';
+    const held = tr('flagHeld', (r.ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+    for (const [cls, text] of [['nb-pos', `${k + 1}.`], ['nb-name', r.name + (r.id === v.holder ? ' 🚩' : '')], ['nb-right', held]]) {
+      const s = document.createElement('span'); s.className = cls; s.textContent = text; d.appendChild(s);
+    }
+    return d;
+  }));
+  document.body.style.setProperty('--trbottom', `${Math.ceil($('tr').getBoundingClientRect().bottom) + 8}px`);
+  if (matchMedia('(pointer:coarse)').matches) document.body.style.setProperty('--trdrop', `${$('tr').offsetHeight + 8}px`);
+}
+
+// the ranked result, in the lobby dialog where only the host gets Rematch and Back to lobby (showResultDialog)
+function flagResultHtml() {
+  const held = (ms) => tr('flagHeld', (ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  return `<h3>${esc(tr('flagResultTitle'))}</h3>` + NET.flag.view.rows.map((r, k) => `<div class="mp-row"><b>${k + 1}. ${esc(r.name)}</b><em>${esc(held(r.ms))}</em></div>`).join('');
+}
+function showFlagResult() { showResultDialog(flagResultHtml()); }
+
+// the flag arrow: who to chase -- the carrier for everyone else, the nearest chaser for the carrier
+function netFlagArrow() {
+  const v = NET.flag?.view;
+  if (!NET.flag?.go || !v || v.over) return null;
+  const positions = new Map([[NET.you, { x: P.x, z: P.z }]]);
+  for (const [id, entry] of NETCARS) {
+    const pose = netFlagPose(id);
+    if (pose) positions.set(id, { x: pose.x, z: pose.z });
+  }
+  const t = NFLAG.flagTarget(NET.you, v.holder, positions);
+  return t ? { ...t, flag: true, chaser: t.id !== v.holder, n: v.rows.find((r) => r.id === t.id)?.name ?? '' } : null;
+}
+
+// every device: the session's flag game. The view is built from the lobby and the start message's holder, so the
+// plate and the roof flag are there from the first frame of the countdown; the host's first `flag` message
+// follows right after Go. The state is the host's alone (created at T0: the guard runs from Go, #1164 A2).
+function flagStart(t0, holder) {
+  const players = NET.lobby?.players ?? [];
+  const first = players.some((p) => p.id === holder) ? holder : players[0]?.id ?? 0;
+  return {
+    t0, go: false, shown: null, sentAt: 0, state: null,
+    view: { holder: first, guard: NFLAG.FLAG.guard, over: false, rows: players.map((p) => ({ id: p.id, name: p.name, ms: 0 })) },
+  };
+}
+// #1164: the host starts a Fahnenklau game -- a fresh countdown and a freshly drawn first carrier
+function netStartFlag() {
+  const holder = NFLAG.pickFirstHolder(NET.lobby, Math.random), now = performance.now(), t0 = now + NFLAG.FLAG.countdown;
+  NET.link.broadcast({ type: 'start', mode: 'flag', t0, now, holder, nitro: nitroMode() });   // #657: the flag game keeps the host's nitro choice
+  netStartSession('flag', t0, null, null, nitroMode(), holder);
+}
+
+function netStartSession(mode = 'cruise', t0 = null, course = null, spot = null, nitro = 'tank', holder = null) {
   if (NET.session) return;
   NET.session = true;
   NET.nitro = nitroModeFrom(nitro);   // #657: before startRace, which runs on the session's nitro mode
   SFX.start();                                                     // #1114: the engine voice (every single-player button does this before startRace)
   CARSEL.mp = false;
   stopCodeClock(); $('mplobby').hidden = true; $('mp').hidden = true;
-  const race = mode === 'race';
+  const race = mode === 'race', flag = mode === 'flag';
+  if (race || flag) NET.lastMode = mode;                            // #1164: Rematch restarts the mode that last ran
   startRace(race ? 'trial' : 'cruise', Math.random, race ? course ?? COURSE.list[0] : null);   // #837: a race is the trial's checkpoints under NET.race; #1117: on the host's course
   NET.race = race ? { t0, shown: null, go: false } : null;
   if (race && NET.role === 'H') NET.race.state = createRace(NET.lobby, CPS.length);
-  P.safe = (race ? raceGrid : gridPose)([START.x, START.z, START.th], NET.you); resetCar();
+  P.safe = (race || flag ? raceGrid : gridPose)([START.x, START.z, START.th], NET.you); resetCar();   // #1164 A4: two abreast on the race grid, close together
   if (mode === 'sumo') { NET.sumo = sumoStart(spot); sumoRound(t0); }   // #1165: ring, sign and the first count; the cars stand on the ring start poses
+  if (flag) {   // #1164: the plate is there from the first frame; the host owns the state, created at T0 so the guard runs from Go
+    NET.flag = flagStart(t0, holder);
+    if (NET.role === 'H') NET.flag.state = NFLAG.createFlag(NET.lobby, NET.flag.view.holder, t0 ?? hostNow());
+    renderFlagBoard();
+  }
   camPos.set(P.x + 12, P.y + 5, P.z);
   syncNetCars();
   NET.poseTimer = setInterval(netSendPose, POSE_MS);
@@ -7730,6 +7919,7 @@ function netEndSession() {
   BUMP.gate.clear(); BUMP.seen.clear(); BUMP.local.clear(); BUMP.inbox.length = 0; BUMP.out.length = 0;   // #836: a fresh session does not inherit the last drive's cooldowns or hits
   Object.assign(NET, { session: false, seq: 0, poseTimer: null, nitro: null });   // #837: the clock, the offset and the ping timer survive a session end (part d goes back to the lobby without leaving); #657: outside a session there is no session nitro mode
   if (NET.sumo) { sumoDropRing(NET.sumo.ring); NET.sumo = null; $('sumohud').hidden = true; }   // #1165
+  if (NET.flag) { NET.flag = null; dropFlagVisual(); }   // #1164: the flag game leaves with the session
   NET.race = null; document.body.classList.remove('mpdone'); $('pauserestart').hidden = false;
   $('netpos').hidden = true;   // #837 part c: the position line leaves with the session
   $('netboard').hidden = true; document.body.style.removeProperty('--trdrop'); document.body.style.removeProperty('--trbottom');   // #1281: and so does the standings table, so the minimap moves back up; #1351: and the Navi back up to its own top edge
@@ -8061,9 +8251,10 @@ function netSessionPick() {
 // #837 part d, host: the same field again, a fresh countdown. The remote car meshes are rebuilt from the cached glTFs.
 function netRematch() {
   if (NET.role !== 'H' || !NET.lobby || NET.lobby.players.length < 2) return;
-  const lastSumo = NET.sumo;   // #1165: a Sumo rematch is Sumo again, at another spot
+  const lastSumo = NET.sumo, lastMode = NET.lastMode;   // #1165: a Sumo rematch is Sumo again; #1164: otherwise the mode that last ran
   netEndSession();
   if (lastSumo) { netStartSumo(lastSumo.spotIdx); return; }
+  if (lastMode === 'flag') { netStartFlag(); return; }
   const course = pickCourse(), now = performance.now(), t0 = now + RACE.countdown;
   NET.link.broadcast({ type: 'start', mode: 'race', t0, now, ...courseWire(course), nitro: nitroMode() });   // #657: the rematch keeps the host's nitro choice
   netStartSession('race', t0, course, null, nitroMode());
@@ -8166,6 +8357,7 @@ $('mprace').onclick = () => {
   netStartSession('race', t0, course, null, nitroMode());
 };
 $('mpsumo').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby) || NET.lobby.players.length !== 2) return; netStartSumo(undefined); };
+$('mpflag').onclick = () => { if (NET.role !== 'H' || !NET.lobby || !canStart(NET.lobby)) return; netStartFlag(); };   // #1164
 $('mprematch').onclick = netRematch;
 $('mpback').onclick = netHostToLobby;
 $('pauselobby').onclick = netHostToLobby;
@@ -8197,6 +8389,22 @@ window.addEventListener('hashchange', openJoinLink);
 listenForJoin({ id: TAB_ID, open: () => new BroadcastChannel('rhyflitzer-join'), canAccept: () => !REGION.generated && !NET.role, onJoin: (code) => { if (joinWithCode(code)) toast(tr('mpJoinReceived')); } });   // no toast when NET.role appeared between this tab's ready and the go: nothing visibly changed
 window.__mm.net = () => ({ role: NET.role, lobby: NET.lobby, you: NET.you, bad: NET.bad, peers: NET.link ? NET.link.peerIds() : [], session: NET.session, offset: NET.role === 'H' ? 0 : NET.offset, race: NET.race ? { t0: NET.race.t0, held: netHeld(), go: NET.race.go } : null, sumo: NET.sumo ? { spot: NET.sumo.spotIdx, round: NET.sumo.match.round, score: NET.sumo.match.score, phase: NET.sumo.match.phase, held: netHeld() } : null });
 window.__mm.sumoSpots = () => sumoSpotsHere().map((sp, n) => { const hs = [terrainH(sp.x, sp.z)]; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; hs.push(terrainH(sp.x + 30 * Math.cos(a), sp.z + 30 * Math.sin(a))); } return { n, x: sp.x, z: sp.z, range: Math.max(...hs) - Math.min(...hs) }; });   // #1165 test hook: the terrain range of each spot
+// #1164 test hooks: the flag game as this device sees it (flagOn = the car that carries the roof flag), and the
+// host's way to end the game at once (a test cannot hold the flag for 60 s)
+window.__mm.netFlag = () => {
+  const f = NET.flag, v = f?.view;
+  return {
+    go: !!f?.go, holder: v?.holder ?? null, guard: v?.guard ?? 0, over: !!v?.over, rows: v?.rows ?? [],
+    flagOn: f && !v.over && FLAGV.parent ? FLAGV.on : null,
+    result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row')].map((r) => r.textContent),
+  };
+};
+window.__mm.netFlagFinish = () => {
+  const f = NET.flag;
+  if (NET.role !== 'H' || !f?.state || f.state.over) return;
+  f.state = NFLAG.tickFlag(f.state, f.state.last + NFLAG.FLAG.win);
+  netFlagSend();
+};
 window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.x, FINISH.z], done: cpObjs.map((c) => c.done), board: NET.race?.board ?? null, over: !!NET.race?.over, cpno: NET.race?.cpno ?? 0, pos: $('netpos').textContent, opp: $('netboard').textContent, rows: [...document.querySelectorAll('#netboard .nb-row')].map((d) => ({ you: d.classList.contains('you'), text: d.textContent, right: d.querySelector('.nb-right')?.textContent ?? null })), result: $('mpresult').hidden ? null : [...document.querySelectorAll('#mpresult .mp-row b')].map((b) => b.textContent), state: R.state, cpVisible: cpObjs.map((c) => c.g.visible), finishVisible: finishG.visible, arrowShown: getComputedStyle($('arrow')).display !== 'none' });   // #837 part c: the checkpoints, the board and the place; #1281: the standings table's rows; part d: the ranked result lines
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
@@ -9269,7 +9477,7 @@ function showAltitude() {
   $('altplate').hidden = $('altline').hidden = m === null;
 }
 function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
-  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
+  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
   if (TRAIN.on) { $('switcharrow').textContent = ['←', '↑', '→'][TRAIN.st.choice + 1]; $('gearn').textContent = tr('steam'); } }
@@ -9535,12 +9743,12 @@ window.__mm.buildingTop = (id) => BUILDING_TOP.get(id) ?? null;   // #1200
 window.__mm.sim = (x, z, th, v, secs, hold = ['KeyW'], y = null, props = false) => { P.x = x; P.z = z; P.th = th; P.vx = v * Math.cos(th); P.vz = v * Math.sin(th); P.vy = 0; P.y = y ?? groundH(x, z, 1e4); P.splash = 0; for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) { stepCar(1 / 60); stepLift(1 / 60); if (props && KNOCK) KNOCK.animate(1 / 60); stepTyres(1 / 60); /* #428: knocked props move while the car drives */ } for (const k of hold) keys[k] = false; return { x: P.x, z: P.z, y: P.y, th: P.th, speed: Math.hypot(P.vx, P.vz), bridge: isDeck(onBridge(P.x, P.z, P.y)) }; };
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
