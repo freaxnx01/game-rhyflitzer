@@ -24,3 +24,13 @@ be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game
   `game.js:(N - K)`, K = 1102 (index.html as of de447cdd). Old references are not rewritten.
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
+
+## CI runners (#1566)
+
+Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
+
+- **Linux GPU pool** (labels `self-hosted, gpu-browser, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. This is the pool `tests.yml` uses. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
+- **Windows GPU runners** (labels `self-hosted, Windows, gpu-windows`): gpu-desktop-1..3, three instances on one desktop, each with its own Chromium over CDP (ports 9223..9225, `tools/windows-runner/`). They are **not** in the pool: they carry no `gpu-browser` label, and `tests.yml` asks for `Linux`. A test run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.
+- A test red only on one runner or OS is a runner/GPU finding for #1566, not a game bug. Compare with a Linux run before fixing game code.
+- The Pipeline's App token cannot push `.github/workflows/` changes; such edits go through a PR from a person.
+- When the pool changes, update the `GPU_RUNNERS` / `MAX_SHARDS_GPU` reasoning in `tests.yml` (#1236) and this section.
