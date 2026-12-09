@@ -42,6 +42,12 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #best{font-size:16px;font-weight:600;color:var(--steel)}
 /* #1281: the own place, large under the clock, then the standings table — one row per player, the own row highlighted */
 #netpos{margin-top:4px;font-size:32px;font-weight:800;font-style:italic;line-height:1;color:var(--sun)}
+/* #1165: the Sumo HUD -- the score, the round time left and the own distance to the ring line (red from 80 %) */
+#sumohud{margin-top:4px;color:var(--steel-l)}#sumohud[hidden]{display:none}
+#sumoscore{font-size:32px;font-weight:800;font-style:italic;line-height:1;color:var(--sun)}#sumotime{font-size:16px;font-weight:600}
+#sumoedge{position:relative;margin-top:4px;min-width:160px;height:18px;background:rgba(10,12,16,.55);border:1px solid var(--steel)}
+#sumoedgebar{position:absolute;left:0;top:0;bottom:0;width:0;background:#8fd8e8}#sumoedge.red #sumoedgebar{background:#ff5a3c}
+#sumoedgetext{position:relative;display:block;padding:0 6px;font-size:12px;font-weight:700;line-height:18px;color:#fff}
 #netboard{display:flex;flex-direction:column;gap:2px;margin-top:4px;min-width:200px;font-size:15px;font-weight:600;color:var(--steel-l)}#netboard[hidden]{display:none}
 .nb-row{display:grid;grid-template-columns:auto 1fr auto;gap:0 8px;align-items:baseline;padding:1px 6px;border-left:4px solid transparent}
 .nb-row.you{color:var(--cream);background:rgba(255,198,26,.18);border-left-color:var(--sun)}
@@ -138,6 +144,9 @@ body:has(#debuglegend:not([hidden])) #touch{display:none}
 #gear{display:flex;flex-direction:column;gap:6px}
 #gear .plate{position:static;font-size:16px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
 #gear .plate b{font-family:Bungee,sans-serif;font-size:22px;color:var(--sun);font-weight:400;margin-left:6px}
+/* #539: the altitude plate sits beside #gear (not inside it: #gear hides at 900px), like the gear plates to look at */
+#altplate{position:static;font-size:16px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+#altplate b{font-family:Bungee,sans-serif;font-size:22px;color:var(--sun);font-weight:400;margin-left:6px}
 #switcharrow{font:800 28px 'Barlow Condensed',sans-serif;min-width:40px;text-align:center}
 #dmg{width:120px;height:12px;background:#2a2e38;border:2px solid var(--ink);margin-top:4px}
 #dmg i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--go),var(--sun))}
@@ -242,6 +251,10 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
+/* #547: touch-only phones and tablets: best played with a keyboard. Same row pattern as #ioshint, the Share button rides beside the text */
+#kbhint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}
+#kbhint[hidden]{display:none}#kbhint>span{flex:1}#kbhintshare{min-height:44px;flex:none}
+#kbhintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
 #worldgone{padding:0 0 8px;margin:0 0 8px;border:0;border-bottom:3px solid #a04a00}#worldgone[hidden]{display:none}#worldgone h2{margin:0 0 4px;font-size:22px;color:var(--sun)}#worldgone p{margin:4px 0 8px;font-size:16px}#worldgone .row{display:flex;flex-wrap:wrap;gap:10px}#worldgone a.btn{display:inline-flex;align-items:center;text-decoration:none}#worldgone a.btn[hidden],#worldgone [hidden]{display:none}
 #mmhstatus,#worldstatus,#worldfilestatus,#wpworld,#wpterrain{font-size:inherit;font-weight:600;color:var(--steel-l)}
 #mmhstatus.real,#worldstatus.real{color:var(--go)}
@@ -378,6 +391,8 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
   /* stacked number over "km/h", centred in the gap between the stick (right edge 120) and the brake (left edge 100vw - 152) */
   #speedplate{display:block;left:calc(50% - 16px);bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:2px 8px;border-width:3px;text-align:center;font-size:11px;font-weight:800;letter-spacing:2px;line-height:1;text-transform:uppercase;color:var(--steel-l);white-space:nowrap;pointer-events:none}
   #speedplate b{display:block;font-family:Bungee,sans-serif;font-size:24px;line-height:1.1;color:var(--sun);font-weight:400;letter-spacing:0}
+  #altplate{display:none}   /* #539: on a touch screen the altitude rides in the speed plate instead */
+  #speedplate #altline:not([hidden]){display:block;margin-top:3px;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1.1;letter-spacing:1px;color:var(--cream);text-transform:none}
   #br:not(.full){top:calc(var(--trdrop) + env(safe-area-inset-top,0px));right:16px;bottom:auto;border-width:3px;box-shadow:none}
   #br:not(.full) .bar{display:none}
   #br:not(.full) #map{width:140px;height:70px}
@@ -610,6 +625,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="time">00:00<b>.0</b></div>
     <div id="best">Best —</div>
     <div id="netpos" hidden></div>
+    <div id="sumohud" hidden><div id="sumoscore"></div><div id="sumotime"></div><div id="sumoedge"><i id="sumoedgebar"></i><span id="sumoedgetext"></span></div></div>
     <div id="netboard" hidden></div>
   </div>
   <div id="rec" hidden><i></i><span id="recout">0:00</span></div>
@@ -694,8 +710,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <div id="switcharrow" class="plate" hidden></div>
       <div id="tripplate" class="plate"><span data-i18n="trip">Trip</span><b id="trip">0.0</b> km<div id="odo" style="font-size:12px;letter-spacing:1px;color:var(--steel-l)">Total 0 km · K resets trip</div></div>
     </div>
+    <div id="altplate" class="plate" hidden><span data-i18n="altitudeLabel">Altitude</span> <b id="alt"></b></div>
   </div>
-  <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h</div>   <!-- #1181: the dial's number, for phones -->
+  <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h<small id="altline" hidden></small></div>   <!-- #1181: the dial's number, for phones; #539: the altitude under it -->
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">
@@ -776,6 +793,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       </div>
     </div>
     <div class="foot">
+      <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
       <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
       <p class="status"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>
@@ -1072,6 +1090,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <!-- #835: only the host sees this, and only while everybody is ready -- it puts the whole lobby on the road -->
     <button id="mpgo" class="btn primary" type="button" hidden data-i18n="mpGo">Drive together</button>
     <button id="mprace" class="btn primary" type="button" hidden data-i18n="mpRace">Start race</button>
+    <button id="mpsumo" class="btn primary" type="button" hidden data-i18n="mpSumo">Sumo</button>
     <button id="mpinvite" class="btn" type="button" hidden data-i18n="mpMakeCode"></button>
     <button id="mpleave" class="btn" type="button" data-i18n="mpLeave"></button>
     <p id="mplobbystatus" role="status"></p>
