@@ -129,7 +129,8 @@ function Install-PlaywrightAndRequirements {
     [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH', $BrowsersPath, 'Machine')
     $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersPath
     Invoke-Native $PythonExe @('-m', 'pip', 'install', '--upgrade', 'pip')
-    Invoke-Native $PythonExe @('-m', 'pip', 'install', '-r', $PipelineRequirements, 'pytest', 'pillow', "playwright==$PlaywrightVersion")
+    # tzdata: Windows has no IANA time zone database, and conftest.py needs ZoneInfo('Europe/Zurich')
+    Invoke-Native $PythonExe @('-m', 'pip', 'install', '-r', $PipelineRequirements, 'pytest', 'pillow', 'tzdata', "playwright==$PlaywrightVersion")
     Invoke-Native $PythonExe @('-m', 'playwright', 'install', 'chromium')
     # the machine-wide cache is read-only for the runner user: a job cannot replace the browser for the next one. Inheritance
     # is removed: a new folder on C:\ inherits Modify for Authenticated Users, which includes the runner user
@@ -167,8 +168,12 @@ function Install-Instance([int]$Index, [string]$Zip, [string]$Password, [string]
             '--name', $name, '--labels', $Labels, '--work', '_work', '--replace', '--runasservice',
             '--windowslogonaccount', ".\$RunnerUser", '--windowslogonpassword', $Password)
     } finally { Pop-Location }
+    # The service inherits the machine PATH, where only C:\Windows\System32\bash.exe (WSL) exists, so `shell: bash` in tests.yml failed
+    # with "no installed distributions". The runner sets every .env line as a variable at start (Runner.Listener LoadAndSetEnv), so
+    # PATH there puts Git Bash first. It is a snapshot of the machine PATH: re-run the script after installing software the jobs need.
+    $jobPath = 'C:\Program Files\Git\bin;' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $envFile = Join-Path $dir '.env'
-    $lines = @("GH_CDP_PORT=$port", "GH_RUNNER_WORK=$dir\_work", "ACTIONS_RUNNER_HOOK_JOB_STARTED=$Hook")
+    $lines = @("GH_CDP_PORT=$port", "GH_RUNNER_WORK=$dir\_work", "ACTIONS_RUNNER_HOOK_JOB_STARTED=$Hook", "PATH=$jobPath")
     [IO.File]::AppendAllText($envFile, ([string]::Join("`r`n", $lines) + "`r`n"))
     Get-Service -Name "actions.runner.$(Get-RunnerSuffix).$name" | Restart-Service
 }
