@@ -61,5 +61,6 @@ export function buildFarCity(far, grid, material, lib = threeLib) {
 export function farMaterial(fade, lib = threeLib) {
   const material = new lib.THREE.MeshStandardNodeMaterial({ color: 0x9a9a9a, roughness: 0.95, metalness: 0 });
   material.maskNode = fade.farMaskNode();
+  material.maskShadowNode = lib.tsl.bool(true); // boxes cast no shadow anyway; never dither the shadow pass
   return material;
 }

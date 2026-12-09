@@ -27,6 +27,19 @@ export function addTileCell(geometry, cell, lib = threeLib) {
   return geometry;
 }
 
+/**
+ * The (i, j) of a tile cell. The interpolated attribute reaches the fragment a hair below the integer (33.99999), so the row
+ * is floor((cell + 0.5) / cols), never floor(cell / cols); i may then be a hair off an integer, which the +0.5 texel centre absorbs.
+ */
+export function cellToIJ(cell, cols) {
+  const j = Math.floor((cell + 0.5) / cols);
+  return { i: cell - j * cols, j };
+}
+
+/** The buildings/detail layer draws where its fade value reaches the threshold; the far city draws exactly where it does not. */
+export const layerVisible = (value, threshold) => value >= threshold;
+export const farVisible = (value, threshold) => value < threshold;
+
 function layerIndex(layer) {
   if (!(layer in LAYERS)) throw new Error(`unknown tile layer: ${layer}`);
   return LAYERS[layer];
@@ -57,10 +70,10 @@ export function createTileFade(grid, lib = threeLib) {
 
   // The fragment's Bayer threshold from the screen pixel, and the tile's value from the tileCell attribute.
   function valueNode() {
-    const { attribute, float, vec2, screenCoordinate, mod, floor, texture: sample } = lib.tsl;
+    const { attribute, float, vec2, screenCoordinate, floor, texture: sample } = lib.tsl;
     const cell = attribute('tileCell', 'float');
-    const i = mod(cell, grid.cols);
-    const j = floor(cell.div(grid.cols));
+    const j = floor(cell.add(0.5).div(grid.cols)); // see cellToIJ
+    const i = cell.sub(j.mul(grid.cols));
     const uv = vec2(i.add(0.5).div(grid.cols), j.add(0.5).div(grid.rows));
     const rgba = sample(texture, uv);
     return { rgba, float, screenCoordinate, mod, floor };
@@ -80,10 +93,10 @@ export function createTileFade(grid, lib = threeLib) {
     return parts.rgba['rg'[channel]].greaterThanEqual(thresholdNode(parts));
   }
 
-  /** The far city shows as its buildings layer leaves: 1 - buildings against the same threshold. */
+  /** The far city draws where buildings < the same Bayer threshold: the exact complement of maskNode('buildings'). */
   function farMaskNode() {
     const parts = valueNode();
-    return parts.float(1).sub(parts.rgba.g).greaterThanEqual(thresholdNode(parts));
+    return parts.rgba.g.lessThan(thresholdNode(parts)); // farVisible: the exact complement of the buildings mask
   }
 
   return { set, get, texture, maskNode, farMaskNode };

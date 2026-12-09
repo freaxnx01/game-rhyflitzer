@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIXTURE_GRID, TILE } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
-import { createTileFade, addTileCell, bayerIndex, bayerThreshold, BAYER_THRESHOLDS } from '../poc/webgpu-zuerich/js/zuerich-tile-fade.js';
+import { createTileFade, addTileCell, bayerIndex, bayerThreshold, BAYER_THRESHOLDS, cellToIJ, layerVisible, farVisible } from '../poc/webgpu-zuerich/js/zuerich-tile-fade.js';
 import { createMaterialCache } from '../poc/webgpu-zuerich/js/zuerich-material-cache.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
@@ -18,7 +18,7 @@ let loads = 0;
 class FakeLoader { load() { loads += 1; } }
 const lib = {
   THREE: { DataTexture: FakeTexture, BufferAttribute: FakeAttribute, MeshStandardNodeMaterial: FakeMaterial, TextureLoader: FakeLoader, RGBAFormat: 1, FloatType: 2, NearestFilter: 3 },
-  tsl: { and: (a, b) => ({ op: 'and', a, b }) }
+  tsl: { and: (a, b) => ({ op: 'and', a, b }), bool: (v) => ({ bool: v }) }
 };
 const fakeFade = { maskNode: (layer) => ({ mask: layer }) };
 
@@ -67,6 +67,7 @@ test('materialCache_makeOncePerKey', () => {
   assert.equal(made, 1);
   assert.equal(a, b);
   assert.deepEqual(a.maskNode, { mask: 'detail' });
+  assert.deepEqual(a.maskShadowNode, { bool: true });
   assert.deepEqual(cache.keys(), ['road']);
   assert.deepEqual(cache.all(), [a]);
 });
@@ -94,4 +95,33 @@ test('tileFade_fixtureGrid_texelPerCell', () => {
   const fade = createTileFade(FIXTURE_GRID, lib);
   fade.set('2_3', 'detail', 1);
   assert.equal(fade.texture.image.data[(3 * 4 + 2) * 4], 1);
+});
+
+test('cellToIJ_columnZero_survivesInterpolationError', () => {
+  for (let j = 0; j < TILE.rows; j += 1) {
+    for (let i = 0; i < TILE.cols; i += 1) {
+      const cell = j * TILE.cols + i;
+      for (const error of [0, -1e-4, 1e-4]) {
+        const got = cellToIJ(cell + error, TILE.cols);
+        assert.equal(got.j, j, `cell ${cell} ${error}`);
+        assert.ok(Math.abs(got.i - i) < 1e-3, `cell ${cell} ${error}`);
+      }
+    }
+  }
+});
+
+test('farMask_isExactComplementOfBuildingsMask', () => {
+  for (const value of [0, 0.01, 0.25, 0.5, 0.75, 0.99, 1]) {
+    for (const threshold of BAYER_THRESHOLDS) assert.notEqual(layerVisible(value, threshold), farVisible(value, threshold), `${value} ${threshold}`);
+  }
+  assert.equal(BAYER_THRESHOLDS.filter((t) => farVisible(1, t)).length, 0);
+  assert.equal(BAYER_THRESHOLDS.filter((t) => farVisible(0, t)).length, 16);
+});
+
+test('materialCache_shadowMask_keepsOwnMaskNotTheFade', () => {
+  const cache = createMaterialCache(fakeFade, lib);
+  const own = { own: true };
+  const material = cache.get('cut', 'buildings', () => Object.assign(new FakeMaterial(), { maskNode: own }));
+  assert.equal(material.maskShadowNode, own);
+  assert.notDeepEqual(material.maskShadowNode, material.maskNode);
 });

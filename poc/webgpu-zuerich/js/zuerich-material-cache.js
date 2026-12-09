@@ -9,6 +9,8 @@ export function createMaterialCache(fade, lib = threeLib) {
     if (materials.has(key)) return materials.get(key);
     const material = make();
     const mask = fade.maskNode(layer);
+    // three 0.187 applies maskNode in the shadow pass too unless maskShadowNode is set: shadows are not dithered.
+    if (!material.maskShadowNode) material.maskShadowNode = material.maskNode ?? lib.tsl.bool(true);
     material.maskNode = material.maskNode ? lib.tsl.and(material.maskNode, mask) : mask;
     materials.set(key, material);
     return material;
