@@ -3,10 +3,11 @@
 // meshes (concrete, stone, steel), so the whole city's bridges cost three draw calls.
 import * as THREE from 'three/webgpu';
 import { offsetPolyline } from '../../../world.js';
-import { heightAt } from './zuerich-geom.js';
-import { mergeGeometries } from './zuerich-mesh.js';
+import { heightAt, pointInRing } from './zuerich-geom.js';
+import { mergeGeometries, capGeometry } from './zuerich-mesh.js';
 import { createStructureMaterial } from './zuerich-materials.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
+import { parapetChunks } from './zuerich-area-decks.js';
 
 const SLAB = { road: 1.0, foot: 0.3 };   // m thick, hanging from the deck surface
 const SLAB_OVERHANG = 0.25;              // m the slab reaches past the parapet line
@@ -150,11 +151,106 @@ function addPiers(piece, terrain, concrete) {
   }
 }
 
-/** One group with the three merged meshes of every bridge piece. */
-export function buildBridgeStructures(scene, pieces, terrain) {
+// #1545: a deck area (a square over the water). Its sides hang SLAB.road under the deck, on a bank down into the ground; the
+// underside faces down; parapets stand on the outline where parapetChunks puts them; piers on a grid wherever the bed is deep.
+const AREA_PIER = { spacing: 12, edge: 4 };
+const AREA_FILL = 2.5;   // m: ground at most this far under a deck area's edge is a bank, its side reaches down into it
+
+function addQuad(a, b, c, d, out) {
+  const base = out.positions.length / 3;
+  for (const p of [a, b, c, d]) out.positions.push(...p);
+  out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+// Both faces of a quad (its own vertices each, so each face keeps its own normal): the sides of a deck area are seen from
+// either way round its outline.
+function addTwoSidedQuad(a, b, c, d, out) {
+  addQuad(a, b, c, d, out);
+  addQuad(d, c, b, a, out);
+}
+
+function addAreaSides(area, terrain, concrete) {
+  const ring = area.ring;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const [ya, yb] = [area.heightAt(...a), area.heightAt(...b)];
+    // ground close under the deck (a bank) is reached; the river bed is not, there the side is the slab's
+    const low = (p, y) => {
+      const ground = heightAt(terrain, ...p);
+      return y - ground <= AREA_FILL ? Math.min(y - SLAB.road, ground - RUN_FOOT) : y - SLAB.road;
+    };
+    addTwoSidedQuad([a[0], ya - SURFACE_SINK, a[1]], [b[0], yb - SURFACE_SINK, b[1]], [b[0], low(b, yb), b[1]], [a[0], low(a, ya), a[1]], concrete);
+  });
+}
+
+function addAreaUnderside(area, concrete) {
+  const geometry = capGeometry(area.ring, 0);
+  const position = geometry.attributes.position;
+  const base = concrete.positions.length / 3;
+  for (let v = 0; v < position.count; v++) {
+    const x = position.getX(v), z = position.getZ(v);
+    concrete.positions.push(x, area.heightAt(x, z) - SLAB.road, z);
+  }
+  const index = geometry.index.array;
+  for (let i = 0; i < index.length; i += 3) concrete.indices.push(base + index[i], base + index[i + 2], base + index[i + 1]);
+  geometry.dispose();
+}
+
+function addBox(corners, y0, y1, out) {
+  const at = (p, y) => [p[0], y, p[1]];
+  for (let i = 0; i < 4; i++) {
+    const p = corners[i];
+    const q = corners[(i + 1) % 4];
+    addTwoSidedQuad(at(p, y1), at(q, y1), at(q, y0), at(p, y0), out);
+  }
+  addTwoSidedQuad(...corners.map((p) => at(p, y1)), out);
+}
+
+function addAreaParapets(area, roadSurfaceAt, stone) {
+  for (const { a, b, n, y } of parapetChunks(area, roadSurfaceAt)) {
+    const out = (p) => [p[0] + n[0] * PARAPET.thick, p[1] + n[1] * PARAPET.thick];
+    addBox([a, b, out(b), out(a)], y - SURFACE_SINK, y + PARAPET.height, stone);
+  }
+}
+
+const edgeGap = (ring, x, z) => Math.min(...ring.map((p, i) => {
+  const q = ring[(i + 1) % ring.length];
+  const dx = q[0] - p[0], dz = q[1] - p[1], len2 = dx * dx + dz * dz || 1;
+  const u = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / len2));
+  return Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u);
+}));
+
+function addAreaPiers(area, terrain, concrete) {
+  const xs = area.ring.map((p) => p[0]);
+  const zs = area.ring.map((p) => p[1]);
+  const half = PIER.thick / 2;
+  for (let x = Math.min(...xs) + AREA_PIER.edge; x <= Math.max(...xs) - AREA_PIER.edge; x += AREA_PIER.spacing) {
+    for (let z = Math.min(...zs) + AREA_PIER.edge; z <= Math.max(...zs) - AREA_PIER.edge; z += AREA_PIER.spacing) {
+      if (!pointInRing(x, z, area.ring) || edgeGap(area.ring, x, z) < AREA_PIER.edge) continue;
+      const slabBottom = area.heightAt(x, z) - SLAB.road;
+      const bed = heightAt(terrain, x, z) - PIER.bedSink;
+      if (slabBottom - bed < PIER.minDepth) continue;
+      addBox([[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]], bed, slabBottom + 0.02, concrete);
+    }
+  }
+}
+
+function addDeckArea(area, terrain, roadSurfaceAt, buffers) {
+  addAreaSides(area, terrain, buffers.concrete);
+  addAreaUnderside(area, buffers.concrete);
+  addAreaParapets(area, roadSurfaceAt, buffers.stone);
+  addAreaPiers(area, terrain, buffers.concrete);
+}
+
+/**
+ * One group with the three merged meshes of every bridge piece and deck area. `areas` and `roadSurfaceAt` (the height of a
+ * carriageway at (x, z, y), or -Infinity: where one meets a deck area its parapet is left open) come from createBridges.
+ */
+export function buildBridgeStructures(scene, pieces, terrain, areas = [], roadSurfaceAt = () => -Infinity) {
   const concrete = newBuffers();
   const stone = newBuffers();
   const steel = newBuffers();
+  for (const area of areas) addDeckArea(area, terrain, roadSurfaceAt, { concrete, stone });
   for (const piece of pieces) {
     const ys = surfaceHeights(piece);
     addSlab(piece, ys, concrete, terrain);
