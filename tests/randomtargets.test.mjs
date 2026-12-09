@@ -10,7 +10,7 @@ const world = JSON.parse(fs.readFileSync(new URL('../data/world_hochrhein.json',
 const graph = buildGraph(eraRoads(world.roads, false));   // today's graph, as game.js todayGraph
 const pool = landmarkEntries(LANDMARK_INFO, world.anchors.landmarks, world.buildings, GEMEINDEN)
   .filter(e => !e.ramp && !e.wreck && !e.depot)
-  .map(e => ({ n: e.n, x: e.j ? e.j[0] : e.x, z: e.j ? e.j[1] : e.z }))
+  .map(e => { const [x, z] = e.draw || e.j || [e.x, e.z]; return { n: e.n, x, z }; })   // as game.js randomPool: #1430 draw before j
   .filter(q => snapToGraph(graph, q.x, q.z, 60));
 
 for (const name of ['A3-Brücke Mumpf', 'Flugplatz Schupfart', 'LANDI-Turm', 'Fridolinskapelle', 'Rhein-Ufer Sisseln']) {
