@@ -1,0 +1,97 @@
+// #1551 Task 14: tile fade, tileCell attribute and material cache. three.js is not installed in node, so the pieces that need
+// it get tiny fakes through the `lib` argument; the TSL node builders themselves are checked in the browser.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FIXTURE_GRID, TILE } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { createTileFade, addTileCell, bayerIndex, bayerThreshold, BAYER_THRESHOLDS } from '../poc/webgpu-zuerich/js/zuerich-tile-fade.js';
+import { createMaterialCache } from '../poc/webgpu-zuerich/js/zuerich-material-cache.js';
+
+class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
+class FakeTexture { constructor(data, width, height) { this.image = { data, width, height }; } }
+class FakeGeometry {
+  constructor(count) { this.attributes = { position: new FakeAttribute(new Float32Array(count * 3), 3) }; }
+  getAttribute(name) { return this.attributes[name]; }
+  setAttribute(name, attribute) { this.attributes[name] = attribute; }
+}
+class FakeMaterial { constructor() { this.maskNode = null; } }
+let loads = 0;
+class FakeLoader { load() { loads += 1; } }
+const lib = {
+  THREE: { DataTexture: FakeTexture, BufferAttribute: FakeAttribute, MeshStandardNodeMaterial: FakeMaterial, TextureLoader: FakeLoader, RGBAFormat: 1, FloatType: 2, NearestFilter: 3 },
+  tsl: { and: (a, b) => ({ op: 'and', a, b }) }
+};
+const fakeFade = { maskNode: (layer) => ({ mask: layer }) };
+
+test('tileFade_setGet_texture', () => {
+  const fade = createTileFade(TILE, lib);
+  fade.set('3_4', 'detail', 0.25);
+  fade.set('3_4', 'buildings', 0.5);
+  const data = fade.texture.image.data;
+  const texel = (4 * 17 + 3) * 4;
+  assert.equal(data[texel], 0.25);
+  assert.equal(data[texel + 1], 0.5);
+  assert.equal(fade.get('3_4', 'buildings'), 0.5);
+  assert.equal(fade.get('3_4', 'detail'), 0.25);
+  assert.equal(fade.get('0_0', 'detail'), 0);
+  assert.equal(fade.texture.image.width, 17);
+  assert.equal(fade.texture.image.height, 13);
+});
+
+test('bayer4_thresholds', () => {
+  assert.equal(BAYER_THRESHOLDS.length, 16);
+  const indices = [];
+  for (let y = 0; y < 4; y += 1) for (let x = 0; x < 4; x += 1) indices.push(bayerIndex(x, y));
+  assert.deepEqual([...indices].sort((a, b) => a - b), Array.from({ length: 16 }, (_, k) => k));
+  const thresholds = indices.map(bayerThreshold);
+  assert.equal(new Set(thresholds).size, 16);
+  assert.deepEqual([...thresholds].sort((a, b) => a - b), Array.from({ length: 16 }, (_, k) => (k + 0.5) / 16));
+  assert.ok(Math.abs(thresholds.reduce((sum, t) => sum + t, 0) / 16 - 0.5) < 1e-12);
+});
+
+test('addTileCell_constant', () => {
+  const geometry = new FakeGeometry(7);
+  addTileCell(geometry, 42, lib);
+  const attribute = geometry.getAttribute('tileCell');
+  assert.equal(attribute.count, 7);
+  assert.equal(attribute.itemSize, 1);
+  assert.ok(attribute.array instanceof Float32Array);
+  assert.ok([...attribute.array].every((v) => v === 42));
+});
+
+test('materialCache_makeOncePerKey', () => {
+  const cache = createMaterialCache(fakeFade, lib);
+  let made = 0;
+  const make = () => { made += 1; return new FakeMaterial(); };
+  const a = cache.get('road', 'detail', make);
+  const b = cache.get('road', 'detail', make);
+  assert.equal(made, 1);
+  assert.equal(a, b);
+  assert.deepEqual(a.maskNode, { mask: 'detail' });
+  assert.deepEqual(cache.keys(), ['road']);
+  assert.deepEqual(cache.all(), [a]);
+});
+
+test('materialCache_setsMask_combinesExisting', () => {
+  const cache = createMaterialCache(fakeFade, lib);
+  const existing = { own: true };
+  const material = cache.get('wall', 'buildings', () => Object.assign(new FakeMaterial(), { maskNode: existing }));
+  assert.deepEqual(material.maskNode, { op: 'and', a: existing, b: { mask: 'buildings' } });
+});
+
+test('materialCache_photoOncePerBuilding', () => {
+  loads = 0;
+  const cache = createMaterialCache(fakeFade, lib);
+  const a = cache.photo(77, 'a.jpg');
+  const b = cache.photo(77, 'a.jpg');
+  const c = cache.photo(78, 'b.jpg');
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.equal(loads, 2);
+  assert.deepEqual(a.maskNode, { mask: 'buildings' });
+});
+
+test('tileFade_fixtureGrid_texelPerCell', () => {
+  const fade = createTileFade(FIXTURE_GRID, lib);
+  fade.set('2_3', 'detail', 1);
+  assert.equal(fade.texture.image.data[(3 * 4 + 2) * 4], 1);
+});
