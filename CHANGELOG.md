@@ -14,6 +14,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 16:52` The **Sprungschanze** is a **wooden ramp** now: a 9 m plank deck with side boards on an open timber frame, built-looking from every side (#1728).
+
 - `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.
 
 - `2026-12-10 14:15` In the **cable car** you now see the cabin's **floor**, walls and windows from inside; the view over the Rhine stays clear.

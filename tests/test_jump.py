@@ -457,6 +457,8 @@ def test_sprungschanze_puts_the_ramp_right_ahead(server):
         ax, az = anchor("jumpRamp")
         assert math.hypot(cx - ax, cz - az) < 0.01, "the ramp is not on its anchor"
         assert page.evaluate("() => window.__mm.counts.ramp") == 1, "the ramp is not drawn in the OSM world"
+        assert 8 < r["z1"] - r["z0"] < 10, f"the deck is {r['z1'] - r['z0']:.1f} m wide: not a 9 m ramp (#1728)"
+        assert page.evaluate("() => window.__mm.counts.rampPosts") >= 10, "the support frame is missing (#1728)"
         d = math.hypot(cx - c["x"], cz - c["z"])
         assert 30 < d < 80, f"the ramp is {d:.0f} m away"
         assert c["x"] < r["x0"], "the car does not start before the ramp's low edge"
