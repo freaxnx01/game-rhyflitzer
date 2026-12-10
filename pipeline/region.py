@@ -23,8 +23,9 @@ import race
 import terrain
 import world_boundaries
 import world_buildings
+import world_stations
 
-PIPELINE_VERSION = "1"
+PIPELINE_VERSION = "2"
 PAD = 1000.0                       # m of OSM around the frame (roads and woods at the edge, Gemeinde lines)
 STEP = 4.0                         # m terrain grid
 TILE_CACHE_BYTES = 2_000_000_000   # per tile cache (TILE_CACHES), kept after a build, oldest deleted first
@@ -120,7 +121,7 @@ def _terrain(bbox, org, cache: Path, out: Path) -> dict:
     return header
 
 
-def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = 30.0, origin=None):
+def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = None, origin=None):
     org = tuple(origin) if origin is not None else frame_mod.origin(rect)
     fr = geo.Frame(*org)
     box = game_box(rect, fr)
@@ -132,17 +133,22 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: f
                             cache if dsm else None, clip_box=box, data=data, boundary_items=boundary_items,
                             near_classes=world_buildings.NEAR_GENERATED, profile_cache=cache)
     world["sources"] += ["Terrain: swissALTI3D © swisstopo"] + (["Building heights: swissSURFACE3D © swisstopo"] if dsm else [])
+    world["stations"], station_stats = world_stations.build(data.named_nodes, data.ways, data.areas, world["buildings"],
+                                                            shapely.box(*box))
+    if world["stations"]:
+        log(f"{len(world['stations'])} railway stations ({station_stats})")
     lines = [(names, line) for _, names, line in boundary_items]
     return world, data, lines, shapely.box(*box), header
 
 
 def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), dsm: bool = True,
-                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = 30.0,
+                progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = None,
                 origin=None, max_side: float = frame_mod.MAX_SIDE) -> dict:
     """Build the LV95 rectangle (snapped and checked here) into out_dir from `extract` (cut here) or `pbf` (already
-    cut). progress(step): cutting, terrain, world, places, done. house_dist: buildings are kept within this many metres
-    of a street (plus big and public ones); None keeps every building (#1555). origin (lat, lon) replaces the frame-centre origin (#1551: tiles share one origin);
-    max_side lifts the 4 km frame limit. Raises frame.FrameError for a refused frame."""
+    cut). progress(step): cutting, terrain, world, places, done. house_dist: None (default) keeps every building
+    (#1620); a number keeps buildings within that many metres of a street (plus big and public ones). origin (lat, lon)
+    replaces the frame-centre origin (#1551: tiles share one origin); max_side lifts the 4 km frame limit. Raises
+    frame.FrameError for a refused frame."""
     if (extract is None) == (pbf is None):
         raise ValueError("give exactly one of extract= (cut it) or pbf= (already cut)")
     rect = frame_mod.snap(*rect, max_side=max_side)

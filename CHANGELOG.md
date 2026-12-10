@@ -8,6 +8,37 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Changed
+
+- `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
+
+- `2026-12-10 16:53` Der **Weihnachtsbaum** beim Depot ist jetzt **30 m hoch** und voll geschmückt: fünf Astkränze, grosse Kugeln, eine **Lichterkette** in Spiralen um den Baum und ein grösserer Stern.
+
+### Added
+
+- `2026-12-10 19:37` A running **Advent gift** now shows as a small **chip** at the top left with its **countdown** (for example 🚀 Turbo 1:12) and the door message says it **works right away**.
+
+- `2026-12-10 14:00` „Sisslerfeld morgen“ hat zwei neue **Rheinquerungen**: eine **Strassenbrücke bei Sisseln** und einen **Übergang Stein–Bad Säckingen**, der nur für **Bus, Velo und Fussgänger** ausgeschildert ist — mit dem Auto geht es trotzdem drüber, wie über die Holzbrücke. Beide stehen nur in der Zukunft; die Tafeln und der Abschnitt „Über das Spiel“ nennen den Plan und sagen, dass die **Lage geschätzt** ist.
+
+### Fixed
+
+- `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.
+
+- `2026-12-10 16:52` The **Sprungschanze** is a **wooden ramp** now: a 9 m plank deck with side boards on an open timber frame, built-looking from every side (#1728).
+
+- `2026-12-10 10:46` **Change vehicle** from the **steam train**: the preview car now stands at your parked car, no longer at the locomotive, and your car stays where you left it.
+- `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.
+
+- `2026-12-10 14:15` In the **cable car** you now see the cabin's **floor**, walls and windows from inside; the view over the Rhine stays clear.
+
+- `2026-12-10 13:53` The cable-car station of the future tour now says how to go on: get out with <kbd>Z</kbd>, walk to the **cabin**, press <kbd>E</kbd>; on touch it names the **buttons**.
+
+- `2026-12-10 10:50` Landing **hard** now hurts: a fall from a high edge (about **9 m** or more) damages the car, while the **Sprungschanze** jump still lands for free.
+
+- `2026-12-10 09:32` Newly generated maps now show **every building**, also houses on footpaths and in the second row, so residential quarters have no more **gaps**. The < 20 m² and `roof`/`carport` rules stay; existing worlds update on the next rebuild.
+
+- `2026-12-10 09:01` In a **generated world** every **railway station and halt** is now in the **J list**, also small S-Bahn stops like Kehrsatz Nord. Worlds already built show them after a rebuild.
+
 ### Removed
 
 - `2026-12-06 10:12` **Rhyflitzer FM Cruise** spielt **„The 1980s Soft Rock Groove“** nicht mehr: Als einziger Track hatte er **Gesang**, alle anderen sind instrumental.
@@ -15,6 +46,11 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Added
 
 - `2026-12-10 18:30` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
+- `2026-12-10 14:43` **Stein** and the **Bad Säckingen** old town now show **every house**, not only the ones along the main road.
+- `2026-12-10 14:01` Add `?patrol=1`: the car **patrols** the roads on its own, in loops around where it starts, and lists what looks **wrong** — a floating house, ground showing through the water, a step at a bridge end, grass over the road, a fall, a sunk or a stuck car. The panel keeps the **findings** across a reload, copies them to the clipboard and empties on request. `?pcx=`, `?pcz=` and `?pr=` set the centre and the radius; any driving key hands the car back.
+- `2026-12-10 13:46` **About** has a new tab **Data sources**: every geodata source by country, and what it does in the game.
+- `2026-12-10 09:11` In **generated worlds** a railway station is now recognisable: **platforms**, platform roofs and a blue **station board** with its name. Existing worlds: after a rebuild.
+- `2026-12-09 23:30` In the **helicopter**, <kbd>Q</kbd> and <kbd>E</kbd> slide **sideways** without turning the nose, and holding <kbd>B</kbd> **looks back**.
 - `2026-12-09 22:54` The **debug panel** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now also shows your **screen** (window size, pixel ratio) and **device** (CPU cores, graphics chip), and says **n/a** for memory where the browser does not report it. The <kbd>?</kbd> legend explains all of these lines.
 - `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.
 
@@ -71,6 +107,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 08:53` Where the **Königsweg** bends into the **farm track** under the railway, a **retaining wall** now holds the bank; no more open earth face.
+- `2026-12-10 01:27` At the **Ankengasse** the railway embankment is whole again: a nearby road no longer cuts a **2.6 m dent** into it, and the **rail bridge** sits on the ground.
+- `2026-12-09 23:40` Under water, the **riverbed** now runs on under the **Fridolinsbrücke** instead of rising to a 6 m **ridge**, and the stone piers stand in it.
 - `2026-12-09 16:31` The **tutorial** now always runs in today's world: <kbd>Ctrl</kbd>+<kbd>Y</kbd> is refused while it runs, and starting it switches **1952** off, so the **Plattform photo** can always be taken.
 - `2026-12-09 12:56` Tyre stacks you knock over on the Crash-Platz now **fall for everyone** in a **multiplayer** session, not only on your screen.
 - `2026-12-09 12:44` In multiplayer every player can lay their own **pontoon bridge**, up to four at once, and <kbd>U</kbd> moves only your own. Taking a bridge down now lets a car still on its water part fall into the **Rhine** instead of floating on thin air.

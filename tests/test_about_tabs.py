@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent"
-IDS = ["people", "game", "credits", "built", "loading"]
+IDS = ["people", "game", "credits", "sources", "built", "loading"]
 
 
 def boot(p, server, locale="en-US", viewport=(1280, 720), touch=False):
@@ -41,6 +41,7 @@ def test_tab_roles_and_first_tab_active_on_open(server):
         ["abouttab-people", "true", 0, "aboutpanel-people", "People"],
         ["abouttab-game", "false", -1, "aboutpanel-game", "The game"],
         ["abouttab-credits", "false", -1, "aboutpanel-credits", "Credits"],
+        ["abouttab-sources", "false", -1, "aboutpanel-sources", "Data sources"],
         ["abouttab-built", "false", -1, "aboutpanel-built", "How it is built"],
         ["abouttab-loading", "false", -1, "aboutpanel-loading", "While loading"]], info["tabs"]
     assert info["labelled"] == [[f"aboutpanel-{i}", f"abouttab-{i}"] for i in IDS], info["labelled"]
@@ -130,7 +131,7 @@ def test_german_tabs_and_ideas(server):
         labels = page.evaluate("() => [...document.querySelectorAll('#about [role=tab]')].map(t => t.textContent.trim())")
         people = page.inner_text("#aboutpanel-people")
         b.close()
-    assert labels == ["Leute", "Das Spiel", "Credits", "So ist es gebaut", "Beim Laden"], labels
+    assert labels == ["Leute", "Das Spiel", "Credits", "Datenquellen", "So ist es gebaut", "Beim Laden"], labels
     assert "Robidogs" in people and "fliegende Häufchen" in people and "viele andere Ideen mehr …" in people, people
 
 
@@ -173,3 +174,24 @@ def test_game_tab_groups_the_links_and_keeps_the_lead_readable(server):
             if viewport[0] == 2000:
                 assert r["lead"] < 900, (viewport, r)
             assert errors == []
+
+
+def test_sources_tab_groups_by_country(server):
+    """#1723: the Data sources tab lists the sources by country, links resolve, nothing overflows at phone width."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=(360, 740))
+        page.click("#aboutbtn")
+        page.click("#abouttab-sources")
+        r = page.evaluate("""() => { const panel = document.getElementById('aboutpanel-sources');
+          return { groups: [...panel.querySelectorAll('.ab-src-group h3')].map(h => h.textContent.replace(/\\s+/g, '')),
+                   hrefs: [...panel.querySelectorAll('a[data-link]')].map(a => a.href),
+                   overflow: panel.scrollWidth > panel.clientWidth }; }""")
+        page.evaluate("() => window.ggSetLang('de')")
+        de = page.evaluate("""() => ({ tab: document.getElementById('abouttab-sources').textContent.trim(),
+          first: document.querySelector('#aboutpanel-sources .ab-src-group h3').textContent.replace(/\\s+/g, '') })""")
+        b.close()
+    assert r["groups"] == ["CHSwitzerland", "DEGermany", "INTCross-border"], r["groups"]
+    assert len(r["hrefs"]) == 17 and all(h.startswith("https://") for h in r["hrefs"]), r["hrefs"]
+    assert not r["overflow"], r
+    assert de == {"tab": "Datenquellen", "first": "CHSchweiz"}, de
+    assert errors == []

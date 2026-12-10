@@ -3,8 +3,9 @@
 // game.js keeps the glue (tree mesh, dialog, timers in the sim step); adventtree.js holds the geometry placements.
 
 // the site: the meadow east of the vehicle depot. reach = where E offers the calendar, near = where the hint shows,
-// keep = the circle free() holds free of trees and props, sparkleEvery = seconds between two glitter puffs
-export const ADVENT = { x: 490, z: 170, reach: 14, near: 60, keep: 12, sparkleEvery: 0.4 };
+// keep = the circle free() holds free of trees and props (covers the 12 m crown and the 8 m box ring), sparkleEvery =
+// seconds between two glitter puffs
+export const ADVENT = { x: 490, z: 170, reach: 18, near: 60, keep: 16, sparkleEvery: 0.4 };
 
 export const GIFT_KINDS = ['turbo', 'nitro', 'grip', 'moon', 'sparkle', 'repair'];
 // how much a gift lifts the car, and for how long (seconds). One place to tune, so a door's line and its effect agree.
@@ -100,6 +101,17 @@ export function tickGifts(timers, dt) {
   const out = {};
   for (const kind of TIMED_KINDS) out[kind] = Math.max(0, timers[kind] - dt);
   return out;
+}
+
+// the gifts to show as chips: every running timer, in ZERO_GIFT's order so a chip never changes place
+export function activeGifts(timers) {
+  return TIMED_KINDS.filter(kind => timers[kind] > 0).map(kind => ({ kind, secs: timers[kind] }));
+}
+
+// m:ss of the seconds left, rounded up so a running gift never reads 0:00
+export function giftClock(secs) {
+  const whole = Math.max(0, Math.ceil(secs));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 // the drive values the car uses this frame; with no drive gift running it is the vehicle's own object, untouched

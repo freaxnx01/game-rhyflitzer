@@ -23,6 +23,9 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #tl{left:16px;top:calc(16px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px;min-width:200px}
 #tl .mode{font-size:16px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel-l)}
 #tl .cps{font-size:22px;font-weight:800;font-style:italic;color:var(--sun);line-height:1}
+#giftchips{display:flex;flex-wrap:wrap;gap:4px 6px}#giftchips[hidden]{display:none}   /* #1727: a wrapping row inside the plate, so it can never overlap another HUD part */
+#giftchips .chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:2px solid var(--steel-l);border-radius:12px;background:rgba(20,23,29,.82);color:var(--cream);font-size:13px;font-weight:800;line-height:1.3;white-space:nowrap}
+#giftchips .chip b{font-weight:800;color:var(--sun);min-width:2.6em;text-align:right}
 #pips{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}
 #pips div{height:14px;background:#2a2e38;border:2px solid var(--steel)}
 #pips div.on{background:var(--sun);border-color:var(--ink)}
@@ -99,6 +102,14 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #debug{position:fixed;left:16px;bottom:calc(232px + env(safe-area-inset-bottom,0px));z-index:5;padding:6px 10px;background:rgba(20,23,29,.82);border:2px solid #3a404b;font:600 13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#b6ff7a;white-space:pre;pointer-events:auto;cursor:copy}#debug[hidden]{display:none}
 @media (max-width:900px){#debug{bottom:calc(162px + env(safe-area-inset-bottom,0px))}}
 @media (pointer:coarse){#debug{bottom:auto;top:calc(120px + env(safe-area-inset-top,0px))}}
+/* #1698: the patrol's findings panel — a test surface, under the pause and radio buttons so it fights no player HUD */
+#patrol{position:fixed;right:16px;top:calc(320px + env(safe-area-inset-top,0px));z-index:5;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - 360px - env(safe-area-inset-bottom,0px));box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:6px 10px;background:rgba(20,23,29,.88);border:2px solid #3a404b;font:600 12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#b6ff7a;pointer-events:auto}#patrol[hidden]{display:none}
+#patroltitle{flex:none;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+#patrolprogress,#patrolcounts,#patrolbtns{flex:none}
+#patrolrows{flex:1;min-height:0;overflow-y:auto;overflow-wrap:anywhere}
+#patrolbtns{display:flex;flex-wrap:wrap;gap:6px}
+#patrolbtns button{padding:2px 8px;font:inherit;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
+body:has(#overlay:not([hidden])) #patrol,body:has(#worlds:not([hidden])) #patrol{display:none}
 #debugtext>div::before{content:attr(data-label);display:inline-block;min-width:11ch;color:#7f9a6a}
 #debuglinks{display:flex;gap:6px;margin-top:4px;white-space:normal}#debuglinks[hidden]{display:none}#debuglinks button{font:inherit;color:#8fd8e8;background:none;border:1px solid #3a404b;padding:1px 6px;cursor:pointer}
 /* #707: the Postauto section -- fleet clock, one button row per bus (the followed one highlighted), the way back.
@@ -324,6 +335,15 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .ab-links svg{flex:none;width:28px;height:28px;color:var(--sun)}.ab-links b{flex:none;width:28px;text-align:center;font-size:26px;line-height:1;color:#ff0033}
 .ab-links a>span{min-width:0;overflow-wrap:anywhere}.ab-links small{display:block;margin-bottom:2px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
 .ab-sec .ab-fine{max-width:76ch;font-size:15px;line-height:1.4;color:var(--steel-l)}
+/* #1723 the Data sources tab: one card group per country, one entry per source; one column on phones */
+.ab-src-group{margin:0 0 18px}
+.ab-src-group h3{margin:0 0 8px;font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--sun)}
+.ab-src-badge{display:inline-block;min-width:34px;padding:1px 6px;margin-right:6px;background:var(--ink);border:2px solid var(--steel);color:var(--cream);font-size:13px;text-align:center}
+.ab-src{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.ab-src li{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:2px 14px;overflow-wrap:anywhere}
+.ab-src a{font-weight:700}
+.ab-src small{grid-column:1/-1;font-size:13px;color:var(--steel-l)}
+@media (max-width:560px){.ab-src li{grid-template-columns:1fr}}
 .ab-load{margin:0;padding-left:28px;text-align:left;font-size:16px;line-height:1.5}
 .ab-load li{overflow-wrap:anywhere}
 .ab-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:5px solid var(--steel-l)}
@@ -405,6 +425,7 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
 }
 @media (pointer:coarse) and (max-height:500px){
   #tl{padding-top:3px;padding-bottom:3px;gap:4px}   /* the mission plate stays above the middle band (30 % of 360 px) */
+  #giftchips .chip{font-size:11px;padding:0 6px}
   :root{--tlbottom:102px}
   #touch button#tMenu{left:calc(16px + env(safe-area-inset-left,0px));top:calc(var(--tlbottom) + 8px + env(safe-area-inset-top,0px));bottom:auto}
   #touch button#tE{left:calc(72px + env(safe-area-inset-left,0px));top:calc(var(--tlbottom) + 8px + env(safe-area-inset-top,0px));bottom:auto}
@@ -606,6 +627,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div class="cps" id="knockrow" style="display:none"><span data-i18n="knockedLabel">knocked over</span>: <span id="knockn">0</span></div>
     <div class="cps" id="nitrorow" hidden><span data-i18n="nitroLabel">Nitro</span> <span class="nitrobar"><i id="nitrofill"></i></span></div>   <!-- #657: the tank level, only where the tank applies; .low while the boost is locked out -->
     <div id="pips"><div></div><div></div><div></div><div></div><div></div></div>
+    <div id="giftchips" hidden></div>   <!-- #1727: one chip per running Advent gift, filled by renderGiftChips -->
   </div>
   <div id="tc">
     <div id="keybar" aria-hidden="true"></div>
@@ -663,6 +685,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="Digit3">3</kbd><span data-i18n="keyFlare">multiplayer: fire a signal flare over your car (10 s cooldown)</span>
       <kbd data-cmd="Digit4">4</kbd><span data-i18n="keyFerrisShow">Ferris wheel room: next light show</span>
       <kbd data-cmd="KeyF">F</kbd><span data-i18n="keyHeli">helicopter: take off · land (Space climbs, Shift sinks)</span>
+      <kbd data-cmd="KeyQ">Q · E</kbd><span data-i18n="keyHeliStrafe">helicopter: fly sideways, the nose stays (hold)</span>
       <kbd data-cmd="KeyZ">Z</kbd><span data-i18n="keyFoot">get out · back in. On foot: W/S walk, A/D sidestep, ←/→ or the mouse turn, F hover on/off, Space up (hover) or jump, Shift down</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyEnter">on foot, at a glowing door: enter</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyHop">Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door</span>
@@ -739,6 +762,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <button type="button" data-radio="up" aria-label="Louder" data-i18n-aria="radioUpBtn">+</button>
   </div>
   <div id="debug" hidden title="Click to copy"><button id="debugfold" type="button" aria-expanded="false" aria-controls="debugtext" aria-label="Show or hide the debug values" data-i18n-aria="dbgFoldBtn">Debug</button><div id="debugtext"></div><div id="debugpa" hidden><div id="debugpatitle" data-i18n="dbgPaTitle">Postauto</div><div id="debugpaclock"></div><div id="debugpaset"><input id="debugpatime" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="Fleet time (HH:MM)" data-i18n-aria="dbgPaTimeLabel"> <button id="debugpasetgo" type="button" data-i18n="dbgPaSet">Set</button> <button id="debugpawall" type="button" data-i18n="dbgPaWall">Real time</button> <label for="debugpaspeed" data-i18n="dbgPaSpeed">Time-lapse</label> <select id="debugpaspeed"></select></div><div id="debugparows"></div><button id="debugpaback" type="button" hidden data-i18n="dbgPaBack">Back to car</button></div><div id="debuglinks" hidden><button type="button" data-map="osm" data-i18n-title="mapOsm" title="Open in OpenStreetMap (new tab)">OSM</button><button type="button" data-map="maps" data-i18n-title="mapGoogle" title="Open in Google Maps (new tab)">Maps</button><button type="button" data-map="street" data-i18n-title="mapStreetView" title="Open in Google Street View (new tab) — only where Google has images; otherwise use Maps">Street View</button></div><button id="debughelp" type="button" aria-expanded="false" aria-controls="debuglegend" aria-label="Explain the debug values" data-i18n-aria="dbgLegendBtn">?</button><div id="debuglegend" hidden data-i18n="dbgLegend"></div><div id="debugjump" hidden><label for="debugjumpsel" data-i18n="dbgJumpLabel">Hideout</label> <select id="debugjumpsel"></select> <button id="debugjumpgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugspots" hidden><label for="debugspotsel" data-i18n="dbgSpotsLabel">Crossings</label> <select id="debugspotsel"></select> <button id="debugspotgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugcampath"><span id="debugcampathtitle" data-i18n="dbgCamPathTitle">Camera path</span> <span id="debugcampathcount"></span> <button id="debugcampathplay" type="button" data-i18n="dbgCamPathPlay">Play</button> <button id="debugcampathrec" type="button" data-i18n="dbgCamPathRecord">Play + record</button> <button id="debugcampathexport" type="button" data-i18n="dbgCamPathExport">Export</button> <button id="debugcampathimport" type="button" data-i18n="dbgCamPathImport">Import</button> <button id="debugcampathclear" type="button" data-i18n="dbgCamPathClear">Clear</button><input id="debugcampathfile" type="file" accept=".json,application/json" hidden></div><button id="knockreset" type="button" data-i18n="knockReset">Set up props</button></div>
+  <!-- #1698: the patrol's findings — shown while a patrol runs and whenever earlier findings are still stored -->
+  <div id="patrol" hidden><div id="patroltitle" data-i18n="patrolTitle">Patrol</div><div id="patrolprogress"></div><div id="patrolcounts"></div><div id="patrolrows"></div><div id="patrolbtns"><button id="patrolcopy" type="button" data-i18n="patrolCopy">Copy findings</button><button id="patrolclear" type="button" data-i18n="patrolClear">Clear list</button><button id="patrolend" type="button" data-i18n="patrolEnd">End</button></div></div>
 </div>
 
 <!-- #535 phase 2: the phone controls -- joystick left, gas/brake/handbrake right, the core round buttons above them,
@@ -891,6 +916,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <button id="abouttab-people" type="button" role="tab" aria-selected="true" aria-controls="aboutpanel-people" data-i18n="aboutTabPeople">People</button>
     <button id="abouttab-game" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-game" data-i18n="aboutGameTitle">The game</button>
     <button id="abouttab-credits" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-credits" data-i18n="aboutCredits">Credits</button>
+    <button id="abouttab-sources" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-sources" data-i18n="aboutTabSources">Data sources</button>
     <button id="abouttab-built" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-built" data-i18n="aboutBuiltTitle">How it is built</button>
     <button id="abouttab-loading" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-loading" data-i18n="aboutTabLoading">While loading</button>
   </div>
@@ -939,6 +965,42 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <dt data-i18n="aboutFonts"></dt>
         <dd><a data-link="fonts" data-i18n="aboutFontsText"></a></dd>
       </dl>
+    </section>
+    <section id="aboutpanel-sources" class="ab-sec ab-panel" role="tabpanel" aria-labelledby="abouttab-sources" hidden>
+      <p class="ab-lead" data-i18n="srcLead"></p>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">CH</b> <span data-i18n="srcGroupCh"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="alti" data-i18n="srcNameAlti"></a><span data-i18n="srcUseAlti"></span><small data-i18n="srcLicAlti"></small></li>
+          <li><a data-link="surface" data-i18n="srcNameSurface"></a><span data-i18n="srcUseSurface"></span><small data-i18n="srcLicSurface"></small></li>
+          <li><a data-link="tlm" data-i18n="srcNameTlm"></a><span data-i18n="srcUseTlm"></span><small data-i18n="srcLicTlm"></small></li>
+          <li><a data-link="buildings" data-i18n="srcNameBuildings"></a><span data-i18n="srcUseBuildings"></span><small data-i18n="srcLicBuildings"></small></li>
+          <li><a data-link="hist" data-i18n="srcNameHist"></a><span data-i18n="srcUseHist"></span><small data-i18n="srcLicHist"></small></li>
+          <li><a data-link="agis" data-i18n="srcNameFields"></a><span data-i18n="srcUseFields"></span><small data-i18n="srcLicFields"></small></li>
+          <li><a data-link="gwr" data-i18n="srcNameGwr"></a><span data-i18n="srcUseGwr"></span><small data-i18n="srcLicGwr"></small></li>
+          <li><a data-link="otd" data-i18n="srcNameGtfs"></a><span data-i18n="srcUseGtfs"></span><small data-i18n="srcLicGtfs"></small></li>
+          <li><a data-link="srf3" data-i18n="srcNameRadio"></a><span data-i18n="srcUseRadio"></span><small data-i18n="srcLicRadio"></small></li>
+          <li><a data-link="argovia" data-i18n="srcNameArgovia"></a><span data-i18n="srcUseArgovia"></span><small data-i18n="srcLicArgovia"></small></li>
+          <li><a data-link="boundaries" data-i18n="srcNameBoundaries"></a><span data-i18n="srcUseBoundaries"></span><small data-i18n="srcLicBoundaries"></small></li>
+          <li><a data-link="pixelkarte" data-i18n="srcNamePixel"></a><span data-i18n="srcUsePixel"></span><small data-i18n="srcLicPixel"></small></li>
+        </ul>
+      </div>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">DE</b> <span data-i18n="srcGroupDe"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="lgl" data-i18n="srcNameDgm"></a><span data-i18n="srcUseDgm"></span><small data-i18n="srcLicDgm"></small></li>
+        </ul>
+      </div>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">INT</b> <span data-i18n="srcGroupInt"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="osm" data-i18n="srcNameOsm"></a><span data-i18n="srcUseOsm"></span><small data-i18n="srcLicOsm"></small></li>
+          <li><a data-link="copernicus" data-i18n="srcNameCopernicus"></a><span data-i18n="srcUseCopernicus"></span><small data-i18n="srcLicCopernicus"></small></li>
+          <li><a data-link="mapillary" data-i18n="srcNameMapillary"></a><span data-i18n="srcUseMapillary"></span><small data-i18n="srcLicMapillary"></small></li>
+          <li><a data-link="geofabrik" data-i18n="srcNameGeofabrik"></a><span data-i18n="srcUseGeofabrik"></span><small data-i18n="srcLicGeofabrik"></small></li>
+        </ul>
+      </div>
+      <p class="ab-fine" data-i18n="srcMore"></p>
     </section>
     <section id="aboutpanel-built" class="ab-sec ab-panel" role="tabpanel" aria-labelledby="abouttab-built" hidden>
       <p data-i18n="aboutBuilt"></p>

@@ -48,6 +48,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
         on = page.evaluate("() => window.__mm.cablecar()")
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         future_on = page.evaluate("() => window.__mm.future().solidsOn")   # the Bachem halls come up with it
+        cross_on = page.evaluate("() => window.__mm.futureCrossings().solidsOn")   # #1686: the Rhine crossings' parapets are bridge solids, off the minimap
         inside_on = inside_station(page, c)
         page.evaluate("() => window.__mm.setFuture(false)")
         back = page.evaluate("() => window.__mm.cablecar()")
@@ -60,7 +61,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
     assert on["stations"] == 2 and on["towers"] == len(c["towers"]) and on["cabins"] == c["cabins"], on
     assert on["board"] == BOARD_EN, on
     assert inside_on is True, "the stations are solid while the future is on"
-    assert boxes_on == boxes_before + future_on and future_on > solids, (boxes_before, boxes_on, future_on)   # on the minimap only during the tour
+    assert boxes_on == boxes_before + future_on - cross_on and future_on > solids, (boxes_before, boxes_on, future_on, cross_on)   # on the minimap only during the tour
     assert back["visible"] is False and back["solidsOn"] == 0 and inside_back is False, back
     for s, g in zip([c["valley"], c["top"]], ground):                       # the cabin floor stands on the real ground
         assert abs(g - s["g"]) < 1, (s, g)
@@ -82,7 +83,7 @@ def test_the_board_speaks_german(server):
 
 
 TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
-HINT_EN = "Get out and take the cable car across the Rhine."
+HINT_EN = "Get out with Z, walk to the cabin and press E to ride across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
 
 
@@ -95,10 +96,14 @@ FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFram
 
 
 def seat_view_clear(view, c):
-    """From the seat, no ray all round meets a cable-car face closer than 3 m -- the own cabin may frame the view, never
-    fill it -- and no scenery cabin comes closer than a cabin length."""
-    near = [r for r in view["rays"] if r["dist"] is not None and r["dist"] < 3]
-    return not near and (view["scenicMin"] is None or view["scenicMin"] > c["cabin"]["d"]), near
+    """From the seat, no ray all round meets a cable-car face closer than 3 m unless it is the player's own cabin --
+    glass is ignored (the view stays free) and opaque own parts may frame at most a quarter of the side rays -- and no
+    scenery cabin comes closer than a cabin length."""
+    near = [r for r in view["rays"] if r["dist"] is not None and r["dist"] < 3 and not r["own"]]
+    side = [r for r in view["rays"] if r["pitch"] in (0, 0.25)]
+    opaque_own = [r for r in side if r["own"] and not r["glass"]]
+    ok = not near and len(opaque_own) <= len(side) * 0.25
+    return ok and (view["scenicMin"] is None or view["scenicMin"] > c["cabin"]["d"]), near
 
 
 def start_tour(page):
@@ -194,6 +199,28 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
     assert errors == []
 
 
+def test_the_cabin_has_a_floor_walls_and_windows_from_inside(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        page.evaluate("() => window.__mm.cableRideSim(5)")
+        view = page.evaluate("() => window.__mm.cableView()")
+        b.close()
+    down = [r for r in view["rays"] if r["pitch"] == -1.2]
+    level = [r for r in view["rays"] if r["pitch"] == 0]
+    raised = [r for r in view["rays"] if r["pitch"] == 0.25]
+    assert len(down) == 8 and len(level) == 16 and len(raised) == 16, (len(down), len(level), len(raised))
+    for r in down:                                                       # the floor: every down ray hits the own cabin close
+        assert r["own"] and r["dist"] is not None and r["dist"] < 2.2, r
+    for r in level:                                                      # walls/windows: every level ray hits the own cabin close
+        assert r["own"] and r["dist"] is not None and r["dist"] < 2.2, r
+    open_or_glass = [r for r in raised if not r["own"] or r["glass"] or r["dist"] is None or r["dist"] > 2.2]
+    assert len(open_or_glass) >= 10, (len(open_or_glass), raised)         # not an opaque wall: the view over the Rhine stays free
+    assert errors == []
+
+
 def test_end_tour_mid_ride_restores_today(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, "?mode=future", locale="de-CH")
@@ -274,6 +301,38 @@ def test_j_does_nothing_while_riding_and_works_after_arrival(server):
     assert errors == []
 
 
+def test_no_pontoon_prompt_while_riding_the_cable_car(server):
+    """#1683: the line crosses the Rhine, so the cabin passes within reach of both banks mid-ride -- where the
+    HUD would otherwise show "U - Pontonbruecke bauen" in mid-air. Gated on CABLE.ride.phase === 'riding' only,
+    so the prompt and U work again once arrived."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        at_south_bank = page.evaluate("() => window.__mm.cableRideSim(40)")
+        south_pontoon = page.evaluate("() => window.__mm.pontoon()")
+        at_north_bank = page.evaluate("() => window.__mm.cableRideSim(35)")
+        north_pontoon = page.evaluate("() => window.__mm.pontoon()")
+        page.evaluate("() => window.__mm.stepped(true)")
+        page.evaluate("() => window.__mm.tick(0.1)")
+        prompt_mid_ride = page.text_content("#prompt")
+        page.keyboard.press("u")
+        after_u = page.evaluate("() => window.__mm.pontoon()")
+        page.evaluate("() => window.__mm.stepped(false)")
+        page.evaluate("() => window.__mm.cableRideSim(120)")
+        arrived = page.evaluate("() => window.__mm.cablecar().phase")
+        b.close()
+    assert at_south_bank["phase"] == "riding" and -450 < at_south_bank["foot"]["z"] < -390, at_south_bank
+    assert at_north_bank["phase"] == "riding" and -650 < at_north_bank["foot"]["z"] < -600, at_north_bank
+    assert south_pontoon["prompt"] is None, south_pontoon       # within reach of the south bank, still mid-air
+    assert north_pontoon["prompt"] is None, north_pontoon        # within reach of the north bank, still mid-air
+    assert prompt_mid_ride == "", prompt_mid_ride                 # the HUD line itself stays blank
+    assert after_u["on"] is False, after_u                        # U laid no deck
+    assert arrived == "arrived", arrived
+    assert errors == []
+
+
 SHOWN = "(ids) => Object.fromEntries(ids.map(i => [i, (document.getElementById(i)?.getClientRects().length ?? 0) > 0]))"
 TOUCH_IDS = ["tStick", "tG", "tE", "tMenu", "pausebtn"]
 
@@ -332,4 +391,18 @@ def test_the_frame_loop_carries_the_cabin_to_the_top_station(server):
     assert max(s["y"] for s in run["seen"]) > 40, run["seen"]        # high over the Rhine on the way
     assert run["cable"]["phase"] == "arrived", run["cable"]
     assert run["foot"]["on"] is True and abs(run["foot"]["z"] - c["top"]["z"]) < 3, run["foot"]
+    assert errors == []
+
+
+def test_the_ropes_end_on_a_wheel_in_the_top_station(server):          # #1684
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, terrain=True)
+        c = page.evaluate(CABLECAR)
+        start_cruise(page)
+        page.evaluate("() => window.__mm.setFuture(true)")
+        s = page.evaluate("() => window.__mm.cablecar().sheave")
+        b.close()
+    assert s is not None, "no wheel in the top station"
+    assert abs(s["x"] - c["top"]["x"]) < 0.01 and abs(s["z"] - c["top"]["z"]) < 0.01, s   # on the line, at the top support
+    assert abs(s["y"] - c["top"]["y"]) < 0.01, s                                         # at the rope's height
     assert errors == []

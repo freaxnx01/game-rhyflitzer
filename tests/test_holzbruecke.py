@@ -69,6 +69,16 @@ def test_every_pier_is_sunk_into_the_riverbed(bridge):
     assert_piers_reach_the_bed(bridge["feet"], 6)
 
 
+def test_the_riverbed_is_carved_under_each_pier(bridge):
+    """#336: the drawn bed under every pier is the carved Rhine bed. Measured 2026-12-06 before the fix (measured terrain):
+    piers 2-5 at -7.49, but pier 1 at -2.02 and pier 6 at -5.97, where a 16 m ground vertex fell under the 5.2 m deck."""
+    feet = bridge["feet"]
+    assert len(feet) == 6, feet
+    for f in feet:
+        b = f["bed"]
+        assert b["carved"] is not None and b["drawn"] is not None and abs(b["drawn"] - b["carved"]) < 1.0, f
+
+
 def test_six_piers_three_chapels_and_a_frame_every_five_metres(bridge):
     assert bridge["counts"] is not None, "window.__mm.counts.holzbruecke is not set"
     assert bridge["counts"]["piers"] == 6

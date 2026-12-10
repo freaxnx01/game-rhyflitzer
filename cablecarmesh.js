@@ -4,7 +4,7 @@
 // in the valley station with its doors open. No logo, no operator name. The board's face comes from game.js (its text
 // is translated, game.js redraws it on a language change). Every mesh carries userData.role = 'cablecar'.
 import * as THREE from 'three';
-import { CABLECAR, ropeAt, scenicCabin } from './cablecar.js';
+import { CABLECAR, ropeAt, scenicCabin, sheaveAt } from './cablecar.js';
 
 const COLOURS = { concrete: 0xc9c6bf, glass: 0x7f9fb0, steel: 0x8d949c, rope: 0x2b2f33, cabin: 0xeef1f4, band: 0x34495a, roof: 0x9aa0a8, door: 0x1d2a33 };
 
@@ -47,6 +47,20 @@ function mast(t, base, c, mats) {
   return g;
 }
 
+// the bull wheel in the top hall: a flat steel disc at the rope height, a dark rim ring so it reads as a wheel from
+// afar, and a pillar down to the hall floor. The ropes end tangent on its rim (sheaveAt). (#1684)
+function sheave(c, base, mats) {
+  const s = sheaveAt(c), g = new THREE.Group();
+  const disc = mesh(new THREE.CylinderGeometry(s.r, s.r, 0.5, 32), mats.steel);
+  const rim = mesh(new THREE.TorusGeometry(s.r, 0.16, 8, 32), mats.rope);
+  rim.rotation.x = Math.PI / 2;
+  const pillar = mesh(new THREE.CylinderGeometry(0.5, 0.7, s.y - 0.25 - base, 8), mats.steel);
+  pillar.position.y = -(s.y - base) / 2 - 0.125;
+  g.add(disc, rim, pillar);
+  g.position.set(s.x, s.y, s.z);
+  return g;
+}
+
 // one rope as a thin tube along ropeAt, shifted sideways by `off`
 function rope(c, off, mat) {
   const [sx, sz] = side(c), pts = [];
@@ -58,10 +72,13 @@ function rope(c, off, mat) {
 // The group's origin is the rope's grip; the cabin floor hangs `hang` m below it. `open`: the boarding cabin's door.
 function cabin(c, mats, open) {
   const { w, d, h, hang } = c.cabin, g = new THREE.Group();
-  g.add(boxAt(w, h, d, 0, -hang, 0, mats.cabin));
-  for (const s of [-1, 1]) g.add(boxAt(w + 0.04, h * 0.42, d * 0.86, 0, -hang + h * 0.45, s * 0.001, mats.band));
-  g.add(boxAt(w + 0.04, h * 0.42, d + 0.04, 0, -hang + h * 0.45, 0, mats.band));
-  g.add(boxAt(w * 0.9, 0.2, d * 0.9, 0, -hang + h, 0, mats.roof));
+  if (open) shell(c, mats, g);
+  else {
+    g.add(boxAt(w, h, d, 0, -hang, 0, mats.cabin));
+    for (const s of [-1, 1]) g.add(boxAt(w + 0.04, h * 0.42, d * 0.86, 0, -hang + h * 0.45, s * 0.001, mats.band));
+    g.add(boxAt(w + 0.04, h * 0.42, d + 0.04, 0, -hang + h * 0.45, 0, mats.band));
+    g.add(boxAt(w * 0.9, 0.2, d * 0.9, 0, -hang + h, 0, mats.roof));
+  }
   g.add(boxAt(0.18, hang - h - 0.2, 0.18, 0, -hang + h + 0.2, 0, mats.steel));
   if (open) {   // the doors stand open on the side facing back down the line: a dark doorway and the two leaves pushed aside
     const doors = [boxAt(w * 0.5, h * 0.82, 0.06, 0, -hang + 0.05, d / 2 + 0.03, mats.door), ...[-1, 1].map(s => boxAt(w * 0.26, h * 0.8, 0.06, s * w * 0.4, -hang + 0.06, d / 2 + 0.1, mats.cabin))];
@@ -71,17 +88,34 @@ function cabin(c, mats, open) {
   return g;
 }
 
+// #1685: the boarding cabin as a hollow shell of thin boxes, so every face has an inner side facing the rider.
+// Floor slab, lower walls, glass panes (tagged userData.glass), corner posts and a roof slab; the hanger joins above.
+function shell(c, mats, g) {
+  const { w, d, h, hang } = c.cabin, t = 0.08, lower = 0.9, y0 = -hang;
+  g.add(boxAt(w, 0.12, d, 0, y0 - 0.12, 0, mats.roof));                       // floor, top at y0
+  for (const s of [-1, 1]) {
+    g.add(boxAt(t, lower, d, s * (w / 2 - t / 2), y0, 0, mats.cabin));          // lower side walls
+    g.add(boxAt(w, lower, t, 0, y0, s * (d / 2 - t / 2), mats.cabin));          // lower end walls (door wall too)
+    const pane = boxAt(0.02, h - lower - 0.15, d - 0.2, s * (w / 2 - t / 2), y0 + lower, 0, mats.glass);
+    const end = boxAt(w - 0.2, h - lower - 0.15, 0.02, 0, y0 + lower, s * (d / 2 - t / 2), mats.glass);
+    pane.userData.glass = end.userData.glass = true; g.add(pane, end);
+    for (const e of [-1, 1]) g.add(boxAt(0.1, h - 0.15, 0.1, s * (w / 2 - 0.05), y0, e * (d / 2 - 0.05), mats.cabin));   // corner posts
+  }
+  g.add(boxAt(w, 0.1, d, 0, y0 + h - 0.1, 0, mats.roof));                        // roof slab, below the hanger
+}
+
 // the whole cable car. ground(x, z) is the world's terrain height; boardFace the board's translated face material.
-// Returns { group, stations, towers, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
+// Returns { group, stations, towers, sheave, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
 export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const mats = {
-    concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.glass, { transparent: true, opacity: 0.55 }), steel: lambert(COLOURS.steel),
+    concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.band, { transparent: true, opacity: 0.25, side: THREE.DoubleSide }), steel: lambert(COLOURS.steel),
     rope: lambert(COLOURS.rope), cabin: lambert(COLOURS.cabin), band: lambert(COLOURS.band), roof: lambert(COLOURS.roof), door: lambert(COLOURS.door),
   };
   const group = new THREE.Group(), spots = stationSpots(c);
   const stations = spots.map(s => station(s, ground(s.x, s.z), c, mats));
   const towers = c.towers.map(t => mast(t, ground(t.x, t.z), c, mats));
-  group.add(...stations, ...towers, rope(c, c.rope.gauge / 2, mats.rope), rope(c, -c.rope.gauge / 2, mats.rope));
+  const wheel = sheave(c, ground(c.top.x, c.top.z), mats);
+  group.add(...stations, ...towers, wheel, rope(c, c.rope.gauge / 2, mats.rope), rope(c, -c.rope.gauge / 2, mats.rope));
   const cabins = Array.from({ length: c.cabins }, () => cabin(c, mats, false));
   const boardCabin = cabin(c, mats, true), doors = boardCabin.userData.doors;   // doors: game.js hides them (closed) while the player rides
   group.add(...cabins, boardCabin);
@@ -93,7 +127,7 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   for (const s of [-2.6, 2.6]) { const p = mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.3, 6), frame); p.position.set(s, 1.65, 0); board.add(p); }
   board.position.set(bx, by, bz); board.rotation.y = -(a + Math.PI / 2); group.add(board);
   setCableCabins({ cabins, boardCabin }, 0, 0, c);
-  return { group, stations, towers, cabins, boardCabin, doors, board, spots };
+  return { group, stations, towers, sheave: wheel, cabins, boardCabin, doors, board, spots };
 }
 
 // one frame: the scenery cabins circulate (scenicCabin), the boarding cabin sits at t on the up rope. A scenery cabin that

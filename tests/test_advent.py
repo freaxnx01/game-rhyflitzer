@@ -1,6 +1,7 @@
 """#1422: the Christmas tree with the Advent calendar at (490, 170): E opens 24 doors, every due door opens once,
 future doors never; ?advent=0 and 1952 (Ctrl+Y) hide it. Needs the Hochrhein world. Slow (Playwright): run in the foreground."""
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -52,7 +53,7 @@ def test_tree_calendar_opens_due_doors_only(server):
         c = page.evaluate("() => window.__mm.car()")
         assert math.hypot(c["x"] - 490, c["z"] - 170) < 30, c   # the J landing is on the service road, 23 m off the trunk
         assert page.evaluate(ADVENT)["near"] is False
-        page.evaluate("() => window.__mm.place(502, 170, 1.5)")   # then drive up to the tree: within the 14 m reach
+        page.evaluate("() => window.__mm.place(502, 170, 1.5)")   # then drive up to the tree: within the 18 m reach
         page.wait_for_function("() => window.__mm.advent().near", timeout=60000)
         page.keyboard.press("KeyE")
         page.wait_for_function("() => !document.querySelector('#advent').hidden", timeout=60000)
@@ -73,6 +74,35 @@ def test_tree_calendar_opens_due_doors_only(server):
     assert locked_gift is None
     assert door3_disabled
     assert reloaded["opened"] == [3] and reloaded["timers"]["grip"] == 0, reloaded
+    assert page.errors == []
+
+
+@needs_world
+def test_gift_chip_shows_and_does_not_overlap_the_hud(server):   # #1727
+    with sync_playwright() as p:
+        b, page = open_game(p, server, "?advent=1")
+        assert page.evaluate("() => document.querySelector('#giftchips').hidden") is True
+        got = page.evaluate("() => window.__mm.adventOpen(1)")   # day 1 = turbo, 90 s
+        page.wait_for_function("() => document.querySelectorAll('#giftchips .chip').length === 1", timeout=60000)
+        chip = page.inner_text("#giftchips .chip")
+        toast = page.inner_text("#toast")
+        boxes = {}
+        for size in ({"width": 1280, "height": 720}, {"width": 390, "height": 844}, {"width": 640, "height": 360}):
+            page.set_viewport_size(size)
+            boxes[size["width"]] = page.evaluate("""() => {
+              const r = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+              return { chips: r('#giftchips'), others: ['#tr', '#tc', '#navi', '#pausebtn'].map(r), vw: innerWidth, vh: innerHeight };
+            }""")
+        b.close()
+    assert got == "turbo"
+    assert "Turbo" in chip and re.search(r"\d:\d\d", chip), chip
+    assert "works right away" in toast.lower(), toast   # #toast renders uppercase (text-transform), so compare case-insensitively
+    for v in boxes.values():
+        c = v["chips"]
+        assert c and c[0] >= 0 and c[2] <= v["vw"] and c[3] <= v["vh"], v
+        for o in v["others"]:
+            if o:
+                assert c[2] <= o[0] or o[2] <= c[0] or c[3] <= o[1] or o[3] <= c[1], (c, o)
     assert page.errors == []
 
 

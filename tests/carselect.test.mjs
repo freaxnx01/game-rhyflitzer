@@ -1,7 +1,7 @@
 // #7: the car selection screen's pure rules. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAINTS, paintFinish, DEFAULT_CHOICE, STAT_KEYS, statBars, barCells, cycle, paintable, parseChoice, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, SPIN_AUTO, SPIN_KEY, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, powerClass, classLine, galleryOrder, selectableIds, STAND_IN_IDS, stagePose } from '../carselect.js';
+import { PAINTS, paintFinish, DEFAULT_CHOICE, STAT_KEYS, statBars, barCells, cycle, paintable, parseChoice, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, SPIN_AUTO, SPIN_KEY, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, powerClass, classLine, galleryOrder, selectableIds, STAND_IN_IDS, stagePose, parkedCarOf } from '../carselect.js';
 
 const COMPACT = { model: 'compact', drive: { top: 60, accel: 16, grip: 9, steerRate: 2.6 }, mass: 1.0 };
 const TRACTOR = { model: 'gltf', drive: { top: 11.1, accel: 6, grip: 30, steerRate: 2.2 }, mass: 2.5 };   // #6 spec values
@@ -228,4 +228,19 @@ test('stagePose_OnFootWithParkedCar_ReturnsTheParkedPoseNotTheWalker', () => {
 test('stagePose_NoParkedCar_ReturnsThePlayerPose', () => {
   const p = { x: 5, y: 2, z: -3, th: 1.2, vx: 9 };
   assert.deepEqual(stagePose(null, p), { x: 5, y: 2, z: -3, th: 1.2 });
+});
+
+// ---- #951: from the train the stage frames the parked car, not the loco ----
+test('parkedCarOf_OnFoot_ReturnsTheParkedCar', () => {
+  const car = { x: 1, y: 2, z: 3, th: 0 };
+  assert.equal(parkedCarOf({ on: true, car }, { on: false, car: null }), car);
+});
+
+test('parkedCarOf_InTheTrain_ReturnsTheCarTheTrainKeeps', () => {
+  const car = { x: 1883, y: 21.6, z: -291, th: 3.14 };
+  assert.equal(parkedCarOf({ on: false, car: null }, { on: true, car }), car);
+});
+
+test('parkedCarOf_Driving_ReturnsNull', () => {
+  assert.equal(parkedCarOf({ on: false, car: null }, { on: false, car: null }), null);
 });

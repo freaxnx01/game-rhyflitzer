@@ -3,6 +3,8 @@
 
 export const RPM_RATE = { up: 12000, down: 20000 };   // rpm per second the heard rpm may move: revs up fast, drops faster on a shift
 export const ROTOR = { rate: 5.5, ratePerKmh: 0.012, gain: 1.2, cutoff: 260, hoverLoad: 0.45, ratePerLoad: 1.5, gainPerLoad: 0.5 };   // #10 helicopter: blade thump (Hz), lowpassed noise. #731: the thump follows the engine load (slop-newyork js/audio-sources.js): 0.45 = hover
+// #1678 propeller: the Super Cub's flat-four drone (Hz) and the blade beat (Hz), both rising with the throttle
+export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02 };
 // #462: the steam loco's whistle, two bright tones through playHorn
 export const WHISTLE = { notes: [622, 740], dur: 1.4, gain: 0.2, band: 1600, wave: 'sawtooth' };
 
@@ -81,9 +83,17 @@ export function distantMix(mix, gain) {
 }
 
 export function rotorMix(input) {
-  if (!input.fly) return { rate: ROTOR.rate, gain: 0, cutoff: ROTOR.cutoff };
+  if (!input.fly || input.plane) return { rate: ROTOR.rate, gain: 0, cutoff: ROTOR.cutoff };   // #1678: the plane plays the prop voice, not the heli's thump
   const dl = (input.load ?? ROTOR.hoverLoad) - ROTOR.hoverLoad;
   return { rate: ROTOR.rate + ROTOR.ratePerKmh * input.kmh + ROTOR.ratePerLoad * dl, gain: ROTOR.gain * (1 + ROTOR.gainPerLoad * dl), cutoff: ROTOR.cutoff };
+}
+
+// #1678: what the prop voice plays for a plane state: droning f0 (Hz), the propeller beat (Hz) and the level, all rising with the throttle
+export function propMix(input) {
+  if (!input.plane || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff };
+  const th = clamp(input.throttle ?? 0, 0, 1);
+  return { f0: PROP.f0Idle + PROP.f0PerThrottle * th, beat: PROP.beatIdle + PROP.beatPerThrottle * th,
+    gain: PROP.gainIdle + PROP.gainPerThrottle * th, cutoff: PROP.cutoff };
 }
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -147,6 +157,22 @@ export function buildRotor(ac, dest) {
 }
 
 export function applyRotor(n, mix, t) { n.lfo.frequency.setTargetAtTime(mix.rate, t, 0.2); n.f.frequency.setTargetAtTime(mix.cutoff, t, 0.2); n.out.gain.setTargetAtTime(mix.gain, t, 0.3); }
+
+// #1678 propeller voice: a sawtooth drone and a detuned octave through a lowpass, the level beaten by a sine at the blade rate, plus a little prop wash
+export function buildProp(ac, dest) {
+  const low = ac.createOscillator(), high = ac.createOscillator(); low.type = 'sawtooth'; high.type = 'triangle'; high.detune.value = 7;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = PROP.cutoff;
+  const pulse = ac.createGain(); pulse.gain.value = 0.6; const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = PROP.beatIdle; depth.gain.value = 0.4; lfo.connect(depth); depth.connect(pulse.gain);
+  const wash = ac.createBufferSource(); wash.buffer = noiseBuffer(ac, 2); wash.loop = true; const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 500; const wg = ac.createGain(); wg.gain.value = PROP.wash; wash.connect(wf); wf.connect(wg);
+  const out = ac.createGain(); out.gain.value = 0; low.connect(f); high.connect(f); f.connect(pulse); pulse.connect(out); wg.connect(out); out.connect(dest);
+  low.start(); high.start(); lfo.start(); wash.start();
+  return { low, high, lfo, f, out };
+}
+
+export function applyProp(n, mix, t) {
+  n.low.frequency.setTargetAtTime(mix.f0, t, 0.25); n.high.frequency.setTargetAtTime(mix.f0 * 2, t, 0.25);
+  n.lfo.frequency.setTargetAtTime(mix.beat, t, 0.25); n.f.frequency.setTargetAtTime(mix.cutoff, t, 0.2); n.out.gain.setTargetAtTime(mix.gain, t, 0.3);
+}
 
 // the horn: each note a detuned pair through one bandpass, held at full level for dur (no decay), short attack and release
 export function playHorn(ac, dest, horn, when) {

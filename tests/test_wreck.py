@@ -32,6 +32,28 @@ def wait_frames(page, n=5):
     page.wait_for_function(f"() => window.__mm.pause().frame >= {f + n}", timeout=T)
 
 
+SETTLE_INIT = "(n) => { window.__settle = { last: null, same: 0, n: n, result: null }; }"
+SETTLE_POLL = """() => {
+  const s = window.__settle;
+  const g = window.__mm.gpu(), key = JSON.stringify(g);
+  if (key === s.last) s.same += 1; else { s.same = 0; s.last = key; }
+  if (s.same >= s.n) { s.result = g; return true; }
+  return false;
+}"""
+
+
+def settled_gpu(page, frames=20, timeout=120000):
+    """#1745: renderer.info.memory moves for ~3-6 frames after a wreck (uploads); read it once it held still for `frames` frames.
+
+    Polls via wait_for_function (which honors `timeout`) rather than a bespoke
+    requestAnimationFrame Promise inside evaluate() (which does not), so a GPU
+    that never stabilizes fails cleanly within the budget instead of hanging.
+    """
+    page.evaluate(SETTLE_INIT, frames)
+    page.wait_for_function(SETTLE_POLL, timeout=timeout)
+    return page.evaluate("() => window.__settle.result")
+
+
 def test_a_hit_costs_damage_by_strength_and_a_slow_bump_is_free(server):
     with sync_playwright() as p:
         b, page, errors = open_hand(p, server)
@@ -182,11 +204,33 @@ def test_wreck_and_respawn_leave_gpu_memory_flat(server):
     with sync_playwright() as p:
         b, page, _ = open_hand(p, server)
         page.evaluate("() => { window.__mm.setDamage(1); window.__mm.wreckSim(3.2); }")
-        wait_frames(page)      # the first visible puff uploads the sprite quad and the smoke texture once; like test_rebuilds_free_gpu_memory, measure after that
-        before = page.evaluate("() => window.__mm.gpu()")
+        before = settled_gpu(page)      # the first visible puff uploads the sprite quad and the smoke texture once; like test_rebuilds_free_gpu_memory, measure after that (#1745: settled, not after 2 frames)
         for _ in range(2):
             page.evaluate("() => { window.__mm.setDamage(1); window.__mm.wreckSim(3.2); }")
-        wait_frames(page)
-        after = page.evaluate("() => window.__mm.gpu()")
+        after = settled_gpu(page)
         b.close()
     assert after == before, (before, after)
+
+
+LAND = """([h]) => { const m = window.__mm, x = 1236.5, z = -127, g = m.ground(x, z, -Infinity);
+  m.setDamage(0); m.sim(x, z, 0, 0, 2.5, [], g + h); return m.damage().dmg; }"""
+
+
+def test_a_hard_landing_costs_damage_even_inside_the_snap_window(server):
+    """#971: the 0.6 m landing snap zeroed vy before landingHurts saw it, so no fall ever hurt (10 m drop: dmg 0 at 20.2 m/s)."""
+    with sync_playwright() as p:
+        b, page, _ = open_hand(p, server)
+        hard = page.evaluate(LAND, [10])
+        harder = page.evaluate(LAND, [15])
+        b.close()
+    assert hard == pytest.approx(0.24, abs=0.03), hard      # sink 20.2 m/s: strength 0.78 x 0.3
+    assert harder == pytest.approx(0.30, abs=0.03), harder  # sink 25.3 m/s: full strength
+
+
+def test_a_jump_sized_landing_stays_free(server):
+    """#971 / #969: a Sprungschanze jump lands at ~15 m/s (a 6 m drop is 15.4); only a fall from a high edge hurts."""
+    with sync_playwright() as p:
+        b, page, _ = open_hand(p, server)
+        soft = page.evaluate(LAND, [6])
+        b.close()
+    assert soft == 0, soft
