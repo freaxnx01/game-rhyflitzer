@@ -2,9 +2,9 @@
 // the car is on a bridge, and the edge of the slice. Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAddSegment, gridQuery } from '../../../world.js';
 
-const REACH = 40;      // metres: roads further away than this do not count; the gap then reads as FAR
-const FAR = 1e6;
-const CELL = 32;
+export const REACH = 40;      // metres: roads further away than this do not count; the gap then reads as FAR
+export const FAR = 1e6;
+export const CELL = 32;
 
 /** Every road segment of the slice, indexed by the cells it crosses. */
 export function buildRoadGrid(roads) {

@@ -5,6 +5,8 @@ Third proof of concept (#1485, under #1406): the WebGPU look of the Sisseln PoC 
 and are procedural facades enough, or does it take photos?* It is a decision tool, not a showcase, and the game is
 untouched.
 
+Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8.5 km by 6.5 km, 29,848 buildings) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai is now the test fixture.
+
 ## View
 
 - After merge: <https://rhyflitzer.ch/poc/webgpu-zuerich/>
@@ -22,7 +24,7 @@ untouched.
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
   climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
-  keeps 40 m inside the slice edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
+  keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
   helicopter model is drawn, and buildings are not obstacles.
 - The button top right (⛶) puts the whole page into fullscreen and back (`js/zuerich-fullscreen.js`, after the game's `#fs-toggle`); hidden where the browser has no fullscreen API.
@@ -38,7 +40,7 @@ untouched.
 
 ## Map
 
-A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole 2250 m slice with the
+A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
@@ -80,7 +82,9 @@ parapets on the outline wherever it is not on a bank and no road meets it, and p
 The bed under it is carved as under any bridge. A quay that grazes the water outline, a road ending in the water and a square
 reaching out from one bank stay on the ground. In this world the rule catches only the Rathausbrücke (road 8147286, a
 pedestrian square with layer 1; its temporary Hilfsbrücke Süd is tagged); the Bahnhofquai (its end reaches into the Limmat
-outline) and the lake promenade 28938433 (0.4 m into the lake) stay ground roads.
+outline) and the lake promenade 28938433 (0.4 m into the lake) stay ground roads. The tile cut (#1551) marks them the same way
+before it carves the beds; a deck area resolves with the bridge pieces and is baked whole, plane and parapets included, into the
+tile of its outline's centre.
 
 ## Water
 
@@ -93,15 +97,15 @@ wall for the car only while no part of it stands on a deck or a ground road.
 
 ## Landmarks
 
-Seventeen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+Nineteen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
 **Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude**, the **Sternwarte Urania**, and from the second
 batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension** (Chipperfield), the **Rathaus**, the
 **Wasserkirche**, the **Helmhaus**, **Kongresshaus and Tonhalle** (one object), the **Schauspielhaus Pfauen**, the **Kirche
 Enge** and the **Liebfrauenkirche**. The models are swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no
 windows, no textures), exported by the `ch-landmarks` skill from `landmarks.yaml` into `assets/landmarks/` (Draco GLB, 41 k
-triangles and 145 kB in all). `index.json` lists two more, the **Prime Tower** and the **Mobimo Tower**: they stand 800 m
-and more west of the slice, where the page has no ground yet (#1551), so `landmarksInBox` leaves them out and they are not
-downloaded. The page has no far objects, and at 2 km the haze would hide them anyway.
+triangles and 145 kB in all). `index.json` also lists the **Prime Tower** and the **Mobimo Tower**: they stand 800 m
+and more west of the Altstadt, inside the tiled frame (#1551), so `landmarksInBox` keeps them (19 models in all) and the page
+has ground there. In the far city a replaced building's box is left out (see Tiles).
 
 - **Frame.** The export's origin is the page's world frame (`data/meta.json` origin and base height), so a model is added
   untransformed (`tests/poc-zuerich-landmarks.test.mjs` checks that both files name the same origin). The walls of these
@@ -112,7 +116,7 @@ downloaded. The page has no far objects, and at 2 km the haze would hide them an
 - **Nothing stands twice.** `assets/landmarks/replaces.json` lists per model the OSM buildings it stands in for. It is
   written by `tools/landmark-replaces.mjs`: the model's triangles, seen from above, are its footprint (0.5 m grid), and a
   building is replaced when half of its outline lies in that footprint or it holds half of the footprint. Those buildings
-  are left out of the city, but stay in the slice: the car hits their outlines as before, and the map, the jump directory
+  are left out of the city, but stay in the world: the car hits their outlines as before, and the map, the jump directory
   and the debug window still know them. If a model does not load, its buildings are built after all.
 - **Look.** Faces are told apart by their normal (`classifyFaces`): walls, roofs (dark tiles, zinc) and, above a height per
   landmark, the helmet or dome (copper on the Fraumünster and the Urania); colours from `LANDMARK_LOOK`. Triangles that are
@@ -163,9 +167,9 @@ downloaded. The page has no far objects, and at 2 km the haze would hide them an
 
 ## Patrol
 
-`?patrol=1` (or `P`) lets the car drive the slice on its own and lists what looks wrong (#1535), for watching in a normal tab.
+`?patrol=1` (or `P`) lets the car drive the tiled frame on its own and lists what looks wrong (#1535), for watching in a normal tab.
 `?patrol=1&cx=..&cz=..&r=..` sets the centre (world metres; default where the car is, i.e. Limmatquai) and the radius of the
-outermost loop (default 600 m).
+outermost loop (default 600 m; at most the tile load distance minus 200 m, so the roads of the route are loaded).
 
 - **Route** (`js/zuerich-patrol-route.js`, node-tested): the drivable roads as a graph (no footways, nothing narrower than
   3 m: the Altstadt lanes are too narrow for the car), and from the centre one loop per 100 m of radius, each a chain of
@@ -234,11 +238,75 @@ outline of thin boxes along the footprint at ground and eaves height and up ever
 the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
 direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
+## Tiles (#1551)
+
+The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of **500 m tiles** over the frame (world x -4376 ... 4124, z -2628 ... 3872), of which **221 hold data**. The page draws the tiles within **1500 m** of the car (**1000 m** on a touch screen, `?rt=` below) and builds them in small steps between frames; tiles beyond that are unloaded 300 m further out. Where a tile is not ready the player sees the coarse terrain and the far city, never a hole.
+
+| File | Content |
+|---|---|
+| `data/index.json` | grid, totals, which tiles exist |
+| `data/meta.json` | frame, origin, base height |
+| `data/global.json` | what belongs to no single tile (the water, the global lists) |
+| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots |
+| `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
+| `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
+| `data/far.json` | every building as a grey box, per tile (the far city) |
+| `data/map.json` | the map (M): roads, water, rails, parks of the **whole frame** |
+| `data/jump.json` | the jump directory (J); fetched on the first `J` (or `__poc.jump.load()`), not with the frame |
+| `data/facade-params.json` | the facade rules' parameters |
+
+**Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 9.08 MB, tiles/*.zth 7.03 MB / 4.90 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
+
+Tiles within reach of a spot, counted as buildings in the tiles whose box lies within the distance (tiles / buildings):
+
+| Spot | 750 m | 1000 m | 1500 m |
+|---|---|---|---|
+| Limmatquai | 14 / 3,226 | 19 / 4,404 | 41 / 9,731 |
+| Altstetten | 8 / 844 | 11 / 1,226 | 17 / 2,375 |
+| Zoo | 15 / 424 | 21 / 814 | 36 / 2,334 |
+| frame worst case, most buildings | 16 tiles / 4,656 | 23 / 6,408 | 45 / 11,286 |
+| frame worst case, most tiles | 16 / - | 24 / - | 45 / - |
+
+**Build budget.** A tile is built by a generator that yields in steps bounded by *counted work* (buildings planned, rail pieces, bridge railings), not by one tile per frame. Each frame the streamer spends `clamp(0.25 x median frame time, 4, 12)` ms on it: 4 ms at 60 fps, more on a slow frame so that weak devices still settle. The cap of 12 ms keeps budget plus one build step under the 25 ms a step may take; on SwiftShader (about one frame a second) the start ring therefore settles about 4x slower than with the earlier 50 ms cap (roughly 8 min instead of 2 at `rt=1000`). Teleports are not affected. The nearest tile comes first; when the car moves, tiles ahead (2 s of travel) are loaded before it gets there. A tile that fails to load **stays coarse** (the page does not retry in a loop and the car keeps driving on the coarse ground). `?rt=` and `?rb=` set the distances (below).
+
+**Fade.** A tile fades in over **500 ms from its first drawn frame** (not from the end of its build), dithered through a 4 x 4 Bayer mask: the detail and buildings layers draw where their fade value reaches the threshold, the far city exactly where it does not, so neither draws both nor neither during a fade. The **shadow pass is not dithered**: a fading tile's shadow appears whole. A tile that is unloaded **releases its render objects** (geometries, textures, instanced matrices), so a load, unload, reload cycle comes back to the same `renderer.info.memory` counts.
+
+**Far city.** Beyond the buildings layer every building is a grey box at its true height (`far.json`, one instanced mesh per tile), also where a landmark model stands in for a building (that box is left out).
+
+**Teleport and patrol.** A jump (`J`, the map, a spot key) places the car, then **waits until the tiles around it have settled**, so the car does not fall through unloaded ground. The patrol (`P`) likewise waits for settled tiles before each leg. The jump list is loaded lazily (above).
+
+**Known limitation.** After a teleport single build steps can still exceed 25 ms because of GC pauses while parsing the JSON tile data (allocation rate of the tile JSON); follow-up #1748 (typed-array tile data or parsing in a worker).
+
+**URL parameters.** `?rt=<m>` sets the tile load distance (default 1500, 1000 on a touch screen; unload is always load + 300 m). `?rb=<m>` sets the distance of the buildings layer (default: as `?rt=`). `?r=` stays the patrol radius and is ignored by the tiles. The tiles within 750 m of the start are built before the first frame (with `?rt=` the whole load ring).
+
+**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `memory()`, `farShown(id)`, `farBox(id, k)`, and `hideDetail(id, hidden)` for the seam test. `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
+
+**Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.470532,47.327428,8.611103,47.405198`):
+
+```bash
+python pipeline/osm.py world --lv95 2679000 1243500 2687500 1250000 --origin 47.371939 8.542539 --max-side 9000 \
+  --extract cache/osm/switzerland-latest.osm.pbf --out build/ --all-buildings
+osmium extract -b 8.470532,47.327428,8.611103,47.405198 -s simple -o build/cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
+python pipeline/gwr_ch.py fetch --canton zh --bbox 8.470532 47.327428 8.611103 47.405198 --out build/gwr_rows.json
+python pipeline/gwr_ch.py join --world build/world.json --gwr build/gwr_rows.json --out build/gwr.json
+python pipeline/parks_osm.py --pbf build/cut.osm.pbf --world build/world.json --out build/parks.json
+python pipeline/stations_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out build/stations.json
+osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o build/boundaries.osm.pbf
+python pipeline/districts_osm.py --pbf build/boundaries.osm.pbf --meta build/meta.json --out build/districts.json
+python pipeline/places_osm.py --pbf build/cut.osm.pbf --meta build/meta.json \
+  --ids r9344765 w377214522 w28733849 n7780852122 --out build/places.json
+node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain build/terrain.mmh --gwr build/gwr.json \
+  --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
+  --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json --out poc/webgpu-zuerich/data
+```
+
+The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
 ## The data
 
-All data lives in `data/` and `facades/` next to the page; the game's `data/` folder and region table are unchanged.
+The **page** reads the tiles above. This section describes the **fixture**, the 2.25 km slice around the Limmatquai in `tests/fixtures/poc-zuerich/` (world, terrain, meta, GWR, parks, stations, districts): the node tests and the tile tests cut it with `FIXTURE_GRID` (4 x 4 tiles of 580 m, ids `0_0` ... `3_3`). `data/` holds the generated tiles and `facade-params.json`; `facades/` sits next to the page.
 
-**World** (`data/world.json` MMW1, `data/terrain.mmh` MMH1, `data/meta.json`), built on `agent-jobs` with the
+**World** (`tests/fixtures/poc-zuerich/world.json` MMW1, `tests/fixtures/poc-zuerich/terrain.mmh` MMH1, `tests/fixtures/poc-zuerich/meta.json`), built on `agent-jobs` with the
 generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC), first on
 2026-12-07, rebuilt on 2026-12-08 with every building (#1555):
 
@@ -255,12 +323,12 @@ is a no-op kept so older commands work, so the Altstadt around the Lindenhof is 
 one of the 3990 earlier buildings, is unchanged (a rebuild without the flag reproduces the 2026-12-07 file exactly).
 Still left out, as before: building types such as `roof` and `construction`, and footprints under 20 m².
 
-**Construction era** (`data/gwr.json`), from the federal building register, Kanton Zürich extract:
+**Construction era** (`tests/fixtures/poc-zuerich/gwr.json`), from the federal building register, Kanton Zürich extract:
 
 ```bash
 python pipeline/gwr_ch.py fetch --canton zh --bbox 8.515 47.352 8.569 47.392 --out cache/gwr/zuerich.json
-python pipeline/gwr_ch.py join --world poc/webgpu-zuerich/data/world.json \
-  --gwr cache/gwr/zuerich.json --out poc/webgpu-zuerich/data/gwr.json
+python pipeline/gwr_ch.py join --world tests/fixtures/poc-zuerich/world.json \
+  --gwr cache/gwr/zuerich.json --out tests/fixtures/poc-zuerich/gwr.json
 ```
 
 The fetch box is wider than the world bbox so that it covers the snapped frame. **4567 of 4653 footprints (98 %) match** a register point. Where several points fall into one footprint (merged
@@ -270,7 +338,7 @@ plain grid), never a guessed era.
 **Limmatquai photos** (`facades/`), rectified Mapillary crops cut by `pipeline/facades.py` (#1367):
 
 ```bash
-python pipeline/facades.py --world poc/webgpu-zuerich/data/world.json --mmh poc/webgpu-zuerich/data/terrain.mmh \
+python pipeline/facades.py --world tests/fixtures/poc-zuerich/world.json --mmh tests/fixtures/poc-zuerich/terrain.mmh \
   --gemeinde Zürich --street Limmatquai --decisions pipeline/facades_zuerich.json \
   --out pipeline/cache/facades/zuerich-limmatquai
 ```
@@ -291,7 +359,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
     than a flat, `STOREY_HEIGHTS`) and whole upper storeys sharing the rest of the wall, instead of the eaves height cut
     into equal parts. The house at the Limmatquai start is 8.2 m to the eaves: that was two storeys of 4.1 m with shop
     windows five metres tall, and is now a shop of 3.4 m under two storeys of 2.4 m, as in its photo. The GWR data in
-    `data/gwr.json` has no storey count, so the count comes from the swissSURFACE3D eaves height and the era.
+    `tests/fixtures/poc-zuerich/gwr.json` has no storey count, so the count comes from the swissSURFACE3D eaves height and the era.
   - *Ground storey* (`js/zuerich-shopfront.js`, pure and unit-tested; the result rides in the wall's `shop` vertex
     attribute): shops are whole bays, about 5.5 m wide, each with one glazed door beside a pier, panes between mullions
     over a riser, and a painted fascia with a plain panel where the name would be (no text, no logos); every second shop
@@ -348,7 +416,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   about 25 m in and the band was a blur over a sharp ground floor. Under the fading photo the *derived* wall shows (the
   same house read off the same photo), so photo mode now draws the derived walls, not the era ones.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
-- **Parks and squares** (#1555, `data/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
+- **Parks and squares** (#1555, `tests/fixtures/poc-zuerich/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
   `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
   tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
   gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
@@ -361,8 +429,8 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   (`pipeline/parks_osm.py`, the game's worlds are not touched):
 
   ```bash
-  python pipeline/parks_osm.py --pbf cut.osm.pbf --world poc/webgpu-zuerich/data/world.json \
-    --out poc/webgpu-zuerich/data/parks.json
+  python pipeline/parks_osm.py --pbf cut.osm.pbf --world tests/fixtures/poc-zuerich/world.json \
+    --out tests/fixtures/poc-zuerich/parks.json
   ```
 
   `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
@@ -393,7 +461,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
     Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
     catenary, platforms or signals.
-- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Seventeen landmarks as 3D models (see Landmarks).
+- Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Nineteen landmarks as 3D models (see Landmarks).
 - **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): a palette until the aerial photo gives real colours (#1630). An OSM roof colour comes first (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (aged red-brown to almost brown, some greyed; 6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. Flat roofs from 1950 on are gravel, bitumen and green roofs (a third green after 1980); a flat roof from before 1950 is as often a pitched one whose shape OSM does not name, so it keeps a share of clay and slate next to sheet metal and gravel. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 
@@ -431,17 +499,18 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
-- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the seventeen models of the slice load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
+- Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the nineteen models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: generated worlds keep every building (#1620), `osm.py build` keeps the 30 m rule for hand-made regions.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
-  Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
+  Run it in the **foreground** on the **GPU browser** (`PW_CDP_ENDPOINT`, further endpoints in `PW_CDP_FALLBACKS`); a software renderer (SwiftShader, llvmpipe) fails at once unless `PW_ALLOW_SOFTWARE_GL=1` is set, and then the page draws well under 1 fps.
+- **Local-only GPU checks.** The fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`) and all WebGPU-backend tests are hardware-bound (real adapter, the GPU the baseline was measured on) and run only with `PW_GPU_LOCAL_CHECKS=1` (set in the local direnv, not on the CI runners); without it they skip and name the variable. `test_teleport_zoo_then_altstetten` is an expected failure until #1748 (GC pauses after a teleport): XFAIL or XPASS, never a red run.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2) except on the seventeen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)
@@ -458,33 +527,33 @@ filter the numbers, arrows move through the grid, Enter jumps, Esc (or Backspace
 not have opens the number step with it typed).
 
 **Kreis and Quartier (#1569).** Every row shows `Kreis 1 · Lindenhof` (a street across several Quartiere lists all of them), found by
-point-in-polygon in `data/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
+point-in-polygon in `tests/fixtures/poc-zuerich/districts.json`. The same districts filter every group and the number step: click or Tab into the Kreis
 chips (Enter toggles, Esc returns to the field), or type a token: `k1`, `kreis 1`, `kreis1`, or a Quartier name (`lindenhof gasse`,
 `muehlebach`). A Quartier name alone stays a search for a place of that name (`rathaus` is the landmark), and lists the Quartier
 only when nothing is called so. Without `districts.json` the page has no Kreis/Quartier text and no chips.
 
-`data/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
+`tests/fixtures/poc-zuerich/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
 `admin_level=9` are the twelve Stadtkreise (`name` `Kreis N`; Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry the number in
 `alt_name`), `admin_level=10` the 34 Quartiere, each assigned to the Kreis it overlaps most. Polygons are in world metres, clipped to the
-slice plus 100 m and simplified to 2 m (8 Kreise and 17 Quartiere reach the slice, 18 KB):
+frame plus 100 m and simplified to 2 m (11 Kreise and 30 Quartiere reach the frame; they are part of `data/jump.json`, 2.4 MB):
 
 ```bash
 osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o boundaries.osm.pbf
-python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/districts.json
+python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/districts.json
 ```
 
 ### Bahnhöfe (#1568)
 
-The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the slice (S-Bahn, SZU, funicular stations such as the
+The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the frame (S-Bahn, SZU, funicular stations such as the
 Polybahn; no tram or bus stops, no `station=subway`), named as in OSM, with its kind (Bahnhof, Haltestelle, Standseilbahn) as the
-second line. `data/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
+second line. `tests/fixtures/poc-zuerich/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
 
 ```bash
 osmium extract -b 8.525,47.359,8.560,47.385 -s simple -o cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
-python pipeline/stations_osm.py --pbf cut.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/stations.json
+python pipeline/stations_osm.py --pbf cut.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/stations.json
 ```
 
-Six stations lie in the slice: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
+The frame holds 32 stations (of the 1,478 entries in `data/jump.json`, with Zürich Altstetten at its west end); in the Altstadt: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
 A station mapped several times under one name is merged to one entry (the station node wins over an area outline). Search matches
 with and without the `Zürich ` prefix (`stadel`, `stadelhofen` and `zürich stadelhofen` all find Zürich Stadelhofen). The jump goes to
 the nearest drivable road point, facing the station. Without `stations.json` the page simply has no Bahnhöfe group. `x`/`z` are world

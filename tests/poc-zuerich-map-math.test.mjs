@@ -1,31 +1,34 @@
 /* #1493: the Zürich PoC's world -> map transform. North is up; world z grows to the south, so z maps to canvas y. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg, mapLayout, canvasToWorld } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+import { worldToMap, mapToWorld, miniView, blitRect, arrowPoints, bearingDeg, mapLayout, canvasToWorld, rollingLayer } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
 
 const SLICE = { x0: -1125, x1: 1125, z0: -1125, z1: 1125 };
+const square = (size) => ({ box: SLICE, w: size, h: size });
+const FRAME = { x0: -4376, x1: 4124, z0: -2628, z1: 3872 };
+const frameLayout = { box: FRAME, w: 2125, h: 1625 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
 test('worldToMap_cornersOfTheSlice_mapToCanvasCorners', () => {
-  const nw = worldToMap(-1125, -1125, SLICE, 900);
+  const nw = worldToMap(-1125, -1125, square(900));
   near(nw.x, 0); near(nw.y, 0);
-  const se = worldToMap(1125, 1125, SLICE, 900);
+  const se = worldToMap(1125, 1125, square(900));
   near(se.x, 900); near(se.y, 900);
 });
 
 test('worldToMap_northIsUp_smallerZIsHigherOnTheCanvas', () => {
-  const north = worldToMap(0, -500, SLICE, 900);
-  const south = worldToMap(0, 500, SLICE, 900);
+  const north = worldToMap(0, -500, square(900));
+  const south = worldToMap(0, 500, square(900));
   assert.ok(north.y < south.y);
 });
 
 test('worldToMap_eastIsRight', () => {
-  assert.ok(worldToMap(500, 0, SLICE, 900).x > worldToMap(-500, 0, SLICE, 900).x);
+  assert.ok(worldToMap(500, 0, square(900)).x > worldToMap(-500, 0, square(900)).x);
 });
 
 test('mapToWorld_inverseOfWorldToMap', () => {
-  const p = worldToMap(123.4, -567.8, SLICE, 1800);
-  const w = mapToWorld(p.x, p.y, SLICE, 1800);
+  const p = worldToMap(123.4, -567.8, square(1800));
+  const w = mapToWorld(p.x, p.y, square(1800));
   near(w.x, 123.4); near(w.z, -567.8);
 });
 
@@ -36,7 +39,7 @@ test('miniView_isASquareWindowAroundTheCar', () => {
 
 test('blitRect_sourceRectInTheStaticLayerForTheWindow', () => {
   // the static layer covers the slice at 0.5 px per metre (1125 px): the 400 m window is 200 px there
-  const r = blitRect(miniView({ x: 0, z: 0 }, 400), SLICE, 1125);
+  const r = blitRect(miniView({ x: 0, z: 0 }, 400), square(1125));
   near(r.sx, (0 - 200 + 1125) / 2250 * 1125); near(r.sy, r.sx);
   near(r.sw, 200); near(r.sh, 200);
 });
@@ -57,34 +60,128 @@ test('bearingDeg_northEastSouthWest', () => {
 });
 
 test('mapLayout_bigMap_isASquareOf80PercentOfTheViewportHeight', () => {
-  assert.deepEqual(mapLayout('big', 1920, 1080), { width: 864, height: 864, side: 864, ox: 0, oy: 0 });
+  assert.deepEqual(mapLayout('big', 1920, 1080, 1), { width: 864, height: 864, mapW: 864, mapH: 864, ox: 0, oy: 0 });
 });
 
 test('mapLayout_heldMap_fillsTheViewportAndFitsTheSliceCentred', () => {
-  assert.deepEqual(mapLayout('full', 1920, 1080), { width: 1920, height: 1080, side: 1080, ox: 420, oy: 0 });
+  assert.deepEqual(mapLayout('full', 1920, 1080, 1), { width: 1920, height: 1080, mapW: 1080, mapH: 1080, ox: 420, oy: 0 });
 });
 
 test('mapLayout_heldMapOnAPortraitViewport_fitsTheWidth', () => {
-  assert.deepEqual(mapLayout('full', 600, 900), { width: 600, height: 900, side: 600, ox: 0, oy: 150 });
+  assert.deepEqual(mapLayout('full', 600, 900, 1), { width: 600, height: 900, mapW: 600, mapH: 600, ox: 0, oy: 150 });
 });
 
 test('mapLayout_smallViewport_neverCollapses', () => {
-  const layout = mapLayout('full', 0, 0);
-  assert.ok(layout.width >= 1 && layout.height >= 1 && layout.side >= 1);
+  const layout = mapLayout('full', 0, 0, 1);
+  assert.ok(layout.width >= 1 && layout.height >= 1 && layout.mapW >= 1 && layout.mapH >= 1);
 });
 
 test('canvasToWorld_roundTripsWithWorldToMapInTheFittedSlice', () => {
-  const layout = mapLayout('full', 1920, 1080);
+  const layout = mapLayout('full', 1920, 1080, 1);
   for (const [x, z] of [[0, 0], [-1125, 1125], [300.5, -777.25]]) {
-    const p = worldToMap(x, z, SLICE, layout.side);
-    const back = canvasToWorld(p.x + layout.ox, p.y + layout.oy, layout, SLICE);
+    const p = worldToMap(x, z, { box: SLICE, w: layout.mapW, h: layout.mapH });
+    const back = canvasToWorld(p.x + layout.ox, p.y + layout.oy, layout, square(0));
     near(back.x, x);
     near(back.z, z);
   }
 });
 
 test('canvasToWorld_outsideTheFittedSlice_isNull', () => {
-  const layout = mapLayout('full', 1920, 1080);
-  assert.equal(canvasToWorld(10, 500, layout, SLICE), null);   // in the side strip left of the slice
-  assert.equal(canvasToWorld(960, -5, layout, SLICE), null);
+  const layout = mapLayout('full', 1920, 1080, 1);
+  assert.equal(canvasToWorld(10, 500, layout, square(0)), null);   // in the side strip left of the slice
+  assert.equal(canvasToWorld(960, -5, layout, square(0)), null);
+});
+
+test('worldToMap_nonSquareFrame_cornersAt025PxPerMetre', () => {
+  const nw = worldToMap(FRAME.x0, FRAME.z0, frameLayout);
+  near(nw.x, 0); near(nw.y, 0);
+  const se = worldToMap(FRAME.x1, FRAME.z1, frameLayout);
+  near(se.x, 2125); near(se.y, 1625);
+});
+
+test('mapToWorld_roundTrip_withinHalfAMetre', () => {
+  for (const [x, z] of [[0, 0], [-4376, 3872], [1234.5, -2000.25]]) {
+    const p = worldToMap(x, z, frameLayout);
+    const back = mapToWorld(p.x, p.y, frameLayout);
+    assert.ok(Math.abs(back.x - x) < 0.5 && Math.abs(back.z - z) < 0.5);
+  }
+});
+
+test('mapLayout_nonSquareFrame_heldMapIsLetterboxedByAspect', () => {
+  const aspect = 8500 / 6500;
+  const layout = mapLayout('full', 1920, 1080, aspect);
+  assert.equal(layout.mapH, 1080);
+  assert.equal(layout.mapW, Math.round(1080 * aspect));
+  assert.equal(layout.ox, Math.round((1920 - layout.mapW) / 2));
+  assert.equal(layout.oy, 0);
+  const narrow = mapLayout('full', 800, 1080, aspect);   // too narrow for the height: fitted to the width
+  assert.equal(narrow.mapW, 800);
+  assert.equal(narrow.mapH, Math.round(800 / aspect));
+  assert.equal(narrow.ox, 0);
+});
+
+test('canvasToWorld_nonSquare_letterboxed', () => {
+  const layout = mapLayout('full', 1920, 1080, 8500 / 6500);
+  assert.equal(canvasToWorld(layout.ox - 5, 500, layout, frameLayout), null);   // the side strip
+  const corner = canvasToWorld(layout.ox, 0, layout, frameLayout);
+  near(corner.x, FRAME.x0); near(corner.z, FRAME.z0);
+  const centre = canvasToWorld(layout.ox + layout.mapW / 2, layout.mapH / 2, layout, frameLayout);
+  near(centre.x, (FRAME.x0 + FRAME.x1) / 2); near(centre.z, (FRAME.z0 + FRAME.z1) / 2);
+});
+
+test('rollingLayer_recentresAfter300m', () => {
+  const layer = rollingLayer({ span: 1200, recentre: 300 });
+  assert.equal(layer.needsRecentre({ x: 0, z: 0 }), true);   // nothing painted yet
+  layer.recentre({ x: 100, z: 50 });
+  assert.deepEqual(layer.box, { x0: -500, x1: 700, z0: -550, z1: 650 });
+  assert.equal(layer.needsRecentre({ x: 399, z: 50 }), false);
+  assert.equal(layer.needsRecentre({ x: 100, z: 349 }), false);
+  assert.equal(layer.needsRecentre({ x: 400, z: 50 }), true);
+  assert.equal(layer.needsRecentre({ x: 100 + 250, z: 50 + 250 }), true);   // 354 m away diagonally
+});
+
+// #1551 fix round 1: the minimap's layer is painted in bounded steps, the big map's layers once
+import { rollingPaintSteps, createBigMapLayer } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+const fakeCtx = () => {
+  const calls = { fillRect: 0, fill: 0, stroke: 0 };
+  const noop = () => {};
+  const ctx = new Proxy({}, {
+    get: (target, name) => (name === 'calls' ? calls : name in calls ? () => { calls[name]++; } : noop),
+    set: () => true
+  });
+  return ctx;
+};
+
+test('rollingPaintSteps_manyItems_everyStepIsBoundedByTheChunk', () => {
+  const ring = [[0, 0], [1, 0], [1, 1]];
+  const view = {
+    waterRingsNear: () => [ring, ring],
+    roadsNear: () => Array.from({ length: 1000 }, () => ({ pts: ring, w: 7 })),
+    buildingsNear: () => Array.from({ length: 2500 }, () => ({ ring }))
+  };
+  const job = rollingPaintSteps({ ctx: fakeCtx(), view, centre: { x: 0, z: 0 }, chunk: 100 });
+  const counts = [];
+  let step = job.next();
+  while (!step.done) { counts.push(step.value); step = job.next(); }
+  assert.ok(counts.every((n) => n <= 100 || n === 2), counts.join());   // 2 = the water rings of the first step
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), 2 + 1000 + 2500);   // all work done, once
+  assert.ok(counts.length >= 10 + 25);
+  assert.equal(step.value.w, 1200);
+});
+
+test('createBigMapLayer_roadsArriveLater_staticLayersPaintedOnce', () => {
+  const ctx = fakeCtx();
+  const far = { '0_0': [[0, 0, 10, 10, 0, 0, 5], [20, 0, 10, 10, 0, 0, 5]], '1_0': [[40, 0, 10, 10, 0, 0, 5]] };
+  const frame = { x0: -4376, x1: 4124, z0: -2628, z1: 3872 };
+  const view = { water: [{ rings: [[[0, 0], [1, 0], [1, 1]]] }] };
+  const layer = createBigMapLayer({ frame, view, far, makeLayer: () => ({ layer: {}, ctx }) });
+  layer.paintStatic();
+  const farBoxes = ctx.calls.fillRect;
+  assert.equal(farBoxes, 3);
+  layer.addRoads({ roads: [{ w: 8, p: [0, 0, 10, 10] }] });
+  assert.equal(ctx.calls.fillRect, farBoxes);   // the far boxes were not drawn again
+  assert.deepEqual(layer.paints, { static: 1, roads: 1 });
+  assert.equal(layer.layout.w, 2125);
+  assert.equal(layer.layout.h, 1625);
 });

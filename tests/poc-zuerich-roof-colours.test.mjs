@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { roofStyle, isPitched, yearBand, ROOF_TONES, GREY_KINDS } from '../poc/webgpu-zuerich/js/zuerich-roof-colours.js';
 
-const read = (path) => JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url)));
-const buildings = read('data/world.json').buildings;
-const gwr = read('data/gwr.json').buildings;
+// #1551: the slice the page loads became the test fixture (the same world.json and gwr.json the palette was tuned on)
+const read = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url)));
+const buildings = read('world.json').buildings;
+const gwr = read('gwr.json').buildings;
 const styled = buildings.map((building) => ({ building, row: gwr[building.id], style: roofStyle(building, gwr[building.id]) }));
 const share = (list, hit) => list.filter(hit).length / list.length;
 const counts = (list, key) => list.reduce((map, entry) => map.set(key(entry), (map.get(key(entry)) ?? 0) + 1), new Map());

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""#1555: OSM parks and squares with their trees, as a sidecar for the Zürich PoC (poc/webgpu-zuerich/data/parks.json).
+"""#1555: OSM parks and squares with their trees, as a sidecar for the Zürich PoC (tests/fixtures/poc-zuerich/parks.json).
 
-    python parks_osm.py --pbf CUT.osm.pbf --world ../poc/webgpu-zuerich/data/world.json \
-        --out ../poc/webgpu-zuerich/data/parks.json
+    python parks_osm.py --pbf CUT.osm.pbf --world ../tests/fixtures/poc-zuerich/world.json \
+        --out ../tests/fixtures/poc-zuerich/parks.json
 
 A park is leisure=park, a public leisure=garden, or place=square; its ground is grass, gravel or paved (the
 `surface` tag, else grass for parks and paved for squares). Trees: the park's mapped natural=tree nodes where it has

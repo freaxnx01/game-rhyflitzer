@@ -28,8 +28,8 @@ export const WEBGPU_LIMITS = { buffers: 8, attributes: 16 };
  * (zuerich-facades.js) ride in one buffer.
  */
 export const WALL_BUFFERS = {
-  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop']],
-  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']],
+  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell']],
+  derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']],
   // the walls of a landmark model (zuerich-landmarks.js): the derived layout with `dExtra` (louvre, share, rustic) for the shutters
   landmark: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShape', 'dExtra']]
 };

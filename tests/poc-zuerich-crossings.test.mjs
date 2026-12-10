@@ -14,8 +14,8 @@ const RATHAUSBRUECKE = 8147286;
 const BAHNHOFQUAI = 8139899;        // a quay road whose end reaches into the Limmat outline
 const LAKE_PROMENADE = 28938433;    // a square along the lake shore, its outline a few dm into the water
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const terrainFile = fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const terrainFile = fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url));
 
 function preparedSlice() {
   const slice = sliceWorld(world);

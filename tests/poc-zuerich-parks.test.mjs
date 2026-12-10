@@ -64,3 +64,16 @@ test('parkTreeShape_isDeterministic_andTheBlobCoversTheCrown', () => {
   }
   assert.notDeepEqual(parkTreeShape(0, 0), parkTreeShape(5, 7));
 });
+
+test('gridCellItems_equalsGridQueryOfRadiusZero', async () => {
+  const { makeGrid, gridAdd, gridQuery } = await import('../world.js');
+  const { gridCellItems } = await import('../poc/webgpu-zuerich/js/zuerich-geom.js');
+  const grid = makeGrid(64);
+  for (let k = 0; k < 40; k++) gridAdd(grid, k * 23 - 300, k * 17 - 200, k * 23 - 240 + (k % 5) * 90, k * 17 - 150 + (k % 7) * 60, { k });
+  for (let x = -400; x < 700; x += 37) {
+    for (let z = -300; z < 600; z += 41) {
+      assert.deepEqual([...gridCellItems(grid, x, z)], [...gridQuery(grid, x, z, 0)], `at ${x}, ${z}`);
+    }
+  }
+  assert.deepEqual([...gridCellItems(grid, 1e6, 1e6)], [], 'off every item');
+});

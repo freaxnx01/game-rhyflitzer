@@ -36,3 +36,9 @@ Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs f
 - The Pipeline's App token cannot push `.github/workflows/` changes; such edits go through a PR from a person.
 - Time zone: Git Bash `date` on the Windows runners reports WEST, not Europe/Zurich. The browser tests set `timezone_id` themselves or use UTC, so none depends on it; the `plan` job runs on hosted Linux.
 - When the pool changes, update the `GPU_RUNNERS` / `MAX_SHARDS_GPU` reasoning in `tests.yml` (#1236) and this section.
+
+## Hardware-bound Zürich PoC checks are local only (#1551)
+
+The Zürich PoC's fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`) and every WebGPU-backend test in `tests/test_poc_webgpu_zuerich*.py` depend on the GPU browser's hardware (a real WebGPU adapter, the Vega 11 the fps baseline was measured on), not on the code. They run only with **`PW_GPU_LOCAL_CHECKS=1`**, which is exported by the local direnv (`public/.envrc`) and not set on the CI runners, so the CI GPU pool skips them with a reason naming the variable. Run them by hand on the GPU browser before a change to the Zürich renderer or streamer lands.
+
+`test_teleport_zoo_then_altstetten` is `xfail(strict=False)` until #1748 (GC pauses after a teleport): XFAIL or XPASS are both fine, its assertions are unchanged.

@@ -221,7 +221,8 @@ def cmd_world(a) -> int:
     rect = tuple(a.lv95) if a.lv95 else frame_mod.from_lonlat(*a.bbox)
     try:
         files = region.build_world(rect, a.out, extract=a.extract, pbf=a.pbf, cache=Path(a.cache), dsm=not a.no_dsm,
-                                   progress=lambda s: log(f"step: {s}"), house_dist=None)
+                                   progress=lambda s: log(f"step: {s}"), house_dist=None,
+                                   origin=tuple(a.origin) if a.origin else None, max_side=a.max_side)
     except frame_mod.FrameError as e:
         log(f"frame refused ({e.code}): {e}")
         return 2
@@ -267,6 +268,9 @@ def main(argv=None) -> int:
     w.add_argument("--no-dsm", action="store_true", help="skip swissSURFACE3D building heights (~850 MB of tiles per 15 km2)")
     w.add_argument("--all-buildings", action="store_true",
                    help="no-op since #1620 (generated worlds keep every building); kept so older commands work")
+    w.add_argument("--origin", nargs=2, type=float, metavar=("LAT", "LON"),
+                   help="#1551: game origin instead of the frame centre (tiles of one world share it)")
+    w.add_argument("--max-side", type=float, default=4000.0, help="#1551: longest frame side in metres (default 4000)")
     a = ap.parse_args(argv)
     if a.cmd == "cut":
         return cmd_cut(a)

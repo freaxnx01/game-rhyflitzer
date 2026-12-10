@@ -32,3 +32,9 @@ export function startPose(roads, street = 'Limmatquai') {
   const first = roads[0]?.pts?.[0];
   return first ? { x: first[0], z: first[1], th: 0 } : { x: 0, z: 0, th: 0 };
 }
+
+/** #1551: a spot's pose from the tile index (index.json `spots`, street -> { x, z, th }), or null for a street it does not list. */
+export function spotPose(spots, street) {
+  const pose = spots?.[street];
+  return pose ? { x: pose.x, z: pose.z, th: pose.th } : null;
+}

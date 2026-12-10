@@ -2,12 +2,12 @@
 // object the maps and the debug window read in place of the car -- the car itself stays parked where it was.
 import { heliChaseFrom, heliChaseStep } from '../../../heli.js';
 import { takeOff, flyStep } from './zuerich-fly.js';
-import { heightAt } from './zuerich-geom.js';
 
 const CAMERA_MIN_CLEAR = 5;   // m over the ground, as flyCamera in the game
 
-export function createFlight({ car, terrain }) {
-  const groundAt = (x, z) => heightAt(terrain, x, z);
+/** `view` is the WorldView (zuerich-worldview.js): the flight stays in `view.box` over `view.heightAt`. */
+export function createFlight({ car, view }) {
+  const groundAt = view.heightAt;
   const idle = new Set();   // what the parked car sees while the keys fly
   let state = null;
   let chase = null;
@@ -42,7 +42,7 @@ export function createFlight({ car, terrain }) {
       return state !== null;
     },
     step(dt, down) {
-      if (state) state = flyStep(state, down, dt, groundAt);
+      if (state) state = flyStep(state, down, dt, groundAt, view.box);
     },
     applyCamera(camera, dt) {
       chase = heliChaseStep(chase, state, state.th, state.v, dt);

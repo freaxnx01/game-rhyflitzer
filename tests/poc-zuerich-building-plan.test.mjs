@@ -15,12 +15,13 @@ import {
 } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 
 const read = (path) => fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url));
-const slice = sliceWorld(JSON.parse(read('data/world.json')));
-const terrain = parseMmh(read('data/terrain.mmh'));
+const readFixture = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
+const slice = sliceWorld(JSON.parse(readFixture('world.json')));
+const terrain = parseMmh(readFixture('terrain.mmh'));
 slice.water = prepareWater(slice, terrain);
 const context = {
   ground: (x, z) => heightAt(terrain, x, z),
-  gwr: JSON.parse(read('data/gwr.json')),
+  gwr: JSON.parse(readFixture('gwr.json')),
   facadeParams: parseFacadeParams(JSON.parse(read('data/facade-params.json'))),
   streetPieces: streetPiecesOf(slice)
 };
@@ -70,6 +71,19 @@ test('wallBuffers_everyWallSet_fitsTheWebGpuLimits', () => {
     assert.ok(fitsLimits(layoutSize(layout)), `${set}: ${JSON.stringify(layoutSize(layout))}`);
   }
   assert.deepEqual(WEBGPU_LIMITS, { buffers: 8, attributes: 16 });
+});
+
+// #1551: the walls carry their tile's cell (the fade reads it) in the interleaved buffer of wallTop and rowStart, so no wall set
+// binds another vertex buffer. The brief's 7 / 11 attributes predate #1572's `levels` and `shop`: 9 / 13 now.
+test('wallBuffers_withTileCell_fitLimits', () => {
+  for (const set of ['procedural', 'derived']) {
+    const shared = WALL_BUFFERS[set].find((buffer) => buffer.includes('wallTop'));
+    assert.deepEqual(shared, ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell'], set);
+  }
+  assert.deepEqual(layoutSize(WALL_BUFFERS.procedural), { buffers: 5, attributes: 9 });
+  assert.deepEqual(layoutSize(WALL_BUFFERS.derived), { buffers: 6, attributes: 13 });
+  assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.procedural)));
+  assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.derived)));
 });
 
 // #1543: per wall, the window rows start at the first whole storey above the highest ground along that wall

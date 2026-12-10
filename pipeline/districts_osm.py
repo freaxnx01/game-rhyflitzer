@@ -1,11 +1,11 @@
 """#1569: the Stadtkreise (admin_level 9, named `Kreis N`, Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry it in alt_name) and
-the 34 statistical Quartiere (admin_level 10) of the City of Zürich -> poc/webgpu-zuerich/data/districts.json.
+the 34 statistical Quartiere (admin_level 10) of the City of Zürich -> tests/fixtures/poc-zuerich/districts.json.
 
 A Quartier counts only when it lies inside a Kreis (OSM has other admin_level 10 areas); its Kreis is the one it overlaps most.
 Polygons are in PoC world metres (x = E - origin.E, z = -(N - origin.N)), clipped to the slice plus MARGIN_M and simplified to ~2 m.
 Input: `osmium tags-filter switzerland.osm.pbf r/boundary=administrative -o boundaries.osm.pbf` (that keeps the member ways and nodes).
 
-    python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/districts.json
+    python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/districts.json
 """
 from __future__ import annotations
 

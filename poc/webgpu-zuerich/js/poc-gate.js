@@ -12,3 +12,11 @@ export async function hasWebGPU(nav) {
     return false;
   }
 }
+
+// #1708: which backend three's WebGPURenderer ended up on (the page tests refuse a WebGPU run that is really WebGL2)
+export function backendName(renderer) {
+  const backend = renderer?.backend;
+  if (backend?.isWebGPUBackend) return 'webgpu';
+  if (backend?.isWebGLBackend) return 'webgl';
+  return null;
+}

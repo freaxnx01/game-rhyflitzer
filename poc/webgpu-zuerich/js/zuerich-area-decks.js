@@ -52,6 +52,12 @@ function fitPlane(points) {
   return { a: my - b * mx - c * mz, b, c };
 }
 
+/** A deck from its parts ({ road, ring, banks, plane, ...}, e.g. baked to JSON), with heightAt(x, z) on its plane again. */
+export function deckOnPlane(deck) {
+  const { plane } = deck;
+  return { ...deck, heightAt: (x, z) => plane.a + plane.b * x + plane.c * z };
+}
+
 /** The deck of a square marked `area` by markWaterCrossings: { road, ring, banks (point lists), plane, heightAt(x, z) }. */
 export function areaDeck(road) {
   const ring = road.pts.slice(0, -1);
@@ -59,7 +65,7 @@ export function areaDeck(road) {
     const [x, z] = centroid(bank.pts);
     return { x, z, y: bank.y };
   }));
-  return { road, ring, banks: road.banks.map((bank) => bank.pts), plane, heightAt: (x, z) => plane.a + plane.b * x + plane.c * z };
+  return deckOnPlane({ road, ring, banks: road.banks.map((bank) => bank.pts), plane });
 }
 
 function segmentGap(px, pz, [ax, az], [bx, bz]) {
@@ -140,9 +146,9 @@ export function parapetChunks(deck, roadSurfaceAt) {
   return chunks;
 }
 
-/** The parapets as collision walls ({ ring, y }), just outside the outline as those of the bridge pieces. */
-export function areaWalls(deck, roadSurfaceAt) {
-  return parapetChunks(deck, roadSurfaceAt).map(({ a, b, n, y }) => {
+/** Parapet chunks (parapetChunks) as collision walls ({ ring, y }), just outside the outline as those of the bridge pieces. */
+export function chunkWalls(chunks) {
+  return chunks.map(({ a, b, n, y }) => {
     const out = (p) => [p[0] + n[0] * WALL_THICK, p[1] + n[1] * WALL_THICK];
     return { ring: [a, b, out(b), out(a)], y };
   });

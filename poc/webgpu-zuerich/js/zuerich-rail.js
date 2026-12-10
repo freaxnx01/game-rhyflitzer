@@ -4,8 +4,10 @@
 import {
   makeGrid, gridAdd, gridAddSegment, gridQuery, densify, dropRepeats, offsetPolyline, polylineLength, profileY, TLM_RAIL_TOP
 } from '../../../world.js';
-import { heightAt, pointInRing } from './zuerich-geom.js';
+import { heightAt, pointInRing, gridCellItems } from './zuerich-geom.js';
 import { SLICE } from './zuerich-slice.js';
+import { tileId, tileOf } from './zuerich-tile-grid.js';
+import { spend, spendPair } from './zuerich-step-work.js';
 
 export const TRACK = {
   step: 2,            // m: a track gets a sample at least this often, as a road ribbon does, so it follows the 4 m terrain triangles
@@ -377,27 +379,63 @@ export function prepareRail(world, slice, terrain) {
   };
 }
 
-// The stretches of a track that are drawn: runs of samples outside houses, each { pts, ys }.
+/**
+ * A run { pts, ys, at } (at: arc length of its start on the track) cut to the track's own stretch `own`, so two tiles that overlap
+ * by the bed's reach never both draw a rail or a slab: the run, or the part of it inside, ends interpolated; null if none is inside.
+ */
+function ownRun(track, run) {
+  const s0 = track.s0 ?? 0;
+  const from = (track.own?.[0] ?? -Infinity) - s0, to = (track.own?.[1] ?? Infinity) - s0;
+  const arcs = arcLengths(run.pts).map((arc) => arc + run.at);
+  if (from <= arcs[0] && to >= arcs[arcs.length - 1]) return run;
+  const pts = [], ys = [];
+  const add = (p, y) => { pts.push(p); ys.push(y); };
+  for (let i = 1; i < run.pts.length; i++) {
+    const a = Math.max(arcs[i - 1], from), b = Math.min(arcs[i], to);
+    if (b - a <= CUT_EPS) continue;
+    const span = arcs[i] - arcs[i - 1];
+    const at = (arc) => { const k = (arc - arcs[i - 1]) / span; return [[run.pts[i - 1][0] + (run.pts[i][0] - run.pts[i - 1][0]) * k, run.pts[i - 1][1] + (run.pts[i][1] - run.pts[i - 1][1]) * k], run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * k]; };
+    if (!pts.length) add(...at(a));
+    add(...at(b));
+  }
+  return pts.length >= 2 ? { pts, ys, at: Math.max(arcs[0], from) } : null;
+}
+
+// The stretches of a track that are drawn: runs of samples outside houses, each { pts, ys, at } (at: arc length of its start).
 function drawnRuns(track) {
   const runs = [];
+  const arcs = arcLengths(track.pts);
   let run = null;
   track.pts.forEach((point, i) => {
     if (track.hidden[i]) {
       run = null;
       return;
     }
-    if (!run) runs.push(run = { pts: [], ys: [] });
+    if (!run) runs.push(run = { pts: [], ys: [], at: arcs[i] });
     run.pts.push(point);
     run.ys.push(track.ys[i]);
   });
   return runs.filter((r) => r.pts.length >= 2);
 }
 
-/** A sleeper every `spacing` metres along the drawn stretches: { x, y, z, yaw }, y on the seat, yaw the track's direction. */
+/**
+ * A sleeper every `spacing` metres along the drawn stretches: { x, y, z, yaw }, y on the seat, yaw the track's direction. A track
+ * cut out of a longer one (cutRail) has `s0`, the arc length of its start on the original, and `runS0`, where the drawn stretch it
+ * starts in began: the spacing then continues as on the original. Only sleepers inside `own` ([from, to) in original arc length)
+ * are emitted, so two tiles that overlap by the bed's reach never both draw one.
+ */
 export function sleeperSpots(track, spacing = TRACK.sleeper.spacing) {
   const spots = [];
+  const s0 = track.s0 ?? 0;
+  // #1551: an open end is ±Infinity, or null once the track went through a tile's JSON
+  const ownFrom = track.own?.[0] ?? -Infinity;
+  const ownTo = track.own?.[1] ?? Infinity;
+  let first = true;
   for (const run of drawnRuns(track)) {
-    let next = spacing / 2;
+    // the first stretch of a cut track began before its first point, `lead` metres back
+    const lead = first && !track.hidden[0] ? s0 - (track.runS0 ?? s0) : 0;
+    first = false;
+    let next = spacing / 2 + Math.max(0, Math.ceil((lead - spacing / 2) / spacing)) * spacing - lead;
     let walked = 0;
     for (let i = 1; i < run.pts.length; i++) {
       const [ax, az] = run.pts[i - 1];
@@ -405,12 +443,144 @@ export function sleeperSpots(track, spacing = TRACK.sleeper.spacing) {
       const length = Math.hypot(bx - ax, bz - az);
       for (; next <= walked + length; next += spacing) {
         const k = (next - walked) / length;
+        const arc = s0 + run.at + next;
+        if (arc < ownFrom || arc >= ownTo) continue;
         spots.push({ x: ax + (bx - ax) * k, y: run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * k, z: az + (bz - az) * k, yaw: Math.atan2(bz - az, bx - ax) });
       }
       walked += length;
     }
   }
   return spots;
+}
+
+const CUT_EPS = 1e-9;
+
+// The arc-length intervals of a polyline (arcs: cumulative lengths) that lie inside a box, by clipping each segment.
+function insideIntervals(pts, arcs, box) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const dx = pts[i][0] - ax, dz = pts[i][1] - az;
+    let lo = 0, hi = 1;
+    for (const [p, q] of [[-dx, ax - box.x0], [dx, box.x1 - ax], [-dz, az - box.z0], [dz, box.z1 - az]]) {
+      if (p === 0) {
+        if (q < 0) hi = -1;
+      } else if (p < 0) lo = Math.max(lo, q / p);
+      else hi = Math.min(hi, q / p);
+    }
+    if (lo > hi) continue;
+    const length = arcs[i] - arcs[i - 1];
+    const from = arcs[i - 1] + lo * length, to = arcs[i - 1] + hi * length;
+    const last = out[out.length - 1];
+    if (last && from - last[1] < CUT_EPS) last[1] = to;
+    else out.push([from, to]);
+  }
+  return out.filter(([from, to]) => to - from > CUT_EPS);
+}
+
+// The part of a seated ground track between arc lengths a and b, its cut ends interpolated. A cut end is hidden when the segment
+// it lies on touches a hidden sample (the original draws nothing there either) and raised when it touches a raised one.
+function subTrack(track, arcs, a, b) {
+  const { pts, ys, raised, hidden } = track;
+  const point = (arc) => {
+    let i = 1;
+    while (i < pts.length - 1 && arcs[i] < arc) i++;
+    const k = arcs[i] === arcs[i - 1] ? 0 : (arc - arcs[i - 1]) / (arcs[i] - arcs[i - 1]);
+    const at = (v) => v[i - 1] + (v[i] - v[i - 1]) * k;
+    if (k <= CUT_EPS) return { i: i - 1, pt: pts[i - 1], y: ys[i - 1], raised: raised[i - 1], hidden: hidden[i - 1], exact: true };
+    if (k >= 1 - CUT_EPS) return { i, pt: pts[i], y: ys[i], raised: raised[i], hidden: hidden[i], exact: true };
+    return { i: i - 1, pt: [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k], y: at(ys), raised: raised[i - 1] || raised[i], hidden: hidden[i - 1] || hidden[i], exact: false };
+  };
+  const start = point(a), end = point(b);
+  const inner = [];
+  for (let i = 0; i < pts.length; i++) if (arcs[i] > a + CUT_EPS && arcs[i] < b - CUT_EPS) inner.push(i);
+  const keep = (e) => ({ pt: e.pt, y: e.y, raised: e.raised, hidden: e.hidden });
+  const all = [keep(start), ...inner.map((i) => ({ pt: pts[i], y: ys[i], raised: raised[i], hidden: hidden[i] })), keep(end)];
+  let runStart = a;
+  if (!start.hidden) {
+    let j = start.i;
+    while (j > 0 && !hidden[j - 1]) j--;
+    runStart = arcs[j];
+  }
+  return {
+    kind: 'ground',
+    index: track.index,
+    pts: all.map((e) => e.pt),
+    ys: all.map((e) => e.y),
+    raised: all.map((e) => e.raised),
+    hidden: all.map((e) => e.hidden),
+    s0: a,
+    runS0: runStart
+  };
+}
+
+// A ground track's pieces for one tile: one per stretch inside the tile box, cut at the box grown by `reach`, with `own` = the
+// arc-length interval of the stretch itself.
+function piecesFor(track, arcs, box, reach) {
+  const grown = { x0: box.x0 - reach, x1: box.x1 + reach, z0: box.z0 - reach, z1: box.z1 + reach };
+  const wide = insideIntervals(track.pts, arcs, grown);
+  const total = arcs[arcs.length - 1];
+  return insideIntervals(track.pts, arcs, box).map(([from, to]) => {
+    const [a, b] = wide.find(([wa, wb]) => wa <= from + CUT_EPS && to <= wb + CUT_EPS);
+    const piece = subTrack(track, arcs, a, b);
+    piece.own = [from <= CUT_EPS ? -Infinity : from, to >= total - CUT_EPS ? Infinity : to];
+    piece.ownMetres = to - from;
+    return piece;
+  });
+}
+
+function midpointOf(pts) {
+  const arcs = arcLengths(pts);
+  const half = arcs[arcs.length - 1] / 2;
+  let i = 1;
+  while (i < pts.length - 1 && arcs[i] < half) i++;
+  const k = arcs[i] === arcs[i - 1] ? 0 : (half - arcs[i - 1]) / (arcs[i] - arcs[i - 1]);
+  return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
+}
+
+/**
+ * The prepared rail cut into tiles: Map(tile id -> { tracks, lines, stats }), only tiles that hold some. Ground tracks are clipped
+ * to the tile box grown by `reach` (arrays interpolated at the cut) and carry `s0`, `runS0` and `own` (see sleeperSpots), so the
+ * sleepers continue across a cut; a bridge track is kept whole in the tile of its midpoint. Per-tile stats: { drawn, bridges,
+ * drawnMetres } (drawnMetres: the length of the tile's own stretches, so the tiles add up to the slice's).
+ */
+export function cutRail(prepared, grid, reach = TRACK.bedHalf + 1) {
+  const tiles = new Map();
+  const tileFor = (i, j) => {
+    const id = tileId(i, j);
+    if (!tiles.has(id)) tiles.set(id, { tracks: [], lines: [], stats: { drawn: 0, bridges: 0, drawnMetres: 0 } });
+    return tiles.get(id);
+  };
+  for (const track of prepared.tracks) {
+    if (track.kind === 'bridge') {
+      const home = tileOf(...midpointOf(track.pts), grid);
+      if (!home) continue;
+      const tile = tileFor(home.i, home.j);
+      tile.tracks.push(track);
+      tile.stats.bridges++;
+      tile.stats.drawnMetres += polylineLength(track.pts);
+      continue;
+    }
+    const arcs = arcLengths(track.pts);
+    for (let j = 0; j < grid.rows; j++) {
+      for (let i = 0; i < grid.cols; i++) {
+        const box = { x0: grid.x0 + i * grid.size, x1: grid.x0 + (i + 1) * grid.size, z0: grid.z0 + j * grid.size, z1: grid.z0 + (j + 1) * grid.size };
+        const pieces = piecesFor(track, arcs, box, reach);
+        if (!pieces.length) continue;
+        const tile = tileFor(i, j);
+        for (const piece of pieces) {
+          tile.tracks.push(piece);
+          tile.stats.drawn++;
+          tile.stats.drawnMetres += piece.ownMetres;
+        }
+      }
+    }
+  }
+  for (const tile of tiles.values()) {
+    tile.lines = tile.tracks.map((track) => ({ pts: track.pts }));
+    tile.stats.drawnMetres = Math.round(tile.stats.drawnMetres * 10) / 10;
+  }
+  return tiles;
 }
 
 // Two rows of vertices -> a quad strip, wound so that a strip whose second row lies to the right of the first faces up.
@@ -424,35 +594,159 @@ function strip(rowA, rowB, out) {
   }
 }
 
-/** The two rails of a track along its drawn stretches, each a head and two webs: { positions, indices } as plain arrays. */
-export function railStrips(track, out = { positions: [], indices: [] }) {
+// The drawn runs of a track on its own stretch (railRuns: each run whole; railRunPieces: cut into pieces of at most `size` points
+// that share their end points), each with `xz(offset)`: offsetPolyline of the piece, computed once per offset (the webs and heads of
+// both rails share four offsets). A piece's offsets are those of the whole run: a vertex's mitre reads only its two neighbours,
+// which the piece borrows from the run for the offset (#1551 Task 20b: a 600-point track is built in steps, not in one).
+function railRuns(track) {
+  const pieces = [];
+  for (const run of drawnRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
+    if (run.pts.length > 1) pieces.push(runPiece(run, 0, run.pts.length - 1));
+  }
+  return pieces;
+}
+
+/** The pieces of railRuns one run at a time (a generator: the runs of a long track are cut as they are laid out, not all first). */
+function* railRunPieces(track, size) {
+  for (const drawn of drawnRuns(track)) {
+    const run = ownRun(track, drawn);
+    if (!run) continue;
+    const last = run.pts.length - 1;
+    for (let k0 = 0; k0 < last; k0 += size) yield runPiece(run, k0, Math.min(last, k0 + size));
+  }
+}
+
+const roundMm = (v) => Math.round(v * 1000) / 1000 + 0;
+
+/**
+ * offsetPolyline(pts, offset) (world.js) for the `count` points from `start` on, as x, z pairs in one Float64Array: the same numbers,
+ * without the arrays offsetPolyline makes per point (#1551: the rails' offsets were a large share of a rail yard's garbage).
+ */
+function offsetRow(pts, offset, start, count) {
+  const n = pts.length;
+  const out = new Float64Array(count * 2);
+  for (let i = start; i < start + count; i++) {
+    const p = pts[i];
+    let ax = 0, az = 0, bx = 0, bz = 0;
+    const hasA = i > 0, hasB = i < n - 1;
+    if (hasA) {
+      const q = pts[i - 1], dx = p[0] - q[0], dz = p[1] - q[1], l = Math.hypot(dx, dz) || 1;
+      ax = -dz / l; az = dx / l;
+    }
+    if (hasB) {
+      const q = pts[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+      bx = -dz / l; bz = dx / l;
+    }
+    let mx = hasA && hasB ? ax + bx : (hasA ? ax : bx);
+    let mz = hasA && hasB ? az + bz : (hasA ? az : bz);
+    const l = Math.hypot(mx, mz) || 1;
+    mx /= l; mz /= l;
+    const k = hasA && hasB ? 1 / Math.max(0.35, mx * ax + mz * az) : 1;
+    out[(i - start) * 2] = roundMm(p[0] + mx * offset * k);
+    out[(i - start) * 2 + 1] = roundMm(p[1] + mz * offset * k);
+  }
+  return out;
+}
+
+function runPiece(run, k0, k1) {
+  const from = Math.max(0, k0 - 1);
+  const around = run.pts.slice(from, k1 + 2);
+  const rows = new Map();
+  const xz = (offset) => {
+    if (!rows.has(offset)) rows.set(offset, offsetRow(around, offset, k0 - from, k1 - k0 + 1));
+    return rows.get(offset);
+  };
+  return { ys: run.ys.slice(k0, k1 + 1), points: k1 - k0 + 1, xz };
+}
+
+const railEdges = (side) => [side * TRACK.gauge / 2 - TRACK.railWidth / 2, side * TRACK.gauge / 2 + TRACK.railWidth / 2];
+
+// strip() for two rows given as offset rows (x, z pairs) of `run`, lifted by `liftA` and `liftB` over the run's heights, written
+// into `out` from `at` on ({ vertex, index }: plain arrays grow from their ends, typed arrays are filled in place).
+function runStrip(run, rowA, liftA, rowB, liftB, out, at) {
+  const n = run.points;
+  const base = at.vertex;
+  const positions = out.positions, indices = out.indices;
+  let p = base * 3;
+  for (let i = 0; i < n; i++) { positions[p++] = rowA[i * 2]; positions[p++] = run.ys[i] + liftA; positions[p++] = rowA[i * 2 + 1]; }
+  for (let i = 0; i < n; i++) { positions[p++] = rowB[i * 2]; positions[p++] = run.ys[i] + liftB; positions[p++] = rowB[i * 2 + 1]; }
+  let k = at.index;
+  for (let i = 0; i < n - 1; i++) {
+    const a0 = base + i, a1 = base + i + 1, b0 = base + n + i, b1 = base + n + i + 1;
+    indices[k++] = a0; indices[k++] = a1; indices[k++] = b0; indices[k++] = a1; indices[k++] = b1; indices[k++] = b0;
+  }
+  at.vertex += 2 * n;
+  at.index = k;
+}
+
+const endOf = (out) => ({ vertex: out.positions.length / 3, index: out.indices.length });
+
+// The rails' strips per track point and per piece: full (two rails, a head and two webs each) and heads (the two heads).
+const FULL_STRIPS = 6;
+const HEAD_STRIPS = 2;
+
+// A piece's surface with room for `strips` strips: typed arrays (their numbers lie outside the JS heap, so the collector does not
+// copy them while the tile builds; #1551: plain arrays per piece were a rail yard's largest live garbage).
+const pieceSurface = (piece, strips) => ({
+  positions: new Float64Array(strips * 2 * piece.points * 3),
+  indices: new Uint32Array(strips * 6 * (piece.points - 1))
+});
+
+function addRailStrips(run, out, at = endOf(out)) {
   const foot = TRACK.bedLift + TRACK.sleeper.height;
   const head = foot + TRACK.railHeight;
-  for (const run of drawnRuns(track)) {
-    const row = (offset, lift) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] + lift, p[1]]);
-    for (const side of [-1, 1]) {
-      const left = side * TRACK.gauge / 2 - TRACK.railWidth / 2;
-      const right = side * TRACK.gauge / 2 + TRACK.railWidth / 2;
-      strip(row(left, foot), row(left, head), out);     // the web on the left
-      strip(row(left, head), row(right, head), out);    // the head
-      strip(row(right, head), row(right, foot), out);   // the web on the right
-    }
+  for (const side of [-1, 1]) {
+    const [left, right] = railEdges(side);
+    const l = run.xz(left), r = run.xz(right);
+    runStrip(run, l, foot, l, head, out, at);     // the web on the left
+    runStrip(run, l, head, r, head, out, at);     // the head
+    runStrip(run, r, head, r, foot, out, at);     // the web on the right
   }
+  return out;
+}
+
+function addRailHeads(run, out, at = endOf(out)) {
+  const head = TRACK.bedLift + TRACK.sleeper.height + TRACK.railHeight;
+  for (const side of [-1, 1]) {
+    const [left, right] = railEdges(side);
+    runStrip(run, run.xz(left), head, run.xz(right), head, out, at);
+  }
+  return out;
+}
+
+/** The two rails of a track along its drawn stretches, each a head and two webs: { positions, indices } as plain arrays. */
+export function railStrips(track, out = { positions: [], indices: [] }) {
+  for (const run of railRuns(track)) addRailStrips(run, out);
   return out;
 }
 
 /** The rails from afar: the heads alone, where railStrips draws them. { positions, indices } as plain arrays. */
 export function railHeads(track, out = { positions: [], indices: [] }) {
-  const head = TRACK.bedLift + TRACK.sleeper.height + TRACK.railHeight;
-  for (const run of drawnRuns(track)) {
-    const row = (offset) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] + head, p[1]]);
-    for (const side of [-1, 1]) strip(row(side * TRACK.gauge / 2 - TRACK.railWidth / 2), row(side * TRACK.gauge / 2 + TRACK.railWidth / 2), out);
-  }
+  for (const run of railRuns(track)) addRailHeads(run, out);
   return out;
 }
 
-// The drawn track segments in a grid: `near(x, z)` is the nearest within reach as { d, y, raised }, or null.
-function segmentIndex(tracks, reach) {
+// Track points per piece of railStripsAndHeadsSteps
+export const RAIL_PIECE = 16;
+
+/**
+ * railStrips and railHeads at once, sharing the offset polylines: a generator that adds one { positions, indices } per piece of
+ * RAIL_PIECE points to `parts.full` and `parts.heads` (small typed arrays of the exact size: appending to one big array made the browser copy it as it
+ * grew, up to 4 ms at a time), hands `spend` each piece's points (zuerich-step-work.js) and yields when it says the step is full.
+ */
+export function* railStripsAndHeadsSteps(track, parts, spend) {
+  if (spend(track.pts.length / 8)) yield;   // cutting the track into its drawn runs, a fraction of laying them out
+  for (const piece of railRunPieces(track, RAIL_PIECE)) {
+    parts.full.push(addRailStrips(piece, pieceSurface(piece, FULL_STRIPS), { vertex: 0, index: 0 }));
+    parts.heads.push(addRailHeads(piece, pieceSurface(piece, HEAD_STRIPS), { vertex: 0, index: 0 }));
+    if (spend(piece.points)) yield;
+  }
+}
+
+// The drawn track segments in a grid, built a track at a time (a generator): { near(x, z), tested }. near is the nearest
+// segment within reach as { d, y, raised }, or null; it reads the point's one grid cell (as gridQuery with radius 0, without its
+// Set) and adds the segments it tested to `tested`, the bed's unit of work (#1551 Task 20b).
+function* segmentIndexSteps(tracks, reach) {
   const grid = makeGrid(16);
   for (const track of tracks) {
     for (let i = 1; i < track.pts.length; i++) {
@@ -461,33 +755,69 @@ function segmentIndex(tracks, reach) {
       const [bx, bz] = track.pts[i];
       gridAddSegment(grid, ax, az, bx, bz, reach, { ax, az, bx, bz, ya: track.ys[i - 1], yb: track.ys[i], raised: track.raised[i - 1] || track.raised[i] });
     }
+    if (spend('point', track.pts.length)) yield;
   }
-  return (x, z) => {
-    let best = null;
-    for (const s of gridQuery(grid, x, z, 0)) {
+  const index = { tested: 0, near: null };
+  // The answer is one object that every call fills in again (callers read it at once): the bed asks about ten times per clipped
+  // edge, and a record per call was the bed's garbage. The grid cell of the last call is remembered (the bed's points come in runs).
+  const hit = { d: 0, y: 0, raised: false };
+  index.near = (x, z) => {
+    const segments = gridCellItems(grid, x, z);
+    index.tested += segments.length;
+    let bestD = Infinity;
+    for (const s of segments) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, len2 = dx * dx + dz * dz;
       const u = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / len2));
-      const d = Math.hypot(x - (s.ax + dx * u), z - (s.az + dz * u));
-      if (d <= reach && (!best || d < best.d)) best = { d, y: s.ya + (s.yb - s.ya) * u, raised: s.raised };
+      const ex = x - (s.ax + dx * u), ez = z - (s.az + dz * u);
+      const d = Math.sqrt(ex * ex + ez * ez);
+      if (d <= reach && d < bestD) {
+        bestD = d;
+        hit.d = d;
+        hit.y = s.ya + (s.yb - s.ya) * u;
+        hit.raised = s.raised;
+      }
     }
-    return best;
+    return bestD === Infinity ? null : hit;
   };
+  return index;
 }
 
-// The grid cells a track's drawn segments can reach, as "i,j" keys.
-function bedCells(tracks, origin, reach) {
+// A bed grid cell (or corner) (i, j) as one number: string keys made the bed's garbage collections take milliseconds at a time.
+const CELL_ROW = 65536;
+const CELL_OFFSET = 32768;
+const bedKey = (i, j) => (i + CELL_OFFSET) * CELL_ROW + (j + CELL_OFFSET);
+const bedCellI = (key) => Math.floor(key / CELL_ROW) - CELL_OFFSET;
+const bedCellJ = (key) => (key % CELL_ROW) - CELL_OFFSET;
+
+// The grid cells a track's drawn segments can reach, as bedKey numbers; a generator that yields between segments once a step is
+// full (each segment a point, each new cell a cell).
+function* bedCellSteps(tracks, origin, reach) {
   const cell = TRACK.bedCell;
   const cells = new Set();
   for (const track of tracks) {
     for (let k = 1; k < track.pts.length; k++) {
       if (track.hidden[k - 1] || track.hidden[k]) continue;
+      const before = cells.size;
       const [x0, z0, x1, z1] = boxOf([track.pts[k - 1], track.pts[k]]);
       for (let i = Math.floor((x0 - reach - origin.x0) / cell); i <= Math.floor((x1 + reach - origin.x0) / cell); i++) {
-        for (let j = Math.floor((z0 - reach - origin.z0) / cell); j <= Math.floor((z1 + reach - origin.z0) / cell); j++) cells.add(`${i},${j}`);
+        for (let j = Math.floor((z0 - reach - origin.z0) / cell); j <= Math.floor((z1 + reach - origin.z0) / cell); j++) cells.add(bedKey(i, j));
       }
+      if (spendPair('point', 1, 'cell', cells.size - before)) yield;
     }
   }
   return cells;
+}
+
+// The segments tested since the last report (the bed's unit of work), and the count starts again.
+function takeTested(segments) {
+  const tested = segments.tested;
+  segments.tested = 0;
+  return tested;
+}
+
+function cellInBox(origin, i, j, box) {
+  const x = origin.x0 + (i + 0.5) * TRACK.bedCell, z = origin.z0 + (j + 0.5) * TRACK.bedCell;
+  return x >= box.x0 && x < box.x1 && z >= box.z0 && z < box.z1;
 }
 
 /**
@@ -496,25 +826,61 @@ function bedCells(tracks, origin, reach) {
  * out of a TRACK.bedCell grid on the terrain's own lines (`origin`: the terrain header's x0 / z0), in the terrain's own triangles
  * (marching triangles on the distance to the nearest track), so with every vertex at least TRACK.bedLift over the ground the
  * whole of it is: the drawn ground never shows through. Under a track it lies level at the seat, at its edge on the ground.
+ * With `box` ({ x0, x1, z0, z1 }, on the grid's lines) only the cells whose centre lies in the half-open box are emitted: the bed of
+ * one tile, which the other tiles' beds complete exactly.
  */
-export function bedSurface(tracks, groundAt, origin) {
+export const bedSurface = (tracks, groundAt, origin, box = null) => finishSteps(bedSurfaceSteps(tracks, groundAt, origin, box));
+
+function finishSteps(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// A typed array that grows as numbers are added (#1551: the bed's numbers live outside the JS heap while the tile builds, so the
+// collector does not copy them over and over): add(value), length, and done() the exact array.
+function growingArray(Type, capacity = 4096) {
+  let data = new Type(capacity);
+  let length = 0;
+  return {
+    get length() { return length; },
+    add(value) {
+      if (length === data.length) {
+        const bigger = new Type(data.length * 2);
+        bigger.set(data);
+        data = bigger;
+      }
+      data[length++] = value;
+    },
+    done: () => data.slice(0, length)
+  };
+}
+
+/**
+ * bedSurface as a generator (#1551: the streamer may stop between steps) that returns the surface. It yields between grid cells
+ * once a step is full (zuerich-step-work.js): a cell counts once, and every track segment its distance tests read counts.
+ */
+export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   const cell = TRACK.bedCell;
   const reach = TRACK.bedHalf + 2 * cell;
-  const near = segmentIndex(tracks, reach);
-  const positions = [];
-  const indices = [];
-  const vertexIds = new Map();
+  const segments = yield* segmentIndexSteps(tracks, reach);
+  const near = segments.near;
+  const positions = growingArray(Float64Array);
+  const indices = growingArray(Uint32Array);
+  const vertexIds = new Map();   // corner vertices by bedKey
+  const edgeIds = new Map();     // crossing vertices by edgeKey (a number: a string per call was garbage)
   const corners = new Map();
 
   // How far inside the bed a point lies (negative: outside).
   const insideAt = (x, z) => TRACK.bedHalf - (near(x, z)?.d ?? reach);
 
   function corner(i, j) {
-    const key = `${i},${j}`;
+    const key = bedKey(i, j);
     let c = corners.get(key);
     if (!c) {
       const x = origin.x0 + i * cell, z = origin.z0 + j * cell;
-      corners.set(key, c = { key, x, z, inside: insideAt(x, z) });
+      corners.set(key, c = { key, i, j, x, z, inside: insideAt(x, z) });
     }
     return c;
   }
@@ -530,64 +896,94 @@ export function bedSurface(tracks, groundAt, origin) {
     return Math.max(ground, hit.y + (ground - hit.y) * shoulder);
   }
 
-  function vertex(key, x, z) {
-    let id = vertexIds.get(key);
+  function vertex(ids, key, x, z) {
+    let id = ids.get(key);
     if (id === undefined) {
       id = positions.length / 3;
-      positions.push(x, bedHeight(x, z) + TRACK.bedLift, z);
-      vertexIds.set(key, id);
+      positions.add(x);
+      positions.add(bedHeight(x, z) + TRACK.bedLift);
+      positions.add(z);
+      ids.set(key, id);
     }
     return id;
   }
 
-  const cornerVertex = (c) => vertex(c.key, c.x, c.z);
+  const cornerVertex = (c) => vertex(vertexIds, c.key, c.x, c.z);
+  // a grid edge by its lower corner and the step to the other one (the nine steps of a corner's neighbourhood)
+  const edgeKey = (a, b) => {
+    const from = a.key < b.key ? a : b, to = a.key < b.key ? b : a;
+    return from.key * 9 + (to.i - from.i + 1) * 3 + (to.j - from.j + 1);
+  };
 
   // Where the bed's edge crosses the grid edge a -> b (a inside, b outside): bisected on the distance itself, which is not
   // linear along the edge where a second track's bed comes close.
   function edgeVertex(a, b) {
-    const key = a.key < b.key ? `${a.key}|${b.key}` : `${b.key}|${a.key}`;
-    if (vertexIds.has(key)) return vertexIds.get(key);
+    const key = edgeKey(a, b);
+    if (edgeIds.has(key)) return edgeIds.get(key);
     let lo = 0, hi = 1;
     for (let step = 0; step < EDGE_BISECTIONS; step++) {
       const mid = (lo + hi) / 2;
       if (insideAt(a.x + (b.x - a.x) * mid, a.z + (b.z - a.z) * mid) >= 0) lo = mid;
       else hi = mid;
     }
-    return vertex(key, a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
+    return vertex(edgeIds, key, a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
   }
 
-  // One terrain triangle, clipped to the bed: the corners inside it and the crossings on its edges, in order.
-  function clipTriangle(tri) {
-    const ring = [];
-    tri.forEach((a, k) => {
-      const b = tri[(k + 1) % 3];
-      if (a.inside >= 0) ring.push(cornerVertex(a));
-      if ((a.inside >= 0) !== (b.inside >= 0)) ring.push(a.inside >= 0 ? edgeVertex(a, b) : edgeVertex(b, a));
-    });
+  // One edge a -> b of a terrain triangle, clipped to the bed: a if it is inside, then the crossing if the edge leaves or enters it.
+  function clipEdge(a, b, ring) {
+    if (a.inside >= 0) ring.push(cornerVertex(a));
+    if ((a.inside >= 0) !== (b.inside >= 0)) ring.push(a.inside >= 0 ? edgeVertex(a, b) : edgeVertex(b, a));
+  }
+
+  // The clipped triangle's ring as a fan of triangles.
+  function fan(ring) {
     for (let k = 2; k < ring.length; k++) {
-      if (ring[0] !== ring[k - 1] && ring[k - 1] !== ring[k] && ring[0] !== ring[k]) indices.push(ring[0], ring[k - 1], ring[k]);
+      if (ring[0] === ring[k - 1] || ring[k - 1] === ring[k] || ring[0] === ring[k]) continue;
+      indices.add(ring[0]);
+      indices.add(ring[k - 1]);
+      indices.add(ring[k]);
     }
   }
 
-  for (const key of bedCells(tracks, origin, TRACK.bedHalf)) {
-    const [i, j] = key.split(',').map(Number);
+  // One cell's two terrain triangles (the split of zuerich-terrain.js: (a, b, d) and (b, c, d)), each clipped to the bed: the corners
+  // inside it and the crossings on its edges, in order. An edge's crossing is ten distance tests, and in a dense yard each of those
+  // reads every segment of its cell, so the work is reported after each edge. The triangle and its ring are reused (no garbage per cell).
+  const tri = [null, null, null];
+  const ring = [];
+  for (const key of yield* bedCellSteps(tracks, origin, TRACK.bedHalf)) {
+    const i = bedCellI(key), j = bedCellJ(key);
+    if (box && !cellInBox(origin, i, j, box)) continue;
+    segments.tested = 0;
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
+    // in a dense yard one cell's distance tests (4 corners, up to 6 bisected edges) fill several steps: reported after the corners
+    // and after each edge of the two triangles
+    if (spendPair('cell', 1, 'segment', takeTested(segments))) yield;
     if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
-    clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
-    clipTriangle([b, c, d]);
+    for (let t = 0; t < 2; t++) {
+      tri[0] = t === 0 ? a : b;
+      tri[1] = t === 0 ? b : c;
+      tri[2] = d;
+      ring.length = 0;
+      for (let k = 0; k < 3; k++) {
+        clipEdge(tri[k], tri[(k + 1) % 3], ring);
+        if (spend('segment', takeTested(segments))) yield;
+      }
+      fan(ring);
+    }
   }
-  return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
+  return { positions: new Float32Array(positions.done()), indices: indices.done() };
 }
 
 // The stretches of a track that are off the terrain, with one sample of ground on either side: runs of { pts, ys }.
 function raisedRuns(track) {
   const runs = [];
+  const arcs = arcLengths(track.pts);
   for (let i = 0; i < track.pts.length; i++) {
     if (!track.raised[i] || track.hidden[i]) continue;
     let end = i;
     while (end + 1 < track.pts.length && track.raised[end + 1] && !track.hidden[end + 1]) end++;
     const from = Math.max(0, i - 1), to = Math.min(track.pts.length - 1, end + 1);
-    if (to > from) runs.push({ pts: track.pts.slice(from, to + 1), ys: track.ys.slice(from, to + 1) });
+    if (to > from) runs.push({ pts: track.pts.slice(from, to + 1), ys: track.ys.slice(from, to + 1), at: arcs[from] });
     i = end;
   }
   return runs;
@@ -600,7 +996,7 @@ function raisedRuns(track) {
 export function deckSlabs(tracks, out = { positions: [], indices: [] }) {
   const half = TRACK.bedHalf;
   for (const track of tracks) {
-    for (const run of raisedRuns(track)) {
+    for (const run of raisedRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
       const row = (offset, drop) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] - drop, p[1]]);
       strip(row(-half, SLAB_SINK), row(half, SLAB_SINK), out);     // top
       strip(row(half, TRACK.slab), row(-half, TRACK.slab), out);   // underside
@@ -611,25 +1007,42 @@ export function deckSlabs(tracks, out = { positions: [], indices: [] }) {
   return out;
 }
 
-const cellKey = (x, z, size) => `${Math.floor(x / size)},${Math.floor(z / size)}`;
+// A chunk cell (i, j) as one number for the maps, and as the `i,j` name the chunks carry (#1551: a name per sleeper or triangle was garbage).
+const chunkKey = (i, j) => (i + CELL_OFFSET) * CELL_ROW + (j + CELL_OFFSET);
+
+// #1551 Task 20b: sleepers or triangles handled between two checks of the step budget
+const CHUNK = 512;
 
 /**
  * The sleepers sorted into square cells `size` wide: [{ cell, spots, centre: [x, y, z], radius }], centre and radius the sphere that
  * holds every sleeper of the chunk, for the renderer's culling and for chunkInReach.
  */
-export function chunkSpots(spots, size = TRACK.chunk) {
+export const chunkSpots = (spots, size = TRACK.chunk) => finishSteps(chunkSpotSteps(spots, size));
+
+/** chunkSpots as a generator: it yields once a step is full (zuerich-step-work.js, each sleeper counted when sorted and when measured). */
+export function* chunkSpotSteps(spots, size = TRACK.chunk) {
   const cells = new Map();
-  for (const spot of spots) {
-    const key = cellKey(spot.x, spot.z, size);
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push(spot);
+  for (let start = 0; start < spots.length; start += CHUNK) {
+    const end = Math.min(spots.length, start + CHUNK);
+    for (let k = start; k < end; k++) {
+      const spot = spots[k];
+      const i = Math.floor(spot.x / size), j = Math.floor(spot.z / size);
+      const key = chunkKey(i, j);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, cell = { cell: `${i},${j}`, spots: [] });
+      cell.spots.push(spot);
+    }
+    if (spend('sleeper', end - start)) yield;
   }
-  return [...cells].map(([cell, inCell]) => {
+  const chunks = [];
+  for (const { cell, spots: inCell } of cells.values()) {
     const mid = (pick) => (Math.min(...inCell.map(pick)) + Math.max(...inCell.map(pick))) / 2;
     const centre = [mid((spot) => spot.x), mid((spot) => spot.y), mid((spot) => spot.z)];
     const far = Math.max(...inCell.map((spot) => Math.hypot(spot.x - centre[0], spot.y - centre[1], spot.z - centre[2])));
-    return { cell, spots: inCell, centre, radius: far + TRACK.sleeper.length / 2 };
-  });
+    chunks.push({ cell, spots: inCell, centre, radius: far + TRACK.sleeper.length / 2 });
+    if (spend('sleeper', inCell.length)) yield;
+  }
+  return chunks;
 }
 
 /** Is any of the chunk within `reach` metres of the eye [x, y, z]? */
@@ -641,21 +1054,45 @@ export function chunkInReach(chunk, eye, reach = TRACK.sleeperReach) {
  * A surface { positions, indices } cut into one surface { cell, positions, indices } per square cell `size` wide, each triangle
  * in the cell its centre lies in, each chunk with its own vertices. The triangles are the same; the renderer can skip the chunks out of view.
  */
-export function chunkSurface(surface, size = TRACK.chunk) {
-  const { positions, indices } = surface;
+export const chunkSurface = (surface, size = TRACK.chunk) => finishSteps(chunkSurfaceSteps(surface, size));
+
+/**
+ * chunkSurface as a generator: it yields once a step is full (zuerich-step-work.js, CHUNK triangles at a time). `surface` may also
+ * be a list of surfaces: they are chunked as the one surface they make end to end.
+ */
+export function* chunkSurfaceSteps(surface, size = TRACK.chunk) {
   const cells = new Map();
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
-    const key = cellKey((positions[a] + positions[b] + positions[c]) / 3, (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3, size);
-    if (!cells.has(key)) cells.set(key, { positions: [], indices: [], local: new Map() });
-    const cell = cells.get(key);
-    for (const index of [indices[t], indices[t + 1], indices[t + 2]]) {
-      if (!cell.local.has(index)) {
-        cell.local.set(index, cell.positions.length / 3);
-        cell.positions.push(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]);
+  let base = 0;
+  for (const { positions, indices } of Array.isArray(surface) ? surface : [surface]) {
+    for (let start = 0; start < indices.length; start += 3 * CHUNK) {
+      const end = Math.min(indices.length, start + 3 * CHUNK);
+      for (let t = start; t < end; t += 3) {
+        const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3;
+        const i = Math.floor((positions[a] + positions[b] + positions[c]) / 3 / size);
+        const j = Math.floor((positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3 / size);
+        const key = chunkKey(i, j);
+        let cell = cells.get(key);
+        if (!cell) cells.set(key, cell = { cell: `${i},${j}`, positions: growingArray(Float64Array, 768), indices: growingArray(Uint32Array, 768), local: new Map() });
+        addChunkVertex(cell, base, indices[t], positions);
+        addChunkVertex(cell, base, indices[t + 1], positions);
+        addChunkVertex(cell, base, indices[t + 2], positions);
       }
-      cell.indices.push(cell.local.get(index));
+      if (spend('triangle', (end - start) / 3)) yield;
     }
+    base += positions.length / 3;
   }
-  return [...cells].map(([cell, { positions: own, indices: triangles }]) => ({ cell, positions: own, indices: triangles }));
+  return [...cells.values()].map(({ cell, positions: own, indices: triangles }) => ({ cell, positions: own.done(), indices: triangles.done() }));
+}
+
+// A vertex of the surface (`index`, in the surface that starts at `base`) in the chunk: copied the first time, then shared.
+function addChunkVertex(cell, base, index, positions) {
+  let local = cell.local.get(base + index);
+  if (local === undefined) {
+    local = cell.positions.length / 3;
+    cell.local.set(base + index, local);
+    cell.positions.add(positions[index * 3]);
+    cell.positions.add(positions[index * 3 + 1]);
+    cell.positions.add(positions[index * 3 + 2]);
+  }
+  cell.indices.add(local);
 }
