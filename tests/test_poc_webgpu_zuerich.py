@@ -674,6 +674,7 @@ def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     assert expected["group"] == "Bahnhöfe"
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Zürich Stadelhofen'", timeout=300000)   # the tiles load first
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["pose"]["x"], moved["z"] - expected["pose"]["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Zürich Stadelhofen"
