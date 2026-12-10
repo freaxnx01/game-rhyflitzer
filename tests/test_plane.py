@@ -176,6 +176,38 @@ def test_a_run_with_the_plane_is_not_counted(server):
 
 
 @needs_world
+def test_b_looks_back_in_the_plane(server):
+    """#1675: hold B -- the plane's chase cam snaps in front of it, looking back; release -- back behind."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        ahead = "() => { const c = window.__mm.cam(), th = window.__mm.plane().th; return c.d[0] * Math.cos(th) + c.d[2] * Math.sin(th); }"
+        looks_back = "() => { const c = window.__mm.cam(), th = window.__mm.plane().th; return c.look[0] * Math.cos(th) + c.look[2] * Math.sin(th); }"
+        step = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+        page.evaluate(step, 240)               # boarding sits right after a jump cut: let the chase ease in from wherever it was
+        behind = page.evaluate(ahead)
+        page.keyboard.down("KeyB")
+        page.evaluate(step, 1)                 # the snap frame: in front at once, no swing through the plane
+        front_snap = page.evaluate(ahead)
+        snap_look = page.evaluate(looks_back)
+        page.evaluate(step, 30)
+        front_held = page.evaluate(ahead)
+        held_look = page.evaluate(looks_back)
+        page.keyboard.up("KeyB")
+        page.evaluate(step, 1)                 # snapped back behind at once
+        behind_again = page.evaluate(ahead)
+        b.close()
+    assert behind < -5, behind
+    assert front_snap > 5, front_snap
+    assert snap_look < 0, snap_look
+    assert front_held > 5, front_held
+    assert held_look < 0, held_look
+    assert behind_again < -5, behind_again
+    assert errors == []
+
+
+@needs_world
 def test_ctrl_y_hides_the_plane_and_it_cannot_be_boarded(server):
     errors = []
     with sync_playwright() as p:

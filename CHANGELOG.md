@@ -16,6 +16,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-10 20:11` Hold <kbd>B</kbd> in the **Super Cub** to **look back**, like in the car and the helicopter.
+
 - `2026-12-10 19:37` A running **Advent gift** now shows as a small **chip** at the top left with its **countdown** (for example 🚀 Turbo 1:12) and the door message says it **works right away**.
 
 - `2026-12-10 14:00` „Sisslerfeld morgen“ hat zwei neue **Rheinquerungen**: eine **Strassenbrücke bei Sisseln** und einen **Übergang Stein–Bad Säckingen**, der nur für **Bus, Velo und Fussgänger** ausgeschildert ist — mit dem Auto geht es trotzdem drüber, wie über die Holzbrücke. Beide stehen nur in der Zukunft; die Tafeln und der Abschnitt „Über das Spiel“ nennen den Plan und sagen, dass die **Lage geschätzt** ist.
