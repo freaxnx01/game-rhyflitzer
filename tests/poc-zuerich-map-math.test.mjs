@@ -139,3 +139,49 @@ test('rollingLayer_recentresAfter300m', () => {
   assert.equal(layer.needsRecentre({ x: 400, z: 50 }), true);
   assert.equal(layer.needsRecentre({ x: 100 + 250, z: 50 + 250 }), true);   // 354 m away diagonally
 });
+
+// #1551 fix round 1: the minimap's layer is painted in bounded steps, the big map's layers once
+import { rollingPaintSteps, createBigMapLayer } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+const fakeCtx = () => {
+  const calls = { fillRect: 0, fill: 0, stroke: 0 };
+  const noop = () => {};
+  const ctx = new Proxy({}, {
+    get: (target, name) => (name === 'calls' ? calls : name in calls ? () => { calls[name]++; } : noop),
+    set: () => true
+  });
+  return ctx;
+};
+
+test('rollingPaintSteps_manyItems_everyStepIsBoundedByTheChunk', () => {
+  const ring = [[0, 0], [1, 0], [1, 1]];
+  const view = {
+    waterRingsNear: () => [ring, ring],
+    roadsNear: () => Array.from({ length: 1000 }, () => ({ pts: ring, w: 7 })),
+    buildingsNear: () => Array.from({ length: 2500 }, () => ({ ring }))
+  };
+  const job = rollingPaintSteps({ ctx: fakeCtx(), view, centre: { x: 0, z: 0 }, chunk: 100 });
+  const counts = [];
+  let step = job.next();
+  while (!step.done) { counts.push(step.value); step = job.next(); }
+  assert.ok(counts.every((n) => n <= 100 || n === 2), counts.join());   // 2 = the water rings of the first step
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), 2 + 1000 + 2500);   // all work done, once
+  assert.ok(counts.length >= 10 + 25);
+  assert.equal(step.value.w, 1200);
+});
+
+test('createBigMapLayer_roadsArriveLater_staticLayersPaintedOnce', () => {
+  const ctx = fakeCtx();
+  const far = { '0_0': [[0, 0, 10, 10, 0, 0, 5], [20, 0, 10, 10, 0, 0, 5]], '1_0': [[40, 0, 10, 10, 0, 0, 5]] };
+  const frame = { x0: -4376, x1: 4124, z0: -2628, z1: 3872 };
+  const view = { water: [{ rings: [[[0, 0], [1, 0], [1, 1]]] }] };
+  const layer = createBigMapLayer({ frame, view, far, makeLayer: () => ({ layer: {}, ctx }) });
+  layer.paintStatic();
+  const farBoxes = ctx.calls.fillRect;
+  assert.equal(farBoxes, 3);
+  layer.addRoads({ roads: [{ w: 8, p: [0, 0, 10, 10] }] });
+  assert.equal(ctx.calls.fillRect, farBoxes);   // the far boxes were not drawn again
+  assert.deepEqual(layer.paints, { static: 1, roads: 1 });
+  assert.equal(layer.layout.w, 2125);
+  assert.equal(layer.layout.h, 1625);
+});

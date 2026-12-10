@@ -7,6 +7,8 @@ import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, 
 const ROLLING_SPAN = 1200;      // m the minimap's rolling layer covers, at 1 px per metre
 const ROLLING_RECENTRE = 300;   // m the car may drift from the layer's centre before it is painted again
 const REPAINT_MS = 1500;        // the layer follows streaming tiles at most this often
+const PAINT_CHUNK = 120;        // roads or buildings drawn per paint step
+const PAINT_STEPS_PER_FRAME = 2;        // the layer follows streaming tiles at most this often
 const BIG_PX_PER_M = 0.25;      // the big map's layer: 2125 x 1625 px for the 8500 x 6500 m frame
 const MINI_SPAN = 400;          // m the minimap shows
 const MINI_CSS = 200;           // px
@@ -55,26 +57,47 @@ function paintBuildings(ctx, buildings, layout) {
   ctx.fill();
 }
 
+function clearLayer(ctx, width, height) {
+  ctx.fillStyle = COLORS.ground;
+  ctx.fillRect(0, 0, width, height);
+}
+
 function newLayer(width, height) {
   const layer = document.createElement('canvas');
   layer.width = width;
   layer.height = height;
   const ctx = layer.getContext('2d');
-  ctx.fillStyle = COLORS.ground;
-  ctx.fillRect(0, 0, width, height);
+  clearLayer(ctx, width, height);
   return { layer, ctx };
 }
 
-/** The minimap's rolling layer around `centre`: water, roads and buildings of the loaded tiles. */
-function paintRolling(view, centre) {
-  const size = ROLLING_SPAN;
-  const { layer, ctx } = newLayer(size, size);
-  const layout = { box: miniView(centre, ROLLING_SPAN), w: size, h: size };
+/**
+ * The minimap's rolling layer around `centre` as a job: water, roads and buildings of the loaded tiles painted into `ctx`
+ * (a canvas of ROLLING_SPAN px, cleared first). Each `next()` does one bounded step and yields the number of items it drew
+ * (at most `chunk`), so the caller can spend a counted amount of work per frame; the job is done when `next().done`.
+ */
+export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK }) {
+  const layout = { box: miniView(centre, ROLLING_SPAN), w: ROLLING_SPAN, h: ROLLING_SPAN };
   const reach = ROLLING_SPAN * Math.SQRT1_2;
-  paintWater(ctx, view.waterRingsNear(centre.x, centre.z, reach), layout);
-  paintRoads(ctx, view.roadsNear(centre.x, centre.z, reach), layout, 1);
-  paintBuildings(ctx, view.buildingsNear(centre.x, centre.z, reach), layout);
-  return { layer, layout };
+  clearLayer(ctx, ROLLING_SPAN, ROLLING_SPAN);
+  const rings = view.waterRingsNear(centre.x, centre.z, reach);
+  paintWater(ctx, rings, layout);
+  yield rings.length;
+  const roads = view.roadsNear(centre.x, centre.z, reach);
+  yield 0;
+  for (let k = 0; k < roads.length; k += chunk) {
+    const part = roads.slice(k, k + chunk);
+    paintRoads(ctx, part, layout, 1);
+    yield part.length;
+  }
+  const buildings = view.buildingsNear(centre.x, centre.z, reach);
+  yield 0;
+  for (let k = 0; k < buildings.length; k += chunk) {
+    const part = buildings.slice(k, k + chunk);
+    paintBuildings(ctx, part, layout);
+    yield part.length;
+  }
+  return layout;
 }
 
 function paintFarBoxes(ctx, far, layout) {
@@ -134,16 +157,28 @@ function fitCanvas(canvas, cssWidth, cssHeight = cssWidth) {
   return ratio;
 }
 
-/** The whole frame as one layer: global water and the far boxes now, the roads once `map` (map.json) has arrived. */
-function paintBigLayer(frame, view, far, map) {
+/**
+ * The big map's layer: the whole frame at 0.25 px/m. `paintStatic()` draws global water and the far boxes once, `addRoads(map)`
+ * draws map.json's roads on top when they arrive (nothing is painted twice). `paints` counts the passes, for the tests.
+ */
+export function createBigMapLayer({ frame, view, far, makeLayer = newLayer }) {
   const w = Math.round((frame.x1 - frame.x0) * BIG_PX_PER_M);
   const h = Math.round((frame.z1 - frame.z0) * BIG_PX_PER_M);
-  const { layer, ctx } = newLayer(w, h);
+  const { layer, ctx } = makeLayer(w, h);
   const layout = { box: frame, w, h };
-  paintWater(ctx, view.water.flatMap((body) => body.rings), layout);
-  paintFarBoxes(ctx, far, layout);
-  if (map) paintMapRoads(ctx, map.roads, layout);
-  return { layer, layout };
+  const paints = { static: 0, roads: 0 };
+  return {
+    layer, layout, paints,
+    paintStatic() {
+      paints.static++;
+      paintWater(ctx, view.water.flatMap((body) => body.rings), layout);
+      paintFarBoxes(ctx, far, layout);
+    },
+    addRoads(map) {
+      paints.roads++;
+      paintMapRoads(ctx, map.roads, layout);
+    }
+  };
 }
 
 /**
@@ -154,46 +189,62 @@ function paintBigLayer(frame, view, far, map) {
 export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, onBeam = () => {} }) {
   const aspect = (frame.x1 - frame.x0) / (frame.z1 - frame.z0);
   const rolling = rollingLayer({ span: ROLLING_SPAN, recentre: ROLLING_RECENTRE });
-  let rollingPaint = null;
+  let rollingPaint = null;   // the finished layer being shown: { layer, layout }
+  const backCanvases = [newLayer(ROLLING_SPAN, ROLLING_SPAN), newLayer(ROLLING_SPAN, ROLLING_SPAN)];
+  let job = null;            // the layer being painted into the other canvas: { steps, centre, target }
   let rollingDirty = false;
   let lastPaint = -Infinity;
   world.onChange(() => { rollingDirty = true; });
   let bigPaint = null;
-  let mapLoading = false;
   const miniCtx = mini.getContext('2d');
   const bigCtx = big.getContext('2d');
   let mode = 'mini';
   let lastCar = { x: 0, z: 0, th: 0 };
   let full = false;   // Tab held: the map fills the screen, whatever `mode` is
 
-  function repaintRolling(car, now) {
-    rolling.recentre(car);
-    rollingPaint = paintRolling(view, rolling.centre);
+  const idleCanvas = () => backCanvases.find((canvas) => canvas.layer !== rollingPaint?.layer);
+
+  function startRepaint(car, now) {
+    const target = idleCanvas();
+    job = { steps: rollingPaintSteps({ ctx: target.ctx, view, centre: { x: car.x, z: car.z } }), centre: { x: car.x, z: car.z }, target };
     rollingDirty = false;
     lastPaint = now;
   }
 
-  function refreshRolling(car) {
-    const now = performance.now();
-    if (rollingPaint === null || rolling.needsRecentre(car) || (rollingDirty && now - lastPaint >= REPAINT_MS)) repaintRolling(car, now);
+  // a bounded amount of the running job per frame; the old layer stays on screen until the new one is complete, then they swap
+  function stepRepaint() {
+    for (let n = 0; job && n < PAINT_STEPS_PER_FRAME; n++) {
+      const step = job.steps.next();
+      if (!step.done) continue;
+      rolling.recentre(job.centre);
+      rollingPaint = { layer: job.target.layer, layout: step.value };
+      job = null;
+    }
   }
 
-  // the big map's layer is painted when first needed; map.json (the roads) is fetched then and painted over it on arrival
+  function refreshRolling(car) {
+    const now = performance.now();
+    if (!job && (rollingPaint === null || rolling.needsRecentre(car) || (rollingDirty && now - lastPaint >= REPAINT_MS))) startRepaint(car, now);
+    stepRepaint();
+  }
+
+  // the big map's layer is painted when first needed (water and far boxes, once); map.json's roads are added on arrival
   function ensureBigLayer() {
     if (bigPaint) return;
-    bigPaint = paintBigLayer(frame, view, far, null);
-    if (mapLoading) return;
-    mapLoading = true;
-    fetchMap().then((map) => { bigPaint = paintBigLayer(frame, view, far, map); }, (error) => console.warn('map.json did not load, the big map has no roads', error));
+    bigPaint = createBigMapLayer({ frame, view, far });
+    bigPaint.paintStatic();
+    fetchMap().then((map) => bigPaint.addRoads(map), (error) => console.warn('map.json did not load, the big map has no roads', error));
   }
 
   function drawMini(car) {
     refreshRolling(car);
     const pixels = Math.round(MINI_CSS * fitCanvas(mini, MINI_CSS));
-    const src = blitRect(miniView(car, MINI_SPAN), rollingPaint.layout);
     miniCtx.fillStyle = COLORS.ground;
     miniCtx.fillRect(0, 0, pixels, pixels);
-    miniCtx.drawImage(rollingPaint.layer, src.sx, src.sy, src.sw, src.sh, 0, 0, pixels, pixels);
+    if (rollingPaint) {   // until the first layer is complete the minimap shows the ground
+      const src = blitRect(miniView(car, MINI_SPAN), rollingPaint.layout);
+      miniCtx.drawImage(rollingPaint.layer, src.sx, src.sy, src.sw, src.sh, 0, 0, pixels, pixels);
+    }
     drawArrow(miniCtx, pixels / 2, pixels / 2, car.th, pixels * 0.07);
     miniCtx.fillStyle = COLORS.ink;
     miniCtx.font = `bold ${Math.round(pixels * 0.08)}px system-ui, sans-serif`;
