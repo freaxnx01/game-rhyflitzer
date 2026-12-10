@@ -14,8 +14,8 @@ READY = ("() => window.__mm && window.__mm.futureCrossings && window.__mm.sim"
          " && document.querySelector('#worldstatus')?.textContent")
 T = 300000
 # where the car starts its drive: a point on each crossing's south approach, and how far down the chain it must get
-DRIVES = {"sisseln": {"at": (1358.9, -172.0), "past": -700.0, "secs": 60},
-          "stein": {"at": (-844.1, -334.0), "past": -790.0, "secs": 60}}
+DRIVES = {"sisseln": {"at": (1358.9, -172.0), "past": -705.0, "secs": 45},
+          "stein": {"at": (-844.1, -334.0), "past": -800.0, "secs": 45}}
 
 
 def boot(p, server):
@@ -57,14 +57,15 @@ def ground(page, x, z):
     return page.evaluate("([x, z]) => window.__mm.ground(x, z, 1e4)", [x, z])
 
 
-def drive(page, x, z, th, secs, step=0.25):
-    """Hold the gas from (x, z) and report every quarter second: the car's spot, its height and its deck."""
+def drive(page, x, z, th, past, secs, step=0.25):
+    """Hold the gas from (x, z) and report every quarter second: the car's spot, its height and its deck.
+    The drive stops the moment it is past `past` -- driving on for another kilometre only wrecks the car."""
     return page.evaluate(
-        """([x, z, th, secs, step]) => { window.__mm.place(x, z, th); const out = [];
+        """([x, z, th, past, secs, step]) => { window.__mm.place(x, z, th); const out = [];
             for (let i = 0; i < secs / step; i++) { window.__mm.step(step, ['KeyW']); const c = window.__mm.car();
-              out.push([c.x, c.z, c.y, c.bridge]); }
+              out.push([c.x, c.z, c.y, c.bridge]); if (c.z <= past) break; }
             return out; }""",
-        [x, z, th, secs, step])
+        [x, z, th, past, secs, step])
 
 
 @needs_world
@@ -83,7 +84,7 @@ def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
             for i, d in ds.items():
                 x, z = DRIVES[i]["at"]
                 th = math.atan2(d["a"][1] - z, d["a"][0] - x)   # down the approach, towards the deck's near end
-                runs[i] = drive(page, x, z, th, DRIVES[i]["secs"])
+                runs[i] = drive(page, x, z, th, DRIVES[i]["past"], DRIVES[i]["secs"])
             page.evaluate("() => window.__mm.setFuture(false)")
             back = {i: ground(page, *middle(d)) for i, d in ds.items()}
             after = page.evaluate("() => window.__mm.futureCrossings()")
