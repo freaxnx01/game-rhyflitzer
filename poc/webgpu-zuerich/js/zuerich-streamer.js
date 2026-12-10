@@ -33,7 +33,8 @@ function layerValue(layer, t) {
 /**
  * createStreamer({world, grid, distances, fetchTile, buildTile, buildTileBuildings, disposeTile, scene, coarseMeshes, farCity,
  * fade, now, budgetMs = 4, parallel = 4, removePerFrame = 2}).
- * - `fetchTile(id) -> Promise<{json, zth}>`; the files go to `world.addTile` as the first step of the tile's build job.
+ * - `fetchTile(id) -> Promise<{json, zth}>`; the files go to `world.addTileSteps` (a generator) as the first steps of the tile's
+ *   build job.
  * - `buildTile(record, world)` / `buildTileBuildings(record, world)` are generators that yield between bounded steps and return
  *   the group (the page binds materials and stages); `disposeTile(group)` frees a removed group of either layer.
  * - `coarseMeshes` / `farCity`: Map<id, {visible}>. A tile's coarse ground hides once its detail fade is 1 and shows again before
@@ -148,7 +149,7 @@ export function createStreamer({
   }
 
   function* detailJob(layer) {
-    world.addTile(layer.id, layer.files);
+    yield* world.addTileSteps(layer.id, layer.files);
     layer.files = null;
     yield;
     return yield* buildTile(world.tile(layer.id), world);

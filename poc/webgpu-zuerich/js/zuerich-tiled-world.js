@@ -52,23 +52,41 @@ function cellRange(grid) {
 
 const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <= z1 && box.z1 >= z0;
 
-function buildTile(id, { json, zth }, grid, terrainAt) {
+// #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
+// the densest tiles, and they were one step.
+function* buildTileSteps(id, { json, zth }, grid, terrainAt) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   const { i, j } = parseTileId(id);
+  const heights = parseZth(zth);
+  yield;
   const roadGrid = buildRoadGrid(data.roads);
+  const roadCells = cellRange(roadGrid);
+  yield;
+  const buildingsNear = ringIndex(data.buildings, (building) => building.ring, BUILDING_CELL);
+  yield;
+  const roadsNear = roadIndex(data.roads);
+  yield;
   return {
-    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights: parseZth(zth) },
+    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights },
     reach: reachOf(data),
     roadGrid,
-    roadCells: cellRange(roadGrid),
-    buildingsNear: ringIndex(data.buildings, (building) => building.ring, BUILDING_CELL),
-    roadsNear: roadIndex(data.roads),
+    roadCells,
+    buildingsNear,
+    roadsNear,
     bridges: bridgesFromPieces(data.bridges, terrainAt)
   };
 }
 
+function finish(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 /**
  * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth}) / removeTile(id),
+ * addTileSteps(id, files) (addTile as a generator: the tile's indexes are built over a few steps and it joins the world at the end),
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
  * `global` the global JSON (water), `index` the tile index (its frame is the view's box).
@@ -94,6 +112,15 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
       resolve();
       return false;
     });
+  }
+
+  function* addTileSteps(id, files) {
+    if (tiles.has(id)) removeTile(id);
+    const tile = yield* buildTileSteps(id, files, grid, field.heightAt);
+    tiles.set(id, tile);
+    field.addTile(id, tile.record.heights);
+    emit({ added: [id], removed: [] });
+    settleWaiters();
   }
 
   function nearestRoadAt(x, z) {
@@ -163,13 +190,9 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
     water,
     bridges,
     addTile(id, files) {
-      if (tiles.has(id)) removeTile(id);
-      const tile = buildTile(id, files, grid, field.heightAt);
-      tiles.set(id, tile);
-      field.addTile(id, tile.record.heights);
-      emit({ added: [id], removed: [] });
-      settleWaiters();
+      finish(addTileSteps(id, files));
     },
+    addTileSteps,
     removeTile,
     loadedIds: () => [...tiles.keys()],
     tile: (id) => tiles.get(id)?.record ?? null,

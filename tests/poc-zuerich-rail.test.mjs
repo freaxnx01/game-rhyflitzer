@@ -10,7 +10,8 @@ import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-gri
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
-import { buildRailTile } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
+import { buildRailTile, railTileSteps } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
+import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 import {
   TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
@@ -520,17 +521,20 @@ test('cutRail_ysInterpolatedAtCut', () => {
 });
 
 // #1551 Task 15: the rail meshes per tile. three.js is not installed in node: tiny fakes through the `lib` argument.
+// Task 20b: the fakes count what three would do in one go -- the vertices computeVertexNormals goes over, the instances an
+// InstancedMesh's constructor fills with identity matrices.
+const threeWork = { normals: 0, instances: 0 };
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
   constructor() { this.attributes = {}; this.index = null; }
   getAttribute(name) { return this.attributes[name]; }
   setAttribute(name, attribute) { this.attributes[name] = attribute; }
   setIndex(attribute) { this.index = attribute; }
-  computeVertexNormals() {}
+  computeVertexNormals() { threeWork.normals += this.getAttribute('position').count; }
   computeBoundingSphere() { this.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 1 }; }
 }
 class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
-class FakeInstanced extends FakeMesh { constructor(geometry, material, count) { super(geometry, material); this.count = count; } }
+class FakeInstanced extends FakeMesh { constructor(geometry, material, count) { super(geometry, material); this.count = count; threeWork.instances += count; } }
 class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
 class FakeMatrix { compose() { return this; } toArray() {} }
 class FakeVector { constructor(...v) { this.v = v; } set() { return this; } }
@@ -598,6 +602,41 @@ test('railTile_materialsFromCache', () => {
   for (const key of after) assert.match(key, /^detail:rail\//);
   buildTileOf(second, materials);
   assert.deepEqual([...materials.keys].sort(), [...after].sort());
+});
+
+// #1551 Task 20b: the HB track field took 126 ms in one step in the browser (the whole bed meshed and its normals computed at
+// once, every rail sorted into chunks at once, 37 000 sleeper instances filled with identity matrices). Now every step does
+// bounded work: what the builder reports (zuerich-step-work.js) stays within one step plus the report that crossed it, no single
+// report is more than a step, and three never gets more than a step's vertices to do in one call. The work that used to hide in
+// the long steps is counted: every rail geometry's normals, every sleeper sorted and composed, the bed's distance tests.
+test('railTile_stepsAreBoundedByWork', () => {
+  const id = [...cut.keys()].reduce((best, key) => (cut.get(key).tracks.length > cut.get(best).tracks.length ? key : best));
+  const [i, j] = id.split('_').map(Number);
+  const steps = railTileSteps(cut.get(id), viewOf, stubCache(), j * FIXTURE_GRID.cols + i, tileBoxOf(id), fakeLib);
+  const total = {};
+  let count = 0;
+  let group = null;
+  while (!group) {
+    resetStepTally();
+    threeWork.normals = 0;
+    threeWork.instances = 0;
+    const step = steps.next();
+    const units = JSON.stringify(stepTally.units);
+    assert.ok(stepTally.largest <= 1, `${id} step ${count}: one report of ${stepTally.largest} steps (${units})`);
+    assert.ok(stepTally.load <= 1 + stepTally.largest, `${id} step ${count}: ${stepTally.load} steps of work (${units})`);
+    const three = threeWork.normals + threeWork.instances;
+    assert.ok(three <= STEP_WORK.vertex, `${id} step ${count}: three did ${threeWork.normals} normals, ${threeWork.instances} instances`);
+    for (const [kind, n] of Object.entries(stepTally.units)) total[kind] = (total[kind] ?? 0) + n;
+    count++;
+    if (step.done) group = step.value;
+  }
+  const geometries = group.children.filter((mesh) => !mesh.count && mesh.geometry.index);
+  const triangles = geometries.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
+  assert.ok(triangles > 10000, `${triangles} triangles in the HB field's rail meshes`);
+  assert.ok(total.normal >= triangles, `${total.normal} normals counted for ${triangles} triangles`);
+  assert.ok(total.sleeper >= 2 * group.userData.stats.sleepers, `${total.sleeper} sleeper units for ${group.userData.stats.sleepers} sleepers`);
+  assert.ok(total.segment > 0 && total.cell > 0, 'the bed counts its distance tests and cells');
+  assert.ok(count > 20, `${count} steps`);
 });
 
 test('railTile_statsAndUserData', () => {

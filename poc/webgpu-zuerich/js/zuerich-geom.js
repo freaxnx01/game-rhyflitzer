@@ -1,6 +1,8 @@
 // PoC Sisseln (#987): geometry data for the Sisseln slice -- terrain sampling, road ribbons, street-lamp placement
 // and seeded scatter inside a polygon. Pure: no three.js, no DOM, so node --test can load it.
 
+import { spend } from './zuerich-step-work.js';
+
 // Street lamps stand along roads of class residential and above; service roads, tracks and paths stay dark.
 const LAMP_CLASSES = new Set([
   'motorway', 'motorway_link',
@@ -179,6 +181,18 @@ function seededRandom(seed) {
 
 /** `density` points per square metre of the ring's bounding box, keeping only those inside the ring. */
 export function scatterInRing(ring, density, seed) {
+  const steps = scatterInRingSteps(ring, density, seed);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// #1551 Task 20b: tries between two checks of the step budget
+const SCATTER_CHUNK = 256;
+
+/** scatterInRing as a generator (#1551 Task 20b): it yields once a step is full, each try counting the ring's edges it tests. */
+export function* scatterInRingSteps(ring, density, seed) {
   if (ring.length < 3) return [];
   let minX = Infinity;
   let maxX = -Infinity;
@@ -197,6 +211,7 @@ export function scatterInRing(ring, density, seed) {
     const x = minX + random() * (maxX - minX);
     const z = minZ + random() * (maxZ - minZ);
     if (pointInRing(x, z, ring)) points.push({ x, z });
+    if ((i + 1) % SCATTER_CHUNK === 0 && spend('edge', SCATTER_CHUNK * ring.length)) yield;
   }
   return points;
 }

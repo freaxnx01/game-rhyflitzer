@@ -6,7 +6,8 @@
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
-import { capSurface, surfaceGeometry, finish } from './zuerich-surface.js';
+import { capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { startStep } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
 
@@ -276,12 +277,13 @@ const STRUCTURES = [
  * that yields between bounded steps; buildBridgeTile runs it to the end.
  */
 export function* bridgeTileSteps(pieces, areas, groundAt, materials, cell, lib = threeLib) {
+  startStep();
   const buffers = yield* bridgeBufferSteps(pieces, areas, groundAt, lib);
   const group = new lib.THREE.Group();
   group.name = 'bridges';
   for (const [name, kind, colour, roughness] of STRUCTURES) {
     const material = materials.get(`bridge/structure/${kind}`, 'detail', () => city.createStructureMaterial(colour, roughness));
-    const geometry = surfaceGeometry({ ...buffers[kind], uvs: null }, cell, lib);
+    const geometry = yield* surfaceGeometrySteps({ ...buffers[kind], uvs: null }, cell, lib);
     if (!geometry) continue;
     const mesh = new lib.THREE.Mesh(geometry, material);
     mesh.name = name;

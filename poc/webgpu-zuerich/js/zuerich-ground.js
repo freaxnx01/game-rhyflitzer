@@ -8,7 +8,8 @@ import { heightAt, roadRibbon, pointInRing } from './zuerich-geom.js';
 import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
 import { buildParkIndex, parkGroundAt } from './zuerich-parks.js';
 import { terrainSurface, terrainSurfaceSteps, withSkirts } from './zuerich-terrain.js';
-import { emptySurface, appendSurface, capSurface, surfaceGeometry, finish } from './zuerich-surface.js';
+import { emptySurface, appendSurface, capSurface, surfaceGeometry, surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { spend, startStep } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -27,10 +28,9 @@ const PAVEMENT_VARIATION = 0.12;
 // #1555: OSM parks and squares -- a lawn a little greener than the open grass, and a gravel square's sand
 const PARK_GROUND = { grass: linearColour(0x5f8a3c), gravel: linearColour(0xb3a58a) };
 const STREAM_LIFT = 0.03;
-// #1551: a tile's colouring runs in steps of at most this many pavement sources or vertices (each well under a millisecond in
-// node), so the streamer can stop between them and keep to its few milliseconds per frame.
-const SOURCE_BATCH = 50;
-const COLOUR_BATCH = 200;
+// #1551: a tile's colouring runs in steps bounded by zuerich-step-work.js (the pavement lines by their points, the colours by
+// their vertices), so the streamer can stop between them and keep to its few milliseconds per frame.
+const COLOUR_CHUNK = 50;
 
 // A fixed pseudo-random 0..1 per ground point, so the pavement tone does not change between loads.
 const pavementNoise = (x, z) => {
@@ -85,9 +85,9 @@ export function* groundColourSteps(positions, { buildings = [], roads = [], rail
     ...[...roads, ...railLines].map((line) => [line.pts, false]),
     ...paving.map((pts) => [pts, false])
   ];
-  for (let k = 0; k < lines.length; k++) {
-    addPavementLine(pavement, ...lines[k]);
-    if ((k + 1) % SOURCE_BATCH === 0) yield;
+  for (const [points, closed] of lines) {
+    addPavementLine(pavement, points, closed);
+    if (spend('point', points.length)) yield;
   }
   const fieldIndex = indexRings(fields, cropColour);
   const forestIndex = indexRings(forests, () => FOREST_FLOOR);
@@ -109,21 +109,23 @@ export function* groundColourSteps(positions, { buildings = [], roads = [], rail
     colors[i * 3 + 1] = shade.g * tone;
     colors[i * 3 + 2] = shade.b * tone;
     paved[i] = isStreet ? 1 : 0;
-    if ((i + 1) % COLOUR_BATCH === 0) yield;
+    if ((i + 1) % COLOUR_CHUNK === 0 && spend('colour', COLOUR_CHUNK)) yield;
   }
   return { colors, paved };
 }
 
 export const groundColours = (positions, sources) => finish(groundColourSteps(positions, sources));
 
-/** A ground mesh of `surface` in `colours` ({ colors, paved }), named `name`, receiving shadows. */
-export function groundMesh(surface, colours, material, cell, name, lib = threeLib) {
-  const geometry = surfaceGeometry(surface, cell, lib, { color: [colours.colors, 3], paved: [colours.paved, 1] });
+/** A ground mesh of `surface` in `colours` ({ colors, paved }), named `name`, receiving shadows; a generator (its normals run in steps). */
+export function* groundMeshSteps(surface, colours, material, cell, name, lib = threeLib) {
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib, { color: [colours.colors, 3], paved: [colours.paved, 1] });
   const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.name = name;
   return mesh;
 }
+
+export const groundMesh = (...args) => finish(groundMeshSteps(...args));
 
 export const createTerrainMaterial = () => city.createTerrainMaterial();
 
@@ -136,12 +138,13 @@ export const createTerrainMaterial = () => city.createTerrainMaterial();
 export function* terrainTileSteps(tile, materials, lib = threeLib) {
   const ground = tile.data.ground;
   if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
+  startStep();
   const surface = yield* terrainSurfaceSteps(tile.heights, tile.box);
   yield;
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, tile.data.skirt);
   const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
   yield;
-  return groundMesh(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);
+  return yield* groundMeshSteps(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);
 }
 
 export const buildTerrainTile = (tile, materials, lib = threeLib) => finish(terrainTileSteps(tile, materials, lib));

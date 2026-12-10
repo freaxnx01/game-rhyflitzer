@@ -109,7 +109,7 @@ export function interleaveBuffers(geometry, layout, lib = threeLib) {
 }
 
 // #1551: vertices interleaved between two calls of `spend` in interleaveSteps
-const INTERLEAVE_CHUNK = 2048;
+const INTERLEAVE_CHUNK = 1024;
 
 /** #1551: interleaveBuffers as a generator: hands `spend` the vertices it wrote, INTERLEAVE_CHUNK at a time per buffer. */
 export function* interleaveSteps(geometry, layout, spend, lib = threeLib) {

@@ -3,7 +3,8 @@
 // #1551 Task 18: the same trees per tile (buildTreesForTile / treeTileSteps). three.js is not installed in node: the module loads
 // without it there, the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode, addTileCell } from './zuerich-tile-fade.js';
-import { heightAt, scatterInRing } from './zuerich-geom.js';
+import { heightAt, scatterInRing, scatterInRingSteps } from './zuerich-geom.js';
+import { startStep } from './zuerich-step-work.js';
 import { parkTreeShape } from './zuerich-parks.js';
 import { crownFor } from '../../../treegeo.js';
 
@@ -194,7 +195,7 @@ function seedOf(tileId) {
 const insideBox = (point, box) => point.x >= box.x0 && point.x <= box.x1 && point.z >= box.z0 && point.z <= box.z1;
 
 /**
- * The forest trees of one tile, a generator that yields after each forest and returns the spots {x, z}: scattered inside the tile's
+ * The forest trees of one tile, a generator that yields after each forest (and inside a big one, zuerich-step-work.js) and returns the spots {x, z}: scattered inside the tile's
  * forests (cut to the tile box) with a seed from the tile id and the forest's index, so the same tile always gets the same trees,
  * at most TILE_TREE_BUDGET, thinned evenly.
  */
@@ -203,7 +204,7 @@ export function* treeSpotSteps(tile) {
   const spots = [];
   const forests = tile.data.forests ?? [];
   for (let index = 0; index < forests.length; index++) {
-    for (const point of scatterInRing(forests[index].ring, TREE_DENSITY, seed + index)) if (insideBox(point, tile.box)) spots.push(point);
+    for (const point of yield* scatterInRingSteps(forests[index].ring, TREE_DENSITY, seed + index)) if (insideBox(point, tile.box)) spots.push(point);
     yield;
   }
   if (spots.length <= TILE_TREE_BUDGET) return spots;
@@ -333,6 +334,7 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
  * the ground blobs (default) and real-time shadows.
  */
 export function* treeTileSteps(tile, view, materials, lib = threeLib) {
+  startStep();
   const group = new lib.THREE.Group();
   group.name = 'tile-trees';
   const forest = yield* forestTreeSteps(yield* treeSpotSteps(tile), view.heightAt, materials, tile.cell, lib);

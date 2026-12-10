@@ -12,9 +12,10 @@ import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.j
 import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
-import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
+import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -28,6 +29,10 @@ const out = cutWorld({
 const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
 for (const [id, files] of out.tiles) view.addTile(id, files);
 
+// #1551 Task 20b: the work three would do in one go behind a builder's back: the vertices whose normals computeVertexNormals
+// computes, the instances an InstancedMesh fills with identity matrices in its constructor.
+const threeWork = { normals: 0, instances: 0 };
+
 class FakeAttribute {
   constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; }
 }
@@ -36,7 +41,7 @@ class FakeGeometry {
   getAttribute(name) { return this.attributes[name]; }
   setAttribute(name, attribute) { this.attributes[name] = attribute; }
   setIndex(attribute) { this.index = attribute; }
-  computeVertexNormals() {}
+  computeVertexNormals() { threeWork.normals += this.getAttribute('position').count; }
   computeBoundingSphere() { this.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 1 }; }
   translate() { return this; }
   rotateX() { return this; }
@@ -48,7 +53,7 @@ class FakeSolid extends FakeGeometry {
 }
 class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
 class FakeInstanced extends FakeMesh {
-  constructor(geometry, material, count) { super(geometry, material); this.count = count; this.isInstancedMesh = true; this.disposed = 0; }
+  constructor(geometry, material, count) { super(geometry, material); this.count = count; this.isInstancedMesh = true; this.disposed = 0; threeWork.instances += count; }
   dispose() { this.disposed += 1; }
 }
 class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
@@ -217,29 +222,34 @@ test('buildTile_yieldsPerStage', () => {
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
-// The streamer runs build steps for a few milliseconds per frame: no step may take long. Measured on the heaviest fixture tiles
-// (the HB rail field, the most buildings, the Limmat bridges) after one warm-up build. Each step is timed in three builds and its
-// fastest time counts, so a garbage collection that happens to fall into a step does not fail the test.
+// The streamer runs build steps for a few milliseconds per frame: no step may take long. Work is counted, never timed (#1551
+// Task 20b: a wall-clock assert failed at 4.89 ms under load, and node does not see the browser's share): in every step the work
+// the builders report (zuerich-step-work.js) stays within one step's budget plus the one report that crossed it, no single report
+// is more than a step, and what three would do in one go -- computing a geometry's normals, filling an instanced mesh with identity
+// matrices -- stays under a step's vertices. Measured on the heaviest fixture tiles (the HB rail field, the most buildings, the
+// Limmat bridges); the slowest step in node goes to the log only.
 test('buildTile_stepsAreShort', () => {
-  build('1_1');
-  const stepTimes = (id) => {
-    const times = [];
-    const steps = buildTile(view.tile(id), view, stubCache(), DETAIL_STAGES, fakeLib);
-    for (;;) {
-      const t0 = performance.now();
-      const step = steps.next();
-      times.push(performance.now() - t0);
-      if (step.done) return times;
-    }
-  };
-  const fastest = [];
+  let steps = 0;
+  let slowest = 0;
   for (const id of ['1_1', '2_1', '2_2', '1_2']) {
-    const runs = [stepTimes(id), stepTimes(id), stepTimes(id)];
-    fastest.push(...runs[0].map((_, k) => Math.min(...runs.map((run) => run[k]))));
+    const generator = buildTile(view.tile(id), view, stubCache(), DETAIL_STAGES, fakeLib);
+    for (;;) {
+      resetStepTally();
+      threeWork.normals = 0;
+      threeWork.instances = 0;
+      const t0 = performance.now();
+      const step = generator.next();
+      slowest = Math.max(slowest, performance.now() - t0);
+      steps++;
+      const units = JSON.stringify(stepTally.units);
+      assert.ok(stepTally.largest <= 1, `${id}: one report of ${stepTally.largest} steps (${units})`);
+      assert.ok(stepTally.load <= 1 + stepTally.largest, `${id}: ${stepTally.load} steps of work in one step (${units})`);
+      const three = threeWork.normals + threeWork.instances;
+      assert.ok(three <= STEP_WORK.vertex, `${id}: three did ${threeWork.normals} normals and ${threeWork.instances} instances in one step`);
+      if (step.done) break;
+    }
   }
-  const max = Math.max(...fastest);
-  console.log(`build steps: ${fastest.length}, slowest ${max.toFixed(2)} ms`);
-  assert.ok(max < 4, `the slowest build step takes ${max} ms`);
+  console.log(`build steps: ${steps}, slowest ${slowest.toFixed(2)} ms in node`);
 });
 
 // #1551: a tile's colours depend on its own file alone, so on every shared edge two tiles built each with nothing else loaded
@@ -510,8 +520,9 @@ test('buildings_roofsCarryTint_fromTileGwr', () => {
 
 // The streamer gives a layer a few milliseconds per frame, so every step after the planning loop -- the merge and interleave of
 // the walls, the roofs, the photo quads -- is cut by work done, not by the clock (a wall-clock assert flakes under load): no step
-// does more than VERTEX_BUDGET vertices plus the one geometry or 2048-vertex chunk that crosses the line, no planning step takes
-// more than SAMPLE_BUDGET terrain samples plus the one house that crosses it (#1551 ruling: the spec's 4 ms over the plan's 150),
+// does more than VERTEX_BUDGET vertices plus the one geometry or 1024-vertex chunk that crosses the line, no planning step takes
+// more than SAMPLE_BUDGET terrain samples plus the one house that crosses it (#1551 ruling: the spec's 4 ms over the plan's 150)
+// nor builds more than HOUSE_VERTEX_BUDGET house vertices plus that house (Task 20b: the browser's share of a house),
 // and the mesh phase takes several steps on a big tile. Measured on every fixture tile; the slowest step per phase goes to the log only.
 test('buildings_stepsAreBoundedByWork', () => {
   const slowest = { plan: 0, meshes: 0 };
@@ -535,11 +546,13 @@ test('buildings_stepsAreBoundedByWork', () => {
       if (phase === 'meshes') meshSteps++;
       assert.ok(meter.units <= VERTEX_BUDGET + meter.largest, `${id}: ${meter.units} vertices in one step`);
       assert.ok(meter.samples <= SAMPLE_BUDGET + meter.largestSamples, `${id}: ${meter.samples} terrain samples in one step`);
+      assert.ok((meter.houseUnits ?? 0) <= HOUSE_VERTEX_BUDGET + meter.largest, `${id}: ${meter.houseUnits} house vertices in one step`);
       mostUnits = Math.max(mostUnits, meter.units);
       mostSamples = Math.max(mostSamples, meter.samples);
       total += meter.units;
       meter.units = 0;
       meter.samples = 0;
+      meter.houseUnits = 0;
       steps++;
       if (step.done) break;
     }

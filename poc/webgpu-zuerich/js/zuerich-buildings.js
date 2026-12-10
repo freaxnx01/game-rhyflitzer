@@ -24,12 +24,17 @@ const PHOTO_OFFSET = 0.03;   // the photo quad stands this far in front of the p
 // #1551: buildings planned per step of the tile generator; the streamer spends a few milliseconds per frame on them
 export const BUILDING_BATCH = 150;
 // #1551: vertices built, merged or interleaved per step at most (plus the one geometry or chunk that crosses the line), so the
-// merge and the roofs after the planning loop also spread over frames
-export const VERTEX_BUDGET = 8000;
+// merge and the roofs after the planning loop also spread over frames. Task 20b: 2500, not 8000 -- in the browser a merged and
+// interleaved wall vertex costs about 0.6 µs (8000 took up to 6 ms per step on SwiftShader, 2500 stays near 1.5 ms)
+export const VERTEX_BUDGET = 2500;
 // #1551: terrain samples (buildingPlan's ground under walls and footprint, every metre) per planning step at most, plus the one
 // house that crosses the line: the samples are what a planning step spends its time on (about 1 µs each in node; at 1000 a
 // planning step on the fixture takes 0.8 ms median, 1.3-1.9 ms p95)
 export const SAMPLE_BUDGET = 1000;
+// #1551 Task 20b: house vertices built per planning step at most, plus the house that crosses the line. A house's walls and
+// roof are new three geometries, about ten times the browser time of a merged vertex (SwiftShader page: planning steps of ~700
+// vertices took 2-5 ms; VERTEX_BUDGET counts the merge's cheaper vertices).
+export const HOUSE_VERTEX_BUDGET = 300;
 
 
 /**
@@ -243,15 +248,19 @@ function houseVertices(walls, roof, derivedGeometries, derived) {
 
 /**
  * A step meter: `spend(units, samples = 0)` (a generator) yields once VERTEX_BUDGET vertices or SAMPLE_BUDGET terrain samples are
- * used up since the last yield; `pause()` yields at once. `meter` (optional, for the tests) gets `units` and `samples` added,
- * `largest` / `largestSamples` = the largest single spend, and `phase` = 'plan' while the buildings are planned, 'meshes' after.
+ * used up since the last yield; `spendHouse(units, samples)` counts a planned house the same way and also yields once
+ * HOUSE_VERTEX_BUDGET house vertices are built; `pause()` yields at once. `meter` (optional, for the tests) gets `units` and
+ * `samples` added, `houseUnits` the house vertices, `largest` / `largestSamples` = the largest single spend, and `phase` = 'plan'
+ * while the buildings are planned, 'meshes' after.
  */
 function stepMeter(meter) {
   let used = 0;
   let sampled = 0;
+  let built = 0;
   function* pause() {
     used = 0;
     sampled = 0;
+    built = 0;
     yield;
   }
   function* spend(units, samples = 0) {
@@ -265,7 +274,13 @@ function stepMeter(meter) {
     }
     if (used >= VERTEX_BUDGET || sampled >= SAMPLE_BUDGET) yield* pause();
   }
-  return { spend, pause };
+  function* spendHouse(units, samples) {
+    built += units;
+    if (meter) meter.houseUnits = (meter.houseUnits ?? 0) + units;
+    yield* spend(units, samples);   // pauses (built back to 0) once the vertices or samples are used up
+    if (built >= HOUSE_VERTEX_BUDGET) yield* pause();
+  }
+  return { spend, spendHouse, pause };
 }
 
 /**
@@ -276,7 +291,7 @@ function stepMeter(meter) {
  */
 function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter }) {
   const { THREE } = lib;
-  const { spend, pause } = stepMeter(meter);
+  const { spend, spendHouse, pause } = stepMeter(meter);
   if (meter) meter.phase = 'plan';
   const wallBatches = new Map();
   const derivedGeometries = [];
@@ -340,7 +355,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
         });
       }
     }
-    yield* spend(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived), samples);
+    yield* spendHouse(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived), samples);
   }
   yield* pause();
   if (meter) meter.phase = 'meshes';

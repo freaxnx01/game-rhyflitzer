@@ -7,8 +7,9 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib` argument.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
-import { TRACK, sleeperSpots, railStrips, railHeads, bedSurfaceSteps, deckSlabs, chunkSpots, chunkSurface, chunkInReach } from './zuerich-rail.js';
-import { finish } from './zuerich-surface.js';
+import { TRACK, sleeperSpots, railStripsAndHeadsSteps, bedSurfaceSteps, deckSlabs, chunkSpotSteps, chunkSurfaceSteps, chunkInReach } from './zuerich-rail.js';
+import { finish, surfaceGeometrySteps, boundingSphereSteps } from './zuerich-surface.js';
+import { spend, startStep } from './zuerich-step-work.js';
 
 // the city shading (cityUniforms, noise2D) needs three as well
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -71,23 +72,21 @@ function createRailMaterial(lib) {
   return material;
 }
 
-function meshOf(lib, name, surface, material, cell) {
-  if (surface.indices.length === 0) return null;
-  const { THREE } = lib;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(surface.positions), 3));
-  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(surface.indices), 1));
-  geometry.computeVertexNormals();
-  addTileCell(geometry, cell, lib);
-  const mesh = new THREE.Mesh(geometry, material);
+// A surface as a mesh (null for an empty one); a generator: its copies and normals run in steps (zuerich-surface.js).
+function* meshSteps(lib, name, surface, material, cell) {
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
+  if (!geometry) return null;
+  const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.name = name;
   mesh.receiveShadow = true;
   return mesh;
 }
 
 // A surface as one mesh per chunk (chunkSurface): [] for an empty surface.
-function chunkMeshes(lib, name, surface, material, size, cell) {
-  return chunkSurface(surface, size).map((chunk) => meshOf(lib, name, chunk, material, cell));
+function* chunkMeshSteps(lib, name, surface, material, size, cell) {
+  const meshes = [];
+  for (const chunk of yield* chunkSurfaceSteps(surface, size)) meshes.push(yield* meshSteps(lib, name, chunk, material, cell));
+  return meshes;
 }
 
 function geometryOf(lib, { positions, normals, indices }, cell) {
@@ -127,8 +126,12 @@ function sleeperTop(lib, cell) {
   return geometryOf(lib, { positions, normals, indices: [0, 1, 2, 0, 2, 3] }, cell);
 }
 
-// Where every sleeper of the chunk lies, square to its track: the instance matrices, shared by the near and the far mesh.
-function sleeperMatrices(lib, chunk) {
+// Sleepers composed between two checks of the step budget
+const SLEEPER_CHUNK = 512;
+
+// Where every sleeper of the chunk lies, square to its track: the instance matrices, shared by the near and the far mesh. A
+// generator: it yields once a step is full (zuerich-step-work.js).
+function* sleeperMatrixSteps(lib, chunk) {
   const { THREE } = lib;
   const matrices = new THREE.InstancedBufferAttribute(new Float32Array(chunk.spots.length * 16), 16);
   const matrix = new THREE.Matrix4();
@@ -136,55 +139,60 @@ function sleeperMatrices(lib, chunk) {
   const up = new THREE.Vector3(0, 1, 0);
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3(1, 1, 1);
-  chunk.spots.forEach((spot, index) => {
-    // the box is long across the track: its local x runs along it. three turns x towards -z, the yaw towards +z
-    turn.setFromAxisAngle(up, -spot.yaw);
-    matrix.compose(position.set(spot.x, spot.y, spot.z), turn, scale).toArray(matrices.array, index * 16);
-  });
+  for (let start = 0; start < chunk.spots.length; start += SLEEPER_CHUNK) {
+    const end = Math.min(chunk.spots.length, start + SLEEPER_CHUNK);
+    for (let index = start; index < end; index++) {
+      const spot = chunk.spots[index];
+      // the box is long across the track: its local x runs along it. three turns x towards -z, the yaw towards +z
+      turn.setFromAxisAngle(up, -spot.yaw);
+      matrix.compose(position.set(spot.x, spot.y, spot.z), turn, scale).toArray(matrices.array, index * 16);
+    }
+    if (spend('sleeper', end - start)) yield;
+  }
   return matrices;
 }
 
+// Made with no instances and then given the chunk's: three's constructor fills an identity matrix per instance, which the
+// matrices replace anyway (3 ms for the HB field's 37 000 near and far sleepers in the browser).
 function sleeperMesh(lib, chunk, geometry, material, matrices) {
   const { THREE } = lib;
-  const sleepers = new THREE.InstancedMesh(geometry, material, chunk.spots.length);
+  const sleepers = new THREE.InstancedMesh(geometry, material, 0);
   sleepers.name = 'rail-sleepers';
   sleepers.receiveShadow = true;
   sleepers.instanceMatrix = matrices;
+  sleepers.count = chunk.spots.length;
   sleepers.boundingSphere = new THREE.Sphere(new THREE.Vector3(...chunk.centre), chunk.radius);
   return sleepers;
 }
 
-// Each chunk of sleepers twice: { chunk, near, far }, the boxes and their tops.
-function buildSleepers(lib, spots, material, cell) {
+// Each chunk of sleepers twice: { chunk, near, far }, the boxes and their tops. A generator (zuerich-step-work.js).
+function* buildSleepers(lib, spots, material, cell) {
   const box = sleeperBox(lib, cell);
   const top = sleeperTop(lib, cell);
-  return chunkSpots(spots).map((chunk) => {
-    const matrices = sleeperMatrices(lib, chunk);
-    return { chunk, near: sleeperMesh(lib, chunk, box, material, matrices), far: sleeperMesh(lib, chunk, top, material, matrices) };
-  });
+  const out = [];
+  for (const chunk of yield* chunkSpotSteps(spots)) {
+    const matrices = yield* sleeperMatrixSteps(lib, chunk);
+    out.push({ chunk, near: sleeperMesh(lib, chunk, box, material, matrices), far: sleeperMesh(lib, chunk, top, material, matrices) });
+  }
+  return out;
 }
 
+// What railStripsAndHeadsSteps does per track point, in polyline points: four offsets, sixteen rows of vertices laid out of them.
+const RAIL_ROWS = 8;
+
 // Each chunk of rails twice: { chunk: { centre, radius }, near, far }, the full rails and their heads.
-// A generator (#1551): it yields after every track and every few chunks, so the streamer may stop between them.
+// A generator (#1551): it yields between tracks, triangles and chunks once a step is full (zuerich-step-work.js).
 function* buildRails(lib, tracks, material, cell) {
-  const full = { positions: [], indices: [] };
-  const heads = { positions: [], indices: [] };
-  for (const track of tracks) {
-    railStrips(track, full);
-    railHeads(track, heads);
-    yield;
-  }
-  const farOf = new Map(chunkSurface(heads).map((chunk) => [chunk.cell, chunk]));
-  yield;
-  const chunks = chunkSurface(full);
-  yield;
+  const parts = { full: [], heads: [] };
+  for (const track of tracks) yield* railStripsAndHeadsSteps(track, parts, (points) => spend('point', RAIL_ROWS * points));
+  const farOf = new Map((yield* chunkSurfaceSteps(parts.heads)).map((chunk) => [chunk.cell, chunk]));
   const out = [];
-  for (const chunk of chunks) {
-    const near = meshOf(lib, 'rail-rails', chunk, material, cell);
-    near.geometry.computeBoundingSphere();
-    const { center, radius } = near.geometry.boundingSphere;
-    out.push({ chunk: { centre: [center.x, center.y, center.z], radius }, near, far: meshOf(lib, 'rail-rails', farOf.get(chunk.cell), material, cell) });
-    if (out.length % 4 === 0) yield;
+  for (const chunk of yield* chunkSurfaceSteps(parts.full)) {
+    const near = yield* meshSteps(lib, 'rail-rails', chunk, material, cell);
+    // three's computeBoundingSphere, in steps
+    const { center, radius } = yield* boundingSphereSteps(near.geometry.getAttribute('position').array);
+    near.geometry.boundingSphere = new lib.THREE.Sphere(new lib.THREE.Vector3(...center), radius);
+    out.push({ chunk: { centre: center, radius }, near, far: yield* meshSteps(lib, 'rail-rails', farOf.get(chunk.cell), material, cell) });
   }
   return out;
 }
@@ -210,23 +218,29 @@ export const buildRailTile = (...args) => finish(railTileSteps(...args));
 export function* railTileSteps(tileRail, view, materials, cell, box = null, lib = threeLib) {
   const origin = view.terrainOrigin ?? (box && { x0: box.x0, z0: box.z0 });
   if (!origin) throw new Error('buildRailTile needs a box or a view.terrainOrigin to lay the bed on');
+  startStep();
   const tracks = tileRail.tracks;
-  const spots = tracks.flatMap((track) => sleeperSpots(track));
+  const spots = [];
+  const slabSurface = { positions: [], indices: [] };
+  for (const track of tracks) {
+    for (const spot of sleeperSpots(track)) spots.push(spot);
+    const before = slabSurface.positions.length;
+    deckSlabs([track], slabSurface);
+    // a raised point's slab is eight offset rows, one vertex each
+    if (spend('point', track.pts.length + (slabSurface.positions.length - before) / 3)) yield;
+  }
 
   const group = new lib.THREE.Group();
   group.name = 'rail';
-  const slabs = meshOf(lib, 'rail-slabs', deckSlabs(tracks), materials.get('rail/plain', 'detail', () => plainMaterial(lib, SLAB, 0.85)), cell);
+  const slabs = yield* meshSteps(lib, 'rail-slabs', slabSurface, materials.get('rail/plain', 'detail', () => plainMaterial(lib, SLAB, 0.85)), cell);
   if (slabs) slabs.castShadow = true;
-  yield;
-  const sleepers = buildSleepers(lib, spots, materials.get('rail/sleepers', 'detail', () => createSleeperMaterial(lib)), cell);
-  yield;
+  const sleepers = yield* buildSleepers(lib, spots, materials.get('rail/sleepers', 'detail', () => createSleeperMaterial(lib)), cell);
   const rails = yield* buildRails(lib, tracks, materials.get('rail/rails', 'detail', () => createRailMaterial(lib)), cell);
-  yield;
   const bed = yield* bedSurfaceSteps(tracks, view.heightAt, origin, box);
-  yield;
+  const bedMeshes = yield* chunkMeshSteps(lib, 'rail-bed', bed, materials.get('rail/ballast', 'detail', () => createBallastMaterial(lib)), TRACK.bedChunk, cell);
   const versions = (chunks) => chunks.flatMap(({ near, far }) => [near, far]);
   const parts = [
-    ...chunkMeshes(lib, 'rail-bed', bed, materials.get('rail/ballast', 'detail', () => createBallastMaterial(lib)), TRACK.bedChunk, cell),
+    ...bedMeshes,
     ...versions(sleepers),
     ...versions(rails),
     slabs

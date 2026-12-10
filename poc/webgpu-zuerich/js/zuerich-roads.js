@@ -5,7 +5,8 @@
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
-import { emptySurface, appendSurface, capSurface, surfaceGeometry, finish } from './zuerich-surface.js';
+import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { spend, startStep } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -21,8 +22,6 @@ const LAMP_LIGHT_INTENSITY = 420;
 const LAMP_LIGHT_DISTANCE = 42;
 // Moving 16 lights every frame is wasted work: the car covers under 13 m in half a second at top speed.
 const LAMP_REFRESH_SECONDS = 0.5;
-// #1551: a tile's roads are built this many at a time between the steps the streamer may stop at
-const ROAD_BATCH = 10;
 
 // The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the ground.
 function liftRibbon(ribbon, piece, groundAt) {
@@ -38,13 +37,15 @@ function liftRibbon(ribbon, piece, groundAt) {
 /**
  * The road surface of `roads` as one plain surface ({ positions, uvs, indices }, zuerich-surface.js): a ribbon per road on
  * `groundAt` or on its bridge deck (`bridges.pieceFor`); #1545: a square over the water (the Rathausbrücke, `bridges.areaFor`)
- * is paved all over at its deck height, not drawn as a ribbon on its outline. A generator: it yields every ROAD_BATCH roads.
+ * is paved all over at its deck height, not drawn as a ribbon on its outline. A generator: it yields between roads once a step
+ * is full (zuerich-step-work.js: a road's vertices count as ground samples).
  */
 export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib) {
   const surface = emptySurface();
-  for (let k = 0; k < roads.length; k++) {
-    addRoad(surface, roads[k], groundAt, bridges, lib);
-    if ((k + 1) % ROAD_BATCH === 0) yield;
+  for (const road of roads) {
+    const before = surface.positions.length;
+    addRoad(surface, road, groundAt, bridges, lib);
+    if (spend('sample', (surface.positions.length - before) / 3)) yield;
   }
   return surface;
 }
@@ -64,8 +65,8 @@ function addRoad(surface, road, groundAt, bridges, lib) {
 
 export const roadSurface = (roads, groundAt, bridges, lib = threeLib) => finish(roadSurfaceSteps(roads, groundAt, bridges, lib));
 
-function roadMesh(surface, material, cell, lib) {
-  const geometry = surfaceGeometry(surface, cell, lib);
+function* roadMeshSteps(surface, material, cell, lib) {
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
   if (!geometry) return null;
   const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
@@ -130,8 +131,9 @@ function lampRoads(roads, bridges) {
  * yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
  */
 export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib) {
+  startStep();
   const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
-  const surface = roadMesh(yield* roadSurfaceSteps(roads, groundAt, bridges, lib), material, cell, lib);
+  const surface = yield* roadMeshSteps(yield* roadSurfaceSteps(roads, groundAt, bridges, lib), material, cell, lib);
   yield;
   const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);

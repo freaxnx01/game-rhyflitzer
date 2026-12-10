@@ -41,7 +41,8 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
   };
   const tiles = new Map();
   const world = {
-    addTile(id, files) {
+    *addTileSteps(id, files) {
+      yield;
       if (throwIn.addTile === id) throw new Error(`addTile ${id} broke`);
       log.added.push(id);
       tiles.set(id, { id, files });

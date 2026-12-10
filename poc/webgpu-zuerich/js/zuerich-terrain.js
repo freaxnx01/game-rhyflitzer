@@ -3,6 +3,7 @@
 // into triangles the way heightAt (zuerich-geom.js) interpolates them. The ground on screen is then exactly the ground the
 // buildings, roads and the car are placed on. Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
+import { spend } from './zuerich-step-work.js';
 
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
 function linesAlong(origin, step, count, lo, hi) {
@@ -36,18 +37,23 @@ export function terrainSurface(terrain, box) {
   }
 }
 
-// #1551: rows of the surface per step of terrainSurfaceSteps (a tile's 146 rows in a handful of short steps)
-const ROW_BATCH = 24;
-
-/** terrainSurface as a generator that yields every ROW_BATCH rows (the streamer may stop between steps) and returns it. */
+/**
+ * terrainSurface as a generator that yields between rows once zuerich-step-work.js says a step is full (#1551: the streamer may
+ * stop between steps) and returns it: a row's heights count as samples, a row of cells' indices as vertices.
+ */
 export function* terrainSurfaceSteps(terrain, box) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
   const columns = xs.length;
   const positions = new Float32Array(columns * zs.length * 3);
   for (let j = 0; j < zs.length; j++) {
     const z = zs[j];
-    xs.forEach((x, i) => positions.set([x, heightAt(terrain, x, z), z], (j * columns + i) * 3));
-    if ((j + 1) % ROW_BATCH === 0) yield;
+    for (let i = 0; i < columns; i++) {
+      const at = (j * columns + i) * 3;
+      positions[at] = xs[i];
+      positions[at + 1] = heightAt(terrain, xs[i], z);
+      positions[at + 2] = z;
+    }
+    if (spend('sample', columns)) yield;
   }
   const indices = new Uint32Array((columns - 1) * (zs.length - 1) * 6);
   let next = 0;
@@ -55,9 +61,15 @@ export function* terrainSurfaceSteps(terrain, box) {
     for (let i = 0; i < columns - 1; i++) {
       const a = j * columns + i;
       const b = a + columns;
-      indices.set([a, b, a + 1, b, b + 1, a + 1], next);
+      indices[next] = a;
+      indices[next + 1] = b;
+      indices[next + 2] = a + 1;
+      indices[next + 3] = b;
+      indices[next + 4] = b + 1;
+      indices[next + 5] = a + 1;
       next += 6;
     }
+    if (spend('vertex', 2 * columns)) yield;
   }
   return { positions, indices, xs, zs };
 }

@@ -189,3 +189,35 @@ test('bridges_groundAt_matchesSliceView', () => {
   assert.equal(view.bridges.pieces.length, pieces.length);
   assert.equal(view.bridges.areas.length, baked.areas.length);
 });
+
+// #1551 Task 20b: the streamer adds a tile in steps (its heights, road grid, building and road indexes were one step of up to
+// 2 ms in the browser). The tile joins the world only at the end, with its change event, and the world then answers exactly as
+// after addTile.
+test('addTileSteps_buildsInStepsAndJoinsAtTheEnd', () => {
+  const [first, id] = ALL_IDS;
+  const stepped = tiledWith([first]);
+  const changes = [];
+  stepped.onChange((change) => changes.push(change));
+  const steps = stepped.addTileSteps(id, out.tiles.get(id));
+  let yields = 0;
+  while (!steps.next().done) {
+    yields++;
+    assert.equal(stepped.tile(id), null, `the tile is in the world after ${yields} steps`);
+    assert.equal(changes.length, 0);
+  }
+  assert.ok(yields >= 4, `${yields} steps`);
+  assert.deepEqual(changes, [{ added: [id], removed: [] }]);
+  const whole = tiledWith([first, id]);
+  const { x0, x1, z0, z1 } = tileBox(...id.split('_').map(Number), FIXTURE_GRID);
+  const random = seeded(11);
+  let buildings = 0;
+  for (let k = 0; k < 200; k++) {
+    const x = x0 + random() * (x1 - x0), z = z0 + random() * (z1 - z0);
+    assert.equal(stepped.heightAt(x, z), whole.heightAt(x, z));
+    assert.deepEqual(stepped.nearestRoad(x, z), whole.nearestRoad(x, z));
+    const near = stepped.buildingsNear(x, z, 30);
+    assert.deepEqual(near, whole.buildingsNear(x, z, 30));
+    buildings += near.length;
+  }
+  assert.ok(buildings > 0, 'the points meet buildings');
+});
