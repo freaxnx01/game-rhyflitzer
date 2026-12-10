@@ -38,7 +38,11 @@ def _install_gpu_hook(config):
     if endpoint is None:
         return
     GPU["endpoint"], GPU["launch"] = endpoint, BrowserType.launch
-    BrowserType.launch = gpu_browser.remote_launch(endpoint, BrowserType.launch, restart=gpu_browser.restart_from(os.environ))
+    # the restart command belongs to the primary browser; a fallback that was chosen at start-up is not restarted
+    primary = gpu_browser.endpoint_from(os.environ)
+    restart = gpu_browser.restart_from(os.environ) if endpoint == primary else None
+    fallbacks = [e for e in [primary, *gpu_browser.fallbacks_from(os.environ)] if e != endpoint]
+    BrowserType.launch = gpu_browser.remote_launch(endpoint, BrowserType.launch, restart=restart, fallbacks=fallbacks)
 
 
 def _install_api_hook():
