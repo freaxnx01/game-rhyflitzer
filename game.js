@@ -5992,7 +5992,13 @@ window.__mm.cableView = () => {
     const th = k * Math.PI / 8, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
     ray.set(eye, d); ray.far = 60;
     const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
-    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false });
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false, glass: hit ? !!hit.object.userData.glass : false });
+  }
+  for (let k = 0; k < 8; k++) {   // #1685: straight down at 8 azimuths -- the floor, walls and windows from inside
+    const th = k * Math.PI / 4, pitch = -1.2, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
+    ray.set(eye, d); ray.far = 60;
+    const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false, glass: hit ? !!hit.object.userData.glass : false });
   }
   const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
