@@ -36,7 +36,8 @@ permissions:           # pull-requests/issues write: the Visual-tests PR comment
   issues: write
 
 concurrency:
-  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  # #1566: a dispatch on one pool does not cancel a dispatch of the same branch on the other pool
+  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}
   cancel-in-progress: true
 
 env:
