@@ -122,6 +122,9 @@ jobs:
       # #369: the homelab GPU runners take runs from this repo's own branches only. A fork PR never reaches them: it
       # stays on ubuntu-latest. The runners keep nothing between jobs and can't reach the LAN (mydocker-compose,
       # services/gh-runner-gpu); agent-workflow#548 records why this public repo may use them for tests.
+      # #1566: that holds for the Linux pool only. The Windows runners are persistent (nothing is cleaned between jobs) and sit
+      # on a personal PC in the LAN, and a PR's code is untrusted, so a pull_request takes the ephemeral Linux runners only;
+      # the schedule and workflow_dispatch (code on main or a branch the maintainer chose) use Linux and Windows.
       - name: Pick the runners
         id: runner
         env:
@@ -135,8 +138,9 @@ jobs:
             # #746: the nightly too -- on hosted runners (SwiftShader) the full suite never fit its time limit
             if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || { [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" = "$REPO" ]; }; then gpu=true; fi
           fi
-          # #1566: one pool of Linux and Windows GPU runners; gpu-browser is the label they share
-          if [ "$gpu" = true ]; then labels='["self-hosted","gpu-browser"]'; else labels='["ubuntu-latest"]'; fi
+          if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
+          elif [ "$EVENT" = pull_request ]; then labels='["self-hosted","gpu-browser","Linux"]'   # #1566: PR code is untrusted, never on the persistent Windows PC
+          else labels='["self-hosted","gpu-browser"]'; fi   # Linux and Windows share gpu-browser
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests
