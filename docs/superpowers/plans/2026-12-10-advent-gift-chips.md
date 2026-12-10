@@ -157,7 +157,7 @@ def test_gift_chip_shows_and_does_not_overlap_the_hud(server):   # #1727
         chip = page.inner_text("#giftchips .chip")
         toast = page.inner_text("#toast")
         boxes = {}
-        for size in ({"width": 1280, "height": 720}, {"width": 390, "height": 844}):
+        for size in ({"width": 1280, "height": 720}, {"width": 390, "height": 844}, {"width": 640, "height": 360}):
             page.set_viewport_size(size)
             boxes[size["width"]] = page.evaluate("""() => {
               const r = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };

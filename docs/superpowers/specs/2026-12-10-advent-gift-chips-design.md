@@ -64,6 +64,6 @@ Opening an Advent door (#1422) starts a timed gift at once and shows one big toa
 - After opening a due door, `#giftchips` shows one chip per running timed gift with icon, name and `m:ss`.
 - The countdown falls with the timer and the chip is removed when the timer is 0.
 - The door toast ends with "Works right away." (en) / "Wirkt ab sofort." (de).
-- No chip overlaps `#tr`, `#tc`, `#navi`, `#pausebtn` at 1280x720 and 390x844; the plate stays inside the viewport.
+- No chip overlaps `#tr`, `#tc`, `#navi`, `#pausebtn` at 1280x720, 390x844 and 640x360; the plate stays inside the viewport.
 - In a multiplayer session and with the tree off no chip shows.
 - de and en strings exist; switching language re-renders the chips.
