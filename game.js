@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1677: RUNWAY, laneShades for the mown strip
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
@@ -2538,15 +2538,16 @@ const RAIL_PTS = WP([[-60, 990], [300, 960], [700, 905], [1100, 850], [1500, 795
 // indoor is additive behind INT.hall (null until bodenackerBuilding built it); every glue function guards on it.
 const INT = { hall: null, house: '6c', on: false, group: null, housing: null, lift: null, cabin: null, door: { open: 0, target: 0 }, area: 'out', floor: 0, bodyOff: false, indoors: false, onRoof: false, pad: false, prompt: null, roofDoorOpen: false, roofDoorAmt: 0, modern: false };   // #1241: modern -- the register's flag of 6c's building, the hall goes with the shell in 1952
 let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM world only)
+// #13: a vertex inside a wood is blended halfway to the forest floor (visible in the Original style, which draws the ground with vertex colours)
+// #1302: the four terrain colours come from world.js's pure groundColours(season), so winter swaps them all at once
+// #1677: module scope, so the runway strip's material can take the terrain colour where it lies; the world block below was its first reader
+const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(GC.mid), hi = col(GC.hi), floor = col(GC.floor), groundCol = (h, x, z) => { const t = sm(h / 90); const c = t < 0.5 ? lo.clone().lerp(mid, t * 2) : mid.clone().lerp(hi, (t - 0.5) * 2); return FOREST.inside(x, z) ? c.lerp(floor, 0.5) : c; };
 // ---------- build the world ----------
 {
   await loadStage('ground');
   const { GW, GD } = TGRID;
   const ground = new THREE.PlaneGeometry(GW, GD, TGRID.nx, TGRID.nz); ground.rotateX(-Math.PI / 2); ground.translate(TGRID.x0 + GW / 2, 0, TGRID.z0 + GD / 2);
   const BED_COL = col('#8c7b5a');   // #101: the sandy riverbed
-  // #13: a vertex inside a wood is blended halfway to the forest floor (visible in the Original style, which draws the ground with vertex colours)
-  // #1302: the four terrain colours come from world.js's pure groundColours(season), so winter swaps them all at once
-  const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(GC.mid), hi = col(GC.hi), floor = col(GC.floor), groundCol = (h, x, z) => { const t = sm(h / 90); const c = t < 0.5 ? lo.clone().lerp(mid, t * 2) : mid.clone().lerp(hi, (t - 0.5) * 2); return FOREST.inside(x, z) ? c.lerp(floor, 0.5) : c; };
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
   const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
@@ -4017,7 +4018,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -8833,9 +8834,16 @@ function boardDepot(id) {
 // ---------- #1430: the Super Cub at Flugplatz Schupfart -- board with E on the apron, fly, land; a crash puts it back on its stand ----------
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
 function planeGround(x, z) { return skyGroundH(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+// #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
+function runwayMaterial() {
+  const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
+  m.vertexColors = true; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
+  if (m.map) m.color.copy(groundCol(terrainH(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
+  return m;
+}
 function buildPlane() {
   if (PLANE.group) return;
-  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z));
+  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z), (x, z) => [(x - TGRID.x0) / 20, (TGRID.z0 + TGRID.GD - z) / 20], runwayMaterial());
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
   drawPlane(planeStart(PLANE_STAND, terrainH(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
 }
@@ -8908,6 +8916,10 @@ window.__mm.plane = () => {
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car };
 };
+// #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
+window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));
+  return { lanes: laneShades().length, shades: [Math.min(...sh), Math.max(...sh)], sharesGrassMap: !!s.material.map && s.material.map === MESH.grass.material.map, hasMap: !!s.material.map, colour: '#' + s.material.color.getHexString() }; };
+window.__mm.grassColour = () => MESH.grass.material.color.getHexString();
 // the parked body's colour of a freshly built stage car, read inside the build (before the restore recolours it)
 function stagePaint(g, def) {
   let paintMat = null;
