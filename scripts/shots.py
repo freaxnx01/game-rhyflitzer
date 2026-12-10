@@ -168,7 +168,7 @@ def load_shots(path: Path = SHOTS_FILE) -> list[dict]:
 HIDDEN_SELECTORS = ("#tl", "#tr", "#bl", "#br", "#pausebtn", "#arrow", "#game-nav", "#debug", "#toast", "#keybar", "#navi", "#touch", "#radiobtn", "#radiopanel")   # #773: #compass and #stylebtn are gone
 # the #305 class (no toast, unlike the Ctrl+H key) plus the elements it leaves visible: the toast, the arrow, the key bar
 HIDE_CSS = ",".join(HIDDEN_SELECTORS) + "{visibility:hidden!important}"
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"]
 T = 240000
 READY = "() => window.__mm && window.__mm.sim && window.__mm.place && document.querySelector('#worldstatus')?.textContent"
 LOADED = "(terrain) => window.__mm.layout === 'osm' && (!terrain || document.querySelector('#mmhstatus')?.classList.contains('real'))"
