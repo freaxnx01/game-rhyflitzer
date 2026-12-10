@@ -82,7 +82,7 @@ def test_the_board_speaks_german(server):
 
 
 TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
-HINT_EN = "Get out and take the cable car across the Rhine."
+HINT_EN = "Get out with Z, walk to the cabin and press E to ride across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
 
 
