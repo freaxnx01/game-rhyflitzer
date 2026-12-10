@@ -96,7 +96,7 @@ def test_gift_chip_shows_and_does_not_overlap_the_hud(server):   # #1727
         b.close()
     assert got == "turbo"
     assert "Turbo" in chip and re.search(r"\d:\d\d", chip), chip
-    assert "Works right away" in toast, toast
+    assert "works right away" in toast.lower(), toast   # #toast renders uppercase (text-transform), so compare case-insensitively
     for v in boxes.values():
         c = v["chips"]
         assert c and c[0] >= 0 and c[2] <= v["vw"] and c[3] <= v["vh"], v
