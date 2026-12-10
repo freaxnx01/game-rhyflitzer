@@ -16,7 +16,7 @@ The names this project uses for its own places, features, data and workflow: the
 
 **Landmark**: in the game, an entry in the J list (`LANDMARK_INFO` in `landmarks.js`): a name, its Gemeinde and a position, which comes from an *anchor*, a world building id, or a fixed game point. Not the same as a **CH landmark** (below).
 
-**CH landmark**: a 3D model of a Swiss building loaded from swissBUILDINGS3D by the `ch-landmarks` skill, listed in `landmarks.yaml` and pinned in `landmarks.lock.json`. Today only the Holzbrücke, as a scale cage for modelling it in Blender (`mode: hero`); the game itself does not load these files.
+**CH landmark**: a 3D model of a Swiss building loaded from swissBUILDINGS3D by the `ch-landmarks` skill, listed in `landmarks.yaml` and pinned in `landmarks.lock.json`. The game loads the three church GLBs in `assets/landmarks/index.json` (`chLandmarksFor` in `game.js`): Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein and Reformierte Kirche Stein, each replacing its OSM plate. The Holzbrücke is the other entry but stays a Blender scale cage (`mode: hero`), not a shipped model.
 
 **Hero asset**: a hand-made model of an important landmark, as opposed to the generated buildings (see the graphics glossary).
 
