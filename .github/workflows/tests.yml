@@ -141,8 +141,8 @@ jobs:
       # services/gh-runner-gpu); agent-workflow#548 records why this public repo may use them for tests.
       # #1566: that holds for the Linux pool only. The Windows runners are persistent (nothing is cleaned between jobs) and sit
       # on a personal PC in the LAN, and a PR's code is untrusted, so a pull_request takes the ephemeral Linux runners only.
-      # The nightly stays on Linux too, so its results stay comparable night to night; Windows has its own failures (tracked in
-      # #1566). Only a manual workflow_dispatch (a person chose the code) uses Linux and Windows, and gets the faster Windows shards.
+      # The nightly runs main's own code (a person chose it), so like a manual workflow_dispatch it uses Linux and Windows and gets
+      # the faster Windows shards (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
       - name: Pick the runners
         id: runner
         env:
@@ -160,8 +160,8 @@ jobs:
           if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = linux ]; then labels='["self-hosted","gpu-browser","Linux"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = windows ]; then labels='["self-hosted","gpu-windows"]'   # #1566: one pool, to compare
-          elif [ "$EVENT" = workflow_dispatch ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
-          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted, the nightly stays comparable
+          elif [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
+          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests
@@ -201,7 +201,7 @@ jobs:
     if: needs.plan.outputs.count != '0'
     runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
-    # taken by the Linux (nightly: Linux only; dispatched: Linux and Windows) GPU runners in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
+    # taken by the GPU runners (Linux and Windows; a pull_request: Linux only) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
     # #1486: under host load a PR shard ran 30 min three times in a row (all tests green), so PRs get 45 min headroom
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all) && 150 || 45 }}
     env:
