@@ -43,4 +43,6 @@ Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs f
 
 The Zürich PoC's fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`) and every WebGPU-backend test in `tests/test_poc_webgpu_zuerich*.py` depend on the GPU browser's hardware (a real WebGPU adapter, the Vega 11 the fps baseline was measured on), not on the code. They run only with **`PW_GPU_LOCAL_CHECKS=1`**, which is exported by the local direnv (`public/.envrc`) and not set on the CI runners, so the CI GPU pool skips them with a reason naming the variable. Run them by hand on the GPU browser before a change to the Zürich renderer or streamer lands.
 
+The R1 look gate `tests/test_r1_look.py` (#1803) is hardware-bound the same way: its baselines `tests/r1_look/*.png` are the local GPU browser's frames, so it runs only with `PW_GPU_LOCAL_CHECKS=1` and the CI pool skips it. Run it by hand on the GPU browser for every Rhyflitzer 2 phase 1/2 PR; if `PW_CDP_FALLBACKS` switched to another GPU browser, a red result is a GPU difference first.
+
 `test_teleport_zoo_then_altstetten` is `xfail(strict=False)` until #1748 (GC pauses after a teleport): XFAIL or XPASS are both fine, its assertions are unchanged.

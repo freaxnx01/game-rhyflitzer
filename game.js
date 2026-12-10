@@ -6385,9 +6385,10 @@ function probePoints() {
   if (L) for (const a of Object.values(L.anchors.landmarks)) pts.push([a.x, a.z]);
   if (L) for (const b of OSM_BRIDGES) pts.push(pointAtLength(b.r.pts, polylineLength(b.r.pts) / 2));
   else for (const b of BRIDGES) pts.push([(b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2]);
+  for (const d of FUTURE.decks) pts.push([d.a[0] + d.ux * d.len / 2, d.a[1] + d.uz * d.len / 2]);   // asked with the future off too, so the future variant differs there
   for (const k of KREISEL) pts.push([k.x, k.z]);
   if (RAMP) pts.push([(RAMP.x0 + RAMP.x1) / 2, (RAMP.z0 + RAMP.z1) / 2]);
-  if (HIDE) { const a = hideoutAxis(HIDEOUT); pts.push([a.mouth[0] + a.ux * HIDE.portal, a.mouth[1] + a.uz * HIDE.portal]); }
+  if (HIDE) { const a = hideoutAxis(HIDEOUT); pts.push([a.mouth[0] + a.ux * HIDE.portal, a.mouth[1] + a.uz * HIDE.portal], [...CAVE.nodes.hall.c]); }   // the hall: roofed, with a ceiling
   return pts;
 }
 function probeAt(x, z, y, lists) {

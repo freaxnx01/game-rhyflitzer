@@ -6,8 +6,10 @@ tree wind and the water's flow are set back to zero (window.__mm.lookStill). Eac
 baseline in tests/r1_look/<view>.png; the baselines are never re-recorded inside phases 1 and 2 of #1802.
 
 Re-recording: RECORD_R1_LOOK=1 python -m pytest tests/test_r1_look.py -q (GPU browser, PW_CDP_ENDPOINT). Record twice and
-compare the two sets before committing: the tolerance below was set from two recordings on the same GPU browser.
-The frames are drawn by the GPU, so the baselines belong to the GPU browser they were recorded on (see PW_GPU_LOCAL_CHECKS).
+compare the two sets before committing: two recordings on the local GPU browser (2026-12-11) were identical to the bit, so
+the tolerance below only absorbs driver noise. The frames are drawn by the GPU, so the baselines belong to the GPU browser
+they were recorded on: like the Zürich PoC's hardware-bound checks (AGENT-NOTES, #1551) the test runs only with
+PW_GPU_LOCAL_CHECKS=1 (the local direnv) and is skipped on the CI runners, whose GPUs differ.
 Slow (Playwright, one page load and ten views): run in the foreground."""
 import base64
 import io
@@ -29,9 +31,9 @@ SIZE = {"width": 800, "height": 450}
 T = 300000
 RECORD = os.environ.get("RECORD_R1_LOOK") == "1"
 # a pixel counts as changed when one channel is off by more than PIXEL_TOL; a view fails when more than SHARE_TOL of its
-# pixels changed (set from two recordings, see the module docstring)
-PIXEL_TOL = 24
-SHARE_TOL = 0.002
+# pixels changed (two recordings differed in no pixel at all, see the module docstring)
+PIXEL_TOL = 8
+SHARE_TOL = 0.001
 SETTLE_TICKS = 20
 
 # name, target (x, z), eye offset from the target (dx, dz), eye and target height over the ground, the state to switch on
@@ -47,7 +49,10 @@ VIEWS = [
     ("era-1952", (1968.0, -374.2), (60, 70), 18, 3, "era"),
     ("future", (785.0, 612.0), (-60, -180), 40, 6, "future"),
 ]
+LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
 needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
+needs_local_gpu = pytest.mark.skipif(os.environ.get(LOCAL_GPU_CHECKS) != "1",
+                                     reason=f"the baselines are the local GPU browser's frames: set {LOCAL_GPU_CHECKS}=1 (local direnv)")
 
 
 def open_page(p, server):
@@ -124,6 +129,7 @@ def shots(server):
 
 
 @needs_world
+@needs_local_gpu
 def test_r1_looks_as_recorded(server, tmp_path):
     got = shots(server)
     if RECORD:
