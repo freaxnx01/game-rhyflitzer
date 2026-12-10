@@ -1209,6 +1209,21 @@ def test_b_looks_back_while_held(poc_page):
     assert errors == []
 
 
+def test_engine_is_silent_while_flying_and_back_after_landing(poc_page):
+    """#1779: the parked car's engine is switched off for the flight and on again after the landing."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyW")   # starts the audio on the first key
+    poc_page.keyboard.up("KeyW")
+    assert poc_page.evaluate("window.__poc.state().engineMuted") is False
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().engineMuted === true", timeout=30000)
+    assert poc_page.evaluate("window.__poc.state().audio") == "running"
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().engineMuted === false", timeout=30000)
+    assert errors == []
+
+
 def test_audio_starts_on_the_first_key(poc_page):
     errors = watch_console_errors(poc_page)
     assert open_rendered_page(poc_page)["audio"] == "off"

@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-11 00:22` **Zürich PoC**: while you **fly** (<kbd>F</kbd>) the parked car's **engine sound** now fades out; it comes back when you land.
+
 - `2026-12-10 22:59` **Zürich PoC**: **flat roofs** are no longer tile-red but grey gravel, sheet metal, bitumen or greened, and the pitched roofs are a calmer mix of brown, greyed and dark tiles with **red as one tone among several**.
 - `2026-12-10 21:23` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
 

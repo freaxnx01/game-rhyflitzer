@@ -528,7 +528,7 @@ async function initApp() {
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
     const drive = driveInput(flight.on ? flight.idle : input);
-    return { gas: drive.gas, nitro: drive.nitro };
+    return { gas: drive.gas, nitro: drive.nitro, off: flight.on };   // #1779: no engine noise from the parked car while flying
   });
 
   // #1531: like the game, a HELD Tab shows the full-screen map; keydown must not move the focus
@@ -934,6 +934,7 @@ async function initApp() {
         map: maps.mode,
         mapFull: maps.full,
         audio: sound.state,
+        engineMuted: sound.muted,
         debug: debug.on,
         debugBuilding: debug.on ? debug.building.id : null,
         debugMark: debug.building,
