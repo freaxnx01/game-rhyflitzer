@@ -11,7 +11,7 @@ import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
-import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
+import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
@@ -1402,10 +1402,29 @@ function buildAdventTree() {
   ADV.group = g; ADV.lightMat = lights.material; ADV.star = star;
   ERA_COLLECT = true; addOBB(ADVENT.x, ADVENT.z, TREE.solid, TREE.solid, 0, y + TREE.trunkH + 2); ERA_COLLECT = false;
 }
-// one line for what a door gave, as the toast says it
+// one line for what a door gave, as the toast says it — ending with "works right away", the playtest's open question (#1727)
 function adventGiftLine(gift) {
-  if (gift.day === 24) return tr('giftFinale', gift.kinds[0].secs);
-  return gift.kinds.map(({ kind, secs }) => kind === 'repair' ? tr('giftRepair') : tr('gift' + kind[0].toUpperCase() + kind.slice(1), secs)).join(' ');
+  const line = gift.day === 24
+    ? tr('giftFinale', gift.kinds[0].secs)
+    : gift.kinds.map(({ kind, secs }) => kind === 'repair' ? tr('giftRepair') : tr('gift' + kind[0].toUpperCase() + kind.slice(1), secs)).join(' ');
+  return line + ' ' + tr('giftNow');
+}
+const GIFT_NAMES = { turbo: 'giftNameTurbo', nitro: 'giftNameNitro', grip: 'giftNameGrip', moon: 'giftNameMoon', sparkle: 'giftNameSparkle' };
+let giftChipKey = '';
+// #1727: one chip per running gift (icon, name, m:ss); the DOM is touched only when the shown text changed
+function renderGiftChips() {
+  const list = activeGifts(NET.session ? ZERO_GIFT : GIFT);
+  const key = list.map(({ kind, secs }) => `${kind}:${giftClock(secs)}`).join('|') + window.GG_LANG;
+  if (key === giftChipKey) return;
+  giftChipKey = key;
+  const box = $('giftchips');
+  box.hidden = list.length === 0;
+  box.replaceChildren(...list.map(({ kind, secs }) => {
+    const chip = document.createElement('span'), time = document.createElement('b');
+    chip.className = 'chip'; chip.dataset.kind = kind; time.textContent = giftClock(secs);
+    chip.append(`${ADVENT_ICONS[kind]} ${tr(GIFT_NAMES[kind])}`, time);
+    return chip;
+  }));
 }
 function renderAdvent() {
   document.getElementById('adventtitle').textContent = tr('adventTitle'); document.getElementById('adventfoot').textContent = tr('adventFoot');
@@ -1442,6 +1461,7 @@ function adventOpenDoor(day) {
 // per frame: the tree's lights breathe and its star turns; the gift timers run (paused in a session); a glitter puff trails a moving car
 function stepAdvent(dt) {
   if (!ADVENT_ON) return;
+  renderGiftChips();   // #1727: also in a session (with ZERO_GIFT), so the chips hide there
   ADV.t += dt;
   if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.85 + 0.15 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }   // #1726: the floor 0.85..1, so the garland never reads as off
   if (NET.session) return;
@@ -1452,7 +1472,7 @@ function stepAdvent(dt) {
 }
 document.getElementById('adventx').onclick = closeAdvent;
 document.getElementById('adventgrid').addEventListener('click', (e) => { const b = e.target.closest('button[data-day]'); if (b) adventOpenDoor(+b.dataset.day); });
-addEventListener('gg-langchange', () => { if (ADV.open) renderAdvent(); });
+addEventListener('gg-langchange', () => { if (ADV.open) renderAdvent(); giftChipKey = ''; renderGiftChips(); });   // #1727: the chips' names follow the language too
 window.__mm.deckEndDiscDrops = () => ROAD_DECKS.flatMap((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].map((e) => { let drop = 0, n = 0; for (const d of gridQuery(DISC_GRID, e[0], e[1], 1)) { if (Math.hypot(d.x - e[0], d.z - e[1]) > 0.5) continue; for (let k = 0; k < d.tris.length; k += 3) { const [vx, vy, vz] = [d.tris[k], d.tris[k + 1], d.tris[k + 2]], on = nearestOnPolyline(b.r.pts, vx, vz); if (on.d <= b.hw && on.t > 0 && on.t < b.len) { n++; drop = Math.max(drop, bridgeSurfaceAt(b, on.t) - vy); } } } return { id: b.r.id, end: e, drop, n }; }));   // #1327 test hook: how far a road disc at a deck end hangs below that deck where it is under the deck
 const PLASTER = ['#e9dfc8', '#e5cfa8', '#d9c2a0', '#f0e6d6', '#d8c9b8', '#e8d3b0', '#cdb894', '#f2e0c0', '#dfe3d8', '#e6d4c4'];
 const ROOFS = ['#8a3a2a', '#7a3f30', '#9a4a34', '#6e3a30', '#5a4a48', '#8a5a3a'].map(h => SNOW ? snowMix(h, K.roof) : h);
