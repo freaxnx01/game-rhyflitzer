@@ -87,6 +87,9 @@ def start_tour(page):
     page.wait_for_function(MODES_OPEN, timeout=T)
     page.click("#futurebtn")
     page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+    # the first frame of the tour is what sets its target; a headless renderer draws under 1 fps, so reading
+    # __mm.tour() straight after the click can still see the state from before the start
+    page.wait_for_function("() => window.__mm.tour().target", timeout=T)
 
 
 def arrive(page, station, k):
