@@ -381,3 +381,37 @@ test('buildingsThrow_detailStays', async () => {
   assert.equal(s.scene.size, 0);
   assert.deepEqual(s.world.loadedIds(), []);
 });
+
+// #1551 fix round 1: while a teleport waits, the detail layers of its target ring are built before anything else -- before a
+// nearer buildings layer (distance 0 ties ahead of a detail layer 200 m off) and before nearer detail tiles outside the ring.
+test('prioritize_buildsWaitedForDetailFirst', async () => {
+  const s = setup({ grid: LINE(5), parallel: 5 });
+  s.streamer.update({ x: 250, z: 250 });
+  await flush();
+  s.streamer.tick(0.5);
+  assert.deepEqual(s.log.built, ['detail 0_0'], 'one step: the nearest detail starts');
+  s.streamer.prioritize(['3_0', '4_0']);   // the running build finishes first, then the ring
+  s.streamer.tick(Infinity);
+  assert.deepEqual(s.log.built.slice(1, 3), ['detail 3_0', 'detail 4_0'], 'the waited-for detail layers come first');
+  assert.ok(s.log.built.indexOf('buildings 0_0') > 2, 'the nearer buildings layer waits');
+  assert.ok(s.log.built.indexOf('detail 1_0') > 2, 'the nearer detail outside the ring waits');
+});
+
+test('prioritize_fetchesWaitedForFirst_andNullClears', async () => {
+  const s = setup({ grid: LINE(5), parallel: 1, deferred: true });
+  s.streamer.update({ x: 250, z: 250 });
+  assert.deepEqual(s.log.fetched, ['0_0']);
+  s.streamer.prioritize(['4_0']);
+  s.resolveFetch('0_0');
+  await flush();
+  assert.deepEqual(s.log.fetched, ['0_0', '4_0'], 'the free fetch slot goes to the waited-for tile');
+  s.streamer.prioritize(null);
+  s.resolveFetch('4_0');
+  await flush();
+  assert.deepEqual(s.log.fetched, ['0_0', '4_0', '1_0'], 'nearest first again');
+});
+
+test('stats_listFailedDetailLayers', async () => {
+  const { s } = await failingRun({ detail: '1_0' });
+  assert.deepEqual(s.streamer.stats().failed, ['1_0']);
+});

@@ -39,7 +39,7 @@ function layerValue(layer, t) {
  * - `coarseMeshes` / `farCity`: Map<id, {visible}>. A tile's coarse ground hides once its detail fade is 1 and shows again before
  *   its fade-out; its far city shows while its buildings fade is below 1.
  * - `now()` in milliseconds (performance.now in the page).
- * update(focus) replans; tick(budgetMs) fades, removes and builds; whenIdle(); stats(); setDistances(distances).
+ * update(focus) replans; tick(budgetMs) fades, removes and builds; whenIdle(); stats(); setDistances(distances); prioritize(ids).
  */
 export function createStreamer({
   world, grid, distances, fetchTile, buildTile, buildTileBuildings, disposeTile, scene, coarseMeshes, farCity, fade, now,
@@ -55,13 +55,16 @@ export function createStreamer({
   let lastBuildMs = 0;
   let maxBuildMs = 0;
   let idleWaiters = [];
+  let priority = new Set();       // detail ids built (and fetched) before anything else: the ring a teleport waits for
 
   const show = (meshes, id, visible) => {
     const mesh = meshes?.get(id);
     if (mesh) mesh.visible = visible;
   };
   const distanceOf = (id) => distance.get(id) ?? Infinity;
-  const nearest = (layers) => layers.reduce((best, layer) => (best === null || distanceOf(layer.id) < distanceOf(best.id) ? layer : best), null);
+  const first = (layer) => (layer.kind === 'detail' && priority.has(layer.id) ? 0 : 1);
+  const ahead = (a, b) => first(a) - first(b) || distanceOf(a.id) - distanceOf(b.id);
+  const nearest = (layers) => layers.reduce((best, layer) => (best === null || ahead(layer, best) < 0 ? layer : best), null);
 
   function measure() {
     for (let j = 0; j < grid.rows; j++) {
@@ -153,8 +156,8 @@ export function createStreamer({
 
   function nextJob() {
     const queued = [...detail.values(), ...buildings.values()].filter((l) => l.state === 'queued');
-    // nearest first; on a tie the detail layer (it carries the ground the buildings stand on)
-    queued.sort((a, b) => distanceOf(a.id) - distanceOf(b.id) || (a.kind === 'detail' ? -1 : 1) - (b.kind === 'detail' ? -1 : 1));
+    // the prioritized detail layers first, then nearest first; on a tie the detail layer (it carries the ground the buildings stand on)
+    queued.sort((a, b) => ahead(a, b) || (a.kind === 'detail' ? -1 : 1) - (b.kind === 'detail' ? -1 : 1));
     const layer = queued[0];
     if (!layer) return null;
     layer.state = 'building';
@@ -301,10 +304,16 @@ export function createStreamer({
         loaded: [...detail.values()].filter((layer) => VISIBLE.has(layer.state)).map((layer) => layer.id),
         queued: [...detail.values(), ...buildings.values()].filter((l) => ['wait', 'fetching', 'queued'].includes(l.state)).length,
         building: current ? current.layer.id : null,
+        failed: [...detail.values()].filter((layer) => layer.state === 'failed').map((layer) => layer.id),
         lastBuildMs,
         maxBuildMs,
         layers: { detail: count(detail), buildings: count(buildings) }
       };
+    },
+    /** #1551: the detail layers of `ids` are fetched and built before any other layer (a teleport's ring); null clears it. */
+    prioritize(ids) {
+      priority = new Set(ids ?? []);
+      pumpFetches();
     },
     setDistances(next) {
       plan = planDistances(next);

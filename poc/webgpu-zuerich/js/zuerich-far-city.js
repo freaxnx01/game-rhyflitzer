@@ -34,7 +34,29 @@ export function farMatrix([cx, cz, w, d, angle, y0, y1], out = new Float32Array(
   return out;
 }
 
-export function buildFarCity(far, grid, material, lib = threeLib) {
+const ZERO = new Float32Array(16);
+const slotKey = (id, k) => `${id} ${k}`;
+
+/**
+ * #1551: the far boxes of the buildings landmark models stand in for, as slot keys ("<tile> <k>": box k of far.json[tile]).
+ * `slots` is assets/landmarks/far-slots.json ({ landmark: [[tile, k], ...] }); a landmark in `missing` (its model did not load)
+ * keeps its boxes.
+ */
+export function hiddenFarSlots(slots = {}, missing = new Set()) {
+  return new Set(Object.entries(slots).filter(([id]) => !missing.has(id)).flatMap(([, list]) => list.map(([tile, k]) => slotKey(tile, k))));
+}
+
+/** Draws box k of tile `id` again (shown) or collapses it to nothing (a zero matrix draws no triangle). */
+export function setFarBoxShown(meshes, far, id, k, shown) {
+  const mesh = meshes.get(id);
+  if (!mesh) return;
+  if (shown) farMatrix(far[id][k], mesh.instanceMatrix.array, k * 16);
+  else mesh.instanceMatrix.array.set(ZERO, k * 16);
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** One InstancedMesh per tile of `far`; the boxes whose slot is in `hidden` (hiddenFarSlots) are collapsed. */
+export function buildFarCity(far, grid, material, lib = threeLib, hidden = new Set()) {
   const { THREE } = lib;
   const arrays = farBoxArrays();
   const geometry = new THREE.BufferGeometry();
@@ -46,7 +68,11 @@ export function buildFarCity(far, grid, material, lib = threeLib) {
     if (boxes.length === 0) continue;
     const { i, j } = parseTileId(id);
     const mesh = new THREE.InstancedMesh(geometry.clone(), material, boxes.length);
-    boxes.forEach((box, k) => farMatrix(box, mesh.instanceMatrix.array, k * 16));
+    boxes.forEach((box, k) => {
+      // three starts every instance at the identity (a unit box at the origin): a hidden slot is zeroed explicitly
+      if (hidden.has(slotKey(id, k))) mesh.instanceMatrix.array.set(ZERO, k * 16);
+      else farMatrix(box, mesh.instanceMatrix.array, k * 16);
+    });
     mesh.geometry.setAttribute('tileCell', new THREE.InstancedBufferAttribute(new Float32Array(boxes.length).fill(tileCell(i, j, grid)), 1));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = false;

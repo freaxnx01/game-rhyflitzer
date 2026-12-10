@@ -286,3 +286,22 @@ test('landmarkData_Remainders_AreRestsOfReplacedBuildingsAndTheMuseumHasItsWing'
   }
   assert.deepEqual(remainders.landesmuseum.map((part) => part.of), [4281153]);
 });
+
+// #1551 fix round 1: far-slots.json (tools/landmark-replaces.mjs) names the far.json box of every replaced building: its home
+// tile and its place there (far.json lists a tile's boxes in the order of the tile's buildings).
+test('landmarkData_FarSlots_NameTheBoxOfEveryReplacedBuilding', () => {
+  const slots = readJson('assets/landmarks/far-slots.json');
+  const far = readJson('data/far.json');
+  assert.deepEqual(Object.keys(slots).sort(), Object.keys(replaces).sort());
+  for (const [id, buildingIds] of Object.entries(replaces)) {
+    assert.equal(slots[id].length, buildingIds.length, id);
+    for (const [tile, k] of slots[id]) {
+      const building = readJson(`data/tiles/${tile}.json`).buildings[k];
+      assert.ok(buildingIds.includes(building.id), `${id}: ${tile} ${k} is building ${building.id}`);
+      const xs = building.ring.map((point) => point[0]);
+      const zs = building.ring.map((point) => point[1]);
+      const [cx, cz] = far[tile][k];
+      assert.ok(cx >= Math.min(...xs) && cx <= Math.max(...xs) && cz >= Math.min(...zs) && cz <= Math.max(...zs), `${id}: the box of ${tile} ${k} lies on its outline`);
+    }
+  }
+});

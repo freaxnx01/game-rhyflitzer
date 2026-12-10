@@ -6,7 +6,7 @@ import { parseMmh } from '../worlds.js';
 import { FIXTURE_GRID, tileCell, parseTileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
-import { buildFarCity, farBoxArrays, farMatrix } from '../poc/webgpu-zuerich/js/zuerich-far-city.js';
+import { buildFarCity, farBoxArrays, farMatrix, hiddenFarSlots, setFarBoxShown } from '../poc/webgpu-zuerich/js/zuerich-far-city.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -26,7 +26,8 @@ class Geometry {
   clone() { const copy = new Geometry(); Object.assign(copy.attributes, this.attributes); copy.index = this.index; return copy; }
 }
 class InstancedMesh {
-  constructor(geometry, material, count) { this.geometry = geometry; this.material = material; this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16) }; this.castShadow = true; }
+  // like three: every instance starts at the identity
+  constructor(geometry, material, count) { this.geometry = geometry; this.material = material; this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16).map((_, i) => (i % 16) % 5 === 0 ? 1 : 0) }; this.castShadow = true; }
 }
 const lib = { THREE: { BufferGeometry: Geometry, BufferAttribute: Attribute, InstancedBufferAttribute: Attribute, InstancedMesh } };
 const meshes = buildFarCity(far, FIXTURE_GRID, { grey: true }, lib);
@@ -72,4 +73,26 @@ test('farCity_tileCellPerInstance', () => {
 
 test('farCity_noShadow', () => {
   for (const mesh of meshes.values()) assert.equal(mesh.castShadow, false);
+});
+
+// #1551 fix round 1: the far box of a building a landmark model stands in for is not drawn (its slot collapses to nothing), and
+// comes back when the model does not load.
+test('farCity_hiddenSlot_collapsesItsBox_andComesBack', () => {
+  const id = Object.keys(far).find((key) => far[key].length > 1);
+  const hidden = new Set([`${id} 1`]);
+  const built = buildFarCity(far, FIXTURE_GRID, { grey: true }, lib, hidden);
+  const m = built.get(id).instanceMatrix.array;
+  assert.ok(m.slice(16, 32).every((v) => v === 0), 'the hidden box is collapsed');
+  assert.deepEqual([...m.slice(0, 16)], [...farMatrix(far[id][0])], 'its neighbour is drawn');
+  setFarBoxShown(built, far, id, 1, true);
+  assert.deepEqual([...m.slice(16, 32)], [...farMatrix(far[id][1])]);
+  assert.equal(built.get(id).instanceMatrix.needsUpdate, true);
+  setFarBoxShown(built, far, id, 1, false);
+  assert.ok(m.slice(16, 32).every((v) => v === 0));
+});
+
+test('hiddenFarSlots_skipsMissingLandmarks', () => {
+  const slots = { a: [['1_1', 3]], b: [['2_0', 0], ['2_0', 5]] };
+  assert.deepEqual([...hiddenFarSlots(slots, new Set())].sort(), ['1_1 3', '2_0 0', '2_0 5']);
+  assert.deepEqual([...hiddenFarSlots(slots, new Set(['b']))], ['1_1 3']);
 });

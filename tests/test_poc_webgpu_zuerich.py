@@ -132,6 +132,42 @@ def test_teleport_waitsForTiles(poc_page):
     assert state["tile"] == tile_of(index, zoo["x"], zoo["z"]), state["tile"]
 
 
+def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
+    # #1551 fix round 1: a tile whose file does not load stays coarse (the streamer does not retry it in range); a teleport into
+    # its ring is put down anyway instead of showing "Lädt …" for good, and the page keeps drawing
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    home = tile_of(index, zoo["x"], zoo["z"])
+    broken = next(t for t in tiles_within(index, zoo["x"], zoo["z"], 500) if t != home)
+    poc_page.route(f"**/data/tiles/{broken}.zth", lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    placed = poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    assert placed is not None, placed
+    loaded = set(poc_page.evaluate(f"{TILES}.loaded"))
+    assert broken not in loaded and set(tiles_within(index, zoo["x"], zoo["z"], 500)) - {broken} <= loaded, loaded
+    p = poc_page.evaluate("window.__poc.state().position")
+    assert abs(p["x"] - zoo["x"]) < 0.5 and abs(p["z"] - zoo["z"]) < 0.5, p
+    frames = poc_page.evaluate("window.__poc.frames")
+    poc_page.wait_for_function("(n) => window.__poc.frames > n + 2", arg=frames, timeout=60000)
+
+
+def test_far_city_leaves_out_the_boxes_of_landmark_buildings(poc_page):
+    # #1551 fix round 1 (carry 4b): the grey far box of a building a landmark model stands in for is not drawn under the model;
+    # a model that does not load (Prime Tower here) keeps its box
+    slots = json.loads((LANDMARK_DIR / "far-slots.json").read_text(encoding="utf-8"))
+    poc_page.route("**/assets/landmarks/prime-tower.glb", lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    box = lambda tile, k: poc_page.evaluate(f"([t, k]) => {TILES}.farBox(t, k)", [tile, k])
+    (mobimo_tile, mobimo_k), = slots["mobimo-tower"]
+    assert box(mobimo_tile, mobimo_k) is False
+    assert box(mobimo_tile, mobimo_k + 1 if mobimo_k == 0 else mobimo_k - 1) is True   # its neighbour stands
+    for tile, k in slots["grossmuenster"]:
+        assert box(tile, k) is False
+    (prime_tile, prime_k), = slots["prime-tower"]
+    assert box(prime_tile, prime_k) is True
+
+
 def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
     # #1551 (Task 17 ruling): the page registers every finished buildings layer with the facade switch, so a tile that
     # loads after Shift+F draws the mode in force (photo: its photo walls group shows)

@@ -40,7 +40,7 @@ import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.j
 import { createTiledWorld } from './zuerich-tiled-world.js';
 import { createTileFade } from './zuerich-tile-fade.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
-import { buildFarCity, farMaterial } from './zuerich-far-city.js';
+import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { parseZth } from './zuerich-zth.js';
@@ -97,18 +97,18 @@ async function fetchTile(id) {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, jump, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders] = await Promise.all([
+  const [index, coarse, global, far, jump, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}jump.json`), loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
-    loadOptionalJson(`${LANDMARKS_URL}remainders.json`)
+    loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
   ]);
   return {
     index, coarse, global, far, jump, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    landmarkIndex, landmarkReplaces, landmarkRemainders
+    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
 
@@ -240,7 +240,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, jump: jumpData, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders } = await loadFrame(setStatus);
+  const { index, coarse, global, far, jump: jumpData, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -264,12 +264,13 @@ async function initApp() {
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
   const coarseMeshes = buildCoarseTiles(coarse, global, index, materials);
   for (const mesh of coarseMeshes.values()) scene.add(mesh);
-  const farMeshes = buildFarCity(far, grid, farMaterial(fade));
+  // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
+  const missingLandmarks = new Set();
+  const farMeshes = buildFarCity(far, grid, farMaterial(fade), undefined, hiddenFarSlots(landmarkFarSlots, missingLandmarks));
   for (const mesh of farMeshes.values()) scene.add(mesh);
   scene.add(buildGlobalWater(global, materials, view.heightAt));
 
   const facadeSwitch = createFacadeSwitch('derived');
-  const missingLandmarks = new Set();
   const buildingOptions = { photos, facadeParams, landmarks: { replaces: landmarkReplaces, remainders: landmarkRemainders, missing: missingLandmarks } };
   const layers = createTileLayers({ materials, buildingOptions, facadeSwitch });
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -350,6 +351,7 @@ async function initApp() {
   setFacadeMode(look.facade);
   landmarks.addTo(scene, view.heightAt, (id) => {
     missingLandmarks.add(id);
+    for (const [tile, k] of landmarkFarSlots[id] ?? []) setFarBoxShown(farMeshes, far, tile, k, true);   // its grey box stands again
     rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch });
   });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
@@ -375,10 +377,15 @@ async function initApp() {
   // Resolves with the pose, or null when there was none (or a later teleport took over).
   const teleportRadius = Math.min(TELEPORT_RADIUS, distances.load);
   let teleporting = null;
-  const tilesShown = (ids) => {
-    const shown = new Set(streamer.stats().loaded);
-    return ids.every((id) => shown.has(id) && world.tile(id));
+  // A tile whose fetch or build failed counts as settled: it stays coarse (the streamer does not retry it in range), and the car is
+  // put down on the coarse ground there rather than waiting for it for good.
+  const tilesSettled = (ids) => {
+    const { loaded, failed } = streamer.stats();
+    const shown = new Set(loaded);
+    const broken = new Set(failed);
+    return ids.every((id) => broken.has(id) || (shown.has(id) && world.tile(id)));
   };
+  const anyFailed = (ids) => streamer.stats().failed.some((id) => ids.includes(id));
   function place(poseAt) {
     const pose = poseAt();
     if (pose) car.setPose(pose);
@@ -387,9 +394,10 @@ async function initApp() {
   function teleport(target, poseAt = () => target) {
     streamer.update(target);
     const ids = world.wanted(target.x, target.z, teleportRadius);
-    if (!teleporting && tilesShown(ids)) return Promise.resolve(place(poseAt));
+    if (!teleporting && tilesSettled(ids)) return Promise.resolve(place(poseAt));
     teleporting?.resolve(null);
     showSpotLabel(LOADING_LABEL, true);
+    streamer.prioritize(ids);   // the ring's detail layers before any buildings layer or tile outside it
     return new Promise((resolve) => {
       const job = { target, ids, poseAt, resolve, inWorld: false };
       teleporting = job;
@@ -403,8 +411,10 @@ async function initApp() {
     // many ticks of the usual budget rather than one long one: maxBuildMs keeps measuring the single steps
     const until = performance.now() + TELEPORT_BUDGET_MS;
     do streamer.tick(); while (performance.now() < until && streamer.stats().queued + (streamer.stats().building ? 1 : 0) > 0);
-    if (!job.inWorld || !tilesShown(job.ids)) return;
+    // ensureLoaded never resolves for a failed tile: then the settled ring alone lets the car down
+    if (!(job.inWorld || anyFailed(job.ids)) || !tilesSettled(job.ids)) return;
     teleporting = null;
+    streamer.prioritize(null);
     spotLabel?.classList.remove('show');
     job.resolve(place(job.poseAt));
   }
@@ -590,6 +600,7 @@ async function initApp() {
     return cell ? tileId(cell.i, cell.j) : null;
   };
 
+  let renderedFrames = 0;
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -674,8 +685,15 @@ async function initApp() {
       },
       stats: tileStats,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
-      memory: () => ({ ...renderer.info.memory })
+      memory: () => ({ ...renderer.info.memory }),
+      /** #1551: whether box k of tile `id` in the far city is drawn (a landmark's replaced building's box is not). */
+      farBox: (id, k) => {
+        const mesh = farMeshes.get(id);
+        return Boolean(mesh) && mesh.instanceMatrix.array.subarray(k * 16, k * 16 + 16).some((v) => v !== 0);
+      }
     },
+    /** #1551: frames rendered so far (a teleport that never settles would stop them). */
+    get frames() { return renderedFrames; },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {
       heldView = eye && target ? { eye, target } : null;
@@ -797,6 +815,7 @@ async function initApp() {
     lighting.update(car.root.position);
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
+    renderedFrames++;
 
     if (!warmedUp) {
       warmedUp = true;
