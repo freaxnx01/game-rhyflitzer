@@ -382,7 +382,8 @@ async function initApp() {
   const anyFailed = (ids) => streamer.stats().failed.some((id) => ids.includes(id));
   function place(poseAt) {
     const pose = poseAt();
-    if (pose) car.setPose(pose);
+    if (pose && flight.on) flight.moveTo(pose);   // #1781: flying, the camera goes there; the car stays parked
+    else if (pose) car.setPose(pose);
     return pose ?? null;
   }
   function teleport(target, poseAt = () => target) {

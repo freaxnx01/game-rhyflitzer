@@ -64,3 +64,23 @@ test('flyStep_atTheCeiling_staysUnderMaxAgl', () => {
   for (let i = 0; i < 400; i++) s = flyStep(s, new Set(['Space']), 0.05, flat);
   assert.ok(s.y <= 10 + HELI.maxAgl + 1e-9);
 });
+
+// #1781: J while flying
+import { flyTo } from '../poc/webgpu-zuerich/js/zuerich-fly.js';
+
+test('flyTo_pose_startsTheTakeOffClimbOnTheGroundThere', () => {
+  const ground = (x) => 100 + x / 10;
+  const s = flyTo({ x: 50, z: 20, th: 2 }, ground, { x0: -1000, x1: 1000, z0: -1000, z1: 1000 });
+  assert.deepEqual([s.x, s.z, s.y, s.th, s.v], [50, 20, 105, 2, 0]);
+  assert.equal(s.assist, 105 + HELI.takeoffAgl);
+});
+
+test('flyTo_poseWithoutHeading_keepsTheGivenHeading', () => {
+  assert.equal(flyTo({ x: 0, z: 0 }, flat, undefined, 1.25).th, 1.25);
+});
+
+test('flyTo_poseOutsideTheFrame_isKeptInsideTheFlightBounds', () => {
+  const box = { x0: -100, x1: 100, z0: -100, z1: 100 };
+  const s = flyTo({ x: 500, z: -500, th: 0 }, flat, box);
+  assert.deepEqual([s.x, s.z], [100 - FLY_INSET, -100 + FLY_INSET]);
+});

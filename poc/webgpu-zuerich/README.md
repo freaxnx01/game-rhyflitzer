@@ -25,7 +25,7 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
   climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
   keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
-  minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. Hold B to look back while flying (#1780, the camera turns 180 degrees; `__poc.state().lookBack`). No
+  minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. Hold B to look back while flying (#1780, the camera turns 180 degrees; `__poc.state().lookBack`). J (or a spot key) while flying moves the flying camera to the target and starts the take-off climb there; the parked car stays (#1781, `flyTo` in `js/zuerich-fly.js`). No
   helicopter model is drawn, and buildings are not obstacles.
 - The button top right (⛶) puts the whole page into fullscreen and back (`js/zuerich-fullscreen.js`, after the game's `#fs-toggle`); hidden where the browser has no fullscreen API.
 - `§` (the key left of `1`, code `Backquote`: `` ` `` on a US keyboard; the game has no second key) records the canvas, as the game does (`record.js`: the
