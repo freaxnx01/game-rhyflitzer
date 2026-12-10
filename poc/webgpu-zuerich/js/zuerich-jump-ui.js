@@ -12,7 +12,8 @@ const FOOT_NUMBERS = '<kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&r
 
 /**
  * `root` holds `input` (search), `list` (ul), `chips` (Kreis buttons), `title` and `filterLine`. `onPick(entry)` jumps; the dialog closes
- * after it. `loadIndex()` resolves with the index (jump.json parsed); the first open lists "Lädt …" until it has. While it is open the input swallows every key event (they never reach the window, so the car and the other hotkeys stay still).
+ * after it. `loadIndex()` resolves with the index (jump.json parsed); the first open lists "Lädt …" until it has; a failed load is shown and logged (never an unhandled
+ * rejection) and the next keystroke retries. While it is open the input swallows every key event (they never reach the window, so the car and the other hotkeys stay still).
  */
 export function createJumpDialog({
   root, input, list, chips, title, filterLine, loadIndex, onPick, onOpen = () => {}, onClose = () => {}
@@ -27,6 +28,7 @@ export function createJumpDialog({
   let saved = null;           // the first step's text and row, restored by "back"
   let index = null;           // set once loadIndex() has resolved
   let loading = null;         // the pending loadIndex() promise of the first open
+  let failed = false;         // the last loadIndex() failed: the list says so until the next keystroke retries
 
   const subOf = (entry) => [entry.group, entry.sub, entry.where].filter(Boolean).join(' · ');
 
@@ -50,7 +52,7 @@ export function createJumpDialog({
   function render() {
     list.classList.toggle('numbers', Boolean(street));
     list.innerHTML = !index
-      ? '<li class="none">Lädt …</li>'
+      ? `<li class="none">${failed ? 'Verzeichnis konnte nicht geladen werden' : 'Lädt …'}</li>`
       : rows.length
       ? rows.map(renderRow).join('')
       : '<li class="none">Nichts gefunden</li>';
@@ -59,8 +61,10 @@ export function createJumpDialog({
   }
 
   function refresh() {
-    if (!index) rows = [];
-    else if (street) rows = searchNumbers(index, street, input.value, chipFilter);
+    if (!index) {
+      rows = [];
+      if (failed) ensureIndex();
+    } else if (street) rows = searchNumbers(index, street, input.value, chipFilter);
     else {
       const found = searchWithNumber(index, input.value, chipFilter);
       rows = found.rows;
@@ -95,14 +99,16 @@ export function createJumpDialog({
   }
 
   function ensureIndex() {
+    failed = false;
     loading ??= loadIndex().then((loaded) => {
       index = loaded;
       buildChips();
       if (!root.hidden) refresh();
     }).catch((error) => {
+      console.warn('Zürich jump: the directory failed to load; the next keystroke retries.', error);
       loading = null;
-      list.innerHTML = '<li class="none">Verzeichnis konnte nicht geladen werden</li>';
-      throw error;
+      failed = true;
+      if (!root.hidden) render();
     });
     return loading;
   }

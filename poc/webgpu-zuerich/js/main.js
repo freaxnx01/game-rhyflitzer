@@ -348,7 +348,7 @@ async function initApp() {
   function facadeMessage() {
     return look.facade === 'procedural'
       ? 'Fassaden: Prozedural'
-      : `Fassaden: ${FACADE_LABELS[look.facade]} (${facadeCounts()[look.facade]} Häuser am Limmatquai)`;
+      : `Fassaden: ${FACADE_LABELS[look.facade]} (${facadeCounts()[look.facade]} Häuser in der Nähe)`;
   }
   const spotLabel = document.getElementById('spot-label');
   let spotLabelTimer = 0;
@@ -640,9 +640,13 @@ async function initApp() {
     driving = { pilot: createAutopilot(createPath(points)), warp: Math.min(8, Math.max(1, Math.round(warp))), resolve, done };
   }
   let mapRoads = null;
+  // a failed map.json fetch is not cached: the next streetPath() tries again (as loadJumpIndex does)
   const loadMapRoads = () => (mapRoads ??= fetchOk(`${DATA_URL}map.json`).then((response) => response.json()).then((map) => map.roads.map((road) => ({
     n: road.n, pts: Array.from({ length: road.p.length / 2 }, (_, k) => [road.p[2 * k], road.p[2 * k + 1]])
-  }))));
+  }))).catch((error) => {
+    mapRoads = null;
+    throw error;
+  }));
 
   let renderedFrames = 0;
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
