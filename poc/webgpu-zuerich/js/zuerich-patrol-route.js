@@ -24,18 +24,23 @@ const finite = (value) => (Number.isFinite(value) ? value : null);
 const numberParam = (params, name) => (params.has(name) && params.get(name) !== '' ? Number(params.get(name)) : NaN);
 
 const MAX_WARP = 8;
+const MAX_RADIUS = 1200;   // m
+const LOAD_MARGIN = 200;   // m: the route needs the roads within r + this of the centre, inside the tile load ring
+
+/** #1551: the largest patrol radius for a tile load distance `load`: the roads out to r + 200 m must lie inside the loaded ring. */
+export const maxPatrolRadius = (load = 1500) => Math.min(MAX_RADIUS, load - LOAD_MARGIN);
 
 /**
  * `?patrol=1&cx=..&cz=..&r=..&warp=..`: { on, cx, cz, r, warp }; a missing centre is null (the car's spot), a bad radius the
- * default. `warp` (1 to 8, whole) runs the car's simulation that many times faster: the patrol script uses it, a watcher does not.
+ * default, a big one capped at maxPatrolRadius(load). `warp` (1 to 8, whole) runs the car's simulation that many times faster: the patrol script uses it, a watcher does not.
  */
-export function patrolParams(search) {
+export function patrolParams(search, load = 1500) {
   const params = new URLSearchParams(search);
   return {
     on: params.get('patrol') === '1',
     cx: finite(numberParam(params, 'cx')),
     cz: finite(numberParam(params, 'cz')),
-    r: positive(numberParam(params, 'r')) ?? PATROL_RADIUS,
+    r: Math.min(maxPatrolRadius(load), positive(numberParam(params, 'r')) ?? PATROL_RADIUS),
     warp: Math.min(MAX_WARP, Math.max(1, Math.round(positive(numberParam(params, 'warp')) ?? 1)))
   };
 }

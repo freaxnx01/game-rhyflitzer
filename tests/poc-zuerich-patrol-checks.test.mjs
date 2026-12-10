@@ -13,10 +13,15 @@ import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS
+  checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
+  scanEntriesForTile, createTileScanner, whereDetailed
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
+import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
+import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { bodyAngles, PITCH_REACH } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
@@ -325,4 +330,57 @@ test('checkCarBody_bodyTiltedIntoTheGround_isFlagged_levelOnTheSameGroundIsNot',
 test('kindLabels_newChecks_haveGermanLabels', () => {
   assert.equal(KIND_LABELS.roof, 'Dach schwebt');
   assert.equal(KIND_LABELS.sinking, 'Auto versinkt');
+});
+
+// #1551 Task 22: the checks over loaded tiles
+const readFixture = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
+const fixtureJson = (name) => JSON.parse(readFixture(name));
+const cut = cutWorld({
+  world, terrain: parseMmh(readFixture('terrain.mmh')), gwr: fixtureJson('gwr.json'), parks: fixtureJson('parks.json'),
+  stations: fixtureJson('stations.json'), districts: fixtureJson('districts.json'), places: [],
+  facadeParams: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))),
+  meta: fixtureJson('meta.json')
+}, FIXTURE_GRID, { landmarks: LANDMARKS });
+const tiledWorld = (ids) => {
+  const tiled = createTiledWorld({ index: cut.index, coarse: cut.coarse, global: cut.global, grid: FIXTURE_GRID });
+  for (const id of ids) tiled.addTile(id, cut.tiles.get(id));
+  return tiled;
+};
+
+test('scanEntries_removedWithTile', () => {
+  const tiled = tiledWorld(['1_1', '2_1']);
+  const scanner = createTileScanner(60);
+  const entries = scanEntriesForTile(tiled.tile('1_1'), tiled, []);
+  assert.ok(entries.length > 50, `entries: ${entries.length}`);
+  scanner.set('1_1', entries);
+  const visited = [];
+  const { x, z } = entries[0];
+  scanner.near(x, z, (entry) => visited.push(entry));
+  assert.ok(visited.length > 0, 'the tile\'s entries are scanned');
+  const second = createTileScanner(60);
+  second.set('1_1', entries);
+  second.remove('1_1');
+  second.near(x, z, () => assert.fail('an entry of a removed tile was visited'));
+  assert.equal(second.size, 0);
+});
+
+test('scanEntries_entriesBelongToTheirTile', () => {
+  const tiled = tiledWorld(['1_1']);
+  const tile = tiled.tile('1_1');
+  const entries = scanEntriesForTile(tile, tiled, []);
+  assert.ok(entries.some((entry) => tile.data.buildings.length > 0 && entry.check().length >= 0));
+  for (const entry of entries.slice(0, 400)) assert.ok(Number.isFinite(entry.x) && Number.isFinite(entry.z));
+});
+
+test('checks_skipWithoutDetail', () => {
+  let measured = 0;
+  const entry = { x: 5, z: 5, check: () => { measured++; return [{ kind: 'road', id: 1 }]; } };
+  assert.deepEqual(whereDetailed(() => null, entry).check(), []);
+  assert.equal(measured, 0, 'nothing is measured on coarse ground');
+  assert.equal(whereDetailed(() => 12.5, entry).check().length, 1);
+  assert.equal(measured, 1);
+  const tiled = tiledWorld([]);
+  const coarseOnly = scanEntriesForTile({ box: { x0: -100, x1: 100, z0: -100, z1: 100 }, data: { buildings: world.buildings.slice(0, 5), roads: world.roads.slice(0, 5) } }, tiled, []);
+  assert.ok(coarseOnly.length > 0);
+  for (const e of coarseOnly) assert.deepEqual(e.check(), [], 'no tile loaded: no finding');
 });

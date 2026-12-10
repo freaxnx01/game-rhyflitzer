@@ -100,3 +100,10 @@ test('patrolRoute_limmatquai_r400_followsTheRoadsInLoopsOutTo400m', () => {
   assert.deepEqual(patrolRoute(slice.roads, { cx: start.x, cz: start.z, r: 400 }).pts, route.pts);
   assert.ok(Math.hypot(route.pts[0][0] - start.x, route.pts[0][1] - start.z) < 30, 'starts at the centre');
 });
+
+test('patrolParams_capsRadius', () => {
+  assert.equal(patrolParams('?patrol=1&r=3000').r, 1200);
+  assert.equal(patrolParams('?patrol=1&r=3000', 1000).r, 800);
+  assert.equal(patrolParams('?patrol=1&r=300', 1000).r, 300);
+  assert.equal(patrolParams('?patrol=1', 600).r, 400, 'the default radius is capped too');
+});

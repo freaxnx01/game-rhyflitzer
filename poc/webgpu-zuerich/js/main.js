@@ -4,7 +4,6 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { SLICE } from './zuerich-slice.js';
 import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { createPostProcessing } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
@@ -481,7 +480,7 @@ async function initApp() {
     }
   });
 
-  // #1551 (Tasks 22-24 port these to the tiles): the debug window and the patrol still take a slice; until then they get
+  // #1551 (Task 23 ports this to the tiles): the debug window still takes a slice; until then it gets
   // the frame's water and the coarse ground, no roads or buildings
   const frameSlice = { roads: [], buildings: [], water: view.water, parks: [] };
   const coarseTerrain = parseZth(coarse);
@@ -504,11 +503,11 @@ async function initApp() {
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off.
   // #1551: its beams (start, Hin) go through teleport
-  const patrolOptions = patrolParams(location.search);
+  const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
   const patrol = createPatrol({
-    slice: frameSlice, terrain: coarseTerrain, bridges: view.bridges, box: SLICE, car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
-    houses: [], facadeMode: () => look.facade,
+    view, world, load: distances.load, car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
+    houses: () => totals().houses, facadeMode: () => look.facade,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt)
   });
