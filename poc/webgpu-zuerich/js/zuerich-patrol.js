@@ -51,7 +51,7 @@ function findingHtml(finding) {
  * kept in `storage` (localStorage) and come back after a reload; "Funde kopieren" puts them on the clipboard with `version`.
  */
 export function createPatrol({
-  view, world = view, load = 1500, grid, failedIds = () => [], car, panel, houses = () => [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
+  view, world = view, load = 1500, grid, failedIds = () => [], budgetMs = () => 4, car, panel, houses = () => [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
   storage = null, version = ''
 }) {
   const bridges = view.bridges;
@@ -165,6 +165,13 @@ export function createPatrol({
     let i = 0;
     while (i < run.route.pts.length - 1 && run.cumulative[i + 1] <= s) i++;
     return run.route.ring[i];
+  }
+
+  // Counted steps (zuerich-patrol-tiles.js) until the frame's build budget is used up, like the streamer's tick: one step per frame
+  // would take minutes on a slow renderer, a clock-free loop would not be bounded.
+  function stepTiles() {
+    const until = performance.now() + budgetMs();
+    do feed.step(); while (feed.pending > 0 && performance.now() < until);
   }
 
   function autopilot(P, dt) {
@@ -293,7 +300,7 @@ export function createPatrol({
           add(checkCarInGround({ x, z, y }, mesh));
           add(checkCarBody({ x, z, y, th: car.P.th, ...car.tilt }, mesh));
         }
-        feed.step();
+        stepTiles();
         scanClock += dt;
         if (scanClock >= SCAN_EVERY) {
           scanClock = 0;

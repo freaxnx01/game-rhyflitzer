@@ -5,7 +5,7 @@
 import { createTileScanner, scanEntriesSteps, houseEntries } from './zuerich-patrol-checks.js';
 import { tileOf, tileId } from './zuerich-tile-grid.js';
 
-const STEP_WORK = 100;   // units of work (zuerich-patrol-checks.js scanEntriesSteps) per step
+const STEP_WORK = 200;   // units of work (zuerich-patrol-checks.js scanEntriesSteps) per step
 
 /** Resolves once every tile of `ids` is in the world or in `failed()` (ids of tiles that failed to load or build). */
 export function whenSettled({ world, ids, failed = () => [], poll = 250 }) {

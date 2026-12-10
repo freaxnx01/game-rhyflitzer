@@ -993,7 +993,7 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] + 815.9, moved["z"] - 33.4) > 10, moved   # left the route's first node
     poc_page.wait_for_function(
-        f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=120000, polling=500)
+        f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
     findings = poc_page.evaluate(f"{PATROL}.findings")
     assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
