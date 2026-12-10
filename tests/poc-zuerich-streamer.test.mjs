@@ -428,3 +428,15 @@ test('resetMaxBuildMs_startsTheMaximumAfresh', async () => {
   s.streamer.tick(2);
   assert.equal(s.streamer.stats().maxBuildMs, 2, 'the maximum counts again from the reset');
 });
+
+test('maxStepMs_isTheLongestSingleStep_notTheFramesBudget', async () => {
+  const s = setup({ steps: 10, stepMs: 3 });
+  s.streamer.update({ x: 250, z: 250 });
+  await flush();
+  s.streamer.tick(30);
+  const stats = s.streamer.stats();
+  assert.equal(stats.maxStepMs, 3, 'every step takes 3 ms');
+  assert.ok(stats.maxBuildMs >= 30, `the build call ran its ${stats.maxBuildMs} ms budget`);
+  s.streamer.resetMaxBuildMs();
+  assert.equal(s.streamer.stats().maxStepMs, 0);
+});

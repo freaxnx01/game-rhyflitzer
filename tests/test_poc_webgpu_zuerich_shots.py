@@ -90,6 +90,12 @@ def max_build_ms(page):
     return page.evaluate("() => window.__poc.tiles.stats().maxBuildMs")
 
 
+def max_step_ms(page):
+    """The longest single build step (what the counted work bounds); maxBuildMs is one frame's whole build call, whose budget
+    is a quarter of the frame time (4 to 50 ms), so it grows when a teleport makes frames long."""
+    return page.evaluate("() => window.__poc.tiles.stats().maxStepMs")
+
+
 # ---- driving along a street: the paths come from the street data, the checks sample every frame inside the page ----
 
 START_SAMPLER = """() => {
@@ -249,7 +255,7 @@ def on_a_road_on_the_ground(page, label):
     p = state["position"]
     ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [p["x"], p["z"]])
     gap = page.evaluate("() => window.__poc.roadGap()")
-    print(f"\nTELEPORT {label}: roadGap {gap:.2f} dy {p['y'] - ground:.2f} maxBuildMs {max_build_ms(page)}")
+    print(f"\nTELEPORT {label}: roadGap {gap:.2f} dy {p['y'] - ground:.2f} maxBuildMs {max_build_ms(page)} maxStepMs {max_step_ms(page)}")
     assert gap < 2, (label, gap)
     assert abs(p["y"] - ground) < 1, (label, p, ground)
 
@@ -262,8 +268,9 @@ def test_teleport_zoo_then_altstetten(gpu_browser):
         page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose(label.replace(" (again)", "")))
         page.evaluate("() => window.__poc.waitTiles()")
         on_a_road_on_the_ground(page, label)
-        worst[label] = max_build_ms(page)
-    assert max(worst.values()) <= MAX_BUILD_MS, worst
+        worst[label] = (max_build_ms(page), max_step_ms(page))
+    assert max(step for _, step in worst.values()) <= MAX_BUILD_MS, worst
+    assert max(build for build, _ in worst.values()) <= MAX_BUILD_MS, worst
 
 
 FADE_SAMPLER = """() => {

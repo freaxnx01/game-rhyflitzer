@@ -614,6 +614,7 @@ async function initApp() {
         + [...coarseMeshes.values()].filter((mesh) => mesh.visible).length,
       lastBuildMs: stats.lastBuildMs,
       maxBuildMs: stats.maxBuildMs,
+      maxStepMs: stats.maxStepMs,
       farInstances: sumOf(visibleFar, (mesh) => mesh.count),
       farVisible: visibleFar.length
     };

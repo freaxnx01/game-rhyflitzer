@@ -55,6 +55,7 @@ export function createStreamer({
   let current = null;            // { layer, steps }
   let lastBuildMs = 0;
   let maxBuildMs = 0;
+  let maxStepMs = 0;   // the longest single build step: what the counted work bounds (maxBuildMs also holds the frame's budget)
   let idleWaiters = [];
   let priority = new Set();       // detail ids built (and fetched) before anything else: the ring a teleport waits for
 
@@ -250,10 +251,15 @@ export function createStreamer({
       current ??= nextJob();
       if (!current) break;
       const { layer, steps } = current;
+      const stepStart = now();
       const step = runStep(layer, steps);
-      if (step && !step.done) continue;
+      if (step && !step.done) {
+        maxStepMs = Math.max(maxStepMs, now() - stepStart);
+        continue;
+      }
       current = null;
       if (step) finish(layer, step.value);
+      maxStepMs = Math.max(maxStepMs, now() - stepStart);
     }
     lastBuildMs = now() - start;
     if (Number.isFinite(budget)) maxBuildMs = Math.max(maxBuildMs, lastBuildMs);
@@ -308,12 +314,14 @@ export function createStreamer({
         failed: [...detail.values()].filter((layer) => layer.state === 'failed').map((layer) => layer.id),
         lastBuildMs,
         maxBuildMs,
+        maxStepMs,
         layers: { detail: count(detail), buildings: count(buildings) }
       };
     },
     /** #1551: starts the maxBuildMs maximum afresh (the GPU tests measure a drive or a teleport after the page's own warm-up). */
     resetMaxBuildMs() {
       maxBuildMs = 0;
+      maxStepMs = 0;
     },
     /** #1551: the detail layers of `ids` are fetched and built before any other layer (a teleport's ring); null clears it. */
     prioritize(ids) {
