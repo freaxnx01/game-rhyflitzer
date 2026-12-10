@@ -1,6 +1,6 @@
 # Plane camera views Implementation Plan (#1676)
 
-**Goal:** C cycles chase, near, cockpit, drone, side in the Super Cub. Spec: `docs/superpowers/specs/2026-12-10-plane-camera-views-design.md`. Lands after #1675 (both edit `planeCamera` / `PLANE_BLOCKED`): rebase first if it is merged.
+**Goal:** C cycles chase, near, cockpit, drone, side in the Super Cub. Spec: `docs/superpowers/specs/2026-12-10-plane-camera-views-design.md`. Lands after #1675 (both edit `planeCamera` / `PLANE_BLOCKED`): merge origin/main into the branch first if it is merged (never rebase or force-push).
 
 **Architecture:** pure data and rules in `plane.js` / `cubshape.js` (node-tested), meshes in `planemesh.js`, wiring in `game.js`. Buildless, no new files, no new strings.
 
@@ -44,14 +44,14 @@ export const PLANE_SIDE = { off: 13, up: 2.4, aimUp: 1.4, rate: 6 };   // m to t
 
 **Files:** `cubshape.js` (sections helper at line 38), `tests/cubshape.test.mjs`.
 
-- [ ] Failing test: `CUB_EYE.y` is above the deck at `CUB_EYE.x` (the interpolated `y1` of `SECTIONS`; use the exported helper at `cubshape.js:38` or `interpolate`), `|CUB_EYE.z|` is under the half-width there, `CUB_EYE.x < COCKPIT.panel.x0`, and every `COCKPIT.bars` entry is a pair of 3-number points.
-- [ ] Add `export const CUB_EYE = { x: -0.35, y: 1.62, z: 0 }` and `export const COCKPIT = { panel: { x0: 0.7, x1: 0.95, y0: 1.38, y1: 1.7, w: 0.7 }, coaming: { x0: 0.55, x1: 1.0, y0: 1.66, y1: 1.74, w: 0.74 }, wing: { x0: -1.1, x1: 0.5, y0: 1.86, y1: 1.95, w: 1.0 }, barR: 0.03, bars: [...] }`. `bars` holds `[a, b]` pairs in the model frame: windshield posts and top rail, door-frame uprights and rails. Node tests pass. Commit.
+- [ ] Failing test: `CUB_EYE.y` is above the deck at `CUB_EYE.x` (the interpolated `y1` of `SECTIONS`; use the exported helper at `cubshape.js:38` or `interpolate`), `|CUB_EYE.z|` is under the half-width there, `CUB_EYE.x < COCKPIT.panel.x0`, and every `COCKPIT.bars` entry is a pair of 3-number points. Second test (A7): every `COCKPIT.struts` entry has both ends `|z| >= 0.25` (beside the eye, not on the centre line) and the upper end above the eye (`y > CUB_EYE.y`); `COCKPIT.wing` lies above the eye (`y0 > CUB_EYE.y`) and its `x0..x1` range does not start in front of the panel (`x0 < COCKPIT.panel.x0`), so nothing sits between the eye and the view ahead on the centre line.
+- [ ] Add `export const CUB_EYE = { x: -0.35, y: 1.62, z: 0 }` and `export const COCKPIT = { panel: { x0: 0.7, x1: 0.95, y0: 1.38, y1: 1.7, w: 0.7 }, coaming: { x0: 0.55, x1: 1.0, y0: 1.66, y1: 1.74, w: 0.74 }, wing: { x0: -1.1, x1: 0.5, y0: 1.86, y1: 1.95, w: 1.0 }, barR: 0.03, bars: [...], struts: [...] }`. `bars` holds `[a, b]` pairs in the model frame: windshield posts and top rail, door-frame uprights and rails. `struts` are the two pairs per side of the wing struts as in `planemesh.js` `metal()` (from `[0.3, 0.9, s*0.36]` to `[0.25, wingY - 0.08, s*2.9]`, and `[-0.6, 0.9, s*0.36]` to `[-0.75, ...]`, with `wingY` from `CUB`), cut to the part inside the cockpit view (start at `y` 1.75 near the door frame, end at the wing). `wing` is the wing's edge seen overhead: a strip across the cabin ceiling. Node tests pass. Commit.
 
 ## Task 3: cockpit meshes in planemesh.js
 
 **Files:** `planemesh.js` (`buildCub`, line 103).
 
-- [ ] Add `buildCockpit()` with the file's `box`, `bar`, `merged`, `painted` helpers: panel and coaming dark (`PAINT.prop`), frame bars and wing strip yellow (`PAINT.yellow`). Optionally static round gauge discs on the panel face, no needles. Two meshes, `castShadow = false`.
+- [ ] Add `buildCockpit()` with the file's `box`, `bar`, `merged`, `painted` helpers: panel and coaming dark (`PAINT.prop`), frame bars and wing strip yellow (`PAINT.yellow`); the struts as `bar()` pieces in `PAINT.metal`, from `COCKPIT.struts`. Optionally static round gauge discs on the panel face, no needles. Two meshes, `castShadow = false`.
 - [ ] In `buildCub` add it to `g` with `visible = false`; set `g.userData.cockpit` and `g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh]`.
 - [ ] Export `showCockpit(group, on)`: `group.userData.cockpit.visible = on; for (const m of group.userData.exterior) m.visible = !on;`. The propeller stays visible. There is no node test (planemesh imports three); Task 6 covers it. Commit.
 
