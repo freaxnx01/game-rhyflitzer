@@ -818,14 +818,18 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     return vertex(key, a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
   }
 
-  // One terrain triangle, clipped to the bed: the corners inside it and the crossings on its edges, in order.
-  function clipTriangle(tri) {
+  // One terrain triangle, clipped to the bed: the corners inside it and the crossings on its edges, in order. A generator: an edge's
+  // crossing is ten distance tests, and in a dense yard each of those reads every segment of its cell, so it yields after each edge
+  // once a step is full.
+  function* clipTriangle(tri) {
     const ring = [];
-    tri.forEach((a, k) => {
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k];
       const b = tri[(k + 1) % 3];
       if (a.inside >= 0) ring.push(cornerVertex(a));
       if ((a.inside >= 0) !== (b.inside >= 0)) ring.push(a.inside >= 0 ? edgeVertex(a, b) : edgeVertex(b, a));
-    });
+      if (spend('segment', takeTested(segments))) yield;
+    }
     for (let k = 2; k < ring.length; k++) {
       if (ring[0] !== ring[k - 1] && ring[k - 1] !== ring[k] && ring[0] !== ring[k]) indices.push(ring[0], ring[k - 1], ring[k]);
     }
@@ -836,14 +840,12 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     if (box && !cellInBox(origin, i, j, box)) continue;
     segments.tested = 0;
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
-    // in a dense yard one cell's distance tests (4 corners, up to 6 bisected edges) fill several steps: counted and yielded at each of
-    // the three stages (corners, first triangle, second triangle), the segments tested so far reported at once
+    // in a dense yard one cell's distance tests (4 corners, up to 6 bisected edges) fill several steps: reported after the corners
+    // and after each edge of the two triangles
     if (spendEach({ cell: 1, segment: takeTested(segments) })) yield;
     if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
-    clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
-    if (spend('segment', takeTested(segments))) yield;
-    clipTriangle([b, c, d]);
-    if (spend('segment', takeTested(segments))) yield;
+    yield* clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
+    yield* clipTriangle([b, c, d]);
   }
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }

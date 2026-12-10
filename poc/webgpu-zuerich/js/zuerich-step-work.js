@@ -11,7 +11,7 @@ export const STEP_WORK = Object.freeze({
   triangle: 1000,    // triangles sorted into chunks (chunkSurface)
   sample: 1500,      // terrain heights looked up
   colour: 100,       // ground colours found (forest, park, pavement and field lookups of one vertex)
-  segment: 6000,     // track segments tested for the distance to the nearest track (the rail bed)
+  segment: 3000,     // track segments tested for the distance to the nearest track (the rail bed)
   cell: 1500,        // grid cells keyed or clipped (the rail bed)
   point: 1200,       // polyline points offset or indexed (rails, slabs, pavement lines, the bed's track index)
   sleeper: 5000,     // sleepers placed and composed into an instance matrix
