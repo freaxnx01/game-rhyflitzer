@@ -1,7 +1,7 @@
 // #581: the Seilbahn Sisslerfeld -- its route over the Rhine, the rope's sag and the ride. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CABLECAR, ropeLength, ropeAt, canBoard, boardRide, rideStep, scenicCabin } from '../cablecar.js';
+import { CABLECAR, ropeLength, ropeAt, canBoard, boardRide, rideStep, scenicCabin, sheaveAt } from '../cablecar.js';
 
 const waiting = () => ({ phase: 'waiting', t: 0 });
 
@@ -118,6 +118,19 @@ test('the cabin floor stands on the platform at both stations, not under the gro
   for (const s of [CABLECAR.valley, CABLECAR.top]) {
     const above = s.y - CABLECAR.cabin.hang - s.g;
     assert.ok(above >= 0 && above <= 1, `cabin floor ${above.toFixed(2)} m over the ground at ${s.x}/${s.z}`);
+  }
+});
+
+test('sheaveAt: the top wheel sits on the line at the top support and both rope ends lie on its rim', () => {
+  const s = sheaveAt(), end = ropeAt(1);
+  assert.equal(s.x, CABLECAR.top.x);
+  assert.equal(s.z, CABLECAR.top.z);
+  assert.equal(s.y, CABLECAR.top.y);
+  assert.equal(s.r, CABLECAR.rope.gauge / 2);
+  const a = Math.atan2(CABLECAR.top.z - CABLECAR.valley.z, CABLECAR.top.x - CABLECAR.valley.x);
+  for (const off of [CABLECAR.rope.gauge / 2, -CABLECAR.rope.gauge / 2]) {     // the two ropes, as rope() in cablecarmesh.js shifts them
+    const ex = end.x - Math.sin(a) * off, ez = end.z + Math.cos(a) * off;
+    assert.ok(Math.abs(Math.hypot(ex - s.x, ez - s.z) - s.r) < 1e-6, `rope end ${off} is off the rim`);
   }
 });
 
