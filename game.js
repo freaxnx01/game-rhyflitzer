@@ -46,6 +46,8 @@ import { FRIES } from './fries.js';
 import { buildFries, friesTriangles } from './friesmesh.js';
 import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
+import { VENOM, venomBoxes } from './venom.js';   // #1419
+import { buildVenom } from './venommesh.js';
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
 import { DS9 } from './ds9.js';   // #620: the station hovers and bobs on the Enterprise's machinery
@@ -2069,6 +2071,13 @@ function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on f
   addOBB(x, z, 7.1, 2.4, rot, b + 3);
   window.__mm.counts.foodTruck = 1;
 }
+let VENOM_S = null;   // #1419: the Venom J-1648 on its display mount at Flugplatz Schupfart (venom.js has the numbers, venommesh.js the meshes)
+function venomBuild() {
+  const [x, z] = VENOM.at, b = terrainH(x, z), g = buildVenom(VENOM), n0 = ERA.solids.length;
+  g.position.set(x, b, z); g.rotation.y = -VENOM.rot; ERA.group.add(g);
+  for (const o of venomBoxes(VENOM)) addOBB(o.x, o.z, o.w, o.d, o.rot, b + VENOM.top);
+  VENOM_S = { x, z, rot: VENOM.rot, tris: g.userData.tris, drawCalls: g.children.length, solids: ERA.solids.slice(n0) };
+}
 function plattformTower(x, z) { // #413: the Plattform Sisslerfeld to its real plan (Häring montage plans, in plattform.js; timber on the plain plasterWhite role so it stays bright spruce): a triangular concrete slab on gravel, three spruce posts on a 6 m triangle with X braces, the slatted core cylinder with the stair and its door, the triangular deck on top with the parapet box, and the pyramid roof. #855: the real tower's look -- near-white matte roof skin on fascia with rafter teeth, the posts up to the purlins that carry the rafters, hip rafters, braces from the posts to the eaves, 72 single spruce slats with gaps (the rail range continuing above the deck as the parapet with a handrail ring), thick light treads. The entrance side faces the nearest road (A5)
   const b = terrainH(x, z), spruce = col('#fbcf93'), beam = col('#e9bd7c'), timber = 'plasterWhite', P = PLATTFORM, RAD = Math.PI / 180;   // #855: timber and roof on the near-white plaster role (already in the world, so no draw call more): the roofFlat gravel texture multiplied the spruce into brown and the white roof into grey
   const ROOF_WHITE = '#efece4', sheath = col('#f0cf9c');
@@ -3018,6 +3027,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
     if (at('dsmWaterTower')) { ERA_COLLECT = !!at('dsmWaterTower').modern; waterTower(at('dsmWaterTower').x, at('dsmWaterTower').z, at('dsmWaterTower').h || 59); ERA_COLLECT = false; }
     if (at('landiTurm')) { const t = at('landiTurm'); siloTower(t.x, t.z, t.rot, t.size[0], t.size[1], t.h); }
     if (at('foodTruck')) foodTruck(at('foodTruck').x, at('foodTruck').z, at('foodTruck').rot || 0);
+    if (at('flugplatzSchupfart')) { ERA_COLLECT = true; venomBuild(); ERA_COLLECT = false; }   // #1419: the jet is not there in 1952
     if (at('smileKreisel')) { const k = at('smileKreisel'); const rb = ROADS.filter(r => r.pts.length > 4 && Math.hypot(r.pts[0][0] - r.pts[r.pts.length - 1][0], r.pts[0][1] - r.pts[r.pts.length - 1][1]) < 0.5).map(r => { const q = r.pts.slice(0, -1), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; return { r, cx, cz, rad: q.reduce((a, p) => a + Math.hypot(p[0] - cx, p[1] - cz), 0) / q.length }; }).filter(o => Math.hypot(o.cx - k.x, o.cz - k.z) < 30).sort((a, b) => Math.hypot(a.cx - k.x, a.cz - k.z) - Math.hypot(b.cx - k.x, b.cz - k.z))[0]; if (rb) smileKreiselAt(rb.cx, rb.cz, Math.max(2.5, rb.rad - rb.r.w / 2)); else smileKreiselAt(k.x, k.z); }
     if (at('smileKreisel')) { ERA_COLLECT = true; speedDisplayBuild(); ERA_COLLECT = false; }   // #745: the speed display on the Hauptstrasse into Sisseln, same world as the roundabout; #1240: not there in 1952
     if (at('hallenbad')) { const hb = at('hallenbad'); ERA_COLLECT = true; if (hb.size) hallenbad(hb.x, hb.z, hb.rot, hb.size[0], hb.size[1], false); else hallenbad(hb.x, hb.z, hb.rot); ERA_COLLECT = false; }   // #1240: not there in 1952
@@ -4705,6 +4715,7 @@ window.__mm.leaveRoom = (k) => {   // #457: build room k and report, per geometr
   return rows;
 };
 window.__mm.manneken = () => { const M = ROOM.manneken; return M && ROOM.group ? { x: M.x, z: M.z, th: M.th, y: M.y, loaded: M.loaded, tris: M.tris, height: M.height, colliders: M.colliders, built: ROOM.built } : null; };   // #585: the fountain corner of the room built now
+window.__mm.venom = () => VENOM_S && { ...VENOM_S, colliders: VENOM_S.solids.length, solidsOff: VENOM_S.solids.filter(o => o.off).length, visible: ERA.group.visible };   // #1419
 window.__mm.artemis = () => ROOM.artemis && ROOM.built === ROOM.artemis.built ? { ...ROOM.artemis } : null;   // #488: the Artemis stack and the capsule of the room built now
 window.__mm.rallyhall = () => ROOM.rallyhall && ROOM.built === ROOM.rallyhall.built ? { ...ROOM.rallyhall } : null;   // #859: the rally hall of the room built now
 window.__mm.shuttle = () => {   // #811: the Space Shuttle stack of the room built now, and which floor the room has
