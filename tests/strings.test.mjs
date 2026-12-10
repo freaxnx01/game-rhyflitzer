@@ -374,6 +374,18 @@ test('notCountedGift_BothLanguages_NamesTheAdventGift', () => {   // #1422: a bo
   assert.equal(translate('de', 'notCountedGift'), 'mit Adventsgeschenk, zählt nicht · ');
 });
 
+test('#1682: the cable-car tour hint names the get-out and board keys; touch names the button', () => {
+  for (const lang of ['en', 'de']) {
+    assert.equal(typeof STRINGS[lang].tourHintSeilbahn, 'function', `${lang} is a template`);
+    const text = STRINGS[lang].tourHintSeilbahn('Z', 'E');
+    assert.match(text, /Z/, `${lang} names the get-out key`);
+    assert.match(text, /E/, `${lang} names the board key`);
+    assert.ok(typeof STRINGS[lang].tourBoardTouch === 'string' && STRINGS[lang].tourBoardTouch.length > 0, `${lang} has a touch board label`);
+    assert.equal(STRINGS.en.tourHintSeilbahn.length, 2, 'EN arity');
+    assert.equal(STRINGS.de.tourHintSeilbahn.length, 2, 'DE arity');
+  }
+});
+
 test('plane strings exist in both languages (#1430)', () => {
   for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
     'notCountedPlane', 'barThrottle', 'barBank', 'barPullUp', 'barPushDown']) {

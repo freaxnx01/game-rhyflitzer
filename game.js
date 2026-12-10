@@ -90,7 +90,7 @@ import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKe
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
-import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint } from './tutorial.js';   // #534
+import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
 import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySource, createChangeReporter, activityOf, activityData, vehicleData, vehicleSource, modeData, modeEndData, jumpData, createOnceReporter, regionData, createPlayClock } from './analytics.js';   // #538
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
@@ -5779,8 +5779,10 @@ const PONTOON_ERR = { noBank: 'pontoonNoBank', noFarBank: 'pontoonNoFarBank', ha
 // #1190/#1415: in a session a guest does not build itself -- it asks the host and waits for the sync (A6, one round trip),
 // so two lay requests can never build two bridges. The host (also a player) applies locally and broadcasts. U near any
 // deck takes the nearest one down, whoever laid it; at a bank with none near it lays or moves the player's own deck.
+// #1683: no pontoon (prompt or key) mid-air on the cable car
+const pontoonBlocked = () => CABLE.ride.phase === 'riding';
 function pressPontoon() {
-  if ($('overlay').hidden === false || FLY.on) return;
+  if ($('overlay').hidden === false || FLY.on || pontoonBlocked()) return;
   const guest = NET.session && NET.link && NET.role === 'G';
   const near = nearestDeck(decksOnly(), P.x, P.z);
   if (near !== null) {
@@ -5804,7 +5806,7 @@ function movePontoon(owner, line) {
 }
 // #1190 A11: no occupancy check -- a deck under a car comes down on purpose; a car on its water bays falls into the Rhine (#1415)
 function takePontoon(owner) { const e = PONTOON.decks.get(owner); if (!e) return; e.deck = togglePontoon(e.deck); toast(tr(e.deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event); }
-window.__mm.pontoon = () => { const d = ownDeck(), prompt = pontoonPrompt(d, !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null), all = [...PONTOON.decks].map(([owner, e]) => ({ owner, built: e.deck.built, dir: e.deck.dir, a: { x: e.deck.a[0], z: e.deck.a[1] }, b: { x: e.deck.b[0], z: e.deck.b[1] } })); return d ? { on: true, built: d.built, dir: d.dir, len: d.len, a: { x: d.a[0], z: d.a[1] }, b: { x: d.b[0], z: d.b[1] }, bOnRoad: roadDist(d.b[0], d.b[1]) <= 0, deckH: d.deckH, nBays: d.nBays, prompt, all, error: PONTOON.error } : { on: false, prompt, all, error: PONTOON.error }; };
+window.__mm.pontoon = () => { const d = ownDeck(), prompt = pontoonBlocked() ? null : pontoonPrompt(d, !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null), all = [...PONTOON.decks].map(([owner, e]) => ({ owner, built: e.deck.built, dir: e.deck.dir, a: { x: e.deck.a[0], z: e.deck.a[1] }, b: { x: e.deck.b[0], z: e.deck.b[1] } })); return d ? { on: true, built: d.built, dir: d.dir, len: d.len, a: { x: d.a[0], z: d.a[1] }, b: { x: d.b[0], z: d.b[1] }, bOnRoad: roadDist(d.b[0], d.b[1]) <= 0, deckH: d.deckH, nBays: d.nBays, prompt, all, error: PONTOON.error } : { on: false, prompt, all, error: PONTOON.error }; };
 window.__mm.pontoonSim = (secs) => { for (let i = 0; i < secs * 60; i++) stepPontoonWorld(1 / 60); return window.__mm.pontoon(); };
 window.__mm.pressPontoon = () => pressPontoon();
 // pontoon look: olive-grey deck slabs, drab hulls under the floating bays, trestle legs under the ramp bays, posts and a rail bar. Own materials, like the helicopter: not part of the merged MESH roles
@@ -5993,7 +5995,13 @@ window.__mm.cableView = () => {
     const th = k * Math.PI / 8, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
     ray.set(eye, d); ray.far = 60;
     const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
-    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false });
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false, glass: hit ? !!hit.object.userData.glass : false });
+  }
+  for (let k = 0; k < 8; k++) {   // #1685: straight down at 8 azimuths -- the floor, walls and windows from inside
+    const th = k * Math.PI / 4, pitch = -1.2, d = new THREE.Vector3(Math.cos(th) * Math.cos(pitch), Math.sin(pitch), Math.sin(th) * Math.cos(pitch));
+    ray.set(eye, d); ray.far = 60;
+    const hit = ray.intersectObject(h.group, true).find(x => shown(x.object));
+    rays.push({ th, pitch, dist: hit ? hit.distance : null, own: hit ? own(hit.object) : false, glass: hit ? !!hit.object.userData.glass : false });
   }
   const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
@@ -6610,6 +6618,10 @@ function placeTutMark(st) { const c = tutorialStepId(st) === 'checkpoints' && TU
 const HOW_MARK = '\^A';
 const howHtml = (how) => how.via !== 'key' ? esc(tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label)))
   : how.cap === 'WASD' ? `${capsCross('WASD')} ${esc(tr('tutOr'))} ${capsCross('Arrows')}` : capsRow(how.cap);
+// #1682: the cable-car station names the keys, the touch layout its buttons -- same helper as the tutorial, plain text (renderTourHint uses textContent)
+const howText = (how) => !how ? '' : how.via === 'key' ? how.cap : tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label));
+const seilbahnHint = () => tr('tourHintSeilbahn', howText(howTo({ context: 'car', action: 'getOut' }, TUT_COARSE)), TUT_COARSE ? tr('tourBoardTouch') : 'E');
+const stationHint = (st) => st.hint === 'tourHintSeilbahn' ? seilbahnHint() : tr(st.hint);
 function tutorialHintHtml(h) { const parts = tr(h.key, HOW_MARK, h.n, h.of).split(HOW_MARK); return parts.length > 1 && h.how ? esc(parts[0]) + howHtml(h.how) + esc(parts.slice(1).join('')) : esc(parts.join('')); }
 function renderTutorialHint() { const el = $('tuthint'), html = tutorialHintHtml(tutorialHint(TUT_RUN.st, FOOT.on, TUT_COARSE, tutOnTop())); if (el.dataset.html === html && el.textContent !== '') return; el.dataset.html = html; el.innerHTML = html; }   // written only on a change (aria-live); a cleared banner is written again
 function finishTutorial() { markTutorialDone(); R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'tutorial' }; R.target = null; tutMark.visible = false; $('tuthint').textContent = tr('tutResultNext'); toastBig(tr('tutDoneBig')); TUT_RUN.endIn = TUT.endS; }
@@ -6627,18 +6639,18 @@ function stepTour(dt) {
   const st = TOUR_DEF.stations[TOUR_RUN.i];
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.endsOnArrival) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #581: the cable-car station counts on foot too
   R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
-  renderTourHint(TOUR_RUN.i ? tr(TOUR_DEF.stations[TOUR_RUN.i - 1].hint) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
+  renderTourHint(TOUR_RUN.i ? stationHint(TOUR_DEF.stations[TOUR_RUN.i - 1]) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
   tutMark.visible = true; tutMark.position.set(st.x, groundH(st.x, st.z), st.z);
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
-  renderTourHint(tr(st.hint));
+  renderTourHint(stationHint(st));
   if (tourDone(TOUR_DEF, TOUR_RUN.i - 1, false)) finishTour();   // #581: not the cable-car station -- its ride's arrival ends the tour
 }
 // #581: after the last station the hint stays and the marker stands on the waiting cabin; it goes while the cabin travels
 function stepTourRide(n) {
   if (cableRiding()) { renderTourHint(''); R.target = null; tutMark.visible = false; return; }   // aboard, "get out and take the cable car" is done with
-  renderTourHint(tr(TOUR_DEF.stations[n - 1].hint));
+  renderTourHint(stationHint(TOUR_DEF.stations[n - 1]));
   const v = CABLECAR.valley;
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', n, n) };
   tutMark.visible = true; tutMark.position.set(v.x, groundH(v.x, v.z), v.z);
@@ -9561,7 +9573,7 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);

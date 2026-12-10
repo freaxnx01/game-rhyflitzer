@@ -1,6 +1,6 @@
 # Glossary: project terms
 
-The names this project uses for its own places, features, data and workflow: the words that turn up in issues, code and commits. General graphics and geodata terms are in the [graphics glossary](05-glossary.md).
+The names this project uses for its own places, features, data and workflow: the words that turn up in issues, code and commits. General graphics and geodata terms are in the [graphics glossary](05-glossary.md). Where the data comes from, by country: [data sources by country](13-data-sources-by-country.md).
 
 ## The game
 
