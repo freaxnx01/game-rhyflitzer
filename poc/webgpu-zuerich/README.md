@@ -5,7 +5,7 @@ Third proof of concept (#1485, under #1406): the WebGPU look of the Sisseln PoC 
 and are procedural facades enough, or does it take photos?* It is a decision tool, not a showcase, and the game is
 untouched.
 
-Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8.5 km by 6.5 km, 29,848 buildings) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai that earlier sections describe is now the test fixture.
+Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8.5 km by 6.5 km, 29,848 buildings) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai is now the test fixture.
 
 ## View
 
@@ -24,7 +24,7 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
   climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
-  keeps 40 m inside the slice edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
+  keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
   helicopter model is drawn, and buildings are not obstacles.
 - The button top right (⛶) puts the whole page into fullscreen and back (`js/zuerich-fullscreen.js`, after the game's `#fs-toggle`); hidden where the browser has no fullscreen API.
@@ -40,7 +40,7 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 
 ## Map
 
-A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole 2250 m slice with the
+A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
@@ -104,8 +104,8 @@ batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension*
 Enge** and the **Liebfrauenkirche**. The models are swissBUILDINGS3D 3.0 © swisstopo (LoD2: real roofs, towers and domes; no
 windows, no textures), exported by the `ch-landmarks` skill from `landmarks.yaml` into `assets/landmarks/` (Draco GLB, 41 k
 triangles and 145 kB in all). `index.json` lists two more, the **Prime Tower** and the **Mobimo Tower**: they stand 800 m
-and more west of the slice, where the page has no ground yet (#1551), so `landmarksInBox` leaves them out and they are not
-downloaded. The page has no far objects, and at 2 km the haze would hide them anyway.
+and more west of the Altstadt, inside the tiled frame (#1551), so `landmarksInBox` keeps them (19 models in all) and the page
+has ground there. In the far city a replaced building's box is left out (see Tiles).
 
 - **Frame.** The export's origin is the page's world frame (`data/meta.json` origin and base height), so a model is added
   untransformed (`tests/poc-zuerich-landmarks.test.mjs` checks that both files name the same origin). The walls of these
@@ -116,7 +116,7 @@ downloaded. The page has no far objects, and at 2 km the haze would hide them an
 - **Nothing stands twice.** `assets/landmarks/replaces.json` lists per model the OSM buildings it stands in for. It is
   written by `tools/landmark-replaces.mjs`: the model's triangles, seen from above, are its footprint (0.5 m grid), and a
   building is replaced when half of its outline lies in that footprint or it holds half of the footprint. Those buildings
-  are left out of the city, but stay in the slice: the car hits their outlines as before, and the map, the jump directory
+  are left out of the city, but stay in the world: the car hits their outlines as before, and the map, the jump directory
   and the debug window still know them. If a model does not load, its buildings are built after all.
 - **Look.** Faces are told apart by their normal (`classifyFaces`): walls, roofs (dark tiles, zinc) and, above a height per
   landmark, the helmet or dome (copper on the Fraumünster and the Urania); colours from `LANDMARK_LOOK`. Triangles that are
@@ -167,9 +167,9 @@ downloaded. The page has no far objects, and at 2 km the haze would hide them an
 
 ## Patrol
 
-`?patrol=1` (or `P`) lets the car drive the slice on its own and lists what looks wrong (#1535), for watching in a normal tab.
+`?patrol=1` (or `P`) lets the car drive the tiled frame on its own and lists what looks wrong (#1535), for watching in a normal tab.
 `?patrol=1&cx=..&cz=..&r=..` sets the centre (world metres; default where the car is, i.e. Limmatquai) and the radius of the
-outermost loop (default 600 m).
+outermost loop (default 600 m; at most the tile load distance minus 200 m, so the roads of the route are loaded).
 
 - **Route** (`js/zuerich-patrol-route.js`, node-tested): the drivable roads as a graph (no footways, nothing narrower than
   3 m: the Altstadt lanes are too narrow for the car), and from the centre one loop per 100 m of radius, each a chain of
@@ -255,7 +255,7 @@ The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of 
 | `data/jump.json` | the jump directory (J); fetched on the first `J` (or `__poc.jump.load()`), not with the frame |
 | `data/facade-params.json` | the facade rules' parameters |
 
-**Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 8.97 MB, tiles/*.zth 7.03 MB / 4.88 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
+**Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 9.08 MB, tiles/*.zth 7.03 MB / 4.90 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
 
 Tiles within reach of a spot, counted as buildings in the tiles whose box lies within the distance (tiles / buildings):
 
@@ -264,7 +264,8 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 | Limmatquai | 14 / 3,226 | 19 / 4,404 | 41 / 9,731 |
 | Altstetten | 8 / 844 | 11 / 1,226 | 17 / 2,375 |
 | Zoo | 15 / 424 | 21 / 814 | 36 / 2,334 |
-| frame worst case | 16 tiles / 4,656 | 24 / 6,408 | 45 / 11,286 |
+| frame worst case, most buildings | 16 tiles / 4,656 | 23 / 6,408 | 45 / 11,286 |
+| frame worst case, most tiles | 16 / - | 24 / - | 45 / - |
 
 **Build budget.** A tile is built by a generator that yields in steps bounded by *counted work* (buildings planned, rail pieces, bridge railings), not by one tile per frame. Each frame the streamer spends `clamp(0.25 x median frame time, 4, 50)` ms on it: 4 ms at 60 fps, more on a slow frame so that weak devices still settle. The nearest tile comes first; when the car moves, tiles ahead (2 s of travel) are loaded before it gets there. A tile that fails to load **stays coarse** (the page does not retry in a loop and the car keeps driving on the coarse ground). `?rt=` and `?rb=` set the distances (below).
 
@@ -533,7 +534,7 @@ only when nothing is called so. Without `districts.json` the page has no Kreis/Q
 `tests/fixtures/poc-zuerich/districts.json` comes from `pipeline/districts_osm.py` (run on `agent-jobs` on 2026-12-08): OSM `boundary=administrative`,
 `admin_level=9` are the twelve Stadtkreise (`name` `Kreis N`; Kreis 1 `Altstadt` and Kreis 5 `Industriequartier` carry the number in
 `alt_name`), `admin_level=10` the 34 Quartiere, each assigned to the Kreis it overlaps most. Polygons are in world metres, clipped to the
-slice plus 100 m and simplified to 2 m (8 Kreise and 17 Quartiere reach the slice, 18 KB):
+frame plus 100 m and simplified to 2 m (11 Kreise and 30 Quartiere reach the frame; they are part of `data/jump.json`, 2.4 MB):
 
 ```bash
 osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o boundaries.osm.pbf
@@ -542,7 +543,7 @@ python pipeline/districts_osm.py --pbf boundaries.osm.pbf --meta tests/fixtures/
 
 ### Bahnhöfe (#1568)
 
-The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the slice (S-Bahn, SZU, funicular stations such as the
+The group **Bahnhöfe** lists every `railway=station` and `railway=halt` of the frame (S-Bahn, SZU, funicular stations such as the
 Polybahn; no tram or bus stops, no `station=subway`), named as in OSM, with its kind (Bahnhof, Haltestelle, Standseilbahn) as the
 second line. `tests/fixtures/poc-zuerich/stations.json` comes from `pipeline/stations_osm.py` (a cut of the Swiss extract, run on `agent-jobs` on 2026-12-08):
 
@@ -551,7 +552,7 @@ osmium extract -b 8.525,47.359,8.560,47.385 -s simple -o cut.osm.pbf cache/osm/s
 python pipeline/stations_osm.py --pbf cut.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/stations.json
 ```
 
-Six stations lie in the slice: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
+The frame holds 32 stations (of the 1,478 entries in `data/jump.json`, with Zürich Altstetten at its west end); in the Altstadt: Zürich Hauptbahnhof, Zürich Stadelhofen, Zürich Selnau, Zürich Enge, Central Polybahn and Polyterrasse ETH.
 A station mapped several times under one name is merged to one entry (the station node wins over an area outline). Search matches
 with and without the `Zürich ` prefix (`stadel`, `stadelhofen` and `zürich stadelhofen` all find Zürich Stadelhofen). The jump goes to
 the nearest drivable road point, facing the station. Without `stations.json` the page simply has no Bahnhöfe group. `x`/`z` are world
