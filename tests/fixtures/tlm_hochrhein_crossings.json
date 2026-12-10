@@ -655,10 +655,10 @@
    "z": 4478.354629313623,
    "road": "Kaistenbergstrasse",
    "before": {
-    "deck": 69.59,
-    "road": 63.296,
-    "clearance": 5.095,
-    "depth": 2.466
+    "deck": 68.995,
+    "road": 63.354,
+    "clearance": 4.441,
+    "depth": 2.418
    },
    "tlm": null,
    "off": false
@@ -669,10 +669,10 @@
    "z": 4487.280745843911,
    "road": "Kaistenbergstrasse",
    "before": {
-    "deck": 69.53,
-    "road": 63.436,
-    "clearance": 4.894,
-    "depth": 1.601
+    "deck": 69.055,
+    "road": 63.424,
+    "clearance": 4.431,
+    "depth": 1.627
    },
    "tlm": null,
    "off": false
@@ -762,10 +762,10 @@
    "z": 1091.4294310396187,
    "road": "",
    "before": {
-    "deck": 21.701,
-    "road": 15.78,
-    "clearance": 4.721,
-    "depth": 5.481
+    "deck": 22.131,
+    "road": 15.925,
+    "clearance": 5.006,
+    "depth": 5.561
    },
    "tlm": null,
    "off": false
@@ -776,10 +776,10 @@
    "z": 1103.0889795018734,
    "road": "",
    "before": {
-    "deck": 21.63,
-    "road": 15.591,
-    "clearance": 4.839,
-    "depth": 5.463
+    "deck": 22.135,
+    "road": 15.703,
+    "clearance": 5.232,
+    "depth": 5.382
    },
    "tlm": null,
    "off": false
@@ -824,10 +824,10 @@
    "z": -1189.9132824574963,
    "road": "Fabrikstraße",
    "before": {
-    "deck": 46.104,
-    "road": 38.118,
-    "clearance": 6.785,
-    "depth": 4.236
+    "deck": 46.105,
+    "road": 39.738,
+    "clearance": 5.167,
+    "depth": 2.485
    },
    "tlm": null,
    "off": false
@@ -867,8 +867,8 @@
    "road": "Murgtalstraße",
    "before": {
     "deck": 53.601,
-    "road": 44.951,
-    "clearance": 7.45,
+    "road": 44.964,
+    "clearance": 7.436,
     "depth": 0
    },
    "tlm": null,
