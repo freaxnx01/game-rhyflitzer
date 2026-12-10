@@ -190,3 +190,27 @@ def test_wreck_and_respawn_leave_gpu_memory_flat(server):
         after = page.evaluate("() => window.__mm.gpu()")
         b.close()
     assert after == before, (before, after)
+
+
+LAND = """([h]) => { const m = window.__mm, x = 1236.5, z = -127, g = m.ground(x, z, -Infinity);
+  m.setDamage(0); m.sim(x, z, 0, 0, 2.5, [], g + h); return m.damage().dmg; }"""
+
+
+def test_a_hard_landing_costs_damage_even_inside_the_snap_window(server):
+    """#971: the 0.6 m landing snap zeroed vy before landingHurts saw it, so no fall ever hurt (10 m drop: dmg 0 at 20.2 m/s)."""
+    with sync_playwright() as p:
+        b, page, _ = open_hand(p, server)
+        hard = page.evaluate(LAND, [10])
+        harder = page.evaluate(LAND, [15])
+        b.close()
+    assert hard == pytest.approx(0.24, abs=0.03), hard      # sink 20.2 m/s: strength 0.78 x 0.3
+    assert harder == pytest.approx(0.30, abs=0.03), harder  # sink 25.3 m/s: full strength
+
+
+def test_a_jump_sized_landing_stays_free(server):
+    """#971 / #969: a Sprungschanze jump lands at ~15 m/s (a 6 m drop is 15.4); only a fall from a high edge hurts."""
+    with sync_playwright() as p:
+        b, page, _ = open_hand(p, server)
+        soft = page.evaluate(LAND, [6])
+        b.close()
+    assert soft == 0, soft
