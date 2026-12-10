@@ -101,7 +101,7 @@ def max_build_ms(page):
 
 def max_step_ms(page):
     """The longest single build step (what the counted work bounds); maxBuildMs is one frame's whole build call, whose budget
-    is a quarter of the frame time (4 to 50 ms), so it grows when a teleport makes frames long."""
+    is a quarter of the frame time (4 to 12 ms), so it grows when a teleport makes frames long."""
     return page.evaluate("() => window.__poc.tiles.stats().maxStepMs")
 
 

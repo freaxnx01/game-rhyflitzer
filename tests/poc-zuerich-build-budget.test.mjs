@@ -12,8 +12,8 @@ test('buildBudgetMs: a quarter of a slow frame', () => {
   assert.equal(buildBudgetMs(40), 10);
 });
 
-test('buildBudgetMs: never above 50 ms', () => {
-  assert.equal(buildBudgetMs(1000), 50);
+test('buildBudgetMs: never above 12 ms', () => {
+  assert.equal(buildBudgetMs(1000), 12);
 });
 
 test('buildBudgetMs: no usable frame time gives the minimum', () => {
@@ -35,7 +35,7 @@ test('createBuildBudget: a sustained slow renderer opens the budget', () => {
   const budget = createBuildBudget();
   for (let i = 0; i < 10; i++) budget.record(16.7);
   for (let i = 0; i < 6; i++) budget.record(1000);
-  assert.equal(budget.budgetMs(), 50);
+  assert.equal(budget.budgetMs(), 12);
 });
 
 test('createBuildBudget: recovers when the frames get fast again', () => {

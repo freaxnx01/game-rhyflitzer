@@ -378,7 +378,7 @@ async function initApp() {
   // Resolves with the pose, or null when there was none (or a later teleport took over).
   const teleportRadius = Math.min(TELEPORT_RADIUS, distances.load);
   let teleporting = null;
-  // The streamer builds a quarter of the (median) frame time per frame, 4 ms at 60 fps and up to 50 ms when the renderer is slow.
+  // The streamer builds a quarter of the (median) frame time per frame, 4 ms at 60 fps and up to 12 ms when the renderer is slow.
   const buildBudget = createBuildBudget();
   // A tile whose fetch or build failed counts as settled: it stays coarse (the streamer does not retry it in range), and the car is
   // put down on the coarse ground there rather than waiting for it for good.
