@@ -70,7 +70,8 @@ const TABLE = {
   plane: [entry('throttle', ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], { hold: true, core: true, label: 'barThrottle', cap: 'W S' }),
     entry('bank', ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], { hold: true, core: true, label: 'barBank', cap: 'A D' }),
     entry('pullUp', ['Space'], { hold: true, core: true, label: 'barPullUp', cap: 'Space' }), entry('pushDown', SHIFT, { hold: true, core: true, label: 'barPushDown', cap: 'Shift' }),
-    entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), menu('planeReset', ['KeyR'], 'keyReset'),
+    entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), camera(),   // #1676: C cycles the Cub's views, cockpit included
+    menu('planeReset', ['KeyR'], 'keyReset'),
     entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #1675: B looks back, not core, so the key bar stays as it was
     ...radio(), ...camPath(), help()],
   lift: [entry('floor', ['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'], {}), entry('roof', ['KeyD'], {}), entry('context', ['KeyE'], {}), help()],

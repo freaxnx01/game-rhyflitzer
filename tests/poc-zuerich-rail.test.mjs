@@ -6,15 +6,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { TLM_RAIL_TOP, nearestOnPolyline, polylineLength, profileY } from '../world.js';
+import { FIXTURE_GRID, TILE, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import { buildRailTile, railTileSteps } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
+import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 import {
-  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach
+  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
+  RAIL_PIECE
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
-const world = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url)));
-const terrain = parseMmh(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/terrain.mmh', import.meta.url)));
+const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
 const slice = sliceWorld(world);
 slice.water = prepareWater(slice, terrain);
 const ground = (x, z) => heightAt(terrain, x, z);
@@ -459,3 +463,252 @@ test('railHeads: the far version of the rails is their heads alone, a third of t
   assert.deepEqual(cells(heads), cells(full));
   assert.ok(TRACK.detailReach >= 100 && TRACK.detailReach < TRACK.sleeperReach);
 });
+
+// #1551 Task 8: the rail cut into tiles.
+const cut = cutRail(rail, FIXTURE_GRID);
+const cutTracks = [...cut.values()].flatMap((tile) => tile.tracks);
+const spotKey = (a, b) => a.x - b.x || a.z - b.z;
+
+test('cutRail_sleepersSameAsWhole', () => {
+  const whole = rail.tracks.flatMap((track) => sleeperSpots(track)).sort(spotKey);
+  const parts = cutTracks.flatMap((track) => sleeperSpots(track)).sort(spotKey);
+  assert.ok(whole.length > 1000);
+  assert.equal(parts.length, whole.length);
+  parts.forEach((spot, i) => {
+    for (const key of ['x', 'y', 'z', 'yaw']) assert.ok(Math.abs(spot[key] - whole[i][key]) < 1e-6, `${key} of sleeper ${i}`);
+  });
+});
+
+test('cutRail_bridgeTracksWhole', () => {
+  const bridges = rail.tracks.filter((track) => track.kind === 'bridge');
+  assert.equal(bridges.length, 2);
+  for (const bridge of bridges) {
+    const homes = cutTracks.filter((track) => track.kind === 'bridge' && track.index === bridge.index);
+    assert.equal(homes.length, 1);
+    assert.deepEqual(homes[0].pts, bridge.pts);
+    assert.deepEqual(homes[0].ys, bridge.ys);
+  }
+});
+
+test('cutRail_metresPreserved', () => {
+  const sum = [...cut.values()].reduce((total, tile) => total + tile.stats.drawnMetres, 0);
+  assert.ok(Math.abs(sum - rail.stats.drawnMetres) <= 1, `${sum} vs ${rail.stats.drawnMetres}`);
+  assert.equal([...cut.values()].reduce((total, tile) => total + tile.stats.bridges, 0), 2);
+});
+
+test('cutRail_ysInterpolatedAtCut', () => {
+  const reach = TRACK.bedHalf + 1;
+  let cuts = 0;
+  for (const [id, tile] of cut) {
+    const [i, j] = id.split('_').map(Number);
+    const box = tileBox(i, j, FIXTURE_GRID);
+    for (const track of tile.tracks.filter((t) => t.kind === 'ground')) {
+      const whole = rail.tracks.find((t) => t.kind === 'ground' && t.index === track.index);
+      for (const k of [0, track.pts.length - 1]) {
+        const [x, z] = track.pts[k];
+        const onEdge = [x - (box.x0 - reach), box.x1 + reach - x, z - (box.z0 - reach), box.z1 + reach - z].some((d) => Math.abs(d) < 1e-6);
+        if (!onEdge) continue;
+        const near = nearestOnPolyline(whole.pts, x, z);
+        const [ax, az] = whole.pts[near.i], [bx, bz] = whole.pts[near.i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const f = len ? Math.hypot(x - ax, z - az) / len : 0;
+        assert.ok(near.d < 1e-6);
+        assert.ok(Math.abs(track.ys[k] - (whole.ys[near.i] + (whole.ys[near.i + 1] - whole.ys[near.i]) * f)) < 1e-6);
+        cuts++;
+      }
+    }
+  }
+  assert.ok(cuts > 4, `${cuts} cut points checked`);
+});
+
+// #1551 Task 15: the rail meshes per tile. three.js is not installed in node: tiny fakes through the `lib` argument.
+// Task 20b: the fakes count what three would do in one go -- the vertices computeVertexNormals goes over, the instances an
+// InstancedMesh's constructor fills with identity matrices.
+const threeWork = { normals: 0, instances: 0 };
+class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
+class FakeGeometry {
+  constructor() { this.attributes = {}; this.index = null; }
+  getAttribute(name) { return this.attributes[name]; }
+  setAttribute(name, attribute) { this.attributes[name] = attribute; }
+  setIndex(attribute) { this.index = attribute; }
+  computeVertexNormals() { threeWork.normals += this.getAttribute('position').count; }
+  computeBoundingSphere() { this.boundingSphere = { center: { x: 0, y: 0, z: 0 }, radius: 1 }; }
+}
+class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
+class FakeInstanced extends FakeMesh { constructor(geometry, material, count) { super(geometry, material); this.count = count; threeWork.instances += count; } }
+class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
+class FakeMatrix { compose() { return this; } toArray() {} }
+class FakeVector { constructor(...v) { this.v = v; } set() { return this; } }
+class FakeQuaternion { setFromAxisAngle() { return this; } }
+const fakeLib = {
+  THREE: {
+    Group: FakeGroup, Mesh: FakeMesh, InstancedMesh: FakeInstanced, BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute,
+    InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix, Vector3: FakeVector, Quaternion: FakeQuaternion, Sphere: FakeVector, DoubleSide: 2
+  },
+  tsl: {}
+};
+function stubCache() {
+  const keys = new Set();
+  return { keys, get: (key, layer, make) => { keys.add(`${layer}:${key}`); return { key, layer }; } };
+}
+const tileBoxOf = (id) => { const [i, j] = id.split('_').map(Number); return tileBox(i, j, FIXTURE_GRID); };
+const viewOf = { heightAt: ground };
+const buildTileOf = (id, materials = stubCache()) => {
+  const [i, j] = id.split('_').map(Number);
+  return buildRailTile(cut.get(id), viewOf, materials, j * FIXTURE_GRID.cols + i, tileBoxOf(id), fakeLib);
+};
+const bedOf = (group) => group.children.filter((mesh) => mesh.name === 'rail-bed');
+
+test('railTile_bedInsideBox', () => {
+  let checked = 0;
+  for (const id of cut.keys()) {
+    const box = tileBoxOf(id);
+    for (const mesh of bedOf(buildTileOf(id))) {
+      const positions = mesh.geometry.getAttribute('position').array;
+      for (let v = 0; v < positions.length; v += 3) {
+        assert.ok(positions[v] >= box.x0 - 1e-6 && positions[v] <= box.x1 + 1e-6, `${id}: bed x ${positions[v]}`);
+        assert.ok(positions[v + 2] >= box.z0 - 1e-6 && positions[v + 2] <= box.z1 + 1e-6, `${id}: bed z ${positions[v + 2]}`);
+        checked++;
+      }
+      assert.ok(mesh.geometry.getAttribute('tileCell'), 'every tile geometry carries its cell');
+    }
+  }
+  assert.ok(checked > 1000, `${checked} bed vertices checked`);
+});
+
+function meshArea(mesh) {
+  const positions = mesh.geometry.getAttribute('position').array;
+  const indices = mesh.geometry.index.array;
+  let area = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    area += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]) - (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2;
+  }
+  return area;
+}
+
+test('railTile_bedUnionCoversWhole', () => {
+  const whole = triangles(bedSurface(rail.tracks, ground, terrain.hdr)).reduce((sum, tri) => sum + areaXZ(tri), 0);
+  const parts = [...cut.keys()].reduce((sum, id) => sum + bedOf(buildTileOf(id)).reduce((inner, mesh) => inner + meshArea(mesh), 0), 0);
+  assert.ok(whole > 5000);
+  assert.ok(Math.abs(parts - whole) / whole < 0.01, `${parts} m2 in tiles, ${whole} m2 whole`);
+});
+
+test('railTile_materialsFromCache', () => {
+  const materials = stubCache();
+  const [first, second] = [...cut.keys()];
+  buildTileOf(first, materials);
+  const after = new Set(materials.keys);
+  assert.ok(after.size >= 3);
+  for (const key of after) assert.match(key, /^detail:rail\//);
+  buildTileOf(second, materials);
+  assert.deepEqual([...materials.keys].sort(), [...after].sort());
+});
+
+// #1551 Task 20b: the HB track field took 126 ms in one step in the browser (the whole bed meshed and its normals computed at
+// once, every rail sorted into chunks at once, 37 000 sleeper instances filled with identity matrices). Now every step does
+// bounded work: what the builder reports (zuerich-step-work.js) stays within one step plus the report that crossed it, no single
+// report is more than a step, and three never gets more than a step's vertices to do in one call. The work that used to hide in
+// the long steps is counted: every rail geometry's normals, every sleeper sorted and composed, the bed's distance tests.
+test('railTile_stepsAreBoundedByWork', () => {
+  const id = [...cut.keys()].reduce((best, key) => (cut.get(key).tracks.length > cut.get(best).tracks.length ? key : best));
+  const [i, j] = id.split('_').map(Number);
+  const steps = railTileSteps(cut.get(id), viewOf, stubCache(), j * FIXTURE_GRID.cols + i, tileBoxOf(id), fakeLib);
+  const total = {};
+  let count = 0;
+  let group = null;
+  while (!group) {
+    resetStepTally();
+    threeWork.normals = 0;
+    threeWork.instances = 0;
+    const step = steps.next();
+    const units = JSON.stringify(stepTally.units);
+    assert.ok(stepTally.largest <= 1, `${id} step ${count}: one report of ${stepTally.largest} steps (${units})`);
+    assert.ok(stepTally.load <= 1 + stepTally.largest, `${id} step ${count}: ${stepTally.load} steps of work (${units})`);
+    const three = threeWork.normals + threeWork.instances;
+    assert.ok(three <= STEP_WORK.vertex, `${id} step ${count}: three did ${threeWork.normals} normals, ${threeWork.instances} instances`);
+    for (const [kind, n] of Object.entries(stepTally.units)) total[kind] = (total[kind] ?? 0) + n;
+    count++;
+    if (step.done) group = step.value;
+  }
+  const geometries = group.children.filter((mesh) => !mesh.count && mesh.geometry.index);
+  const triangles = geometries.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
+  assert.ok(triangles > 10000, `${triangles} triangles in the HB field's rail meshes`);
+  assert.ok(total.normal >= triangles, `${total.normal} normals counted for ${triangles} triangles`);
+  assert.ok(total.sleeper >= 2 * group.userData.stats.sleepers, `${total.sleeper} sleeper units for ${group.userData.stats.sleepers} sleepers`);
+  assert.ok(total.segment > 0 && total.cell > 0, 'the bed counts its distance tests and cells');
+  assert.ok(count > 20, `${count} steps`);
+});
+
+test('railTile_statsAndUserData', () => {
+  const id = [...cut.keys()].find((key) => cut.get(key).tracks.length > 3);
+  const group = buildTileOf(id);
+  const { stats, update, sleepersNear, sleepersShown } = group.userData;
+  assert.equal(stats.drawn, cut.get(id).stats.drawn);
+  assert.equal(stats.drawnMetres, cut.get(id).stats.drawnMetres);
+  assert.ok(stats.sleepers > 0 && stats.draws > 0);
+  assert.equal(typeof update, 'function');
+  assert.equal(sleepersNear(-1e6, -1e6, 10), 0);
+  update({ x: 1e6, y: 0, z: 1e6 });
+  assert.equal(sleepersShown(), 0);
+});
+
+// fix round 1: rails, rail heads and slabs are drawn on a tile's own stretch only, so the overlap band is not doubled.
+function area3D(surface) {
+  let sum = 0;
+  const p = surface.positions;
+  for (let t = 0; t < surface.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => surface.indices[t + k] * 3);
+    const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], v = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+    sum += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  return sum;
+}
+
+for (const [name, build] of [['railStrips', railStrips], ['railHeads', railHeads], ['deckSlabs', (track, out) => deckSlabs([track], out)]]) {
+  test(`railTile_${name}_tilesAddUpToWhole`, () => {
+    const total = (tracks) => tracks.reduce((sum, track) => sum + area3D(build(track, { positions: [], indices: [] })), 0);
+    const whole = total(rail.tracks);
+    assert.ok(whole > 10);
+    // relative: a cut end is square where the whole track has a mitre joint, a few mm2 per cut
+    assert.ok(Math.abs(total(cutTracks) - whole) / whole < 1e-5, `${total(cutTracks)} vs ${whole}`);
+  });
+}
+
+// #1551 Task 25 fix round 1: in the dense Altstetten yards (2_1: 163 tracks, 1_1: 165; 3_1 has single tracks of 3 000+ points, one report of up to 4.6 steps, left as it was) single bed steps took 20-90 ms in the GPU
+// browser, with the 24 000 segment tests a step then allowed (each cell's four corners and bisected edges were one report). The
+// real tiles' data, no clock: a step's counted work stays within one step plus the report that crossed it, and the bed's distance
+// tests are reported in pieces (corners, then each triangle), never a whole cell at once.
+for (const id of ['2_1', '1_1']) {
+  test(`railTile_denseYard_${id}_stepsAreBoundedByWork`, () => {
+    const data = JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.json`, import.meta.url)));
+    const [i, j] = id.split('_').map(Number);
+    const box = tileBox(i, j, TILE);
+    const view = { heightAt: () => 0 };
+    const steps = railTileSteps(data.rail, view, stubCache(), j * TILE.cols + i, box, fakeLib);
+    let count = 0;
+    let segments = 0;
+    let mostSegments = 0;
+    let railPoints = 0;
+    const longest = Math.max(...data.rail.tracks.map((track) => track.pts.length));
+    for (let step = null; !step?.done; count++) {
+      resetStepTally();
+      step = steps.next();
+      const units = JSON.stringify(stepTally.units);
+      assert.ok(stepTally.largest <= 2, `${id} step ${count}: one report of ${stepTally.largest} steps (${units})`);
+      assert.ok(stepTally.load <= 1 + stepTally.largest, `${id} step ${count}: ${stepTally.load} steps of work (${units})`);
+      // #1551 Task 25 fix round 3: the rails are laid out RAIL_PIECE points at a time, a step holds the budget plus the piece that crossed it
+      const laid = stepTally.units.railPoint ?? 0;
+      assert.ok(laid <= STEP_WORK.railPoint + Math.max(RAIL_PIECE, longest / 8), `${id} step ${count}: ${laid} rail points in one step (a step is ${STEP_WORK.railPoint}, a piece ${RAIL_PIECE}, the longest track cut at ${longest / 8})`);
+      railPoints += laid;
+      const tested = stepTally.units.segment ?? 0;
+      segments += tested;
+      mostSegments = Math.max(mostSegments, tested);
+    }
+    assert.ok(data.rail.tracks.length >= 100, `${data.rail.tracks.length} tracks: a dense yard`);
+    assert.ok(segments > 4 * STEP_WORK.segment, `${segments} distance tests: the bed is worked on`);
+    assert.ok(railPoints > 4 * STEP_WORK.railPoint, `${railPoints} rail points laid out: the rails are worked on`);
+    assert.ok(RAIL_PIECE <= STEP_WORK.railPoint, 'a piece fits a step');
+    assert.ok(mostSegments <= 2 * STEP_WORK.segment, `${mostSegments} distance tests in one step (a step is ${STEP_WORK.segment})`);
+  });
+}

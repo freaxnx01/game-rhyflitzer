@@ -1,6 +1,8 @@
 // PoC Sisseln (#987): geometry data for the Sisseln slice -- terrain sampling, road ribbons, street-lamp placement
 // and seeded scatter inside a polygon. Pure: no three.js, no DOM, so node --test can load it.
 
+import { spend } from './zuerich-step-work.js';
+
 // Street lamps stand along roads of class residential and above; service roads, tracks and paths stay dark.
 const LAMP_CLASSES = new Set([
   'motorway', 'motorway_link',
@@ -155,12 +157,19 @@ export function pickLampLights(spots, x, z, n = 16) {
     .slice(0, n);
 }
 
+/** #1551: the ring edges pointInRing has tested since `edges` was last set to 0: the ground colouring's unit of work (step-work `edge`). */
+export const ringWork = { edges: 0 };
+
 /** Even-odd ray cast; points exactly on an edge may fall either way, which is fine for scattering trees. */
 export function pointInRing(x, z, ring) {
+  ringWork.edges += ring.length;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i];
-    const [xj, zj] = ring[j];
+    // indexed, not destructured: array destructuring runs the iterator protocol, which costs microseconds per point until the
+    // function is optimised (a vertex in a 600-point ring took ~9 ms in the GPU browser's first colouring steps)
+    const pi = ring[i];
+    const pj = ring[j];
+    const xi = pi[0], zi = pi[1], xj = pj[0], zj = pj[1];
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
@@ -179,6 +188,18 @@ function seededRandom(seed) {
 
 /** `density` points per square metre of the ring's bounding box, keeping only those inside the ring. */
 export function scatterInRing(ring, density, seed) {
+  const steps = scatterInRingSteps(ring, density, seed);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// #1551 Task 20b: tries between two checks of the step budget
+const SCATTER_CHUNK = 256;
+
+/** scatterInRing as a generator (#1551 Task 20b): it yields once a step is full, each try counting the ring's edges it tests. */
+export function* scatterInRingSteps(ring, density, seed) {
   if (ring.length < 3) return [];
   let minX = Infinity;
   let maxX = -Infinity;
@@ -197,6 +218,26 @@ export function scatterInRing(ring, density, seed) {
     const x = minX + random() * (maxX - minX);
     const z = minZ + random() * (maxZ - minZ);
     if (pointInRing(x, z, ring)) points.push({ x, z });
+    if ((i + 1) % SCATTER_CHUNK === 0 && spend('edge', SCATTER_CHUNK * ring.length)) yield;
   }
   return points;
+}
+
+const NO_ITEMS = Object.freeze([]);
+
+/**
+ * #1551: the items of the one grid cell that holds (x, z), as the array the grid keeps ([] off every item). gridQuery(grid, x, z, 0)
+ * answers the same in a fresh Set: the ground colouring asks per terrain vertex (some 16 000 vertices, three lookups each) and the
+ * garbage of those Sets made single colouring steps take 20-100 ms in the GPU browser. The last cell is remembered on the grid, so the
+ * grid must be complete before it is asked (the ground's indexes are).
+ */
+export function gridCellItems(grid, x, z) {
+  const i = Math.floor(x / grid.cell);
+  const j = Math.floor(z / grid.cell);
+  const last = (grid.lastCell ??= { i: NaN, j: NaN, items: NO_ITEMS });   // the ground's vertices walk along rows: the next one is nearly always in the cell of the one before
+  if (last.i === i && last.j === j) return last.items;
+  last.i = i;
+  last.j = j;
+  last.items = grid.m.get(`${i},${j}`) ?? NO_ITEMS;
+  return last.items;
 }

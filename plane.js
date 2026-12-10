@@ -131,8 +131,9 @@ export function planeHits(boxes, x, z, y, cfg = PLANE) {
   return false;
 }
 
-// car-only keys that do nothing in the plane (lights, camera, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass; B looks back (#1675)
-export const PLANE_BLOCKED = ['KeyF', 'KeyC', 'KeyN', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+// car-only keys that do nothing in the plane (lights, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
+// B looks back (#1675), C cycles the plane's own camera views (#1676)
+export const PLANE_BLOCKED = ['KeyF', 'KeyN', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code) {
   if (code === 'KeyE') return 'leave';
@@ -147,3 +148,15 @@ export const CUB = { span: 10.7, len: 6.9, wingY: 1.95, mainX: 0, mainY: 1.2, ma
 // #1629: the plane's own chase camera -- closer and lower than the heli's, passed as cfg to heliChaseFrom/heliChaseStep.
 // 10 m behind and 3 m over the main wheels, looking 4 m ahead and 2.2 m up (just over the wing), so the plane reads in the lower middle.
 export const PLANE_CAM = { camDist: 10, camH: 3, camAhead: 4, camUp: 2.2, camRate: 8.5, camSpeedRate: 3 };
+
+// #1676: C cycles these, like the car's CAM_VIEWS minus the bumper; the one eye view is the cockpit (code-built, cubshape COCKPIT)
+export const PLANE_VIEWS = [{ k: 'chase', nameKey: 'camChase' }, { k: 'near', nameKey: 'camNear' },
+  { k: 'cockpit', nameKey: 'camCockpit', eye: true }, { k: 'drone', nameKey: 'camDrone' }, { k: 'side', nameKey: 'camSide' }];
+// the chase-like views as heliChaseFrom / heliChaseStep configs: close over the tail, the chase cam, and a lazy drone high behind
+export const PLANE_CAMS = {
+  chase: PLANE_CAM,
+  near: { camDist: 6.5, camH: 2.4, camAhead: 4, camUp: 1.8, camRate: 8.5, camSpeedRate: 3 },
+  drone: { camDist: 22, camH: 10, camAhead: 6, camUp: 0, camRate: 2.5, camSpeedRate: 3 },
+};
+// the side view: metres to the plane's left, metres up, the aim point's height over the plane, the ease rate (1/s)
+export const PLANE_SIDE = { off: 13, up: 2.4, aimUp: 1.4, rate: 6 };

@@ -10,13 +10,21 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-10 22:59` **Zürich PoC**: **flat roofs** are no longer tile-red but grey gravel, sheet metal, bitumen or greened, and the pitched roofs are a calmer mix of brown, greyed and dark tiles with **red as one tone among several**.
 - `2026-12-10 21:45` The **About** credits now name the **landmark churches** (Fridolinskapelle Sisseln, the two churches in Stein) as the shipped swissBUILDINGS3D models, instead of the Holzbrücke reference cage.
+- `2026-12-10 21:23` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
 
 - `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
 
 - `2026-12-10 16:53` Der **Weihnachtsbaum** beim Depot ist jetzt **30 m hoch** und voll geschmückt: fünf Astkränze, grosse Kugeln, eine **Lichterkette** in Spiralen um den Baum und ein grösserer Stern.
 
 ### Added
+
+- `2026-12-10 23:09` In the **cockpit** views of the car and the **Super Cub** you can now **look around**: hold the mouse button and drag (on a phone: swipe) and the view turns left, right, up and down; let go and it glides back to the front. <kbd>F1</kbd> lists it as <kbd>Drag</kbd>: look around.
+
+- `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
+
+- `2026-12-10 21:47` The old Swiss Air Force jet **Venom J-1648** with its **shark mouth** now stands on its mount beside the restaurant at **Flugplatz Schupfart**.
 
 - `2026-12-10 20:11` Hold <kbd>B</kbd> in the **Super Cub** to **look back**, like in the car and the helicopter.
 

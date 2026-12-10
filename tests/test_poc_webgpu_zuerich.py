@@ -1,7 +1,15 @@
 """WebGPU Zürich PoC page (poc/webgpu-zuerich/, #1485): the gate, the render path, the facade and spot keys.
 
-Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
-WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
+Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect to the GPU
+browser (#304; the launch args below do not apply there), so the suite runs at real frame rates. Without it the page runs under
+local SwiftShader (about one frame a second at the tiled page's load). The tests take the WebGL2 path (?webgl=1) on the LAN http origin; the
+ones marked BOTH_BACKENDS also run on the WebGPU path (#1708): on https://poc.test, answered from the repo files by Playwright's routing
+(tests/poc_backends.py), a secure context. The WebGPU runs need the GPU browser and PW_GPU_LOCAL_CHECKS=1 (skipped otherwise, so
+the CI GPU runners leave them out) and fail at once on a
+fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW_SOFTWARE_GL=1 does not relax that.
+
+A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
+set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
 """
 import json
 import math
@@ -13,6 +21,10 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright
 
+import poc_backends
+import poc_shared_page
+
+# local SwiftShader fallback only (ignored by the GPU browser)
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => { const m = document.getElementById('no-webgpu'); return (m && !m.hidden) || window.__poc?.ready === true; }"
 # SwiftShader draws about one frame a second at this resolution, so anything that waits for frames waits in seconds.
@@ -21,20 +33,112 @@ SETTLE_MS = 2500
 TIMES = ["golden", "midday", "twilight", "midnight"]  # TIME_ORDER in poc/webgpu-zuerich/js/poc-look.js
 
 
-@pytest.fixture
-def poc_page(server):
+# #1708: a test marked so runs on both renderer backends; plain `poc_page` stays the WebGL2 path
+BOTH_BACKENDS = pytest.mark.parametrize("poc_page", poc_backends.BACKENDS, indirect=True)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# #1551 final review I3: the WebGPU path and the fps checks depend on the GPU browser's hardware (a real adapter, the Vega 11 the
+# baseline was measured on), not on the code; the CI GPU runners differ. They run only where this is set (the local direnv).
+LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
+LOCAL_GPU_CHECKS_REASON = f"hardware-bound check: runs only with {LOCAL_GPU_CHECKS}=1 (local GPU browser), not on CI runners"
+local_gpu_checks_only = pytest.mark.skipif(os.environ.get(LOCAL_GPU_CHECKS) != "1", reason=LOCAL_GPU_CHECKS_REASON)
+
+
+def skip_webgpu_without_gpu_browser():
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("the WebGPU path needs the GPU browser (set PW_CDP_ENDPOINT)")
+    if os.environ.get(LOCAL_GPU_CHECKS) != "1":
+        pytest.skip(f"the WebGPU path is a {LOCAL_GPU_CHECKS_REASON}")
+
+
+def fresh_page(test):
+    """#1763: the test gets a page of its own, loaded afresh: it checks the loading itself (the gate, the init path, the first tiles), or
+    changes what a reset cannot undo (routes that fail a file, init scripts, a custom URL, a reload, screenshots)."""
+    test.poc_fresh_page = True
+    return test
+
+
+def collection_order(item):
+    """#1763 (tests/conftest.py): the tests that share a page run together, the WebGL2 page first, then the WebGPU one, and the tests
+    with a page of their own last. Only one world is alive on the GPU browser at a time: a second one slows every test, even frozen."""
+    if getattr(item.function, "poc_fresh_page", False):
+        return 2
+    params = item.callspec.params if hasattr(item, "callspec") else {}
+    return 1 if params.get("poc_page") == "webgpu" else 0
+
+
+class PocBrowser:
+    """One browser connection per test module; the shared pages (one per backend) and the fresh pages are contexts of it."""
+
+    def __init__(self, browser, server):
+        self.browser, self.server = browser, server
+        self.shared = {}       # backend -> (context, SharedPage): the one live shared page
+        self.reloads = 0       # reloads the fingerprint caused, over every shared page this module had
+        self.loads = 0
+
+    def new_page(self, backend):
+        context = self.browser.new_context(viewport=poc_shared_page.VIEWPORT)
+        if backend == "webgpu":
+            poc_backends.route_repo(context, ROOT)
+        page = context.new_page()
+        page.poc_url = f"{self.server}/poc/webgpu-zuerich/"
+        page.poc_server, page.backend = self.server, backend
+        return context, page
+
+    def shared_page(self, backend):
+        self.close_shared(except_backend=backend)
+        if backend not in self.shared:
+            context, page = self.new_page(backend)
+            page.shared = poc_shared_page.SharedPage(page, backend)
+            self.shared[backend] = (context, page.shared)
+        return self.shared[backend][1]
+
+    def close_shared(self, except_backend=None):
+        """One world at a time: a resident one (frozen or not) slows every page loaded beside it."""
+        for backend in [b for b in self.shared if b != except_backend]:
+            context, shared = self.shared.pop(backend)
+            self.reloads += len(shared.reloads)
+            context.close()
+
+    def close(self):
+        self.close_shared()
+        poc_shared_page.log_line(f"{self.reloads} reload(s) caused by the fingerprint")
+        self.browser.close()
+
+
+@pytest.fixture(scope="module")
+def poc_browser(server):
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=ARGS)
-        page = browser.new_context(viewport={"width": 1024, "height": 640}).new_page()
-        page.poc_url = f"{server}/poc/webgpu-zuerich/"
+        poc = PocBrowser(p.chromium.launch(args=ARGS), server)
+        yield poc
+        poc.close()
+
+
+@pytest.fixture
+def poc_page(request, server, poc_browser):
+    backend = getattr(request, "param", "webgl")
+    if backend == "webgpu":
+        skip_webgpu_without_gpu_browser()
+    if getattr(request.function, "poc_fresh_page", False):
+        poc_browser.close_shared()
+        context, page = poc_browser.new_page(backend)
         yield page
-        browser.close()
+        context.close()
+        return
+    shared = poc_browser.shared_page(backend)
+    yield shared.page
+    shared.drop_listeners()
 
 
 def watch_console_errors(page):
     errors = []
-    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    on_error = lambda e: errors.append(f"pageerror: {e}")
+    on_console = lambda m: errors.append(m.text) if m.type == "error" else None
+    shared = getattr(page, "shared", None)   # #1763: a shared page forgets the test's listeners when the test is over
+    watch = shared.watch if shared else page.on
+    watch("pageerror", on_error)
+    watch("console", on_console)
     return errors
 
 
@@ -45,34 +149,254 @@ def open_gate_page(page):
     page.wait_for_selector("#no-webgpu", state="visible", timeout=30000)
 
 
-def open_rendered_page(page):
-    page.goto(page.poc_url + "?webgl=1")
+def require_hardware_gl(page):
+    """Fails at once on a software renderer unless PW_ALLOW_SOFTWARE_GL=1 (see the module docstring)."""
+    problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+def require_webgpu_adapter(page):
+    """#1708: right after the goto, before the page builds anything: a real, non-fallback adapter in a secure context."""
+    info = poc_backends.adapter_info(page)
+    problem = poc_backends.adapter_problem(info)
+    if problem:
+        pytest.fail(f"WebGPU run refused: {problem}", pytrace=False)
+    print(f"\nWEBGPU_ADAPTER {info}")
+
+
+def require_webgpu_backend(page):
+    """#1708: once the page is ready: its renderer runs the WebGPU backend, not three's WebGL2 fallback."""
+    problem = poc_backends.backend_problem(poc_backends.page_backend(page))
+    if problem:
+        pytest.fail(f"WebGPU run refused: {problem}", pytrace=False)
+
+
+def require_backend(page, backend):
+    """The guard of `backend` once the page is ready (the WebGPU adapter is checked earlier, right after the goto)."""
+    if backend == "webgpu":
+        require_webgpu_backend(page)
+    else:
+        require_hardware_gl(page)
+
+
+def load_rendered_page(page, extra=""):
+    # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
+    backend = getattr(page, "backend", "webgl")
+    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra))
+    if backend == "webgpu":
+        require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    assert page.is_hidden("#no-webgpu")
+    require_backend(page, backend)
+    # the main thread can stay busy building tiles for ~30 s after ready on a loaded host: wait longer than a plain is_hidden
+    page.wait_for_selector("#no-webgpu", state="hidden", timeout=120000)
     return page.evaluate("window.__poc.state()")
 
 
+def open_rendered_page(page, extra=""):
+    """The rendered page, ready. A shared page (#1763) is reset to the state of a fresh load, and loaded afresh when the reset's
+    fingerprint differs; a fresh page is loaded."""
+    shared = getattr(page, "shared", None)
+    if shared is None:
+        return load_rendered_page(page, extra)
+    return shared.open(extra, load_rendered_page)
+
+
+def open_jump_page(page):
+    """The rendered page with the jump directory fetched (jump.json is lazy: the first J loads it)."""
+    state = open_rendered_page(page)
+    page.evaluate("window.__poc.jump.load()")
+    return state
+
+
+@fresh_page
 def test_no_webgpu_shows_message(poc_page):
     open_gate_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 0
 
 
+@fresh_page
 def test_no_webgpu_path_has_no_console_errors(poc_page):
     errors = watch_console_errors(poc_page)
     open_gate_page(poc_page)
     assert errors == []
 
 
-def test_webgl_init_path_has_no_console_errors(poc_page):
+@BOTH_BACKENDS
+@fresh_page
+def test_init_path_has_no_console_errors(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 1
     assert errors == []
 
 
-def test_world_is_built(poc_page):
+def test_shared_page_state_a_reset_misses_is_caught_by_the_fingerprint_and_reloads(poc_page):
+    """#1763: the safety net. A reset that leaves the car where a test put it (here: the page's reset made a no-op, as a bug in it
+    would) is caught by the state fingerprint: the page is loaded afresh, the differing field is logged, the next test starts clean."""
+    shared = poc_page.shared
+    start = open_rendered_page(poc_page)["position"]
+    reloads = len(shared.reloads)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": 212.5, "z": -475.2, "th": -2.016})   # the leak: the car moved
+    poc_page.evaluate("() => { window.__resetPatched = true; window.__poc.reset = async () => window.__poc.stateFingerprint(); }")      # the reset that misses it
     state = open_rendered_page(poc_page)
+    assert len(shared.reloads) == reloads + 1
+    assert any(line.startswith("pose.") for line in shared.reloads[-1]), shared.reloads[-1]
+    assert state["position"] == pytest.approx(start, abs=0.2)
+    assert poc_page.evaluate("window.__resetPatched") is None   # a fresh load, not the patched page
+
+
+TILES = "window.__poc.tiles"
+DATA_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data"
+
+
+def tile_index():
+    return json.loads((DATA_DIR / "index.json").read_text(encoding="utf-8"))
+
+
+def tiles_within(index, x, z, r):
+    """The ids of the tiles whose box lies within r metres of (x, z), sorted (zuerich-tile-grid.js boxDistance)."""
+    grid = index["tile"]
+    out = []
+    for j in range(grid["rows"]):
+        for i in range(grid["cols"]):
+            x0, z0 = grid["x0"] + i * grid["size"], grid["z0"] + j * grid["size"]
+            dx = max(x0 - x, 0, x - (x0 + grid["size"]))
+            dz = max(z0 - z, 0, z - (z0 + grid["size"]))
+            if math.hypot(dx, dz) <= r:
+                out.append(f"{i}_{j}")
+    return sorted(out)
+
+
+def tile_of(index, x, z):
+    grid = index["tile"]
+    return f"{math.floor((x - grid['x0']) / grid['size'])}_{math.floor((z - grid['z0']) / grid['size'])}"
+
+
+def jump_pose(label):
+    """The pose data/jump.json gives the entry called `label` (index.json lists the four spots only)."""
+    entries = json.loads((DATA_DIR / "jump.json").read_text(encoding="utf-8"))["entries"]
+    pose = next(e["pose"] for e in entries if e["label"] == label)
+    return {"x": pose["x"], "z": pose["z"], "th": pose["th"]}
+
+
+def loaded_sum(page, key):
+    """What index.json says the loaded tiles hold of `key` (buildings, parks, parkTrees, railDrawn, railBridges, derived ...)."""
+    tiles = tile_index()["tiles"]
+    return sum(tiles[t][key] for t in page.evaluate(f"{TILES}.loaded"))
+
+
+_TILE_FILES = {}
+
+
+def tile_file(tile):
+    """data/tiles/<id>.json, parsed once."""
+    if tile not in _TILE_FILES:
+        _TILE_FILES[tile] = json.loads((DATA_DIR / "tiles" / f"{tile}.json").read_text(encoding="utf-8"))
+    return _TILE_FILES[tile]
+
+
+def loaded_building_ids(page):
+    return {b["id"] for t in page.evaluate(f"{TILES}.loaded") for b in tile_file(t)["buildings"]}
+
+
+@BOTH_BACKENDS
+@fresh_page
+def test_tiles_hook_reports_loaded_tiles(poc_page):
+    index = tile_index()
+    start = index["start"]
+    state = open_rendered_page(poc_page)
+    expected = tiles_within(index, start["x"], start["z"], 1000)
+    assert len(expected) == 19, expected
+    assert sorted(poc_page.evaluate(f"{TILES}.loaded")) == expected
+    assert (round(start["x"], 1), round(start["z"], 1)) == (16.0, -125.5)
+    assert state["tile"] == tile_of(index, start["x"], start["z"]) == "8_5", state["tile"]
+
+
+@BOTH_BACKENDS
+def test_teleport_waitsForTiles(poc_page):
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    near = tiles_within(index, zoo["x"], zoo["z"], 500)
+    open_rendered_page(poc_page)
+    assert not set(near) & set(poc_page.evaluate(f"{TILES}.loaded")), near   # the Zoo is out of the start ring
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    assert set(near) <= set(poc_page.evaluate(f"{TILES}.loaded")), near
+    state = poc_page.evaluate("window.__poc.state()")
+    p = state["position"]
+    assert abs(p["x"] - zoo["x"]) < 0.5 and abs(p["z"] - zoo["z"]) < 0.5, (p, zoo)
+    ground = poc_page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [p["x"], p["z"]])
+    assert abs(p["y"] - ground) < 1, (p, ground)
+    assert state["tile"] == tile_of(index, zoo["x"], zoo["z"]), state["tile"]
+
+
+@fresh_page
+def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
+    # #1551 fix round 1: a tile whose file does not load stays coarse (the streamer does not retry it in range); a teleport into
+    # its ring is put down anyway instead of showing "Lädt …" for good, and the page keeps drawing
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    home = tile_of(index, zoo["x"], zoo["z"])
+    broken = next(t for t in tiles_within(index, zoo["x"], zoo["z"], 500) if t != home)
+    poc_page.route(f"**/data/tiles/{broken}.zth", lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    placed = poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    assert placed is not None, placed
+    loaded = set(poc_page.evaluate(f"{TILES}.loaded"))
+    assert broken not in loaded and set(tiles_within(index, zoo["x"], zoo["z"], 500)) - {broken} <= loaded, loaded
+    p = poc_page.evaluate("window.__poc.state().position")
+    assert abs(p["x"] - zoo["x"]) < 0.5 and abs(p["z"] - zoo["z"]) < 0.5, p
+    frames = poc_page.evaluate("window.__poc.frames")
+    poc_page.wait_for_function("(n) => window.__poc.frames > n + 2", arg=frames, timeout=60000)
+
+
+@fresh_page
+def test_far_city_leaves_out_the_boxes_of_landmark_buildings(poc_page):
+    # #1551 fix round 1 (carry 4b): the grey far box of a building a landmark model stands in for is not drawn under the model;
+    # a model that does not load (Prime Tower here) keeps its box
+    slots = json.loads((LANDMARK_DIR / "far-slots.json").read_text(encoding="utf-8"))
+    poc_page.route("**/assets/landmarks/prime-tower.glb", lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    box = lambda tile, k: poc_page.evaluate(f"([t, k]) => {TILES}.farBox(t, k)", [tile, k])
+    (mobimo_tile, mobimo_k), = slots["mobimo-tower"]
+    assert box(mobimo_tile, mobimo_k) is False
+    assert box(mobimo_tile, mobimo_k + 1 if mobimo_k == 0 else mobimo_k - 1) is True   # its neighbour stands
+    for tile, k in slots["grossmuenster"]:
+        assert box(tile, k) is False
+    (prime_tile, prime_k), = slots["prime-tower"]
+    assert box(prime_tile, prime_k) is True
+
+
+def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
+    # #1551 (Task 17 ruling): the page registers every finished buildings layer with the facade switch, so a tile that
+    # loads after Shift+F draws the mode in force (photo: its photo walls group shows)
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    before = set(poc_page.evaluate(f"{TILES}.loaded"))
+    poc_page.evaluate("() => window.__poc.setFacadeMode('photo')")
+    assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    fresh = [t for t in tiles_within(index, zoo["x"], zoo["z"], 500) if t not in before]
+    assert fresh
+    for tile in fresh:
+        assert poc_page.evaluate(f"(id) => {TILES}.facade(id)", tile) == {"photo": True, "derived": None}, tile
+    poc_page.evaluate("() => window.__poc.setFacadeMode('derived')")
+    assert all(poc_page.evaluate(f"(id) => {TILES}.facade(id)", tile)["photo"] is False for tile in fresh)
+    assert errors == []
+
+
+@BOTH_BACKENDS
+def test_world_is_built(poc_page):
+    index = tile_index()
+    state = open_rendered_page(poc_page)
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    assert state["buildings"] == sum(index["tiles"][t]["buildings"] for t in loaded), state["buildings"]
     assert state["buildings"] >= 1000, state
+    assert state["roads"] == sum(index["tiles"][t]["roads"] for t in loaded), state["roads"]
     assert state["roads"] >= 300, state
     assert state["car"] == "bulldog", state
     assert isinstance(state["gwrMatchRate"], (int, float)) and 0 <= state["gwrMatchRate"] <= 1, state
@@ -88,7 +412,8 @@ def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
     assert total >= 1000, kinds
     assert set(kinds) >= {"clay", "eternit", "sheet", "gravel", "green", "bitumen"}, kinds
     assert 0.35 <= kinds["clay"] / total <= 0.7, kinds
-    assert state["roofMeshes"] == ["villageRoof"], state["roofMeshes"]
+    # one mesh per roof kind and layer; the union over the loaded tiles has the village roof and, where there is industry, its own
+    assert "villageRoof" in state["roofMeshes"] and set(state["roofMeshes"]) <= {"villageRoof", "industrialRoof"}, state["roofMeshes"]
     assert errors == []
 
 
@@ -98,43 +423,76 @@ LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.st
 
 
 def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_drawn(poc_page):
-    """The swissBUILDINGS3D models (assets/landmarks/) that stand in the slice load beside the page, sit where index.json says,
-    reach under the ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
-    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
-    # the slice is 1125 m around the origin (js/zuerich-slice.js SLICE); the two towers of Zürich West stand west of it
-    index = {name: lm for name, lm in listed.items() if lm["bounds"]["max"][0] >= -1125 and lm["bounds"]["min"][0] <= 1125}
-    assert set(listed) - set(index) == {"prime-tower", "mobimo-tower"}
+    """The swissBUILDINGS3D models (assets/landmarks/) all load beside the page (#1551: the whole frame, not the slice), sit where
+    index.json says lifted onto the frame's ground, reach under the ground and well over it, and the OSM buildings of
+    replaces.json are left out of the city."""
+    listing = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
+    index = listing["landmarks"]
+    lift = listing["origin"]["h"] - tile_index()["base"]
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     errors = watch_console_errors(poc_page)
-    state = open_rendered_page(poc_page)
+    open_rendered_page(poc_page)
     poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
     models = poc_page.evaluate(f"{LANDMARKS}.state()")
     drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
-    assert len(index) == 17 and set(models) == set(index), models
+    loaded = set(poc_page.evaluate(f"{TILES}.loaded"))
+    # what remainders.json leaves beside a model (the station hall's wing, the museum's 2016 wing) is drawn under the replaced id
+    wings = poc_page.evaluate(f"{LANDMARKS}.wings()")
+    assert set(wings) == {"hauptbahnhof", "landesmuseum"}, wings
+    assert len(index) == 19 and set(models) == set(index), models
     # swissBUILDINGS3D has the Kunsthaus extension as a plain box (four walls); the small Wasserkirche has few windows
-    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8)}
+    # the two towers of Zürich West are simple prisms (measured 193 and 188 triangles) with many windows
+    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8), "prime-tower": (150, 11, 20), "mobimo-tower": (150, 11, 20)}
+    grounded = 0
     for name, landmark in index.items():
         model = models[name]
         triangles, panels, openings = least.get(name, (500, 11, 20))
         assert model["status"] == "loaded" and model["triangles"] >= triangles, (name, model)
         for corner in ("min", "max"):
             for axis in range(3):
-                assert abs(model["bounds"][corner][axis] - landmark["bounds"][corner][axis]) < 0.05, (name, corner, axis, model["bounds"])
+                expected = landmark["bounds"][corner][axis] + (lift if axis == 1 else 0)
+                assert abs(model["bounds"][corner][axis] - expected) < 0.05, (name, corner, axis, model["bounds"])
         assert poc_page.evaluate(f"{LANDMARKS}.replaced[{json.dumps(name)}]") == replaces[name], name
-        assert replaces[name] and not set(replaces[name]) & drawn, (name, set(replaces[name]) & drawn)
-        ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder({json.dumps(name)})")
-        # the walls of a swissBUILDINGS3D model go down to its lowest cellar: under the ground everywhere, so nothing floats
-        assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
-        assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+        assert replaces[name] and not (set(replaces[name]) & drawn) - set(wings.get(name, [])), (name, set(replaces[name]) & drawn)
         # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
         assert model["panels"] >= panels and model["openings"] >= openings, (name, model)
         assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
-    assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
+        # the terrain under a model is known where its tile is loaded; the walls go down to its lowest cellar: under the ground
+        # everywhere, so nothing floats
+        centre = [(landmark["bounds"]["min"][a] + landmark["bounds"]["max"][a]) / 2 for a in (0, 2)]
+        if tile_of(tile_index(), *centre) not in loaded:
+            continue
+        ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder({json.dumps(name)})")
+        assert ground is not None, (name, "its tile is loaded but no replaced building is")
+        grounded += 1
+        assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
+        assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+    assert grounded >= 10, grounded
+    # every building of the loaded tiles is drawn, except the ones a model stands in for
+    replaced = {i for ids in replaces.values() for i in ids} - {i for ids in wings.values() for i in ids}
+    expected = loaded_building_ids(poc_page) - replaced
+    assert drawn == expected, len(drawn ^ expected)
     # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
-    assert poc_page.evaluate(f"{LANDMARKS}.wings()")["landesmuseum"] == [4281153]
+    assert wings["landesmuseum"] == [4281153]
     assert errors == []
 
 
+def test_landmark_stands_on_the_frame_ground(poc_page):
+    """#1551: the models are built on assets/landmarks/index.json origin.h (399), the frame on meta base 392; the page lifts
+    them by the difference. The Rathaus stands in the Limmat on its quay: its lowest wall foot is the carved river bed there."""
+    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
+    lift = listed["origin"]["h"] - tile_index()["base"]
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    model = poc_page.evaluate(f"{LANDMARKS}.state()")["rathaus"]
+    assert model["status"] == "loaded", model
+    for corner in ("min", "max"):
+        assert abs(model["bounds"][corner][1] - (listed["landmarks"]["rathaus"]["bounds"][corner][1] + lift)) < 0.05, model["bounds"]
+    ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder('rathaus')")
+    assert abs(model["bounds"]["min"][1] - ground["min"]) < 1, (model["bounds"], ground)
+
+
+@fresh_page
 def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_page):
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     poc_page.route("**/assets/landmarks/grossmuenster.glb", lambda route: route.fulfill(status=404, body=""))
@@ -153,32 +511,38 @@ def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)
-    assert state["parks"] >= 50, state
-    assert state["parkTrees"] >= 500, state
+    assert state["parks"] == loaded_sum(poc_page, "parks") > 0, state
+    assert state["parkTrees"] == loaded_sum(poc_page, "parkTrees") > 0, state
 
 
 def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
-    """#1553: world.json's `rail` is drawn (bed, sleepers, rails); the tunnels under the station and the Altstadt are not."""
+    """#1553: the rail of the loaded tiles is drawn (bed, sleepers, rails); the tunnels under the station and the Altstadt are not
+    (they are not in the tiles)."""
     errors = watch_console_errors(poc_page)
     rail = open_rendered_page(poc_page)["rail"]
-    assert rail["drawn"] >= 250 and rail["bridges"] == 2, rail
-    assert 40 <= rail["underground"] <= 110, rail
-    assert rail["drawn"] + rail["underground"] + rail["duplicates"] == rail["polylines"], rail
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    # index.json's railDrawn counts a ground track once, in the tile of its midpoint; a tile's data holds a piece of every track that
+    # reaches it (clipped to the box and the bed's reach), so the drawn pieces are counted from the tiles' own data
+    pieces = sum(1 for t in loaded for track in tile_file(t)["rail"]["tracks"] if track["kind"] == "ground")
+    assert rail["drawn"] == pieces >= loaded_sum(poc_page, "railDrawn") > 0, rail
+    assert rail["bridges"] == loaded_sum(poc_page, "railBridges"), rail
     assert {"rail-bed", "rail-sleepers", "rail-rails", "rail-slabs"} <= set(rail["meshes"]), rail
-    assert rail["sleepers"] >= 20000, rail
+    per_tile = [poc_page.evaluate(f"(id) => {TILES}.rail(id)", t) for t in loaded]
+    assert rail["sleepers"] == sum(r["sleepers"] for r in per_tile if r) > 0, rail
+    assert rail["drawCalls"] == sum(r["draws"] for r in per_tile if r), rail
     # the track field 330 m west of the station hall: sixteen tracks side by side
+    assert "7_3" in loaded, loaded
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 60)") >= 1000
     # Bahnhofplatz: the SZU and Löwenstrasse stations lie under it, nothing is drawn on it
     assert poc_page.evaluate("window.__poc.railNear(-150, -570, 40)") == 0
-    # PR#1560: in chunks, and only the sleepers within 300 m of the camera are drawn (the car starts at Limmatquai)
-    assert 60 <= rail["drawCalls"] <= 130, rail
+    # PR#1560: only the sleepers within 300 m of the camera are drawn (the car starts at Limmatquai)
     assert poc_page.evaluate("window.__poc.railShown()") < rail["sleepers"] / 2
     poc_page.evaluate("window.__poc.setPose({ x: -600, z: -810, th: -2.74 })")
     poc_page.wait_for_function("window.__poc.railShown() >= window.__poc.railNear(-600, -810, 250)", timeout=60000)
     # in the middle of the field: everything within 300 m, nothing beyond 300 m plus one chunk (its sphere is 145 m across at most)
     shown = poc_page.evaluate("window.__poc.railShown()")
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 290)") <= shown <= poc_page.evaluate("window.__poc.railNear(-600, -810, 450)")
-    assert shown < rail["sleepers"]
+    assert shown < poc_page.evaluate("window.__poc.state().rail.sleepers")
     assert errors == []
 
 
@@ -333,7 +697,8 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
     # and their roofs floated. The WebGL2 path drew them, which is why no test saw it: the geometry is checked here instead.
     open_rendered_page(poc_page)
     sizes = poc_page.evaluate("window.__poc.wallSets")
-    assert "walls derived" in sizes, sorted(sizes)
+    # #1551: wall sets are named "<tile> <mesh>" over the loaded buildings layers
+    assert any(name.endswith(" walls derived") for name in sizes), sorted(sizes)
     too_big = {name: size for name, size in sizes.items() if size["buffers"] > 8 or size["attributes"] > 16}
     assert too_big == {}, too_big
 
@@ -341,14 +706,19 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
 def test_every_house_in_facade_params_is_drawn_derived(poc_page):
     # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
     # A house a landmark model stands in for (assets/landmarks/replaces.json, e.g. the Rathaus 30067765) is not drawn at all.
-    ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    # #1551: the houses are the ones whose tile is loaded; their number is what the loaded tiles' index entries count.
+    ids = json.loads((DATA_DIR / "facade-params.json").read_text(encoding="utf-8"))["buildings"]
     replaced = {i for ids_ in json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8")).values() for i in ids_}
-    houses = set(map(int, ids)) - replaced
     state = open_rendered_page(poc_page)
+    houses = (set(map(int, ids)) & loaded_building_ids(poc_page)) - replaced
     drawn = poc_page.evaluate("window.__poc.derivedDrawn")
     missing = sorted(houses - set(drawn))
     assert missing == [], f"not drawn derived: {missing}"
-    assert len(ids) == 21 and state["derivedCount"] == len(houses)
+    assert houses, "no house of facade-params.json lies in a loaded tile"
+    assert len(drawn) == len(set(drawn)) == state["derivedCount"] == len(houses), (len(drawn), state["derivedCount"], len(houses))
+    # the index counts every house with facade values in the tile; the ones a model replaces are not drawn
+    standing_in_models = {int(i) for i in ids} & loaded_building_ids(poc_page) & replaced
+    assert state["derivedCount"] == loaded_sum(poc_page, "derived") - len(standing_in_models), state["derivedCount"]
 
 
 def test_photo_mode_draws_the_derived_walls_under_the_fading_photo_band(poc_page):
@@ -401,7 +771,7 @@ def jump_pose_for(page, label, street=None):
 
 def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     assert poc_page.is_hidden("#jump")
     poc_page.keyboard.press("KeyJ")
     assert poc_page.is_visible("#jump")
@@ -422,9 +792,10 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
     assert poc_page.locator("#jump-list li").first.text_content() == "Strasse (Mitte)"
     poc_page.keyboard.type("76")
     assert poc_page.locator("#jump-list li").first.text_content() == "76"
-    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Limmatquai 76'", timeout=300000)
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]   # a house's pose needs its tiles: they are loaded now
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Limmatquai 76"
@@ -433,14 +804,15 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
 
 def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("limmatquai 76")
     assert poc_page.locator("#jump-list li").first.text_content().startswith("Limmatquai")
     assert poc_page.locator("#jump-list li", has_text="76").count() == 0   # the list shows the street only
-    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Limmatquai 76'", timeout=300000)
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]   # a house's pose needs its tiles: they are loaded now
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Limmatquai 76"
@@ -448,7 +820,7 @@ def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
 
 
 def test_j_escape_in_the_numbers_step_goes_back_to_the_streets(poc_page):
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("bahnhofstrasse")
     poc_page.keyboard.press("ArrowDown")
@@ -467,7 +839,7 @@ def test_j_escape_in_the_numbers_step_goes_back_to_the_streets(poc_page):
 
 def test_j_filter_k1_hides_a_kreis_4_street_and_the_chips_filter_too(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     street = poc_page.evaluate(
         """() => window.__poc.jump.index.entries.find((e) => e.group === 'Strassen' && e.kreise.length === 1 && e.kreise[0] === 4).label"""
     )
@@ -491,7 +863,7 @@ def test_j_filter_k1_hides_a_kreis_4_street_and_the_chips_filter_too(poc_page):
 
 def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("wasd")   # drive and look keys typed into the field
     assert poc_page.input_value("#jump-q") == "wasd"
@@ -517,7 +889,7 @@ def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
 
 def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("stadelhofen")
     first = poc_page.locator("#jump-list li").first.text_content()
@@ -526,9 +898,24 @@ def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     assert expected["group"] == "Bahnhöfe"
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Zürich Stadelhofen'", timeout=300000)   # the tiles load first
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["pose"]["x"], moved["z"] - expected["pose"]["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Zürich Stadelhofen"
+    assert errors == []
+
+
+def test_j_prime_tower_is_reached_across_the_frame(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("prime tower")
+    assert poc_page.locator("#jump-list li").first.text_content().startswith("Prime Tower")
+    expected = jump_pose_for(poc_page, "Prime Tower")["pose"]
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Prime Tower'", timeout=300000)
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert errors == []
 
 
@@ -553,6 +940,7 @@ def test_spot_key_shows_the_spot_name(poc_page):
         assert name in hint, hint
 
 
+@BOTH_BACKENDS
 def test_map_key_toggles_big_map(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
@@ -567,6 +955,7 @@ def test_map_key_toggles_big_map(poc_page):
     assert errors == []
 
 
+@BOTH_BACKENDS
 def test_held_tab_shows_the_full_screen_map(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
@@ -589,24 +978,25 @@ def test_held_tab_shows_the_full_screen_map(poc_page):
 
 
 def beam_by_double_click(page, street, hold_tab=False):
-    """Goes to `street`, notes where the car is, moves to Limmatquai and double-clicks that spot on the open map."""
-    page.evaluate("(s) => window.__poc.goToSpot(s)", street)
-    target = page.evaluate("window.__poc.state().position")
-    page.evaluate("window.__poc.goToSpot('Limmatquai')")
-    page.wait_for_function("() => window.__poc.state().position.x !== 0", timeout=60000)
-    side = round(page.viewport_size["height"] * 0.8)
+    """Opens the map and double-clicks the pose of the spot `street` (index.json) on it; returns that pose."""
+    index = page.evaluate("fetch('./data/index.json').then((r) => r.json())")
+    frame, target = index["frame"], index["spots"][street]
     if hold_tab:
         page.keyboard.down("Tab")
-        side = min(page.viewport_size["width"], page.viewport_size["height"])
     else:
         page.keyboard.press("KeyM")
     page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
-    # the slice is 2250 m square, centred on the origin (zuerich-slice.js SLICE)
-    px, py = (target["x"] + 1125) / 2250 * side, (target["z"] + 1125) / 2250 * side
-    if hold_tab:
-        box = page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
-        px, py = px + (box[0] - side) / 2, py + (box[1] - side) / 2
+    # #1551: the map is the whole frame (8500 x 6500 m), fitted into the canvas by its aspect; the held-Tab canvas is the viewport
+    aspect = (frame["x1"] - frame["x0"]) / (frame["z1"] - frame["z0"])
+    box = page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+    map_h = min(box[1], box[0] / aspect)
+    map_w = map_h * aspect
+    ox, oy = (box[0] - map_w) / 2, (box[1] - map_h) / 2
+    px = ox + (target["x"] - frame["x0"]) / (frame["x1"] - frame["x0"]) * map_w
+    py = oy + (target["z"] - frame["z0"]) / (frame["z1"] - frame["z0"]) * map_h
     page.dblclick("#map-big", position={"x": px, "y": py})
+    # the beam waits for the tiles at the target (SwiftShader: slow)
+    page.wait_for_function("() => document.querySelector('.spot-label').textContent.includes('Gebeamt')", timeout=300000)
     return target
 
 
@@ -617,13 +1007,12 @@ def test_double_click_on_the_big_map_beams_the_car(poc_page):
     state = poc_page.evaluate("window.__poc.state()")
     assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
     assert state["map"] == "mini"   # the M map closes after beaming
-    assert "Gebeamt" in poc_page.text_content(".spot-label")
     assert errors == []
 
 
 def test_double_click_on_the_held_tab_map_beams_the_car(poc_page):
     open_rendered_page(poc_page)
-    target = beam_by_double_click(poc_page, "Niederdorf", hold_tab=True)
+    target = beam_by_double_click(poc_page, "Niederdorfstrasse", hold_tab=True)
     state = poc_page.evaluate("window.__poc.state()")
     assert math.hypot(state["position"]["x"] - target["x"], state["position"]["z"] - target["z"]) < 45, (state["position"], target)
     assert state["mapFull"] is True   # Tab is still held
@@ -650,6 +1039,7 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert "bldg" in text and "WGS84 47." in text, text
     assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
     assert "GWR)" in text, text
+    assert re.search(r"Kachel \d+_\d+ · \d+ geladen, \d+ wartend · Bau \d+ ms · \d+ k Eckpunkte", text) or "Mio. Eckpunkte" in text, text
     assert poc_page.is_visible("#debug")
     # #1511: the building the panel describes is marked in the scene, and its label carries the same year
     poc_page.wait_for_function("() => window.__poc.state().debugBuilding !== null", timeout=120000)
@@ -679,11 +1069,14 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert errors == []
 
 
+def baked_roads():
+    """Every road of data/tiles/*.json that is a bridge with its TLM deck heights (`tlm`: [along, height] over the frame's base)."""
+    return [r for f in sorted((DATA_DIR / "tiles").glob("*.json")) for r in tile_file(f.stem)["roads"] if r.get("bridge") and r.get("tlm")]
+
+
 def bridge_pose(name):
     """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
-    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
-    piece = max((r for r in world["roads"] if r.get("bridge") and r.get("n") == name and r.get("tlm")),
-                key=lambda r: r["tlm"][-1][0])
+    piece = max((r for r in baked_roads() if r.get("n") == name), key=lambda r: r["tlm"][-1][0])
     (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
     length = math.hypot(bx - ax, bz - az)
     middle = min(piece["tlm"], key=lambda sample: abs(sample[0] - length / 2))
@@ -698,7 +1091,7 @@ def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
     y = poc_page.evaluate("window.__poc.state().position.y")
     assert deck - 0.5 < y < deck + 0.5, (y, deck)
-    assert y > 9.5, y   # the Limmat is at about 7 m in this world
+    assert y > 16.5, y   # the Limmat is at about 14 m over the frame's base
     # a few frames later the car is still up there, and the parapets have kept it on the deck
     poc_page.wait_for_timeout(8000)
     moved = poc_page.evaluate("window.__poc.state().position")
@@ -712,8 +1105,7 @@ ONTO_DECK = 15         # m past the deck end that count as on the bridge
 
 def bridge_end_drive(road_id, end_index):
     """Start pose on the bank before one end of a bridge piece, heading along it, and the deck height ONTO_DECK in."""
-    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
-    piece = next(r for r in world["roads"] if r.get("id") == road_id and r.get("bridge"))
+    piece = next(r for r in baked_roads() if r.get("id") == road_id)
     pts = piece["pts"] if end_index == 0 else piece["pts"][::-1]
     (ax, az), (bx, bz) = pts[0], pts[-1]
     length = math.hypot(bx - ax, bz - az)
@@ -751,8 +1143,7 @@ RATHAUS_BANK_ROADS = (60708573, 15506601)   # #1545: the bank roads ending on th
 def rathaus_banks():
     """The two bank road ends on the Rathausbrücke square (OSM has it untagged, the PoC makes it a deck), east then west,
     each as (end, unit vector along its road away from the square)."""
-    world = json.loads((Path(__file__).parents[1] / "poc/webgpu-zuerich/data/world.json").read_text())
-    roads = {r["id"]: r for r in world["roads"] if r.get("id") in RATHAUS_BANK_ROADS}
+    roads = {r["id"]: r for f in sorted((DATA_DIR / "tiles").glob("*.json")) for r in tile_file(f.stem)["roads"] if r.get("id") in RATHAUS_BANK_ROADS}
     east = roads[RATHAUS_BANK_ROADS[0]]["pts"]
     west = roads[RATHAUS_BANK_ROADS[1]]["pts"][::-1]
 
@@ -833,21 +1224,24 @@ PATROL = "window.__poc.patrol"
 FLOATING_HOUSE = 4799468   # its wall foot stands 0.6 m over the drawn ground west of the Sihl (#1541: 171055156 floated only over the old 8 m mesh)
 
 
+@fresh_page
 def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     # #1535: ?patrol=1 starts the patrol around the given centre: the car drives itself, the panel shows, and the house whose
     # walls float over the drawn ground is flagged as soon as the car comes within 60 m of it
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&patrol=1&cx=-781.2&cz=57.2&r=150")
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&patrol=1&cx=-781.2&cz=57.2&r=150&warp=8")   # warp: the tiles slow SwiftShader to ~1 frame a second
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    assert poc_page.evaluate(f"{PATROL}.running") is True
+    require_hardware_gl(poc_page)
+    # #1551: the patrol waits for the tiles around its centre, then builds the route from them
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     assert poc_page.is_visible("#patrol")
     start = poc_page.evaluate(f"{PATROL}.progress")
     assert start["rings"] == 2 and start["total"] > 500, start
     poc_page.wait_for_function(f"() => {PATROL}.progress.s > 30", timeout=300000, polling=500)
     moved = poc_page.evaluate("window.__poc.state().position")
-    assert math.hypot(moved["x"] + 815.9, moved["z"] - 33.4) > 10, moved   # left the route's first node
+    assert math.hypot(moved["x"] - start["start"]["x"], moved["z"] - start["start"]["z"]) > 10, (moved, start)   # left the route's first node
     poc_page.wait_for_function(
-        f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=120000, polling=500)
+        f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
     findings = poc_page.evaluate(f"{PATROL}.findings")
     assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
@@ -856,16 +1250,20 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
 
 def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_rendered_page(poc_page, "&warp=8&r=150")
     assert poc_page.evaluate(f"{PATROL}.running") is False
     assert poc_page.is_hidden("#patrol")
-    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    poc_page.evaluate("window.__poc.setPose({x: -781.2, z: 57.2, th: 0})")
     poc_page.keyboard.press("KeyP")
-    assert poc_page.evaluate(f"{PATROL}.running") is True
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
     first = poc_page.evaluate(f"{PATROL}.findings[0]")
     poc_page.locator(f'#patrol button[data-show="{first["key"]}"]').click()
     assert poc_page.evaluate(f"{PATROL}.paused") is True
+    # #1551: Hin goes through teleport: the car is put down once the tiles at the finding are loaded
+    poc_page.wait_for_function(
+        "(v) => { const p = window.__poc.state().position; return Math.hypot(p.x - v.x, p.z - v.z) < 1; }",
+        arg=first["view"], timeout=300000, polling=500)
     at = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(at["x"] - first["view"]["x"], at["z"] - first["view"]["z"]) < 1, (at, first["view"])
     poc_page.locator("#patrol [data-act=pause]").click()
@@ -875,14 +1273,16 @@ def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     assert errors == []
 
 
+@fresh_page
 def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     # #1547: "Funde kopieren" puts a header and one line per finding on the clipboard; the list is kept in localStorage. The test
     # page is served over plain http on the LAN, where navigator.clipboard is missing, so the copy takes the execCommand fallback
     # and the text is read through patrol.report(), which the button copies.
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
-    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    open_rendered_page(poc_page, "&warp=8&r=150")
+    poc_page.evaluate("window.__poc.setPose({x: -781.2, z: 57.2, th: 0})")
     poc_page.keyboard.press("KeyP")
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
     poc_page.keyboard.press("KeyP")   # stop: the list stays
     findings = poc_page.evaluate(f"{PATROL}.findings")
@@ -892,12 +1292,12 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     text = poc_page.evaluate(f"{PATROL}.report()")
     lines = text.split("\n")
     assert lines[0].startswith("Zürich-Patrouille v"), lines[0]
-    assert f"{len(findings)} Funde" in lines[0] and "r 600 m" in lines[0], lines[0]
+    assert f"{len(findings)} Funde" in lines[0] and "r 150 m" in lines[0], lines[0]
     assert len(lines) == 1 + len(findings), text
     assert all(re.search(r" @-?\d+\.\d,-?\d+\.\d id=\S+ mode=\w+ kind=\w+$", line) for line in lines[1:]), text
     poc_page.reload()
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    assert poc_page.is_visible("#patrol")
+    poc_page.wait_for_selector("#patrol", state="visible", timeout=120000)   # the main thread is busy with the tiles for a while
     assert poc_page.evaluate(f"{PATROL}.findings.length") == len(findings)
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
     poc_page.locator("#patrol [data-act=clear]").click()
@@ -906,6 +1306,7 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     assert errors == []
 
 
+@fresh_page
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
     are never committed."""

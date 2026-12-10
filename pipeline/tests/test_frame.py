@@ -53,3 +53,10 @@ def test_world_id_is_stable_and_version_dependent():
     a = F.world_id(EHR, "1")
     assert a == F.world_id(EHR, "1") and len(a) == 12 and int(a, 16) >= 0
     assert a != F.world_id(EHR, "2") and a != F.world_id((2667000.0, 1259750.0, 2669250.0, 1261750.0), "1")
+
+
+def test_snap_maxSide_allowsZuerichFrame():
+    assert F.snap(2679000, 1243500, 2687500, 1250000, max_side=9000) == (2679000.0, 1243500.0, 2687500.0, 1250000.0)
+    with pytest.raises(F.FrameError) as err:
+        F.snap(2679000, 1243500, 2687500, 1250000)
+    assert err.value.code == "too-big"

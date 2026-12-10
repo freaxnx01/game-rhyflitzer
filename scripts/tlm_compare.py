@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 import tlm_read                                                   # noqa: E402  (after sys.path)
 from mmh import read_mmh                                          # noqa: E402
 
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"]
 WORLD = ROOT / "data" / "world_hochrhein.json"
 MMH = ROOT / "data" / "terrain_hochrhein.mmh"
 DECK = 1.2                   # UNDERPASS.deck, world.js:163

@@ -89,3 +89,24 @@ def test_patrol_command_runs_the_script_and_never_files():
 def test_no_workflow_runs_the_patrol():
     workflows = Path(__file__).parents[1] / ".github" / "workflows"
     assert not any("patrol" in p.read_text(encoding="utf-8") for p in workflows.glob("*.yml"))
+
+
+class FakeRendererPage:
+    """#1708: answers the WebGL renderer query like a browser on `renderer`."""
+
+    def __init__(self, renderer):
+        self.renderer = renderer
+
+    def evaluate(self, script):
+        assert "UNMASKED_RENDERER_WEBGL" in script, script
+        return self.renderer
+
+
+def test_software_refusal_swiftshader_isRefusedUnlessAllowed():
+    page = FakeRendererPage("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")
+    assert "SwiftShader" in patrol.software_refusal(page, {})
+    assert patrol.software_refusal(page, {"PW_ALLOW_SOFTWARE_GL": "1"}) is None
+
+
+def test_software_refusal_hardwareRenderer_isNone():
+    assert patrol.software_refusal(FakeRendererPage("ANGLE (AMD, Vega 11, OpenGL 4.6)"), {}) is None

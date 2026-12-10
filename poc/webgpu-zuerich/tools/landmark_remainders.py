@@ -5,7 +5,7 @@ A landmark model can stand in for an OSM building that is larger than the model:
 { <landmark id>: [{ "of": <building id>, "ring": [[x, z], ...] }] }: the parts of each replaced outline outside the model,
 150 m² or more each. The page draws them as buildings again (js/main.js), with the facade and height of the outline.
 
-"Outside the model" is outside the convex hull of its footprint: world.json keeps only the outer ring of an OSM building, so
+"Outside the model" is outside the convex hull of its footprint: the tiles keep only the outer ring of an OSM building, so
 the castle's courtyard is part of the outline, and without the hull the courtyard would come back as a 14 m block. What the
 model encloses is a courtyard; the price is that the part of a wing that reaches into the hull is not drawn.
 
@@ -41,7 +41,9 @@ def remainders(outline, footprint):
 def main(footprints_path):
     footprints = json.loads(Path(footprints_path).read_text(encoding="utf-8"))
     replaces = json.loads((POC / "assets/landmarks/replaces.json").read_text(encoding="utf-8"))
-    rings = {b["id"]: b["ring"] for b in json.loads((POC / "data/world.json").read_text(encoding="utf-8"))["buildings"]}
+    # #1551: the frame's buildings, each homed whole in one tile (data/tiles/*.json)
+    rings = {b["id"]: b["ring"] for path in sorted((POC / "data/tiles").glob("*.json"))
+             for b in json.loads(path.read_text(encoding="utf-8"))["buildings"]}
     out = {}
     for landmark, building_ids in replaces.items():
         footprint = model_footprint(footprints[landmark])

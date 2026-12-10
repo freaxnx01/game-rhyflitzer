@@ -11,6 +11,7 @@ from playwright.sync_api import Browser, BrowserType
 import context_loss
 import gpu_browser
 import hermetic_api
+import mute_audio
 import visual_runs
 
 ROOT = Path(__file__).parents[1]
@@ -20,6 +21,8 @@ GPU = {"endpoint": None, "launch": None}
 # #332: records every session that launched a browser; wraps whatever BrowserType.launch is current (after the GPU patch)
 RUNS = visual_runs.Collector()
 RUN_HOOK = {"launch": None}
+# every locally started browser is muted (the maintainer's desktop runs the tests)
+MUTE_HOOK = {"launch": None}
 # #348: every new browser context answers the production /api/gallery, so no test reaches the deployed API
 API_HOOK = {"new_context": None, "new_page": None}
 # #747: every new browser context logs a lost WebGL context on stderr, so a context loss is not mistaken for a game bug
@@ -77,6 +80,8 @@ def _remove_loss_hook():
 def pytest_configure(config):
     _install_api_hook()
     _install_loss_hook()
+    MUTE_HOOK["launch"] = BrowserType.launch
+    BrowserType.launch = mute_audio.muted_launch(BrowserType.launch)   # innermost: only local launches, not the remote GPU browser
     _install_gpu_hook(config)
     RUNS.start()
     RUN_HOOK["launch"] = BrowserType.launch
@@ -90,8 +95,24 @@ def pytest_unconfigure(config):
     if GPU["launch"] is not None:
         BrowserType.launch = GPU["launch"]
         GPU["endpoint"] = GPU["launch"] = None
+    if MUTE_HOOK["launch"] is not None:
+        BrowserType.launch = MUTE_HOOK["launch"]
+        MUTE_HOOK["launch"] = None
     _remove_loss_hook()
     _remove_api_hook()
+
+
+def pytest_collection_modifyitems(items):
+    """#1763: a test module may define `collection_order(item)`; its tests then run in that order (stable, other modules keep theirs).
+    The Zürich page tests use it to run the tests that share a page together, so one world is alive on the GPU browser at a time."""
+    keys = {}
+    for item in items:
+        order = getattr(getattr(item, "module", None), "collection_order", None)
+        if order:
+            keys[item] = (item.module.__name__, order(item))
+    modular = sorted((i for i in items if i in keys), key=lambda i: keys[i][1])
+    slots = iter(modular)
+    items[:] = [next(slots) if item in keys else item for item in items]
 
 
 def pytest_report_header(config):

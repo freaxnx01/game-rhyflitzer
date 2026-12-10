@@ -2,12 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
+import { prepareDistricts } from '../poc/webgpu-zuerich/js/zuerich-districts.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import {
-  LANDMARKS, foldText, expandHouseNumbers, buildIndex, search, searchWithNumber, searchNumbers, findNumber, poseFor, GROUP_ORDER, MIDDLE_LABEL
+  LANDMARKS, foldText, expandHouseNumbers, buildIndex, FRAME_LANDMARKS, FRAME_PLACES, jumpData, indexFromJumpData, search, searchWithNumber, searchNumbers, findNumber, poseFor, GROUP_ORDER, MIDDLE_LABEL
 } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 
-const world = sliceWorld(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/world.json', import.meta.url), 'utf8')));
+const world = sliceWorld(JSON.parse(readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url), 'utf8')));
 const index = buildIndex(world);
 const labels = (entries) => entries.map((e) => e.label);
 
@@ -168,7 +170,7 @@ test('poseFor_street_isOnThatStreet', () => {
 });
 
 // #1568: the Bahnhöfe group, from data/stations.json (optional)
-const stationsFile = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/stations.json', import.meta.url), 'utf8'));
+const stationsFile = JSON.parse(readFileSync(new URL('./fixtures/poc-zuerich/stations.json', import.meta.url), 'utf8'));
 const stationIndex = buildIndex(world, stationsFile.stations);
 const station = (name) => stationIndex.entries.find((e) => e.group === 'Bahnhöfe' && e.label === name);
 
@@ -218,4 +220,88 @@ test('poseFor_station_isTheNearestDrivableRoadPointHeadingTowardsIt', () => {
     const ahead = Math.cos(pose.th) * (s.x - pose.x) + Math.sin(pose.th) * (s.z - pose.z);
     assert.ok(ahead >= 0, `${s.name}: heading towards the station`);
   }
+});
+
+// #1551: the directory of the whole frame, from jump.json
+const view = viewFromSlice(world);
+
+test('FRAME_LANDMARKS_andPlaces_listTheFrameSpots', () => {
+  assert.deepEqual(FRAME_LANDMARKS.slice(LANDMARKS.length).map((l) => l.name), ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald']);
+  assert.deepEqual(FRAME_PLACES.map((p) => p.name), ['Zoo Zürich', 'Hardbrücke', 'Stadion Letzigrund', 'Zürichhorn']);
+});
+
+test('buildIndex_frameLandmarks_missingListed', () => {
+  const framed = buildIndex(world, [], null, { landmarks: FRAME_LANDMARKS });
+  assert.deepEqual(framed.missing, ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald']);
+});
+
+test('buildIndex_places_inOrte', () => {
+  const road = world.roads.find((r) => r.n === 'Limmatquai');
+  const [x, z] = road.pts[0];
+  const placed = buildIndex(world, [], null, { places: [{ osm: 'n1', name: 'Testplatz', x: x + 3, z: z + 3 }] });
+  const entry = placed.entries.find((e) => e.label === 'Testplatz');
+  assert.equal(entry.group, 'Orte');
+  const pose = poseFor(entry, world);
+  assert.ok(view.nearestRoad(pose.x, pose.z).gap < 0);
+});
+
+test('jumpData_roundTrip_sameSearch', () => {
+  const districts = prepareDistricts(JSON.parse(readFileSync(new URL('./fixtures/poc-zuerich/districts.json', import.meta.url), 'utf8')));
+  const original = buildIndex(world, stationsFile.stations, districts);
+  const copy = indexFromJumpData(JSON.parse(JSON.stringify(jumpData(original, world, view))));
+  const brief = (e) => `${e.group}:${e.label}:${e.where}`;
+  for (const q of ['limmatquai 76', 'stadelhofen', 'k1 bahnhof']) {
+    assert.deepEqual(searchWithNumber(copy, q).rows.map(brief), searchWithNumber(original, q).rows.map(brief), q);
+    assert.equal(searchWithNumber(copy, q).number, searchWithNumber(original, q).number, q);
+  }
+  const rows = (idx) => idx.numbersFor('Limmatquai').map((e) => [e.label, e.title, e.kreise, e.quartiere]);
+  assert.deepEqual(rows(copy), rows(original));
+  assert.equal(findNumber(copy, 'Limmatquai', '76').ref.id, findNumber(original, 'Limmatquai', '76').ref.id);
+  assert.ok(Number.isFinite(poseFor(search(copy, 'stadelhofen')[0], null).x));
+});
+
+test('jumpData_numbersHaveNoPose', () => {
+  const data = jumpData(index, world, view);
+  const row = data.numbers.Limmatquai.find((r) => r[0] === '76');
+  assert.equal(row.length, 4);
+  assert.equal(typeof row[1], 'number');
+  assert.ok(Number.isFinite(row[2]) && Number.isFinite(row[3]));
+  assert.ok(Object.values(data.numbers).flat().every((r) => r.length === 4));
+});
+
+// #1551 Task 23: the committed jump.json (the page fetches it on the first J) reaches the whole frame.
+const POC = new URL('../poc/webgpu-zuerich/', import.meta.url);
+const readData = (path) => JSON.parse(readFileSync(new URL(path, POC), 'utf8'));
+const frameJump = indexFromJumpData(readData('data/jump.json'));
+const frameBox = readData('data/index.json').frame;
+const insideFrame = (pose) => pose && pose.x >= frameBox.x0 && pose.x <= frameBox.x1 && pose.z >= frameBox.z0 && pose.z <= frameBox.z1;
+
+test('jump_hasNewLandmarks', () => {
+  for (const label of ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald', 'Zoo Zürich', 'Hardbrücke', 'Stadion Letzigrund', 'Zürichhorn']) {
+    const entry = frameJump.entries.find((e) => e.label === label && e.group !== 'Strassen');
+    assert.ok(entry, `${label} is in jump.json`);
+    assert.ok(insideFrame(entry.pose), `${label}: pose ${JSON.stringify(entry.pose)} lies inside the frame`);
+  }
+});
+
+test('jump_primeTowerPose_within80mOfBuilding', () => {
+  const prime = frameJump.entries.find((e) => e.label === 'Prime Tower');
+  const far = readData('data/far.json');
+  let centroid = null;
+  for (const id of Object.keys(far)) {
+    const k = readData(`data/tiles/${id}.json`).buildings.findIndex((b) => b.id === prime.ref.id);
+    if (k >= 0) centroid = far[id][k];
+  }
+  assert.ok(centroid, 'building 47122541 has a box in far.json');
+  assert.ok(Math.hypot(prime.pose.x - centroid[0], prime.pose.z - centroid[1]) <= 80, 'the pose is within 80 m of the tower');
+});
+
+test('search_altstetten_findsStation', () => {
+  const rows = search(frameJump, 'altstetten').filter((e) => e.group === 'Bahnhöfe' && e.label === 'Zürich Altstetten');
+  assert.equal(rows.length, 1);
+  assert.ok(insideFrame(rows[0].pose));
+});
+
+test('jump_numbersForLimmatquai_include76', () => {
+  assert.ok(frameJump.numbersFor('Limmatquai').some((e) => e.label === '76'));
 });

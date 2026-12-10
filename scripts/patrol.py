@@ -4,7 +4,8 @@ build a video and 4x4 contact sheets, and write review.md for the /patrol review
 
     python scripts/patrol.py --route sisseln-eiken --out /tmp/patrol-xyz
 
-PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser. ffmpeg must be on the PATH. No tokens, no CI.
+PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser. A software renderer (the local SwiftShader fallback, llvmpipe) is
+refused at once unless PW_ALLOW_SOFTWARE_GL=1 (#1708). ffmpeg must be on the PATH. No tokens, no CI.
 """
 from __future__ import annotations
 
@@ -92,6 +93,12 @@ def review_prompt(route_id: str, frames: int, sheets: list[str]) -> str:
         "No anomaly: write findings.md with the header and the line 'No anomalies.'.",
         "Do not file issues, do not edit TODO.md, do not change code.",
     ]) + "\n"
+
+
+def software_refusal(page, env) -> str | None:
+    """#1708: why the patrol must not run on this browser's WebGL renderer (tests/poc_backends.py's guard), or None."""
+    import poc_backends
+    return poc_backends.software_gl_problem(poc_backends.gl_renderer(page), env)
 
 
 def parse_size(text: str) -> tuple[int, int]:
@@ -203,6 +210,9 @@ def run(args, route: dict) -> int:
                 hermetic_api.route_gallery(context)
                 page = context.new_page()
                 page.on("pageerror", lambda e: errors.append(str(e)))
+                refusal = software_refusal(page, os.environ)   # on the blank page: before minutes of loading under SwiftShader
+                if refusal:
+                    return fail(f"refused: {refusal}")
                 start_page(page, base_url)
                 pts, problem = route_polyline(page, route)
                 if problem:

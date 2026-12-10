@@ -1,6 +1,7 @@
-// landmark-replaces.mjs — PoC Zürich: which OSM buildings of data/world.json each landmark model of assets/landmarks/ stands in for.
-// Writes assets/landmarks/replaces.json ({ <landmark id>: [building ids] }); the page hides those buildings once the model is loaded
-// (js/zuerich-landmarks.js). Run it again whenever a landmark is exported or data/world.json is rebuilt.
+// landmark-replaces.mjs — PoC Zürich: which OSM buildings of the frame (data/tiles/*.json, #1551) each landmark model of assets/landmarks/ stands in for.
+// Writes assets/landmarks/replaces.json ({ <landmark id>: [building ids] }) and far-slots.json ({ <landmark id>: [[tile, k]] }, their
+// far.json boxes); the page hides those buildings and boxes once the model is loaded
+// (js/zuerich-buildings.js drawnBuildings). Run it again whenever a landmark is exported or the tiles are rebuilt (tools/tile-world.mjs).
 //
 // The rule: the model's triangles, seen from above, are drawn into a 0.5 m grid (its footprint). A building is replaced when at
 // least half of its own footprint lies in that grid, or when it holds at least half of the model's footprint (the Landesmuseum:
@@ -13,7 +14,7 @@
 //   node landmark-replaces.mjs <repo>/poc/webgpu-zuerich [<scratch>/footprints.json]
 // With the second argument it also writes every model's triangles seen from above ({ <landmark id>: [[x, z, x, z, x, z], ...] }),
 // which tools/landmark_remainders.py needs to work out what of a replaced outline the model does not cover (the museum's wing).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import draco3d from 'draco3dgltf';
 
@@ -116,10 +117,17 @@ const pocDir = process.argv[2];
 if (!pocDir) throw new Error('usage: node landmark-replaces.mjs <repo>/poc/webgpu-zuerich');
 const landmarkDir = join(pocDir, 'assets', 'landmarks');
 const { landmarks } = JSON.parse(readFileSync(join(landmarkDir, 'index.json'), 'utf8'));
-const { buildings } = JSON.parse(readFileSync(join(pocDir, 'data', 'world.json'), 'utf8'));
+// every building of the frame: each is homed whole in one tile (by its centroid), so the tiles together hold each once
+const tileDir = join(pocDir, 'data', 'tiles');
+// #1551: each keeps its slot, [tile, k]: far.json lists a tile's grey boxes in the order of its buildings, so far-slots.json can name
+// the far box of every replaced building and the page leaves it out under the model
+const buildings = readdirSync(tileDir).filter((file) => file.endsWith('.json')).sort()
+  .flatMap((file) => JSON.parse(readFileSync(join(tileDir, file), 'utf8')).buildings
+    .map((building, k) => ({ ...building, slot: [file.replace(/\.json$/, ''), k] })));
 const decoderModule = await draco3d.createDecoderModule({});
 
 const replaces = {};
+const farSlots = {};
 const footprints = {};
 for (const [id, landmark] of Object.entries(landmarks)) {
   const triangles = trianglesOf(decoderModule, join(landmarkDir, landmark.file));
@@ -138,6 +146,8 @@ for (const [id, landmark] of Object.entries(landmarks)) {
     console.log(`  ${replaced ? 'replaces' : 'keeps   '} ${building.id}  ${(share * 100).toFixed(0)} % of its ${(cells * CELL * CELL).toFixed(0)} m², ${(holds * 100).toFixed(0)} % of the model  h ${building.h}  ${building.st ?? ''} ${building.addr ?? ''}`);
   }
   replaces[id].sort((a, b) => a - b);
+  farSlots[id] = replaces[id].map((buildingId) => buildings.find((building) => building.id === buildingId).slot);
 }
 writeFileSync(join(landmarkDir, 'replaces.json'), `${JSON.stringify(replaces, null, 1)}\n`);
+writeFileSync(join(landmarkDir, 'far-slots.json'), `${JSON.stringify(farSlots)}\n`);
 if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify(footprints));

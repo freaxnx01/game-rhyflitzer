@@ -1,7 +1,7 @@
 name: Tests
 
 # #1565: a dispatched full run is titled so the late-cron guard below can find it
-run-name: ${{ (github.event_name == 'workflow_dispatch' && inputs.all) && 'Tests (full run)' || github.event.pull_request.title || 'Tests' }}
+run-name: ${{ (github.event_name == 'workflow_dispatch' && inputs.all && inputs.tests == '') && 'Tests (full run)' || github.event.pull_request.title || 'Tests' }}
 
 on:
   pull_request:        # every PR into any branch; no paths filter, a required check that never reports blocks the merge forever
@@ -15,6 +15,15 @@ on:
         description: "Use GitHub-hosted runners (SwiftShader) even though the GPU runners could take the job"
         type: boolean
         default: false
+      tests:
+        description: "Run exactly these browser tests: space-separated pytest node ids or paths (overrides all)"
+        type: string
+        default: ""
+      pool:
+        description: "GPU runner pool: any (Linux and Windows), linux or windows (#1566)"
+        type: choice
+        options: [any, linux, windows]
+        default: any
   schedule:
     # #389: the whole suite on main every night; the nightly job files the red tests. #1565: GitHub starts this hours late,
     # so the homelab timer dispatches the same run at 02:30 Europe/Zurich (docs/ci/nightly-timer.md) and this cron is only the
@@ -27,7 +36,8 @@ permissions:           # pull-requests/issues write: the Visual-tests PR comment
   issues: write
 
 concurrency:
-  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
+  # #1566: a dispatch on one pool does not cancel a dispatch of the same branch on the other pool
+  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}
   cancel-in-progress: true
 
 env:
@@ -108,7 +118,14 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           ALL: ${{ inputs.all || github.event_name == 'schedule' }}   # #389: the nightly run takes every file
+          TESTS: ${{ inputs.tests }}   # #1566: a dispatch can name its tests
         run: |
+          if [ -n "$TESTS" ]; then
+            set -f   # node ids like test_x.py::t[640-360] are not globs
+            printf '%s\n' $TESTS > "$RUNNER_TEMP/selected.txt"
+            cat "$RUNNER_TEMP/selected.txt"
+            exit 0
+          fi
           if [ "$ALL" = true ]; then
             ls tests/test_*.py > "$RUNNER_TEMP/selected.txt"
             cat "$RUNNER_TEMP/selected.txt"
@@ -124,8 +141,8 @@ jobs:
       # services/gh-runner-gpu); agent-workflow#548 records why this public repo may use them for tests.
       # #1566: that holds for the Linux pool only. The Windows runners are persistent (nothing is cleaned between jobs) and sit
       # on a personal PC in the LAN, and a PR's code is untrusted, so a pull_request takes the ephemeral Linux runners only.
-      # The nightly stays on Linux too, so its results stay comparable night to night; Windows has its own failures (tracked in
-      # #1566). Only a manual workflow_dispatch (a person chose the code) uses Linux and Windows, and gets the faster Windows shards.
+      # The nightly runs main's own code (a person chose it), so like a manual workflow_dispatch it uses Linux and Windows and gets
+      # the faster Windows shards (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
       - name: Pick the runners
         id: runner
         env:
@@ -133,6 +150,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
           HOSTED: ${{ inputs.hosted }}
+          POOL: ${{ inputs.pool }}
         run: |
           gpu=false
           if [ "$HOSTED" != true ]; then
@@ -140,8 +158,10 @@ jobs:
             if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || { [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" = "$REPO" ]; }; then gpu=true; fi
           fi
           if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
-          elif [ "$EVENT" = workflow_dispatch ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
-          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted, the nightly stays comparable
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = linux ]; then labels='["self-hosted","gpu-browser","Linux"]'
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = windows ]; then labels='["self-hosted","gpu-windows"]'   # #1566: one pool, to compare
+          elif [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
+          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests
@@ -181,7 +201,7 @@ jobs:
     if: needs.plan.outputs.count != '0'
     runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
-    # taken by the Linux (nightly: Linux only; dispatched: Linux and Windows) GPU runners in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
+    # taken by the GPU runners (Linux and Windows; a pull_request: Linux only) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
     # #1486: under host load a PR shard ran 30 min three times in a row (all tests green), so PRs get 45 min headroom
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all) && 150 || 45 }}
     env:
@@ -271,8 +291,22 @@ jobs:
       - name: Browser tests
         env:
           GH_TOKEN: ${{ github.token }}
-        # @file: one test id per line, so parametrised ids with spaces stay whole
-        run: python -m pytest "@${RUNNER_TEMP//\\//}/mine.txt" -v --junitxml="${RUNNER_TEMP//\\//}/junit.xml"   # #1566: forward slashes also on Windows
+        # @file: one test id per line, so parametrised ids with spaces stay whole. #1566: what the tests write into tmp_path
+        # (screenshots, JSON) lands in pytest-tmp and the whole output in pytest.log; both are uploaded when the shard fails
+        run: |
+          set -o pipefail
+          tmp="${RUNNER_TEMP//\\//}"   # #1566: forward slashes also on Windows
+          python -m pytest "@$tmp/mine.txt" -v --junitxml="$tmp/junit.xml" --basetemp="$tmp/pytest-tmp" 2>&1 | tee "$tmp/pytest.log"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: failure()
+        with:
+          name: failed-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/pytest.log
+            ${{ runner.temp }}/pytest-tmp
+          retention-days: 7
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
@@ -321,7 +355,7 @@ jobs:
   nightly:
     needs: [guard, plan, browser, tests]
     # #1565: the homelab timer's dispatched full run on main files the red tests like the cron run; a guard-skipped run files nothing
-    if: always() && needs.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.all && github.ref == 'refs/heads/main'))
+    if: always() && needs.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.all && inputs.tests == '' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

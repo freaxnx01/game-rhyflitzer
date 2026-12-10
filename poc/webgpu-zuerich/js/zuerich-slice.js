@@ -1,4 +1,4 @@
-// PoC Zürich (#1485): cuts the Zürich world (poc/webgpu-zuerich/data/world.json) down to the game box.
+// PoC Zürich (#1485): cuts the Zürich world (tests/fixtures/poc-zuerich/world.json) down to the game box.
 // Pure: no three.js, no DOM, so node --test can load it.
 
 // World metres around the world origin (Zürich Altstadt, LV95 2683375 / 1247374). The world file is already the
@@ -34,42 +34,50 @@ export function ringTouches(ring, box) {
   return maxX >= box.x0 && minX <= box.x1 && maxZ >= box.z0 && minZ <= box.z1;
 }
 
-// Where the segment a -> b crosses the box edge, as a fraction of the segment (1 when it stays inside).
-function exitFraction(a, b, box) {
-  let t = 1;
-  const limits = [
-    [a[0], b[0], box.x0, box.x1],
-    [a[1], b[1], box.z0, box.z1]
-  ];
-  for (const [from, to, lo, hi] of limits) {
-    if (to < lo) t = Math.min(t, (lo - from) / (to - from));
-    if (to > hi) t = Math.min(t, (hi - from) / (to - from));
-  }
-  return Math.max(0, Math.min(1, t));
-}
-
 const lerpPoint = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-// Splits a polyline into the pieces that run inside the box, each cut off exactly on the edge.
+// The part [t0, t1] of the segment a -> b inside the closed box (Liang-Barsky), or null when it misses the box.
+function segmentInside(a, b, box) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - box.x0], [dx, box.x1 - a[0]], [-dz, a[1] - box.z0], [dz, box.z1 - a[1]]]) {
+    if (p === 0) {
+      if (q < 0) return null;
+    } else if (p < 0) t0 = Math.max(t0, q / p);
+    else t1 = Math.min(t1, q / p);
+  }
+  return t0 <= t1 ? [t0, t1] : null;
+}
+
+// Splits a polyline into the pieces that run inside the box, each cut off exactly on the edge. #1551: a segment that crosses
+// the box without a vertex inside it (past the corner of a tile) is kept too.
 export function clipPolyline(pts, box) {
   const pieces = [];
   let piece = [];
-  for (let i = 0; i < pts.length; i++) {
-    const point = pts[i];
-    const inside = inSlice(point[0], point[1], box);
-    if (inside) {
-      if (piece.length === 0 && i > 0) piece.push(lerpPoint(point, pts[i - 1], exitFraction(point, pts[i - 1], box)));
-      piece.push(point);
+  const close = () => {
+    if (piece.length >= 2) pieces.push(piece);
+    piece = [];
+  };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const inside = segmentInside(a, b, box);
+    if (!inside) {
+      close();
       continue;
     }
-    if (piece.length > 0) {
-      piece.push(lerpPoint(pts[i - 1], point, exitFraction(pts[i - 1], point, box)));
-      pieces.push(piece);
-      piece = [];
+    const [t0, t1] = inside;
+    if (piece.length === 0 || t0 > 0) {
+      close();
+      piece.push(t0 > 0 ? lerpPoint(a, b, t0) : a);
     }
+    piece.push(t1 < 1 ? lerpPoint(a, b, t1) : b);
+    if (t1 < 1) close();
   }
-  if (piece.length >= 2) pieces.push(piece);
-  return pieces.filter((p) => p.length >= 2);
+  close();
+  return pieces;
 }
 
 const EDGES = [

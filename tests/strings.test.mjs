@@ -1,6 +1,7 @@
 // #9: the UI string table. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { STRINGS, translate } from '../strings.js';
 
 const render = (v) => (typeof v === 'function' ? v(...Array(v.length).fill('x')) : v);
@@ -401,4 +402,14 @@ test('plane strings exist in both languages (#1430)', () => {
   assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
   assert.equal(translate('en', 'planeAlt', 120, 80), '↑ 120 m · throttle 80 %');
   assert.match(translate('de', 'planePrompt'), /^E: /);
+});
+
+test('#1700: the look-around help row exists in both languages and index.html carries it', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(translate('en', 'keyLookAroundKbd'), 'Drag');
+  assert.equal(translate('en', 'keyLookAround'), 'look around');
+  assert.equal(translate('de', 'keyLookAroundKbd'), 'Ziehen');
+  assert.equal(translate('de', 'keyLookAround'), 'umsehen');
+  assert.ok(html.includes('data-i18n="keyLookAroundKbd"'), 'index.html has the kbd half of the row');
+  assert.ok(html.includes('data-i18n="keyLookAround"'), 'index.html has the span half of the row');
 });

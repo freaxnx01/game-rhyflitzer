@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { roofStyle, isPitched, yearBand, ROOF_TONES, GREY_KINDS } from '../poc/webgpu-zuerich/js/zuerich-roof-colours.js';
 
-const read = (path) => JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url)));
-const buildings = read('data/world.json').buildings;
-const gwr = read('data/gwr.json').buildings;
+// #1551: the slice the page loads became the test fixture (the same world.json and gwr.json the palette was tuned on)
+const read = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url)));
+const buildings = read('world.json').buildings;
+const gwr = read('gwr.json').buildings;
 const styled = buildings.map((building) => ({ building, row: gwr[building.id], style: roofStyle(building, gwr[building.id]) }));
 const share = (list, hit) => list.filter(hit).length / list.length;
 const counts = (list, key) => list.reduce((map, entry) => map.set(key(entry), (map.get(key(entry)) ?? 0) + 1), new Map());
@@ -72,12 +73,55 @@ test('roofStyle_PostwarFlatRoofs_GravelSomeGreenSomeBitumenNoClay', () => {
   assert.ok(share(flat, ({ style }) => style.kind === 'bitumen') >= 0.1);
 });
 
-test('roofStyle_OldFlatRoofs_KeepAShareOfClayButNoMajority', () => {
-  // world.json calls a roof flat when OSM names no shape; in the Altstadt most of those are tiled
-  const flat = styled.filter(({ building, row }) => !isPitched(building) && !building.rc && row?.year < 1950);
-  const clay = share(flat, ({ style }) => style.kind === 'clay');
-  assert.ok(clay >= 0.25 && clay <= 0.45, `clay ${clay}`);
+// #1785: a roof the page draws flat is never tile-coloured, whatever its year. (Until #1785 a flat roof from before 1950 kept
+// 25-45 % clay, as "a pitched roof whose shape OSM does not name"; from the air those read as red flat roofs.)
+test('roofStyle_OldFlatRoofs_NoClayAndNoToneMajority', () => {
+  const flat = styled.filter(({ building, row }) => !isPitched(building) && !building.rc && !(row?.year >= 1950));
+  assert.ok(flat.length > 300);
+  assert.equal(flat.filter(({ style }) => style.kind === 'clay' || style.kind === 'copper').length, 0);
   for (const [tone, count] of counts(flat, ({ style }) => style.tone)) assert.ok(count / flat.length <= 0.3, `${tone}: ${count / flat.length}`);
+  const green = share(flat, ({ style }) => style.kind === 'green');
+  assert.ok(green >= 0.05 && green <= 0.25, `green ${green}`);
+});
+
+// #1785: "reddish" = HSV hue within 345 deg..30 deg (red to red-orange) at a saturation of 0.4 or more; a brown or a warm grey
+// below that saturation does not read as a red roof from the air.
+const RED_HUE = [345, 30];
+const RED_SATURATION = 0.4;
+function hue([r, g, b]) {
+  const high = Math.max(r, g, b);
+  const span = high - Math.min(r, g, b);
+  if (span === 0) return null;
+  const sixth = high === r ? ((g - b) / span) % 6 : high === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return (sixth * 60 + 360) % 360;
+}
+const inRedHue = (rgb) => hue(rgb) !== null && (hue(rgb) >= RED_HUE[0] || hue(rgb) <= RED_HUE[1]);
+const isReddish = (rgb) => inRedHue(rgb) && saturation(rgb) >= RED_SATURATION;
+
+test('roofStyle_FlatRoof_NeverInTheRedHueBand', () => {
+  const flat = styled.filter(({ building }) => !isPitched(building) && !building.rc);
+  assert.ok(flat.length > 1000);
+  for (const { building, style } of flat) {
+    assert.ok(!isReddish(style.base), `${building.id}: ${style.tone} ${style.base}`);
+    // gravel, bitumen and sheet metal are greys: whatever hue is left in them is faint
+    if (style.kind !== 'green') assert.ok(saturation(style.base) < 0.2, `${building.id}: ${style.tone} saturation ${saturation(style.base)}`);
+  }
+  for (const band of [1850, 1920, 1960, 2000, undefined]) {
+    const drawn = Array.from({ length: 2000 }, (_, id) => roofStyle({ id: id * 7919 + 13, roof: 'flat' }, band && { year: band }));
+    assert.equal(drawn.filter((style) => isReddish(style.base) || style.kind === 'clay').length, 0, `year ${band}`);
+    assert.ok(share(drawn, (style) => style.kind === 'green') >= 0.05, `year ${band}: some green roofs`);
+  }
+});
+
+test('roofStyle_PitchedRoofs_RedIsOneOptionAmongSeveral', () => {
+  const pitched = styled.filter(({ building }) => isPitched(building) && !building.rc);
+  const red = share(pitched, ({ style }) => isReddish(style.base));
+  assert.ok(red >= 0.1 && red < 0.35, `reddish ${red}`);
+  const old = pitched.filter(({ row }) => row?.year < 1900);
+  assert.ok(old.length > 100);
+  assert.ok(share(old, ({ style }) => isReddish(style.base)) < 0.35, 'the oldest roofs are weathered: brown, greyed, some still red');
+  // no pitched tone is louder than a weathered tile
+  for (const { building, style } of pitched) assert.ok(saturation(style.base) <= 0.66, `${building.id}: ${style.tone} ${saturation(style.base)}`);
 });
 
 test('roofStyle_NoRomanOrange_ClayIsDarkRedBrown', () => {
