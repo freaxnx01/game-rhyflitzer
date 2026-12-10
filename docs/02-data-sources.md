@@ -1,41 +1,40 @@
 # Data sources
 
-Strategy: **OSM for structure** (roads, water, land use), **official geodata for buildings, roofs, terrain and aerial imagery** on both sides of the Rhine. Everything is converted once by a preprocessing script into an own tile format.
+Strategy: **OSM for structure** (roads, water, land use), **swisstopo and LGL for terrain and heights**, buildings from OSM footprints with measured heights (swissSURFACE3D on the Swiss side, DSM on the German side); **SWISSIMAGE** as colour reference and ortho ground, planned per #1338. Everything is converted once by a preprocessing script into an own tile format. The by-country table, with licence per source, is in [Data sources by country](13-data-sources-by-country.md); this page is the older strategy text.
 
 ## OpenStreetMap
 
 What we get:
-- Roads: type, lanes, one-way, surface, bridges/tunnels (layer), sometimes width and speed limit
+- Roads: type, lanes, one-way, surface, bridge/tunnel (layer), sometimes width and speed limit
 - Building footprints: sometimes levels, height, roof shape, color (patchy)
 - Rhine, streams, forest, fields, railways, individual trees, POIs
 
 What we don't get: facades, textures, reliable heights.
 
-Source: Overpass API (one-time extract per region). License: ODbL (attribution required).
+Source: Geofabrik regional `.osm.pbf` extracts, cut locally per region by `pipeline/osm.py` (`osm.py cut` runs an osmium smart extract from a country `.osm.pbf`; no public OSM query API is used). Licence: ODbL (attribution required).
 
 ## Switzerland: swisstopo (free since 2021)
 
 | Data | Product |
 |---|---|
-| Buildings with roof shapes | swissBUILDINGS3D |
-| Terrain | swissALTI3D |
-| Aerial imagery | SWISSIMAGE |
+| Terrain | swissALTI3D (2 m, STAC API) |
+| Building and landmark heights | swissSURFACE3D (0.5 m surface model: roofs and trees) |
+| Bridge, underpass and tunnel heights | swissTLM3D (3D axes) |
+| Swiss border, Gemeinde names (region editor) | swissBOUNDARIES3D (border and Gemeinde polygons) |
+| Three landmark models (Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein, Reformierte Kirche Stein) | swissBUILDINGS3D 3.0 (the only shipped swissBUILDINGS3D data; the Holzbrücke stays a Blender scale cage) |
+| Aerial imagery | SWISSIMAGE (colour reference; ortho ground and roof colour per #1338, planned) |
 
-Delivered in 1 km tiles. Free with attribution.
+Free with attribution ("Quellenangabe Pflicht"), Open Government Data.
 
-## Germany: LGL Baden-Württemberg Open GeoData
+## Germany: LGL Baden-Württemberg Open Geo Data
 
 | Data | Product |
 |---|---|
-| Buildings with standardized roof shapes (gabled, hipped, mansard, shed, pyramid); no dormers, no facade textures | 3D-Gebäudemodell LoD2 (CityGML, 2 × 2 km tiles) |
-| Terrain / surface | DGM / DOM, various resolutions |
-| Aerial imagery | DOP20 (20 cm ground resolution) |
+| Terrain of the German bank | DGM1 (1 m, 2 km tiles; resampled to 8 m, aligned to swissALTI3D) |
+| Buildings with standardized roof shapes (gabled, hipped, mansard, shed, pyramid); no dormers, no facade textures | 3D-Gebäudemodell LoD2 (CityGML, 2 × 2 km tiles) — **not used yet**; German buildings are OSM footprints with generic roofs |
+| Aerial imagery | DOP20 (20 cm ground resolution) — **not used yet** |
 
-License: Datenlizenz Deutschland – Namensnennung 2.0 (attribution: "Datengrundlage: LGL, www.lgl-bw.de").
-
-Size reference: about 50 MB CityGML for an average municipality with 5,000 buildings; far less after conversion to a compact binary format.
-
-Portal: https://opengeodata.lgl-bw.de/
+Licence: Datenlizenz Deutschland – Namensnennung 2.0 (attribution: "Datengrundlage: LGL, www.lgl-bw.de"). Portal: https://opengeodata.lgl-bw.de/
 
 ## Switzerland: cantonal farm parcels (geodienste.ch)
 
@@ -51,13 +50,13 @@ Terms for **AG** (service page): *Verfügbarkeit: Frei erhältlich · Open Data:
 cd pipeline && python fields_ch.py fetch --out cache/lwb/hochrhein.geojson
 ```
 
-Attribution in the game: "Landwirtschaftliche Nutzungsflächen © Kanton Aargau, geodienste.ch" (About tab, CREDITS.md, the world file's `sources` line). SWISSIMAGE (swisstopo OGD) serves as the visual colour reference only, never as a texture.
+Attribution in the game: "Landwirtschaftliche Nutzungsflächen © Kanton Aargau, geodienste.ch" (About tab, CREDITS.md, the world file's `sources` line). SWISSIMAGE is the swisstopo colour reference; ortho ground is planned per #1338, never as a raw texture here.
 
 ## Switzerland: building ages (GWR, BFS)
 
 The Federal "Gebäude- und Wohnungsregister" (GWR) gives a build year (`GBAUJ`) or period (`GBAUP`) per building point, the basis of the "Sisseln 1952" layer (#530). The public extract `https://public.madd.bfs.admin.ch/ag.zip` (member `gebaeude_batiment_edificio.csv`, tab-separated, LV95) is fetched once by `pipeline/gwr_ch.py fetch` into the gitignored `cache/gwr/`; `era_1952.py` then flags the Swiss buildings newer than 1952 (`modern: true`) and never touches the network.
 
-Terms: "Gebäude- und Wohnungsregister (GWR) © BFS, Open Data (freie Nutzung, Quellenangabe Pflicht)". Not verified against the BFS/opendata.swiss pages (blocked for the fetch tool), check before release.
+Terms: Bundesamt für Statistik (BFS) general terms, https://www.bfs.admin.ch/de/nutzungsbedingungen — free use (OPEN BY), commercial use allowed, attribution mandatory (author, title, link). The opendata.swiss dataset page could not be read (HTTP 403 at fetch time); the BFS terms page above is taken as applicable.
 
 Attribution in the game: "Building ages: GWR © BFS" (CREDITS.md, the world file's `sources` line).
 
@@ -69,6 +68,6 @@ No open facade data exists on either side.
 - **Facades**: procedural, based on CC0 materials (Poly Haven, ambientCG): plaster, sandstone, half-timbering, shutters
 - **Hero assets**: hand-built in Blender, own photos / photogrammetry as reference
 
-## To verify before building
+## Other sources
 
-- Current license terms of all sources, and attribution requirements in the game credits
+Sources not listed above — GTFS timetables, Copernicus DEM, Mapillary, the Pixelkarte and the rest — are in [Data sources by country](13-data-sources-by-country.md), with licence and status per entry.

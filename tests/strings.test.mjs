@@ -238,6 +238,13 @@ test('About (#564): the tab labels exist in both languages', () => {
   assert.equal(translate('de', 'aboutBuiltTitle'), 'So ist es gebaut');
 });
 
+test('#1716: aboutSwisstopo names the landmark churches, not the Holzbrücke', () => {
+  assert.match(STRINGS.en.aboutSwisstopo, /landmark churches swissBUILDINGS3D/);
+  assert.doesNotMatch(STRINGS.en.aboutSwisstopo, /Holzbrücke reference/);
+  assert.match(STRINGS.de.aboutSwisstopo, /Wahrzeichen-Kirchen swissBUILDINGS3D/);
+  assert.doesNotMatch(STRINGS.de.aboutSwisstopo, /Massstab Holzbrücke/);
+});
+
 test('aboutAgis names the canton and the attribution duty in both languages (#506)', () => {
   assert.match(STRINGS.en.aboutAgis, /Kanton Aargau/); assert.match(STRINGS.en.aboutAgis, /geodienste\.ch/); assert.match(STRINGS.en.aboutAgis, /attribution/i);
   assert.match(STRINGS.de.aboutAgis, /Kanton Aargau/); assert.match(STRINGS.de.aboutAgis, /Quellenangabe/);

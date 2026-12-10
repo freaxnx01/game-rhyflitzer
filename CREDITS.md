@@ -1,7 +1,8 @@
 # Credits
 
 - Siegfried map and SWISSIMAGE HIST 1946 © swisstopo (https://www.swisstopo.admin.ch), tracing reference only for `era.houses`, no imagery is shipped
-- swissBUILDINGS3D 3.0 © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht
+- swissBUILDINGS3D 3.0 © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht — landmark models in `assets/landmarks/` (Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein, Reformierte Kirche Stein); the Holzbrücke is a Blender scale cage, not shipped from this data
+- swissBOUNDARIES3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: Swiss border and Gemeinde names in the region editor
 - swissTLM3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: bridge and underpass heights
 - Landwirtschaftliche Nutzungsflächen © Kanton Aargau via geodienste.ch (https://geodienste.ch/services/lwb_nutzungsflaechen), frei erhältlich / Open Data, Quellenangabe Pflicht
 - Gebäude- und Wohnungsregister (GWR) © BFS, Open Data (freie Nutzung, Quellenangabe Pflicht) (https://public.madd.bfs.admin.ch/ag.zip)
@@ -31,6 +32,7 @@
 - Rally hall videos: „A day that Elfyn Evans & Scott Martin will never forget" by FIA World Rally Championship (https://www.youtube.com/shorts/cZxfLJdhWk8), and „wrc rally Sweden 2026 Elfyn Evans faster passage" by wrcfans (https://www.youtube.com/shorts/RFIVbPT6pdI), both embedded with YouTube's own player (youtube-nocookie.com), not re-hosted
 - SRF 3 live (https://www.srf.ch/radio-srf-3): the live stream `https://stream.srg-ssr.ch/srgssr/srf3/mp3/128`, played unchanged, not re-hosted
 - Manneken Pis in the Atomium room (`assets/models/manneken_pis.glb`, see its LICENSE.md): „177_ Manneken Pis In Brussels, Belgium" by RascalFR (https://sketchfab.com/RascalFR), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), source https://sketchfab.com/3d-models/177--manneken-pis-in-brussels-belgium-fd4be588ea3d4a0fa349ae393a4f3b9f; joined into one mesh, simplified, rescaled to the real 0.61 m and given our own bronze material
+- Vasa (`assets/models/vasa.glb`) and the asphalt texture (`textures/asphalt_sisseln.jpg`): own work, MIT like the game; see their LICENSE.md files
 - WebGPU PoC (`poc/webgpu/`): demo code "Slop New York" (MIT) © Mr.doob (https://github.com/mrdoob/slop-newyork)
 - WebGPU PoC data: NYC Open Data, building footprints and heights and Forestry Tree Points (https://opendata.cityofnewyork.us/); MTA Subway Entrances (https://data.ny.gov/)
 - WebGPU PoC map data: © OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright)
