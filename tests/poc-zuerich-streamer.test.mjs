@@ -16,7 +16,7 @@ function gridIds(grid) {
   return ids;
 }
 
-function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {} } = {}) {
+function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {}, failFetch = [] } = {}) {
   const clock = { t: 0 };
   const log = { fetched: [], built: [], added: [], removed: [], disposed: [], maxInFlight: 0 };
   const pending = new Map();
@@ -27,6 +27,10 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
     log.maxInFlight = Math.max(log.maxInFlight, inFlight);
     const files = { json: { id }, zth: new ArrayBuffer(8) };
     const done = (value) => { inFlight--; return value; };
+    if (failFetch.includes(id)) {
+      inFlight--;
+      return Promise.reject(new DOMException('The operation timed out.', 'TimeoutError'));
+    }
     if (!deferred) return Promise.resolve(files).then(done);
     return new Promise((resolve) => pending.set(id, () => resolve(files))).then(done);
   };
@@ -462,4 +466,26 @@ test('fadeIn_startsAtTheFirstTickAfterTheBuild_notAtItsEnd', async () => {
   s.clock.t += FADE_MS;
   s.streamer.tick();
   assert.equal(s.fade.get('0_0', 'detail'), 1);
+});
+
+// #1551 final review I2: a tile fetch past its deadline rejects; the tile is failed (stays coarse) and the streamer still goes idle.
+test('fetchTimesOut_tileFailed_streamerIdle', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(3), failFetch: ['1_0'] });
+    let idle = false;
+    s.streamer.update({ x: 250, z: 250 });
+    s.streamer.whenIdle().then(() => { idle = true; });
+    await settle(s);
+    await flush();
+    assert.deepEqual(s.streamer.stats().failed, ['1_0']);
+    assert.equal(s.coarseMeshes.get('1_0').visible, true);
+    assert.equal(s.streamer.stats().queued, 0);
+    assert.equal(warnings.length, 1, 'the timeout is logged');
+    assert.equal(idle, true, 'a timed-out fetch does not keep the streamer busy');
+  } finally {
+    console.warn = warn;
+  }
 });

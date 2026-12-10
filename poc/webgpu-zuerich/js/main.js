@@ -49,6 +49,7 @@ import { isDebugKey } from '../../../debug.js';
 import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
+import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 
 // PoC Zürich (#1551): the frame's tiles and what is global to it live in data/ (tools/tile-world.mjs); the facade photo index next to the page
 const DATA_URL = './data/';
@@ -81,20 +82,8 @@ async function loadOptionalJson(url) {
   }
 }
 
-async function fetchOk(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response;
-}
-
-/** #1551: one tile's files for the streamer: the JSON and the raw ZTH1 heights. */
-async function fetchTile(id) {
-  const [json, zth] = await Promise.all([
-    fetchOk(`${DATA_URL}tiles/${id}.json`).then((response) => response.json()),
-    fetchOk(`${DATA_URL}tiles/${id}.zth`).then((response) => response.arrayBuffer())
-  ]);
-  return { json, zth };
-}
+/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse. */
+const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
