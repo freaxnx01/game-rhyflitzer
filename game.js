@@ -62,7 +62,7 @@ import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt,
 import { translate } from './strings.js';
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
-import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose } from './carselect.js';
+import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
@@ -7260,7 +7260,7 @@ $('worldbtn').onclick = openWorlds; $('worldsback').onclick = closeWorlds; $('dr
 const CARSEL = { on: false, spin: { angle: 0, idle: SPIN_RESUME }, dir: 0, drag: 0, dragX: null, swap: null, mp: false };   // swap: {id, paint} at entry while the pause menu's Change vehicle is open (#189), else null; mp: opened from the multiplayer lobby (#834), so only the host's class is offered and the primary button takes the car
 // #834: the cars the picker offers -- every one, or only those of the class the host set while the pick comes from the lobby
 function pickableIds() { const ids = vehicleIds(); return CARSEL.mp && NET.lobby ? ids.filter((id) => carFits(NET.lobby.cls, VEHICLES[id])) : ids; }
-const stageAt = () => stagePose(FOOT.on ? FOOT.car : null, P);   // #903: on foot P is the walker
+const stageAt = () => stagePose(parkedCarOf(FOOT, TRAIN), P);   // #903: on foot P is the walker; #951: in the loco it is the loco
 function showcaseCar() { if (WRECK_S.on) endWreck(); TIP_S = TIP_UP; const s = stageAt(); car.position.set(s.x, s.y, s.z); car.rotation.set(0, -s.th, 0); }   // #625: the stage shows the car intact and on its wheels, never the wreck or the rollover the pause froze (a swap mid-race frames no steps to right it)
 function openCarSel() { hideGallery(); showcaseCar(); CARSEL.on = true; CARSEL.dir = 0; CARSEL.drag = 0; CARSEL.dragX = null; CARSEL.spin = { angle: stageAt().th - 0.6, idle: SPIN_RESUME }; for (const k in keys) keys[k] = false; closeHelp(); $('overlay').hidden = true; $('carsel').hidden = false; renderCarSel(); $('csrace').focus(); }
 function closeCarSel() { if (CARSEL.swap) { cancelVehicleSwap(); return; } if (CARSEL.mp) { leaveLobbyCarSel(); return; } CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; $('overlay').hidden = false; $('carbtn').focus(); }
