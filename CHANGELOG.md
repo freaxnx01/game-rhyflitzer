@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-10 21:23` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
+
 - `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
 
 - `2026-12-10 16:53` Der **Weihnachtsbaum** beim Depot ist jetzt **30 m hoch** und voll geschmückt: fünf Astkränze, grosse Kugeln, eine **Lichterkette** in Spiralen um den Baum und ein grösserer Stern.
@@ -45,7 +47,6 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
-- `2026-12-10 18:30` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
 - `2026-12-10 14:43` **Stein** and the **Bad Säckingen** old town now show **every house**, not only the ones along the main road.
 - `2026-12-10 14:01` Add `?patrol=1`: the car **patrols** the roads on its own, in loops around where it starts, and lists what looks **wrong** — a floating house, ground showing through the water, a step at a bridge end, grass over the road, a fall, a sunk or a stuck car. The panel keeps the **findings** across a reload, copies them to the clipboard and empties on request. `?pcx=`, `?pcz=` and `?pr=` set the centre and the radius; any driving key hands the car back.
 - `2026-12-10 13:46` **About** has a new tab **Data sources**: every geodata source by country, and what it does in the game.
