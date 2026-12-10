@@ -259,6 +259,14 @@ test('plane context (#1430): throttle, bank, pull up / push down, get out, back 
   assert.deepEqual(conflicts(), []);
 });
 
+test('plane camera (#1676): C cycles the views, on the key bar and in the phone menu', () => {
+  assert.ok(entriesFor('plane').some(e => e.action === 'camera' && e.keys.includes('KeyC')));
+  assert.equal(actionFor('plane', 'KeyC'), 'camera');
+  assert.deepEqual(barEntries('plane').map(e => e.cap), ['W S', 'A D', 'Space', 'Shift', 'E', 'C', 'F1']);
+  assert.ok(menuEntries('plane').map(e => e.cmd).includes('KeyC'));
+  assert.deepEqual(conflicts(), []);
+});
+
 test('actionFor_Heli_QEStrafe_BLooksBack (#762)', () => {
   assert.equal(actionFor('heli', 'KeyQ'), 'strafe');
   assert.equal(actionFor('heli', 'KeyE'), 'strafe');

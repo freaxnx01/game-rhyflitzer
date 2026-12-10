@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
-  runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM } from '../plane.js';
+  runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
+  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -161,11 +162,28 @@ test('planeHits: inside a box footprint below its top hits; above it, bridges an
 test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {
   assert.equal(planeKeyAction('KeyE'), 'leave');
   assert.equal(planeKeyAction('KeyR'), 'reset');
-  for (const k of ['KeyF', 'KeyC', 'KeyO', 'KeyI']) assert.equal(planeKeyAction(k), 'block', k);
+  for (const k of ['KeyF', 'KeyO', 'KeyI']) assert.equal(planeKeyAction(k), 'block', k);
   assert.equal(planeKeyAction('KeyT'), 'pass');
   assert.equal(planeKeyAction('KeyB'), 'pass');
+  assert.equal(planeKeyAction('KeyC'), 'pass');   // #1676: C cycles the plane's own camera views
+  assert.ok(!PLANE_BLOCKED.includes('KeyC'));
   assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
   assert.ok(!PLANE_BLOCKED.includes('KeyB'));
+});
+
+test('PLANE_VIEWS: the car names without the bumper, cockpit is the only eye view (#1676)', () => {
+  assert.deepEqual(PLANE_VIEWS.map(v => v.k), ['chase', 'near', 'cockpit', 'drone', 'side']);
+  assert.deepEqual(PLANE_VIEWS.map(v => v.nameKey), ['camChase', 'camNear', 'camCockpit', 'camDrone', 'camSide']);
+  assert.deepEqual(PLANE_VIEWS.filter(v => v.eye).map(v => v.k), ['cockpit']);
+});
+
+test('PLANE_CAMS: chase is PLANE_CAM, near is closer, drone is higher and further (#1676)', () => {
+  assert.equal(PLANE_CAMS.chase, PLANE_CAM);
+  assert.ok(PLANE_CAMS.near.camDist < PLANE_CAM.camDist, 'near is closer');
+  assert.ok(PLANE_CAMS.drone.camDist > PLANE_CAM.camDist && PLANE_CAMS.drone.camH > PLANE_CAM.camH, 'the drone hangs back and high');
+  for (const k of ['chase', 'near', 'drone']) for (const f of ['camDist', 'camH', 'camAhead', 'camUp', 'camRate', 'camSpeedRate'])
+    assert.equal(typeof PLANE_CAMS[k][f], 'number', `${k}.${f}`);
+  assert.ok(PLANE_SIDE.off > 0 && PLANE_SIDE.up > 0 && PLANE_SIDE.rate > 0);
 });
 
 test('CUB: the model rests on both wheels at groundPitch', () => {
