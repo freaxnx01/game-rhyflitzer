@@ -6662,7 +6662,10 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
   const c = FLY.cam = heliChaseStep(FLY.cam, P, th, FLY.v, dt);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam; C does nothing in it. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up
-function planeCamera(dt) { if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, P.th, PLANE_CAM); const c = PLANE.cam = heliChaseStep(PLANE.cam, P, P.th, PLANE.st.v, dt, PLANE_CAM);
+// #1675: s = -1 while B is held -- the chase cam in front of the plane looking back; snapped on the frame B changes so it never swings through it
+function planeCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
+  if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, PLANE_CAM); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, PLANE_CAM);
+  const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, PLANE_CAM);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
 function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the chase cam in front of the loco, the cab looking back over the tender
@@ -6682,7 +6685,7 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
     if (!fb) { stopFollow(); toast(tr('dbgPaGone')); }
     else { const fp = busPose(fb.route, fb.s), fc = chaseCam(fp), fy = fb.y ?? 0; camPos.set(fc.x, fy + fc.y, fc.z); camera.position.copy(camPos); camera.lookAt(fp.x, fy + 2, fp.z); camTail(); return; }
   }
-  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt); else if (FLY.on) flyCamera(dt, s, snap); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
+  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt, s, snap); else if (FLY.on) flyCamera(dt, s, snap); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
     if (v.k === 'cockpit' && chairOn()) SWAY_S = stepSway(SWAY_S, { steer: WHEEL_STATE.yaw, speed }, dt);   // #463: the chair sways gently, camera only -- driving is unchanged
     camera.lookAt(P.x + fx * 40 * s + rx * es, P.y + ey - 1.2 + (v.k === 'cockpit' && chairOn() ? SWAY_S.pitch : 0), P.z + fz * 40 * s + rz * es);
     if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll); }
