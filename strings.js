@@ -243,7 +243,8 @@ const en = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
-  tourHintSeilbahn: 'Get out and take the cable car across the Rhine.',   // #581
+  tourHintSeilbahn: (getOut, board) => `Get out with ${getOut}, walk to the cabin and press ${board} to ride across the Rhine.`,   // #581, #1682
+  tourBoardTouch: 'the button at the cabin',   // #1682: the touch layout names the cabin button, not the E key
   tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
   cablePrompt: 'E · Ride the cable car',   // #581
   tourEndTitle: 'Sisslerfeld tomorrow: tour complete!',
@@ -1266,7 +1267,8 @@ const de = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
-  tourHintSeilbahn: 'Steig aus und nimm die Seilbahn über den Rhein.',   // #581
+  tourHintSeilbahn: (getOut, board) => `Steig aus mit ${getOut}, geh zur Kabine und drück ${board}, um über den Rhein zu fahren.`,   // #581, #1682
+  tourBoardTouch: 'die Taste an der Kabine',   // #1682: das Touch-Layout nennt die Kabine-Taste, nicht die E-Taste
   tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581
   cablePrompt: 'E · Seilbahn fahren',   // #581
   tourEndTitle: 'Sisslerfeld morgen: Tour geschafft!',
