@@ -26,6 +26,7 @@ function planDistances(distances) {
 }
 
 function layerValue(layer, t) {
+  if (layer.t0 === null) return layer.from;   // a fresh build whose fade has not started (startFadeIn)
   const value = layer.from + layer.dir * (t - layer.t0) / FADE_MS;
   return Math.min(1, Math.max(0, value));
 }
@@ -82,6 +83,18 @@ export function createStreamer({
     layer.state = dir > 0 ? 'shown' : 'hiding';
     layer.value = layerValue(layer, t);
     fade.set(layer.id, layer.kind, layer.value);
+  }
+
+  // A freshly built layer fades in from the first tick after its build, not from the build's end: the frame that follows the build
+  // draws it at 0, and that first draw (WebGL compiles and uploads) can take a few hundred ms, which would otherwise count as fade
+  // time (#1551: a tile's first visible frame was 44 % faded in). advanceFades starts the clock.
+  function startFadeIn(layer) {
+    layer.from = 0;
+    layer.t0 = null;
+    layer.dir = +1;
+    layer.state = 'shown';
+    layer.value = 0;
+    fade.set(layer.id, layer.kind, 0);
   }
 
   function hide(layer) {
@@ -170,7 +183,7 @@ export function createStreamer({
   function finish(layer, group) {
     layer.group = group;
     scene.add(group);
-    startFade(layer, +1);
+    startFadeIn(layer);
     if (!focus) return;
     if (layer.kind === 'detail') {
       if (distanceOf(layer.id) > plan.unload) hide(layer);
@@ -208,6 +221,7 @@ export function createStreamer({
   function advanceFades(t) {
     for (const layer of [...detail.values(), ...buildings.values()]) {
       if (!VISIBLE.has(layer.state)) continue;
+      if (layer.t0 === null) layer.t0 = t;   // drawn once at 0 since its build: its fade starts now
       const value = layerValue(layer, t);
       if (value !== layer.value) {
         layer.value = value;

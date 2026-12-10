@@ -157,6 +157,7 @@ test('coarse_hiddenOnlyWhileDetailShown', async () => {
   assert.equal(coarse.visible, true, 'before the build');
   s.streamer.tick(Infinity);
   assert.equal(coarse.visible, true, 'built, fade 0');
+  s.streamer.tick();   // #1551 round 5: the frame that first draws the fresh build (at 0); its fade starts here
   s.clock.t += FADE_MS / 2;
   s.streamer.tick();
   assert.equal(coarse.visible, true, 'half faded in');
@@ -207,6 +208,7 @@ test('fade_rampsOver500ms', async () => {
   await flush();
   s.streamer.tick(Infinity);
   assert.equal(s.fade.get('0_0', 'detail'), 0, 'a built layer starts invisible');
+  s.streamer.tick();   // #1551 round 5: the frame that first draws the fresh build (at 0); its fade starts here
   s.clock.t += 250;
   s.streamer.tick();
   const half = s.fade.get('0_0', 'detail');
@@ -260,6 +262,7 @@ test('farCity_visibleWhileBuildingsFade', async () => {
   s.streamer.update({ x: 250, z: 250 });
   await flush();
   s.streamer.tick(Infinity);
+  s.streamer.tick();   // #1551 round 5: the frame that first draws the fresh build (at 0); its fade starts here
   s.clock.t += 250;
   s.streamer.tick();
   assert.equal(far.visible, true, 'buildings half faded in');
@@ -295,6 +298,7 @@ test('whenIdle_resolvesAfterBuildsAndFades', async () => {
   s.streamer.tick(Infinity);
   await flush();
   assert.equal(idle, false, 'fades still running');
+  s.streamer.tick();   // #1551 round 5: the frame that first draws the fresh build (at 0); its fade starts here
   s.clock.t += FADE_MS;
   s.streamer.tick();
   await flush();
@@ -439,4 +443,23 @@ test('maxStepMs_isTheLongestSingleStep_notTheFramesBudget', async () => {
   assert.ok(stats.maxBuildMs >= 30, `the build call ran its ${stats.maxBuildMs} ms budget`);
   s.streamer.resetMaxBuildMs();
   assert.equal(s.streamer.stats().maxStepMs, 0);
+});
+
+test('fadeIn_startsAtTheFirstTickAfterTheBuild_notAtItsEnd', async () => {
+  // #1551 round 5: the frame after a build draws the new layer at 0, and that first draw (WebGL compiles, uploads) can be long;
+  // the fade must not count it, or the layer's first visible frame is already part faded in (a pop-in).
+  const s = setup({ grid: LINE(1), distances: { ...FAR_AWAY, buildingsLoad: 0, buildingsUnload: 0 } });
+  s.streamer.update({ x: 250, z: 250 });
+  await flush();
+  s.streamer.tick(Infinity);
+  s.clock.t += 300;   // the first render of the new tile
+  s.streamer.tick();
+  assert.equal(s.fade.get('0_0', 'detail'), 0, 'still invisible on the tick after the long first render');
+  s.clock.t += 50;
+  s.streamer.tick();
+  const first = s.fade.get('0_0', 'detail');
+  assert.ok(Math.abs(first - 0.1) <= 1e-9, `one 50 ms frame into the fade: ${first}`);
+  s.clock.t += FADE_MS;
+  s.streamer.tick();
+  assert.equal(s.fade.get('0_0', 'detail'), 1);
 });
