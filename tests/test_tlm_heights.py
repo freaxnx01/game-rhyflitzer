@@ -32,7 +32,8 @@ def load(server):
         page.wait_for_function("() => window.__mm && window.__mm.crossings && window.__mm.place", timeout=240000)
         page.click("#startbtn", timeout=180000)
         out = {"rail": page.evaluate("() => window.__mm.crossings()"), "road": page.evaluate("() => window.__mm.roadCrossings()"),
-               "decks": page.evaluate("() => window.__mm.tlmDecks()")}
+               "decks": page.evaluate("() => window.__mm.tlmDecks()"),
+               "probe": {(-3412.1, 734.0): page.evaluate("() => window.__mm.probe(-3412.1, 734).terrain")}}   # #1649: the embankment 3 m south of the Ankengasse rail deck's west end
         for d in out["decks"]:
             (x0, z0), (x1, z1) = d["pts"][0], d["pts"][-1]
             d["ground"] = [page.evaluate(f"() => window.__mm.ground({x}, {z}, {h + 2})") for (x, z), h in (((x0, z0), d["h0"]), ((x1, z1), d["h1"]))]
@@ -178,3 +179,10 @@ def test_footbridge_under_the_a3_does_not_climb_into_the_deck(server):
     for d in decks:
         if str(d["id"]) == FOOTBRIDGE:
             assert max(h for _, h in d["prof"]) < A3_UNDERSIDE, d["prof"]
+
+
+@needs_world
+def test_road_fit_leaves_the_ankengasse_rail_embankment_alone(world):
+    """#1649: road 136754542's fit (ramped since #1275) cut 2.65 m into the embankment south of the deck end."""
+    ground = world["probe"][(-3412.1, 734.0)]      # __mm.probe(-3412.1, 734).terrain
+    assert ground > 25.5, ground                   # before #1275: 25.82; broken: 23.14

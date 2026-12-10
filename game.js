@@ -802,6 +802,13 @@ function addFineCentres(centres, r) {
 function fineAt(x, z) { let best = null, bw = 0; for (const c of FINE_BANKS) { if (Math.abs(x - c.x) >= c.outer || Math.abs(z - c.z) >= c.outer) continue; const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return { w: bw, best }; }
 // the ground a cut or wall measures as "before the cut": the grade-lowered mesh, with the fine patches' measured ground blended in
 function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const { w, best } = fineAt(x, z); if (!w) return g; const f = g + w * (best.ground(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
+// #1649: the TLM rail embankment patchGround raised -- the road fit never digs below it
+function railEmbankH(x, z) {
+  if (!FINE_BANKS.length) return -Infinity;
+  const { w, best } = fineAt(x, z); if (!w) return -Infinity;
+  const f = gradedH(x, z) + w * (best.ground(x, z) - meshH(x, z)), e = embankFill(x, z, f);
+  return e <= f ? -Infinity : f + w * (e - f);
+}
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
 function terrainH(x, z) {
@@ -1031,7 +1038,7 @@ function buildCuts() {
     // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), g = patchGround(x, z); const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
       p[v] = Math.max(Math.min(g, floor, pad), carriage); if (p[v] < meshH(x, z) - 1e-4) lowered = true;
-      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(g + d, floor, pad), carriage); } else if (base) base[v] = p[v];
+      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(Math.max(g + d, railEmbankH(x, z)), floor, pad), carriage); } else if (base) base[v] = p[v];
       p[v] = Math.min(p[v], underLiftedDeck(x, z)); }   // #1272: never through a lifted deck (the A3 at 950/978 showed grass at its start)
     return { p, base, lowered, flips: cellFlips(i, j) };
   };
