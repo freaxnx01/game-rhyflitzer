@@ -165,8 +165,11 @@ export function pointInRing(x, z, ring) {
   ringWork.edges += ring.length;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i];
-    const [xj, zj] = ring[j];
+    // indexed, not destructured: array destructuring runs the iterator protocol, which costs microseconds per point until the
+    // function is optimised (a vertex in a 600-point ring took ~9 ms in the GPU browser's first colouring steps)
+    const pi = ring[i];
+    const pj = ring[j];
+    const xi = pi[0], zi = pi[1], xj = pj[0], zj = pj[1];
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;

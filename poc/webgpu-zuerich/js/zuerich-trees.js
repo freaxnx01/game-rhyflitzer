@@ -223,14 +223,15 @@ export const treeSpots = (tile) => finish(treeSpotSteps(tile));
 
 // Column-major TRS matrix into `array` at instance `index` (three stores instance matrices as 16 floats); q = (x, y, z, w).
 function composeInto(array, index, position, q, scale) {
-  const [x, y, z, w] = q;
-  const [sx, sy, sz] = scale;
-  array.set([
-    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
-    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
-    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
-    position[0], position[1], position[2], 1
-  ], index * 16);
+  // indexed, no destructuring and no temporary array: this runs for every tree instance (three times), and array destructuring
+  // runs the iterator protocol, which is slow until the function is optimised
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  const sx = scale[0], sy = scale[1], sz = scale[2];
+  const o = index * 16;
+  array[o] = (1 - 2 * (y * y + z * z)) * sx; array[o + 1] = 2 * (x * y + z * w) * sx; array[o + 2] = 2 * (x * z - y * w) * sx; array[o + 3] = 0;
+  array[o + 4] = 2 * (x * y - z * w) * sy; array[o + 5] = (1 - 2 * (x * x + z * z)) * sy; array[o + 6] = 2 * (y * z + x * w) * sy; array[o + 7] = 0;
+  array[o + 8] = 2 * (x * z + y * w) * sz; array[o + 9] = 2 * (y * z - x * w) * sz; array[o + 10] = (1 - 2 * (x * x + y * y)) * sz; array[o + 11] = 0;
+  array[o + 12] = position[0]; array[o + 13] = position[1]; array[o + 14] = position[2]; array[o + 15] = 1;
 }
 
 const IDENTITY = [0, 0, 0, 1];

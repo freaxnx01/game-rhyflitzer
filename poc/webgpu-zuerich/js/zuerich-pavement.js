@@ -5,7 +5,8 @@ import { makeGrid, gridAddSegment, gridQuery } from '../../../world.js';
 export const PAVE_RADIUS = 25;
 const CELL = 32;
 
-function distanceToSegment(px, pz, [ax, az, bx, bz]) {
+function distanceToSegment(px, pz, segment) {
+  const ax = segment[0], az = segment[1], bx = segment[2], bz = segment[3];   // indexed: destructuring an array runs the iterator protocol
   const dx = bx - ax;
   const dz = bz - az;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
