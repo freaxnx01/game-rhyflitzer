@@ -141,3 +141,14 @@ export function chipRows(present, de) {
 export function rampApproach(ramp, runUp) {
   return { x: ramp.x0 - runUp, z: (ramp.z0 + ramp.z1) / 2, th: 0 };
 }
+
+// #1728: the Sprungschanze's support frame -- `bays` stations along the deck from the first bay to the lip, a post 0.3 m
+// in from each edge; `top` is the deck's rise above the ground there (none at x0: the deck lies on the ground)
+export function rampPosts(ramp, bays) {
+  const out = [];
+  for (let k = 1; k <= bays; k++) {
+    const x = ramp.x0 + (ramp.x1 - ramp.x0) * k / bays, top = ramp.h * k / bays;
+    out.push({ x, z: ramp.z0 + 0.3, top }, { x, z: ramp.z1 - 0.3, top });
+  }
+  return out;
+}
