@@ -115,7 +115,7 @@ Answered by the PoC (Zürich world contract):
 - **Unloaded tiles:** world queries stay synchronous; where a tile's detail is not built the coarse terrain answers (never a hole). The start ring is loaded before play starts; jumps/teleports await `ensureLoaded`. Tile range 1500 m (1000 m on touch), unload 300 m further out.
 
 My calls (maintainer may override when reading):
-- **World chosen per page load** (`/2/?world=zuerich`, menu writes it and reloads), no live switching: the `WorldView` is injected once; a Zürich session never loads Hochrhein data.
+- **World chosen per page load** (`/2/?map=zuerich`, menu writes it and reloads; `?world=` is taken by R1's generated worlds), no live switching: the `WorldView` is injected once; a Zürich session never loads Hochrhein data.
 - **Hochrhein-bound systems are off in Zürich** for the milestone: Postauto/timetable, deliveries, hideouts, caves/levels, Rhine specials, region radio logic, tutorial triggers. On in Zürich: sound, HUD, the PoC's minimap/map and jump search.
 - **Storage:** language and settings shared (same origin; `gg-lang` already is); R2 records/saves under their own key namespace (`r2.*`) so R1's save format never has to change for R2.
 - **Multiplayer:** rooms separate per game for the milestone; a world id joins the room handshake when multiplayer comes to R2.

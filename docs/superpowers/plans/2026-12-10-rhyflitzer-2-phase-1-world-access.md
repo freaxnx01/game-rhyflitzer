@@ -51,9 +51,13 @@ Line numbers below are game.js **as of origin/main df04f5af**; feature PRs move 
 
 Hooks are **getter functions called at query time**, so the world can be created before `ERA`/`FUTURE`/`HIDE` exist, exactly as today's function declarations already read them lazily.
 
+## Hold on other game.js PRs (maintainer decision 2026-12-10)
+
+While Tasks 3 and 4 land (they touch scattered lines across game.js), no other game.js PRs are dispatched or merged. The hold is short (both tasks land the same day) and is noted in the Task 3 and Task 4 issues. It lifts when Task 4 is merged.
+
 ## Not in this phase
 
-World *data* reads (`ROADS`, `L.anchors`, `CPS`, `REGION.*`, `L.buildings`) stay as they are; the mesh-building world code (game.js lines ~440–3576) stays in game.js and is split in Phase 2; no `2/index.html`, no Zürich adapter (Phase 3 makes the PoC's view satisfy `WORLD_VIEW_MEMBERS`).
+World *data* reads (`ROADS`, `L.anchors`, `CPS`, `REGION.*`, `L.buildings`) stay as they are; the mesh-building world code (game.js lines ~440–3576) stays in game.js and is split in Phase 2; no `2/index.html` (R2 will pick its world with `?map=`, e.g. `/2/?map=zuerich`; `?world=` stays R1's generated worlds), no Zürich adapter (Phase 3 makes the PoC's view satisfy `WORLD_VIEW_MEMBERS`).
 
 ## File structure
 
@@ -77,7 +81,7 @@ World *data* reads (`ROADS`, `L.anchors`, `CPS`, `REGION.*`, `L.buildings`) stay
 
 **Files:**
 - Modify: `game.js` (debug hooks, next to `window.__mm.roadTop = (x, z) => roadTopH(x, z)`, ~6379)
-- Create: `tests/test_world_fingerprint.py`, `tests/world_fingerprint/{hochrhein,hochrhein-era,hochrhein-future,hand,ehrendingen}.json`
+- Create: `tests/test_world_fingerprint.py`, `tests/world_fingerprint/{hochrhein,hochrhein-era,hochrhein-future,hand,ehrendingen}.json`, `tests/test_r1_look.py`, `tests/r1_look/*.png` (8-10 fixed-view screenshot baselines)
 - Modify: `tests/test-map.json`
 
 **Interfaces:**
@@ -88,7 +92,8 @@ World *data* reads (`ROADS`, `L.anchors`, `CPS`, `REGION.*`, `L.buildings`) stay
 - [ ] **Step 3: Write `tests/test_world_fingerprint.py`.** One page load per world: `hochrhein` (default page, measured terrain **not** blocked — unlike `test_smoke.py`), `hand` (`world_hochrhein.json` routed to 404, as `test_smoke.py::test_hand_traced_fallback`), `ehrendingen` (`?region=ehrendingen`). On the hochrhein page also record `hochrhein-era` (toggle as `test_era_toggle.py` does, via `window.__mm.era`) and `hochrhein-future` (as `test_future_mode.py` does). Probe right after `#startbtn` appears, before starting. With `RECORD_WORLD_FINGERPRINT=1` write the JSON files; without, compare: `assert got == baseline` per key, reporting the first 20 differing keys. Keys listed in the baseline's `"unstable"` array are skipped.
 - [ ] **Step 4: Record twice on origin/main** (`RECORD_WORLD_FINGERPRINT=1 python -m pytest tests/test_world_fingerprint.py -q`, then once more into a scratch copy). Every key whose value differs between the two recordings goes into `"unstable"` (random props); list them in the PR body. Expected: only a handful, none of them a query row.
 - [ ] **Step 5: Run the comparison** `python -m pytest tests/test_world_fingerprint.py -q` → PASS (3 page loads, allow 20 min).
-- [ ] **Step 6: Map and commit.** `tests/test-map.json`: `"game.js"` gains `test_world_fingerprint.py` (check how game.js is mapped today and add, never replace). Commit `test(world): fingerprint of world queries and built geometry (#1802)`. Targeted gate: the fingerprint itself + `test_smoke.py::test_bundled_terrain_loads_without_upload`.
+- [ ] **Step 5b: Record the R1 look baselines (maintainer decision 2026-12-10).** `tests/test_r1_look.py` loads the default Hochrhein page on the GPU browser (`PW_CDP_ENDPOINT`, SwiftShader only as fallback), puts the camera at 8-10 fixed views via the debug hooks (e.g. start area, a Rhine bridge, Holzbrücke, a roundabout, village street, water edge, hillside terrain, era toggle on, future mode on), waits for arrival as in the animated-camera rule, and takes a PNG per view. With `RECORD_R1_LOOK=1` it writes `tests/r1_look/<view>.png` (committed); without, it compares per pixel with a small tolerance and fails with the view name. This is the R1 look gate from day 1, next to the geometry digest; Phase 2 reuses the same baselines. Never re-recorded inside Phases 1 and 2.
+- [ ] **Step 6: Map and commit.** `tests/test-map.json`: `"game.js"` gains `test_world_fingerprint.py` and `test_r1_look.py` (check how game.js is mapped today and add, never replace). Commit `test(world): fingerprint of world queries and built geometry (#1802)`. Targeted gate: the fingerprint itself + `test_smoke.py::test_bundled_terrain_loads_without_upload`.
 
 ### Task 2: The WorldView contract and the `WV` facade
 
