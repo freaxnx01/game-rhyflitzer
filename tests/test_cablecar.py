@@ -95,10 +95,14 @@ FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFram
 
 
 def seat_view_clear(view, c):
-    """From the seat, no ray all round meets a cable-car face closer than 3 m -- the own cabin may frame the view, never
-    fill it -- and no scenery cabin comes closer than a cabin length."""
-    near = [r for r in view["rays"] if r["dist"] is not None and r["dist"] < 3]
-    return not near and (view["scenicMin"] is None or view["scenicMin"] > c["cabin"]["d"]), near
+    """From the seat, no ray all round meets a cable-car face closer than 3 m unless it is the player's own cabin --
+    glass is ignored (the view stays free) and opaque own parts may frame at most a quarter of the side rays -- and no
+    scenery cabin comes closer than a cabin length."""
+    near = [r for r in view["rays"] if r["dist"] is not None and r["dist"] < 3 and not r["own"]]
+    side = [r for r in view["rays"] if r["pitch"] in (0, 0.25)]
+    opaque_own = [r for r in side if r["own"] and not r["glass"]]
+    ok = not near and len(opaque_own) <= len(side) * 0.25
+    return ok and (view["scenicMin"] is None or view["scenicMin"] > c["cabin"]["d"]), near
 
 
 def start_tour(page):
@@ -191,6 +195,28 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
     assert text.index("The buildings in this tour are imagined") < text.index(END_EN), text   # after #582's first paragraph
     assert menu["cable"]["visible"] is False and menu["cable"]["phase"] == "waiting" and menu["foot"] is False, menu
     assert menu_hud["ride"] is False and "look around with the mouse" not in menu_hud["keybar"], menu_hud
+    assert errors == []
+
+
+def test_the_cabin_has_a_floor_walls_and_windows_from_inside(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        page.evaluate("() => window.__mm.cableRideSim(5)")
+        view = page.evaluate("() => window.__mm.cableView()")
+        b.close()
+    down = [r for r in view["rays"] if r["pitch"] == -1.2]
+    level = [r for r in view["rays"] if r["pitch"] == 0]
+    raised = [r for r in view["rays"] if r["pitch"] == 0.25]
+    assert len(down) == 8 and len(level) == 16 and len(raised) == 16, (len(down), len(level), len(raised))
+    for r in down:                                                       # the floor: every down ray hits the own cabin close
+        assert r["own"] and r["dist"] is not None and r["dist"] < 2.2, r
+    for r in level:                                                      # walls/windows: every level ray hits the own cabin close
+        assert r["own"] and r["dist"] is not None and r["dist"] < 2.2, r
+    open_or_glass = [r for r in raised if not r["own"] or r["glass"] or r["dist"] is None or r["dist"] > 2.2]
+    assert len(open_or_glass) >= 10, (len(open_or_glass), raised)         # not an opaque wall: the view over the Rhine stays free
     assert errors == []
 
 
