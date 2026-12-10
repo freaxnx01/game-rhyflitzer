@@ -185,3 +185,53 @@ test('createBigMapLayer_roadsArriveLater_staticLayersPaintedOnce', () => {
   assert.equal(layer.layout.w, 2125);
   assert.equal(layer.layout.h, 1625);
 });
+
+// #1797: the big map zooms with the mouse wheel
+import { zoomBoxAt, MAP_ZOOM_MAX, wheelZoomFactor } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+
+const ZOOM_FRAME = { x0: -4000, x1: 4500, z0: -3000, z1: 3500 };
+const widthOf = (b) => b.x1 - b.x0;
+
+test('zoomBoxAt_zoomInOnTheCentre_halvesTheBoxAroundIt', () => {
+  const box = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, { x: 250, z: 250 }, 2);
+  assert.equal(widthOf(box), widthOf(ZOOM_FRAME) / 2);
+  assert.equal((box.x0 + box.x1) / 2, 250);
+  assert.equal((box.z0 + box.z1) / 2, 250);
+});
+
+test('zoomBoxAt_zoomInOnAPoint_keepsThePointUnderThePointer', () => {
+  const anchor = { x: 3000, z: -2000 };
+  const fx = (anchor.x - ZOOM_FRAME.x0) / widthOf(ZOOM_FRAME);
+  const box = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, anchor, 2);
+  assert.ok(Math.abs((anchor.x - box.x0) / widthOf(box) - fx) < 1e-9);
+});
+
+test('zoomBoxAt_keepsTheFrameAspect', () => {
+  const box = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, { x: 0, z: 0 }, 3);
+  assert.ok(Math.abs(widthOf(box) / (box.z1 - box.z0) - widthOf(ZOOM_FRAME) / (ZOOM_FRAME.z1 - ZOOM_FRAME.z0)) < 1e-9);
+});
+
+test('zoomBoxAt_zoomOutPastTheFrame_isTheFrame', () => {
+  const inner = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, { x: 0, z: 0 }, 4);
+  assert.deepEqual(zoomBoxAt(inner, ZOOM_FRAME, { x: 0, z: 0 }, 1 / 100), ZOOM_FRAME);
+});
+
+test('zoomBoxAt_zoomInPastTheMax_stopsAtTheMax', () => {
+  let box = ZOOM_FRAME;
+  for (let i = 0; i < 50; i++) box = zoomBoxAt(box, ZOOM_FRAME, { x: 0, z: 0 }, 2);
+  assert.ok(Math.abs(widthOf(ZOOM_FRAME) / widthOf(box) - MAP_ZOOM_MAX) < 1e-9);
+});
+
+test('zoomBoxAt_nearTheEdge_staysInsideTheFrame', () => {
+  const box = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, { x: ZOOM_FRAME.x1, z: ZOOM_FRAME.z1 }, 8);
+  assert.ok(box.x1 <= ZOOM_FRAME.x1 && box.z1 <= ZOOM_FRAME.z1 && box.x0 >= ZOOM_FRAME.x0 && box.z0 >= ZOOM_FRAME.z0);
+  const other = zoomBoxAt(ZOOM_FRAME, ZOOM_FRAME, { x: ZOOM_FRAME.x0, z: ZOOM_FRAME.z0 }, 8);
+  assert.ok(other.x0 >= ZOOM_FRAME.x0 && other.z0 >= ZOOM_FRAME.z0);
+});
+
+test('wheelZoomFactor_wheelUp_zoomsInAndDownZoomsOut', () => {
+  assert.ok(wheelZoomFactor(-100) > 1);
+  assert.ok(wheelZoomFactor(100) < 1);
+  assert.equal(wheelZoomFactor(0), 1);
+  assert.ok(Math.abs(wheelZoomFactor(-100) * wheelZoomFactor(100) - 1) < 1e-9);
+});
