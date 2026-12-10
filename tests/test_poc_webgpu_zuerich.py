@@ -1045,6 +1045,28 @@ def test_clean_view_hides_the_minimap(poc_page):
         "() => getComputedStyle(document.getElementById('map-mini').parentElement).opacity === '0'", timeout=60000)
 
 
+def test_debug_window_shows_street_kreis_plz_area_and_landmark_labels(poc_page):
+    """#1783: street, Kreis/Quartier, PLZ (no data: said so) and the frame area in the lines; landmark names hang over the near landmarks."""
+    errors = watch_console_errors(poc_page)
+    state = open_rendered_page(poc_page)
+    frame = tile_index()["frame"]
+    poc_page.keyboard.press("Control+KeyD")
+    poc_page.wait_for_function("() => /Kreis \\d/.test(document.getElementById('debugtext').textContent)", timeout=120000)
+    text = poc_page.text_content("#debugtext")
+    assert re.search(r"Strasse: \S", text) and "Strasse: -" not in text, text   # the start is on the Limmatquai
+    assert "Limmatquai" in text
+    assert "PLZ: nicht in den Daten" in text
+    width, height = (frame["x1"] - frame["x0"]) / 1000, (frame["z1"] - frame["z0"]) / 1000
+    assert f"Fläche {width:.1f} × {height:.1f} km = {width * height:.2f} km²" in text
+    poc_page.wait_for_function("() => (window.__poc.state().debugLandmarks?.near ?? []).includes('Rathaus')", timeout=60000)
+    labels = poc_page.evaluate("window.__poc.state().debugLandmarks")
+    assert set(labels["visible"]) <= set(labels["near"])
+    poc_page.keyboard.press("Control+KeyD")
+    assert poc_page.evaluate("window.__poc.state().debugLandmarks") is None
+    assert poc_page.locator(".debug-landmark-label:visible").count() == 0
+    assert errors == []
+
+
 def test_debug_key_toggles_the_panel(poc_page):
     errors = watch_console_errors(poc_page)
     assert open_rendered_page(poc_page)["debug"] is False

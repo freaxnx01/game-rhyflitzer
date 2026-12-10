@@ -149,6 +149,21 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   pointer-events: none;
 }
 .debug-mark-label[hidden] { display: none; }
+/* #1783: the landmark names the debug window hangs over the landmarks near the car */
+.debug-landmark-label {
+  position: fixed;
+  z-index: 28;
+  transform: translate(-50%, -100%);
+  padding: 1px 6px;
+  border: 1px solid #7fd8e8;
+  border-radius: 4px;
+  background: rgba(10, 14, 22, 0.78);
+  color: #7fd8e8;
+  font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.debug-landmark-label[hidden] { display: none; }
 #debugnote { min-height: 1.4em; color: var(--accent); }
 .spot-label {
   top: 16%;

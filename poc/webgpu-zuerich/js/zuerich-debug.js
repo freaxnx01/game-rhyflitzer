@@ -5,6 +5,8 @@ import { debugFromQuery, debugPosition, positionLines, fpsLine, gpuLine, mapUrls
 import { bearingDeg } from './zuerich-map-math.js';
 import { buildingFacts, buildingLines, nearestBuilding, ringCentre, directionWord } from './zuerich-building-facts.js';
 import { createBuildingMark } from './zuerich-building-mark.js';
+import { STREET_REACH, streetAt, placeLines, frameAreaLine, nearbyLandmarks } from './zuerich-debug-place.js';
+import { createLandmarkLabels } from './zuerich-landmark-labels.js';
 
 const REFRESH_MS = 250;
 const NOTE_MS = 1500;
@@ -19,9 +21,10 @@ export function tileLine(info) {
 /**
  * `car` gives root.position and heading; `renderer` is read for its info counts; `scene` and `camera` carry the building mark.
  * `view` is the tiled world (heightAt, buildingsNear), `gwrFor(building)` the GWR rows of the tile the building is homed in,
- * `tileInfo()` { id, loaded, queued, buildMs, vertices } what the streamer holds.
+ * `tileInfo()` { id, loaded, queued, buildMs, vertices } what the streamer holds. #1783: `districts()` gives the prepared Kreise and
+ * Quartiere (null until loaded), `loadDistricts()` starts loading them, `landmarks` is [{ name, x, y, z }] the labels hang on.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [] }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -33,6 +36,7 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
 
   const here = () => ({ x: car.root.position.x, z: car.root.position.z });
   const ground = (x, z) => view.heightAt(x, z);
+  const landmarkLabels = createLandmarkLabels({ container: document.getElementById('debug-landmark-labels'), camera });
   const mark = createBuildingMark({ scene, camera, labelElement: document.getElementById('debug-mark-label'), panelElement: panel, ground });
 
   function buildingSection({ x, z }) {
@@ -59,8 +63,11 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     lastRefresh = now;
     const spot = here();
     const position = debugPosition(origin, spot.x, spot.z);
+    landmarkLabels.set(nearbyLandmarks(landmarks, spot.x, spot.z));
     lines = [
       ...positionLines(position, car.root.position.y, bearingDeg(car.heading)),
+      ...placeLines({ street: streetAt(view.roadsNear(spot.x, spot.z, STREET_REACH), spot.x, spot.z), x: spot.x, z: spot.z, districts: districts() }),
+      frameAreaLine(view.box),
       ...buildingSection(spot),
       tileLine(tileInfo()),
       ...renderSection()
@@ -114,7 +121,10 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     panel.hidden = !on;
     fps.frames = 0;
     lastRefresh = 0;
-    if (!on) mark.hide();
+    if (!on) {
+      mark.hide();
+      landmarkLabels.hide();
+    } else loadDistricts();
   }
   if (debugFromQuery(location.search)) set(true);
 
@@ -133,6 +143,11 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
       countFrame(now);
       if (now - lastRefresh >= REFRESH_MS) refresh(now);
       mark.update();
+      landmarkLabels.update();
+    },
+    /** #1783: the landmarks labelled now and the ones of them on screen. */
+    get landmarkLabels() {
+      return { near: landmarkLabels.names, visible: landmarkLabels.visibleNames };
     }
   };
 }
