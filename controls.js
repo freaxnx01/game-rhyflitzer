@@ -62,6 +62,7 @@ const TABLE = {
   indoors: WALK,
   heli: [entry('fly', MOVE, { hold: true, core: true, label: 'barFly', cap: 'WASD' }), entry('climb', ['Space'], { hold: true, core: true, label: 'barClimb', cap: 'Space' }),
     entry('sink', SHIFT, { hold: true, core: true, label: 'barSink', cap: 'Shift' }), entry('heliNitro', ['KeyN'], { hold: true }),
+    entry('strafe', ['KeyQ', 'KeyE'], { hold: true, label: 'keyHeliStrafe' }), entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #762: slide sideways, B looks back -- neither core, so the key bar stays as it was
     entry('land', ['KeyF'], { core: true, touch: 'menu', label: 'barLand', cap: 'F' }), entry('leaveHeli', ['KeyZ'], { touch: 'menu', label: 'barGetOut' }), ...radio(), ...camPath(), help()],   // the bar says how to land: a hint can put a new player in the air
   train: [entry('steam', ['KeyW'], { hold: true, core: true, label: 'barSteam', cap: 'W' }), entry('trainBrake', ['KeyS'], { hold: true, core: true, label: 'barBrake', cap: 'S' }), entry('trainNitro', ['KeyN'], { hold: true, core: true, label: 'barNitro', cap: 'N' }), menu('switchLeft', ['KeyQ'], 'menuSwitchLeft'), menu('switchRight', ['KeyE'], 'menuSwitchRight'),
     menu('whistle', ['KeyH'], 'menuWhistle'), menu('trainReset', ['KeyR'], 'keyReset'), entry('trainCamera', ['KeyC'], {}), entry('turnLeft', ['KeyA'], {}), entry('turnRight', ['KeyD'], {}), entry('leaveTrain', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'Z' }), ...radio(), ...camPath(), help()],
