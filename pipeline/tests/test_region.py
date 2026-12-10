@@ -256,9 +256,9 @@ def test_osm_build_world_passes_the_tall_area_ids_to_the_ridge_cap(tmp_path, mon
     assert forests and len(captured) == 1 and captured[0]["tall_ok_ids"] == forests
 
 
-@pytest.mark.parametrize("kwargs,expected", [({}, 30.0), ({"house_dist": None}, None)])
+@pytest.mark.parametrize("kwargs,expected", [({}, None), ({"house_dist": 30.0}, 30.0)])
 def test_region_build_world_house_dist(tmp_path, monkeypatch, kwargs, expected):
-    """#1555: generated worlds keep the 30 m street rule by default; house_dist=None (the Zürich PoC) keeps every building."""
+    """#1620: generated worlds keep every building by default (house_dist None); an explicit house_dist still applies the street rule."""
     monkeypatch.setattr(region.terrain, "sample", lambda b, o, s, c, d: flat_terrain(b, o, s, 0.0, c, d))
     no_race(monkeypatch)
     captured = []
@@ -271,12 +271,17 @@ def test_region_build_world_house_dist(tmp_path, monkeypatch, kwargs, expected):
     assert json.loads(files["world"].read_text("utf-8"))["params"]["houseDist"] == expected
 
 
-@pytest.mark.parametrize("flag,expected", [([], 30.0), (["--all-buildings"], None)])
-def test_osm_world_cli_all_buildings_flag(monkeypatch, flag, expected):
-    """#1555: `osm.py world --all-buildings` passes house_dist=None; without the flag the default 30 m stays."""
+@pytest.mark.parametrize("flag", [[], ["--all-buildings"]])
+def test_osm_world_cli_keeps_every_building(monkeypatch, flag):
+    """#1620: `osm.py world` keeps every building with or without the legacy --all-buildings flag."""
     captured = {}
     monkeypatch.setattr(region, "build_world", lambda rect, out, **kw: captured.update(kw) or {})
     rc = region.osm.main(["world", "--lv95", "2682250", "1246250", "2684500", "1248500", "--pbf", "x.osm.pbf",
                           "--out", "o"] + flag)
     assert rc == 0
-    assert captured["house_dist"] == expected
+    assert captured["house_dist"] is None
+
+
+def test_pipeline_version_is_2():
+    """#1620: the 30 m rule was dropped, so every frame gets a new world id."""
+    assert region.PIPELINE_VERSION == "2"
