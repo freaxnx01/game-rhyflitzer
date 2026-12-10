@@ -48,6 +48,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
         on = page.evaluate("() => window.__mm.cablecar()")
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         future_on = page.evaluate("() => window.__mm.future().solidsOn")   # the Bachem halls come up with it
+        cross_on = page.evaluate("() => window.__mm.futureCrossings().solidsOn")   # #1686: the Rhine crossings' parapets are bridge solids, off the minimap
         inside_on = inside_station(page, c)
         page.evaluate("() => window.__mm.setFuture(false)")
         back = page.evaluate("() => window.__mm.cablecar()")
@@ -60,7 +61,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
     assert on["stations"] == 2 and on["towers"] == len(c["towers"]) and on["cabins"] == c["cabins"], on
     assert on["board"] == BOARD_EN, on
     assert inside_on is True, "the stations are solid while the future is on"
-    assert boxes_on == boxes_before + future_on and future_on > solids, (boxes_before, boxes_on, future_on)   # on the minimap only during the tour
+    assert boxes_on == boxes_before + future_on - cross_on and future_on > solids, (boxes_before, boxes_on, future_on, cross_on)   # on the minimap only during the tour
     assert back["visible"] is False and back["solidsOn"] == 0 and inside_back is False, back
     for s, g in zip([c["valley"], c["top"]], ground):                       # the cabin floor stands on the real ground
         assert abs(g - s["g"]) < 1, (s, g)
@@ -82,7 +83,7 @@ def test_the_board_speaks_german(server):
 
 
 TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
-HINT_EN = "Get out and take the cable car across the Rhine."
+HINT_EN = "Get out with Z, walk to the cabin and press E to ride across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
 
 
@@ -390,4 +391,18 @@ def test_the_frame_loop_carries_the_cabin_to_the_top_station(server):
     assert max(s["y"] for s in run["seen"]) > 40, run["seen"]        # high over the Rhine on the way
     assert run["cable"]["phase"] == "arrived", run["cable"]
     assert run["foot"]["on"] is True and abs(run["foot"]["z"] - c["top"]["z"]) < 3, run["foot"]
+    assert errors == []
+
+
+def test_the_ropes_end_on_a_wheel_in_the_top_station(server):          # #1684
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, terrain=True)
+        c = page.evaluate(CABLECAR)
+        start_cruise(page)
+        page.evaluate("() => window.__mm.setFuture(true)")
+        s = page.evaluate("() => window.__mm.cablecar().sheave")
+        b.close()
+    assert s is not None, "no wheel in the top station"
+    assert abs(s["x"] - c["top"]["x"]) < 0.01 and abs(s["z"] - c["top"]["z"]) < 0.01, s   # on the line, at the top support
+    assert abs(s["y"] - c["top"]["y"]) < 0.01, s                                         # at the rope's height
     assert errors == []

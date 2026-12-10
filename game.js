@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
-import { crownFor } from './treegeo.js';
+import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
@@ -12,7 +12,7 @@ import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRi
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
-import { TREE, conePoints, starShape, boxRing } from './adventtree.js';   // #1422: where the tree's decorations sit
+import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
@@ -68,6 +68,9 @@ import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTime
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
+import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
+import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
+import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
@@ -96,7 +99,7 @@ import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
 import { buildTargets } from './testhub-targets.js';
-import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude } from './heli.js';
+import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
 import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, parkedBox, carReach, footKeyAction, footSteps, easeEye, easeLook, LOOK_EASE, footClickAction } from './foot.js';
 import { actionFor, contextKeyAction, barEntries, menuEntries, contextLabel, KEYBAR_KEY, keybarOnFrom } from './controls.js';   // #535
 import { HINT_CFG, HINTS_KEY, HINTS_ON_KEY, PLAY_TIME_KEY, hintStoreFrom, hintsOnFrom, playTimeFrom, newHintSession, hintTick, hintEvent, hintSessionAfter, hintStoreAfter, pickHint, hintTap, hintCap } from './hints.js';   // #1090 the rules, #1093 the card
@@ -113,7 +116,8 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView } from './camera.js';
-import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
 import { SHADOW, shadowSize, shadowAlpha, groundTilt, sunShift, shadowOpacity, shadowShown } from './shadow.js';
@@ -508,6 +512,9 @@ const decksOnly = () => new Map([...PONTOON.decks].map(([o, e]) => [o, e.deck]))
 const ownDeck = () => PONTOON.decks.get(ownerId())?.deck ?? null;
 function onBridge(x, z, y) {
   for (const e of PONTOON.decks.values()) { const ph = pontoonHit(e.deck, x, z, y); if (ph) return ph; }
+  // #1686: the two planned Rhine crossings carry the pontoon deck shape, so the same hit test drives them -- but only
+  // while the future state is on; today's world never sees them (FUTURE.decks is filled during the world build)
+  if (FUTURE.on) for (const d of FUTURE.decks) { const h = pontoonHit(d, x, z, y); if (h) return { ...h, future: true }; }
   // an abutment (#78) is solid ground at any height: nothing drives under one, so a car or a J spot lands on it, not on the bank road it buries
   if (L) { let fill = null;
     for (const b of gridQuery(BRIDGE_GRID, x, z, 1)) {
@@ -1166,7 +1173,8 @@ let START = { x: V(1140, 685)[0], z: V(1140, 685)[1], th: Math.PI };
 // OSM world: race points come from the anchors, snapped onto the nearest drivable (non-motorway, non-bridge) road within 60 m
 const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0 };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today
 // #582: the future state -- group = what exists only in „Sisslerfeld morgen" (hidden today), present = what stands only today (the Südspange's site signs)
-const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], ribbon: null, board: null };
+// #1686: decks = the planned Rhine crossings' decks (onBridge reads them only while on), presentSolids = the tree trunks they clear
+const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], presentSolids: [], decks: [], ribbon: null, board: null };
 const snapRoad = (x, z) => { let best = null; for (const r of ROADS) { if (r.bridge || r.cls === 'motorway' || !eraShown(r, ERA.on)) continue; const n = nearestOnPolyline(r.pts, x, z); if (!best || n.d < best.n.d) best = { r, n }; } if (!best || best.n.d > 60) return [x, z]; const { r, n } = best, p = r.pts; let acc = 0; for (let i = 0; i < p.length - 1; i++) { const L2 = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc + L2 >= n.t) { const u = (n.t - acc) / (L2 || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * u, p[i][1] + (p[i + 1][1] - p[i][1]) * u]; } acc += L2; } return [x, z]; };
 if (L && L.anchors.cps.length) {
   CPS = L.anchors.cps.map(c => { const [x, z] = snapRoad(c.x, c.z); return { n: c.n, x, z }; });
@@ -1375,18 +1383,20 @@ function adventTinted(geo, hex, at) { const c = new THREE.Color(hex), n = geo.at
 function buildAdventTree() {
   const y = terrainH(ADVENT.x, ADVENT.z), g = new THREE.Group(), rng = mulberry32(1422), m4 = new THREE.Matrix4(), c = new THREE.Color();
   g.position.set(ADVENT.x, y, ADVENT.z);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(TREE.r, TREE.h, 12), new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
-  crown.position.y = TREE.trunkH + TREE.h / 2;
+  const skin = tieredCone(TREE.tiers, TREE.segments), cg = new THREE.BufferGeometry();   // #1726: five stacked cones, like the forest's spruces
+  cg.setAttribute('position', new THREE.BufferAttribute(skin.position, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(skin.normal, 3)); cg.setAttribute('color', new THREE.BufferAttribute(skin.color, 3));
+  cg.scale(TREE.r, TREE.h, TREE.r); cg.translate(0, TREE.trunkH, 0);   // the unit frame (y 0..1, radius 1) onto the trunk's top
+  const crown = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(TREE.trunkR, TREE.trunkR, TREE.trunkH, 8), new THREE.MeshLambertMaterial({ color: 0x5a3b22 })); trunk.position.y = TREE.trunkH / 2;
-  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
+  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(BAUBLE_R, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
   conePoints(TREE.baubles, TREE, rng).forEach(([x, py, z], i) => { baubles.setMatrixAt(i, m4.makeTranslation(x, py, z)); baubles.setColorAt(i, c.setHex([0xe0322d, 0x2f7de0, 0xffc61a, 0xa34fd6][i % 4])); });
-  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
-  conePoints(TREE.lights, TREE, rng).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));
+  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(LIGHT_R, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
+  garlandPoints(TREE.lights, TREE).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));   // one string spiralling around the crown, no RNG
   baubles.frustumCulled = lights.frustumCulled = false;
   const shape = new THREE.Shape(); starShape().forEach(([x, sy], i) => i ? shape.lineTo(x, sy) : shape.moveTo(x, sy)); shape.closePath();
-  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 0.5;
+  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 1;
   const parts = [];
-  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(1.4, 1.2, 1.4), body, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(1.5, 1.25, 0.3), 0xffc61a, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(0.3, 1.25, 1.5), 0xffc61a, [0, 0.6, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
+  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(2, 1.7, 2), body, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(2.1, 1.75, 0.4), 0xffc61a, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(0.4, 1.75, 2.1), 0xffc61a, [0, 0.85, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
   const boxes = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   g.add(crown, trunk, baubles, lights, star, boxes); ERA.group.add(g);
   ADV.group = g; ADV.lightMat = lights.material; ADV.star = star;
@@ -1433,7 +1443,7 @@ function adventOpenDoor(day) {
 function stepAdvent(dt) {
   if (!ADVENT_ON) return;
   ADV.t += dt;
-  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.75 + 0.25 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }
+  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.85 + 0.15 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }   // #1726: the floor 0.85..1, so the garland never reads as off
   if (NET.session) return;
   GIFT = tickGifts(GIFT, dt);
   if (driveGiftRunning(GIFT) && (R.state === 'armed' || R.state === 'racing' || R.state === 'delivery')) R.gifted = true;   // a boosted run sets no record
@@ -1927,14 +1937,14 @@ function futureHalls(halls) {
   FUTURE_COLLECT = false;
 }
 // spec decision 9: a plain construction board by the road in front of the halls -- no logo, so it cannot read as official
-function futureBoard(b) {
+function futureBoard(b, key = 'boardText') {
   const y0 = futureSurfaceY(b.x, b.z), th = Math.PI / 2 - b.rot;
   const frame = new THREE.MeshLambertMaterial({ color: 0x8a8f96 });
-  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => drawBoardText(g, w, h, tr('boardText'), '#f5efe0', '#1f2a22', '#8a8f96')) });
+  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => drawBoardText(g, w, h, tr(key), '#f5efe0', '#1f2a22', '#8a8f96')) });
   const board = new THREE.Mesh(new THREE.BoxGeometry(7, 1.8, 0.12), [frame, frame, frame, frame, face, frame]);
   board.position.set(b.x, y0 + 2.6, b.z); board.rotation.y = th; FUTURE.group.add(board);
   for (const s of [-2.7, 2.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 6), frame); p.position.set(b.x + Math.sin(b.rot) * s, y0 + 1.7, b.z - Math.cos(b.rot) * s); FUTURE.group.add(p); }
-  FUTURE.board = [b.x, b.z];
+  if (key === 'boardText') FUTURE.board = [b.x, b.z];   // #1686: only the Bachem board is the one the tour and __mm.future report
 }
 // #581: the Seilbahn Sisslerfeld (cablecar.js places it, cablecarmesh.js builds it) -- future-only like the halls: its
 // meshes in FUTURE.group, the two station halls and the masts as future-only solids. CABLE.ride is the player's ride.
@@ -1949,6 +1959,48 @@ function futureCableCar() {
   for (const t of CABLECAR.towers) addOBB(t.x, t.z, 2.4, 2.4, a, t.y);
   FUTURE_COLLECT = false;
   CABLE.solids = FUTURE.solids.slice(from);
+}
+// #1686: the two planned Rhine crossings. Each deck carries the pontoon deck shape, so onBridge and surfaceGroundH
+// drive it; the approaches are ribbons draped on the terrain, so no cut, fill or embankment touches today's ground.
+// Everything goes into FUTURE.group / FUTURE.solids, so today's world stays exactly as it is.
+const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids
+// #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
+// PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
+const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
+// the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
+const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
+// a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
+const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
+function futureCrossings() {
+  const env = { ground: terrainH, water: (x, z) => (L && REAL ? WATER.levelAt(x, z) : null) };
+  const asphalt = col('#4a4d52'), concrete = col('#b9b6ae'), kerb = col('#cfcbc2'), from = FUTURE.solids.length;
+  FUTURE_COLLECT = true;
+  for (const c of RHINE_CROSSINGS) {
+    const d = crossingDeck(c, env); FUTURE.decks.push(d);
+    const hf = (x, z) => pontoonSurfaceAt(d, pontoonLocal(d, x, z)[0]);
+    const line = [d.a, d.b], off = (s) => line.map(([x, z]) => [x - d.uz * s, z + d.ux * s]);
+    strip(line, d.hw * 2, 0.06, 'road', asphalt, 8, hf);                      // the carriageway
+    strip(line, d.hw * 2 + 1.4, -1.2, 'stone', concrete, 4, hf);              // the box girder under it
+    for (const s of [-1, 1]) strip(off(s * (d.hw + 0.4)), 0.5, 1.0, 'stone', kerb, 4, hf);   // the two parapets
+    crossingParapets(d);
+    for (const t of crossingPiers(d)) {                                       // round piers, down past the river bed
+      const px = d.a[0] + d.ux * t, pz = d.a[1] + d.uz * t, top = pontoonSurfaceAt(d, t) - 1.3, bottom = top - 30;
+      const g = new THREE.CylinderGeometry(1.6, 1.8, top - bottom, 12); g.translate(px, (top + bottom) / 2, pz);
+      colorize(g, concrete); push('stone', g);
+    }
+    for (const pts of c.approaches) ribbon(pts, c.hw, 0.05, 'road', asphalt, 8, true);
+  }
+  FUTURE_COLLECT = false;
+  CROSS.solids = FUTURE.solids.slice(from);
+  for (const c of RHINE_CROSSINGS) futureBoard(crossingBoard(c), c.board);          // the board names the plan and says the position is approximate
+}
+// one collider per wallStep piece and side, as heroBridge's walls: y0 is the lowest deck surface of the piece, so a
+// boat or a car under the span is not stopped by a parapet 12 m above it
+function crossingParapets(d, cfg = CROSSING_CFG) {
+  for (const s of [-1, 1]) for (let t0 = 0; t0 < d.len; t0 += cfg.wallStep) {
+    const t1 = Math.min(d.len, t0 + cfg.wallStep), tm = (t0 + t1) / 2, out = s * (d.hw + 0.4);
+    pushOBB({ x: d.a[0] + d.ux * tm - d.uz * out, z: d.a[1] + d.uz * tm + d.ux * out, hw: (t1 - t0) / 2 + 0.1, hd: 0.2, c: d.ux, s: d.uz, h: 2, bridge: true, y0: Math.min(pontoonSurfaceAt(d, t0), pontoonSurfaceAt(d, t1)) - 0.5 });
+  }
 }
 function stepCable() {
   document.body.classList.toggle('cableride', cableAboard());   // #581: no speedometer, gear or trip plate in a cabin (index.html); off again on every way out
@@ -1979,6 +2031,7 @@ function futureBuild(tour) {
   futureHalls(BACHEM.halls);
   futureBoard(BACHEM.board);
   futureCableCar();   // #581
+  futureCrossings();   // #1686
 }
 function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on four wheels, red cab in front (local +x), serving hatch and awning on the local -z side, hand-painted roof board; generic look, no logo (docs/07); solid
   const b = terrainH(x, z), c = Math.cos(rot), s = Math.sin(rot), R = (ox, oz) => [x + ox * c - oz * s, z + ox * s + oz * c];
@@ -2952,10 +3005,10 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #13: a world file with OSM woods replaces the heuristic forests (box, height line, fbm); one without them keeps the heuristic
   const OSM_WOODS = !!(L && WOODS.length);
   const [bx0, bx1, bz0, bz1] = REGION.treeBox;   // #127: the scatter box and the forest line are the region's (Hochrhein's are today's values)
-  for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) TREES.push([tx, tz, h]); } }
+  for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) { const t = [tx, tz, h]; t[5] = crossingNear(tx, tz) ? 1 : 0; TREES.push(t); } } }   // #1686: t[5] marks a tree a planned Rhine crossing clears
   // #131: trees are solid at the trunk. After the loop, so free() above never sees a tree (forest density unchanged);
   // The OSM forest trees (#13) are a separate list below with the same trunk collider (#211).
-  for (const [x, z, h] of TREES) addSolid(treeCollider(x, z, h, terrainH(x, z)));
+  for (const t of TREES) { const [x, z, h] = t, o = treeCollider(x, z, h, terrainH(x, z)); if (t[5]) { o.off = false; FUTURE.presentSolids.push(o); } addSolid(o); }   // #1686: a cleared tree's trunk goes off with the future state
   window.__TREES = TREES;
   // #13: the real woods -- edge row + fill from the OSM outlines, through the same filters as the scatter.
   // #211: no edge walls any more; every forest tree is solid at the trunk (#131 circle), registered after the loop so free() keeps the density.
@@ -2963,9 +3016,10 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   if (L && WOODS.length) {
     const edges = forestEdges(WOODS, FOREST), placed = forestTrees(WOODS, FOREST, edges, rng(13));
     for (const [kind, list] of [['edge', placed.edge], ['fill', placed.fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
-      if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind]);
-    for (const [x, z, h] of FOREST_TREES) addSolid(forestCollider(x, z, h, lidGround(x, z)));   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
-    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length, solid: FOREST_TREES.length };
+      if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind, crossingNear(x, z) ? 1 : 0]);
+    for (const t of FOREST_TREES) { const [x, z, h] = t, o = forestCollider(x, z, h, lidGround(x, z)); if (t[5]) FUTURE.presentSolids.push(o); addSolid(o); }   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
+    const cleared = FOREST_TREES.filter(t => t[5]).length;   // #1686: the ones a crossing clears draw in their own group, outside the tile LOD
+    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
   }
   window.__FOREST = FOREST_TREES;
   await loadStage('signs');
@@ -3398,31 +3452,49 @@ function speciesMeshes(trees, G, jitter, shadows) {
   }
   return out;
 }
-const treeGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON !== 'green') { g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); g.setAttribute('bare', bareAttribute(g.attributes.position.count, isBare(sp, SEASON) ? 1 : 0, false)); } treeGeos.push(g); } }
+const treeGeos = [], presentGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON !== 'green') { g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); g.setAttribute('bare', bareAttribute(g.attributes.position.count, isBare(sp, SEASON) ? 1 : 0, false)); } (t[5] ? presentGeos : treeGeos).push(g); } }
 const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.userData.role = 'tree'; scene.add(treeBill);
-const TREE_SOLID = speciesMeshes(window.__TREES, TREE_GEO.single, window.__TREES.map(() => [rnd(), rnd()]), true); scene.add(...TREE_SOLID);
+// #1686: the scattered trees a planned Rhine crossing clears -- their own billboard mesh and their own instances,
+// built from the same draws in the same order (so today's woods look exactly as before), shown only while the future is off
+const treeJitter = window.__TREES.map(() => [rnd(), rnd()]);
+const treePick = (want) => { const list = [], jit = []; window.__TREES.forEach((t, i) => { if (!!t[5] === want) { list.push(t); jit.push(treeJitter[i]); } }); return [list, TREE_GEO.single, jit]; };
+const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID);
+if (presentGeos.length) { const m = new THREE.Mesh(mergeGeometries(presentGeos, false)); m.userData.role = 'tree'; PRESENT_TREES.bills.push(m); PRESENT_TREES.group.add(m); }
+for (const im of speciesMeshes(...treePick(true), true)) { PRESENT_TREES.solids.push(im); PRESENT_TREES.group.add(im); }
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
 const FOREST_MESHES = [];
 { const tiles = new Map(); for (const t of window.__FOREST) { t[3] = lidGround(t[0], t[1]); const k = tileKey(t[0], t[1], FOREST_BUDGET.tile); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
-  for (const list of tiles.values()) {
-    const seasonal = SEASON !== 'green', trunk = seasonal ? trunkTintAttribute(list.length, [1, 1, 1], true) : null, bare = seasonal ? bareAttribute(list.length, 0, true) : null;   // #1062/#1302: per tile its own geometry carries the per-tree trunk tint and the atlas-half flag
-    const bill = new THREE.InstancedMesh(seasonal ? fbill.clone().setAttribute('trunkTint', trunk).setAttribute('bare', bare) : fbill, new THREE.MeshBasicMaterial(), list.length), jitter = [];
-    list.forEach(([x, z, h, ty, kind], i) => {
-      jitter.push([frnd(), frnd()]);
-      const sp = treeSpecies(x, z, kind), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x));
-      q.setFromAxisAngle(TREE_UP, (frnd() - 0.5) * 0.4); m.compose(new THREE.Vector3(x, ty, z), q, new THREE.Vector3(h * b.w, h, h * b.w)); bill.setMatrixAt(i, m); bill.setColorAt(i, c.setRGB(...tints.crown));
-      if (trunk) trunk.set(tints.trunk, i * 3);
-      if (bare) bare.setX(i, isBare(sp, SEASON) ? 1 : 0);
+  // #1686: the per-tree draws are made for the whole tile first, in the order they were always made, so splitting the
+  // trees a planned Rhine crossing clears (t[5]) out of the tile leaves the look of every other tree untouched
+  for (const tile of tiles.values()) {
+    const seasonal = SEASON !== 'green', draw = tile.map(([x, z, , , kind]) => {
+      const j = [frnd(), frnd()], sp = treeSpecies(x, z, kind);
+      return { j, sp, rot: (frnd() - 0.5) * 0.4, b: billShape(sp, SEASON, treeHash(z, x)), tints: billTints(sp, SEASON, treeHash(z, x)) };
     });
-    bill.computeBoundingSphere(); scene.add(bill);
-    const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false); scene.add(...coarse);
-    let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
-    FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+    for (const cleared of [false, true]) {
+      const pick = tile.map((t, i) => i).filter(i => !!tile[i][5] === cleared), list = pick.map(i => tile[i]), jitter = pick.map(i => draw[i].j);
+      if (!list.length) continue;
+      const trunk = seasonal ? trunkTintAttribute(list.length, [1, 1, 1], true) : null, bare = seasonal ? bareAttribute(list.length, 0, true) : null;   // #1062/#1302: per tile its own geometry carries the per-tree trunk tint and the atlas-half flag
+      const bill = new THREE.InstancedMesh(seasonal ? fbill.clone().setAttribute('trunkTint', trunk).setAttribute('bare', bare) : fbill, new THREE.MeshBasicMaterial(), list.length);
+      pick.forEach((g, i) => {
+        const [x, z, h, ty] = tile[g], { sp, rot, b, tints } = draw[g];
+        q.setFromAxisAngle(TREE_UP, rot); m.compose(new THREE.Vector3(x, ty, z), q, new THREE.Vector3(h * b.w, h, h * b.w)); bill.setMatrixAt(i, m); bill.setColorAt(i, c.setRGB(...tints.crown));
+        if (trunk) trunk.set(tints.trunk, i * 3);
+        if (bare) bare.setX(i, isBare(sp, SEASON) ? 1 : 0);
+      });
+      bill.computeBoundingSphere();
+      const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false);
+      if (cleared) { PRESENT_TREES.bills.push(bill); PRESENT_TREES.solids.push(...coarse); PRESENT_TREES.group.add(bill, ...coarse); continue; }
+      scene.add(bill); scene.add(...coarse);
+      let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
+      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+    }
   }
   if (window.__mm.counts.forest) window.__mm.counts.forest.tiles = tiles.size;
 }
+scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
 function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
 const TREES_ON = { solid: false };
@@ -3889,7 +3961,7 @@ const DOOR_STATE = { open: 0, target: 0 };
 function stepDoors(dt) { DOOR_STATE.target = doorTarget(R.state, Math.hypot(P.vx, P.vz)); DOOR_STATE.open = stepDoor(DOOR_STATE.open, DOOR_STATE.target, dt); }
 function drawDoors() { for (const d of car.userData.doors ?? []) d.hinge.rotation.x = -d.side * DOOR_STATE.open * DOOR.angle; }
 // #10 helicopter (F): FLY is the flight state, P stays the position (so map, compass and HUD follow); a generic procedural model, no operator livery
-const FLY = { on: false, v: 0, vy: 0, pitch: 0, roll: 0, assist: null, t: 0, load: 0, cam: null };
+const FLY = { on: false, v: 0, u: 0, vy: 0, pitch: 0, roll: 0, assist: null, t: 0, load: 0, cam: null };   // #762: u = the sideways slide
 const heli = new THREE.Group(), rotor = new THREE.Group(); heli.visible = false; scene.add(heli);
 heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the model's own axes (nose +x, right +z)
 { const body = new THREE.MeshLambertMaterial({ color: 0xffc61a }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2e38 }), glass = carMats.glass; const cab = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), body); cab.scale.set(1.6, 1, 1); cab.position.y = 1.6; const win = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), glass); win.userData.glass = true; win.scale.set(1.4, 0.8, 1.05); win.position.set(1.1, 1.9, 0); const boom = new THREE.Mesh(new THREE.BoxGeometry(5, 0.5, 0.5), body); boom.position.set(-4.5, 1.9, 0); const fin = new THREE.Mesh(new THREE.BoxGeometry(1, 1.8, 0.15), body); fin.position.set(-6.8, 2.6, 0); heli.add(cab, win, boom, fin); for (const s of [-1, 1]) { const skid = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 0.15), dark); skid.position.set(0, 0.1, s * 1.2); heli.add(skid); } const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), dark); mast.position.y = 3; heli.add(mast); for (const a of [0, Math.PI / 2]) { const blade = new THREE.Mesh(new THREE.BoxGeometry(11, 0.06, 0.35), dark); blade.rotation.y = a; rotor.add(blade); } rotor.position.y = 3.4; heli.add(rotor); heli.traverse(o => { o.castShadow = true; }); }
@@ -3915,9 +3987,9 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55
@@ -4705,7 +4777,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5016,6 +5088,7 @@ function emitTrainPuff() { const s = TRAIN_SMOKE.pool.find(p => p.userData.age <
 function stepTrainSmoke(dt) { for (const s of TRAIN_SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age, TRAIN_SMOKE); if (!a) { u.age = -1; s.visible = false; continue; } u.x += u.dx * dt; u.z += u.dz * dt; s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // one hit → damage; strength = impactStrength(closing speed), computed by the caller BEFORE the bounce
 function crashHit(strength) { hurt(impactDamage(strength, VEH.mass)); deliveryImpact(strength); }   // #107: the same strength squashes the pizza
+function landHit(vy) { if (landingHurts(vy)) { const s = impactStrength(-vy); crashHit(s); SFX.crash(s); } }   // #971: the one landing hit, asked by both stepCar branches
 function hurt(amount) { if (NET.sumo || WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
 function startWreck() {
   WRECK_S.on = true; WRECK_S.t = 0; WRECK_S.acc = 0; stopAuto('wreck');   // the autopilot (#18) stops; AUTO_TOASTS has no entry for 'wreck', so no toast
@@ -5235,6 +5308,7 @@ const AUTO_TOASTS = { off: 'autoOff', arrived: 'autoArrived', stuck: 'autoStuck'
 function stopAuto(why) { if (!AUTOP.on) return; if (why === 'arrived') clearNavi(); AUTOP.on = false; AUTOP.st = null; AUTOP.last = why; if (AUTOP.ownBlinker) HUD.blinker = null; AUTOP.ownBlinker = false; if (AUTO_TOASTS[why]) toast(tr(AUTO_TOASTS[why], AUTOP.dest.n)); }
 // stepCar's inputs while the autopilot drives, else null (the player's keys)
 function autoInputs(dt) {
+  if (PATROL.on) return patrolInputs(dt);   // #1698: the patrol drives the same way, on its own route
   if (!AUTOP.on) return null;
   const fx = Math.cos(P.th), fz = Math.sin(P.th), car = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
   let c = autoStep(AUTOP.st, car, dt);
@@ -5269,6 +5343,190 @@ function stepNavi(dt) {
   if (!r) { clearNavi(); toast(tr('naviNoRoute')); return; }
   NAVIS.route = r; NAVIS.replans++; afterReplan(NAVIS.st); toast(tr('naviReroute'), TOAST_S.event);
 }
+// ---------- #1698: patrol mode -- the car drives the roads on its own and lists what looks wrong ----------
+// Ported from the Zürich PoC (poc/webgpu-zuerich, #1535, #1547) onto the game's own parts: the route is a chain of
+// A* legs on AUTOP's graph (patrolroute.js), the driving is the autopilot's own autoStep, and the checks measure the
+// game's heights (patrolchecks.js). A test tool, not a player feature: no key starts it (every letter is bound and
+// pause.js owns P) -- only ?patrol=1 or window.__mm.patrol.start(). Any take-over key or the panel's End stops it.
+const PATROL = { on: false, plan: null, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
+const PATROL_REACH = 60;        // m: a house, water sample, deck end or road probe within this of the car is checked
+const PATROL_EVERY = 0.25;      // s between two passes over the things around the car
+const PATROL_AHEAD = 10;        // m along the route the car is put down after it got stuck
+const PATROL_AIR = 0.3;         // m over the ground before the car counts as airborne (the fall watch)
+const PATROL_WATER_STEP = 6;    // m between the water samples
+const PATROL_SHORE = 3;         // m: a sample this close to the bank sits on the shore slope, which is no defect
+const PATROL_ROWS = 50;         // findings the panel lists at most (the whole list is still copied and stored)
+const PATROL_TOASTS = { off: 'patrolOff', arrived: 'patrolDone' };
+const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
+const patrolLabels = () => Object.fromEntries(PATROL_KINDS.map((kind) => [kind, tr(PATROL_LABEL_KEYS[kind])]));   // in PATROL_KINDS order: the report counts in it
+const addFinding = (finding) => !!finding && PATROL.findings.add(finding);
+function readFindings() { try { return restoredFindings(localStorage.getItem(PATROL_STORE)); } catch (e) { return []; } }
+function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindings(PATROL.findings.list())); } catch (e) { /* a blocked or full store costs the list, nothing else */ } }
+
+// Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.
+function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
+  if (!autoGraph()) { toast(tr('patrolNoWorld')); return false; }
+  const run = { cx: cx ?? P.x, cz: cz ?? P.z, r };
+  const plan = patrolStops(AUTOP.graph, run);
+  if (!plan) { toast(tr('patrolNoRoute')); return false; }
+  stopAuto('reset'); clearNavi();   // the patrol takes the wheel from both, and it re-poses the car
+  PATROL.run = run; PATROL.plan = { ...plan, at: 0, driven: 0 }; PATROL.st = null;
+  PATROL.scanners = patrolScanners(run, plan); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
+  PATROL.on = true;
+  if (!planPatrolLeg()) { PATROL.on = false; PATROL.plan = null; toast(tr('patrolNoRoute')); return false; }
+  renderPatrol(); toast(tr('patrolOn', (plan.span / 1000).toFixed(1)));
+  return true;
+}
+
+// ends a patrol; why: 'off' (a take-over key or End), 'arrived' (the last stop is reached) or 'reset' (silent)
+function stopPatrol(why) {
+  if (!PATROL.on) return;
+  PATROL.on = false; PATROL.plan = null; PATROL.st = null; PATROL.scanners = null; PATROL.fall = null; HUD.blinker = null;
+  if (PATROL_TOASTS[why]) toast(tr(PATROL_TOASTS[why]));
+  renderPatrol();
+}
+
+// The route to the next stop the car can reach from where it stands. A stop with no leg (across the Rhine, down a
+// dead-end quarter) is passed over; false once every remaining stop has been passed over, which ends the patrol.
+function planPatrolLeg() {
+  const plan = PATROL.plan;
+  while (plan.at < plan.stops.length) {
+    const route = patrolLeg(AUTOP.graph, snapToGraph(AUTOP.graph, P.x, P.z), plan.stops[plan.at]);
+    if (route) { PATROL.st = { route, s: 0, signals: routeSignals(route), stuckT: 0 }; return true; }
+    plan.at++;
+  }
+  return false;
+}
+
+// the stop the car is driving to, and the loop that stop belongs to (both counted from 1 for the panel)
+const patrolStopNo = () => Math.min(PATROL.plan.at + 1, PATROL.plan.stops.length);
+const patrolLoopNo = () => (PATROL.plan.stops[Math.min(PATROL.plan.at, PATROL.plan.stops.length - 1)].ring) + 1;
+
+// #1248's road and green surfaces as drawn, built once per run: the triangle indexes cost seconds to build
+function patrolSurfaces() {
+  return { roadAt: rolesTopAt(['road', 'roadOsm', 'motorway']), greenAt: rolesTopAt(['grass', 'field', 'meadow']) };
+}
+
+// The things to measure, each clipped to the run's own circle so a 600 m patrol does not index the whole region. The
+// circle is the plan's own `reach` (its outermost stop), not the run's `r`: where the network is sparse a stop snaps
+// far off its ideal circle, and clipping to `r + PATROL_REACH` dropped the houses, water and road around such a stop
+// from the candidate lists -- the car drove past them and they were silently never checked.
+function patrolScanners({ cx, cz }, plan) {
+  const reach = plan.reach + PATROL_REACH, inRun = (x, z) => Math.hypot(x - cx, z - cz) <= reach;
+  const houses = (L ? L.buildings : []).filter((b) => b.rect && b.ring && !CH_LM_BY_OSM.has(b.id) && inRun(b.rect[0], b.rect[1]))
+    .map((b) => ({ x: b.rect[0], z: b.rect[1], b }));
+  const decks = window.__mm.deckEndDiscDrops().map((d, i) => ({ id: `${d.id}:${i}`, x: d.end[0], z: d.end[1], drop: d.drop })).filter((e) => inRun(e.x, e.z));
+  const probes = roadProbes(eraRoads(ROADS, ERA.on)).filter((p) => inRun(p.x, p.z));
+  return {
+    houses: createScanner(houses, PATROL_REACH), water: createScanner(patrolWaterSamples(inRun), PATROL_REACH),
+    decks: createScanner(decks, PATROL_REACH), probes: createScanner(probes, PATROL_REACH),
+  };
+}
+
+// Points on a PATROL_WATER_STEP grid in open water, PATROL_SHORE away from the bank in all four directions: the
+// ground mesh makes every shore a slope up to the surface, so a sample there would find a defect that is the design.
+function patrolWaterSamples(inRun) {
+  if (!L) return [];
+  const out = [], step = PATROL_WATER_STEP, inset = PATROL_SHORE;
+  const wet = (x, z) => openWaterAt(x, z) !== null;
+  for (const w of L.water) {
+    const box = w.rings[0].reduce((a, [x, z]) => ({ x0: Math.min(a.x0, x), x1: Math.max(a.x1, x), z0: Math.min(a.z0, z), z1: Math.max(a.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+    for (let x = Math.ceil(box.x0 / step) * step; x <= box.x1; x += step) {
+      for (let z = Math.ceil(box.z0 / step) * step; z <= box.z1; z += step) {
+        if (!inRun(x, z) || !wet(x, z)) continue;
+        if (!wet(x + inset, z) || !wet(x - inset, z) || !wet(x, z + inset) || !wet(x, z - inset)) continue;
+        out.push({ x, z });
+      }
+    }
+  }
+  return out;
+}
+
+// stepCar's inputs while the patrol drives. It uses the autopilot's own rules on the leg to the next stop; where the
+// autopilot would give up, the patrol notes a finding and drives on, because its job is to cover every loop.
+// A reached stop plans the leg to the next one, the way the autopilot plans the route to a new destination.
+function patrolInputs(dt) {
+  const fx = Math.cos(P.th), fz = Math.sin(P.th);
+  const pose = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
+  const c = autoStep(PATROL.st, pose, dt);
+  if (c.status === 'arrived') { nextPatrolStop(); return null; }
+  if (c.status === 'stuck') { if (addFinding(stuckFinding(P))) { renderPatrol(); writeFindings(); } placeOnRoute(PATROL.st.s + PATROL_AHEAD); return null; }   // the panel lists it at once, as stepPatrol's own checks do
+  if (c.status === 'off-route') { if (!planPatrolLeg()) stopPatrol('arrived'); return null; }   // re-plan from where the car ended up, as autoInputs does
+  HUD.blinker = c.blinker;
+  return c;
+}
+
+// The leg is driven: count it and head for the next stop; the last one ends the patrol.
+function nextPatrolStop() {
+  PATROL.plan.driven += PATROL.st.route.len;
+  PATROL.plan.at++;
+  if (!planPatrolLeg()) { stopPatrol('arrived'); return; }
+  renderPatrolProgress();
+}
+
+// Puts the car on its leg at progress s, facing along it and at rest -- the patrol's way out of a dead end.
+function placeOnRoute(s) {
+  const route = PATROL.st.route, at = pointAt(route.pts, route.cum, s), ahead = pointAt(route.pts, route.cum, s + 2);
+  P.x = at[0]; P.z = at[1]; P.th = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]);
+  P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, 1e4); P.splash = 0;
+  PATROL.st.s = s; PATROL.st.stuckT = 0;
+  car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow();
+}
+
+// One frame of the patrol: the car's own checks every frame (a fall and a sunk body are moments, not places), the
+// things around it every PATROL_EVERY seconds.
+function stepPatrol(dt) {
+  if (!PATROL.on) return;
+  PATROL.t += dt;
+  let fresh = 0;
+  if (addFinding(PATROL.fall.step({ x: P.x, z: P.z, y: P.y, air: SHADOW_STATE.air > PATROL_AIR }))) fresh++;
+  if (addFinding(checkCarBody({ x: P.x, z: P.z, y: P.y, th: P.th, pitch: SHADOW_STATE.pitch }, (x, z) => groundH(x, z, P.y)))) fresh++;
+  if (PATROL.t >= PATROL_EVERY) { PATROL.t = 0; fresh += scanAround(); }
+  if (fresh) { renderPatrol(); writeFindings(); } else renderPatrolProgress();
+}
+
+// Every thing within PATROL_REACH of the car that has not been measured yet; the number of new findings.
+function scanAround() {
+  const { houses, water, decks, probes } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
+  let fresh = 0;
+  const note = (finding) => { if (addFinding(finding)) fresh++; };
+  houses.near(P.x, P.z, (e) => note(checkHouse(e.b, terrainH)));
+  water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: terrainH, waterAt: openWaterAt, roadAt: roadSurfH })));
+  decks.near(P.x, P.z, (e) => note(checkDeck(e)));
+  probes.near(P.x, P.z, (e) => note(checkRoadProbe(e, roadAt, greenAt)));
+  return fresh;
+}
+
+// metres driven so far: the finished legs plus the progress along the one the car is on
+const patrolDriven = () => (PATROL.plan ? PATROL.plan.driven + (PATROL.st ? PATROL.st.s : 0) : 0);
+
+const patrolReportText = () => findingsReport({ findings: PATROL.findings.list(), labels: patrolLabels(), version: window.GAME_VERSION || '0.0.0', date: new Date(), run: PATROL.run });
+
+function renderPatrol() {
+  const list = PATROL.findings.list(), counts = PATROL.findings.counts(), labels = patrolLabels();
+  $('patrol').hidden = !PATROL.on && list.length === 0;
+  $('patrolcounts').textContent = PATROL_KINDS.filter((kind) => counts[kind]).map((kind) => `${labels[kind]} ${counts[kind]}`).join(' · ') || tr('patrolNone');
+  $('patrolrows').innerHTML = list.slice(0, PATROL_ROWS).map((f) => `<div>${esc(findingLine(f, labels[f.kind]))}</div>`).join('');
+  renderPatrolProgress();
+}
+
+function renderPatrolProgress() {
+  const plan = PATROL.plan;
+  $('patrolprogress').textContent = plan
+    ? tr('patrolProgress', (patrolDriven() / 1000).toFixed(2), (plan.span / 1000).toFixed(2), patrolLoopNo(), plan.rings, patrolStopNo(), plan.stops.length)
+    : tr('patrolIdle');
+}
+
+function copyPatrol() {
+  if (!navigator.clipboard) { toast(tr('copyFailed')); return; }
+  navigator.clipboard.writeText(patrolReportText()).then(() => toast(tr('copied')), () => toast(tr('copyFailed')));
+}
+
+function clearPatrol() {
+  PATROL.findings = createFindings();
+  try { localStorage.removeItem(PATROL_STORE); } catch (e) { /* nothing kept, nothing to remove */ }
+  renderPatrol();
+}
 // #10: F takes off from the car's spot and lands the car on the nearest jumpable road below (not a jump: the flight already marks the run). R, J, the map and Start end a flight through resetCar
 const raceBlocksSwitch = () => { if (!raceLocksSwitch(NET.race) && !NFLAG.flagLocksSwitch(NET.flag)) return false; toast(tr('mpNoSwitch')); return true; };   // #1115: no heli, loco or walking in a network race; #1164: the same lock while a Fahnenklau game runs
 function toggleFly() { if (WRECK_S.on) return; if (FLY.on) land(); else if (!raceBlocksSwitch()) takeOff(); }
@@ -5277,7 +5535,7 @@ const belowRoof = () => isRingLevel(LEVELS.id) || LEVELS.ceilingAt(P.x, P.z) !==
 const flyZone = () => LIFT_RIDE.busy ? 'lift' : LEVELS.isSurface() ? (roofedAt(P.x, P.z) ? 'roofed' : 'open') : belowRoof() ? 'tunnel' : 'room';
 const heliGround = (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id);   // #277: the room's helicopter lands on the room floor, not the surface terrain
 function takeOff() { if (!flyAllowed(LEVELS.id, flyZone())) { toast(tr('hideoutNoSky')); return; }   // #102: no sky under the hill
-  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, heliGround(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
+  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, heliGround(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
 function land() { if (!LEVELS.isSurface()) { P.safe = [P.x, P.z, P.th]; resetCar(); toast(tr('heliLanded')); return; }   // the room: down onto its floor right here
   const spot = landingSpot(nearestJumpable(P.x, P.z)); if (!spot) { toast(tr('heliNoRoad')); return; } P.safe = [spot.x, spot.z, spot.th]; resetCar(); toast(tr('heliLanded')); }
 // #202 on foot (Z): FOOT is the walker's state and P is the walker (so map, compass and HUD follow, as for the helicopter);
@@ -5334,6 +5592,7 @@ function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, d
 // > a parked depot vehicle (#553) > a stop's timetable board (#801); in the car E is the depot's board action or that board
 function contextAction() {
   if (PLANE.on) return null;   // #1430: nothing to board, read or open from the air -- E (and the touch E) only gets out
+  if (FLY.on) return null;   // #762: E is strafe right in the air -- no boarding, timetable or calendar from the sky
   if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
   return depotNear() || planeNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
 }
@@ -5551,7 +5810,7 @@ function footBlocks(o, x, z, y, under) {
   if (o.bridge) return y >= (o.y0 ?? 0.4);
   if (y >= o.h - 0.05) return false;
   if (buriedSolid(o, terrainH(x, z))) return false;   // #1200
-  return !(o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z)));
+  return !(o.forest && (inCrossingCorridor(x, z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z))));   // #1686: a crossing's ends lie in the bank woods too
 }
 const footSolids = (x, z) => [...gridQuery(OBB_GRID, x, z, WALKER.radius + 2)].filter(o => !o.off && !o.carOnly && !(o.bodenacker6 && INT.bodyOff) && !(o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)).concat((FOOT.car ? [parked()] : []), POSTAUTO.colliders);   // #567: carOnly colliders (the Plattform core) are not the walker's; #500: Postautos too
 function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInside(); if (waterLevelAt(x, z, y) !== null) return false; return !footSolids(x, z).some(o => footBlocks(o, x, z, y, under) && colliderPush(o, x, z, WALKER.radius)); }
@@ -5845,8 +6104,8 @@ function adoptPontoon(ds) {
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
 function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.decks.size ? { ds: [...PONTOON.decks].map(([o, e]) => ({ o, ...deckToWire(e.deck) })) } : {}) }); }
 function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.z), floor = heliFloor(ground, gridQuery(OBB_GRID, P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = LEVELS.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
-  const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
-  P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; FLY.v = s.v; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
+  const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
+  P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v - Math.sin(s.th) * s.u; P.vz = Math.sin(s.th) * s.v + Math.cos(s.th) * s.u; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
   if (room) { const c = roomFlyClamp(P.x, P.y, P.z, room); P.x = c.x; P.z = c.z; P.y = c.y; }
   heli.position.set(P.x, P.y + heliBob(FLY.t), P.z); heli.rotation.set(s.roll, -P.th, -s.pitch); rotor.rotation.y += dt * 24; flames.visible = false; }
 // test hooks (tests): put the car somewhere and read its state
@@ -5945,7 +6204,8 @@ window.__mm.naviSim = (secs) => { for (let i = 0; i < secs * 60; i++) stepNavi(1
 // The Navi only reads the car, so no physics is needed; `seen` collects every 'type:kind' the panel would have shown.
 window.__mm.naviWalk = (stepM = 20, maxSteps = 500) => { const seen = []; let n = 0; for (; n < maxSteps && NAVIS.on; n++) { const r = NAVIS.route, s = Math.min(r.len, NAVIS.st.s + stepM), [x, z] = pointAt(r.pts, r.cum, s); window.__mm.place(x, z); stepNavi(1 / 60); if (NAVIS.last) { const d = naviDescribe(NAVIS.last); seen.push(d.type + ':' + (d.kind || '')); } } return { ...window.__mm.navi(), seen: [...new Set(seen)], steps: n }; };
 window.__mm.nearestRoad = (x, z) => nearestJumpable(x, z);
-window.__mm.fly = () => ({ on: FLY.on, x: P.x, y: P.y, z: P.z, th: P.th, v: FLY.v, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, drawnPitch: -heli.rotation.z, drawnRoll: heli.rotation.x, ground: groundH(P.x, P.z, 1e4), heliVisible: heli.visible, carVisible: car.visible, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } });
+window.__mm.fly = () => ({ on: FLY.on, x: P.x, y: P.y, z: P.z, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, drawnPitch: -heli.rotation.z, drawnRoll: heli.rotation.x, ground: groundH(P.x, P.z, 1e4), heliVisible: heli.visible, carVisible: car.visible, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } });
+window.__mm.contextAction = () => contextAction();   // #762: E in flight must answer null, for the test
 window.__mm.flySim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) stepFly(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.fly(); };
 window.__mm.foot = () => ({ on: FOOT.on, hover: FOOT.hover, x: P.x, y: P.y, z: P.z, th: P.th, pitch: FOOT.pitch, eye: FOOT.eye && { ...FOOT.eye }, car: FOOT.car && { ...FOOT.car }, carVisible: car.visible, carMesh: { x: car.position.x, z: car.position.z }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, ground: groundH(P.x, P.z, P.y) });
 // #462: the steam loco's state, as the tests see it
@@ -5981,6 +6241,7 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
+window.__mm.futureCrossings = () => ({ on: FUTURE.on, solids: CROSS.solids.length, solidsOn: CROSS.solids.filter(o => !o.off).length, inside: CROSS.solids.some(o => !o.off && solidHolds(o, P.x, P.z)), decks: FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, hw: d.hw, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, rampNear: d.rampNear, rampFar: d.rampFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly })) });   // #1686
 // #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
 // (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
 // nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.
@@ -6006,7 +6267,7 @@ window.__mm.cableView = () => {
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
 };
 window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
-window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
+window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, sheave: CABLE.handle ? (() => { const p = CABLE.handle.sheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
   const longest = (list, pts) => list.reduce((a, c) => !a || polylineLength(pts(c)) > polylineLength(pts(a)) ? c : a, null), mid = (p) => pointAtLength(p, polylineLength(p) / 2);
@@ -6299,7 +6560,7 @@ const YAW_GAIN = 1.0, YAW_CLAMP = 0.05;
 // steering turns the car the other way in reverse; across a standstill of the forward speed it fades through zero instead of
 // flipping, or a car sliding sideways (handbrake turn: forward speed ~0) flips its own sign with each step and shakes left-right
 const STEER_FADE = 2;   // m/s
-function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z))) continue; /* #100: the pontoon's ends lie in the woods */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
+function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && (inCrossingCorridor(P.x, P.z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z)))) continue; /* #100: the pontoon's ends lie in the woods; #1686: so do a planned Rhine crossing's */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
 function stepCar(dt) {
   LIGHTS.braking = false;   // #230: reset every step so it never sticks (airborne, flying, coasting)
   if (LIFT_RIDE.busy) { P.vx = P.vz = P.vy = 0; car.position.set(P.x, P.y, P.z); return; }   // #277: input is locked for the ride
@@ -6327,8 +6588,8 @@ function stepCar(dt) {
   // toast(tr('fishes')): the Midtown Madness homage, in the game language (#9). #101: no reset -- the car sinks onto the bed (gh2, see groundH)
   // at UW.sink, braked by the water, and once down it lies on the bed and follows it down AND up (the shelf back to the shore)
   if (wl !== null) { if (P.splash === 0) { SFX.splash(); P.hinted = false; } const was = P.splash; P.splash += dt; P.vy = 0; if (P.y > gh2 + 0.15) { const k = Math.exp(-UW.drag * dt); P.vx *= k; P.vz *= k; P.y = Math.max(P.y - UW.sink * dt, gh2); } else P.y = gh2; if (was < 0.35 && P.splash >= 0.35) toast(tr('fishes'), TOAST_S.event); if (!P.hinted && P.splash >= UW.hintAt) { P.hinted = true; toast(tr('underwaterHint'), TOAST_S.event); } }
-  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { if (landingHurts(P.vy)) { const s = impactStrength(-P.vy); crashHit(s); SFX.crash(s); } P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - groundH(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
-  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { P.y = gh2; P.vy = 0; } if (LEVELS.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !onBridge(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
+  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - groundH(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
+  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (LEVELS.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !onBridge(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
   if (KNOCK) { const sl = KNOCK.step(); if (sl) { P.vx *= 1 - sl; P.vz *= 1 - sl; } }   // #415: knocked-over props go first, so their colliders are off for this step
   { const rig = car.userData.trailer; if (rig) swingTrailer(rig, vf, (P.th - th0) / dt, dt); }   // #1103: the truck's yaw over this step turns the trailer
   collide(carRadius());
@@ -6365,7 +6626,10 @@ function cycleCamera(dir = 1) { camView = nextView(camView, dir, CAM_VIEWS.lengt
 // camera too, not only its target; with the car up on the hill the camera stays where it is
 function underCeiling(x, z, y) { const lid = LEVELS.isSurface() ? (caveInside() ? ceilingH(x, z) : null) : LEVELS.ceilingAt(x, z); return lid === null ? y : Math.min(y, lid - 1); }
 // #10 / #731: one heli chase cam, close and level behind the helicopter, eased in its frame (slop-newyork); C does nothing while flying
-function flyCamera(dt) { if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, P.th); const c = FLY.cam = heliChaseStep(FLY.cam, P, P.th, FLY.v, dt);
+// #762: s = -1 while B is held -- the chase cam in front of the machine looking back; snap on the change so it never swings through it
+function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
+  if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, th); else if (snap) FLY.cam = heliChaseSnap(P, th, FLY.v);
+  const c = FLY.cam = heliChaseStep(FLY.cam, P, th, FLY.v, dt);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam; C does nothing in it. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up
 function planeCamera(dt) { if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, P.th, PLANE_CAM); const c = PLANE.cam = heliChaseStep(PLANE.cam, P, P.th, PLANE.st.v, dt, PLANE_CAM);
@@ -6388,7 +6652,7 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
     if (!fb) { stopFollow(); toast(tr('dbgPaGone')); }
     else { const fp = busPose(fb.route, fb.s), fc = chaseCam(fp), fy = fb.y ?? 0; camPos.set(fc.x, fy + fc.y, fc.z); camera.position.copy(camPos); camera.lookAt(fp.x, fy + 2, fp.z); camTail(); return; }
   }
-  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt); else if (FLY.on) flyCamera(dt); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
+  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt); else if (FLY.on) flyCamera(dt, s, snap); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
     if (v.k === 'cockpit' && chairOn()) SWAY_S = stepSway(SWAY_S, { steer: WHEEL_STATE.yaw, speed }, dt);   // #463: the chair sways gently, camera only -- driving is unchanged
     camera.lookAt(P.x + fx * 40 * s + rx * es, P.y + ey - 1.2 + (v.k === 'cockpit' && chairOn() ? SWAY_S.pitch : 0), P.z + fz * 40 * s + rz * es);
     if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll); }
@@ -9390,6 +9654,7 @@ function setFuture(on) {
   FUTURE.on = want; FUTURE.group.visible = want;
   for (const o of FUTURE.solids) o.off = !want;
   for (const g of FUTURE.present) g.visible = !want;
+  PRESENT_TREES.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
@@ -9837,6 +10102,25 @@ function compileLooks(root) {
 }
 window.__mm.buildingTop = (id) => BUILDING_TOP.get(id) ?? null;   // #1200
 window.__mm.sim = (x, z, th, v, secs, hold = ['KeyW'], y = null, props = false) => { P.x = x; P.z = z; P.th = th; P.vx = v * Math.cos(th); P.vz = v * Math.sin(th); P.vy = 0; P.y = y ?? groundH(x, z, 1e4); P.splash = 0; for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) { stepCar(1 / 60); stepLift(1 / 60); if (props && KNOCK) KNOCK.animate(1 / 60); stepTyres(1 / 60); /* #428: knocked props move while the car drives */ } for (const k of hold) keys[k] = false; return { x: P.x, z: P.z, y: P.y, th: P.th, speed: Math.hypot(P.vx, P.vz), bridge: isDeck(onBridge(P.x, P.z, P.y)) }; };
+// #1698: the patrol's panel and its test hook, wired once the world is built -- ?patrol=1 then starts a run.
+// patrolSim steps the car and the patrol without a rendered frame, the way autoSim does for the autopilot.
+$('patrolcopy').onclick = copyPatrol;
+$('patrolclear').onclick = () => { if (confirm(tr('patrolClearAsk'))) clearPatrol(); };
+$('patrolend').onclick = () => stopPatrol('off');
+addEventListener('gg-langchange', () => { if (!$('patrol').hidden) renderPatrol(); });
+renderPatrol();
+window.__mm.patrol = {
+  get running() { return PATROL.on; },
+  get progress() { return patrolDriven(); },
+  get span() { return PATROL.plan ? PATROL.plan.span : 0; },
+  get stops() { return PATROL.plan ? PATROL.plan.stops.length : 0; },
+  get findings() { return PATROL.findings.list(); },
+  get counts() { return PATROL.findings.counts(); },
+  start: (opts = {}) => startPatrol(opts), stop: () => stopPatrol('off'),
+  report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
+};
+window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
+{ const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
@@ -9844,7 +10128,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {

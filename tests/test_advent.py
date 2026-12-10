@@ -52,7 +52,7 @@ def test_tree_calendar_opens_due_doors_only(server):
         c = page.evaluate("() => window.__mm.car()")
         assert math.hypot(c["x"] - 490, c["z"] - 170) < 30, c   # the J landing is on the service road, 23 m off the trunk
         assert page.evaluate(ADVENT)["near"] is False
-        page.evaluate("() => window.__mm.place(502, 170, 1.5)")   # then drive up to the tree: within the 14 m reach
+        page.evaluate("() => window.__mm.place(502, 170, 1.5)")   # then drive up to the tree: within the 18 m reach
         page.wait_for_function("() => window.__mm.advent().near", timeout=60000)
         page.keyboard.press("KeyE")
         page.wait_for_function("() => !document.querySelector('#advent').hidden", timeout=60000)

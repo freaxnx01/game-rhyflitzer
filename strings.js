@@ -237,6 +237,9 @@ const en = {
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
   cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
+  // #1686: one board at each planned Rhine crossing -- the plan it comes from, and that the position is only approximate
+  crossingBoardA: 'Rhine bridge Sisseln · planned, cantonal structure plan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · position approximate',
+  crossingBoardB: 'Rhine crossing Stein–Bad Säckingen · buses, bikes and pedestrians only · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · planned, position approximate',
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -506,6 +509,7 @@ const en = {
   borderText: 'Re-surveyed by swisstopo and the Landratsamt Waldshut. The Fridolinsinsel now lies entirely in Germany. State treaty Konstanz–Basel: consultation 2025.',
   borderSources: 'Sources',
   keyHeli: 'helicopter: take off · land (Space climbs, Shift sinks)',
+  keyHeliStrafe: 'helicopter: fly sideways, the nose stays (hold)',
   keyFoot: 'get out · back in. On foot: W/S walk, A/D sidestep, ←/→ or the mouse turn, F hover on/off, Space up (hover) or jump, Shift down, N (hold) twice as fast',
   keyZoom: 'zoom the map 1× · 2× · 4× · 8× (or the mouse wheel over it) · double-click or double-tap the map: put the car on the road there',
   keyTrip: 'reset the trip odometer',
@@ -596,7 +600,7 @@ const en = {
   creditKnight: '3D model „KITT - Knight Rider" by thenerdybirdy (Sketchfab), CC BY 4.0; rescaled, plain interior materials, the number plate removed, the scanner light rebuilt to sweep',
   creditPlattform: 'Plattform Sisslerfeld: measurements courtesy of Verein Plattform Sisslerfeld (construction Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582: the link; the line below names the other sources
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan. Cable car: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (studied 2023, dropped 2026; in the game it runs anyway).',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan. Cable car: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (studied 2023, dropped 2026; in the game it runs anyway). Rhine crossings: positions read off the \u201eZielbild Mobilität“ (Regionaler Sachplan Sisslerfeld 2024) in the same report; no alignment is published yet, so both are approximate.',
   // ---- #509 About ----
   aboutBtn: 'About',
   // ---- #842 Settings ----
@@ -892,6 +896,27 @@ const en = {
   autoNoRoute: 'No route from here',
   autoNoWorld: 'Autopilot needs the OSM world',
   autoLine: (n, km) => `AUTOPILOT → ${n} · ${km} km`,
+  // ---- patrol mode (#1698): ?patrol=1 drives the roads on its own and lists what looks wrong ----
+  patrolTitle: 'Patrol',
+  patrolOn: (km) => `Patrol running · ${km} km of roads`,
+  patrolOff: 'Patrol ended — you drive',
+  patrolDone: 'Patrol done — every loop driven',
+  patrolNoRoute: 'No patrol route from here',
+  patrolNoWorld: 'The patrol needs the OSM world',
+  patrolProgress: (done, total, loop, loops, stop, stops) => `${done} of ${total} km · loop ${loop}/${loops} · stop ${stop}/${stops}`,
+  patrolIdle: 'Not running',
+  patrolNone: 'Nothing found',
+  patrolCopy: 'Copy findings',
+  patrolClear: 'Clear list',
+  patrolClearAsk: 'Delete every finding, here and in storage?',
+  patrolEnd: 'End',
+  patrolHouse: 'House floats',
+  patrolWater: 'Ground in the water',
+  patrolDeck: 'Bridge step',
+  patrolRoad: 'Grass over the road',
+  patrolFall: 'Car falls',
+  patrolSunk: 'Car sinks in',
+  patrolStuck: 'Car is stuck',
   // ---- Blitz (#128) ----
   blitz: 'Blitz',
   modeBlitz: 'Blitz · Hochrhein',
@@ -1285,6 +1310,9 @@ const de = {
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
   cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
+  // #1686
+  crossingBoardA: 'Rheinbrücke Sisseln · geplant, kantonaler Richtplan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · Lage geschätzt',
+  crossingBoardB: 'Rheinquerung Stein–Bad Säckingen · nur Bus, Velo und Fussgänger · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · geplant, Lage geschätzt',
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -1552,6 +1580,7 @@ const de = {
   borderText: 'Neu vermessen von swisstopo und dem Landratsamt Waldshut. Die Fridolinsinsel liegt jetzt ganz in Deutschland. Staatsvertrag Konstanz–Basel: Vernehmlassung 2025.',
   borderSources: 'Quellen',
   keyHeli: 'Helikopter: abheben · landen (Leertaste steigt, Shift sinkt)',
+  keyHeliStrafe: 'Helikopter: seitwärts fliegen, die Nase bleibt (halten)',
   keyFoot: 'aussteigen · einsteigen. Zu Fuss: W/S gehen, A/D seitwärts, ←/→ oder die Maus drehen, F Schweben ein/aus, Leertaste hoch (Schweben) oder springen, Shift runter, N (halten) doppelt so schnell',
   keyZoom: 'Karte zoomen 1× · 2× · 4× · 8× (oder Mausrad darüber) · Doppelklick oder Doppeltipp auf die Karte: Auto dort auf die Strasse setzen',
   keyTrip: 'Tageskilometer zurücksetzen',
@@ -1642,7 +1671,7 @@ const de = {
   creditKnight: '3D-Modell „KITT - Knight Rider" von thenerdybirdy (Sketchfab), CC BY 4.0; neu skaliert, schlichte Materialien im Innenraum, Nummernschild entfernt, das Lauflicht neu aufgebaut, damit es hin und her läuft',
   creditPlattform: 'Plattform Sisslerfeld: Masse freundlicherweise zur Verfügung gestellt vom Verein Plattform Sisslerfeld (Bau Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung. Seilbahn: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (2023 geprüft, 2026 verworfen; im Spiel fährt sie trotzdem).',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung. Seilbahn: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (2023 geprüft, 2026 verworfen; im Spiel fährt sie trotzdem). Rheinquerungen: Lage aus dem \u201eZielbild Mobilität“ (Regionaler Sachplan Sisslerfeld 2024) im selben Bericht; eine Linienführung ist noch nicht publiziert, beide sind geschätzt.',
   // ---- #509 Über ----
   aboutBtn: 'Über',
   // ---- #842 Einstellungen ----
@@ -1936,6 +1965,27 @@ const de = {
   autoNoRoute: 'Keine Route von hier',
   autoNoWorld: 'Autopilot braucht die OSM-Welt',
   autoLine: (n, km) => `AUTOPILOT → ${n} · ${km} km`,
+  // ---- Patrouille (#1698) ----
+  patrolTitle: 'Patrouille',
+  patrolOn: (km) => `Patrouille läuft · ${km} km Strassen`,
+  patrolOff: 'Patrouille beendet — selbst fahren',
+  patrolDone: 'Patrouille fertig — alle Runden gefahren',
+  patrolNoRoute: 'Keine Patrouillen-Route von hier',
+  patrolNoWorld: 'Die Patrouille braucht die OSM-Welt',
+  patrolProgress: (done, total, loop, loops, stop, stops) => `${done} von ${total} km · Runde ${loop}/${loops} · Halt ${stop}/${stops}`,
+  patrolIdle: 'Läuft nicht',
+  patrolNone: 'Nichts gefunden',
+  patrolCopy: 'Funde kopieren',
+  patrolClear: 'Liste leeren',
+  patrolClearAsk: 'Alle Funde löschen, hier und im Speicher?',
+  patrolEnd: 'Ende',
+  patrolHouse: 'Haus schwebt',
+  patrolWater: 'Gelände im Wasser',
+  patrolDeck: 'Brückenstufe',
+  patrolRoad: 'Gras über der Strasse',
+  patrolFall: 'Auto stürzt',
+  patrolSunk: 'Auto versinkt',
+  patrolStuck: 'Auto steckt fest',
   // ---- Blitz (#128) ----
   blitz: 'Blitz',
   modeBlitz: 'Blitz · Hochrhein',
