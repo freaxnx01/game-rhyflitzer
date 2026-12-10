@@ -23,6 +23,9 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #tl{left:16px;top:calc(16px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px;min-width:200px}
 #tl .mode{font-size:16px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel-l)}
 #tl .cps{font-size:22px;font-weight:800;font-style:italic;color:var(--sun);line-height:1}
+#giftchips{display:flex;flex-wrap:wrap;gap:4px 6px}#giftchips[hidden]{display:none}   /* #1727: a wrapping row inside the plate, so it can never overlap another HUD part */
+#giftchips .chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:2px solid var(--steel-l);border-radius:12px;background:rgba(20,23,29,.82);color:var(--cream);font-size:13px;font-weight:800;line-height:1.3;white-space:nowrap}
+#giftchips .chip b{font-weight:800;color:var(--sun);min-width:2.6em;text-align:right}
 #pips{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}
 #pips div{height:14px;background:#2a2e38;border:2px solid var(--steel)}
 #pips div.on{background:var(--sun);border-color:var(--ink)}
@@ -422,6 +425,7 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
 }
 @media (pointer:coarse) and (max-height:500px){
   #tl{padding-top:3px;padding-bottom:3px;gap:4px}   /* the mission plate stays above the middle band (30 % of 360 px) */
+  #giftchips .chip{font-size:11px;padding:0 6px}
   :root{--tlbottom:102px}
   #touch button#tMenu{left:calc(16px + env(safe-area-inset-left,0px));top:calc(var(--tlbottom) + 8px + env(safe-area-inset-top,0px));bottom:auto}
   #touch button#tE{left:calc(72px + env(safe-area-inset-left,0px));top:calc(var(--tlbottom) + 8px + env(safe-area-inset-top,0px));bottom:auto}
@@ -623,6 +627,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div class="cps" id="knockrow" style="display:none"><span data-i18n="knockedLabel">knocked over</span>: <span id="knockn">0</span></div>
     <div class="cps" id="nitrorow" hidden><span data-i18n="nitroLabel">Nitro</span> <span class="nitrobar"><i id="nitrofill"></i></span></div>   <!-- #657: the tank level, only where the tank applies; .low while the boost is locked out -->
     <div id="pips"><div></div><div></div><div></div><div></div><div></div></div>
+    <div id="giftchips" hidden></div>   <!-- #1727: one chip per running Advent gift, filled by renderGiftChips -->
   </div>
   <div id="tc">
     <div id="keybar" aria-hidden="true"></div>
