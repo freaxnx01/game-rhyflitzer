@@ -167,3 +167,98 @@ def test_a_browser_on_this_machine_is_local():
 
 def test_a_browser_on_the_lan_is_remote():
     assert gpu_browser.is_remote("http://192.168.1.120:9223")
+
+
+# PW_CDP_FALLBACKS: a second GPU browser when the first is down; never a local launch
+
+def test_fallbacks_come_from_the_environment_comma_separated():
+    assert gpu_browser.fallbacks_from({}) == []
+    assert gpu_browser.fallbacks_from({"PW_CDP_FALLBACKS": ""}) == []
+    assert gpu_browser.fallbacks_from({"PW_CDP_FALLBACKS": " http://a:1 , ,http://b:2,"}) == ["http://a:1", "http://b:2"]
+
+
+def test_resolve_endpoint_noFallbackSet_behavesAsBefore():
+    env = {"PW_CDP_ENDPOINT": "http://gpu:9223"}
+    assert gpu_browser.resolve_endpoint(env, probe=lambda e: True) == ("http://gpu:9223", None)
+    endpoint, warning = gpu_browser.resolve_endpoint(env, probe=lambda e: False)
+    assert endpoint is None and "local browser" in warning
+
+
+def test_resolve_endpoint_primaryUp_ignoresFallbacks():
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2"}
+    assert gpu_browser.resolve_endpoint(env, probe=lambda e: True) == ("http://a:1", None)
+
+
+def test_resolve_endpoint_primaryDown_usesFirstReachableFallback():
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2,http://c:3"}
+    endpoint, warning = gpu_browser.resolve_endpoint(env, probe=lambda e: e == "http://c:3")
+    assert endpoint == "http://c:3" and "fallback" in warning
+
+
+def test_resolve_endpoint_allDown_raises_instead_of_going_local():
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2"}
+    with pytest.raises(gpu_browser.NoGpuBrowser):
+        gpu_browser.resolve_endpoint(env, probe=lambda e: False)
+
+
+class _PerEndpointType(_FakeBrowserType):
+    """connect_over_cdp that fails for the endpoints in `down`."""
+    def __init__(self, down=(), up=None):
+        super().__init__("chromium")
+        self.down, self.up, self.tried = set(down), up, []
+
+    def connect_over_cdp(self, endpoint, timeout=None):
+        self.tried.append(endpoint)
+        if endpoint in self.down or (self.up is not None and endpoint not in self.up):
+            raise PlaywrightError("connect failed")
+        return f"browser at {endpoint}"
+
+
+def _launch_with(fallbacks, up, restart=None, calls=None):
+    def run(command):
+        calls.append(command)
+    return gpu_browser.remote_launch("http://a:1", original=lambda self, *a, **k: "local browser", restart=restart,
+                                     probe=lambda e: e in up, run=run, sleep=lambda s: None, fallbacks=fallbacks)
+
+
+def test_connect_firstDown_usesFallback():
+    chromium = _PerEndpointType(up={"http://b:2"})
+    launch = _launch_with(["http://b:2"], up={"http://b:2"}, calls=[])
+    assert launch(chromium) == "browser at http://b:2"
+    assert chromium.tried[-1] == "http://b:2"
+
+
+def test_connect_firstConnectFails_usesFallback_after_one_restart():
+    calls, chromium = [], _PerEndpointType(down={"http://a:1"})
+    launch = _launch_with(["http://b:2"], up={"http://a:1", "http://b:2"}, restart="restart-chrome", calls=calls)
+    assert launch(chromium) == "browser at http://b:2"
+    assert calls == ["restart-chrome"] and chromium.tried == ["http://a:1", "http://a:1", "http://b:2"]
+
+
+def test_connect_allDown_raises_and_never_launches_locally():
+    chromium = _PerEndpointType(up=set())
+    launch = _launch_with(["http://b:2"], up=set(), calls=[])
+    with pytest.raises(gpu_browser.NoGpuBrowser):
+        launch(chromium)
+    assert "http://b:2" not in chromium.tried
+
+
+def test_connect_noFallbackSet_behavesAsBefore():
+    chromium = _PerEndpointType(down={"http://a:1"})
+    with pytest.raises(PlaywrightError):
+        _launch_with([], up={"http://a:1"}, restart="restart-chrome", calls=[])(chromium)
+    assert chromium.tried == ["http://a:1", "http://a:1"]
+
+
+def test_connect_fallbackStaysFirstForLaterTests():
+    chromium = _PerEndpointType(up={"http://b:2"})
+    launch = _launch_with(["http://b:2"], up={"http://b:2"}, calls=[])
+    launch(chromium)
+    chromium.tried.clear()
+    assert launch(chromium) == "browser at http://b:2"
+    assert chromium.tried == ["http://b:2"]
+
+
+def test_connect_otherBrowserTypes_stayLocal():
+    firefox = _FakeBrowserType("firefox")
+    assert _launch_with(["http://b:2"], up=set(), calls=[])(firefox) == "local browser"

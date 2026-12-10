@@ -1,0 +1,149 @@
+"""#1686: the two planned Rhine crossings of the future mode „Sisslerfeld morgen" (phase 2 of #582).
+They exist only while the future state is on, the car drives both of them on the deck surface, and today's world
+is untouched. OSM world with the real terrain. Slow (Playwright): run in the foreground."""
+import math
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
+needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+READY = ("() => window.__mm && window.__mm.futureCrossings && window.__mm.sim"
+         " && document.querySelector('#worldstatus')?.textContent")
+T = 300000
+# where the car starts its drive: a point on each crossing's south approach, and how far down the chain it must get
+DRIVES = {"sisseln": {"at": (1358.9, -172.0), "past": -705.0, "secs": 45},
+          "stein": {"at": (-844.1, -334.0), "past": -800.0, "secs": 45}}
+
+
+def boot(p, server):
+    b = p.chromium.launch(args=ARGS)
+    page = b.new_page(viewport={"width": 1280, "height": 720})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{server}/index.html")
+    page.wait_for_function(READY, timeout=T)
+    assert page.evaluate("() => window.__mm.layout") == "osm"
+    page.click("#startbtn")
+    page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+    return b, page, errors
+
+
+def decks(page):
+    return {d["id"]: d for d in page.evaluate("() => window.__mm.futureCrossings().decks")}
+
+
+def surface_at(d, t):
+    """pontoon.js pontoonSurfaceAt, so the test knows what height the deck owes the car at t."""
+    u = max(0.0, min(d["len"], t))
+    if u < d["rampNear"]:
+        return d["hNear"] + (d["deckH"] - d["hNear"]) * (u / d["rampNear"])
+    if u > d["len"] - d["rampFar"]:
+        return d["hFar"] + (d["deckH"] - d["hFar"]) * ((d["len"] - u) / d["rampFar"])
+    return d["deckH"]
+
+
+def along(d, x, z):
+    return (x - d["a"][0]) * (d["b"][0] - d["a"][0]) / d["len"] + (z - d["a"][1]) * (d["b"][1] - d["a"][1]) / d["len"]
+
+
+def middle(d):
+    return (d["a"][0] + d["b"][0]) / 2, (d["a"][1] + d["b"][1]) / 2
+
+
+def ground(page, x, z):
+    return page.evaluate("([x, z]) => window.__mm.ground(x, z, 1e4)", [x, z])
+
+
+def drive(page, x, z, th, past, secs, step=0.25):
+    """Hold the gas from (x, z) and report every quarter second: the car's spot, its height and its deck.
+    The drive stops the moment it is past `past` -- driving on for another kilometre only wrecks the car."""
+    return page.evaluate(
+        """([x, z, th, past, secs, step]) => { window.__mm.place(x, z, th); const out = [];
+            for (let i = 0; i < secs / step; i++) { window.__mm.step(step, ['KeyW']); const c = window.__mm.car();
+              out.push([c.x, c.z, c.y, c.bridge]); if (c.z <= past) break; }
+            return out; }""",
+        [x, z, th, past, secs, step])
+
+
+@needs_world
+def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            page.evaluate("() => window.__mm.setFuture(false)")
+            off = page.evaluate("() => window.__mm.futureCrossings()")
+            ds = decks(page)
+            bed = {i: ground(page, *middle(d)) for i, d in ds.items()}
+            page.evaluate("() => window.__mm.setFuture(true)")
+            on = page.evaluate("() => window.__mm.futureCrossings()")
+            deck = {i: ground(page, *middle(d)) for i, d in ds.items()}
+            runs = {}
+            for i, d in ds.items():
+                x, z = DRIVES[i]["at"]
+                th = math.atan2(d["a"][1] - z, d["a"][0] - x)   # down the approach, towards the deck's near end
+                runs[i] = drive(page, x, z, th, DRIVES[i]["past"], DRIVES[i]["secs"])
+            page.evaluate("() => window.__mm.setFuture(false)")
+            back = {i: ground(page, *middle(d)) for i, d in ds.items()}
+            after = page.evaluate("() => window.__mm.futureCrossings()")
+        finally:
+            b.close()
+
+    assert sorted(ds) == ["sisseln", "stein"], ds
+    assert ds["stein"]["busOnly"] is True and ds["sisseln"]["busOnly"] is False, ds   # B is the bus/bike/foot one
+    assert off["on"] is False and off["solidsOn"] == 0 and off["solids"] > 0, off
+    assert on["on"] is True and on["solidsOn"] == on["solids"], on
+    assert after == off, (after, off)
+
+    for i, d in ds.items():
+        # today the deck middle is the river bed, far below the deck; the future puts the deck there and takes it away again
+        assert bed[i] < d["deckH"] - 3, (i, bed[i], d["deckH"])
+        assert abs(deck[i] - d["deckH"]) < 0.1, (i, deck[i], d["deckH"])
+        assert back[i] == bed[i], (i, back[i], bed[i])
+
+        run = runs[i]
+        assert min(z for _, z, _, _ in run) <= DRIVES[i]["past"], (i, min(z for _, z, _, _ in run))
+        # everywhere the car was over the span it stood on the deck surface, not in the water
+        on_span = [(x, z, y, br) for x, z, y, br in run if 5 <= along(d, x, z) <= d["len"] - 5]
+        assert len(on_span) > 20, (i, len(on_span))
+        for x, z, y, br in on_span:
+            assert br is True, (i, x, z, y, "not on the deck")
+            assert abs(y - surface_at(d, along(d, x, z))) < 0.6, (i, x, z, y, surface_at(d, along(d, x, z)))
+    assert errors == []
+
+
+#  per 20 m of each deck and each side: is the parapet there solid, and does the deck centre carry the car?
+PARAPET_PROBES = """(ds) => { const out = [];
+  for (const d of ds) for (const s of [-1, 1]) for (let t = 0; t <= d.len; t += 20) {
+    const ux = (d.b[0] - d.a[0]) / d.len, uz = (d.b[1] - d.a[1]) / d.len, o = s * (d.hw + 0.4);
+    const cx = d.a[0] + ux * t, cz = d.a[1] + uz * t, x = cx - uz * o, z = cz + ux * o;
+    window.__mm.place(x, z);
+    out.push([x, z, window.__mm.futureCrossings().inside, !!window.__mm.probe(cx, cz).bridge]);
+  }
+  return out; }"""
+
+
+@needs_world
+def test_the_crossings_leave_todays_world_alone(server):
+    """On every parapet line of both decks: today nothing is solid and nothing is a deck, in the future both are."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            ds = list(decks(page).values())
+            page.evaluate("() => window.__mm.setFuture(false)")
+            today = page.evaluate(PARAPET_PROBES, ds)
+            visible = page.evaluate("() => window.__mm.future().visible")
+            page.evaluate("() => window.__mm.setFuture(true)")
+            future = page.evaluate(PARAPET_PROBES, ds)
+        finally:
+            b.close()
+    assert visible is False
+    assert len(today) > 40, len(today)
+    for x, z, inside, bridge in today:
+        assert inside is False, (x, z, "a parapet is solid in today's world")
+        assert bridge is False, (x, z, "a deck carries the car in today's world")
+    assert all(bridge for *_, bridge in future), future                     # in the future the whole deck carries the car
+    assert sum(1 for _, _, inside, _ in future if inside) > len(future) / 2, future   # and the parapets are back
+    assert errors == []

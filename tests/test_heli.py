@@ -239,3 +239,44 @@ def test_the_chase_camera_sits_close_behind_and_does_not_trail(server):
         page.keyboard.up("KeyW")
         b.close()
     assert 10 < a < 40 and abs(a - c) < 1.5, (a, c)
+
+
+def test_q_and_e_slide_sideways_without_turning(server):
+    """#762: E slides right, Q left; the nose (th) stays."""
+    with sync_playwright() as p:
+        b, page = open_hand(p, server)
+        page.click("#startbtn")
+        s0 = take_off(page)
+        right = fly_sim(page, 2, ["KeyE"])
+        left = fly_sim(page, 4, ["KeyQ"])
+        b.close()
+    side = lambda s: -(s["x"] - s0["x"]) * math.sin(s0["th"]) + (s["z"] - s0["z"]) * math.cos(s0["th"])
+    assert right["th"] == s0["th"] and left["th"] == s0["th"], (s0, right, left)
+    assert side(right) > 10 and right["u"] > 10, right
+    assert side(left) < side(right) - 10 and left["u"] < -10, left
+
+
+def test_e_in_flight_does_not_open_a_context_action(server):
+    """#762: E is strafe right in the air -- no timetable, no boarding, even over a stop."""
+    with sync_playwright() as p:
+        b, page = open_hand(p, server)
+        page.click("#startbtn")
+        take_off(page)
+        page.keyboard.press("KeyE")
+        is_null = page.evaluate("() => window.__mm.contextAction() === null")
+        b.close()
+    assert is_null
+
+
+def test_b_looks_back_in_flight(server):
+    """#762: hold B -- the chase cam swings in front of the helicopter; release -- back behind."""
+    with sync_playwright() as p:
+        b, page = open_hand(p, server)
+        page.click("#startbtn")
+        take_off(page)
+        ahead = ("() => { const f = window.__mm.fly(); return (f.cam.x - f.x) * Math.cos(f.th) + (f.cam.z - f.z) * Math.sin(f.th); }")
+        page.keyboard.down("KeyB")
+        page.wait_for_function(f"() => ({ahead})() > 10", timeout=120000)
+        page.keyboard.up("KeyB")
+        page.wait_for_function(f"() => ({ahead})() < -10", timeout=120000)
+        b.close()

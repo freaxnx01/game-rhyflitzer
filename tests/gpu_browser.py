@@ -1,5 +1,11 @@
 """#324: the opt-in GPU browser (#304). With PW_CDP_ENDPOINT set and reachable, the tests' chromium.launch() connects to that
-remote Chromium over CDP and the test servers listen on the LAN; unset or unreachable, nothing changes. conftest.py wires it."""
+remote Chromium over CDP and the test servers listen on the LAN; unset or unreachable, nothing changes. conftest.py wires it.
+
+Fallbacks: PW_CDP_FALLBACKS is an optional comma-separated list of further CDP endpoints (a second GPU browser). The primary
+PW_CDP_ENDPOINT is tried first, with the restart/wait logic below; if it is down, each fallback is tried once, and the first that
+answers is used (and stays first for the rest of the session). When PW_CDP_FALLBACKS is set and no listed browser answers, the run
+fails with NoGpuBrowser: it never falls back to a local SwiftShader launch. CI does not set it, so CI behaves as before.
+Local sessions get the variable from direnv; the endpoints themselves never go into the repo."""
 import socket
 import subprocess
 import time
@@ -11,6 +17,7 @@ from playwright.sync_api import Error as PlaywrightError
 ENV = "PW_CDP_ENDPOINT"
 RESTART_ENV = "PW_CDP_RESTART"   # #746: a shell command that restarts the browser (CI sets it; the GPU browser's systemd restarts itself)
 CONNECT_TIMEOUT_MS = 30000       # #746: Playwright's 180 s let one hung browser run every later test of a shard into its 30 min
+FALLBACKS_ENV = "PW_CDP_FALLBACKS"   # comma-separated further endpoints, tried once each after PW_CDP_ENDPOINT
 COMEBACK_S = 60                  # how long to wait for a browser that is restarting
 
 
@@ -24,6 +31,15 @@ def restart_from(env):
     return value or None
 
 
+def fallbacks_from(env):
+    parts = (env.get(FALLBACKS_ENV) or "").split(",")
+    return [part.strip() for part in parts if part.strip()]
+
+
+class NoGpuBrowser(RuntimeError):
+    """PW_CDP_FALLBACKS is set and neither the primary nor any fallback GPU browser answered."""
+
+
 def reachable(endpoint, timeout=3):
     try:
         with urllib.request.urlopen(endpoint.rstrip("/") + "/json/version", timeout=timeout) as response:
@@ -33,12 +49,20 @@ def reachable(endpoint, timeout=3):
 
 
 def resolve_endpoint(env, probe=reachable):
+    """(endpoint, warning). Without fallbacks: the primary, or the local browser when it is unreachable. With fallbacks: the
+    first reachable endpoint of primary + fallbacks, NoGpuBrowser when none answers."""
     endpoint = endpoint_from(env)
+    fallbacks = fallbacks_from(env) if endpoint else []
     if endpoint is None:
         return None, None
-    if not probe(endpoint):
+    if probe(endpoint):
+        return endpoint, None
+    if not fallbacks:
         return None, f"{ENV}={endpoint} is not reachable; using the local browser"
-    return endpoint, None
+    for fallback in fallbacks:
+        if probe(fallback):
+            return fallback, f"{ENV}={endpoint} is not reachable; using the fallback GPU browser {fallback}"
+    raise NoGpuBrowser(f"{ENV}={endpoint} and every endpoint in {FALLBACKS_ENV} are unreachable")
 
 
 def is_remote(endpoint):
@@ -66,29 +90,57 @@ def run_shell(command):
     subprocess.run(command, shell=True, check=False, timeout=COMEBACK_S)
 
 
-def remote_launch(endpoint, original, restart=None, probe=reachable, run=run_shell, sleep=time.sleep):
+def remote_launch(endpoint, original, restart=None, probe=reachable, run=run_shell, sleep=time.sleep, fallbacks=()):
     """A BrowserType.launch replacement: chromium connects to the GPU browser (its launch args don't apply there).
     #746: a browser that is gone is waited for (restarted first when `restart` is set); a connect that hangs restarts it
-    once and connects again, so one dead browser costs one test instead of the rest of the shard."""
-    def wait_for_browser():
+    once and connects again, so one dead browser costs one test instead of the rest of the shard.
+    Fallbacks: when that first endpoint still fails, each fallback is tried once (no wait, no restart); the one that
+    connects moves to the front, so later tests do not wait for the dead browser again."""
+    order = [endpoint, *[f for f in fallbacks if f != endpoint]]
+
+    def wait_for_browser(target):
         for _ in range(COMEBACK_S):
-            if probe(endpoint):
+            if probe(target):
                 return
             sleep(1)
 
-    def recover():
+    def recover(target):
         if restart:
             run(restart)
-        wait_for_browser()
+        wait_for_browser(target)
+
+    def connect_with_recovery(chromium, target):
+        if not probe(target):
+            recover(target)
+        try:
+            return chromium.connect_over_cdp(target, timeout=CONNECT_TIMEOUT_MS)
+        except PlaywrightError:
+            recover(target)
+            return chromium.connect_over_cdp(target, timeout=CONNECT_TIMEOUT_MS)
+
+    def connect_once(chromium, target):
+        if not probe(target):
+            raise PlaywrightError(f"{target} is not reachable")
+        return chromium.connect_over_cdp(target, timeout=CONNECT_TIMEOUT_MS)
+
+    def connect_in_order(chromium):
+        failures = []
+        for index, target in enumerate(order):
+            try:
+                browser = connect_with_recovery(chromium, target) if index == 0 and target == endpoint else connect_once(chromium, target)
+            except PlaywrightError as error:
+                failures.append(error)
+                continue
+            if index:
+                order.insert(0, order.pop(index))
+                print(f"GPU browser: {ENV} is down, using the fallback {target}", flush=True)
+            return browser
+        if len(order) == 1:
+            raise failures[0]
+        raise NoGpuBrowser(f"no GPU browser answered ({len(order)} tried)") from failures[-1]
 
     def launch(self, *args, **kwargs):
         if self.name != "chromium":
             return original(self, *args, **kwargs)
-        if not probe(endpoint):
-            recover()
-        try:
-            return self.connect_over_cdp(endpoint, timeout=CONNECT_TIMEOUT_MS)
-        except PlaywrightError:
-            recover()
-            return self.connect_over_cdp(endpoint, timeout=CONNECT_TIMEOUT_MS)
+        return connect_in_order(self)
     return launch
