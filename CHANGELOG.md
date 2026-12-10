@@ -8,14 +8,21 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-10 09:32` Newly generated maps now show **every building**, also houses on footpaths and in the second row, so residential quarters have no more **gaps**. The < 20 m² and `roof`/`carport` rules stay; existing worlds update on the next rebuild.
+
+- `2026-12-10 09:01` In a **generated world** every **railway station and halt** is now in the **J list**, also small S-Bahn stops like Kehrsatz Nord. Worlds already built show them after a rebuild.
+
 ### Removed
 
 - `2026-12-06 10:12` **Rhyflitzer FM Cruise** spielt **„The 1980s Soft Rock Groove“** nicht mehr: Als einziger Track hatte er **Gesang**, alle anderen sind instrumental.
 
 ### Added
 
+- `2026-12-10 09:11` In **generated worlds** a railway station is now recognisable: **platforms**, platform roofs and a blue **station board** with its name. Existing worlds: after a rebuild.
 - `2026-12-09 23:30` In the **helicopter**, <kbd>Q</kbd> and <kbd>E</kbd> slide **sideways** without turning the nose, and holding <kbd>B</kbd> **looks back**.
-
+- `2026-12-09 22:54` The **debug panel** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now also shows your **screen** (window size, pixel ratio) and **device** (CPU cores, graphics chip), and says **n/a** for memory where the browser does not report it. The <kbd>?</kbd> legend explains all of these lines.
 - `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.
 
 - `2026-12-09 16:24` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **car parks** of Sisseln and the other Swiss villages are gone, so no paved lots stand next to the old houses.
@@ -71,6 +78,9 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 08:53` Where the **Königsweg** bends into the **farm track** under the railway, a **retaining wall** now holds the bank; no more open earth face.
+- `2026-12-10 01:27` At the **Ankengasse** the railway embankment is whole again: a nearby road no longer cuts a **2.6 m dent** into it, and the **rail bridge** sits on the ground.
+- `2026-12-09 23:40` Under water, the **riverbed** now runs on under the **Fridolinsbrücke** instead of rising to a 6 m **ridge**, and the stone piers stand in it.
 - `2026-12-09 16:31` The **tutorial** now always runs in today's world: <kbd>Ctrl</kbd>+<kbd>Y</kbd> is refused while it runs, and starting it switches **1952** off, so the **Plattform photo** can always be taken.
 - `2026-12-09 12:56` Tyre stacks you knock over on the Crash-Platz now **fall for everyone** in a **multiplayer** session, not only on your screen.
 - `2026-12-09 12:44` In multiplayer every player can lay their own **pontoon bridge**, up to four at once, and <kbd>U</kbd> moves only your own. Taking a bridge down now lets a car still on its water part fall into the **Rhine** instead of floating on thin air.

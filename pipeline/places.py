@@ -6,19 +6,30 @@ from collections import Counter
 
 import shapely
 
+from stations_osm import EXCLUDED_STATION_TYPES
+
 MAJOR = {"primary", "secondary", "tertiary"}
 PLACE_R = {"city": 700, "town": 550, "village": 450, "hamlet": 300}   # village-sign radius (prototype VILLAGES r)
 CENTRES = ("city", "town", "village")                                   # J list: every village or town centre
-J_KINDS = ("station", "townhall", "place_of_worship", "school", "attraction", "viewpoint", "stadium", "square")
+STOP_KINDS = ("station", "halt")                                        # J list: never cut by the cap
+J_KINDS = ("station", "halt", "townhall", "place_of_worship", "school", "attraction", "viewpoint", "stadium", "square")
 J_MAX = 15
 SAME_PLACE = 150.0     # m: the same name this close is one place (a church node and its building)
 RAYS, RAY_LEN = 8, 20_000.0
 SECOND_NAME_MIN = 3    # of 9 samples: a second Gemeinde this present makes the name "A · B"
+NOT_J_STATION_TYPES = EXCLUDED_STATION_TYPES | {"funicular"}            # tram, bus, subway, funicular-only
+
+
+def _stop_kind(tags) -> str | None:
+    if tags.get("railway") not in STOP_KINDS or tags.get("station") in NOT_J_STATION_TYPES:
+        return None
+    return tags["railway"]
 
 
 def kind_of(tags) -> str | None:
-    if tags.get("railway") == "station":
-        return "station"
+    stop = _stop_kind(tags)
+    if stop:
+        return stop
     if tags.get("amenity") in ("townhall", "place_of_worship", "school"):
         return tags["amenity"]
     if tags.get("tourism") in ("attraction", "viewpoint"):
@@ -68,9 +79,22 @@ def named_places(named_nodes, areas, clip, kinds) -> list:
     return out
 
 
+def _capped(picked: list[dict], limit: int) -> list[dict]:
+    """Every station and halt, plus as many of the other entries as still fit under `limit`, in the given order."""
+    room = max(0, limit - sum(p["kind"] in STOP_KINDS for p in picked))
+    out = []
+    for p in picked:
+        if p["kind"] in STOP_KINDS:
+            out.append(p)
+        elif room:
+            out.append(p)
+            room -= 1
+    return out
+
+
 def jlist(named_nodes, areas, clip, limit: int = J_MAX) -> list[dict]:
     """Every village/town centre (west to east), then J_KINDS in that order, each kind by name; one entry per place;
-    at most `limit`. -> [{n, kind, x, z}]"""
+    every station and halt always; the other entries up to `limit` in all. -> [{n, kind, x, z}]"""
     centres = sorted((n.x, n.z, n.tags["name"]) for n in named_nodes
                      if n.tags.get("place") in CENTRES and n.tags.get("name") and _inside(clip, n.x, n.z))
     picked = [{"n": name, "kind": "village", "x": round(x, 1), "z": round(z, 1)} for x, z, name in centres]
@@ -78,7 +102,7 @@ def jlist(named_nodes, areas, clip, limit: int = J_MAX) -> list[dict]:
     for k, name, x, z in sorted(named_places(named_nodes, areas, clip, set(J_KINDS)), key=lambda c: (rank[c[0]], *c[1:])):
         if not any(p["n"] == name and math.hypot(p["x"] - x, p["z"] - z) < SAME_PLACE for p in picked):
             picked.append({"n": name, "kind": k, "x": round(x, 1), "z": round(z, 1)})
-    return picked[:limit]
+    return _capped(picked, limit)
 
 
 def gemeinde_at(x, z, lines) -> str | None:

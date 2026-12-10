@@ -50,6 +50,27 @@ def test_every_pier_is_sunk_into_the_riverbed(page):
     assert_piers_reach_the_bed(feet, 3)
 
 
+def test_the_riverbed_is_carved_under_each_pier(page):
+    """#336: the drawn bed under the deck is the carved Rhine bed (bedDepth under the water level), not the DEM. Measured
+    2026-12-06 before the fix: drawn -1.68 under every pier, the bed beside the deck -7.62."""
+    feet = page.evaluate("() => (window.__mm.counts.stonePiers || []).map(f => window.__mm.bed(f.x, f.z))")
+    assert len(feet) == 3, feet
+    for b in feet:
+        assert b["carved"] is not None and b["drawn"] is not None and abs(b["drawn"] - b["carved"]) < 1.0, b
+
+
+def test_no_ridge_runs_under_the_deck(page):
+    """#336: across the deck at the middle pier (+-20 m, 2 m steps) the drawn bed is continuous. Before the fix it rose from
+    -7.68 to -1.72 under the deck and fell back to -7.62 (a 6 m ridge)."""
+    js = """() => { const p = window.__mm.counts.stonePiers || []; if (p.length < 3) return null;
+      const dx = p[2].x - p[0].x, dz = p[2].z - p[0].z, l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l, out = [];
+      for (let s = -20; s <= 20; s += 2) out.push(window.__mm.bed(p[1].x + nx * s, p[1].z + nz * s).drawn);
+      return out; }"""
+    drawn = page.evaluate(js)
+    assert drawn is not None and None not in drawn, drawn
+    assert max(drawn) - min(drawn) < 1.5, drawn
+
+
 def profile(page, pts):
     return page.evaluate(f"() => {json.dumps(pts)}.map(([x, z]) => window.__mm.ground(x, z, 1e4))")
 

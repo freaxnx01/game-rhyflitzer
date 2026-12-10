@@ -248,6 +248,19 @@ def test_no_open_cut_faces(server):
     assert r["slopeMax"] <= 1.0, r["slopePts"][:30]
 
 
+@needs_world
+def test_koenigsweg_trail_bend_has_a_knee_wall(server):
+    """#1681: the outer side of the 46° Königsweg -> trail bend (#388) is retained by one wall piece; no run of either
+    road reaches it (the Königsweg's end cap blocks the trail's run), so a knee piece closes the chord between them."""
+    ws = run(server, lambda page: page.evaluate("() => window.__mm.walls()"))
+    print("wall pieces:", len(ws))
+    # the coverage rule __mm.openCutFaces uses: within len/2 + 0.3 along the piece, wall/2 + 0.3 across it (UNDERPASS.wall = 2)
+    x, z = 4613.5, 5584.2
+    covers = lambda w: (abs((x - w["x"]) * math.cos(w["rot"]) + (z - w["z"]) * math.sin(w["rot"])) <= w["len"] / 2 + 0.3
+                        and abs(-(x - w["x"]) * math.sin(w["rot"]) + (z - w["z"]) * math.cos(w["rot"])) <= 1.0 + 0.3)
+    assert any(covers(w) for w in ws), "no wall piece retains the outer side of the Königsweg -> trail bend"
+
+
 # #844: south of Stein the service road w1216639317 leaves the main road's cut where that cut is still at grade; the end
 # pieces of both roads' runs at that corner stopped cars at the lane edge 8 m before the real cut
 STEIN_CORNER = [(-887.91, 1177.73), (-887.64, 1177.95)]          # service road's north run end, main road's west run end

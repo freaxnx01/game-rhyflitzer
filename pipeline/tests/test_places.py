@@ -41,7 +41,14 @@ def test_villages_shape_radius_order_and_frame():
 
 @pytest.mark.parametrize("tags,kind", [({"railway": "station"}, "station"), ({"amenity": "place_of_worship"}, "place_of_worship"),
                                        ({"tourism": "viewpoint"}, "viewpoint"), ({"leisure": "stadium"}, "stadium"),
-                                       ({"place": "square"}, "square"), ({"amenity": "bench"}, None), ({"place": "village"}, None)])
+                                       ({"place": "square"}, "square"), ({"amenity": "bench"}, None), ({"place": "village"}, None),
+                                       ({"railway": "halt"}, "halt"),
+                                       ({"railway": "station", "station": "subway"}, None),
+                                       ({"railway": "station", "station": "tram"}, None),
+                                       ({"railway": "halt", "station": "bus"}, None),
+                                       ({"railway": "station", "station": "funicular"}, None),
+                                       ({"railway": "station", "station": "light_rail"}, "station"),
+                                       ({"railway": "tram_stop"}, None)])
 def test_kind_of(tags, kind):
     assert P.kind_of(tags) == kind
 
@@ -59,6 +66,25 @@ def test_jlist_centres_first_then_kinds_dedupe_and_limit():
     assert out[4]["x"] == 70.0                            # the node wins over its own building (same name, < 150 m)
     many = [node(100 + i, -900 + i * 50, 0, amenity="school", name=f"S{i:02d}") for i in range(30)]
     assert len(P.jlist(many, [], CLIP)) == P.J_MAX == 15 and P.jlist([], [], CLIP) == []
+
+
+def test_jlist_halts_after_stations_and_one_entry_per_name():
+    nodes = [node(1, 0, 0, place="village", name="Kehrsatz"), node(2, 100, 0, railway="halt", name="Kehrsatz Nord"),
+            node(3, 400, 0, railway="station", name="Gümligen"), node(4, 410, 0, railway="halt", name="Gümligen"),
+            node(5, 500, 0, railway="halt", name="Tramhalt", station="tram")]
+    out = P.jlist(nodes, [], CLIP)
+    assert [(e["n"], e["kind"]) for e in out] == [("Kehrsatz", "village"), ("Gümligen", "station"), ("Kehrsatz Nord", "halt")]
+
+
+def test_jlist_never_cuts_a_station_or_halt():
+    centres = [node(i, -900 + i * 20, 500, place="village", name=f"V{i:02d}") for i in range(20)]
+    stops = [node(100 + i, -900 + i * 30, -500, railway="halt" if i % 2 else "station", name=f"H{i:02d}") for i in range(17)]
+    out = P.jlist(centres + stops, [], CLIP)
+    assert {f"H{i:02d}" for i in range(17)} <= {e["n"] for e in out}        # 17 stops, above J_MAX
+    assert len(out) == 17                                                       # no room left for a centre
+    few = P.jlist(centres + stops[:3], [], CLIP)
+    assert len(few) == P.J_MAX and sum(e["kind"] in ("station", "halt") for e in few) == 3
+    assert [e["n"] for e in few if e["kind"] == "village"] == [f"V{i:02d}" for i in range(12)]   # west to east, tail dropped
 
 
 def boundary_lines(split_x=600.0):

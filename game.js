@@ -4,7 +4,7 @@ import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, tree
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
-import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine } from './debug.js';
+import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
 import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
@@ -26,6 +26,7 @@ import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';  
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
 import { worldIdFromQuery, worldSearch, worldHost, loadGenerated, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
+import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
 import { offerJoin, listenForJoin } from './joinhandoff.js';   // #1111: an invite link clicked in a second tab joins in the open one
@@ -802,6 +803,13 @@ function addFineCentres(centres, r) {
 function fineAt(x, z) { let best = null, bw = 0; for (const c of FINE_BANKS) { if (Math.abs(x - c.x) >= c.outer || Math.abs(z - c.z) >= c.outer) continue; const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return { w: bw, best }; }
 // the ground a cut or wall measures as "before the cut": the grade-lowered mesh, with the fine patches' measured ground blended in
 function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const { w, best } = fineAt(x, z); if (!w) return g; const f = g + w * (best.ground(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
+// #1649: the TLM rail embankment patchGround raised -- the road fit never digs below it
+function railEmbankH(x, z) {
+  if (!FINE_BANKS.length) return -Infinity;
+  const { w, best } = fineAt(x, z); if (!w) return -Infinity;
+  const f = gradedH(x, z) + w * (best.ground(x, z) - meshH(x, z)), e = embankFill(x, z, f);
+  return e <= f ? -Infinity : f + w * (e - f);
+}
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
 function terrainH(x, z) {
@@ -1031,7 +1039,7 @@ function buildCuts() {
     // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), g = patchGround(x, z); const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
       p[v] = Math.max(Math.min(g, floor, pad), carriage); if (p[v] < meshH(x, z) - 1e-4) lowered = true;
-      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(g + d, floor, pad), carriage); } else if (base) base[v] = p[v];
+      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(Math.max(g + d, railEmbankH(x, z)), floor, pad), carriage); } else if (base) base[v] = p[v];
       p[v] = Math.min(p[v], underLiftedDeck(x, z)); }   // #1272: never through a lifted deck (the A3 at 950/978 showed grass at its start)
     return { p, base, lowered, flips: cellFlips(i, j) };
   };
@@ -1108,7 +1116,9 @@ function skyGroundH(x, z) { const g = groundH(x, z, 1e4); return roofedAt(x, z) 
 // #201: the ground things on the surface stand on: the hill over the roofed system, the terrain (cut floors included) elsewhere
 function lidGround(x, z) { return roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); }
 // water surface at (x, z) for an object at height y, null on land or on a bridge; the river bed is bedDepth under it (groundH, #101)
-function waterLevelAt(x, z, y) { if (!LEVELS.isSurface() || onBridge(x, z, y)) return null; const wl = waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0); if (wl !== null || !L) return wl; const sh = streamH(x, z); return sh > -Infinity && roadSurfH(x, z) === -Infinity ? sh : null; }
+function waterLevelAt(x, z, y) { if (!LEVELS.isSurface() || onBridge(x, z, y)) return null; return openWaterAt(x, z); }
+// #336: the water at (x, z) whether or not a deck spans it -- the ground mesh carves the bed under a bridge with this
+function openWaterAt(x, z) { if (!LEVELS.isSurface()) return null; const wl = waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0); if (wl !== null || !L) return wl; const sh = streamH(x, z); return sh > -Infinity && roadSurfH(x, z) === -Infinity ? sh : null; }
 // roundabouts drawn so far: groundH lifts the car onto the cobble apron (radius 11.6, top 0.375 m) instead of sinking into it
 const KREISEL = [];
 // drawn road surfaces (draped roads, the kreisel ring): the car drives on these, not on the terrain under them
@@ -2246,6 +2256,52 @@ function parkingSign([x, z, rot], name, parent = signs) {
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ map: sharedTex('plate|' + name, () => textTex(name, 512, 96, '#ffffff', '#1f5fae', '700 64px "Barlow Condensed", sans-serif')), side: THREE.DoubleSide }));
   plate.position.set(x + nx * FACE_GAP, b + 1.75, z + nz * FACE_GAP); plate.rotation.y = -rot; parent.add(plate);
 }
+// #1619: the stations of a generated world -- a platform slab with a skirt, the canopies on their posts and the blue
+// name board (Hochrhein's look, stationAt/stationSign). Nothing here is solid and the platform is no driving surface (A8).
+function stationMeshes(stations) {
+  const counts = { platforms: 0, roofs: 0, boards: 0 };
+  const slabGeo = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const uv = []; for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 4, pos[i + 2] / 4);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
+  const topTris = (ring, y) => { const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z)); const pos = [];
+    const { pts, tris } = subdivideTris(ring, THREE.ShapeUtils.triangulateShape(v2(ring), []), 5);
+    for (let [a, b, c] of tris) { const A = pts[a], B = pts[b], C = pts[c];
+      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) [b, c] = [c, b];   // face up (+y), as in parkingMeshes
+      for (const k of [a, b, c]) { const [x, z] = pts[k]; pos.push(x, y(x, z), z); } }
+    return pos; };
+  for (const st of stations) {
+    for (const ring of st.platforms) {
+      const pos = topTris(ring, (x, z) => terrainH(x, z) + STATION.top);
+      pos.push(...stationWalls(ring, (x, z) => terrainH(x, z) + STATION.top, (x, z) => terrainH(x, z) - STATION.foot));
+      const g = slabGeo(pos); colorize(g, col(STATION.slab)); push('stone', g);
+      counts.platforms++;
+    }
+    for (const roof of st.roofs) {
+      const Y = Math.max(...roof.ring.map(([x, z]) => terrainH(x, z))) + STATION.top + STATION.roofH;
+      const pos = topTris(roof.ring, () => Y + STATION.roofT);
+      const under = topTris(roof.ring, () => Y);                 // the same triangulation, wound the other way: facing down
+      for (let i = 0; i < under.length; i += 9) pos.push(under[i + 6], under[i + 7], under[i + 8], under[i + 3], under[i + 4], under[i + 5], under[i], under[i + 1], under[i + 2]);
+      pos.push(...stationWalls(roof.ring, () => Y + STATION.roofT, () => Y));
+      const g = slabGeo(pos); colorize(g, col(STATION.canopy)); push('roofFlat', g);
+      for (const [px, pz] of canopyPosts(roof.rect)) box(STATION.post, Y - terrainH(px, pz), STATION.post, px, terrainH(px, pz), pz, roof.rect[4], col(STATION.pole), 'stone', [1, 2], 0);
+      counts.roofs++;
+    }
+    if (st.board) stationBoard(st, counts);
+  }
+  window.__mm.counts.stations = counts;
+}
+function stationBoard(st, counts) {
+  const board = st.board, { w, h } = boardSize(board);
+  const y = terrainH(board.x, board.z) + (board.off ? 0 : STATION.top) + STATION.boardY;
+  const mat = new THREE.MeshLambertMaterial({ map: textTex(st.n, 1024, 170, '#1c5fb0', '#ffffff', `700 ${boardFontPx(st.n)}px "Barlow Condensed", sans-serif`, '#ffffff') });   // #12: stationSign's board, sized for the name
+  for (const f of boardFaces(board)) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(f.x, y, f.z); m.rotation.y = f.rotY; signs.add(m); }
+  if (!board.off) for (const s of [-1, 1]) {   // a free-standing board carries two posts at its ends
+    const ex = board.x + s * w / 2 * Math.cos(board.rot), ez = board.z + s * w / 2 * Math.sin(board.rot);
+    box(STATION.post, STATION.top + STATION.boardY, STATION.post, ex, terrainH(ex, ez), ez, board.rot, col(STATION.pole), 'stone', [1, 2], 0);
+  }
+  STATION_SIGNS.push({ t: st.n, x: board.x, z: board.z });
+  counts.boards++;
+}
 function propMeshes(props) {
   const geos = propGeometries(), byKind = {};
   const past = props.filter(p => p.modern); props = props.filter(p => !p.modern);   // #530: modern props stay out of KNOCK (its stand-up would revive a 1952 collider)
@@ -2418,7 +2474,9 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #1302: the four terrain colours come from world.js's pure groundColours(season), so winter swaps them all at once
   const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(GC.mid), hi = col(GC.hi), floor = col(GC.floor), groundCol = (h, x, z) => { const t = sm(h / 90); const c = t < 0.5 ? lo.clone().lerp(mid, t * 2) : mid.clone().lerp(hi, (t - 0.5) * 2); return FOREST.inside(x, z) ? c.lerp(floor, 0.5) : c; };
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
-  const groundVertex = (x, z) => { const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 ? waterLevelAt(x, z, 1e4) : null; return wl === null ? { h, c: groundCol(h, x, z) } : { h: Math.min(h, wl - bedDepth(rd)), c: BED_COL }; };
+  // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
+  const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
+  const groundVertex = (x, z) => { const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null; return wl === null ? { h, c: groundCol(h, x, z) } : { h: Math.min(h, wl - bedDepth(rd)), c: BED_COL }; };
   { const p = ground.attributes.position, uv = ground.attributes.uv, cArr = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const { h, c } = groundVertex(x, z); p.setY(i, h); uv.setXY(i, uv.getX(i) * GW / 20, uv.getY(i) * GD / 20); cArr[i * 3] = c.r; cArr[i * 3 + 1] = c.g; cArr[i * 3 + 2] = c.b; } ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); ground.computeVertexNormals(); }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
     const p = ground.attributes.position, idx = ground.index.array, keep = [];
@@ -2728,6 +2786,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #1044: pass = roads a run goes on through (a road cut's decks and their bank roads: the trough runs on under the deck, the bank road keeps its ground)
   const otherRoad = (road, pass) => (x, z) => [...gridQuery(ROAD_GRID, x, z, 8)].some(({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
   const byRoad = new Map(); for (const a of ARMS) { if (!byRoad.has(a.road)) byRoad.set(a.road, []); byRoad.get(a.road).push(a); }
+  const kneeEnds = [];   // #1681: run ends near their road's polyline end, to pair across a bend where two cut arms join
   for (const [road, arms] of byRoad) {
     // #156: the patch triangles run the lowering out up to PATCH_BLEED (a cell's diagonal) past where a floor ends, so the runs go on that far
     const spans = arms.map(armSpan).map(([a, b]) => [a - PATCH_BLEED, b + PATCH_BLEED]);
@@ -2740,7 +2799,30 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
       const runs = wallSpans(road.pts, spans, off, side, otherRoad(road, pass), PATCH_BLEED);
       for (const w of wallStations(road.pts, runs, off, 2, [side])) troughPiece(road, w, ...pointAtLength(road.pts, w.t), roadArms, atGradeCorner(road, runs, w, off, side));
       for (const w of runCorners(road, runs, off, side, pass)) troughPiece(road, w, w.x - w.nx * off, w.z - w.nz * off, roadArms);
+      // #1681: a run end within 2 * off of a polyline end is where another road's arm can join; keep it for pairing below
+      const rlen = polylineLength(road.pts);
+      for (const [t0, t1] of runs) for (const [t, end] of [[t0, 0], [t1, 1]])
+        if (Math.min(Math.abs(t), Math.abs(rlen - t)) < 2 * off) { const [x, z] = wallPoint(road.pts, t, off, side); kneeEnds.push({ road, side, end: Math.abs(t) <= Math.abs(rlen - t) ? 0 : 1, t, x, z, off, roadArms }); }
     }
+  }
+  // #1681: the outer side of a bend where two cut arms join (Königsweg -> trail, #388) -- no run reaches it, so one knee
+  // piece spans the chord between the two roads' run ends at their shared polyline end. Skipped when the centre sits
+  // under the margin off a road edge, an end under the run-end slack, or a wall piece already covers the midpoint
+  // (that keeps it off straight way-splits, whose runs meet, and off the inner side of a bend, whose walls cross).
+  for (let i = 0; i < kneeEnds.length; i++) for (let j = i + 1; j < kneeEnds.length; j++) {
+    const a = kneeEnds[i], b = kneeEnds[j];
+    if (a.road === b.road) continue;
+    const pa = a.road.pts[a.end ? a.road.pts.length - 1 : 0], pb = b.road.pts[b.end ? b.road.pts.length - 1 : 0];
+    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > 0.1) continue;
+    const len = Math.hypot(b.x - a.x, b.z - a.z), cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+    if (len < 1e-9) continue;
+    let nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len;   // the chord's normal, flipped to point away from the joint
+    if ((cx - pa[0]) * nx + (cz - pa[1]) * nz < 0) { nx = -nx; nz = -nz; }
+    const covers = (w) => { const dx = cx - w.x, dz = cz - w.z, c = Math.cos(w.rot), s = Math.sin(w.rot); return Math.abs(dx * c + dz * s) <= w.len / 2 + 0.3 && Math.abs(-dx * s + dz * c) <= UNDERPASS.wall / 2 + 0.3; };
+    if (roadDist(cx, cz, 16) < UNDERPASS.margin
+      || roadDist(a.x, a.z, 16) < UNDERPASS.margin + WALL_SLACK - 0.02 || roadDist(b.x, b.z, 16) < UNDERPASS.margin + WALL_SLACK - 0.02
+      || WALLS.some(covers)) continue;
+    troughPiece(a.road, { x: cx, z: cz, nx, nz, rot: Math.atan2(b.z - a.z, b.x - a.x), len, side: a.side, t: a.t }, cx - nx * a.off, cz - nz * a.off, a.roadArms);
   }
   // #844: w is the end piece of its run, the run is stopped there by another road, and one of the two roads is not lowered
   // at that corner (south of Stein: the service road leaves the main road's cut where the cut is still at grade)
@@ -2845,6 +2927,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world
   if (L && L.parking.length) parkingMeshes(L.parking);
+  if (L && L.stations.length) stationMeshes(L.stations);   // #1619: a generated world's railway stations
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
     const lm = L.anchors.landmarks, at = (k) => lm[k];
     if (at('dsmChimney')) { ERA_COLLECT = !!at('dsmChimney').modern; dsmChimney(at('dsmChimney').x, at('dsmChimney').z, at('dsmChimney').h || 140); ERA_COLLECT = false; }   // #530
@@ -5963,7 +6046,7 @@ window.__mm.probe = (x, z) => ({ terrain: terrainH(x, z), water: waterLevelAt(x,
 // #1374: the Original style's ambient light probe (named lightProbe: __mm.probe is the terrain sampler above)
 window.__mm.lightProbe = () => ({ visible: probe.visible, inScene: probe.parent === scene, intensity: probe.intensity, hemi: hemi.intensity, sh: probe.sh.toArray() });
 // #101: the riverbed under (x, z): groundH's value, the water surface, the bedDepth, and where the drawn terrain is (raycast on the grass mesh)
-window.__mm.bed = (x, z) => { const rd = riverDist(x, z), water = waterLevelAt(x, z, 1e4), ray = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)), hit = MESH.grass ? ray.intersectObject(MESH.grass, false)[0] : null; return { ground: groundH(x, z, 1e4), water, depth: water === null ? 0 : bedDepth(rd), drawn: hit ? hit.point.y : null }; };
+window.__mm.bed = (x, z) => { const rd = riverDist(x, z), water = waterLevelAt(x, z, 1e4), open = openWaterAt(x, z), ray = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)), hit = MESH.grass ? ray.intersectObject(MESH.grass, false)[0] : null; return { ground: groundH(x, z, 1e4), water, depth: water === null ? 0 : bedDepth(rd), drawn: hit ? hit.point.y : null, carved: open === null ? null : open - bedDepth(rd) }; };   // #336: carved = the bed under the water whether or not a deck spans it
 window.__mm.underwater = () => ({ on: UWS.on, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, waterDoubleSide: MESH.water ? MESH.water.material.side === THREE.DoubleSide : null, surface: { lit: !!MESH.water && !!MESH.water.material.emissive && MESH.water.material.emissive.getHex() !== 0 && MESH.water.material.emissiveIntensity > 0 }, bubbles: { visible: bubbles.visible, count: bubbles.children.length, maxY: Math.max(...bubbles.children.map(s => s.position.y)) }, fish: FISH.mesh ? FISH.mesh.count : 0, schools: FISH.schools.length, bed: { stones: BED.stones ? BED.stones.count : 0, blades: BED.weed ? BED.weed.count : 0, visible: !!BED.weed && BED.weed.visible && BED.stones.visible }, ...UWS.counts });
 window.__mm.backdrop = () => ({ loaded: !!BACKDROP.mesh, visible: !!BACKDROP.mesh && BACKDROP.mesh.visible && !!BACKDROP.mesh.parent && BACKDROP.mesh.parent === scene, tris: BACKDROP.tris, bytes: BACKDROP.bytes, ms: BACKDROP.ms, scale: BACKDROP.mesh ? BACKDROP.mesh.scale.x : 0 });   // #593
 window.__mm.fishPose = (i) => { const m = new THREE.Matrix4(); FISH.mesh.getMatrixAt(i, m); return Array.from(m.elements).map(v => +v.toFixed(4)); };
@@ -9434,7 +9517,8 @@ debugSection(() => buildingLines(DEBUG_H.shown[0]));
 debugSection(() => [sizeLine(CAR_SIZE)]);   // #124: the size measured at build time
 debugSection(() => mapLines(TGRID.GW, TGRID.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
-debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory)]);   // #1069: frame rate and memory, for phones
+const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
+debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
 window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });
 if (debugFromQuery(location.search)) toggleDebug();
 // #106 Navi panel: the turn arrow, the stepped distance and the instruction, all from navi.js's description

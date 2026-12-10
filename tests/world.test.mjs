@@ -348,6 +348,13 @@ test('layoutFromWorld passes parking and defaults to an empty list', () => {
   assert.deepEqual(layoutFromWorld({ ...base, parking: p }).parking, p);
 });
 
+test('layoutFromWorld passes stations and defaults to an empty list (#1619)', () => {
+  const base = { roads: [], junctions: [], water: [], buildings: [], rail: [], bbox: [0, 0, 1, 1], waterSdf: { x0: 0, z0: 0, step: 8, w: 1, h: 1, data: 'AA==' }, anchors: { landmarks: {}, cps: [], labels: [], areas: {} } };
+  assert.deepEqual(layoutFromWorld(base).stations, []);
+  const st = [{ n: 'Adorf', x: 0, z: 0, platforms: [[[0, 0], [9, 0], [9, 3]]], roofs: [], board: { x: 0, z: 0, rot: 0, w: 9, off: 0 } }];
+  assert.deepEqual(layoutFromWorld({ ...base, stations: st }).stations, st);
+});
+
 test('subdivideTris splits until every edge is short and keeps the area and winding', () => {
   const pts = [[0, 0], [40, 0], [40, 20]], { pts: out, tris } = subdivideTris(pts, [[0, 1, 2]], 5);
   const area = ([a, b, c]) => ((out[b][0] - out[a][0]) * (out[c][1] - out[a][1]) - (out[b][1] - out[a][1]) * (out[c][0] - out[a][0])) / 2;

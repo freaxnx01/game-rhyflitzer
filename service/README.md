@@ -176,6 +176,10 @@ PY
 #    Then check /api/gallery lists them again and open one to confirm it has the new content.
 ```
 
+### Rebuild gallery worlds after a `PIPELINE_VERSION` bump
+
+When `region.PIPELINE_VERSION` is bumped (most recently #1620, `1` → `2`, which dropped the 30 m street rule so every generated world keeps every building), pinned gallery worlds keep their old ids and content: the new code builds under a new id, so the old one is never rebuilt in place. Re-queue each frame (`POST /api/jobs` with the same bbox) to build the new id, then re-add it to the gallery with `gallery.py add <new-id> …`; the old entry can be removed once the new world is confirmed.
+
 ### General operations
 
 - Human check: `ALTCHA_COST` (default 5000, about 1 s on a phone; raise to tighten). Preview threshold: `RACE_MIN_ROAD_M` (default 3000).
