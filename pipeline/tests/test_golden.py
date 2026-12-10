@@ -40,7 +40,7 @@ def test_climb_markings(world):
 
 
 def test_counts_and_size(world, tmp_path):
-    assert 1500 < len(world["buildings"]) < 2600
+    assert 5500 < len(world["buildings"]) < 7500   # #1721: every building in Stein and the Säckingen Kernstadt (was 1500-2600)
     assert any(b["palette"] == "industrial" for b in world["buildings"])
     assert all(b["id"] != 806132044 for b in world["buildings"])
     assert any(r["id"] == 85692214 and r["bridge"] for r in world["roads"])   # Holzbruecke kept
@@ -150,7 +150,7 @@ def test_bodenacker_6_is_the_tallest_in_sisseln(world_dsm):
     assert len(inside) > 100 and tall in inside
     taller = [(b["id"], b["h"]) for b in inside if b is not tall and b["h"] >= tall["h"]]
     assert not taller, taller
-    assert max(b["h"] for b in world_dsm["buildings"] if b.get("hsrc") == "dsm") <= 32.5
+    assert max(b["h"] for b in world_dsm["buildings"] if b.get("hsrc") == "dsm") <= 33.5   # #1721: w155170810 (33.0 m), the twin of w155170807 in the Säckingen Kernstadt, is measured too
 
 
 BODENACKER_FLAT = {512632899, 171822953, 171822664, 171822908, 171822930, 171822939, 171822935, 171822913, 171822799}

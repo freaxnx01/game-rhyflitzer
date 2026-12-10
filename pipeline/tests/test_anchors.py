@@ -203,3 +203,20 @@ def test_keep_all_boxes_accepts_polygon_areas():
     shapes = anchors.keep_all_boxes(spec, {"areas": {"p": [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]], "q": [0.0, 0.0, 10.0, 10.0]}})
     assert shapes[0].contains(shapely.Point(2, 2)) and not shapes[0].contains(shapely.Point(8, 8))
     assert shapes[1].bounds == (0.0, 0.0, 10.0, 10.0)
+
+
+def test_repo_anchors_keep_every_building_in_stein_and_saeckingen():
+    spec = anchors.load(Path(__file__).parents[1] / "anchors.json")
+    areas = spec["areas"]
+    assert areas["stein"]["keep_all_buildings"] and len(areas["stein"]["lonlat_polygon"]) == 23
+    assert areas["badSaeckingen"]["keep_all_buildings"] and len(areas["badSaeckingen"]["lonlat_polygon"]) == 63
+    resolved = anchors.resolve(spec, OsmData(), F)["areas"]
+    shapes = {name: shapely.Polygon(resolved[name]) for name in ("stein", "badSaeckingen")}
+
+    def inside(name, lon, lat):
+        return shapes[name].contains(shapely.Point(*F.to_game(lon, lat)))
+
+    assert inside("stein", 7.9540042, 47.5451212)            # Stein place node
+    assert inside("badSaeckingen", 7.948885, 47.5530482)     # Bad Säckingen place node
+    for lon, lat in [(7.989416, 47.5534624), (7.9629997, 47.5379513), (7.9143, 47.5665)]:   # Sisseln, Münchwilen, Wallbach (DE)
+        assert not inside("stein", lon, lat) and not inside("badSaeckingen", lon, lat)

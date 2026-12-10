@@ -32,6 +32,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-10 14:43` **Stein** and the **Bad Säckingen** old town now show **every house**, not only the ones along the main road.
 - `2026-12-10 14:01` Add `?patrol=1`: the car **patrols** the roads on its own, in loops around where it starts, and lists what looks **wrong** — a floating house, ground showing through the water, a step at a bridge end, grass over the road, a fall, a sunk or a stuck car. The panel keeps the **findings** across a reload, copies them to the clipboard and empties on request. `?pcx=`, `?pcz=` and `?pr=` set the centre and the radius; any driving key hands the car back.
 - `2026-12-10 13:46` **About** has a new tab **Data sources**: every geodata source by country, and what it does in the game.
 - `2026-12-10 09:11` In **generated worlds** a railway station is now recognisable: **platforms**, platform roofs and a blue **station board** with its name. Existing worlds: after a rebuild.
