@@ -1959,6 +1959,13 @@ function futureCableCar() {
 // drive it; the approaches are ribbons draped on the terrain, so no cut, fill or embankment touches today's ground.
 // Everything goes into FUTURE.group / FUTURE.solids, so today's world stays exactly as it is.
 const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids
+// #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
+// PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
+const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
+// the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
+const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
+// a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
+const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {
   const env = { ground: terrainH, water: (x, z) => (L && REAL ? WATER.levelAt(x, z) : null) };
   const asphalt = col('#4a4d52'), concrete = col('#b9b6ae'), kerb = col('#cfcbc2'), from = FUTURE.solids.length;
@@ -2993,10 +3000,10 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #13: a world file with OSM woods replaces the heuristic forests (box, height line, fbm); one without them keeps the heuristic
   const OSM_WOODS = !!(L && WOODS.length);
   const [bx0, bx1, bz0, bz1] = REGION.treeBox;   // #127: the scatter box and the forest line are the region's (Hochrhein's are today's values)
-  for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) TREES.push([tx, tz, h]); } }
+  for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) { const t = [tx, tz, h]; t[5] = crossingNear(tx, tz) ? 1 : 0; TREES.push(t); } } }   // #1686: t[5] marks a tree a planned Rhine crossing clears
   // #131: trees are solid at the trunk. After the loop, so free() above never sees a tree (forest density unchanged);
   // The OSM forest trees (#13) are a separate list below with the same trunk collider (#211).
-  for (const [x, z, h] of TREES) addSolid(treeCollider(x, z, h, terrainH(x, z)));
+  for (const t of TREES) { const [x, z, h] = t, o = treeCollider(x, z, h, terrainH(x, z)); if (t[5]) { o.off = false; FUTURE.presentSolids.push(o); } addSolid(o); }   // #1686: a cleared tree's trunk goes off with the future state
   window.__TREES = TREES;
   // #13: the real woods -- edge row + fill from the OSM outlines, through the same filters as the scatter.
   // #211: no edge walls any more; every forest tree is solid at the trunk (#131 circle), registered after the loop so free() keeps the density.
@@ -3004,9 +3011,10 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   if (L && WOODS.length) {
     const edges = forestEdges(WOODS, FOREST), placed = forestTrees(WOODS, FOREST, edges, rng(13));
     for (const [kind, list] of [['edge', placed.edge], ['fill', placed.fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
-      if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind]);
-    for (const [x, z, h] of FOREST_TREES) addSolid(forestCollider(x, z, h, lidGround(x, z)));   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
-    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length, solid: FOREST_TREES.length };
+      if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind, crossingNear(x, z) ? 1 : 0]);
+    for (const t of FOREST_TREES) { const [x, z, h] = t, o = forestCollider(x, z, h, lidGround(x, z)); if (t[5]) FUTURE.presentSolids.push(o); addSolid(o); }   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
+    const cleared = FOREST_TREES.filter(t => t[5]).length;   // #1686: the ones a crossing clears draw in their own group, outside the tile LOD
+    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
   }
   window.__FOREST = FOREST_TREES;
   await loadStage('signs');
@@ -3439,31 +3447,49 @@ function speciesMeshes(trees, G, jitter, shadows) {
   }
   return out;
 }
-const treeGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON !== 'green') { g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); g.setAttribute('bare', bareAttribute(g.attributes.position.count, isBare(sp, SEASON) ? 1 : 0, false)); } treeGeos.push(g); } }
+const treeGeos = [], presentGeos = []; for (const t of window.__TREES) { const [x, z, h] = t; t[3] = terrainH(x, z); t[4] = 'single'; const sp = treeSpecies(x, z, 'single'), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x)); for (const rot of [0, Math.PI / 2]) { const g = new THREE.PlaneGeometry(h * 0.9 * b.w, h); g.translate(0, h / 2, 0); g.rotateY(rot + rr(-0.2, 0.2)); g.translate(x, t[3], z); colorize(g, new THREE.Color(...tints.crown)); if (SEASON !== 'green') { g.setAttribute('trunkTint', trunkTintAttribute(g.attributes.position.count, tints.trunk, false)); g.setAttribute('bare', bareAttribute(g.attributes.position.count, isBare(sp, SEASON) ? 1 : 0, false)); } (t[5] ? presentGeos : treeGeos).push(g); } }
 const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.userData.role = 'tree'; scene.add(treeBill);
-const TREE_SOLID = speciesMeshes(window.__TREES, TREE_GEO.single, window.__TREES.map(() => [rnd(), rnd()]), true); scene.add(...TREE_SOLID);
+// #1686: the scattered trees a planned Rhine crossing clears -- their own billboard mesh and their own instances,
+// built from the same draws in the same order (so today's woods look exactly as before), shown only while the future is off
+const treeJitter = window.__TREES.map(() => [rnd(), rnd()]);
+const treePick = (want) => { const list = [], jit = []; window.__TREES.forEach((t, i) => { if (!!t[5] === want) { list.push(t); jit.push(treeJitter[i]); } }); return [list, TREE_GEO.single, jit]; };
+const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID);
+if (presentGeos.length) { const m = new THREE.Mesh(mergeGeometries(presentGeos, false)); m.userData.role = 'tree'; PRESENT_TREES.bills.push(m); PRESENT_TREES.group.add(m); }
+for (const im of speciesMeshes(...treePick(true), true)) { PRESENT_TREES.solids.push(im); PRESENT_TREES.group.add(im); }
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
 const FOREST_MESHES = [];
 { const tiles = new Map(); for (const t of window.__FOREST) { t[3] = lidGround(t[0], t[1]); const k = tileKey(t[0], t[1], FOREST_BUDGET.tile); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
-  for (const list of tiles.values()) {
-    const seasonal = SEASON !== 'green', trunk = seasonal ? trunkTintAttribute(list.length, [1, 1, 1], true) : null, bare = seasonal ? bareAttribute(list.length, 0, true) : null;   // #1062/#1302: per tile its own geometry carries the per-tree trunk tint and the atlas-half flag
-    const bill = new THREE.InstancedMesh(seasonal ? fbill.clone().setAttribute('trunkTint', trunk).setAttribute('bare', bare) : fbill, new THREE.MeshBasicMaterial(), list.length), jitter = [];
-    list.forEach(([x, z, h, ty, kind], i) => {
-      jitter.push([frnd(), frnd()]);
-      const sp = treeSpecies(x, z, kind), b = billShape(sp, SEASON, treeHash(z, x)), tints = billTints(sp, SEASON, treeHash(z, x));
-      q.setFromAxisAngle(TREE_UP, (frnd() - 0.5) * 0.4); m.compose(new THREE.Vector3(x, ty, z), q, new THREE.Vector3(h * b.w, h, h * b.w)); bill.setMatrixAt(i, m); bill.setColorAt(i, c.setRGB(...tints.crown));
-      if (trunk) trunk.set(tints.trunk, i * 3);
-      if (bare) bare.setX(i, isBare(sp, SEASON) ? 1 : 0);
+  // #1686: the per-tree draws are made for the whole tile first, in the order they were always made, so splitting the
+  // trees a planned Rhine crossing clears (t[5]) out of the tile leaves the look of every other tree untouched
+  for (const tile of tiles.values()) {
+    const seasonal = SEASON !== 'green', draw = tile.map(([x, z, , , kind]) => {
+      const j = [frnd(), frnd()], sp = treeSpecies(x, z, kind);
+      return { j, sp, rot: (frnd() - 0.5) * 0.4, b: billShape(sp, SEASON, treeHash(z, x)), tints: billTints(sp, SEASON, treeHash(z, x)) };
     });
-    bill.computeBoundingSphere(); scene.add(bill);
-    const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false); scene.add(...coarse);
-    let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
-    FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+    for (const cleared of [false, true]) {
+      const pick = tile.map((t, i) => i).filter(i => !!tile[i][5] === cleared), list = pick.map(i => tile[i]), jitter = pick.map(i => draw[i].j);
+      if (!list.length) continue;
+      const trunk = seasonal ? trunkTintAttribute(list.length, [1, 1, 1], true) : null, bare = seasonal ? bareAttribute(list.length, 0, true) : null;   // #1062/#1302: per tile its own geometry carries the per-tree trunk tint and the atlas-half flag
+      const bill = new THREE.InstancedMesh(seasonal ? fbill.clone().setAttribute('trunkTint', trunk).setAttribute('bare', bare) : fbill, new THREE.MeshBasicMaterial(), list.length);
+      pick.forEach((g, i) => {
+        const [x, z, h, ty] = tile[g], { sp, rot, b, tints } = draw[g];
+        q.setFromAxisAngle(TREE_UP, rot); m.compose(new THREE.Vector3(x, ty, z), q, new THREE.Vector3(h * b.w, h, h * b.w)); bill.setMatrixAt(i, m); bill.setColorAt(i, c.setRGB(...tints.crown));
+        if (trunk) trunk.set(tints.trunk, i * 3);
+        if (bare) bare.setX(i, isBare(sp, SEASON) ? 1 : 0);
+      });
+      bill.computeBoundingSphere();
+      const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false);
+      if (cleared) { PRESENT_TREES.bills.push(bill); PRESENT_TREES.solids.push(...coarse); PRESENT_TREES.group.add(bill, ...coarse); continue; }
+      scene.add(bill); scene.add(...coarse);
+      let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
+      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+    }
   }
   if (window.__mm.counts.forest) window.__mm.counts.forest.tiles = tiles.size;
 }
+scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
 function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
 const TREES_ON = { solid: false };
@@ -3956,9 +3982,9 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55
@@ -5592,7 +5618,7 @@ function footBlocks(o, x, z, y, under) {
   if (o.bridge) return y >= (o.y0 ?? 0.4);
   if (y >= o.h - 0.05) return false;
   if (buriedSolid(o, terrainH(x, z))) return false;   // #1200
-  return !(o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z)));
+  return !(o.forest && (inCrossingCorridor(x, z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z))));   // #1686: a crossing's ends lie in the bank woods too
 }
 const footSolids = (x, z) => [...gridQuery(OBB_GRID, x, z, WALKER.radius + 2)].filter(o => !o.off && !o.carOnly && !(o.bodenacker6 && INT.bodyOff) && !(o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)).concat((FOOT.car ? [parked()] : []), POSTAUTO.colliders);   // #567: carOnly colliders (the Plattform core) are not the walker's; #500: Postautos too
 function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInside(); if (waterLevelAt(x, z, y) !== null) return false; return !footSolids(x, z).some(o => footBlocks(o, x, z, y, under) && colliderPush(o, x, z, WALKER.radius)); }
@@ -6333,7 +6359,7 @@ const YAW_GAIN = 1.0, YAW_CLAMP = 0.05;
 // steering turns the car the other way in reverse; across a standstill of the forward speed it fades through zero instead of
 // flipping, or a car sliding sideways (handbrake turn: forward speed ~0) flips its own sign with each step and shakes left-right
 const STEER_FADE = 2;   // m/s
-function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z))) continue; /* #100: the pontoon's ends lie in the woods */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
+function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && (inCrossingCorridor(P.x, P.z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z)))) continue; /* #100: the pontoon's ends lie in the woods; #1686: so do a planned Rhine crossing's */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
 function stepCar(dt) {
   LIGHTS.braking = false;   // #230: reset every step so it never sticks (airborne, flying, coasting)
   if (LIFT_RIDE.busy) { P.vx = P.vz = P.vy = 0; car.position.set(P.x, P.y, P.z); return; }   // #277: input is locked for the ride
@@ -9420,6 +9446,7 @@ function setFuture(on) {
   FUTURE.on = want; FUTURE.group.visible = want;
   for (const o of FUTURE.solids) o.off = !want;
   for (const g of FUTURE.present) g.visible = !want;
+  PRESENT_TREES.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
