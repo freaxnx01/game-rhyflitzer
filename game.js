@@ -14,8 +14,9 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1677: RUNWAY, laneShades for the mown strip
-import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views
+import { buildCub, buildRunwayMarks, showCockpit } from './planemesh.js';   // #1430; #1676: showCockpit
+import { CUB_EYE } from './cubshape.js';   // #1676: the pilot's eye in the model frame
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -46,6 +47,8 @@ import { FRIES } from './fries.js';
 import { buildFries, friesTriangles } from './friesmesh.js';
 import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
+import { VENOM, venomBoxes } from './venom.js';   // #1419
+import { buildVenom } from './venommesh.js';
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
 import { DS9 } from './ds9.js';   // #620: the station hovers and bobs on the Enterprise's machinery
@@ -1360,7 +1363,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP)
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2068,6 +2071,13 @@ function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on f
   { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshLambertMaterial({ map: textTex('Güggeli · Pommes', 512, 128, '#2a2a2a', '#f5efe0', '700 72px "Barlow Condensed", sans-serif', '#f5efe0') })); const [px, pz] = R(1.25, -1.17); m.position.set(px, b + 2.5, pz); m.rotation.y = -rot + Math.PI; signs.add(m); }   // menu board beside the hatch, facing the customer side
   addOBB(x, z, 7.1, 2.4, rot, b + 3);
   window.__mm.counts.foodTruck = 1;
+}
+let VENOM_S = null;   // #1419: the Venom J-1648 on its display mount at Flugplatz Schupfart (venom.js has the numbers, venommesh.js the meshes)
+function venomBuild() {
+  const [x, z] = VENOM.at, b = terrainH(x, z), g = buildVenom(VENOM), n0 = ERA.solids.length;
+  g.position.set(x, b, z); g.rotation.y = -VENOM.rot; ERA.group.add(g);
+  for (const o of venomBoxes(VENOM)) addOBB(o.x, o.z, o.w, o.d, o.rot, b + VENOM.top);
+  VENOM_S = { x, z, rot: VENOM.rot, tris: g.userData.tris, drawCalls: g.children.length, solids: ERA.solids.slice(n0) };
 }
 function plattformTower(x, z) { // #413: the Plattform Sisslerfeld to its real plan (Häring montage plans, in plattform.js; timber on the plain plasterWhite role so it stays bright spruce): a triangular concrete slab on gravel, three spruce posts on a 6 m triangle with X braces, the slatted core cylinder with the stair and its door, the triangular deck on top with the parapet box, and the pyramid roof. #855: the real tower's look -- near-white matte roof skin on fascia with rafter teeth, the posts up to the purlins that carry the rafters, hip rafters, braces from the posts to the eaves, 72 single spruce slats with gaps (the rail range continuing above the deck as the parapet with a handrail ring), thick light treads. The entrance side faces the nearest road (A5)
   const b = terrainH(x, z), spruce = col('#fbcf93'), beam = col('#e9bd7c'), timber = 'plasterWhite', P = PLATTFORM, RAD = Math.PI / 180;   // #855: timber and roof on the near-white plaster role (already in the world, so no draw call more): the roofFlat gravel texture multiplied the spruce into brown and the white roof into grey
@@ -3018,6 +3028,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
     if (at('dsmWaterTower')) { ERA_COLLECT = !!at('dsmWaterTower').modern; waterTower(at('dsmWaterTower').x, at('dsmWaterTower').z, at('dsmWaterTower').h || 59); ERA_COLLECT = false; }
     if (at('landiTurm')) { const t = at('landiTurm'); siloTower(t.x, t.z, t.rot, t.size[0], t.size[1], t.h); }
     if (at('foodTruck')) foodTruck(at('foodTruck').x, at('foodTruck').z, at('foodTruck').rot || 0);
+    if (at('flugplatzSchupfart')) { ERA_COLLECT = true; venomBuild(); ERA_COLLECT = false; }   // #1419: the jet is not there in 1952
     if (at('smileKreisel')) { const k = at('smileKreisel'); const rb = ROADS.filter(r => r.pts.length > 4 && Math.hypot(r.pts[0][0] - r.pts[r.pts.length - 1][0], r.pts[0][1] - r.pts[r.pts.length - 1][1]) < 0.5).map(r => { const q = r.pts.slice(0, -1), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; return { r, cx, cz, rad: q.reduce((a, p) => a + Math.hypot(p[0] - cx, p[1] - cz), 0) / q.length }; }).filter(o => Math.hypot(o.cx - k.x, o.cz - k.z) < 30).sort((a, b) => Math.hypot(a.cx - k.x, a.cz - k.z) - Math.hypot(b.cx - k.x, b.cz - k.z))[0]; if (rb) smileKreiselAt(rb.cx, rb.cz, Math.max(2.5, rb.rad - rb.r.w / 2)); else smileKreiselAt(k.x, k.z); }
     if (at('smileKreisel')) { ERA_COLLECT = true; speedDisplayBuild(); ERA_COLLECT = false; }   // #745: the speed display on the Hauptstrasse into Sisseln, same world as the roundabout; #1240: not there in 1952
     if (at('hallenbad')) { const hb = at('hallenbad'); ERA_COLLECT = true; if (hb.size) hallenbad(hb.x, hb.z, hb.rot, hb.size[0], hb.size[1], false); else hallenbad(hb.x, hb.z, hb.rot); ERA_COLLECT = false; }   // #1240: not there in 1952
@@ -4705,6 +4716,7 @@ window.__mm.leaveRoom = (k) => {   // #457: build room k and report, per geometr
   return rows;
 };
 window.__mm.manneken = () => { const M = ROOM.manneken; return M && ROOM.group ? { x: M.x, z: M.z, th: M.th, y: M.y, loaded: M.loaded, tris: M.tris, height: M.height, colliders: M.colliders, built: ROOM.built } : null; };   // #585: the fountain corner of the room built now
+window.__mm.venom = () => VENOM_S && { ...VENOM_S, colliders: VENOM_S.solids.length, solidsOff: VENOM_S.solids.filter(o => o.off).length, visible: ERA.group.visible };   // #1419
 window.__mm.artemis = () => ROOM.artemis && ROOM.built === ROOM.artemis.built ? { ...ROOM.artemis } : null;   // #488: the Artemis stack and the capsule of the room built now
 window.__mm.rallyhall = () => ROOM.rallyhall && ROOM.built === ROOM.rallyhall.built ? { ...ROOM.rallyhall } : null;   // #859: the rally hall of the room built now
 window.__mm.shuttle = () => {   // #811: the Space Shuttle stack of the room built now, and which floor the room has
@@ -6576,7 +6588,7 @@ window.__mm.gpuGeometry = () => Object.fromEntries(Object.entries(MESH).map(([r,
 window.__mm.duplicateTextures = () => { const seen = new Set(); let mb = 0; scene.traverse((o) => { for (const m of [].concat(o.material || [])) { const t = m.map; if (!t || !t.image?.toDataURL || seen.has(t)) continue; seen.add(t); const k = t.image.width + 'x' + t.image.height + t.image.toDataURL(); if (seen.has(k)) mb += t.image.width * t.image.height * 4 / 1048576; else seen.add(k); } }); return { mb }; };   // #1065: MB of canvas textures that copy another pixel for pixel
 window.__mm.camStep = (dt, from) => { if (from) camPos.set(...from); stepCamera(dt); return window.__mm.cam(); };   // #102: one camera step from a given position (the loop's frames are too slow to catch an easing camera)
 window.__mm.camPull = () => ({ ...CAM.pull });   // #777: the chase cam's eased pull-in state, read-only, for the test
-window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near }; };   // back/look: #65
+window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray() }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane)
 window.__mm.drive = () => ({ gas: P.gas, nitro: P.nitro, back: CAM.back });   // #535
 window.__mm.nitroTank = () => ({ on: nitroOn(), level: NITRO_S.tank.level, locked: NITRO_S.tank.locked, shown: !$('nitrorow').hidden });   // #657 test hook
 window.__mm.setNitroLevel = (l) => { NITRO_S.tank = { level: l, locked: l <= 0 }; };   // #657 test hook
@@ -6651,7 +6663,12 @@ const viewEye = (k) => k === 'cockpit' && chairOn() ? VEH.camera.chair.eye.map(c
 let SWAY_S = { roll: 0, pitch: 0 };   // #463: the chair's sway state, stepped only in the cockpit view with the chair on
 let camView = 0;
 const CAM = { prevView: -1, back: false, t: 0, aim: new THREE.Vector3(), aiming: false, pull: { pull: 1, hold: 0 }, th: null };   // #65: B held = look back (read each frame in stepCamera); #93: the drone's clock, lagging aim point and whether it is seeded; #777: pull = the chase cam's eased obstacle pull-in (camera.js pullStep), th = last frame's heading for the yaw rate (null until the first camera step seeds it, so the spawn heading reads as no spin)
-function cycleCamera(dir = 1) { camView = nextView(camView, dir, CAM_VIEWS.length); window.__mm.camView = camView; toast(tr('camera', tr(CAM_VIEWS[camView].nameKey))); }
+// #1676: in the plane C steps its own view list, so the car keeps the view it was parked in; PLANE.cam = null re-seeds the
+// chase ease from where the camera really is, so the change glides instead of cutting
+function cycleCamera(dir = 1) {
+  if (PLANE.on) { PLANE.view = nextView(PLANE.view, dir, PLANE_VIEWS.length); PLANE.cam = null; toast(tr('camera', tr(PLANE_VIEWS[PLANE.view].nameKey))); return; }
+  camView = nextView(camView, dir, CAM_VIEWS.length); window.__mm.camView = camView; toast(tr('camera', tr(CAM_VIEWS[camView].nameKey)));
+}
 // #10: one heli chase cam, behind and above, looking ahead and down; C does nothing while flying
 // #102: a camera height held 1 m under the hideout's ceiling while the car is down in it (below the hill), the easing
 // camera too, not only its target; with the car up on the hill the camera stays where it is
@@ -6662,12 +6679,36 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
   if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, th); else if (snap) FLY.cam = heliChaseSnap(P, th, FLY.v);
   const c = FLY.cam = heliChaseStep(FLY.cam, P, th, FLY.v, dt);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
-// #1430: the plane flies with the heli's chase cam; C does nothing in it. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up
-// #1675: s = -1 while B is held -- the chase cam in front of the plane looking back; snapped on the frame B changes so it never swings through it
-function planeCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
-  if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, PLANE_CAM); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, PLANE_CAM);
-  const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, PLANE_CAM);
+// #1430: the plane flies with the heli's chase cam. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up.
+// #1676: C cycles PLANE_VIEWS -- chase, near and drone are heli-style chase cams with their own PLANE_CAMS config, the
+// cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the exterior model for the cabin.
+// #1675: s = -1 while B is held -- the chase cam in front of the plane looking back (and the side view from the right), snapped
+// on the frame B changes so it never swings through it
+function planeCamera(dt, s, snap) {
+  const v = PLANE_VIEWS[PLANE.view];
+  showCockpit(PLANE.group, !!v.eye);
+  if (v.eye) { planeEyeCamera(); return; }
+  camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
+  if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
+  const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
+  if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
+  const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
+// #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub
+function planeEyeCamera() {
+  const g = PLANE.group; g.updateMatrixWorld(true);
+  const eye = g.localToWorld(new THREE.Vector3(CUB_EYE.x, CUB_EYE.y, CUB_EYE.z));
+  camPos.copy(eye); camera.position.copy(camPos);
+  camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
+  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40, CUB_EYE.y, CUB_EYE.z));
+  camera.lookAt(at); }
+// #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
+function planeSideCamera(dt, s, snap) {
+  const fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
+  const gx = P.x + lx * PLANE_SIDE.off, gz = P.z + lz * PLANE_SIDE.off;
+  const goal = new THREE.Vector3(gx, Math.max(P.y + PLANE_SIDE.up, groundH(gx, gz, 1e4) + 3), gz);
+  if (!PLANE.cam || snap) { camPos.copy(goal); PLANE.cam = {}; } else camPos.lerp(goal, 1 - Math.exp(-PLANE_SIDE.rate * dt));
+  camera.position.copy(camPos); camera.lookAt(P.x, P.y + PLANE_SIDE.aimUp, P.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
 function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the chase cam in front of the loco, the cab looking back over the tender
   const fx = Math.cos(P.th), fz = Math.sin(P.th), rx = -fz, rz = fx;
@@ -8874,6 +8915,7 @@ function boardPlane() {
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
   if (!PLANE.on) return;
+  showCockpit(PLANE.group, false); camera.up.set(0, 1, 0);   // #1676: the Cub whole again and the horizon level, whatever view was on
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
@@ -8920,7 +8962,8 @@ window.__mm.plane = () => {
   let shown = !!g, calls = 0; for (let o = g; o && shown; o = o.parent) shown = o.visible;
   if (g) g.traverse(o => { if (o.isMesh && o.visible) calls++; });
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car };
+    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
+    view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible };   // #1676: the view C last picked and whether the cabin is drawn
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));

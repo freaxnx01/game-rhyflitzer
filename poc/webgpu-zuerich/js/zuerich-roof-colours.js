@@ -8,15 +8,18 @@ const tone = (kind, value) => ({ kind, rgb: hex(value) });
 
 /** The palette: sRGB 0..1 per named tone, and the family (`kind`) it belongs to. */
 export const ROOF_TONES = {
-  // weathered Biberschwanz clay: aged red-brown to almost brown, some greyed by soot and moss -- as red as the old
-  // orange in hue, but far darker, so the sun does not lift it to orange or pink
-  clayDark: tone('clay', '#412119'),
-  clayRed: tone('clay', '#51281b'),
-  clayWarm: tone('clay', '#5a301e'),
-  clayBrown: tone('clay', '#3b241b'),
-  clayGrey: tone('clay', '#483329'),
-  clayMoss: tone('clay', '#413528'),
-  clayNew: tone('clay', '#5d3321'),
+  // weathered Biberschwanz clay. Three reds (aged red-brown, as red as the old orange in hue but far darker, so the sun does
+  // not lift it to orange or pink) and, #1785, six tiles that no longer read as red from the air: brown, greyed by soot,
+  // mossy, and the dark engobed tile. Red is one option among several.
+  clayRed: tone('clay', '#4e2b20'),
+  clayWarm: tone('clay', '#553426'),
+  clayNew: tone('clay', '#583424'),
+  clayDark: tone('clay', '#3a2c27'),
+  clayBrown: tone('clay', '#3f322c'),
+  clayUmber: tone('clay', '#4a3c33'),
+  clayGrey: tone('clay', '#474039'),
+  clayMoss: tone('clay', '#423d31'),
+  clayAnthracite: tone('clay', '#35312f'),
   // fibre cement (Eternit) and slate
   eternit: tone('eternit', '#4c4d4c'),
   eternitDark: tone('eternit', '#52514e'),
@@ -26,10 +29,11 @@ export const ROOF_TONES = {
   sheet: tone('sheet', '#5c5f60'),
   copper: tone('copper', '#4f7565'),
   copperDark: tone('copper', '#42645a'),
-  // flat roofs: gravel, extensive greening, bitumen
-  gravel: tone('gravel', '#57534b'),
-  gravelLight: tone('gravel', '#635e54'),
-  gravelDark: tone('gravel', '#4a4843'),
+  // flat roofs: gravel, extensive greening, bitumen. The gravel is a near neutral grey (#1785): a warm one turns red-brown
+  // in the evening light.
+  gravel: tone('gravel', '#56554f'),
+  gravelLight: tone('gravel', '#666560'),
+  gravelDark: tone('gravel', '#494845'),
   green: tone('green', '#434d36'),
   greenDry: tone('green', '#524f3b'),
   bitumen: tone('bitumen', '#2c2d2f'),
@@ -41,14 +45,15 @@ export const GREY_KINDS = new Set(['eternit', 'sheet']);
 
 // [tone, weight] per year band; the weights of a list need not add up to anything in particular
 const PITCHED = {
-  old: [['clayRed', 26], ['clayDark', 22], ['clayBrown', 14], ['clayWarm', 13], ['clayGrey', 11], ['clayMoss', 8], ['slate', 3], ['eternitWarm', 2], ['sheet', 1]],
-  early: [['clayRed', 26], ['clayDark', 16], ['clayWarm', 18], ['clayGrey', 10], ['clayBrown', 9], ['clayMoss', 6], ['eternitWarm', 5], ['eternit', 4], ['slate', 4], ['sheet', 2]],
-  postwar: [['clayNew', 16], ['clayRed', 14], ['clayWarm', 8], ['clayGrey', 8], ['clayBrown', 6], ['eternit', 18], ['eternitDark', 12], ['eternitWarm', 10], ['sheet', 8]],
-  recent: [['clayNew', 20], ['clayRed', 10], ['clayGrey', 8], ['clayBrown', 5], ['eternit', 17], ['eternitDark', 15], ['eternitWarm', 8], ['sheet', 17]]
+  old: [['clayDark', 16], ['clayBrown', 16], ['clayRed', 15], ['clayUmber', 12], ['clayGrey', 12], ['clayWarm', 10], ['clayMoss', 8], ['clayAnthracite', 5], ['slate', 3], ['eternitWarm', 2], ['sheet', 1]],
+  early: [['clayRed', 14], ['clayDark', 14], ['clayBrown', 14], ['clayWarm', 12], ['clayUmber', 10], ['clayGrey', 10], ['clayAnthracite', 6], ['clayMoss', 5], ['eternitWarm', 5], ['eternit', 4], ['slate', 4], ['sheet', 2]],
+  postwar: [['clayNew', 9], ['clayBrown', 9], ['clayUmber', 8], ['clayRed', 7], ['clayGrey', 7], ['clayAnthracite', 7], ['clayWarm', 5], ['eternit', 18], ['eternitDark', 12], ['eternitWarm', 10], ['sheet', 8]],
+  recent: [['clayNew', 9], ['clayAnthracite', 9], ['clayUmber', 7], ['clayBrown', 7], ['clayGrey', 6], ['clayRed', 5], ['eternit', 17], ['eternitDark', 15], ['eternitWarm', 8], ['sheet', 17]]
 };
-// A flat roof from before 1950 is as often a pitched one whose shape the data does not know: it keeps a share of clay and slate.
+// A roof the page draws flat is never tile-coloured (#1785): gravel, sheet metal, bitumen or greened, in every year band. A flat
+// roof from before 1950 is often a pitched one whose shape the data does not know, but a red flat roof reads wrong from the air.
 const FLAT = {
-  old: [['clayBrown', 14], ['clayDark', 12], ['clayGrey', 9], ['sheet', 20], ['slate', 7], ['gravel', 12], ['gravelDark', 8], ['bitumen', 8], ['bitumenWarm', 5], ['green', 3], ['greenDry', 2]],
+  old: [['gravel', 24], ['gravelDark', 14], ['gravelLight', 12], ['sheet', 20], ['bitumen', 12], ['bitumenWarm', 6], ['green', 7], ['greenDry', 5]],
   postwar: [['gravel', 26], ['gravelLight', 16], ['gravelDark', 14], ['bitumen', 14], ['bitumenWarm', 6], ['green', 10], ['greenDry', 6], ['sheet', 8]],
   recent: [['gravel', 22], ['gravelLight', 14], ['gravelDark', 10], ['green', 20], ['greenDry', 12], ['bitumen', 10], ['sheet', 12]]
 };
