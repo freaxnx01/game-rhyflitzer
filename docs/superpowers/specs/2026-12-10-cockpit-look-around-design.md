@@ -19,13 +19,14 @@ In the car's cockpit and bumper views and in the Super Cub's cockpit view the pl
 - **A9** [med] Feel: mouse drag turns the view 0.25 deg per px horizontally and vertically (a 400 px drag is 100 deg); touch swipe uses the same numbers times `TOUCH_LOOK` (2, `touch.js:5`) as on foot. Drag right turns the view right, drag up looks up. Tuned by the implementer by feel; numbers live in `LOOK` in `look.js`.
 - **A10** [med] Return glide: exponential, `tau` 0.18 s, so it settles in about half a second; no overshoot. "Federt" is read as a soft return, not a bouncing spring. Rejected: a damped spring with overshoot (can swing the view past the front into the A-pillar).
 - **A11** [med] The return also happens, instantly (no glide), when the view is left: C pressed, vehicle left or boarded, an overlay or the pause menu opens, the window blurs, or the pointer is cancelled. Pausing releases a held drag.
-- **A12** [low] Left mouse button only (`pointerType === 'mouse'` and `button === 0`). Right and middle buttons keep doing nothing. Rejected: any button.
-- **A13** [low] Hint text: no on-screen hint or key-bar entry; the drag is not a key. Not added to the help dialog either.
+- **A12** [confirmed] Buttons: "Nur linke Taste": only the left mouse button (`pointerType === 'mouse'` and `button === 0`) turns the view; right and middle keep doing nothing. Rejected: any button.
+- **A13** [confirmed] Hint: "In der Hilfe": one line in the key help (F1) for the cockpit views, de "Ziehen: umsehen" / en "Drag: look around", via the repo's i18n strings. No on-screen hint; the key bar and touch menu stay unchanged (the row is plain HTML in `index.html`, not an entry in `controls.js`, which feeds the key bar). The help rows are plain `<kbd>`/`<span data-i18n>` pairs (`index.html:651-653`, next to `keyLookBack`).
 
 ## Design
 
 - `look.js` (pure): `LOOK` constants (`pxPerRad`, `maxYaw`, `maxPitch`, `tau`), `lookDrag(state, dx, dy, scale)` clamped, `lookStep(state, held, dt)` (returns state unchanged while held, glides to zero otherwise), `lookZero()`.
 - `game.js`: `LOOKAT = { yaw, pitch, id }`; `#gl` pointer handlers: `pointerdown` (mouse button 0 or touch, `!FOOT.on`, the active view is an eye view, overlay hidden, not paused) captures the pointer and sets `id`; `pointermove` calls `lookDrag`; `pointerup`/`pointercancel`/`lostpointercapture` clear `id`. `stepCamera`/`planeCamera` call `lookStep` once per frame and apply it. `eyeViewActive()` is one small helper: car `CAM_VIEWS[camView].eye`, or `PLANE.on && PLANE_VIEWS[PLANE.view].eye`.
+- `index.html` + `strings.js`: help row `<kbd data-cmd="hold" data-i18n="keyLookAroundKbd">Drag</kbd><span data-i18n="keyLookAround">` after the `keyLookBack` row; `keyLookAroundKbd` and `keyLookAround` in the en block (`strings.js:487`) and the de block (`strings.js:1508`).
 - `window.__mm.look()` returns `{ yaw, pitch }` for the test.
 
 ## Consequences
@@ -43,4 +44,5 @@ In the car's cockpit and bumper views and in the Super Cub's cockpit view the pl
 - [ ] In the chase, near, drone and side views, and on foot, the drag does nothing new (on foot the pointer-lock look is unchanged).
 - [ ] Yaw and pitch are clamped; B look-back in the car still works.
 - [ ] Switching view (C), leaving the vehicle, opening a menu or pausing resets the look to the front at once.
+- [ ] The F1 help has a row "Drag: look around" (en) / "Ziehen: umsehen" (de); the key bar is unchanged.
 - [ ] Node tests for `look.js`, one targeted Playwright test (drag in the car cockpit, release, back near zero), CHANGELOG entry for players.
