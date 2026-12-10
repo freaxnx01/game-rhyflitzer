@@ -22,6 +22,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.
 
+- `2026-12-10 16:52` The **Sprungschanze** is a **wooden ramp** now: a 9 m plank deck with side boards on an open timber frame, built-looking from every side (#1728).
+
 - `2026-12-10 10:46` **Change vehicle** from the **steam train**: the preview car now stands at your parked car, no longer at the locomotive, and your car stays where you left it.
 - `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.
 

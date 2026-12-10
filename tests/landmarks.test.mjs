@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { GEMEINDEN, GEMEINDEN_DE, LANDMARK_INFO, GEMEINDEN_EHRENDINGEN, LANDMARK_INFO_EHRENDINGEN, chipRows, foldText, landmarkEntries, filterLandmarks, gemeindenOf, faceToward, rampApproach } from '../landmarks.js';
+import { GEMEINDEN, GEMEINDEN_DE, LANDMARK_INFO, GEMEINDEN_EHRENDINGEN, LANDMARK_INFO_EHRENDINGEN, chipRows, foldText, landmarkEntries, filterLandmarks, gemeindenOf, faceToward, rampApproach, rampPosts } from '../landmarks.js';
 import { depotStart } from '../depot.js';   // #1301: the landmark's jump target and depotStart stay one
 
 const ANCHORS = { muenster: { x: -1331, z: -172.7 }, smileKreisel: { x: 1270, z: -148 } };
@@ -385,4 +385,12 @@ test('LANDMARK_INFO_fahrzeugDepot_isModern', () => {
 test('Hallenbad Sissila and Straussenfarm are modern (#1240)', () => {
   const e = landmarkEntries(LANDMARK_INFO, { hallenbad: { x: 1, z: 2 } }, []);
   for (const n of ['Hallenbad Sissila', 'Straussenfarm Sisseln']) assert.equal(e.find(x => x.n === n).modern, true, n);
+});
+
+test('rampPosts: two posts per station, 0.3 m in from the edges, tops rising with the deck, none at the low edge', () => {
+  const r = { x0: 100, x1: 125.4, z0: 10, z1: 19, h: 3.4 }, p = rampPosts(r, 6);
+  assert.equal(p.length, 12);
+  assert.deepEqual(p.map(q => q.z).sort((a, b) => a - b).filter((z, i, a) => a.indexOf(z) === i), [10.3, 18.7]);
+  for (const q of p) { assert.ok(q.x > r.x0 && q.x <= r.x1 + 1e-9); assert.ok(Math.abs(q.top - r.h * (q.x - r.x0) / (r.x1 - r.x0)) < 1e-9); }
+  assert.ok(Math.abs(p[p.length - 1].x - r.x1) < 1e-9, 'the last station is at the lip');
 });

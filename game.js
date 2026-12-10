@@ -13,7 +13,7 @@ import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
-import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
+import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -529,7 +529,8 @@ function onBridge(x, z, y) {
   for (const b of BRIDGES) { const [t, s] = bridgeLocal(b, x, z); if (t >= -2 && t <= b.len + 2 && Math.abs(s) <= b.hw) return { b, t }; } return null; }
 function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 function riverDist(x, z) { if (SDF) return SDF(x, z); let m = 1e9; for (let i = 0; i < RIVER.pts.length - 1; i++) m = Math.min(m, segDist(x, z, ...RIVER.pts[i], ...RIVER.pts[i + 1])); return m - RIVER.hw; }
-let RAMP = { x0: W(1088, 0)[0], x1: W(1098, 0)[0], z0: W(0, 560)[1], z1: W(0, 574)[1], h: 3.4 };
+const RAMP_HW = 4.5;   // #1728: half the deck width -- a 9 m plank deck, not a 35.6 m wedge
+let RAMP = { x0: W(1088, 0)[0], x1: W(1098, 0)[0], z0: W(0, 567)[1] - RAMP_HW, z1: W(0, 567)[1] + RAMP_HW, h: 3.4 };
 // ---------- terrain: Rhine valley floor, Sisseln terrace, Fricktal hills south, Schwarzwald north ----------
 const hash = (ix, iz) => { let n = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n = n ^ (n >>> 16); return (n >>> 0) / 4294967295; };
 function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz; const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1); return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz; }
@@ -1185,7 +1186,7 @@ if (L && L.anchors.cps.length) {
   const [x, z] = s ? snapRoad(s[0], s[1]) : snapRoad((bx0 + bx1) / 2, (bz0 + bz1) / 2);
   START = { x, z, th: s ? s[2] : 0 }; CPS = []; FINISH = { n: REGION.name, x, z };
 }
-if (L && L.anchors.landmarks.jumpRamp) { const r = L.anchors.landmarks.jumpRamp; RAMP = { x0: r.x - 12.7, x1: r.x + 12.7, z0: r.z - 17.8, z1: r.z + 17.8, h: 3.4 }; }   // same size as the hand-traced ramp
+if (L && L.anchors.landmarks.jumpRamp) { const r = L.anchors.landmarks.jumpRamp; RAMP = { x0: r.x - 12.7, x1: r.x + 12.7, z0: r.z - RAMP_HW, z1: r.z + RAMP_HW, h: 3.4 }; }   // 25.4 m long, 3.4 m high, the 9 m deck -- same size as the hand-traced ramp (#1728)
 else if (L) RAMP = null;   // #127: a region without a Sprungschanze anchor has no ramp
 
 // ---------- geometry builders ----------
@@ -2958,13 +2959,22 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // railway Basel–Koblenz line (stand-in) and the two stations
   // level crossings: the track lies on the road surface where it crosses one, else on the terrain
   for (const pts of (L ? L.rail : [RAIL_PTS])) { const g = ribbonGeo(pts, 2.5, 0.03, 4, true, (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1]))); colorize(g, col('#ffffff')); push('rail', g); }
-  // gravel wedge over RAMP: sloped top rising along +x, back face at x1 (no side walls)
-  function rampMesh() { const { x0, x1, z0, z1, h } = RAMP, NX = 12, NZ = 8, pos = [], uv = [];   // a grid, not four corners: the measured ground under the ramp is not planar, and groundH adds the ramp pointwise (review of #98)
-    const top = (i, j) => { const x = x0 + (x1 - x0) * i / NX, z = z0 + (z1 - z0) * j / NZ; return [x, terrainH(x, z) + h * i / NX, z]; }, foot = (j) => { const z = z0 + (z1 - z0) * j / NZ; return [x1, terrainH(x1, z), z]; };
-    const quad = (a, b, c, d, ua, ub, uc, ud) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud); };
-    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) quad(top(i, j), top(i + 1, j), top(i + 1, j + 1), top(i, j + 1), [2 * i / NX, 3 * j / NZ], [2 * (i + 1) / NX, 3 * j / NZ], [2 * (i + 1) / NX, 3 * (j + 1) / NZ], [2 * i / NX, 3 * (j + 1) / NZ]);   // sloped top, same winding as before
-    for (let j = 0; j < NZ; j++) quad(foot(j), foot(j + 1), top(NX, j + 1), top(NX, j), [0, 3 * j / NZ], [0, 3 * (j + 1) / NZ], [2, 3 * (j + 1) / NZ], [2, 3 * j / NZ]);   // back face at x1
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); colorize(g, col('#8a6a48')); push('gravel', g); window.__mm.counts.ramp = 1; }
+  // #1728: a wooden ramp on a support frame: plank deck (both windings, seen from below), side boards, lip board, posts
+  // and cross beams under the deck -- role 'wood', the Holzbrücke's timber. A grid, not four corners: the ground is not planar (#98)
+  function rampMesh() { const { x0, x1, z0, z1, h } = RAMP, NX = 12, timber = col('#c8a880'), dark = col('#b08a60');
+    const deckY = (x, z) => terrainH(x, z) + h * (x - x0) / (x1 - x0), at = (i) => x0 + (x1 - x0) * i / NX;
+    const both = (A, B, C, D, c, tu, tv) => {   // one quad, both windings with their normals (as heroWood's quad, game.js:2624)
+      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [D[0] - A[0], D[1] - A[1], D[2] - A[2]], n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...n) || 1, pos = [], nrm = [];
+      for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(n[0] / l, n[1] / l, n[2] / l); }
+      for (const v of [A, C, B, A, D, C]) { pos.push(...v); nrm.push(-n[0] / l, -n[1] / l, -n[2] / l); }
+      rawGeo(pos, nrm, [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1].map((u, k) => u * (k % 2 ? tv : tu)), 0, 0, 0, c, 'wood'); };
+    for (let i = 0; i < NX; i++) { const xa = at(i), xb = at(i + 1);
+      both([xa, deckY(xa, z0), z0], [xb, deckY(xb, z0), z0], [xb, deckY(xb, z1), z1], [xa, deckY(xa, z1), z1], timber, 1, (z1 - z0) / 2);   // deck planks
+      for (const z of [z0, z1]) both([xa, deckY(xa, z), z], [xb, deckY(xb, z), z], [xb, deckY(xb, z) + 0.5, z], [xa, deckY(xa, z) + 0.5, z], dark, 1, 0.5); }   // side boards
+    both([x1, deckY(x1, z0) - 0.3, z0], [x1, deckY(x1, z1) - 0.3, z1], [x1, deckY(x1, z1), z1], [x1, deckY(x1, z0), z0], dark, (z1 - z0) / 2, 0.3);   // lip board
+    const posts = rampPosts(RAMP, 6); for (const p of posts) box(0.3, Math.max(0.2, p.top - 0.1), 0.3, p.x, terrainH(p.x, p.z), p.z, 0, dark, 'wood', [1, 1], 0);
+    for (const p of posts.filter((_, k) => k % 2 === 0)) box(0.25, 0.25, z1 - z0 - 0.6, p.x, deckY(p.x, (z0 + z1) / 2) - 0.35, (z0 + z1) / 2, 0, dark, 'wood', [1, 1], 0);   // cross beams
+    window.__mm.counts.ramp = 1; window.__mm.counts.rampPosts = posts.length; }
   await loadStage('houses', { houses: L ? L.buildings.length : 0 });
   if (!L) { // hand-traced buildings and landmarks; the OSM world places its own below
   for (const [px, py, rot, name] of [[447, 945, -0.14, 'Bahnhof Stein-Säckingen'], [1690, 770, -0.1, 'Bahnhof Sisseln']]) { const [x, z] = W(px, py); stationAt(x, z, rot, name); }
@@ -6155,7 +6165,7 @@ window.__mm.ground = (x, z, y) => groundH(x, z, y);
 window.__mm.landmarkBox = (id) => { const o = scene.getObjectByName(id); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return { min: b.min.toArray(), max: b.max.toArray() }; };   // #649
 window.__mm.ramp = () => RAMP && ({ x0: RAMP.x0, x1: RAMP.x1, z0: RAMP.z0, z1: RAMP.z1, h: RAMP.h });
 // review of #98: largest vertical gap between the drawn ramp top and the surface the car drives on (groundH's ramp), over a grid inside the footprint
-window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } = RAMP, ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); let gap = 0; for (let i = 1; i < 10; i++) for (let j = 1; j < 8; j++) { const x = x0 + (x1 - x0) * i / 10, z = z0 + (z1 - z0) * j / 8; ray.set(new THREE.Vector3(x, 1e4, z), down); const side = MESH.gravel.material.side; MESH.gravel.material.side = THREE.DoubleSide; const hit = ray.intersectObject(MESH.gravel, false)[0]; MESH.gravel.material.side = side; if (!hit) return Infinity; gap = Math.max(gap, Math.abs(hit.point.y - (terrainH(x, z) + h * (x - x0) / (x1 - x0)))); } return gap; };
+window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } = RAMP, ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); let gap = 0; for (let i = 1; i < 10; i++) for (let j = 1; j < 8; j++) { const x = x0 + (x1 - x0) * i / 10, z = z0 + (z1 - z0) * j / 8; ray.set(new THREE.Vector3(x, 1e4, z), down); const side = MESH.wood.material.side; MESH.wood.material.side = THREE.DoubleSide; const hit = ray.intersectObject(MESH.wood, false)[0]; MESH.wood.material.side = side; if (!hit) return Infinity; gap = Math.max(gap, Math.abs(hit.point.y - (terrainH(x, z) + h * (x - x0) / (x1 - x0)))); } return gap; };
 // drive headless: start at (x, z) on the highest surface there (a bridge deck if any), heading th at speed v, gas held, fixed 1/60 s steps
 window.__mm.heading = () => P.th;
 window.__mm.keysDown = () => Object.keys(keys).filter(k => keys[k]);   // the J dialog must not record a game key (#41)
