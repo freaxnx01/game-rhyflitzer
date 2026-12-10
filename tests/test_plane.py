@@ -220,3 +220,48 @@ def test_ctrl_y_hides_the_plane_and_it_cannot_be_boarded(server):
     assert before["shown"] is True and before["near"] is True
     assert after["shown"] is False and after["near"] is None
     assert errors == []
+
+
+@needs_world
+def test_c_cycles_the_plane_views_and_the_cockpit_hides_the_exterior(server):
+    """#1676: C steps chase, near, cockpit, drone, side and wraps, Shift+C goes back; the cockpit sits on the pilot's
+    seat with the exterior hidden and banks with the plane, and leaving puts the Cub and a level horizon back."""
+    errors = []
+    step = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        car_view = page.evaluate("() => window.__mm.cam().view")
+        seen, toasts = [plane(page)["view"]], []
+        for _ in range(5):
+            page.keyboard.press("KeyC")
+            page.evaluate(step, 2)
+            seen.append(plane(page)["view"])
+            toasts.append(text(page, "#toast"))
+        assert seen == ["chase", "near", "cockpit", "drone", "side", "chase"], seen
+        assert "Cockpit" in toasts[1], toasts
+        page.keyboard.press("Shift+KeyC")      # backwards from chase wraps to the side view
+        page.evaluate(step, 2)
+        assert plane(page)["view"] == "side", plane(page)
+        for _ in range(2):                     # side -> drone -> cockpit, backwards
+            page.keyboard.press("Shift+KeyC")
+            page.evaluate(step, 2)
+        inside, eye = plane(page), page.evaluate("() => window.__mm.cam()")
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=120, th=HEADING_07, v=25, roll=0.5)
+        page.evaluate(step, 2)
+        banked = page.evaluate("() => window.__mm.cam().up")
+        page.evaluate(step, 2)
+        plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
+        page.keyboard.press("KeyE")            # back into the car: the Cub whole again, the horizon level
+        page.evaluate(step, 2)
+        out, after = plane(page), page.evaluate("() => window.__mm.cam()")
+        b.close()
+    assert inside["view"] == "cockpit" and inside["cockpit"] is True, inside
+    assert inside["drawCalls"] == 2, inside                     # the cabin and the propeller, no exterior
+    assert math.hypot(eye["d"][0], eye["d"][2]) < 2 and 0 < eye["d"][1] < 3, eye   # the eye sits in the cabin, not behind the plane
+    assert abs(banked[1]) < 0.95, banked                        # the horizon tilts with the bank
+    assert out["on"] is False and out["cockpit"] is False, out
+    assert after["up"] == [0, 1, 0], after
+    assert after["view"] == car_view, after                     # the car kept the view it was parked in
+    assert errors == []
