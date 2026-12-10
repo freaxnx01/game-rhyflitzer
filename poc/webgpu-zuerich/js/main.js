@@ -50,6 +50,7 @@ import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
+import { buildFingerprint } from './zuerich-poc-fingerprint.js';
 
 // PoC Zürich (#1551): the frame's tiles and what is global to it live in data/ (tools/tile-world.mjs); the facade photo index next to the page
 const DATA_URL = './data/';
@@ -325,7 +326,8 @@ async function initApp() {
     if (elWet) elWet.textContent = look.wet ? 'nass' : 'trocken';
   }
   applyLook();
-  if (elCamera) elCamera.textContent = car.cameraLabel;
+  const startCameraLabel = car.cameraLabel;
+  if (elCamera) elCamera.textContent = startCameraLabel;
 
   // PoC Zürich: Shift+F cycles the facades Foto, Abgeleitet (#1504), Prozedural over every loaded buildings layer; a mode without
   // houses among them is skipped
@@ -648,6 +650,98 @@ async function initApp() {
     throw error;
   }));
 
+  // #1763: the page tests share one loaded page; `__poc.reset()` puts it back to what a fresh load gives (the car at the start pose
+  // in the chase view, the look keys, no dialog or map open, no patrol, drive, flight, recording or teleport, the PoC's localStorage
+  // keys and counters cleared) and resolves once the start tiles are settled again. What it cannot undo is caught by the state
+  // fingerprint, which tests/poc_shared_page.py compares with the one taken after the fresh load.
+  const patrolPanel = document.getElementById('patrol');
+  const clearSpotLabel = () => {
+    clearTimeout(spotLabelTimer);
+    if (!spotLabel) return;
+    spotLabel.textContent = '';
+    spotLabel.classList.remove('show');
+  };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const startIdle = () => {
+    const stats = streamer.stats();
+    return stats.queued === 0 && stats.building === null;
+  };
+  // idle for several frames in a row: the streamer plans what to load a frame after the car (or the page) is in place, so a single
+  // idle reading right after a teleport or a load can come before the planning has queued the rest of the ring
+  const CALM_FRAMES = 6;
+  async function settle() {
+    for (let calm = 0; calm < CALM_FRAMES;) {
+      await streamer.whenIdle();
+      await nextFrame();
+      calm = startIdle() ? calm + 1 : 0;
+    }
+  }
+  function resetPlainState() {
+    patrol.stop();
+    patrol.clear();
+    if (patrolPanel) patrolPanel.hidden = true;
+    if (driving) endDrive();
+    driveSnaps.length = 0;
+    if (flight.on) toggleFly();
+    if (jump.isOpen) jump.close();
+    if (maps.mode === 'big') maps.toggle();
+    maps.setFull(false);
+    if (debug.on) debug.toggle();
+    recorder.stop();
+    input.clear();
+    document.activeElement?.blur();
+    window.scrollTo(0, 0);
+    document.body.classList.remove('clean-view');
+    heldView = null;
+    for (const group of detailGroups()) {
+      group.visible = true;
+      group.getObjectByName('tile-trees')?.userData.setRealShadows(false);
+    }
+    look.time = 'golden';
+    look.wet = false;
+    look.spot = 'Limmatquai';
+    applyLook();
+    while (car.cameraLabel !== startCameraLabel) car.cycleCamera();
+    if (elCamera) elCamera.textContent = startCameraLabel;
+    sound.reset();
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
+    streamer.resetMaxBuildMs();
+  }
+  async function resetPage() {
+    teleporting?.resolve(null);
+    teleporting = null;
+    streamer.prioritize(null);
+    resetPlainState();
+    await teleport(start);
+    car.snapCamera();
+    // a fresh load holds the tiles within the load distance only; the unload hysteresis would keep the ones a test visited
+    streamer.setDistances({ ...distances, unload: distances.load, buildingsUnload: distances.buildingsLoad });
+    await settle();
+    streamer.setDistances(distances);
+    await settle();
+    setFacadeMode('derived');   // only now: a mode with no houses loaded is skipped (usableFacadeMode), and the ring was just rebuilt
+    streamer.resetMaxBuildMs();
+    clearSpotLabel();
+    return stateFingerprint();
+  }
+  function stateFingerprint() {
+    const stats = streamer.stats();
+    const at = car.root.position;
+    return buildFingerprint({
+      backend: backendName(renderer),
+      pose: { x: at.x, y: at.y, z: at.z, th: car.heading, speed: car.speed },
+      tiles: stats.loaded, buildingsLayers: stats.layers.buildings, queued: stats.queued, building: stats.building,
+      facadeMode: look.facade, time: look.time, wet: look.wet, spot: look.spot, camera: flight.on ? 'Flug' : car.cameraLabel,
+      fly: flight.on, map: maps.mode, mapFull: maps.full, audio: sound.state, debug: debug.on,
+      recording: recorder.recording, recordingsSaved: recorder.saved, driving: driving !== null, driveSnaps: driveSnaps.length,
+      teleporting: teleporting !== null,
+      patrol: { running: patrol.running, paused: patrol.paused, findings: patrol.findings.length, panelHidden: patrolPanel ? patrolPanel.hidden : true },
+      jumpOpen: jump.isOpen, cleanView: document.body.classList.contains('clean-view'), spotLabel: spotLabel?.textContent ?? '',
+      storageKeys: Object.keys(window.localStorage).filter((key) => key.startsWith('zh-')),
+      maxBuildMs: stats.maxBuildMs, maxStepMs: stats.maxStepMs, viewport: { w: window.innerWidth, h: window.innerHeight }
+    });
+  }
+
   let renderedFrames = 0;
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
@@ -793,6 +887,12 @@ async function initApp() {
     railNear: (x, z, r) => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersNear(x, z, r) ?? 0),
     /** Debug only (#1553): the sleepers in the chunks within reach of the camera, over the loaded tiles. */
     railShown: () => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersShown() ?? 0),
+    /** #1763: back to the state of a fresh load (the start pose, look, no dialog or patrol, counters cleared); resolves with `stateFingerprint()` once the start tiles are settled. */
+    reset: resetPage,
+    /** #1763: resolves once the streamer has been idle for several frames in a row (`waitTiles` can resolve before the ring is queued). */
+    settle,
+    /** #1763: the page's state as plain data (car pose, loaded tiles, dialogs, counters, backend ...); two readings that differ name what a test left behind. */
+    stateFingerprint,
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);

@@ -102,6 +102,19 @@ def pytest_unconfigure(config):
     _remove_api_hook()
 
 
+def pytest_collection_modifyitems(items):
+    """#1763: a test module may define `collection_order(item)`; its tests then run in that order (stable, other modules keep theirs).
+    The Zürich page tests use it to run the tests that share a page together, so one world is alive on the GPU browser at a time."""
+    keys = {}
+    for item in items:
+        order = getattr(getattr(item, "module", None), "collection_order", None)
+        if order:
+            keys[item] = (item.module.__name__, order(item))
+    modular = sorted((i for i in items if i in keys), key=lambda i: keys[i][1])
+    slots = iter(modular)
+    items[:] = [next(slots) if item in keys else item for item in items]
+
+
 def pytest_report_header(config):
     return f"GPU browser: {GPU['endpoint'] or 'off'}"
 
