@@ -43,6 +43,7 @@ import { createMaterialCache } from './zuerich-material-cache.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
+import { createBuildBudget } from './zuerich-build-budget.js';
 import { parseZth } from './zuerich-zth.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
@@ -377,6 +378,8 @@ async function initApp() {
   // Resolves with the pose, or null when there was none (or a later teleport took over).
   const teleportRadius = Math.min(TELEPORT_RADIUS, distances.load);
   let teleporting = null;
+  // The streamer builds a quarter of the (median) frame time per frame, 4 ms at 60 fps and up to 50 ms when the renderer is slow.
+  const buildBudget = createBuildBudget();
   // A tile whose fetch or build failed counts as settled: it stays coarse (the streamer does not retry it in range), and the car is
   // put down on the coarse ground there rather than waiting for it for good.
   const tilesSettled = (ids) => {
@@ -410,7 +413,7 @@ async function initApp() {
     streamer.update(job.target);
     // many ticks of the usual budget rather than one long one: maxBuildMs keeps measuring the single steps
     const until = performance.now() + TELEPORT_BUDGET_MS;
-    do streamer.tick(); while (performance.now() < until && streamer.stats().queued + (streamer.stats().building ? 1 : 0) > 0);
+    do streamer.tick(buildBudget.budgetMs()); while (performance.now() < until && streamer.stats().queued + (streamer.stats().building ? 1 : 0) > 0);
     // ensureLoaded never resolves for a failed tile: then the settled ring alone lets the car down
     if (!(job.inWorld || anyFailed(job.ids)) || !tilesSettled(job.ids)) return;
     teleporting = null;
@@ -796,6 +799,7 @@ async function initApp() {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
     if (teleporting) return stepTeleport();
+    buildBudget.record(rawDt * 1000);
 
     flight.step(dt, input);
     car.update(dt, flight.on ? flight.idle : input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
@@ -807,7 +811,7 @@ async function initApp() {
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
     }
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
-    streamer.tick();
+    streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
