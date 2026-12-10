@@ -10,6 +10,12 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.
+
+- `2026-12-10 14:15` In the **cable car** you now see the cabin's **floor**, walls and windows from inside; the view over the Rhine stays clear.
+
+- `2026-12-10 13:53` The cable-car station of the future tour now says how to go on: get out with <kbd>Z</kbd>, walk to the **cabin**, press <kbd>E</kbd>; on touch it names the **buttons**.
+
 - `2026-12-10 09:32` Newly generated maps now show **every building**, also houses on footpaths and in the second row, so residential quarters have no more **gaps**. The < 20 m² and `roof`/`carport` rules stay; existing worlds update on the next rebuild.
 
 - `2026-12-10 09:01` In a **generated world** every **railway station and halt** is now in the **J list**, also small S-Bahn stops like Kehrsatz Nord. Worlds already built show them after a rebuild.
@@ -21,6 +27,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Added
 
 - `2026-12-10 14:01` Add `?patrol=1`: the car **patrols** the roads on its own, in loops around where it starts, and lists what looks **wrong** — a floating house, ground showing through the water, a step at a bridge end, grass over the road, a fall, a sunk or a stuck car. The panel keeps the **findings** across a reload, copies them to the clipboard and empties on request. `?pcx=`, `?pcz=` and `?pr=` set the centre and the radius; any driving key hands the car back.
+- `2026-12-10 13:46` **About** has a new tab **Data sources**: every geodata source by country, and what it does in the game.
 - `2026-12-10 09:11` In **generated worlds** a railway station is now recognisable: **platforms**, platform roofs and a blue **station board** with its name. Existing worlds: after a rebuild.
 - `2026-12-09 22:54` The **debug panel** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now also shows your **screen** (window size, pixel ratio) and **device** (CPU cores, graphics chip), and says **n/a** for memory where the browser does not report it. The <kbd>?</kbd> legend explains all of these lines.
 - `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.

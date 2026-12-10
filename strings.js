@@ -243,7 +243,8 @@ const en = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
-  tourHintSeilbahn: 'Get out and take the cable car across the Rhine.',   // #581
+  tourHintSeilbahn: (getOut, board) => `Get out with ${getOut}, walk to the cabin and press ${board} to ride across the Rhine.`,   // #581, #1682
+  tourBoardTouch: 'the button at the cabin',   // #1682: the touch layout names the cabin button, not the E key
   tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
   cablePrompt: 'E · Ride the cable car',   // #581
   tourEndTitle: 'Sisslerfeld tomorrow: tour complete!',
@@ -686,6 +687,30 @@ const en = {
   aboutFontsText: 'Bungee and Barlow Condensed (SIL Open Font License, Google Fonts)',
   aboutBuiltTitle: 'How it is built',
   aboutTabLoading: 'While loading',
+  // #1723: the Data sources tab
+  aboutTabSources: 'Data sources',
+  srcLead: 'The world is built from open geodata. What each source does in the game:',
+  srcGroupCh: 'Switzerland',
+  srcGroupDe: 'Germany',
+  srcGroupInt: 'Cross-border',
+  srcMore: '3D models, music and fonts: see Credits.',
+  srcNameAlti: 'swissALTI3D', srcUseAlti: 'Terrain and road heights', srcLicAlti: 'swisstopo, open data',
+  srcNameSurface: 'swissSURFACE3D', srcUseSurface: 'Building and landmark heights', srcLicSurface: 'swisstopo, open data',
+  srcNameTlm: 'swissTLM3D', srcUseTlm: 'Heights of bridges, rail decks and underpasses', srcLicTlm: 'swisstopo, open data',
+  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle Sisseln and the two churches of Stein', srcLicBuildings: 'swisstopo, open data',
+  srcNameHist: 'Siegfried map, SWISSIMAGE HIST 1946', srcUseHist: 'The houses of Sisseln 1952, traced by hand', srcLicHist: 'swisstopo, open data',
+  srcNameFields: 'Agricultural land use', srcUseFields: 'Fields by crop, with furrows', srcLicFields: 'Kanton Aargau via geodienste.ch',
+  srcNameGwr: 'Register of Buildings and Dwellings (GWR)', srcUseGwr: 'Building ages for the 1952 layer', srcLicGwr: 'BFS, open data',
+  srcNameGtfs: 'Timetable (GTFS)', srcUseGtfs: 'PostAuto buses, routes and stops', srcLicGtfs: 'opentransportdata.swiss',
+  srcNameRadio: 'SRF 3', srcUseRadio: 'In-game radio, live stream', srcLicRadio: 'SRG SSR',
+  srcNameArgovia: 'Radio Argovia', srcUseArgovia: 'In-game radio, live stream', srcLicArgovia: 'CH Media',
+  srcNameBoundaries: 'swissBOUNDARIES3D', srcUseBoundaries: 'Swiss border and Gemeinde names (region editor)', srcLicBoundaries: 'swisstopo, open data',
+  srcNamePixel: 'Pixelkarte', srcUsePixel: 'Background map (region editor)', srcLicPixel: 'swisstopo, open data',
+  srcNameDgm: 'DGM1', srcUseDgm: 'Terrain and road heights of the German bank', srcLicDgm: 'LGL Baden-Württemberg, dl-de/by-2-0',
+  srcNameOsm: 'OpenStreetMap', srcUseOsm: 'Roads, railways, water, buildings, forests, stations', srcLicOsm: 'OpenStreetMap contributors, ODbL',
+  srcNameCopernicus: 'Copernicus DEM', srcUseCopernicus: 'The hills on the horizon: Black Forest and Jura', srcLicCopernicus: 'ESA / DLR / Airbus',
+  srcNameMapillary: 'Mapillary', srcUseMapillary: 'Facade photo of old farmhouses', srcLicMapillary: 'ramap, CC BY-SA 4.0',
+  srcNameGeofabrik: 'Geofabrik', srcUseGeofabrik: 'OpenStreetMap extracts (region editor)', srcLicGeofabrik: 'ODbL',
   aboutLoadingIntro: 'What the loading screen says while the world is built, to read in peace:',
   aboutBuilt: 'Rhyflitzer is built with AI coding agents: every change starts as a GitHub issue, gets a spec and a plan, is implemented test-first by an agent pipeline and reviewed before it ships. Who does what:',
   aboutAgImplRole: 'Implementation', aboutAgImpl: 'OpenCode with GLM 5.3 (z.ai, via OpenRouter)',
@@ -1287,7 +1312,8 @@ const de = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
-  tourHintSeilbahn: 'Steig aus und nimm die Seilbahn über den Rhein.',   // #581
+  tourHintSeilbahn: (getOut, board) => `Steig aus mit ${getOut}, geh zur Kabine und drück ${board}, um über den Rhein zu fahren.`,   // #581, #1682
+  tourBoardTouch: 'die Taste an der Kabine',   // #1682: das Touch-Layout nennt die Kabine-Taste, nicht die E-Taste
   tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581
   cablePrompt: 'E · Seilbahn fahren',   // #581
   tourEndTitle: 'Sisslerfeld morgen: Tour geschafft!',
@@ -1728,6 +1754,30 @@ const de = {
   aboutFontsText: 'Bungee und Barlow Condensed (SIL Open Font License, Google Fonts)',
   aboutBuiltTitle: 'So ist es gebaut',
   aboutTabLoading: 'Beim Laden',
+  // #1723: the Data sources tab
+  aboutTabSources: 'Datenquellen',
+  srcLead: 'Die Welt ist aus offenen Geodaten gebaut. Was jede Quelle im Spiel macht:',
+  srcGroupCh: 'Schweiz',
+  srcGroupDe: 'Deutschland',
+  srcGroupInt: 'Grenzübergreifend',
+  srcMore: '3D-Modelle, Musik und Schriften: siehe Credits.',
+  srcNameAlti: 'swissALTI3D', srcUseAlti: 'Gelände und Strassenhöhen', srcLicAlti: 'swisstopo, Open Data',
+  srcNameSurface: 'swissSURFACE3D', srcUseSurface: 'Gebäude- und Landmark-Höhen', srcLicSurface: 'swisstopo, Open Data',
+  srcNameTlm: 'swissTLM3D', srcUseTlm: 'Höhen von Brücken, Bahndecks und Unterführungen', srcLicTlm: 'swisstopo, Open Data',
+  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle Sisseln und die zwei Kirchen in Stein', srcLicBuildings: 'swisstopo, Open Data',
+  srcNameHist: 'Siegfriedkarte, SWISSIMAGE HIST 1946', srcUseHist: 'Die Häuser von Sisseln 1952, von Hand nachgezeichnet', srcLicHist: 'swisstopo, Open Data',
+  srcNameFields: 'Landwirtschaftliche Nutzungsflächen', srcUseFields: 'Felder nach Kultur, mit Furchen', srcLicFields: 'Kanton Aargau via geodienste.ch',
+  srcNameGwr: 'Gebäude- und Wohnungsregister (GWR)', srcUseGwr: 'Baujahre für die Ebene 1952', srcLicGwr: 'BFS, Open Data',
+  srcNameGtfs: 'Fahrplan (GTFS)', srcUseGtfs: 'PostAuto-Busse, Linien und Haltestellen', srcLicGtfs: 'opentransportdata.swiss',
+  srcNameRadio: 'SRF 3', srcUseRadio: 'Radio im Spiel, Livestream', srcLicRadio: 'SRG SSR',
+  srcNameArgovia: 'Radio Argovia', srcUseArgovia: 'Radio im Spiel, Livestream', srcLicArgovia: 'CH Media',
+  srcNameBoundaries: 'swissBOUNDARIES3D', srcUseBoundaries: 'Landesgrenze und Gemeindenamen (Region-Editor)', srcLicBoundaries: 'swisstopo, Open Data',
+  srcNamePixel: 'Pixelkarte', srcUsePixel: 'Hintergrundkarte (Region-Editor)', srcLicPixel: 'swisstopo, Open Data',
+  srcNameDgm: 'DGM1', srcUseDgm: 'Gelände und Strassenhöhen am deutschen Ufer', srcLicDgm: 'LGL Baden-Württemberg, dl-de/by-2-0',
+  srcNameOsm: 'OpenStreetMap', srcUseOsm: 'Strassen, Bahn, Gewässer, Gebäude, Wald, Bahnhöfe', srcLicOsm: 'OpenStreetMap-Mitwirkende, ODbL',
+  srcNameCopernicus: 'Copernicus DEM', srcUseCopernicus: 'Die Hügel am Horizont: Schwarzwald und Jura', srcLicCopernicus: 'ESA / DLR / Airbus',
+  srcNameMapillary: 'Mapillary', srcUseMapillary: 'Fassadenfoto alter Bauernhäuser', srcLicMapillary: 'ramap, CC BY-SA 4.0',
+  srcNameGeofabrik: 'Geofabrik', srcUseGeofabrik: 'OpenStreetMap-Auszüge (Region-Editor)', srcLicGeofabrik: 'ODbL',
   aboutLoadingIntro: 'Das steht beim Laden, während die Welt gebaut wird, hier zum Nachlesen:',
   aboutBuilt: 'Rhyflitzer entsteht mit KI-Agenten: Jede Änderung beginnt als GitHub-Issue, bekommt eine Spec und einen Plan, wird von einer Agenten-Pipeline testgetrieben umgesetzt und vor dem Einspielen geprüft. Wer was macht:',
   aboutAgImplRole: 'Umsetzung', aboutAgImpl: 'OpenCode mit GLM 5.3 (z.ai, über OpenRouter)',

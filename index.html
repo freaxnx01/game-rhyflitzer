@@ -332,6 +332,15 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .ab-links svg{flex:none;width:28px;height:28px;color:var(--sun)}.ab-links b{flex:none;width:28px;text-align:center;font-size:26px;line-height:1;color:#ff0033}
 .ab-links a>span{min-width:0;overflow-wrap:anywhere}.ab-links small{display:block;margin-bottom:2px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
 .ab-sec .ab-fine{max-width:76ch;font-size:15px;line-height:1.4;color:var(--steel-l)}
+/* #1723 the Data sources tab: one card group per country, one entry per source; one column on phones */
+.ab-src-group{margin:0 0 18px}
+.ab-src-group h3{margin:0 0 8px;font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--sun)}
+.ab-src-badge{display:inline-block;min-width:34px;padding:1px 6px;margin-right:6px;background:var(--ink);border:2px solid var(--steel);color:var(--cream);font-size:13px;text-align:center}
+.ab-src{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.ab-src li{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:2px 14px;overflow-wrap:anywhere}
+.ab-src a{font-weight:700}
+.ab-src small{grid-column:1/-1;font-size:13px;color:var(--steel-l)}
+@media (max-width:560px){.ab-src li{grid-template-columns:1fr}}
 .ab-load{margin:0;padding-left:28px;text-align:left;font-size:16px;line-height:1.5}
 .ab-load li{overflow-wrap:anywhere}
 .ab-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:5px solid var(--steel-l)}
@@ -901,6 +910,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <button id="abouttab-people" type="button" role="tab" aria-selected="true" aria-controls="aboutpanel-people" data-i18n="aboutTabPeople">People</button>
     <button id="abouttab-game" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-game" data-i18n="aboutGameTitle">The game</button>
     <button id="abouttab-credits" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-credits" data-i18n="aboutCredits">Credits</button>
+    <button id="abouttab-sources" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-sources" data-i18n="aboutTabSources">Data sources</button>
     <button id="abouttab-built" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-built" data-i18n="aboutBuiltTitle">How it is built</button>
     <button id="abouttab-loading" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="aboutpanel-loading" data-i18n="aboutTabLoading">While loading</button>
   </div>
@@ -949,6 +959,42 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <dt data-i18n="aboutFonts"></dt>
         <dd><a data-link="fonts" data-i18n="aboutFontsText"></a></dd>
       </dl>
+    </section>
+    <section id="aboutpanel-sources" class="ab-sec ab-panel" role="tabpanel" aria-labelledby="abouttab-sources" hidden>
+      <p class="ab-lead" data-i18n="srcLead"></p>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">CH</b> <span data-i18n="srcGroupCh"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="alti" data-i18n="srcNameAlti"></a><span data-i18n="srcUseAlti"></span><small data-i18n="srcLicAlti"></small></li>
+          <li><a data-link="surface" data-i18n="srcNameSurface"></a><span data-i18n="srcUseSurface"></span><small data-i18n="srcLicSurface"></small></li>
+          <li><a data-link="tlm" data-i18n="srcNameTlm"></a><span data-i18n="srcUseTlm"></span><small data-i18n="srcLicTlm"></small></li>
+          <li><a data-link="buildings" data-i18n="srcNameBuildings"></a><span data-i18n="srcUseBuildings"></span><small data-i18n="srcLicBuildings"></small></li>
+          <li><a data-link="hist" data-i18n="srcNameHist"></a><span data-i18n="srcUseHist"></span><small data-i18n="srcLicHist"></small></li>
+          <li><a data-link="agis" data-i18n="srcNameFields"></a><span data-i18n="srcUseFields"></span><small data-i18n="srcLicFields"></small></li>
+          <li><a data-link="gwr" data-i18n="srcNameGwr"></a><span data-i18n="srcUseGwr"></span><small data-i18n="srcLicGwr"></small></li>
+          <li><a data-link="otd" data-i18n="srcNameGtfs"></a><span data-i18n="srcUseGtfs"></span><small data-i18n="srcLicGtfs"></small></li>
+          <li><a data-link="srf3" data-i18n="srcNameRadio"></a><span data-i18n="srcUseRadio"></span><small data-i18n="srcLicRadio"></small></li>
+          <li><a data-link="argovia" data-i18n="srcNameArgovia"></a><span data-i18n="srcUseArgovia"></span><small data-i18n="srcLicArgovia"></small></li>
+          <li><a data-link="boundaries" data-i18n="srcNameBoundaries"></a><span data-i18n="srcUseBoundaries"></span><small data-i18n="srcLicBoundaries"></small></li>
+          <li><a data-link="pixelkarte" data-i18n="srcNamePixel"></a><span data-i18n="srcUsePixel"></span><small data-i18n="srcLicPixel"></small></li>
+        </ul>
+      </div>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">DE</b> <span data-i18n="srcGroupDe"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="lgl" data-i18n="srcNameDgm"></a><span data-i18n="srcUseDgm"></span><small data-i18n="srcLicDgm"></small></li>
+        </ul>
+      </div>
+      <div class="ab-src-group">
+        <h3><b class="ab-src-badge">INT</b> <span data-i18n="srcGroupInt"></span></h3>
+        <ul class="ab-src">
+          <li><a data-link="osm" data-i18n="srcNameOsm"></a><span data-i18n="srcUseOsm"></span><small data-i18n="srcLicOsm"></small></li>
+          <li><a data-link="copernicus" data-i18n="srcNameCopernicus"></a><span data-i18n="srcUseCopernicus"></span><small data-i18n="srcLicCopernicus"></small></li>
+          <li><a data-link="mapillary" data-i18n="srcNameMapillary"></a><span data-i18n="srcUseMapillary"></span><small data-i18n="srcLicMapillary"></small></li>
+          <li><a data-link="geofabrik" data-i18n="srcNameGeofabrik"></a><span data-i18n="srcUseGeofabrik"></span><small data-i18n="srcLicGeofabrik"></small></li>
+        </ul>
+      </div>
+      <p class="ab-fine" data-i18n="srcMore"></p>
     </section>
     <section id="aboutpanel-built" class="ab-sec ab-panel" role="tabpanel" aria-labelledby="abouttab-built" hidden>
       <p data-i18n="aboutBuilt"></p>
