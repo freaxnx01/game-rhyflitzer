@@ -7,6 +7,7 @@ import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
+import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
 
 const BUILDING_CELL = 32;
@@ -66,6 +67,7 @@ function* buildTileSteps(id, { json, zth }, grid, terrainAt) {
   yield;
   const roadsNear = roadIndex(data.roads);
   yield;
+  const green = greenAreas(data);
   return {
     record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights },
     reach: reachOf(data),
@@ -73,6 +75,7 @@ function* buildTileSteps(id, { json, zth }, grid, terrainAt) {
     roadCells,
     buildingsNear,
     roadsNear,
+    green,
     bridges: bridgesFromPieces(data.bridges, terrainAt)
   };
 }
@@ -185,6 +188,8 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
     heightAt: field.heightAt,
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
     roadsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r)),
+    // #1778: the parks, woods and meadows of the loaded tiles meeting the circle (their whole tile pieces: the map clips them)
+    greenNear: (x, z, r) => mergeGreen(tilesMeeting(x, z, r).map((tile) => tile.green)),
     nearestRoad: nearestRoadAt,
     waterRingsNear,
     water,

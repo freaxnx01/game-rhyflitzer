@@ -3,6 +3,7 @@
 // 300 m off its centre); the big map is one layer of the whole frame, painted once from map.json (fetched when first needed),
 // the global water and the far boxes. North is up (see zuerich-map-math.js).
 import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, rollingLayer, zoomBoxAt, wheelZoomFactor } from './zuerich-map-math.js';
+import { GREEN_TONES, unpackGreen } from './zuerich-map-green.js';
 
 const ROLLING_SPAN = 1200;      // m the minimap's rolling layer covers, at 1 px per metre
 const ROLLING_RECENTRE = 300;   // m the car may drift from the layer's centre before it is painted again
@@ -14,6 +15,7 @@ const MINI_SPAN = 400;          // m the minimap shows
 const MINI_CSS = 200;           // px
 const COLORS = {
   ground: '#1f2529', water: '#3f78b8', building: '#8a9099', far: '#5d646c', road: '#d9d3c3', roadMinor: '#b9b3a4',
+  green: { meadow: '#34503a', forest: '#2b5233', park: '#3f7a43' },
   car: '#ff5a3c', carEdge: '#ffffff', spot: '#ffd34d', ink: '#e9eef4'
 };
 
@@ -50,6 +52,23 @@ function paintRoads(ctx, roads, layout, pxPerMetre) {
   }
 }
 
+/** #1778: parks, woods and meadows (see zuerich-map-green.js), each area its own fill so its holes cut it and nothing else; one step per `chunk` areas. */
+function* paintGreenSteps(ctx, green, layout, chunk = Infinity) {
+  for (const tone of GREEN_TONES) {
+    const areas = green?.[tone] ?? [];
+    for (let k = 0; k < areas.length; k += chunk) {
+      ctx.fillStyle = COLORS.green[tone];
+      const part = areas.slice(k, k + chunk);
+      for (const area of part) {
+        ctx.beginPath();
+        for (const ring of area.rings) addPath(ctx, ring, layout, true);
+        ctx.fill('evenodd');
+      }
+      yield part.length;
+    }
+  }
+}
+
 function paintBuildings(ctx, buildings, layout) {
   ctx.fillStyle = COLORS.building;
   ctx.beginPath();
@@ -80,6 +99,8 @@ export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK }) {
   const layout = { box: miniView(centre, ROLLING_SPAN), w: ROLLING_SPAN, h: ROLLING_SPAN };
   const reach = ROLLING_SPAN * Math.SQRT1_2;
   clearLayer(ctx, ROLLING_SPAN, ROLLING_SPAN);
+  const green = view.greenNear?.(centre.x, centre.z, reach) ?? {};
+  yield* paintGreenSteps(ctx, green, layout, chunk);
   const rings = view.waterRingsNear(centre.x, centre.z, reach);
   paintWater(ctx, rings, layout);
   yield rings.length;
@@ -176,6 +197,8 @@ export function createBigMapLayer({ frame, view, far, makeLayer = newLayer }) {
     },
     addRoads(map) {
       paints.roads++;
+      [...paintGreenSteps(ctx, unpackGreen(map.green), layout)];   // #1778: under the water again and the roads
+      paintWater(ctx, view.water.flatMap((body) => body.rings), layout);
       paintMapRoads(ctx, map.roads, layout);
     }
   };

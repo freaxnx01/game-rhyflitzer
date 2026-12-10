@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-11 01:48` **Zürich PoC**: **parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.
+
 - `2026-12-11 00:22` **Zürich PoC**: while you **fly** (<kbd>F</kbd>) the parked car's **engine sound** now fades out; it comes back when you land.
 
 - `2026-12-10 22:59` **Zürich PoC**: **flat roofs** are no longer tile-red but grey gravel, sheet metal, bitumen or greened, and the pitched roofs are a calmer mix of brown, greyed and dark tiles with **red as one tone among several**.
