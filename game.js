@@ -104,6 +104,7 @@ import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileNa
 import { buildTargets } from './testhub-targets.js';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
 import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, parkedBox, carReach, footKeyAction, footSteps, easeEye, easeLook, LOOK_EASE, footClickAction } from './foot.js';
+import { lookZero, lookDrag, lookStep } from './look.js';   // #1700: drag-to-look in the eye views
 import { actionFor, contextKeyAction, barEntries, menuEntries, contextLabel, KEYBAR_KEY, keybarOnFrom } from './controls.js';   // #535
 import { HINT_CFG, HINTS_KEY, HINTS_ON_KEY, PLAY_TIME_KEY, hintStoreFrom, hintsOnFrom, playTimeFrom, newHintSession, hintTick, hintEvent, hintSessionAfter, hintStoreAfter, pickHint, hintTap, hintCap } from './hints.js';   // #1090 the rules, #1093 the card
 import { FADED, createFader, resetFader, sample, phase, phases, createKeybar, keybarPhase, visibleInMode, headingText } from './hudfade.js';   // #773
@@ -6587,6 +6588,7 @@ window.__mm.cpuGeometry = () => { const roles = {}; let retainedOther = 0; for (
 window.__mm.gpuGeometry = () => Object.fromEntries(Object.entries(MESH).map(([r, m]) => [r, m.geometry.userData.gpu]));   // #1065: GPU layout per role, for the test
 window.__mm.duplicateTextures = () => { const seen = new Set(); let mb = 0; scene.traverse((o) => { for (const m of [].concat(o.material || [])) { const t = m.map; if (!t || !t.image?.toDataURL || seen.has(t)) continue; seen.add(t); const k = t.image.width + 'x' + t.image.height + t.image.toDataURL(); if (seen.has(k)) mb += t.image.width * t.image.height * 4 / 1048576; else seen.add(k); } }); return { mb }; };   // #1065: MB of canvas textures that copy another pixel for pixel
 window.__mm.camStep = (dt, from) => { if (from) camPos.set(...from); stepCamera(dt); return window.__mm.cam(); };   // #102: one camera step from a given position (the loop's frames are too slow to catch an easing camera)
+window.__mm.look = () => ({ yaw: LOOKAT.st.yaw, pitch: LOOKAT.st.pitch, held: LOOKAT.id !== null });   // #1700: the drag-to-look offset, as the tests see it
 window.__mm.camPull = () => ({ ...CAM.pull });   // #777: the chase cam's eased pull-in state, read-only, for the test
 window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray() }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane)
 window.__mm.drive = () => ({ gas: P.gas, nitro: P.nitro, back: CAM.back });   // #535
@@ -6666,6 +6668,7 @@ const CAM = { prevView: -1, back: false, t: 0, aim: new THREE.Vector3(), aiming:
 // #1676: in the plane C steps its own view list, so the car keeps the view it was parked in; PLANE.cam = null re-seeds the
 // chase ease from where the camera really is, so the change glides instead of cutting
 function cycleCamera(dir = 1) {
+  lookReset();   // #1700: switching the view snaps the look to the front at once (also cockpit -> bumper, both eye views)
   if (PLANE.on) { PLANE.view = nextView(PLANE.view, dir, PLANE_VIEWS.length); PLANE.cam = null; toast(tr('camera', tr(PLANE_VIEWS[PLANE.view].nameKey))); return; }
   camView = nextView(camView, dir, CAM_VIEWS.length); window.__mm.camView = camView; toast(tr('camera', tr(CAM_VIEWS[camView].nameKey)));
 }
@@ -6716,12 +6719,18 @@ function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the chase
   const target = new THREE.Vector3(P.x - fx * 14 * s, P.y + 5, P.z - fz * 14 * s);
   if (snap) camPos.copy(target); else camPos.lerp(target, 1 - Math.exp(-4 * dt)); camera.position.copy(camPos); camera.lookAt(P.x + fx * 8 * s, P.y + 2, P.z + fz * 8 * s);
 }
+// #1700: drag-to-look -- one glide step per camera frame while an eye view is active and the game is not held by a
+// menu or pause; otherwise the offset snaps to the front at once (C, Z, boarding, overlays, blur). lookApply turns the
+// finished camera after the view's own lookAt, so the chair sway roll (#463) and the Cub's bank (#1676) stay intact.
+function lookFrame(dt) { if (!lookDragOk()) { LOOKAT.st = lookZero(); LOOKAT.id = null; return; } LOOKAT.st = lookStep(LOOKAT.st, LOOKAT.id !== null, dt); }
+const lookApply = () => { if (LOOKAT.st.yaw || LOOKAT.st.pitch) { camera.rotateY(-LOOKAT.st.yaw); camera.rotateX(LOOKAT.st.pitch); } };   // yaw > 0 looks right, pitch > 0 looks up
 function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return; }   // #900: the camera path owns the camera while it flies
   const speed = Math.hypot(P.vx, P.vz); const fx = Math.cos(P.th), fz = Math.sin(P.th); const v = CAM_VIEWS[camView];
   if (!v.drone || FLY.on || FOOT.on || CARSEL.on) CAM.aiming = false;   // #93: re-seed the drone's aim point when it takes over again
   const back = !!keys.KeyB && $('overlay').hidden, snap = back !== CAM.back, s = back ? -1 : 1; CAM.back = back;   /* #408: on foot too */ // #65: hold B to look back; snap on change so the chase cam doesn't swing through the car
   if (CARSEL.on) { stepTurntable(dt); camTail(); return; }   // #7: the turntable owns the camera while the car selection is open
   car.visible = FOOT.on || TRAIN.on || PLANE.on || (!v.eye && !HUD.carHidden && !FLY.on); heli.visible = FLY.on;   // #1430: the parked car stays in sight beside the plane
+  lookFrame(dt);   // #1700: step the drag-to-look glide once per camera frame, before any view branch runs
   if (POSTAUTO.follow) {   // #707: follow mode -- the camera rides behind the Postauto (b.y, the height the mesh is placed at), the car stays where it is
     const fb = POSTAUTO.buses.find((q) => q.key === POSTAUTO.follow && q.phase !== 'done');
     if (!fb) { stopFollow(); toast(tr('dbgPaGone')); }
@@ -6730,7 +6739,8 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
   if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt, s, snap); else if (FLY.on) flyCamera(dt, s, snap); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
     if (v.k === 'cockpit' && chairOn()) SWAY_S = stepSway(SWAY_S, { steer: WHEEL_STATE.yaw, speed }, dt);   // #463: the chair sways gently, camera only -- driving is unchanged
     camera.lookAt(P.x + fx * 40 * s + rx * es, P.y + ey - 1.2 + (v.k === 'cockpit' && chairOn() ? SWAY_S.pitch : 0), P.z + fz * 40 * s + rz * es);
-    if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll); }
+    if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll);
+    lookApply(); }   // #1700: the drag-to-look offset, on top of the chair roll and the B look-back
   else if (v.side) { const off = sideOffsets(VEH.camera, VEH.trailer), tg = sideTarget({ x: P.x, y: P.y, z: P.z, th: P.th }, off, s), jump = snap || CAM.prevView !== camView, wlc = waterLevelAt(P.x, P.z, P.y);   // #1106: whole camera block + trailer every frame; snap on B and when the view is entered
     if (submerged(P.y, wlc)) tg.eye[1] = underwaterCamY(tg.eye[1], wlc); tg.eye[1] = Math.max(tg.eye[1], groundH(tg.eye[0], tg.eye[2], tg.eye[1]) + SIDE.minClear);
     const goal = new THREE.Vector3(tg.eye[0], underCeiling(tg.eye[0], tg.eye[2], tg.eye[1]), tg.eye[2]); if (jump) camPos.copy(goal); else camPos.lerp(goal, 1 - Math.exp(-SIDE.rate * dt)); camPos.y = underCeiling(camPos.x, camPos.z, camPos.y); camera.position.copy(camPos); camera.lookAt(tg.at[0], tg.at[1], tg.at[2]); }
@@ -9624,6 +9634,21 @@ const TLOOK = { id: null, x: 0, y: 0 };   // #535: one finger dragged on the wor
 $('gl').addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !FOOT.on || TLOOK.id !== null) return; TLOOK.id = e.pointerId; TLOOK.x = e.clientX; TLOOK.y = e.clientY; });
 $('gl').addEventListener('pointermove', e => { if (e.pointerId !== TLOOK.id) return; footMouse((e.clientX - TLOOK.x) * TOUCH_LOOK, (e.clientY - TLOOK.y) * TOUCH_LOOK); TLOOK.x = e.clientX; TLOOK.y = e.clientY; });
 for (const t of ['pointerup', 'pointercancel']) $('gl').addEventListener(t, e => { if (e.pointerId === TLOOK.id) TLOOK.id = null; });
+// #1700: drag-to-look in the eye views -- hold the left mouse button (A12) or swipe (A4: #gl only, the stick is its own
+// element) and the view turns; release and it glides back. No pointer lock, the mouse stays free for the menus (A1).
+// FOOT.on stays out (the walker's own pointer-lock look is unchanged), and on foot eyeViewActive() is false anyway.
+const LOOKAT = { st: lookZero(), id: null, x: 0, y: 0 };
+const eyeViewActive = () => !FOOT.on && !TRAIN.on && !FLY.on && !CARSEL.on && (PLANE.on ? false : !!CAM_VIEWS[camView].eye);   // task 3 (#1676) adds the Cub's cockpit view
+const lookDragOk = () => eyeViewActive() && $('overlay').hidden && !PAUSE.on;
+const lookEnd = () => { LOOKAT.id = null; };
+const lookReset = () => { LOOKAT.id = null; LOOKAT.st = lookZero(); };
+$('gl').addEventListener('pointerdown', e => { if (LOOKAT.id !== null || !lookDragOk()) return; if (e.pointerType === 'mouse' && e.button !== 0) return;   // A12: only the left mouse button turns the view
+  LOOKAT.id = e.pointerId; LOOKAT.x = e.clientX; LOOKAT.y = e.clientY; try { $('gl').setPointerCapture(e.pointerId); } catch (err) { } });
+$('gl').addEventListener('pointermove', e => { if (e.pointerId !== LOOKAT.id) return; if (!lookDragOk()) { lookReset(); return; }   // a menu or pause mid-drag snaps back at once
+  LOOKAT.st = lookDrag(LOOKAT.st, e.clientX - LOOKAT.x, e.clientY - LOOKAT.y, e.pointerType === 'touch' ? TOUCH_LOOK : 1); LOOKAT.x = e.clientX; LOOKAT.y = e.clientY; });
+for (const t of ['pointerup', 'lostpointercapture']) $('gl').addEventListener(t, e => { if (e.pointerId === LOOKAT.id) lookEnd(); });   // released: the glide takes over next frame
+$('gl').addEventListener('pointercancel', e => { if (e.pointerId === LOOKAT.id) lookReset(); });   // A11: a cancelled pointer snaps back at once
+addEventListener('blur', lookReset);
 window.__mm.beamPick = beamPick; window.__mm.beam = () => BEAM.last && { ...BEAM.last };   // test hooks (#165): the pick under a pointer position, the last landing (null before the first beam)
 // #18: the route still ahead, cyan with a dark outline, and a dot at the destination
 // the route line: the autopilot's while it drives, else the Navi's (with both on it is the same route) (#106)
