@@ -607,6 +607,16 @@ function railRuns(track, size = Infinity) {
   return pieces;
 }
 
+/** The pieces of railRuns one run at a time (a generator: the runs of a long track are cut as they are laid out, not all first). */
+function* railRunPieces(track, size) {
+  for (const drawn of drawnRuns(track)) {
+    const run = ownRun(track, drawn);
+    if (!run) continue;
+    const last = run.pts.length - 1;
+    for (let k0 = 0; k0 < last; k0 += size) yield runPiece(run, k0, Math.min(last, k0 + size));
+  }
+}
+
 function runPiece(run, k0, k1) {
   const from = Math.max(0, k0 - 1);
   const around = run.pts.slice(from, k1 + 2);
@@ -653,7 +663,7 @@ export function railHeads(track, out = { positions: [], indices: [] }) {
 }
 
 // Track points per piece of railStripsAndHeadsSteps
-const RAIL_PIECE = 128;
+export const RAIL_PIECE = 16;
 
 /**
  * railStrips and railHeads at once, sharing the offset polylines: a generator that adds one { positions, indices } per piece of
@@ -661,7 +671,8 @@ const RAIL_PIECE = 128;
  * grew, up to 4 ms at a time), hands `spend` each piece's points (zuerich-step-work.js) and yields when it says the step is full.
  */
 export function* railStripsAndHeadsSteps(track, parts, spend) {
-  for (const piece of railRuns(track, RAIL_PIECE)) {
+  if (spend(track.pts.length / 8)) yield;   // cutting the track into its drawn runs, a fraction of laying them out
+  for (const piece of railRunPieces(track, RAIL_PIECE)) {
     parts.full.push(addRailStrips(piece, { positions: [], indices: [] }));
     parts.heads.push(addRailHeads(piece, { positions: [], indices: [] }));
     if (spend(piece.points)) yield;

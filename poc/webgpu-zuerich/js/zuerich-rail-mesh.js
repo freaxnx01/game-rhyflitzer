@@ -177,14 +177,12 @@ function* buildSleepers(lib, spots, material, cell) {
   return out;
 }
 
-// What railStripsAndHeadsSteps does per track point, in polyline points: four offsets, sixteen rows of vertices laid out of them.
-const RAIL_ROWS = 8;
 
 // Each chunk of rails twice: { chunk: { centre, radius }, near, far }, the full rails and their heads.
 // A generator (#1551): it yields between tracks, triangles and chunks once a step is full (zuerich-step-work.js).
 function* buildRails(lib, tracks, material, cell) {
   const parts = { full: [], heads: [] };
-  for (const track of tracks) yield* railStripsAndHeadsSteps(track, parts, (points) => spend('point', RAIL_ROWS * points));
+  for (const track of tracks) yield* railStripsAndHeadsSteps(track, parts, (points) => spend('railPoint', points));
   const farOf = new Map((yield* chunkSurfaceSteps(parts.heads)).map((chunk) => [chunk.cell, chunk]));
   const out = [];
   for (const chunk of yield* chunkSurfaceSteps(parts.full)) {

@@ -96,6 +96,7 @@ const cropColour = (field) => CROP_COLOURS[field.kind] || CROP_COLOURS.meadow;
  * paved: it darkens when wet) }.
  */
 export function* groundColourSteps(positions, { buildings = [], roads = [], railLines = [], paving = [], forests = [], fields = [], parks = [] }) {
+  ringWork.edges = 0;   // edges tested by anything before (scattering trees) are not this colouring's work
   const pavement = emptyPavementIndex();
   const lines = [
     ...buildings.map((building) => [building.ring, true]),

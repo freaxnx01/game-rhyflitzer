@@ -617,18 +617,35 @@ test('trees_materialKeysAndTileCell', () => {
   assert.deepEqual([blobs.visible, trunks.castShadow, crowns.castShadow], [true, false, false]);
 });
 
-test('trees_stepsAreBoundedByWork', () => {
-  const id = tileIds.reduce((best, key) => (view.tile(key).data.parkTrees.length > view.tile(best).data.parkTrees.length ? key : best));
-  const tile = view.tile(id);
-  const steps = treeTileSteps(tile, view, stubCache(), fakeLib);
-  let yields = 0;
-  while (!steps.next().done) yields++;
-  const spots = treeSpots(tile).length;
-  // forests: one step each; then one step per batch of TREE_BATCH trees, forest and park trees
-  const expected = (tile.data.forests?.length ?? 0) + Math.ceil(spots / TREE_BATCH) + Math.ceil(tile.data.parkTrees.length / TREE_BATCH);
-  assert.equal(yields, expected);
-  assert.ok(tile.data.parkTrees.length > TREE_BATCH, 'the tile needs more park trees than one batch');
-});
+// #1551 Task 25 fix round 3: trees (forest and park) are counted work, one unit per forest tree and three per park tree, and the
+// setup (geometries, instanced meshes) fills steps of its own. Real tiles: the densest park, and the Altstetten tiles whose
+// tree steps took 70 ms in the GPU browser.
+const realTree = (id) => {
+  const data = JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.json`, import.meta.url)));
+  return { id, box: data.box, cell: 0, data: { ...data, forests: data.ground.forests ?? data.forests } };
+};
+const densestParkTile = () => fs.readdirSync(new URL('../poc/webgpu-zuerich/data/tiles/', import.meta.url))
+  .filter((name) => name.endsWith('.json'))
+  .map((name) => name.slice(0, -5))
+  .reduce((best, id) => (realTree(id).data.parkTrees.length > realTree(best).data.parkTrees.length ? id : best), '10_0');
+for (const id of ['14_1', '10_0', densestParkTile()]) {
+  test(`trees_${id}_stepsAreBoundedByWork`, () => {
+    const tile = realTree(id);
+    const steps = treeTileSteps(tile, { heightAt: () => 0 }, stubCache(), fakeLib);
+    let count = 0;
+    let trees = 0;
+    for (let step = null; !step?.done; count++) {
+      resetStepTally();
+      step = steps.next();
+      const units = stepTally.units.tree ?? 0;
+      assert.ok(units <= STEP_WORK.tree, `${id} step ${count}: ${units} tree units in one step (a step is ${STEP_WORK.tree}): ${JSON.stringify(stepTally.units)}`);
+      trees += units;
+    }
+    const placed = treeSpots(tile).length + 3 * tile.data.parkTrees.length;
+    assert.ok(trees >= placed, `${id}: ${trees} units counted, ${placed} trees to place`);
+    assert.ok(count >= placed / STEP_WORK.tree, `${id}: ${count} steps for ${placed} tree units`);
+  });
+}
 
 test('disposeTile_freesTreeInstances', () => {
   const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0);

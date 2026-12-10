@@ -14,6 +14,8 @@ export const STEP_WORK = Object.freeze({
   segment: 3000,     // track segments tested for the distance to the nearest track (the rail bed)
   cell: 1500,        // grid cells keyed or clipped (the rail bed)
   point: 1200,       // polyline points offset or indexed (rails, slabs, pavement lines, the bed's track index)
+  railPoint: 24,     // track points whose rails are laid out (four offset polylines and sixteen rows each: cold code took ~0.3 ms a point)
+  tree: 40,          // trees placed (a park tree counts 3: ground normal, three matrices), or a share of the setup
   sleeper: 5000,     // sleepers placed and composed into an instance matrix
   edge: 12000        // ring edges tested (point in ring)
 });

@@ -15,6 +15,7 @@ import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/z
 import {
   TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
+import { RAIL_PIECE } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
@@ -688,18 +689,26 @@ for (const id of ['2_1', '1_1']) {
     let count = 0;
     let segments = 0;
     let mostSegments = 0;
+    let railPoints = 0;
+    const longest = Math.max(...data.rail.tracks.map((track) => track.pts.length));
     for (let step = null; !step?.done; count++) {
       resetStepTally();
       step = steps.next();
       const units = JSON.stringify(stepTally.units);
       assert.ok(stepTally.largest <= 2, `${id} step ${count}: one report of ${stepTally.largest} steps (${units})`);
       assert.ok(stepTally.load <= 1 + stepTally.largest, `${id} step ${count}: ${stepTally.load} steps of work (${units})`);
+      // #1551 Task 25 fix round 3: the rails are laid out RAIL_PIECE points at a time, a step holds the budget plus the piece that crossed it
+      const laid = stepTally.units.railPoint ?? 0;
+      assert.ok(laid <= STEP_WORK.railPoint + Math.max(RAIL_PIECE, longest / 8), `${id} step ${count}: ${laid} rail points in one step (a step is ${STEP_WORK.railPoint}, a piece ${RAIL_PIECE}, the longest track cut at ${longest / 8})`);
+      railPoints += laid;
       const tested = stepTally.units.segment ?? 0;
       segments += tested;
       mostSegments = Math.max(mostSegments, tested);
     }
     assert.ok(data.rail.tracks.length >= 100, `${data.rail.tracks.length} tracks: a dense yard`);
     assert.ok(segments > 4 * STEP_WORK.segment, `${segments} distance tests: the bed is worked on`);
+    assert.ok(railPoints > 4 * STEP_WORK.railPoint, `${railPoints} rail points laid out: the rails are worked on`);
+    assert.ok(RAIL_PIECE <= STEP_WORK.railPoint, 'a piece fits a step');
     assert.ok(mostSegments <= 2 * STEP_WORK.segment, `${mostSegments} distance tests in one step (a step is ${STEP_WORK.segment})`);
   });
 }
