@@ -73,5 +73,7 @@
   "tests/road_scan_known.json": ["test_road_scan.py"],
   "scripts/patrol.py": ["test_patrol.py"],
   "scripts/patrol_routes.json": ["test_patrol.py"],
-  ".claude/commands/patrol.md": ["test_patrol.py"]
+  ".claude/commands/patrol.md": ["test_patrol.py"],
+  "game.js": ["test_world_fingerprint.py", "test_r1_look.py"],
+  "worldprobe.js": ["test_world_fingerprint.py"]
 }
