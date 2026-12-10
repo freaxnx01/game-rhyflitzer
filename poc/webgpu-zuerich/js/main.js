@@ -481,13 +481,13 @@ async function initApp() {
     }
   });
 
-  // #1551 (Tasks 21-24 port these to the tiles): the maps, the debug window and the patrol still take a slice; until then they get
+  // #1551 (Tasks 22-24 port these to the tiles): the debug window and the patrol still take a slice; until then they get
   // the frame's water and the coarse ground, no roads or buildings
   const frameSlice = { roads: [], buildings: [], water: view.water, parks: [] };
   const coarseTerrain = parseZth(coarse);
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
-    onBeam: beamTo, slice: frameSlice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
+    onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
     spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
