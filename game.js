@@ -9639,7 +9639,7 @@ for (const t of ['pointerup', 'pointercancel']) $('gl').addEventListener(t, e =>
 // FOOT.on stays out (the walker's own pointer-lock look is unchanged), and on foot eyeViewActive() is false anyway.
 const LOOKAT = { st: lookZero(), id: null, x: 0, y: 0 };
 const eyeViewActive = () => !FOOT.on && !TRAIN.on && !FLY.on && !CARSEL.on && (PLANE.on ? !!PLANE_VIEWS[PLANE.view].eye : !!CAM_VIEWS[camView].eye);   // #1676: the Cub's cockpit is an eye view too; FLY.on is always false while PLANE.on (KeyF is blocked)
-const lookDragOk = () => eyeViewActive() && $('overlay').hidden && !PAUSE.on;
+const lookDragOk = () => eyeViewActive() && $('overlay').hidden && $('help').hidden && !PAUSE.on;   // the F1 help is a panel over #gl, not a full overlay: the pointer outside it still reaches the canvas
 const lookEnd = () => { LOOKAT.id = null; };
 const lookReset = () => { LOOKAT.id = null; LOOKAT.st = lookZero(); };
 $('gl').addEventListener('pointerdown', e => { if (LOOKAT.id !== null || !lookDragOk()) return; if (e.pointerType === 'mouse' && e.button !== 0) return;   // A12: only the left mouse button turns the view
