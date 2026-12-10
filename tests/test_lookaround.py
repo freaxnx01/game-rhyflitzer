@@ -144,7 +144,7 @@ def test_drag_looks_around_in_the_cub_cockpit_on_top_of_the_bank_and_glides_back
     assert abs(front["up"][1]) < 0.95, front        # the Cub is banked
     assert held["look"]["yaw"] > 0.5 and held["look"]["held"] is True, held
     assert 0.6 < angle(front["look"], held["cam"]["look"]) < 1.1, (front["look"], held["cam"]["look"])   # the view turned by ~ the yaw
-    assert angle(front["up"], held["cam"]["up"]) < 0.1, (front["up"], held["cam"]["up"])               # a yaw keeps the bank
+    assert angle(held["cam"]["top"], held["cam"]["up"]) < 0.02, held["cam"]   # a yaw keeps the bank: the camera's own up is still the plane's
     assert back["look"] == {"yaw": 0, "pitch": 0, "held": False}, back
     assert angle(front["look"], back["cam"]["look"]) < 0.15, (front["look"], back["cam"]["look"])
     assert errors == []
