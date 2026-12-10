@@ -191,7 +191,7 @@ def test_sources_tab_groups_by_country(server):
           first: document.querySelector('#aboutpanel-sources .ab-src-group h3').textContent.replace(/\\s+/g, '') })""")
         b.close()
     assert r["groups"] == ["CHSwitzerland", "DEGermany", "INTCross-border"], r["groups"]
-    assert len(r["hrefs"]) == 16 and all(h.startswith("https://") for h in r["hrefs"]), r["hrefs"]
+    assert len(r["hrefs"]) == 17 and all(h.startswith("https://") for h in r["hrefs"]), r["hrefs"]
     assert not r["overflow"], r
     assert de == {"tab": "Datenquellen", "first": "CHSchweiz"}, de
     assert errors == []
