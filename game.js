@@ -2739,6 +2739,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   // #1044: pass = roads a run goes on through (a road cut's decks and their bank roads: the trough runs on under the deck, the bank road keeps its ground)
   const otherRoad = (road, pass) => (x, z) => [...gridQuery(ROAD_GRID, x, z, 8)].some(({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
   const byRoad = new Map(); for (const a of ARMS) { if (!byRoad.has(a.road)) byRoad.set(a.road, []); byRoad.get(a.road).push(a); }
+  const kneeEnds = [];   // #1681: run ends near their road's polyline end, to pair across a bend where two cut arms join
   for (const [road, arms] of byRoad) {
     // #156: the patch triangles run the lowering out up to PATCH_BLEED (a cell's diagonal) past where a floor ends, so the runs go on that far
     const spans = arms.map(armSpan).map(([a, b]) => [a - PATCH_BLEED, b + PATCH_BLEED]);
@@ -2751,7 +2752,30 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
       const runs = wallSpans(road.pts, spans, off, side, otherRoad(road, pass), PATCH_BLEED);
       for (const w of wallStations(road.pts, runs, off, 2, [side])) troughPiece(road, w, ...pointAtLength(road.pts, w.t), roadArms, atGradeCorner(road, runs, w, off, side));
       for (const w of runCorners(road, runs, off, side, pass)) troughPiece(road, w, w.x - w.nx * off, w.z - w.nz * off, roadArms);
+      // #1681: a run end within 2 * off of a polyline end is where another road's arm can join; keep it for pairing below
+      const rlen = polylineLength(road.pts);
+      for (const [t0, t1] of runs) for (const [t, end] of [[t0, 0], [t1, 1]])
+        if (Math.min(Math.abs(t), Math.abs(rlen - t)) < 2 * off) { const [x, z] = wallPoint(road.pts, t, off, side); kneeEnds.push({ road, side, end: Math.abs(t) <= Math.abs(rlen - t) ? 0 : 1, t, x, z, off, roadArms }); }
     }
+  }
+  // #1681: the outer side of a bend where two cut arms join (Königsweg -> trail, #388) -- no run reaches it, so one knee
+  // piece spans the chord between the two roads' run ends at their shared polyline end. Skipped when the centre sits
+  // under the margin off a road edge, an end under the run-end slack, or a wall piece already covers the midpoint
+  // (that keeps it off straight way-splits, whose runs meet, and off the inner side of a bend, whose walls cross).
+  for (let i = 0; i < kneeEnds.length; i++) for (let j = i + 1; j < kneeEnds.length; j++) {
+    const a = kneeEnds[i], b = kneeEnds[j];
+    if (a.road === b.road) continue;
+    const pa = a.road.pts[a.end ? a.road.pts.length - 1 : 0], pb = b.road.pts[b.end ? b.road.pts.length - 1 : 0];
+    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > 0.1) continue;
+    const len = Math.hypot(b.x - a.x, b.z - a.z), cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+    if (len < 1e-9) continue;
+    let nx = -(b.z - a.z) / len, nz = (b.x - a.x) / len;   // the chord's normal, flipped to point away from the joint
+    if ((cx - pa[0]) * nx + (cz - pa[1]) * nz < 0) { nx = -nx; nz = -nz; }
+    const covers = (w) => { const dx = cx - w.x, dz = cz - w.z, c = Math.cos(w.rot), s = Math.sin(w.rot); return Math.abs(dx * c + dz * s) <= w.len / 2 + 0.3 && Math.abs(-dx * s + dz * c) <= UNDERPASS.wall / 2 + 0.3; };
+    if (roadDist(cx, cz, 16) < UNDERPASS.margin
+      || roadDist(a.x, a.z, 16) < UNDERPASS.margin + WALL_SLACK - 0.02 || roadDist(b.x, b.z, 16) < UNDERPASS.margin + WALL_SLACK - 0.02
+      || WALLS.some(covers)) continue;
+    troughPiece(a.road, { x: cx, z: cz, nx, nz, rot: Math.atan2(b.z - a.z, b.x - a.x), len, side: a.side, t: a.t }, cx - nx * a.off, cz - nz * a.off, a.roadArms);
   }
   // #844: w is the end piece of its run, the run is stopped there by another road, and one of the two roads is not lowered
   // at that corner (south of Stein: the service road leaves the main road's cut where the cut is still at grade)

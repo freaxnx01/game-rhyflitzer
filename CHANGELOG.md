@@ -70,6 +70,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 08:53` Where the **Königsweg** bends into the **farm track** under the railway, a **retaining wall** now holds the bank; no more open earth face.
 - `2026-12-10 01:27` At the **Ankengasse** the railway embankment is whole again: a nearby road no longer cuts a **2.6 m dent** into it, and the **rail bridge** sits on the ground.
 - `2026-12-09 23:40` Under water, the **riverbed** now runs on under the **Fridolinsbrücke** instead of rising to a 6 m **ridge**, and the stone piers stand in it.
 - `2026-12-09 16:31` The **tutorial** now always runs in today's world: <kbd>Ctrl</kbd>+<kbd>Y</kbd> is refused while it runs, and starting it switches **1952** off, so the **Plattform photo** can always be taken.
