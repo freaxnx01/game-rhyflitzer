@@ -92,7 +92,7 @@ The Gemeinde is where the place lies by OpenStreetMap, which is why Bahnhof Siss
 
 **Anchors**: `pipeline/anchors.json` resolves OSM ids to game positions: landmarks, start, checkpoints, finish, labels, areas. Also lists `keep_buildings` (always kept), `exclude_buildings` (dropped) and game-only `roads`.
 
-**Building selection**: a building is kept if it lies within **30 m** of a main road (`--house-dist`) or covers **1,000 m²** or more (`--big-building-area`). An area with `keep_all_buildings` keeps every building inside it; since #507 that is all of Sisseln.
+**Building selection**: generated worlds (`region.build_world`) keep **every** building (#1620); the < 20 m² and SKIP (`roof`/`carport`) rules still apply. The 30 m-from-a-street rule stays for hand-made regions (`osm.py build --house-dist`): a building there is kept if it lies within **30 m** of a main road or covers **1,000 m²** or more (`--big-building-area`); an area with `keep_all_buildings` keeps every building inside it.
 
 **Building heights**: swissSURFACE3D (roofs) minus swissALTI3D (ground), per building; the measured ridge also decides gable or flat roof.
 

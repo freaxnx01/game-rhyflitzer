@@ -336,6 +336,7 @@ race. The tests that need it (`test_race.py`'s bridge test, `test_region.py`'s r
 
 **The three files (`region.py`).** `region.build_world(rect, out_dir, extract=… | pbf=…)` runs
 cut → terrain → `osm.build_world` (no anchors file, clipped to the frame) → generated content, and writes:
+`house_dist=None` by default, so every building is kept (#1620; `PIPELINE_VERSION` is `"2"` since #1620); the < 20 m² and SKIP (`roof`/`carport`) rules still apply, and `--house-dist` on `osm.py build` keeps the street rule for hand-made regions.
 
 - `world.json` — the ordinary MMW1 world file plus generated `anchors`
   (`landmarks: {}`, `areas: {}`, `labels` = the village signs, `start` when there is one, and from the race
