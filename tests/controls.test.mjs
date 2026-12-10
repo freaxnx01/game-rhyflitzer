@@ -254,6 +254,8 @@ test('plane context (#1430): throttle, bank, pull up / push down, get out, back 
   assert.equal(by('leavePlane').touch, 'menu');
   assert.deepEqual(by('planeReset').keys, ['KeyR']);
   assert.equal(actionFor('plane', 'KeyF'), null);   // no landing key: the plane lands on the runway
+  assert.equal(actionFor('plane', 'KeyB'), 'lookBack');   // #1675: B looks back, but not as a core bar entry
+  assert.ok(!menuEntries('plane').some(e => e.action === 'lookBack'));
   assert.deepEqual(conflicts(), []);
 });
 
