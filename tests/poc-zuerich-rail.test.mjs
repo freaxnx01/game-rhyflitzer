@@ -13,9 +13,9 @@ import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-wat
 import { buildRailTile, railTileSteps } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 import {
-  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail
+  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
+  RAIL_PIECE
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
-import { RAIL_PIECE } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
