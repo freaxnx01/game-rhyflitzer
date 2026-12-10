@@ -1209,6 +1209,21 @@ def test_b_looks_back_while_held(poc_page):
     assert errors == []
 
 
+def test_b_looks_back_while_flying(poc_page):
+    """#1780: holding B turns the flying camera round; releasing returns it. The car does not look back."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().fly === true", timeout=30000)
+    look_back = "window.__poc.state().lookBack"
+    poc_page.keyboard.down("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === true", timeout=120000)
+    poc_page.keyboard.up("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === false", timeout=120000)
+    poc_page.keyboard.press("KeyF")
+    assert errors == []
+
+
 def test_engine_is_silent_while_flying_and_back_after_landing(poc_page):
     """#1779: the parked car's engine is switched off for the flight and on again after the landing."""
     errors = watch_console_errors(poc_page)
