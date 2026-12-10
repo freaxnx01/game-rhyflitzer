@@ -116,6 +116,26 @@ def jump_pose(label):
     return {"x": pose["x"], "z": pose["z"], "th": pose["th"]}
 
 
+def loaded_sum(page, key):
+    """What index.json says the loaded tiles hold of `key` (buildings, parks, parkTrees, railDrawn, railBridges, derived ...)."""
+    tiles = tile_index()["tiles"]
+    return sum(tiles[t][key] for t in page.evaluate(f"{TILES}.loaded"))
+
+
+_TILE_FILES = {}
+
+
+def tile_file(tile):
+    """data/tiles/<id>.json, parsed once."""
+    if tile not in _TILE_FILES:
+        _TILE_FILES[tile] = json.loads((DATA_DIR / "tiles" / f"{tile}.json").read_text(encoding="utf-8"))
+    return _TILE_FILES[tile]
+
+
+def loaded_building_ids(page):
+    return {b["id"] for t in page.evaluate(f"{TILES}.loaded") for b in tile_file(t)["buildings"]}
+
+
 def test_tiles_hook_reports_loaded_tiles(poc_page):
     index = tile_index()
     start = index["start"]
@@ -222,7 +242,8 @@ def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
     assert total >= 1000, kinds
     assert set(kinds) >= {"clay", "eternit", "sheet", "gravel", "green", "bitumen"}, kinds
     assert 0.35 <= kinds["clay"] / total <= 0.7, kinds
-    assert state["roofMeshes"] == ["villageRoof"], state["roofMeshes"]
+    # one mesh per roof kind and layer; the union over the loaded tiles has the village roof and, where there is industry, its own
+    assert "villageRoof" in state["roofMeshes"] and set(state["roofMeshes"]) <= {"villageRoof", "industrialRoof"}, state["roofMeshes"]
     assert errors == []
 
 
@@ -232,40 +253,57 @@ LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.st
 
 
 def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_drawn(poc_page):
-    """The swissBUILDINGS3D models (assets/landmarks/) that stand in the slice load beside the page, sit where index.json says,
-    reach under the ground and well over it, and the OSM buildings of replaces.json are left out of the city."""
-    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))["landmarks"]
-    # the slice is 1125 m around the origin (js/zuerich-slice.js SLICE); the two towers of Zürich West stand west of it
-    index = {name: lm for name, lm in listed.items() if lm["bounds"]["max"][0] >= -1125 and lm["bounds"]["min"][0] <= 1125}
-    assert set(listed) - set(index) == {"prime-tower", "mobimo-tower"}
+    """The swissBUILDINGS3D models (assets/landmarks/) all load beside the page (#1551: the whole frame, not the slice), sit where
+    index.json says lifted onto the frame's ground, reach under the ground and well over it, and the OSM buildings of
+    replaces.json are left out of the city."""
+    listing = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
+    index = listing["landmarks"]
+    lift = listing["origin"]["h"] - tile_index()["base"]
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     errors = watch_console_errors(poc_page)
-    state = open_rendered_page(poc_page)
+    open_rendered_page(poc_page)
     poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
     models = poc_page.evaluate(f"{LANDMARKS}.state()")
     drawn = set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
-    assert len(index) == 17 and set(models) == set(index), models
+    loaded = set(poc_page.evaluate(f"{TILES}.loaded"))
+    # what remainders.json leaves beside a model (the station hall's wing, the museum's 2016 wing) is drawn under the replaced id
+    wings = poc_page.evaluate(f"{LANDMARKS}.wings()")
+    assert set(wings) == {"hauptbahnhof", "landesmuseum"}, wings
+    assert len(index) == 19 and set(models) == set(index), models
     # swissBUILDINGS3D has the Kunsthaus extension as a plain box (four walls); the small Wasserkirche has few windows
-    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8)}
+    # the two towers of Zürich West are simple prisms (measured 193 and 188 triangles) with many windows
+    least = {"kunsthaus-erweiterung": (12, 4, 20), "wasserkirche": (500, 10, 8), "prime-tower": (150, 11, 20), "mobimo-tower": (150, 11, 20)}
+    grounded = 0
     for name, landmark in index.items():
         model = models[name]
         triangles, panels, openings = least.get(name, (500, 11, 20))
         assert model["status"] == "loaded" and model["triangles"] >= triangles, (name, model)
         for corner in ("min", "max"):
             for axis in range(3):
-                assert abs(model["bounds"][corner][axis] - landmark["bounds"][corner][axis]) < 0.05, (name, corner, axis, model["bounds"])
+                expected = landmark["bounds"][corner][axis] + (lift if axis == 1 else 0)
+                assert abs(model["bounds"][corner][axis] - expected) < 0.05, (name, corner, axis, model["bounds"])
         assert poc_page.evaluate(f"{LANDMARKS}.replaced[{json.dumps(name)}]") == replaces[name], name
-        assert replaces[name] and not set(replaces[name]) & drawn, (name, set(replaces[name]) & drawn)
-        ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder({json.dumps(name)})")
-        # the walls of a swissBUILDINGS3D model go down to its lowest cellar: under the ground everywhere, so nothing floats
-        assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
-        assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+        assert replaces[name] and not (set(replaces[name]) & drawn) - set(wings.get(name, [])), (name, set(replaces[name]) & drawn)
         # round 2: the walls carry openings through the houses' facade material, in a vertex layout WebGPU takes
         assert model["panels"] >= panels and model["openings"] >= openings, (name, model)
         assert model["wallSet"]["buffers"] <= 8 and model["wallSet"]["attributes"] <= 16, (name, model)
-    assert len(drawn) == state["buildings"] >= 1000, (len(drawn), state["buildings"])
+        # the terrain under a model is known where its tile is loaded; the walls go down to its lowest cellar: under the ground
+        # everywhere, so nothing floats
+        centre = [(landmark["bounds"]["min"][a] + landmark["bounds"]["max"][a]) / 2 for a in (0, 2)]
+        if tile_of(tile_index(), *centre) not in loaded:
+            continue
+        ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder({json.dumps(name)})")
+        assert ground is not None, (name, "its tile is loaded but no replaced building is")
+        grounded += 1
+        assert ground["min"] - 20 < model["bounds"]["min"][1] <= ground["min"], (name, model["bounds"], ground)
+        assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
+    assert grounded >= 10, grounded
+    # every building of the loaded tiles is drawn, except the ones a model stands in for
+    replaced = {i for ids in replaces.values() for i in ids} - {i for ids in wings.values() for i in ids}
+    expected = loaded_building_ids(poc_page) - replaced
+    assert drawn == expected, len(drawn ^ expected)
     # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
-    assert poc_page.evaluate(f"{LANDMARKS}.wings()")["landesmuseum"] == [4281153]
+    assert wings["landesmuseum"] == [4281153]
     assert errors == []
 
 
@@ -302,32 +340,38 @@ def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)
-    assert state["parks"] >= 50, state
-    assert state["parkTrees"] >= 500, state
+    assert state["parks"] == loaded_sum(poc_page, "parks") > 0, state
+    assert state["parkTrees"] == loaded_sum(poc_page, "parkTrees") > 0, state
 
 
 def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
-    """#1553: world.json's `rail` is drawn (bed, sleepers, rails); the tunnels under the station and the Altstadt are not."""
+    """#1553: the rail of the loaded tiles is drawn (bed, sleepers, rails); the tunnels under the station and the Altstadt are not
+    (they are not in the tiles)."""
     errors = watch_console_errors(poc_page)
     rail = open_rendered_page(poc_page)["rail"]
-    assert rail["drawn"] >= 250 and rail["bridges"] == 2, rail
-    assert 40 <= rail["underground"] <= 110, rail
-    assert rail["drawn"] + rail["underground"] + rail["duplicates"] == rail["polylines"], rail
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    # index.json's railDrawn counts a ground track once, in the tile of its midpoint; a tile's data holds a piece of every track that
+    # reaches it (clipped to the box and the bed's reach), so the drawn pieces are counted from the tiles' own data
+    pieces = sum(1 for t in loaded for track in tile_file(t)["rail"]["tracks"] if track["kind"] == "ground")
+    assert rail["drawn"] == pieces >= loaded_sum(poc_page, "railDrawn") > 0, rail
+    assert rail["bridges"] == loaded_sum(poc_page, "railBridges"), rail
     assert {"rail-bed", "rail-sleepers", "rail-rails", "rail-slabs"} <= set(rail["meshes"]), rail
-    assert rail["sleepers"] >= 20000, rail
+    per_tile = [poc_page.evaluate(f"(id) => {TILES}.rail(id)", t) for t in loaded]
+    assert rail["sleepers"] == sum(r["sleepers"] for r in per_tile if r) > 0, rail
+    assert rail["drawCalls"] == sum(r["draws"] for r in per_tile if r), rail
     # the track field 330 m west of the station hall: sixteen tracks side by side
+    assert "7_3" in loaded, loaded
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 60)") >= 1000
     # Bahnhofplatz: the SZU and Löwenstrasse stations lie under it, nothing is drawn on it
     assert poc_page.evaluate("window.__poc.railNear(-150, -570, 40)") == 0
-    # PR#1560: in chunks, and only the sleepers within 300 m of the camera are drawn (the car starts at Limmatquai)
-    assert 60 <= rail["drawCalls"] <= 130, rail
+    # PR#1560: only the sleepers within 300 m of the camera are drawn (the car starts at Limmatquai)
     assert poc_page.evaluate("window.__poc.railShown()") < rail["sleepers"] / 2
     poc_page.evaluate("window.__poc.setPose({ x: -600, z: -810, th: -2.74 })")
     poc_page.wait_for_function("window.__poc.railShown() >= window.__poc.railNear(-600, -810, 250)", timeout=60000)
     # in the middle of the field: everything within 300 m, nothing beyond 300 m plus one chunk (its sphere is 145 m across at most)
     shown = poc_page.evaluate("window.__poc.railShown()")
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 290)") <= shown <= poc_page.evaluate("window.__poc.railNear(-600, -810, 450)")
-    assert shown < rail["sleepers"]
+    assert shown < poc_page.evaluate("window.__poc.state().rail.sleepers")
     assert errors == []
 
 
@@ -482,7 +526,8 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
     # and their roofs floated. The WebGL2 path drew them, which is why no test saw it: the geometry is checked here instead.
     open_rendered_page(poc_page)
     sizes = poc_page.evaluate("window.__poc.wallSets")
-    assert "walls derived" in sizes, sorted(sizes)
+    # #1551: wall sets are named "<tile> <mesh>" over the loaded buildings layers
+    assert any(name.endswith(" walls derived") for name in sizes), sorted(sizes)
     too_big = {name: size for name, size in sizes.items() if size["buffers"] > 8 or size["attributes"] > 16}
     assert too_big == {}, too_big
 
@@ -490,14 +535,19 @@ def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
 def test_every_house_in_facade_params_is_drawn_derived(poc_page):
     # #1547: Limmatquai 76 (285611275) looked the same in Abgeleitet and Prozedural; every house with values gets its derived walls
     # A house a landmark model stands in for (assets/landmarks/replaces.json, e.g. the Rathaus 30067765) is not drawn at all.
-    ids = json.loads((Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data/facade-params.json").read_text(encoding="utf-8"))["buildings"]
+    # #1551: the houses are the ones whose tile is loaded; their number is what the loaded tiles' index entries count.
+    ids = json.loads((DATA_DIR / "facade-params.json").read_text(encoding="utf-8"))["buildings"]
     replaced = {i for ids_ in json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8")).values() for i in ids_}
-    houses = set(map(int, ids)) - replaced
     state = open_rendered_page(poc_page)
+    houses = (set(map(int, ids)) & loaded_building_ids(poc_page)) - replaced
     drawn = poc_page.evaluate("window.__poc.derivedDrawn")
     missing = sorted(houses - set(drawn))
     assert missing == [], f"not drawn derived: {missing}"
-    assert len(ids) == 21 and state["derivedCount"] == len(houses)
+    assert houses, "no house of facade-params.json lies in a loaded tile"
+    assert len(drawn) == len(set(drawn)) == state["derivedCount"] == len(houses), (len(drawn), state["derivedCount"], len(houses))
+    # the index counts every house with facade values in the tile; the ones a model replaces are not drawn
+    standing_in_models = {int(i) for i in ids} & loaded_building_ids(poc_page) & replaced
+    assert state["derivedCount"] == loaded_sum(poc_page, "derived") - len(standing_in_models), state["derivedCount"]
 
 
 def test_photo_mode_draws_the_derived_walls_under_the_fading_photo_band(poc_page):
@@ -816,6 +866,7 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert "bldg" in text and "WGS84 47." in text, text
     assert text.index("Baujahr") < text.index("bldg"), text   # #1503: the GWR line comes first, in German
     assert "GWR)" in text, text
+    assert re.search(r"Kachel \d+_\d+ · \d+ geladen, \d+ wartend · Bau \d+ ms · \d+ k Eckpunkte", text) or "Mio. Eckpunkte" in text, text
     assert poc_page.is_visible("#debug")
     # #1511: the building the panel describes is marked in the scene, and its label carries the same year
     poc_page.wait_for_function("() => window.__poc.state().debugBuilding !== null", timeout=120000)
@@ -845,21 +896,18 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert errors == []
 
 
-def fixture_lift():
-    """#1551: the fixture's heights are over its meta base (399), the tiled page's over the frame's (data/index.json base 392)."""
-    fixture = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/meta.json").read_text())
-    return fixture["base"] - tile_index()["base"]
+def baked_roads():
+    """Every road of data/tiles/*.json that is a bridge with its TLM deck heights (`tlm`: [along, height] over the frame's base)."""
+    return [r for f in sorted((DATA_DIR / "tiles").glob("*.json")) for r in tile_file(f.stem)["roads"] if r.get("bridge") and r.get("tlm")]
 
 
 def bridge_pose(name):
     """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
-    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
-    piece = max((r for r in world["roads"] if r.get("bridge") and r.get("n") == name and r.get("tlm")),
-                key=lambda r: r["tlm"][-1][0])
+    piece = max((r for r in baked_roads() if r.get("n") == name), key=lambda r: r["tlm"][-1][0])
     (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
     length = math.hypot(bx - ax, bz - az)
     middle = min(piece["tlm"], key=lambda sample: abs(sample[0] - length / 2))
-    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1] + fixture_lift()
+    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1]
 
 
 def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
@@ -870,7 +918,7 @@ def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
     y = poc_page.evaluate("window.__poc.state().position.y")
     assert deck - 0.5 < y < deck + 0.5, (y, deck)
-    assert y > 9.5 + fixture_lift(), y   # the Limmat is at about 7 m over the fixture base (14 m over the frame's)
+    assert y > 16.5, y   # the Limmat is at about 14 m over the frame's base
     # a few frames later the car is still up there, and the parapets have kept it on the deck
     poc_page.wait_for_timeout(8000)
     moved = poc_page.evaluate("window.__poc.state().position")
@@ -884,14 +932,13 @@ ONTO_DECK = 15         # m past the deck end that count as on the bridge
 
 def bridge_end_drive(road_id, end_index):
     """Start pose on the bank before one end of a bridge piece, heading along it, and the deck height ONTO_DECK in."""
-    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
-    piece = next(r for r in world["roads"] if r.get("id") == road_id and r.get("bridge"))
+    piece = next(r for r in baked_roads() if r.get("id") == road_id)
     pts = piece["pts"] if end_index == 0 else piece["pts"][::-1]
     (ax, az), (bx, bz) = pts[0], pts[-1]
     length = math.hypot(bx - ax, bz - az)
     ux, uz = (bx - ax) / length, (bz - az) / length
     t = ONTO_DECK if end_index == 0 else length - ONTO_DECK
-    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1] + fixture_lift()
+    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1]
     start = {"x": ax - ux * BRIDGE_APPROACH, "z": az - uz * BRIDGE_APPROACH, "th": math.atan2(uz, ux)}
     return start, (ax, az, ux, uz), deck
 
@@ -923,8 +970,7 @@ RATHAUS_BANK_ROADS = (60708573, 15506601)   # #1545: the bank roads ending on th
 def rathaus_banks():
     """The two bank road ends on the Rathausbrücke square (OSM has it untagged, the PoC makes it a deck), east then west,
     each as (end, unit vector along its road away from the square)."""
-    world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
-    roads = {r["id"]: r for r in world["roads"] if r.get("id") in RATHAUS_BANK_ROADS}
+    roads = {r["id"]: r for f in sorted((DATA_DIR / "tiles").glob("*.json")) for r in tile_file(f.stem)["roads"] if r.get("id") in RATHAUS_BANK_ROADS}
     east = roads[RATHAUS_BANK_ROADS[0]]["pts"]
     west = roads[RATHAUS_BANK_ROADS[1]]["pts"][::-1]
 
@@ -1018,7 +1064,7 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     assert start["rings"] == 2 and start["total"] > 500, start
     poc_page.wait_for_function(f"() => {PATROL}.progress.s > 30", timeout=300000, polling=500)
     moved = poc_page.evaluate("window.__poc.state().position")
-    assert math.hypot(moved["x"] + 815.9, moved["z"] - 33.4) > 10, moved   # left the route's first node
+    assert math.hypot(moved["x"] - start["start"]["x"], moved["z"] - start["start"]["z"]) > 10, (moved, start)   # left the route's first node
     poc_page.wait_for_function(
         f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
     findings = poc_page.evaluate(f"{PATROL}.findings")

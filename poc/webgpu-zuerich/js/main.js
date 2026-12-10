@@ -29,6 +29,7 @@ import { createDebugPanel } from './zuerich-debug.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
+import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
@@ -43,7 +44,7 @@ import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown } from './zue
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
-import { parseZth } from './zuerich-zth.js';
+import { ringCentre } from './zuerich-building-facts.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
@@ -492,10 +493,6 @@ async function initApp() {
     }
   });
 
-  // #1551 (Task 23 ports this to the tiles): the debug window still takes a slice; until then it gets
-  // the frame's water and the coarse ground, no roads or buildings
-  const frameSlice = { roads: [], buildings: [], water: view.water, parks: [] };
-  const coarseTerrain = parseZth(coarse);
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
@@ -504,7 +501,20 @@ async function initApp() {
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
-  const debug = createDebugPanel({ origin: meta.origin ?? index.origin, slice: frameSlice, terrain: coarseTerrain, gwr: {}, car: flight.viewpoint, renderer, scene, camera });
+  // #1551: the nearest building comes from the tiles (`view.buildingsNear`), its facts from the GWR rows of the tile it is homed in
+  const gwrFor = (building) => {
+    const [cx, cz] = ringCentre(building.ring);
+    const cell = tileOf(cx, cz, grid);
+    return (cell && world.tile(tileId(cell.i, cell.j))?.data.gwr) || {};
+  };
+  const tileInfo = () => {
+    const stats = streamer.stats();
+    return {
+      id: focusTile(), loaded: stats.layers.detail, queued: stats.queued, buildMs: stats.lastBuildMs,
+      vertices: sumOf(detailGroups(), (group) => group.userData.stats.verts)
+    };
+  };
+  const debug = createDebugPanel({ origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -614,6 +624,32 @@ async function initApp() {
     return cell ? tileId(cell.i, cell.j) : null;
   };
 
+  // #1551: `__poc.drive(points, warp)` -- the patrol's autopilot on any path (the fps checks drive a street with it); a snap (a turn at a
+  // dead end, a stuck or lost car) goes through teleport like the patrol's
+  let driving = null;
+  function drivePilot(P, dt) {
+    if (!driving) return null;   // finished earlier in this frame's steps
+    const { input, snap } = driving.pilot.step(P, dt);
+    if (snap) patrolCar.setPose(snap);
+    if (driving.pilot.done) endDrive();
+    return input;
+  }
+  function endDrive() {
+    const { resolve } = driving;
+    driving = null;
+    resolve();
+  }
+  function startDrive(points, warp) {
+    if (driving) endDrive();
+    let resolve;
+    const done = new Promise((resolved) => { resolve = resolved; });
+    driving = { pilot: createAutopilot(createPath(points)), warp: Math.min(8, Math.max(1, Math.round(warp))), resolve, done };
+  }
+  let mapRoads = null;
+  const loadMapRoads = () => (mapRoads ??= fetchOk(`${DATA_URL}map.json`).then((response) => response.json()).then((map) => map.roads.map((road) => ({
+    n: road.n, pts: Array.from({ length: road.p.length / 2 }, (_, k) => [road.p[2 * k], road.p[2 * k + 1]])
+  }))));
+
   let renderedFrames = 0;
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
@@ -685,6 +721,13 @@ async function initApp() {
       const target = resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH));
       return Math.hypot(target.x - car.P.x, target.z - car.P.z);
     },
+    /** #1551: the autopilot drives the car along `points` ([[x, z], ...]) at `warp` (1 to 8) times real time; `driveDone()` resolves at its end. */
+    drive: (points, warp = 1) => startDrive(points, warp),
+    driveDone: () => driving?.done ?? Promise.resolve(),
+    /** #1551: the longest chain of the street `name`'s pieces in map.json (all of the frame's roads), as points. */
+    streetPath: (name) => loadMapRoads().then((roads) => streetPath(roads, name)),
+    /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default), in every loaded tile. */
+    parkTreeShadows: (on) => detailGroups().forEach((group) => group.getObjectByName('tile-trees')?.userData.setRealShadows(on)),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention) through teleport; resolves once it stands there. */
     setPose: (pose) => teleport(pose),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
@@ -705,6 +748,8 @@ async function initApp() {
         return sets ? { photo: sets.photo.visible, derived: sets.derived ? sets.derived.visible : null } : null;
       },
       stats: tileStats,
+      /** #1551: the rail stats of tile `id` ({ drawn, bridges, drawnMetres, sleepers, draws, meshes }), or null where it is not drawn. */
+      rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
       memory: () => ({ ...renderer.info.memory }),
       /** #1551: whether box k of tile `id` in the far city is drawn (a landmark's replaced building's box is not). */
@@ -728,6 +773,8 @@ async function initApp() {
     waterAt: (x, z) => ({ water: waterLevelAt(view.water, x, z), ground: view.heightAt(x, z) }),
     /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z), over the loaded tiles. */
     railNear: (x, z, r) => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersNear(x, z, r) ?? 0),
+    /** Debug only (#1553): the sleepers in the chunks within reach of the camera, over the loaded tiles. */
+    railShown: () => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersShown() ?? 0),
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
@@ -751,6 +798,8 @@ async function initApp() {
         lamps: lampSpots().length,
         parks: sumOf(loadedRecords(), (record) => record.data.parks.length),
         parkTrees: sumOf(loadedRecords(), (record) => record.data.parkTrees.length),
+        rail: railTotals(),
+        driving: driving !== null,
         car: carLoaded ? 'bulldog' : 'none',
         recording: recorder.recording,
         recordMime: recorder.mime,
@@ -774,6 +823,18 @@ async function initApp() {
       };
     }
   };
+  // #1553: what the loaded tiles' rail holds: the tracks of their data (a ground track crossing a tile edge is a piece in each tile it
+  // reaches, a bridge track is whole in its home tile) and what their rail groups drew (sleepers, draw calls, meshes)
+  function railTotals() {
+    const tracks = loadedRecords().flatMap((record) => record.data.rail?.tracks ?? []);
+    const ground = tracks.filter((track) => track.kind === 'ground');
+    const stats = detailGroups().map((group) => group.userData.rail?.stats).filter(Boolean);
+    const total = (key) => stats.reduce((sum, one) => sum + (one[key] ?? 0), 0);
+    return {
+      drawn: ground.length, bridges: tracks.length - ground.length, drawnMetres: Math.round(ground.reduce((sum, track) => sum + track.ownMetres, 0) * 10) / 10,
+      sleepers: total('sleepers'), drawCalls: total('draws'), meshes: [...new Set(stats.flatMap((one) => one.meshes ?? []))]
+    };
+  }
   // the share of the loaded buildings that matched a GWR row, and how many roofs each kind of zuerich-roof-colours.js got
   function matchRate() {
     const groups = [...buildingGroups()];
@@ -820,7 +881,8 @@ async function initApp() {
     buildBudget.record(rawDt * 1000);
 
     flight.step(dt, input);
-    car.update(dt, flight.on ? flight.idle : input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
+    const pilot = patrol.drive ?? (driving ? drivePilot : null);
+    car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1));
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt);
     else car.applyCamera(camera, dt);

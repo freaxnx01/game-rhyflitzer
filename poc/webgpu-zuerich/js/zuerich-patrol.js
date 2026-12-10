@@ -336,12 +336,12 @@ export function createPatrol({
     get paused() {
       return paused;
     },
-    /** For scripts: progress { s, total, fraction, ring, rings, centre, r } and the findings, newest first. */
+    /** For scripts: progress { s, total, fraction, ring, rings, centre, r, start (the route's first node) } and the findings, newest first. */
     get progress() {
       if (!run) return null;
       return {
         s: run.pilot.s, total: run.path.length, fraction: run.path.length ? run.pilot.s / run.path.length : 1,
-        ring: ringAt(), rings: run.route.rings, centre: run.centre, r: run.r
+        ring: ringAt(), rings: run.route.rings, centre: run.centre, r: run.r, start: { x: run.path.pts[0][0], z: run.path.pts[0][1] }
       };
     },
     get findings() {

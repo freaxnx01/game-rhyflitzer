@@ -2,16 +2,26 @@
 // the car with the numbers the PoC draws it from, fps, map links, click to copy. The pure parts are debug.js (the game's)
 // and zuerich-building-facts.js. Toggled by F3 or Ctrl+D (isDebugKey) and `?debug=1`.
 import { debugFromQuery, debugPosition, positionLines, fpsLine, gpuLine, mapUrls, copyText } from '../../../debug.js';
-import { heightAt } from './zuerich-geom.js';
 import { bearingDeg } from './zuerich-map-math.js';
 import { buildingFacts, buildingLines, nearestBuilding, ringCentre, directionWord } from './zuerich-building-facts.js';
 import { createBuildingMark } from './zuerich-building-mark.js';
 
 const REFRESH_MS = 250;
 const NOTE_MS = 1500;
+const BUILDING_REACH = 80;   // m: the nearest building is looked for this far round the car (the tiles' own ring index answers)
 
-/** `car` gives root.position and heading; `renderer` is read for its info counts; `scene` and `camera` carry the building mark. */
-export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer, scene, camera }) {
+/** The tile line: the tile the car is on, what is loaded and queued, how long the last build step took, the vertices drawn. */
+export function tileLine(info) {
+  const vertices = info.vertices >= 1e6 ? `${(info.vertices / 1e6).toFixed(1)} Mio.` : `${Math.round(info.vertices / 1000)} k`;
+  return `Kachel ${info.id ?? '-'} · ${info.loaded} geladen, ${info.queued} wartend · Bau ${info.buildMs.toFixed(0)} ms · ${vertices} Eckpunkte`;
+}
+
+/**
+ * `car` gives root.position and heading; `renderer` is read for its info counts; `scene` and `camera` carry the building mark.
+ * `view` is the tiled world (heightAt, buildingsNear), `gwrFor(building)` the GWR rows of the tile the building is homed in,
+ * `tileInfo()` { id, loaded, queued, buildMs, vertices } what the streamer holds.
+ */
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -22,17 +32,17 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer, s
   let lines = [];
 
   const here = () => ({ x: car.root.position.x, z: car.root.position.z });
-  const ground = (x, z) => heightAt(terrain, x, z);
+  const ground = (x, z) => view.heightAt(x, z);
   const mark = createBuildingMark({ scene, camera, labelElement: document.getElementById('debug-mark-label'), panelElement: panel, ground });
 
   function buildingSection({ x, z }) {
-    const found = nearestBuilding(slice.buildings, x, z);
+    const found = nearestBuilding(view.buildingsNear(x, z, BUILDING_REACH), x, z);
     if (!found) {
       mark.hide();
       return buildingLines(null, null);
     }
     const [cx, cz] = ringCentre(found.building.ring);
-    const facts = buildingFacts(found.building, ground(cx, cz), { gwr, ground });
+    const facts = buildingFacts(found.building, ground(cx, cz), { gwr: gwrFor(found.building), ground });
     mark.show(found.building, facts);
     const direction = directionWord({ x, z }, car.heading, [cx, cz]);
     return buildingLines({ ...found, direction }, facts);
@@ -52,6 +62,7 @@ export function createDebugPanel({ origin, slice, terrain, gwr, car, renderer, s
     lines = [
       ...positionLines(position, car.root.position.y, bearingDeg(car.heading)),
       ...buildingSection(spot),
+      tileLine(tileInfo()),
       ...renderSection()
     ];
     text.replaceChildren(...lines.map((line) => {

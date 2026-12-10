@@ -11,7 +11,7 @@ import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import { patrolRoute } from '../poc/webgpu-zuerich/js/zuerich-patrol-route.js';
-import { createPath, pointAt, createAutopilot, STUCK_SECONDS } from '../poc/webgpu-zuerich/js/zuerich-autopilot.js';
+import { createPath, pointAt, createAutopilot, streetPath, STUCK_SECONDS } from '../poc/webgpu-zuerich/js/zuerich-autopilot.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
@@ -102,4 +102,25 @@ test('autopilot_limmatquaiLoops_drivesTheRouteWithTheCarSimulation', () => {
   assert.ok(pilot.s > Math.min(2500, path.length - 5), `only ${pilot.s.toFixed(0)} of ${path.length.toFixed(0)} m in ${(steps * STEP).toFixed(0)} s`);
   assert.ok(off / steps < 0.05, `off the route ${(100 * off / steps).toFixed(1)} % of the time`);
   assert.ok(snaps.stuck + snaps.lost <= 4, JSON.stringify(snaps));
+});
+
+const pathLength = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+
+test('streetPath_chainsPieces', () => {
+  const pieces = world.roads.filter((road) => road.n === 'Badenerstrasse');
+  const longestPiece = Math.max(...pieces.map((road) => pathLength(road.pts)));
+  const chain = streetPath(world.roads, 'Badenerstrasse');
+  assert.ok(chain.length >= 2);
+  // continuous: every step is a segment of one of the pieces, or the join of two pieces (no more than 1 m apart)
+  const segments = new Set(pieces.flatMap((road) => road.pts.slice(1).flatMap((p, i) => [`${road.pts[i]}>${p}`, `${p}>${road.pts[i]}`])));
+  for (let i = 1; i < chain.length; i++) {
+    const gap = Math.hypot(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1]);
+    assert.ok(segments.has(`${chain[i - 1]}>${chain[i]}`) || gap <= 1, `gap of ${gap} m at ${i}`);
+  }
+  assert.ok(pathLength(chain) >= longestPiece - 1e-6, `${pathLength(chain)} < ${longestPiece}`);
+  assert.ok(pathLength(chain) > longestPiece, 'the pieces were not chained at all');
+});
+
+test('streetPath_unknownName_givesAnEmptyPath', () => {
+  assert.deepEqual(streetPath(world.roads, 'Nirgendwostrasse'), []);
 });
