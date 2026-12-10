@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
+
 - `2026-12-10 16:53` Der **Weihnachtsbaum** beim Depot ist jetzt **30 m hoch** und voll geschmückt: fünf Astkränze, grosse Kugeln, eine **Lichterkette** in Spiralen um den Baum und ein grösserer Stern.
 
 ### Added
