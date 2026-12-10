@@ -2,8 +2,11 @@
 
 Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect to the GPU
 browser (#304; the launch args below do not apply there), so the suite runs at real frame rates. Without it the page runs under
-local SwiftShader (about one frame a second at the tiled page's load). Either way the page takes the WebGL2 path (?webgl=1): the
-GPU browser has no navigator.gpu on the LAN origin.
+local SwiftShader (about one frame a second at the tiled page's load). Either way the page takes the WebGL2 path (?webgl=1): WebGPU needs a secure
+context and the LAN http origin has none, so these tests cover the WebGL2 path (testing the WebGPU path is a separate issue).
+
+A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
+set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
 """
 import json
 import math
@@ -48,10 +51,28 @@ def open_gate_page(page):
     page.wait_for_selector("#no-webgpu", state="visible", timeout=30000)
 
 
+GL_RENDERER = """() => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+}"""
+
+
+def require_hardware_gl(page):
+    """Fails at once on a software renderer unless PW_ALLOW_SOFTWARE_GL=1 (see the module docstring)."""
+    if os.environ.get("PW_ALLOW_SOFTWARE_GL") == "1":
+        return
+    renderer = page.evaluate(GL_RENDERER)
+    if re.search(r"swiftshader|llvmpipe", renderer, re.I):
+        hint = "" if os.environ.get("PW_CDP_ENDPOINT") else " (GPU browser not set: set PW_CDP_ENDPOINT or PW_ALLOW_SOFTWARE_GL=1)"
+        pytest.fail(f"software WebGL renderer {renderer!r}{hint}; set PW_ALLOW_SOFTWARE_GL=1 to run on it knowingly", pytrace=False)
+
+
 def open_rendered_page(page, extra=""):
     # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
     page.goto(page.poc_url + "?webgl=1&rt=1000&rb=1000" + extra)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(page)
     # the main thread can stay busy building tiles for ~30 s after ready on a loaded host: wait longer than a plain is_hidden
     page.wait_for_selector("#no-webgpu", state="hidden", timeout=120000)
     return page.evaluate("window.__poc.state()")
@@ -1057,6 +1078,7 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     errors = watch_console_errors(poc_page)
     poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&patrol=1&cx=-781.2&cz=57.2&r=150&warp=8")   # warp: the tiles slow SwiftShader to ~1 frame a second
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
     # #1551: the patrol waits for the tiles around its centre, then builds the route from them
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     assert poc_page.is_visible("#patrol")
