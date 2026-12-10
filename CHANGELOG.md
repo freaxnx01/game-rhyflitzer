@@ -10,6 +10,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 10:46` **Change vehicle** from the **steam train**: the preview car now stands at your parked car, no longer at the locomotive, and your car stays where you left it.
 - `2026-12-10 09:32` Newly generated maps now show **every building**, also houses on footpaths and in the second row, so residential quarters have no more **gaps**. The < 20 m² and `roof`/`carport` rules stay; existing worlds update on the next rebuild.
 
 - `2026-12-10 09:01` In a **generated world** every **railway station and halt** is now in the **J list**, also small S-Bahn stops like Kehrsatz Nord. Worlds already built show them after a rebuild.

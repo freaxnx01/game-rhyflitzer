@@ -58,6 +58,37 @@ def test_the_loco_stands_on_the_track_at_sisseln_and_z_boards_it(server):
 
 
 @needs_world
+def test_carsel_from_the_train_stages_the_parked_car_not_the_loco(server):
+    """#951: pause, change vehicle from the loco: the preview car stands at the parked car, on the ground, and stays there after Drive on."""
+    pose = "() => window.__mm.carPose().pos"
+    with sync_playwright() as p:
+        b, page, errors = open_world(p, server)
+        page.keyboard.press("z"); page.wait_for_function("() => window.__mm.foot().on", timeout=60000)
+        parked = page.evaluate("() => window.__mm.foot().car")
+        t = page.evaluate("() => window.__mm.train()")
+        side = t["th"] + math.pi / 2
+        page.evaluate("([x, z]) => window.__mm.place(x, z)", [t["x"] + math.cos(side) * 3.0, t["z"] + math.sin(side) * 3.0])
+        page.keyboard.press("z"); page.wait_for_function("() => window.__mm.train().on", timeout=60000)
+        page.evaluate("() => window.__mm.trainSim(10, ['KeyW'])")
+        page.evaluate("() => window.__mm.trainSim(8.5, ['KeyS'])")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=120000)
+        page.evaluate("() => document.querySelector('#pausevehicle').click()")
+        page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
+        page.wait_for_timeout(1000)
+        shown = page.evaluate(pose)
+        ground = page.evaluate(f"() => window.__mm.ground({shown[0]}, {shown[2]}, -Infinity)")
+        page.evaluate("() => document.querySelector('#csrace').click()")
+        page.wait_for_function("() => !window.__mm.carsel().open && !window.__mm.pause().on", timeout=120000)
+        after = page.evaluate(pose)
+        b.close()
+    assert abs(shown[0] - parked["x"]) < 0.01 and abs(shown[2] - parked["z"]) < 0.01, (shown, parked)
+    assert abs(shown[1] - ground) < 0.1, (shown, ground)
+    assert abs(after[0] - parked["x"]) < 0.01 and abs(after[2] - parked["z"]) < 0.01, (after, parked)
+    assert errors == []
+
+
+@needs_world
 def test_z_near_the_car_still_gets_in_the_car(server):
     with sync_playwright() as p:
         b, page, errors = open_world(p, server)
