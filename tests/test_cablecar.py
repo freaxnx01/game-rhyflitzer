@@ -83,7 +83,7 @@ def test_the_board_speaks_german(server):
 
 
 TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
-HINT_EN = "Get out and take the cable car across the Rhine."
+HINT_EN = "Get out with Z, walk to the cabin and press E to ride across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
 
 
@@ -391,4 +391,18 @@ def test_the_frame_loop_carries_the_cabin_to_the_top_station(server):
     assert max(s["y"] for s in run["seen"]) > 40, run["seen"]        # high over the Rhine on the way
     assert run["cable"]["phase"] == "arrived", run["cable"]
     assert run["foot"]["on"] is True and abs(run["foot"]["z"] - c["top"]["z"]) < 3, run["foot"]
+    assert errors == []
+
+
+def test_the_ropes_end_on_a_wheel_in_the_top_station(server):          # #1684
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, terrain=True)
+        c = page.evaluate(CABLECAR)
+        start_cruise(page)
+        page.evaluate("() => window.__mm.setFuture(true)")
+        s = page.evaluate("() => window.__mm.cablecar().sheave")
+        b.close()
+    assert s is not None, "no wheel in the top station"
+    assert abs(s["x"] - c["top"]["x"]) < 0.01 and abs(s["z"] - c["top"]["z"]) < 0.01, s   # on the line, at the top support
+    assert abs(s["y"] - c["top"]["y"]) < 0.01, s                                         # at the rope's height
     assert errors == []

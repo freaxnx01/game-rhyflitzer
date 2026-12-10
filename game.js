@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
-import { crownFor } from './treegeo.js';
+import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
@@ -12,7 +12,7 @@ import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRi
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
-import { TREE, conePoints, starShape, boxRing } from './adventtree.js';   // #1422: where the tree's decorations sit
+import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
@@ -62,7 +62,7 @@ import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt,
 import { translate } from './strings.js';
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
-import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose } from './carselect.js';
+import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
@@ -99,7 +99,7 @@ import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
 import { buildTargets } from './testhub-targets.js';
-import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude } from './heli.js';
+import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
 import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, parkedBox, carReach, footKeyAction, footSteps, easeEye, easeLook, LOOK_EASE, footClickAction } from './foot.js';
 import { actionFor, contextKeyAction, barEntries, menuEntries, contextLabel, KEYBAR_KEY, keybarOnFrom } from './controls.js';   // #535
 import { HINT_CFG, HINTS_KEY, HINTS_ON_KEY, PLAY_TIME_KEY, hintStoreFrom, hintsOnFrom, playTimeFrom, newHintSession, hintTick, hintEvent, hintSessionAfter, hintStoreAfter, pickHint, hintTap, hintCap } from './hints.js';   // #1090 the rules, #1093 the card
@@ -1384,18 +1384,20 @@ function adventTinted(geo, hex, at) { const c = new THREE.Color(hex), n = geo.at
 function buildAdventTree() {
   const y = terrainH(ADVENT.x, ADVENT.z), g = new THREE.Group(), rng = mulberry32(1422), m4 = new THREE.Matrix4(), c = new THREE.Color();
   g.position.set(ADVENT.x, y, ADVENT.z);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(TREE.r, TREE.h, 12), new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
-  crown.position.y = TREE.trunkH + TREE.h / 2;
+  const skin = tieredCone(TREE.tiers, TREE.segments), cg = new THREE.BufferGeometry();   // #1726: five stacked cones, like the forest's spruces
+  cg.setAttribute('position', new THREE.BufferAttribute(skin.position, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(skin.normal, 3)); cg.setAttribute('color', new THREE.BufferAttribute(skin.color, 3));
+  cg.scale(TREE.r, TREE.h, TREE.r); cg.translate(0, TREE.trunkH, 0);   // the unit frame (y 0..1, radius 1) onto the trunk's top
+  const crown = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(TREE.trunkR, TREE.trunkR, TREE.trunkH, 8), new THREE.MeshLambertMaterial({ color: 0x5a3b22 })); trunk.position.y = TREE.trunkH / 2;
-  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
+  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(BAUBLE_R, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
   conePoints(TREE.baubles, TREE, rng).forEach(([x, py, z], i) => { baubles.setMatrixAt(i, m4.makeTranslation(x, py, z)); baubles.setColorAt(i, c.setHex([0xe0322d, 0x2f7de0, 0xffc61a, 0xa34fd6][i % 4])); });
-  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
-  conePoints(TREE.lights, TREE, rng).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));
+  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(LIGHT_R, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
+  garlandPoints(TREE.lights, TREE).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));   // one string spiralling around the crown, no RNG
   baubles.frustumCulled = lights.frustumCulled = false;
   const shape = new THREE.Shape(); starShape().forEach(([x, sy], i) => i ? shape.lineTo(x, sy) : shape.moveTo(x, sy)); shape.closePath();
-  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 0.5;
+  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 1;
   const parts = [];
-  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(1.4, 1.2, 1.4), body, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(1.5, 1.25, 0.3), 0xffc61a, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(0.3, 1.25, 1.5), 0xffc61a, [0, 0.6, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
+  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(2, 1.7, 2), body, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(2.1, 1.75, 0.4), 0xffc61a, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(0.4, 1.75, 2.1), 0xffc61a, [0, 0.85, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
   const boxes = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   g.add(crown, trunk, baubles, lights, star, boxes); ERA.group.add(g);
   ADV.group = g; ADV.lightMat = lights.material; ADV.star = star;
@@ -1442,7 +1444,7 @@ function adventOpenDoor(day) {
 function stepAdvent(dt) {
   if (!ADVENT_ON) return;
   ADV.t += dt;
-  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.75 + 0.25 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }
+  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.85 + 0.15 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }   // #1726: the floor 0.85..1, so the garland never reads as off
   if (NET.session) return;
   GIFT = tickGifts(GIFT, dt);
   if (driveGiftRunning(GIFT) && (R.state === 'armed' || R.state === 'racing' || R.state === 'delivery')) R.gifted = true;   // a boosted run sets no record
@@ -3969,7 +3971,7 @@ const DOOR_STATE = { open: 0, target: 0 };
 function stepDoors(dt) { DOOR_STATE.target = doorTarget(R.state, Math.hypot(P.vx, P.vz)); DOOR_STATE.open = stepDoor(DOOR_STATE.open, DOOR_STATE.target, dt); }
 function drawDoors() { for (const d of car.userData.doors ?? []) d.hinge.rotation.x = -d.side * DOOR_STATE.open * DOOR.angle; }
 // #10 helicopter (F): FLY is the flight state, P stays the position (so map, compass and HUD follow); a generic procedural model, no operator livery
-const FLY = { on: false, v: 0, vy: 0, pitch: 0, roll: 0, assist: null, t: 0, load: 0, cam: null };
+const FLY = { on: false, v: 0, u: 0, vy: 0, pitch: 0, roll: 0, assist: null, t: 0, load: 0, cam: null };   // #762: u = the sideways slide
 const heli = new THREE.Group(), rotor = new THREE.Group(); heli.visible = false; scene.add(heli);
 heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the model's own axes (nose +x, right +z)
 { const body = new THREE.MeshLambertMaterial({ color: 0xffc61a }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2e38 }), glass = carMats.glass; const cab = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), body); cab.scale.set(1.6, 1, 1); cab.position.y = 1.6; const win = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), glass); win.userData.glass = true; win.scale.set(1.4, 0.8, 1.05); win.position.set(1.1, 1.9, 0); const boom = new THREE.Mesh(new THREE.BoxGeometry(5, 0.5, 0.5), body); boom.position.set(-4.5, 1.9, 0); const fin = new THREE.Mesh(new THREE.BoxGeometry(1, 1.8, 0.15), body); fin.position.set(-6.8, 2.6, 0); heli.add(cab, win, boom, fin); for (const s of [-1, 1]) { const skid = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 0.15), dark); skid.position.set(0, 0.1, s * 1.2); heli.add(skid); } const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), dark); mast.position.y = 3; heli.add(mast); for (const a of [0, Math.PI / 2]) { const blade = new THREE.Mesh(new THREE.BoxGeometry(11, 0.06, 0.35), dark); blade.rotation.y = a; rotor.add(blade); } rotor.position.y = 3.4; heli.add(rotor); heli.traverse(o => { o.castShadow = true; }); }
@@ -5096,6 +5098,7 @@ function emitTrainPuff() { const s = TRAIN_SMOKE.pool.find(p => p.userData.age <
 function stepTrainSmoke(dt) { for (const s of TRAIN_SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age, TRAIN_SMOKE); if (!a) { u.age = -1; s.visible = false; continue; } u.x += u.dx * dt; u.z += u.dz * dt; s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // one hit → damage; strength = impactStrength(closing speed), computed by the caller BEFORE the bounce
 function crashHit(strength) { hurt(impactDamage(strength, VEH.mass)); deliveryImpact(strength); }   // #107: the same strength squashes the pizza
+function landHit(vy) { if (landingHurts(vy)) { const s = impactStrength(-vy); crashHit(s); SFX.crash(s); } }   // #971: the one landing hit, asked by both stepCar branches
 function hurt(amount) { if (NET.sumo || WRECK_S.on || !(amount > 0)) return; P.dmg = Math.min(1, P.dmg + amount); if (isWrecked(P.dmg)) startWreck(); }
 function startWreck() {
   WRECK_S.on = true; WRECK_S.t = 0; WRECK_S.acc = 0; stopAuto('wreck');   // the autopilot (#18) stops; AUTO_TOASTS has no entry for 'wreck', so no toast
@@ -5542,7 +5545,7 @@ const belowRoof = () => isRingLevel(LEVELS.id) || LEVELS.ceilingAt(P.x, P.z) !==
 const flyZone = () => LIFT_RIDE.busy ? 'lift' : LEVELS.isSurface() ? (roofedAt(P.x, P.z) ? 'roofed' : 'open') : belowRoof() ? 'tunnel' : 'room';
 const heliGround = (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id);   // #277: the room's helicopter lands on the room floor, not the surface terrain
 function takeOff() { if (!flyAllowed(LEVELS.id, flyZone())) { toast(tr('hideoutNoSky')); return; }   // #102: no sky under the hill
-  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, heliGround(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
+  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, heliGround(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
 function land() { if (!LEVELS.isSurface()) { P.safe = [P.x, P.z, P.th]; resetCar(); toast(tr('heliLanded')); return; }   // the room: down onto its floor right here
   const spot = landingSpot(nearestJumpable(P.x, P.z)); if (!spot) { toast(tr('heliNoRoad')); return; } P.safe = [spot.x, spot.z, spot.th]; resetCar(); toast(tr('heliLanded')); }
 // #202 on foot (Z): FOOT is the walker's state and P is the walker (so map, compass and HUD follow, as for the helicopter);
@@ -5599,6 +5602,7 @@ function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, d
 // > a parked depot vehicle (#553) > a stop's timetable board (#801); in the car E is the depot's board action or that board
 function contextAction() {
   if (PLANE.on) return null;   // #1430: nothing to board, read or open from the air -- E (and the touch E) only gets out
+  if (FLY.on) return null;   // #762: E is strafe right in the air -- no boarding, timetable or calendar from the sky
   if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
   return depotNear() || planeNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
 }
@@ -6110,8 +6114,8 @@ function adoptPontoon(ds) {
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
 function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.decks.size ? { ds: [...PONTOON.decks].map(([o, e]) => ({ o, ...deckToWire(e.deck) })) } : {}) }); }
 function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.z), floor = heliFloor(ground, gridQuery(OBB_GRID, P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = LEVELS.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
-  const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
-  P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; FLY.v = s.v; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
+  const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
+  P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v - Math.sin(s.th) * s.u; P.vz = Math.sin(s.th) * s.v + Math.cos(s.th) * s.u; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
   if (room) { const c = roomFlyClamp(P.x, P.y, P.z, room); P.x = c.x; P.z = c.z; P.y = c.y; }
   heli.position.set(P.x, P.y + heliBob(FLY.t), P.z); heli.rotation.set(s.roll, -P.th, -s.pitch); rotor.rotation.y += dt * 24; flames.visible = false; }
 // test hooks (tests): put the car somewhere and read its state
@@ -6210,7 +6214,8 @@ window.__mm.naviSim = (secs) => { for (let i = 0; i < secs * 60; i++) stepNavi(1
 // The Navi only reads the car, so no physics is needed; `seen` collects every 'type:kind' the panel would have shown.
 window.__mm.naviWalk = (stepM = 20, maxSteps = 500) => { const seen = []; let n = 0; for (; n < maxSteps && NAVIS.on; n++) { const r = NAVIS.route, s = Math.min(r.len, NAVIS.st.s + stepM), [x, z] = pointAt(r.pts, r.cum, s); window.__mm.place(x, z); stepNavi(1 / 60); if (NAVIS.last) { const d = naviDescribe(NAVIS.last); seen.push(d.type + ':' + (d.kind || '')); } } return { ...window.__mm.navi(), seen: [...new Set(seen)], steps: n }; };
 window.__mm.nearestRoad = (x, z) => nearestJumpable(x, z);
-window.__mm.fly = () => ({ on: FLY.on, x: P.x, y: P.y, z: P.z, th: P.th, v: FLY.v, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, drawnPitch: -heli.rotation.z, drawnRoll: heli.rotation.x, ground: groundH(P.x, P.z, 1e4), heliVisible: heli.visible, carVisible: car.visible, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } });
+window.__mm.fly = () => ({ on: FLY.on, x: P.x, y: P.y, z: P.z, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, drawnPitch: -heli.rotation.z, drawnRoll: heli.rotation.x, ground: groundH(P.x, P.z, 1e4), heliVisible: heli.visible, carVisible: car.visible, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z } });
+window.__mm.contextAction = () => contextAction();   // #762: E in flight must answer null, for the test
 window.__mm.flySim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) stepFly(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.fly(); };
 window.__mm.foot = () => ({ on: FOOT.on, hover: FOOT.hover, x: P.x, y: P.y, z: P.z, th: P.th, pitch: FOOT.pitch, eye: FOOT.eye && { ...FOOT.eye }, car: FOOT.car && { ...FOOT.car }, carVisible: car.visible, carMesh: { x: car.position.x, z: car.position.z }, cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, ground: groundH(P.x, P.z, P.y) });
 // #462: the steam loco's state, as the tests see it
@@ -6272,7 +6277,7 @@ window.__mm.cableView = () => {
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
 };
 window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
-window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
+window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, sheave: CABLE.handle ? (() => { const p = CABLE.handle.sheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
   const longest = (list, pts) => list.reduce((a, c) => !a || polylineLength(pts(c)) > polylineLength(pts(a)) ? c : a, null), mid = (p) => pointAtLength(p, polylineLength(p) / 2);
@@ -6593,8 +6598,8 @@ function stepCar(dt) {
   // toast(tr('fishes')): the Midtown Madness homage, in the game language (#9). #101: no reset -- the car sinks onto the bed (gh2, see groundH)
   // at UW.sink, braked by the water, and once down it lies on the bed and follows it down AND up (the shelf back to the shore)
   if (wl !== null) { if (P.splash === 0) { SFX.splash(); P.hinted = false; } const was = P.splash; P.splash += dt; P.vy = 0; if (P.y > gh2 + 0.15) { const k = Math.exp(-UW.drag * dt); P.vx *= k; P.vz *= k; P.y = Math.max(P.y - UW.sink * dt, gh2); } else P.y = gh2; if (was < 0.35 && P.splash >= 0.35) toast(tr('fishes'), TOAST_S.event); if (!P.hinted && P.splash >= UW.hintAt) { P.hinted = true; toast(tr('underwaterHint'), TOAST_S.event); } }
-  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { if (landingHurts(P.vy)) { const s = impactStrength(-P.vy); crashHit(s); SFX.crash(s); } P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - groundH(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
-  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { P.y = gh2; P.vy = 0; } if (LEVELS.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !onBridge(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
+  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - groundH(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
+  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (LEVELS.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !onBridge(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
   if (KNOCK) { const sl = KNOCK.step(); if (sl) { P.vx *= 1 - sl; P.vz *= 1 - sl; } }   // #415: knocked-over props go first, so their colliders are off for this step
   { const rig = car.userData.trailer; if (rig) swingTrailer(rig, vf, (P.th - th0) / dt, dt); }   // #1103: the truck's yaw over this step turns the trailer
   collide(carRadius());
@@ -6631,7 +6636,10 @@ function cycleCamera(dir = 1) { camView = nextView(camView, dir, CAM_VIEWS.lengt
 // camera too, not only its target; with the car up on the hill the camera stays where it is
 function underCeiling(x, z, y) { const lid = LEVELS.isSurface() ? (caveInside() ? ceilingH(x, z) : null) : LEVELS.ceilingAt(x, z); return lid === null ? y : Math.min(y, lid - 1); }
 // #10 / #731: one heli chase cam, close and level behind the helicopter, eased in its frame (slop-newyork); C does nothing while flying
-function flyCamera(dt) { if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, P.th); const c = FLY.cam = heliChaseStep(FLY.cam, P, P.th, FLY.v, dt);
+// #762: s = -1 while B is held -- the chase cam in front of the machine looking back; snap on the change so it never swings through it
+function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
+  if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, th); else if (snap) FLY.cam = heliChaseSnap(P, th, FLY.v);
+  const c = FLY.cam = heliChaseStep(FLY.cam, P, th, FLY.v, dt);
   camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam; C does nothing in it. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up
 function planeCamera(dt) { if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, P.th, PLANE_CAM); const c = PLANE.cam = heliChaseStep(PLANE.cam, P, P.th, PLANE.st.v, dt, PLANE_CAM);
@@ -6654,7 +6662,7 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
     if (!fb) { stopFollow(); toast(tr('dbgPaGone')); }
     else { const fp = busPose(fb.route, fb.s), fc = chaseCam(fp), fy = fb.y ?? 0; camPos.set(fc.x, fy + fc.y, fc.z); camera.position.copy(camPos); camera.lookAt(fp.x, fy + 2, fp.z); camTail(); return; }
   }
-  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt); else if (FLY.on) flyCamera(dt); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
+  if (FOOT.on) footCamera(dt); else if (TRAIN.on) trainCamera(dt, s, snap); else if (PLANE.on) planeCamera(dt); else if (FLY.on) flyCamera(dt, s, snap); else if (v.eye) { const [ex, ey, es] = viewEye(v.k), rx = -fz, rz = fx; camPos.set(P.x + fx * ex * s + rx * es, P.y + ey, P.z + fz * ex * s + rz * es); camera.position.copy(camPos);
     if (v.k === 'cockpit' && chairOn()) SWAY_S = stepSway(SWAY_S, { steer: WHEEL_STATE.yaw, speed }, dt);   // #463: the chair sways gently, camera only -- driving is unchanged
     camera.lookAt(P.x + fx * 40 * s + rx * es, P.y + ey - 1.2 + (v.k === 'cockpit' && chairOn() ? SWAY_S.pitch : 0), P.z + fz * 40 * s + rz * es);
     if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll); }
@@ -7262,7 +7270,7 @@ $('worldbtn').onclick = openWorlds; $('worldsback').onclick = closeWorlds; $('dr
 const CARSEL = { on: false, spin: { angle: 0, idle: SPIN_RESUME }, dir: 0, drag: 0, dragX: null, swap: null, mp: false };   // swap: {id, paint} at entry while the pause menu's Change vehicle is open (#189), else null; mp: opened from the multiplayer lobby (#834), so only the host's class is offered and the primary button takes the car
 // #834: the cars the picker offers -- every one, or only those of the class the host set while the pick comes from the lobby
 function pickableIds() { const ids = vehicleIds(); return CARSEL.mp && NET.lobby ? ids.filter((id) => carFits(NET.lobby.cls, VEHICLES[id])) : ids; }
-const stageAt = () => stagePose(FOOT.on ? FOOT.car : null, P);   // #903: on foot P is the walker
+const stageAt = () => stagePose(parkedCarOf(FOOT, TRAIN), P);   // #903: on foot P is the walker; #951: in the loco it is the loco
 function showcaseCar() { if (WRECK_S.on) endWreck(); TIP_S = TIP_UP; const s = stageAt(); car.position.set(s.x, s.y, s.z); car.rotation.set(0, -s.th, 0); }   // #625: the stage shows the car intact and on its wheels, never the wreck or the rollover the pause froze (a swap mid-race frames no steps to right it)
 function openCarSel() { hideGallery(); showcaseCar(); CARSEL.on = true; CARSEL.dir = 0; CARSEL.drag = 0; CARSEL.dragX = null; CARSEL.spin = { angle: stageAt().th - 0.6, idle: SPIN_RESUME }; for (const k in keys) keys[k] = false; closeHelp(); $('overlay').hidden = true; $('carsel').hidden = false; renderCarSel(); $('csrace').focus(); }
 function closeCarSel() { if (CARSEL.swap) { cancelVehicleSwap(); return; } if (CARSEL.mp) { leaveLobbyCarSel(); return; } CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; $('overlay').hidden = false; $('carbtn').focus(); }

@@ -38,10 +38,11 @@ test('impactDamage: seven city-speed hits (15 m/s) wreck the compact, six do not
   assert.ok(7 * one >= 1);
 });
 
-test('landingHurts: only a fall faster than 9 m/s', () => {
-  assert.equal(landingHurts(-8.9), false);
-  assert.equal(landingHurts(-9), false);
-  assert.equal(landingHurts(-9.1), true);
+test('landingHurts: only a fall faster than 20 m/s (#971)', () => {
+  assert.equal(landingHurts(-14.5), false);   // a Sprungschanze jump from the J run-up
+  assert.equal(landingHurts(-19.9), false);
+  assert.equal(landingHurts(-20), false);
+  assert.equal(landingHurts(-20.1), true);
   assert.equal(landingHurts(3), false);
 });
 

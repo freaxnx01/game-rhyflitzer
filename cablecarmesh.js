@@ -4,7 +4,7 @@
 // in the valley station with its doors open. No logo, no operator name. The board's face comes from game.js (its text
 // is translated, game.js redraws it on a language change). Every mesh carries userData.role = 'cablecar'.
 import * as THREE from 'three';
-import { CABLECAR, ropeAt, scenicCabin } from './cablecar.js';
+import { CABLECAR, ropeAt, scenicCabin, sheaveAt } from './cablecar.js';
 
 const COLOURS = { concrete: 0xc9c6bf, glass: 0x7f9fb0, steel: 0x8d949c, rope: 0x2b2f33, cabin: 0xeef1f4, band: 0x34495a, roof: 0x9aa0a8, door: 0x1d2a33 };
 
@@ -44,6 +44,20 @@ function mast(t, base, c, mats) {
   col.position.set(0, (top - base) / 2, 0); g.add(col);
   g.add(boxAt(c.rope.gauge + 2.4, 0.7, 1.2, 0, top - base - 0.2, 0, mats.steel));
   g.position.set(t.x, base, t.z); g.rotation.y = -(lineAngle(c) + Math.PI / 2);
+  return g;
+}
+
+// the bull wheel in the top hall: a flat steel disc at the rope height, a dark rim ring so it reads as a wheel from
+// afar, and a pillar down to the hall floor. The ropes end tangent on its rim (sheaveAt). (#1684)
+function sheave(c, base, mats) {
+  const s = sheaveAt(c), g = new THREE.Group();
+  const disc = mesh(new THREE.CylinderGeometry(s.r, s.r, 0.5, 32), mats.steel);
+  const rim = mesh(new THREE.TorusGeometry(s.r, 0.16, 8, 32), mats.rope);
+  rim.rotation.x = Math.PI / 2;
+  const pillar = mesh(new THREE.CylinderGeometry(0.5, 0.7, s.y - 0.25 - base, 8), mats.steel);
+  pillar.position.y = -(s.y - base) / 2 - 0.125;
+  g.add(disc, rim, pillar);
+  g.position.set(s.x, s.y, s.z);
   return g;
 }
 
@@ -91,7 +105,7 @@ function shell(c, mats, g) {
 }
 
 // the whole cable car. ground(x, z) is the world's terrain height; boardFace the board's translated face material.
-// Returns { group, stations, towers, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
+// Returns { group, stations, towers, sheave, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
 export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const mats = {
     concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.band, { transparent: true, opacity: 0.25, side: THREE.DoubleSide }), steel: lambert(COLOURS.steel),
@@ -100,7 +114,8 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const group = new THREE.Group(), spots = stationSpots(c);
   const stations = spots.map(s => station(s, ground(s.x, s.z), c, mats));
   const towers = c.towers.map(t => mast(t, ground(t.x, t.z), c, mats));
-  group.add(...stations, ...towers, rope(c, c.rope.gauge / 2, mats.rope), rope(c, -c.rope.gauge / 2, mats.rope));
+  const wheel = sheave(c, ground(c.top.x, c.top.z), mats);
+  group.add(...stations, ...towers, wheel, rope(c, c.rope.gauge / 2, mats.rope), rope(c, -c.rope.gauge / 2, mats.rope));
   const cabins = Array.from({ length: c.cabins }, () => cabin(c, mats, false));
   const boardCabin = cabin(c, mats, true), doors = boardCabin.userData.doors;   // doors: game.js hides them (closed) while the player rides
   group.add(...cabins, boardCabin);
@@ -112,7 +127,7 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   for (const s of [-2.6, 2.6]) { const p = mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.3, 6), frame); p.position.set(s, 1.65, 0); board.add(p); }
   board.position.set(bx, by, bz); board.rotation.y = -(a + Math.PI / 2); group.add(board);
   setCableCabins({ cabins, boardCabin }, 0, 0, c);
-  return { group, stations, towers, cabins, boardCabin, doors, board, spots };
+  return { group, stations, towers, sheave: wheel, cabins, boardCabin, doors, board, spots };
 }
 
 // one frame: the scenery cabins circulate (scenicCabin), the boarding cabin sits at t on the up rope. A scenery cabin that

@@ -148,7 +148,7 @@ def test_committed_world_has_bodenacker_6_at_its_measured_roof():
     world = json.loads((Path(__file__).parents[2] / "data" / "world_hochrhein.json").read_text())
     tall = next(b for b in world["buildings"] if b["id"] == 171822634)
     assert tall["hsrc"] == "dsm" and tall["roof"] == "flat" and 24.5 <= tall["h"] <= 26.5, (tall["h"], tall["roof"])
-    assert max(b["h"] for b in world["buildings"] if b.get("hsrc") == "dsm") <= 32.5
+    assert max(b["h"] for b in world["buildings"] if b.get("hsrc") == "dsm") <= 33.5   # #1721: 155170810 (33.0 m), the twin of 155170807 (32.5 m) in the Kernstadt, a measured high-rise, not canopy
 
 
 def test_committed_world_has_no_canopy_ridges():

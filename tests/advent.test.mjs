@@ -130,6 +130,11 @@ test('loadOpened_GarbageOrABlockedStore_IsEmpty', () => {
   assert.deepEqual(loadOpened(null, 2026), []);
 });
 
+test('ADVENT_Site_FitsTheThirtyMetreTree', () => {
+  assert.equal(ADVENT.keep, 16); assert.equal(ADVENT.reach, 18); assert.equal(ADVENT.near, 60);
+  assert.ok(inAdventSite(ADVENT.x + 15.9, 170)); assert.ok(!inAdventSite(ADVENT.x + 16.1, 170));
+});
+
 test('inAdventSite_TheKeepCircle_HoldsTreesAndPropsOff', () => {
   assert.equal(inAdventSite(ADVENT.x, ADVENT.z, 0), true);
   assert.equal(inAdventSite(503, 170, 2), true);

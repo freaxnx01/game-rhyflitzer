@@ -478,8 +478,10 @@ def test_sprungschanze_run_up_launches_the_car(server):
         th = page.evaluate("() => window.__mm.heading()")
         r = ramp(page)
         lip = page.evaluate(f"() => window.__mm.ground({r['x1']} - 0.01, {c['z']}, 1e4)")
+        page.evaluate("() => window.__mm.setDamage(0)")
         samples = page.evaluate(f"() => [...Array(121)].map((_, i) => window.__mm.sim({c['x']}, {c['z']}, {th}, 0, 2 + i / 30))"
                                 ".map(e => ({ x: e.x, y: e.y, z: e.z, clear: e.y - window.__mm.ground(e.x, e.z, -Infinity) }))")
+        dmg = page.evaluate("() => window.__mm.damage().dmg")
         b.close()
     past = [s for s in samples if s["x"] > r["x1"]]
     assert past, "the car did not get over the ramp"
@@ -490,6 +492,7 @@ def test_sprungschanze_run_up_launches_the_car(server):
     apex = max(s["y"] for s in past) - lip
     assert apex > 1.6, f"the apex is only {apex:.2f} m above the lip: the ramp did not throw the car up"
     assert down["x"] - r["x1"] > 25, f"the car touched down {down['x'] - r['x1']:.1f} m past the lip: the ramp did not launch it"
+    assert dmg == 0, f"the Sprungschanze jump landed at ~15 m/s and cost {dmg:.2f} damage (#971: only a high-edge fall may hurt)"
 
 
 def test_hand_layout_still_draws_the_ramp(server):

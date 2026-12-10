@@ -75,6 +75,12 @@ export function ropeAt(t, c = CABLECAR) {
   return { x: c.top.x, y: c.top.y, z: c.top.z };
 }
 
+// the bull wheel the two ropes turn round in the top hall (#1684): centred on the line at the top support, as wide as
+// the ropes are apart, so each rope ends tangent on its rim
+export function sheaveAt(c = CABLECAR) {
+  return { x: c.top.x, y: c.top.y, z: c.top.z, r: c.rope.gauge / 2 };
+}
+
 // E boards only the cabin waiting in the valley station, and only while it waits
 export function canBoard(px, pz, state, c = CABLECAR) {
   if (state.phase !== 'waiting') return false;

@@ -256,3 +256,12 @@ test('plane context (#1430): throttle, bank, pull up / push down, get out, back 
   assert.equal(actionFor('plane', 'KeyF'), null);   // no landing key: the plane lands on the runway
   assert.deepEqual(conflicts(), []);
 });
+
+test('actionFor_Heli_QEStrafe_BLooksBack (#762)', () => {
+  assert.equal(actionFor('heli', 'KeyQ'), 'strafe');
+  assert.equal(actionFor('heli', 'KeyE'), 'strafe');
+  assert.equal(actionFor('heli', 'KeyB'), 'lookBack');
+  for (const l of ['en', 'de']) assert.notEqual(translate(l, 'keyHeliStrafe'), 'keyHeliStrafe', l);
+  assert.ok(!menuEntries('heli').some(e => ['strafe', 'lookBack'].includes(e.action)));
+  assert.deepEqual(conflicts().filter(c => c.context === 'heli'), []);
+});
