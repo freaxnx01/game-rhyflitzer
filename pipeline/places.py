@@ -6,19 +6,30 @@ from collections import Counter
 
 import shapely
 
+from stations_osm import EXCLUDED_STATION_TYPES
+
 MAJOR = {"primary", "secondary", "tertiary"}
 PLACE_R = {"city": 700, "town": 550, "village": 450, "hamlet": 300}   # village-sign radius (prototype VILLAGES r)
 CENTRES = ("city", "town", "village")                                   # J list: every village or town centre
-J_KINDS = ("station", "townhall", "place_of_worship", "school", "attraction", "viewpoint", "stadium", "square")
+STOP_KINDS = ("station", "halt")                                        # J list: never cut by the cap
+J_KINDS = ("station", "halt", "townhall", "place_of_worship", "school", "attraction", "viewpoint", "stadium", "square")
 J_MAX = 15
 SAME_PLACE = 150.0     # m: the same name this close is one place (a church node and its building)
 RAYS, RAY_LEN = 8, 20_000.0
 SECOND_NAME_MIN = 3    # of 9 samples: a second Gemeinde this present makes the name "A · B"
+NOT_J_STATION_TYPES = EXCLUDED_STATION_TYPES | {"funicular"}            # tram, bus, subway, funicular-only
+
+
+def _stop_kind(tags) -> str | None:
+    if tags.get("railway") not in STOP_KINDS or tags.get("station") in NOT_J_STATION_TYPES:
+        return None
+    return tags["railway"]
 
 
 def kind_of(tags) -> str | None:
-    if tags.get("railway") == "station":
-        return "station"
+    stop = _stop_kind(tags)
+    if stop:
+        return stop
     if tags.get("amenity") in ("townhall", "place_of_worship", "school"):
         return tags["amenity"]
     if tags.get("tourism") in ("attraction", "viewpoint"):

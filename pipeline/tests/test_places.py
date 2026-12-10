@@ -41,7 +41,14 @@ def test_villages_shape_radius_order_and_frame():
 
 @pytest.mark.parametrize("tags,kind", [({"railway": "station"}, "station"), ({"amenity": "place_of_worship"}, "place_of_worship"),
                                        ({"tourism": "viewpoint"}, "viewpoint"), ({"leisure": "stadium"}, "stadium"),
-                                       ({"place": "square"}, "square"), ({"amenity": "bench"}, None), ({"place": "village"}, None)])
+                                       ({"place": "square"}, "square"), ({"amenity": "bench"}, None), ({"place": "village"}, None),
+                                       ({"railway": "halt"}, "halt"),
+                                       ({"railway": "station", "station": "subway"}, None),
+                                       ({"railway": "station", "station": "tram"}, None),
+                                       ({"railway": "halt", "station": "bus"}, None),
+                                       ({"railway": "station", "station": "funicular"}, None),
+                                       ({"railway": "station", "station": "light_rail"}, "station"),
+                                       ({"railway": "tram_stop"}, None)])
 def test_kind_of(tags, kind):
     assert P.kind_of(tags) == kind
 
