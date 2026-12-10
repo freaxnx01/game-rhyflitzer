@@ -7,7 +7,7 @@ import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
 import { capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
-import { startStep } from './zuerich-step-work.js';
+import { startStep, spend } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
 import { profileAlong, pierStations } from './zuerich-bridges.js';
 
@@ -95,25 +95,33 @@ function addParapets(piece, ys, stone) {
   }
 }
 
-// A railing: a top and a mid bar along each side, and a post every few metres. A generator: it yields after each side.
+// The polyline points one railing post offsets (a box extruded between two points: four offset rows of two points).
+const POST_POINTS = 8;
+
+// A railing: a top and a mid bar along each side, and a post every few metres. A generator: it yields after each side, and
+// within a side once a step is full (zuerich-step-work.js: a bar counts its offset points, a post POST_POINTS; #1551: a 500 m
+// footbridge's side was one step of up to 18 ms in the GPU browser, its posts each measuring the whole centre line again).
 function* addRailings(piece, ys, steel) {
   const deck = stretch(piece, ys, ...piece.runs);
   if (deck.pts.length < 2) return;
   const bar = RAIL.bar / 2;
+  const lengths = arcLengths(piece.pts);
   for (const side of [1, -1]) {
     const lateral = side * piece.hw;
     for (const height of [RAIL.top, RAIL.mid]) {
       extrude(deck.pts, deck.ys, lateral - bar, lateral + bar, height - bar, height + bar, steel);
+      if (spend('point', 4 * deck.pts.length)) yield;
     }
     for (let d = piece.runs[0]; d <= piece.runs[1] + 1e-6; d += RAIL.posts) {
-      addPost(piece, d, lateral, steel);
+      addPost(piece, d, lateral, steel, lengths);
+      if (spend('point', POST_POINTS)) yield;
     }
     yield;
   }
 }
 
-function pointAt(piece, t) {
-  const lengths = arcLengths(piece.pts);
+// The centre line's point at arc length t, with its segment's direction; `lengths` = arcLengths(piece.pts), when known.
+function pointAt(piece, t, lengths = arcLengths(piece.pts)) {
   let i = 1;
   while (i < lengths.length - 1 && lengths[i] < t) i++;
   const k = (t - lengths[i - 1]) / ((lengths[i] - lengths[i - 1]) || 1);
@@ -122,8 +130,8 @@ function pointAt(piece, t) {
   return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, dx: bx - ax, dz: bz - az };
 }
 
-function addPost(piece, d, lateral, steel) {
-  const here = pointAt(piece, d);
+function addPost(piece, d, lateral, steel, lengths) {
+  const here = pointAt(piece, d, lengths);
   const length = Math.hypot(here.dx, here.dz) || 1;
   const ux = (here.dx / length) * RAIL.post;
   const uz = (here.dz / length) * RAIL.post;
