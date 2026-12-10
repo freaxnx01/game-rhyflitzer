@@ -495,6 +495,8 @@ const en = {
   keyHorn: 'horn',
   keyCamera: 'camera: chase · near · cockpit · bumper · drone · side (Shift: backwards)',
   keyLookBack: 'look back (hold)',
+  keyLookAroundKbd: 'Drag',   // #1700: hold the mouse button (or swipe) and the view turns; release glides back
+  keyLookAround: 'look around',
   keyCar: 'show / hide the car',
   keyBounds: 'show / hide the Gemeinde boundaries',
   keyBorders: 'show / hide the national borders: new yellow, old white',
@@ -1572,6 +1574,8 @@ const de = {
   keyHorn: 'Hupe',
   keyCamera: 'Kamera: Verfolger · nah · Cockpit · Stossstange · Drohne · Seite (Shift: rückwärts)',
   keyLookBack: 'zurückschauen (halten)',
+  keyLookAroundKbd: 'Ziehen',   // #1700: Maustaste halten (oder wischen) und die Sicht dreht mit; loslassen federt zurück
+  keyLookAround: 'umsehen',
   keyCar: 'Auto zeigen / verstecken',
   keyBounds: 'Gemeindegrenzen ein- / ausblenden',
   keyBorders: 'Landesgrenzen ein- / ausblenden: neu gelb, alt weiss',
