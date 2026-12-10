@@ -68,6 +68,9 @@ import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTime
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
+import { PATROL_RADIUS, patrolParams, patrolRoute } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
+import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
+import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
@@ -4705,7 +4708,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); trainKey(ta); return; } } /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5235,6 +5238,7 @@ const AUTO_TOASTS = { off: 'autoOff', arrived: 'autoArrived', stuck: 'autoStuck'
 function stopAuto(why) { if (!AUTOP.on) return; if (why === 'arrived') clearNavi(); AUTOP.on = false; AUTOP.st = null; AUTOP.last = why; if (AUTOP.ownBlinker) HUD.blinker = null; AUTOP.ownBlinker = false; if (AUTO_TOASTS[why]) toast(tr(AUTO_TOASTS[why], AUTOP.dest.n)); }
 // stepCar's inputs while the autopilot drives, else null (the player's keys)
 function autoInputs(dt) {
+  if (PATROL.on) return patrolInputs(dt);   // #1698: the patrol drives the same way, on its own route
   if (!AUTOP.on) return null;
   const fx = Math.cos(P.th), fz = Math.sin(P.th), car = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
   let c = autoStep(AUTOP.st, car, dt);
@@ -5268,6 +5272,165 @@ function stepNavi(dt) {
   const r = planGoals(autoGoals(NAVIS.dest), P.x, P.z);
   if (!r) { clearNavi(); toast(tr('naviNoRoute')); return; }
   NAVIS.route = r; NAVIS.replans++; afterReplan(NAVIS.st); toast(tr('naviReroute'), TOAST_S.event);
+}
+// ---------- #1698: patrol mode -- the car drives the roads on its own and lists what looks wrong ----------
+// Ported from the Zürich PoC (poc/webgpu-zuerich, #1535, #1547) onto the game's own parts: the route is a chain of
+// A* legs on AUTOP's graph (patrolroute.js), the driving is the autopilot's own autoStep, and the checks measure the
+// game's heights (patrolchecks.js). A test tool, not a player feature: no key starts it (every letter is bound and
+// pause.js owns P) -- only ?patrol=1 or window.__mm.patrol.start(). Any take-over key or the panel's End stops it.
+const PATROL = { on: false, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
+const PATROL_REACH = 60;        // m: a house, water sample, deck end or road probe within this of the car is checked
+const PATROL_EVERY = 0.25;      // s between two passes over the things around the car
+const PATROL_AHEAD = 10;        // m along the route the car is put down after it got stuck
+const PATROL_AIR = 0.3;         // m over the ground before the car counts as airborne (the fall watch)
+const PATROL_WATER_STEP = 6;    // m between the water samples
+const PATROL_SHORE = 3;         // m: a sample this close to the bank sits on the shore slope, which is no defect
+const PATROL_ROWS = 50;         // findings the panel lists at most (the whole list is still copied and stored)
+const PATROL_TOASTS = { off: 'patrolOff', arrived: 'patrolDone' };
+const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
+const patrolLabels = () => Object.fromEntries(PATROL_KINDS.map((kind) => [kind, tr(PATROL_LABEL_KEYS[kind])]));   // in PATROL_KINDS order: the report counts in it
+const addFinding = (finding) => !!finding && PATROL.findings.add(finding);
+function readFindings() { try { return restoredFindings(localStorage.getItem(PATROL_STORE)); } catch (e) { return []; } }
+function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindings(PATROL.findings.list())); } catch (e) { /* a blocked or full store costs the list, nothing else */ } }
+
+// Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.
+function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
+  if (!autoGraph()) { toast(tr('patrolNoWorld')); return false; }
+  const run = { cx: cx ?? P.x, cz: cz ?? P.z, r };
+  const route = patrolRoute(AUTOP.graph, run);
+  if (!route) { toast(tr('patrolNoRoute')); return false; }
+  stopAuto('reset'); clearNavi();   // the patrol takes the wheel from both, and it re-poses the car
+  PATROL.run = run; PATROL.st = { route, s: 0, signals: routeSignals(route), stuckT: 0 };
+  PATROL.scanners = patrolScanners(run); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
+  PATROL.on = true;
+  renderPatrol(); toast(tr('patrolOn', (route.len / 1000).toFixed(1)));
+  return true;
+}
+
+// ends a patrol; why: 'off' (a take-over key or End), 'arrived' (the last loop is driven) or 'reset' (silent)
+function stopPatrol(why) {
+  if (!PATROL.on) return;
+  PATROL.on = false; PATROL.st = null; PATROL.scanners = null; PATROL.fall = null; HUD.blinker = null;
+  if (PATROL_TOASTS[why]) toast(tr(PATROL_TOASTS[why]));
+  renderPatrol();
+}
+
+// #1248's road and green surfaces as drawn, built once per run: the triangle indexes cost seconds to build
+function patrolSurfaces() {
+  return { roadAt: rolesTopAt(['road', 'roadOsm', 'motorway']), greenAt: rolesTopAt(['grass', 'field', 'meadow']) };
+}
+
+// The things to measure, each clipped to the run's own circle so a 600 m patrol does not index the whole region.
+function patrolScanners({ cx, cz, r }) {
+  const reach = r + PATROL_REACH, inRun = (x, z) => Math.hypot(x - cx, z - cz) <= reach;
+  const houses = (L ? L.buildings : []).filter((b) => b.rect && b.ring && !CH_LM_BY_OSM.has(b.id) && inRun(b.rect[0], b.rect[1]))
+    .map((b) => ({ x: b.rect[0], z: b.rect[1], b }));
+  const decks = window.__mm.deckEndDiscDrops().map((d, i) => ({ id: `${d.id}:${i}`, x: d.end[0], z: d.end[1], drop: d.drop })).filter((e) => inRun(e.x, e.z));
+  const probes = roadProbes(eraRoads(ROADS, ERA.on)).filter((p) => inRun(p.x, p.z));
+  return {
+    houses: createScanner(houses, PATROL_REACH), water: createScanner(patrolWaterSamples(inRun), PATROL_REACH),
+    decks: createScanner(decks, PATROL_REACH), probes: createScanner(probes, PATROL_REACH),
+  };
+}
+
+// Points on a PATROL_WATER_STEP grid in open water, PATROL_SHORE away from the bank in all four directions: the
+// ground mesh makes every shore a slope up to the surface, so a sample there would find a defect that is the design.
+function patrolWaterSamples(inRun) {
+  if (!L) return [];
+  const out = [], step = PATROL_WATER_STEP, inset = PATROL_SHORE;
+  const wet = (x, z) => openWaterAt(x, z) !== null;
+  for (const w of L.water) {
+    const box = w.rings[0].reduce((a, [x, z]) => ({ x0: Math.min(a.x0, x), x1: Math.max(a.x1, x), z0: Math.min(a.z0, z), z1: Math.max(a.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+    for (let x = Math.ceil(box.x0 / step) * step; x <= box.x1; x += step) {
+      for (let z = Math.ceil(box.z0 / step) * step; z <= box.z1; z += step) {
+        if (!inRun(x, z) || !wet(x, z)) continue;
+        if (!wet(x + inset, z) || !wet(x - inset, z) || !wet(x, z + inset) || !wet(x, z - inset)) continue;
+        out.push({ x, z });
+      }
+    }
+  }
+  return out;
+}
+
+// stepCar's inputs while the patrol drives. It uses the autopilot's rules, but where the autopilot would give up the
+// patrol notes a finding and puts the car back on its route: its job is to cover every loop, not to arrive.
+function patrolInputs(dt) {
+  const fx = Math.cos(P.th), fz = Math.sin(P.th);
+  const pose = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
+  const c = autoStep(PATROL.st, pose, dt);
+  if (c.status === 'arrived') { stopPatrol('arrived'); return null; }
+  if (c.status === 'stuck') { if (addFinding(stuckFinding(P))) writeFindings(); placeOnRoute(PATROL.st.s + PATROL_AHEAD); return null; }
+  if (c.status === 'off-route') { placeOnRoute(PATROL.st.s); return null; }
+  HUD.blinker = c.blinker;
+  return c;
+}
+
+// Puts the car on its route at progress s, facing along it and at rest -- the patrol's way out of a dead end.
+function placeOnRoute(s) {
+  const route = PATROL.st.route, at = pointAt(route.pts, route.cum, s), ahead = pointAt(route.pts, route.cum, s + 2);
+  P.x = at[0]; P.z = at[1]; P.th = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]);
+  P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, 1e4); P.splash = 0;
+  PATROL.st.s = s; PATROL.st.stuckT = 0;
+  car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow();
+}
+
+// One frame of the patrol: the car's own checks every frame (a fall and a sunk body are moments, not places), the
+// things around it every PATROL_EVERY seconds.
+function stepPatrol(dt) {
+  if (!PATROL.on) return;
+  PATROL.t += dt;
+  let fresh = 0;
+  if (addFinding(PATROL.fall.step({ x: P.x, z: P.z, y: P.y, air: SHADOW_STATE.air > PATROL_AIR }))) fresh++;
+  if (addFinding(checkCarBody({ x: P.x, z: P.z, y: P.y, th: P.th, pitch: SHADOW_STATE.pitch }, (x, z) => groundH(x, z, P.y)))) fresh++;
+  if (PATROL.t >= PATROL_EVERY) { PATROL.t = 0; fresh += scanAround(); }
+  if (fresh) { renderPatrol(); writeFindings(); } else renderPatrolProgress();
+}
+
+// Every thing within PATROL_REACH of the car that has not been measured yet; the number of new findings.
+function scanAround() {
+  const { houses, water, decks, probes } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
+  let fresh = 0;
+  const note = (finding) => { if (addFinding(finding)) fresh++; };
+  houses.near(P.x, P.z, (e) => note(checkHouse(e.b, terrainH)));
+  water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: terrainH, waterAt: openWaterAt, roadAt: roadSurfH })));
+  decks.near(P.x, P.z, (e) => note(checkDeck(e)));
+  probes.near(P.x, P.z, (e) => note(checkRoadProbe(e, roadAt, greenAt)));
+  return fresh;
+}
+
+// the loop the car is driving: the ring of the route point it has reached
+function patrolRing(st) {
+  let i = 0;
+  while (i < st.route.ring.length - 1 && st.route.cum[i + 1] <= st.s) i++;
+  return st.route.ring[i];
+}
+
+const patrolReportText = () => findingsReport({ findings: PATROL.findings.list(), labels: patrolLabels(), version: window.GAME_VERSION || '0.0.0', date: new Date(), run: PATROL.run });
+
+function renderPatrol() {
+  const list = PATROL.findings.list(), counts = PATROL.findings.counts(), labels = patrolLabels();
+  $('patrol').hidden = !PATROL.on && list.length === 0;
+  $('patrolcounts').textContent = PATROL_KINDS.filter((kind) => counts[kind]).map((kind) => `${labels[kind]} ${counts[kind]}`).join(' · ') || tr('patrolNone');
+  $('patrolrows').innerHTML = list.slice(0, PATROL_ROWS).map((f) => `<div>${esc(findingLine(f, labels[f.kind]))}</div>`).join('');
+  renderPatrolProgress();
+}
+
+function renderPatrolProgress() {
+  const st = PATROL.st;
+  $('patrolprogress').textContent = st
+    ? tr('patrolProgress', (st.s / 1000).toFixed(2), (st.route.len / 1000).toFixed(2), patrolRing(st) + 1, st.route.rings)
+    : tr('patrolIdle');
+}
+
+function copyPatrol() {
+  if (!navigator.clipboard) { toast(tr('copyFailed')); return; }
+  navigator.clipboard.writeText(patrolReportText()).then(() => toast(tr('copied')), () => toast(tr('copyFailed')));
+}
+
+function clearPatrol() {
+  PATROL.findings = createFindings();
+  try { localStorage.removeItem(PATROL_STORE); } catch (e) { /* nothing kept, nothing to remove */ }
+  renderPatrol();
 }
 // #10: F takes off from the car's spot and lands the car on the nearest jumpable road below (not a jump: the flight already marks the run). R, J, the map and Start end a flight through resetCar
 const raceBlocksSwitch = () => { if (!raceLocksSwitch(NET.race) && !NFLAG.flagLocksSwitch(NET.flag)) return false; toast(tr('mpNoSwitch')); return true; };   // #1115: no heli, loco or walking in a network race; #1164: the same lock while a Fahnenklau game runs
@@ -9825,6 +9988,24 @@ function compileLooks(root) {
 }
 window.__mm.buildingTop = (id) => BUILDING_TOP.get(id) ?? null;   // #1200
 window.__mm.sim = (x, z, th, v, secs, hold = ['KeyW'], y = null, props = false) => { P.x = x; P.z = z; P.th = th; P.vx = v * Math.cos(th); P.vz = v * Math.sin(th); P.vy = 0; P.y = y ?? groundH(x, z, 1e4); P.splash = 0; for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) { stepCar(1 / 60); stepLift(1 / 60); if (props && KNOCK) KNOCK.animate(1 / 60); stepTyres(1 / 60); /* #428: knocked props move while the car drives */ } for (const k of hold) keys[k] = false; return { x: P.x, z: P.z, y: P.y, th: P.th, speed: Math.hypot(P.vx, P.vz), bridge: isDeck(onBridge(P.x, P.z, P.y)) }; };
+// #1698: the patrol's panel and its test hook, wired once the world is built -- ?patrol=1 then starts a run.
+// patrolSim steps the car and the patrol without a rendered frame, the way autoSim does for the autopilot.
+$('patrolcopy').onclick = copyPatrol;
+$('patrolclear').onclick = () => { if (confirm(tr('patrolClearAsk'))) clearPatrol(); };
+$('patrolend').onclick = () => stopPatrol('off');
+addEventListener('gg-langchange', () => { if (!$('patrol').hidden) renderPatrol(); });
+renderPatrol();
+window.__mm.patrol = {
+  get running() { return PATROL.on; },
+  get progress() { return PATROL.st ? PATROL.st.s : 0; },
+  get length() { return PATROL.st ? PATROL.st.route.len : 0; },
+  get findings() { return PATROL.findings.list(); },
+  get counts() { return PATROL.findings.counts(); },
+  start: (opts = {}) => startPatrol(opts), stop: () => stopPatrol('off'),
+  report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
+};
+window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
+{ const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
@@ -9832,7 +10013,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
