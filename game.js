@@ -8843,7 +8843,10 @@ function runwayMaterial() {
 }
 function buildPlane() {
   if (PLANE.group) return;
-  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z), (x, z) => [(x - TGRID.x0) / 20, (TGRID.z0 + TGRID.GD - z) / 20], runwayMaterial());
+  // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
+  // applyStyle('original') at the end of the load swaps in runwayMaterial() before the first frame renders (the loop starts after it)
+  const stripMat = new THREE.MeshLambertMaterial();
+  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z), (x, z) => [(x - TGRID.x0) / 20, (TGRID.z0 + TGRID.GD - z) / 20], stripMat);
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
   drawPlane(planeStart(PLANE_STAND, terrainH(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
 }
