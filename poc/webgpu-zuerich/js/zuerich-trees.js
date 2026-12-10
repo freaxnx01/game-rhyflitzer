@@ -3,7 +3,8 @@
 // #1551 Task 18: the same trees per tile (buildTreesForTile / treeTileSteps). three.js is not installed in node: the module loads
 // without it there, the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode, addTileCell } from './zuerich-tile-fade.js';
-import { heightAt, scatterInRing, scatterInRingSteps } from './zuerich-geom.js';
+import { heightAt, scatterInRing, scatterInRingSteps, pointInRing, gridCellItems } from './zuerich-geom.js';
+import { makeGrid, gridAdd } from '../../../world.js';
 import { spend, startStep, STEP_WORK } from './zuerich-step-work.js';
 import { parkTreeShape } from './zuerich-parks.js';
 import { crownFor } from '../../../treegeo.js';
@@ -16,6 +17,19 @@ const { createFoliageMaterial, createStructureMaterial } = city ?? {};
 const TREE_DENSITY = 0.006;
 const TREE_BUDGET = 4000;
 const SCATTER_SEED = 0x5155;
+
+/**
+ * A forest tree's size from its own coordinates (a deterministic spread, no random state): `height` 9..20 m, `radius` of the lower
+ * crown cone (its widest part), `trunk` the bare stem under the crown.
+ */
+export function forestTreeShape(x, z) {
+  const spread = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  const height = 9 + spread * 11;
+  return { height, radius: height * (0.21 + spread * 0.08), trunk: height * 0.35 };
+}
+
+/** m (#1786): a forest tree's crown keeps this far from a house wall. */
+export const TREE_WALL_GAP = 0.5;
 
 function treePositions(forests) {
   const trees = [];
@@ -49,12 +63,8 @@ export function buildTrees(scene, slice, terrain) {
   const scale = new THREE.Vector3();
 
   trees.forEach((tree, index) => {
-    // A deterministic spread of sizes from the tree's own coordinates, so no extra random state is needed
-    const spread = Math.abs(Math.sin(tree.x * 12.9898 + tree.z * 78.233) * 43758.5453) % 1;
-    const height = 9 + spread * 11;
-    const radius = height * (0.21 + spread * 0.08);
+    const { height, radius, trunk } = forestTreeShape(tree.x, tree.z);
     const ground = heightAt(terrain, tree.x, tree.z);
-    const trunk = height * 0.35;
 
     position.set(tree.x, ground, tree.z);
     scale.set(1, trunk, 1);
@@ -202,17 +212,67 @@ function seedOf(tileId) {
 
 const insideBox = (point, box) => point.x >= box.x0 && point.x <= box.x1 && point.z >= box.z0 && point.z <= box.z1;
 
+// m: the cells of the house index; a house is entered in every cell its outline, grown by the widest clearance, touches
+const HOUSE_CELL = 32;
+const HOUSE_REACH = 7;
+
+// #1786: the house outlines a tile's trees keep clear of: its own houses and the other tiles' houses near its box (treeKeepOut).
+function houseIndex(data) {
+  const grid = makeGrid(HOUSE_CELL);
+  const rings = [...(data.buildings ?? []).map((building) => building.ring), ...(data.treeKeepOut ?? [])];
+  for (const ring of rings) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of ring) {
+      x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z);
+    }
+    gridAdd(grid, x0 - HOUSE_REACH, z0 - HOUSE_REACH, x1 + HOUSE_REACH, z1 + HOUSE_REACH, ring);
+  }
+  return { grid, edges: rings.reduce((sum, ring) => sum + ring.length, 0) };
+}
+
+function nearWall(x, z, ring, clearance) {
+  for (let k = 0; k < ring.length; k++) {
+    const [ax, az] = ring[k];
+    const [bx, bz] = ring[(k + 1) % ring.length];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(x - ax - t * dx, z - az - t * dz) < clearance) return true;
+  }
+  return false;
+}
+
+// The spots whose crown stays TREE_WALL_GAP clear of every house wall and out of every house; each ring tested counts its edges
+// twice (in the ring, distance to the walls).
+function* clearOfHousesSteps(points, houses) {
+  const clear = [];
+  for (const point of points) {
+    const clearance = forestTreeShape(point.x, point.z).radius + TREE_WALL_GAP;
+    let blocked = false;
+    for (const ring of gridCellItems(houses.grid, point.x, point.z)) {
+      blocked = pointInRing(point.x, point.z, ring) || nearWall(point.x, point.z, ring, clearance);
+      if (spend('edge', 2 * ring.length)) yield;
+      if (blocked) break;
+    }
+    if (!blocked) clear.push(point);
+  }
+  return clear;
+}
+
 /**
  * The forest trees of one tile, a generator that yields after each forest (and inside a big one, zuerich-step-work.js) and returns the spots {x, z}: scattered inside the tile's
  * forests (cut to the tile box) with a seed from the tile id and the forest's index, so the same tile always gets the same trees,
- * at most TILE_TREE_BUDGET, thinned evenly.
+ * none in or against a house (#1786), at most TILE_TREE_BUDGET, thinned evenly.
  */
 export function* treeSpotSteps(tile) {
   const seed = seedOf(tile.id);
   const spots = [];
   const forests = tile.data.forests ?? [];
+  const houses = forests.length > 0 ? houseIndex(tile.data) : null;
+  if (houses && spend('edge', houses.edges)) yield;
   for (let index = 0; index < forests.length; index++) {
-    for (const point of yield* scatterInRingSteps(forests[index].ring, TREE_DENSITY, seed + index)) if (insideBox(point, tile.box)) spots.push(point);
+    const scattered = (yield* scatterInRingSteps(forests[index].ring, TREE_DENSITY, seed + index)).filter((point) => insideBox(point, tile.box));
+    for (const point of yield* clearOfHousesSteps(scattered, houses)) spots.push(point);
     yield;
   }
   if (spots.length <= TILE_TREE_BUDGET) return spots;
@@ -286,12 +346,8 @@ function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
   for (let from = 0; from < spots.length; from += TREE_BATCH) {
     for (let index = from; index < Math.min(from + TREE_BATCH, spots.length); index++) {
       const { x, z } = spots[index];
-      // As the slice's trees: the size spread from the tree's own coordinates
-      const spread = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-      const height = 9 + spread * 11;
-      const radius = height * (0.21 + spread * 0.08);
+      const { height, radius, trunk } = forestTreeShape(x, z);
       const ground = heightOf(x, z);
-      const trunk = height * 0.35;
       composeInto(trunks.instanceMatrix.array, index, [x, ground, z], IDENTITY, [1, trunk, 1]);
       composeInto(crowns.instanceMatrix.array, index * 2, [x, ground + trunk, z], IDENTITY, [radius, height * 0.5, radius]);
       composeInto(crowns.instanceMatrix.array, index * 2 + 1, [x, ground + trunk + height * 0.3, z], IDENTITY, [radius * 0.72, height * 0.42, radius * 0.72]);

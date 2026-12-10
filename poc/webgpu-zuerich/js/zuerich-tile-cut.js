@@ -34,6 +34,9 @@ const MAP_TOLERANCE = 1;              // m: Douglas-Peucker tolerance of the big
 // m: the forest, field and park rings of a tile's `ground` reach this far past its box, so a vertex on the tile edge lies inside
 // the clip on both sides and gets the same colour from either tile (any margin > 0 does; one 4 m sample is plenty)
 export const GROUND_MARGIN = 4;
+// m (#1786): a forest tile also gets the outlines of the houses of other tiles that come this close to its box, so its trees keep
+// clear of them (zuerich-trees.js): the widest crown (5.8 m) plus its gap to the wall, rounded up
+export const TREE_KEEP_OUT_REACH = 7;
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const round = (value, unit) => Math.round(value / unit) * unit;
@@ -230,6 +233,14 @@ function groundOf(tile, sources) {
   return { paving, forests: cutRings(sources.forests, ringBox), fields: cutRings(sources.fields, ringBox), parks: cutParks(sources.parks, ringBox) };
 }
 
+/** #1786: the outlines of the houses homed in other tiles that reach within TREE_KEEP_OUT_REACH of a forest tile's box ([] else). */
+function treeKeepOutOf(tile, buildings) {
+  if (tile.forests.length === 0) return [];
+  const own = new Set(tile.buildings);
+  const reach = grown(tile.box, TREE_KEEP_OUT_REACH);
+  return buildings.filter((building) => !own.has(building) && ringTouches(building.ring, reach)).map((building) => building.ring);
+}
+
 function boundsOf(lines, pad = 0, bounds = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }) {
   for (const pts of lines) {
     for (const [x, z] of pts) {
@@ -314,7 +325,8 @@ function tileJson(tile, skirt) {
     id: tile.id, box: tile.box, content: tile.content, buildings: tile.buildings, roads: tile.roads,
     rail: { tracks: list(tile.rail?.tracks), lines: list(tile.rail?.lines) },
     bridges: bakePieces({ pieces: tile.bridgePieces, areas: tile.bridgeAreas }), forests: tile.forests, fields: tile.fields, parks: tile.parks,
-    parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt, ground: tile.ground
+    parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt, ground: tile.ground,
+    ...(tile.treeKeepOut.length > 0 ? { treeKeepOut: tile.treeKeepOut } : {})
   };
 }
 
@@ -392,6 +404,7 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
     tile.fields = cutRings(list(world.fields), tile.box);
     tile.parks = cutParks(parks.parks, tile.box);
     tile.ground = groundOf(tile, groundSources);
+    tile.treeKeepOut = treeKeepOutOf(tile, buildings);
     tile.gwr = gwrSubset(gwr, tile.buildings);
     tile.content = contentOf(tile);
     const heights = cutTerrain(terrain, tile.box);

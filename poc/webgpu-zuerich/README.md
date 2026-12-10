@@ -247,7 +247,7 @@ The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of 
 | `data/index.json` | grid, totals, which tiles exist |
 | `data/meta.json` | frame, origin, base height |
 | `data/global.json` | what belongs to no single tile (the water, the global lists) |
-| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots |
+| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots; a forest tile also `treeKeepOut`, the outlines of other tiles' houses within 7 m of its box (#1786) |
 | `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
 | `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
 | `data/far.json` | every building as a grey box, per tile (the far city) |
