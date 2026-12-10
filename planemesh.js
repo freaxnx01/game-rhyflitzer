@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, loftFuselage } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -84,9 +84,9 @@ function glass() {
   return merged([windshield, box(-1, 0.9, 1.4, 1.88, 0.8)]);
 }
 function metal() {
-  const wy = CUB.wingY - 0.08, parts = [];
+  const parts = [];
   for (const s of [-1, 1]) {
-    parts.push(bar([0.3, 0.9, s * 0.36], [0.25, wy, s * 2.9], 0.035), bar([-0.6, 0.9, s * 0.36], [-0.75, wy, s * 2.9], 0.035));   // wing struts
+    for (const [a, b] of wingStruts(s)) parts.push(bar(a, b, 0.035));   // #1676: the same lines the cockpit view shows
     parts.push(bar([0.35, 0.88, s * 0.3], [CUB.mainX, CUB.mainR, s * 0.88], 0.04), bar([-0.4, 0.88, s * 0.3], [CUB.mainX, CUB.mainR, s * 0.88], 0.04));   // gear legs
   }
   parts.push(bar([CUB.tailX + 0.25, 1.32, 0], [CUB.tailX, TAIL_HUB_Y, 0], 0.03));   // tailwheel spring
@@ -100,6 +100,22 @@ function propeller() {
   return merged([box(-0.03, 0.03, -CUB.propR, CUB.propR, 0.13), spinner]);
 }
 
+// #1676: what the cockpit view puts around the eye, one vertex-coloured mesh: the dark panel with two blind dials and its
+// coaming, the cabin frame and the wing's edge in the airframe's yellow, the struts in metal grey. The hull itself stays
+// hidden in that view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin.
+function cockpit() {
+  const { panel, coaming, wing, gauges, bars, struts, barR } = COCKPIT;
+  const disc = (g) => { const c = new THREE.CylinderGeometry(g.r, g.r, 0.012, 12); c.rotateZ(Math.PI / 2); c.translate(g.x, g.y, g.z); return c; };
+  return merged([
+    painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), PAINT.prop),
+    painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), PAINT.prop),
+    ...gauges.map(g => painted(disc(g), PAINT.metal)),
+    ...bars.map(([a, b]) => painted(bar(a, b, barR), PAINT.yellow)),
+    painted(box(wing.x0, wing.x1, wing.y0, wing.y1, wing.w), PAINT.yellow),
+    ...struts.map(([a, b]) => painted(bar(a, b, 0.035), PAINT.metal)),
+  ]);
+}
+
 export function buildCub() {
   const g = new THREE.Group();
   const mat = (o) => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05, ...o });
@@ -110,9 +126,21 @@ export function buildCub() {
   const prop = new THREE.Mesh(propeller(), mat({ color: PAINT.prop }));
   prop.position.set(CUB.propX, HUB_Y, 0);
   for (const m of [frame, glassMesh, metalMesh, tyreMesh, prop]) { m.castShadow = true; g.add(m); }
+  const inside = new THREE.Mesh(cockpit(), mat({ vertexColors: true }));   // #1676: drawn only in the cockpit view, in place of the exterior
+  inside.visible = false;
+  g.add(inside);
   g.rotation.order = 'YZX';   // heading, then pitch, then roll in the plane's own frame
   g.userData.prop = prop;
+  g.userData.cockpit = inside;
+  g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh];   // the propeller stays in sight from the seat
   return g;
+}
+
+// #1676: the cockpit view swaps the exterior model for the cabin shapes; off again puts the Cub back together
+export function showCockpit(group, on) {
+  if (!group || !group.userData.cockpit) return;
+  group.userData.cockpit.visible = on;
+  for (const m of group.userData.exterior) m.visible = !on;
 }
 
 // the mown strip (a lighter ribbon 30 m wide, sampled every 10 m on the terrain) and white edge boards every 50 m plus threshold
