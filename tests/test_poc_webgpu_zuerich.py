@@ -802,6 +802,24 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
     assert errors == []
 
 
+def test_j_lists_every_model_landmark_and_jumps_to_one_that_was_missing(poc_page):
+    """#1782: the landmarks the page draws as models are all in the J directory (data/jump.json); a newly listed one can be picked."""
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    replaces = json.loads((ROOT / "poc/webgpu-zuerich/assets/landmarks/replaces.json").read_text(encoding="utf-8"))
+    listed = poc_page.evaluate("window.__poc.jump.index.entries.filter((e) => e.group === 'Wahrzeichen').map((e) => e.ref.id)")
+    assert [key for key, ids in replaces.items() if ids[0] not in listed] == []
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("Wasserkirche")
+    assert "Wasserkirche" in poc_page.locator("#jump-list li").first.text_content()
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Wasserkirche'", timeout=300000)
+    pose = jump_pose("Wasserkirche")
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - pose["x"], moved["z"] - pose["z"]) < 30, (moved, pose)
+    assert errors == []
+
+
 def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
     open_jump_page(poc_page)
