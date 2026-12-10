@@ -44,6 +44,14 @@ export function checkMeta(m) {
 const placeOk = (e) => e && str(e.n, 120) && fin(e.x) && fin(e.z) && (e.g === undefined || str(e.g, 80)) && (e.kind === undefined || str(e.kind, 40));
 const villageOk = (v) => v && str(v.t, 80) && fin(v.x) && fin(v.z) && fin(v.r);
 const sdfOk = (s) => s && fin(s.x0) && fin(s.z0) && fin(s.step) && s.step > 0 && intIn(s.w, 1, 8192) && intIn(s.h, 1, 8192);
+// #1619: a station entry -- name, position, up to 12 platform rings and 12 canopy roofs, an optional board and building id
+const ringOk = (p) => Array.isArray(p) && p.length >= 3 && p.length <= 400 && p.every((q) => nums(q, 2));
+const stationsOk = (list) => list === undefined || (Array.isArray(list) && list.length <= 100 && list.every((s) => s && str(s.n, 120)
+  && fin(s.x) && fin(s.z)
+  && Array.isArray(s.platforms) && s.platforms.length <= 12 && s.platforms.every(ringOk)
+  && Array.isArray(s.roofs) && s.roofs.length <= 12 && s.roofs.every((r) => r && ringOk(r.ring) && nums(r.rect, 5))
+  && (s.board === undefined || (s.board && fin(s.board.x) && fin(s.board.z) && fin(s.board.rot) && fin(s.board.w) && fin(s.board.off)))
+  && (s.b === undefined || fin(s.b))));
 
 function regionOk(r, id) {
   return r && r.id === id && str(r.name, 80) && Array.isArray(r.gemeinden) && r.gemeinden.every((g) => str(g, 80))
@@ -55,7 +63,7 @@ function regionOk(r, id) {
 export function checkWorld(w, id) {
   need(w && w.format === 'MMW1' && ['roads', 'junctions', 'water', 'buildings', 'rail'].every((k) => Array.isArray(w[k]))
     && sdfOk(w.waterSdf) && w.anchors && typeof w.anchors.landmarks === 'object' && Array.isArray(w.anchors.cps)
-    && (w.anchors.start === undefined || nums(w.anchors.start, 3)) && regionOk(w.region, id), 'bad-world');
+    && (w.anchors.start === undefined || nums(w.anchors.start, 3)) && regionOk(w.region, id) && stationsOk(w.stations), 'bad-world');
   return w;
 }
 

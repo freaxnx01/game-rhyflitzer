@@ -30,6 +30,7 @@ Replaces the prototype's hand-traced roads, river and houses with real ones from
 - `frame.py` + `ch_outline.geojson`: the frame of a generated world — an LV95 rectangle snapped to 250 m, the size limits, the Switzerland check, the world id. `ch_outline.py` regenerates the outline (one-off).
 - `osm_cut.py`: the four-step cut that stays under 2 GB and still keeps whole woods and lakes.
 - `places.py`: the generated start point, village signs, J list and the world's name, all from OSM.
+- `world_stations.py`: the railway stations of a generated world — platforms, canopies, the station building, the name board (#1619).
 - `region.py`: the orchestration — cut → terrain → `osm.build_world` → generated content → `world.json` + `terrain.mmh` + `meta.json`.
 
 ## Run it
@@ -87,6 +88,8 @@ Real build, 2026-10-01: 2,616 road pieces, 2,309 junctions (nodes shared by two 
   "boundaries": [{ id, names: [a, b], pts: [[x, z], ...] }],
   "anchors":   { landmarks, cps, labels, areas, start, finish },
   "busRoutes": [{ id, line, name, from, to, pts, len, cut, stops: [{ uic, name, s, x, z, rot }] }]   // #682, only with the `bus` anchors key
+  "stations":  [{ n, x, z, platforms: [[[x, z], ...]], roofs: [{ ring, rect: [cx, cz, w, d, angle] }],
+                  board: { x, z, rot, w, off }, b? }]                                              // #1619, generated worlds only
 }
 ```
 
@@ -146,6 +149,8 @@ Counts measured on the 2026-10-01 extract while the design was written; the buil
 **Collision.** The prototype draws one `InstancedMesh` per kind. `lamp` (0.3 × 0.3 m) and `hydrant` (0.4 × 0.4 m) get a small OBB and stop the car; benches, bins, bike racks and both containers are decoration until the fun-physics follow-up gives them hit behaviour.
 
 **Car parks.** `amenity=parking` areas with `parking=surface`, `street_side` or no `parking` tag become `parking` entries (`lane`, `underground` and `multi-storey` are skipped). Bays, first match wins: mapped `amenity=parking_space` areas inside the lot; else rows of 2.5 × 5 m bays on both sides of every `service=parking_aisle` through the lot; else a rule on the lot's minimum rotated rectangle (narrower than 3.5 m: parallel bays 6 m long; under 7 m: one row across the strip; under 16 m: one row away from the road; wider: two rows). Bays overlapping a house, a road band, an aisle or each other by more than 0.5 m² are dropped (touching a wall is fine); a numeric `capacity` keeps the bays nearest the lot's centre. Each lot exports its outline, the bay count and deduplicated bay edges without the open fronts; named lots get a sign position by the nearest road. Design: `docs/superpowers/specs/2026-10-02-car-parks-design.md`.
+
+**Stations (#1619, generated worlds only).** `world_stations.build`, called from `region._world` after `osm.build_world`, writes the optional top-level `stations` key (Hochrhein, built by `osm.py build`, keeps its hand-made `stationAt` stations and has no key). One entry per station or halt node inside the frame — `stations_osm.classify`, so no subway, tram or bus stop — that has a platform or a station building: `platforms` are the rings of its `railway=platform` ways (a closed way is the polygon, an open way a 3 m strip; underground ones and those under 20 m² dropped, centroid inside the frame), largest first; a platform belongs to the station of its `name` tag, else to the nearest station node within 300 m. `roofs` are the `building=roof` areas within 2 m of a kept platform — the canopies `world_buildings.SKIP` drops elsewhere stay dropped — each with its minimum rotated rectangle. `board` places the blue name board: on both long faces of the station building (`b`, its id in `buildings`), the nearest `building=train_station` within 150 m, which also gets the Hochrhein station colours (`fc #e0d8c8`, `rc #5a4a48`) unless OSM tags gave colours; else free-standing at the centre of the largest platform. A station with neither platform nor station building gets no entry. Nothing the client draws from this is solid. Design: `docs/superpowers/specs/2026-12-09-generated-world-stations-design.md`.
 
 **Game-only roads (#42).** `anchors.json` `roads` lists roads OSM lacks or tags as track/construction/proposed. Each piece is assembled from OSM ways (whole, or a `from`/`to` sub-range) and hand points and becomes ordinary road entries with a negative id; an optional `path` adds a cycleway ribbon at a fixed offset. `replace` removes the OSM ribbons a game road takes over (within 1 m), `trim` removes ways within `hw + 24 m` of a grade. A `grade` exports `grades[]`: the centreline of the graded stretch, a corridor half-width `hw` and controls `[t, cut]` (metres along it, metres below the uncut terrain; first and last cut 0). Rail within `hw + 24 m` of a grade moves to `railBridges` (layer 1), and the prototype cuts the grade into #76's terrain patch. Game roads are added after the OSM roads are built: buildings, props and car parks see only the OSM roads, so they do not change; the forests see the game roads too, so no wood grows over them. The Südspange ESP Sisslerfeld (Kanton Aargau, kNP 2023) is the first one.
 
@@ -335,7 +340,7 @@ cut → terrain → `osm.build_world` (no anchors file, clipped to the frame) �
 - `world.json` — the ordinary MMW1 world file plus generated `anchors`
   (`landmarks: {}`, `areas: {}`, `labels` = the village signs, `start` when there is one, and from the race
   `cps` = the 5 checkpoints `{n, x, z}` and `finish`; `cps: []` and no `finish` without a race),
-  `forests`, and a new `region` block: `{id, name, gemeinden, villages, jlist, treeBox, forestAbove, race}` —
+  `forests`, `stations` (#1619) and a new `region` block: `{id, name, gemeinden, villages, jlist, treeBox, forestAbove, race}` —
   `race` is `{par, len}` or `null`. Each J entry is `{n, kind, x, z, g}` (`g` = its Gemeinde).
 - `terrain.mmh` — step 4 m, `base` = the **lowest point of the frame** rounded down to a whole metre, so the
   valley floor sits near 0 (no hand-picked river level per region). Grid cells without swissALTI3D data (the
