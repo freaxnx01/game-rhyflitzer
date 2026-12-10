@@ -14,6 +14,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-10 18:30` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as **tiles** around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
 - `2026-12-09 22:54` The **debug panel** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now also shows your **screen** (window size, pixel ratio) and **device** (CPU cores, graphics chip), and says **n/a** for memory where the browser does not report it. The <kbd>?</kbd> legend explains all of these lines.
 - `2026-12-09 16:37` The **Königsweg** dips under the railway at the southern edge of the map at last; it now runs on into the **farm track** beyond it.
 

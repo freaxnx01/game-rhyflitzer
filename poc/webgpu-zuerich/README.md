@@ -5,6 +5,8 @@ Third proof of concept (#1485, under #1406): the WebGPU look of the Sisseln PoC 
 and are procedural facades enough, or does it take photos?* It is a decision tool, not a showcase, and the game is
 untouched.
 
+Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8.5 km by 6.5 km, 29,848 buildings) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai that earlier sections describe is now the test fixture.
+
 ## View
 
 - After merge: <https://rhyflitzer.ch/poc/webgpu-zuerich/>
@@ -236,9 +238,72 @@ outline of thin boxes along the footprint at ground and eaves height and up ever
 the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
 direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
+## Tiles (#1551)
+
+The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of **500 m tiles** over the frame (world x -4376 ... 4124, z -2628 ... 3872), of which **221 hold data**. The page draws the tiles within **1500 m** of the car (**1000 m** on a touch screen, `?rt=` below) and builds them in small steps between frames; tiles beyond that are unloaded 300 m further out. Where a tile is not ready the player sees the coarse terrain and the far city, never a hole.
+
+| File | Content |
+|---|---|
+| `data/index.json` | grid, totals, which tiles exist |
+| `data/meta.json` | frame, origin, base height |
+| `data/global.json` | what belongs to no single tile (the water, the global lists) |
+| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots |
+| `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
+| `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
+| `data/far.json` | every building as a grey box, per tile (the far city) |
+| `data/map.json` | the map (M): roads, water, rails, parks of the **whole frame** |
+| `data/jump.json` | the jump directory (J); fetched on the first `J` (or `__poc.jump.load()`), not with the frame |
+| `data/facade-params.json` | the facade rules' parameters |
+
+**Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 8.97 MB, tiles/*.zth 7.03 MB / 4.88 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
+
+Tiles within reach of a spot, counted as buildings in the tiles whose box lies within the distance (tiles / buildings):
+
+| Spot | 750 m | 1000 m | 1500 m |
+|---|---|---|---|
+| Limmatquai | 14 / 3,226 | 19 / 4,404 | 41 / 9,731 |
+| Altstetten | 8 / 844 | 11 / 1,226 | 17 / 2,375 |
+| Zoo | 15 / 424 | 21 / 814 | 36 / 2,334 |
+| frame worst case | 16 tiles / 4,656 | 24 / 6,408 | 45 / 11,286 |
+
+**Build budget.** A tile is built by a generator that yields in steps bounded by *counted work* (buildings planned, rail pieces, bridge railings), not by one tile per frame. Each frame the streamer spends `clamp(0.25 x median frame time, 4, 50)` ms on it: 4 ms at 60 fps, more on a slow frame so that weak devices still settle. The nearest tile comes first; when the car moves, tiles ahead (2 s of travel) are loaded before it gets there. A tile that fails to load **stays coarse** (the page does not retry in a loop and the car keeps driving on the coarse ground). `?rt=` and `?rb=` set the distances (below).
+
+**Fade.** A tile fades in over **500 ms from its first drawn frame** (not from the end of its build), dithered through a 4 x 4 Bayer mask: the detail and buildings layers draw where their fade value reaches the threshold, the far city exactly where it does not, so neither draws both nor neither during a fade. The **shadow pass is not dithered**: a fading tile's shadow appears whole. A tile that is unloaded **releases its render objects** (geometries, textures, instanced matrices), so a load, unload, reload cycle comes back to the same `renderer.info.memory` counts.
+
+**Far city.** Beyond the buildings layer every building is a grey box at its true height (`far.json`, one instanced mesh per tile), also where a landmark model stands in for a building (that box is left out).
+
+**Teleport and patrol.** A jump (`J`, the map, a spot key) places the car, then **waits until the tiles around it have settled**, so the car does not fall through unloaded ground. The patrol (`P`) likewise waits for settled tiles before each leg. The jump list is loaded lazily (above).
+
+**Known limitation.** After a teleport single build steps can still exceed 25 ms because of GC pauses while parsing the JSON tile data (allocation rate of the tile JSON); follow-up #1748 (typed-array tile data or parsing in a worker).
+
+**URL parameters.** `?rt=<m>` sets the tile load distance (default 1500, 1000 on a touch screen; unload is always load + 300 m). `?rb=<m>` sets the distance of the buildings layer (default: as `?rt=`). `?r=` stays the patrol radius and is ignored by the tiles. The tiles within 750 m of the start are built before the first frame (with `?rt=` the whole load ring).
+
+**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `memory()`, `farShown(id)`, `farBox(id, k)`, and `hideDetail(id, hidden)` for the seam test. `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
+
+**Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.470532,47.327428,8.611103,47.405198`):
+
+```bash
+python pipeline/osm.py world --lv95 2679000 1243500 2687500 1250000 --origin 47.371939 8.542539 --max-side 9000 \
+  --extract cache/osm/switzerland-latest.osm.pbf --out build/ --all-buildings
+osmium extract -b 8.470532,47.327428,8.611103,47.405198 -s simple -o build/cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
+python pipeline/gwr_ch.py fetch --canton zh --bbox 8.470532 47.327428 8.611103 47.405198 --out build/gwr_rows.json
+python pipeline/gwr_ch.py join --world build/world.json --gwr build/gwr_rows.json --out build/gwr.json
+python pipeline/parks_osm.py --pbf build/cut.osm.pbf --world build/world.json --out build/parks.json
+python pipeline/stations_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out build/stations.json
+osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrative -o build/boundaries.osm.pbf
+python pipeline/districts_osm.py --pbf build/boundaries.osm.pbf --meta build/meta.json --out build/districts.json
+python pipeline/places_osm.py --pbf build/cut.osm.pbf --meta build/meta.json \
+  --ids r9344765 w377214522 w28733849 n7780852122 --out build/places.json
+node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain build/terrain.mmh --gwr build/gwr.json \
+  --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
+  --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json --out poc/webgpu-zuerich/data
+```
+
+The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
 ## The data
 
-The slice data (world, terrain, meta, GWR, parks, stations, districts) is a test fixture in `tests/fixtures/poc-zuerich/`; the page loads it from there until generated tiles replace it (#1551). `data/` keeps only `facade-params.json`; `facades/` sits next to the page.
+The **page** reads the tiles above. This section describes the **fixture**, the 2.25 km slice around the Limmatquai in `tests/fixtures/poc-zuerich/` (world, terrain, meta, GWR, parks, stations, districts): the node tests and the tile tests cut it with `FIXTURE_GRID` (4 x 4 tiles of 580 m, ids `0_0` ... `3_3`). `data/` holds the generated tiles and `facade-params.json`; `facades/` sits next to the page.
 
 **World** (`tests/fixtures/poc-zuerich/world.json` MMW1, `tests/fixtures/poc-zuerich/terrain.mmh` MMH1, `tests/fixtures/poc-zuerich/meta.json`), built on `agent-jobs` with the
 generated-world pipeline (#166) from the Geofabrik Switzerland extract (OSM data as of 2026-12-06 21:21 UTC), first on
@@ -437,7 +502,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: `--all-buildings` keeps every building, the default keeps the 30 m rule.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
-  Run it in the **foreground**; under SwiftShader the page draws well under 1 fps, so the drive test waits up to 300 s.
+  Run it in the **foreground** on the **GPU browser** (`PW_CDP_ENDPOINT`, further endpoints in `PW_CDP_FALLBACKS`); a software renderer (SwiftShader, llvmpipe) fails at once unless `PW_ALLOW_SOFTWARE_GL=1` is set, and then the page draws well under 1 fps.
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
