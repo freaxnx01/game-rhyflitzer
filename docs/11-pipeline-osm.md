@@ -293,8 +293,7 @@ it kept 1.1 of 5.1 km² of forest, dropping the Lägern wood (relation 4019). So
 `primary`/`secondary`/`tertiary` road, heading along that road; a frame with no such road gets no start.
 **Village signs** come from `place=city/town/village/hamlet` nodes only, with the prototype's radii
 (700/550/450/300 m) — `place=neighbourhood` and `suburb` get none, so Unterehrendingen has no sign. The
-**J list** is at most 15 entries: every village/town centre first (west to east), then by kind in the order
-station, town hall, church, school, attraction, viewpoint, stadium, square, each kind by name. The same place
+**J list**: every village/town centre first (west to east), then by kind in the order station, halt, town hall, church, school, attraction, viewpoint, stadium, square, each kind by name. Every `railway=station` and `railway=halt` is always listed (not tram, bus, subway or funicular stops), so the 15-entry cap (`J_MAX`) only limits the other entries. The same place
 is listed once: a church node and its own building (same name, under 150 m apart) collapse to one entry, the
 node winning. The **name** is the Gemeinde at the frame centre, found by casting 8 rays against the
 `admin_level=8` boundary **lines** and taking the one name all first hits share (a relation in a cut is

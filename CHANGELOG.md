@@ -8,6 +8,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-10 09:01` In a **generated world** every **railway station and halt** is now in the **J list**, also small S-Bahn stops like Kehrsatz Nord. Worlds already built show them after a rebuild.
+
 ### Removed
 
 - `2026-12-06 10:12` **Rhyflitzer FM Cruise** spielt **„The 1980s Soft Rock Groove“** nicht mehr: Als einziger Track hatte er **Gesang**, alle anderen sind instrumental.
