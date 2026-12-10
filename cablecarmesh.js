@@ -58,10 +58,13 @@ function rope(c, off, mat) {
 // The group's origin is the rope's grip; the cabin floor hangs `hang` m below it. `open`: the boarding cabin's door.
 function cabin(c, mats, open) {
   const { w, d, h, hang } = c.cabin, g = new THREE.Group();
-  g.add(boxAt(w, h, d, 0, -hang, 0, mats.cabin));
-  for (const s of [-1, 1]) g.add(boxAt(w + 0.04, h * 0.42, d * 0.86, 0, -hang + h * 0.45, s * 0.001, mats.band));
-  g.add(boxAt(w + 0.04, h * 0.42, d + 0.04, 0, -hang + h * 0.45, 0, mats.band));
-  g.add(boxAt(w * 0.9, 0.2, d * 0.9, 0, -hang + h, 0, mats.roof));
+  if (open) shell(c, mats, g);
+  else {
+    g.add(boxAt(w, h, d, 0, -hang, 0, mats.cabin));
+    for (const s of [-1, 1]) g.add(boxAt(w + 0.04, h * 0.42, d * 0.86, 0, -hang + h * 0.45, s * 0.001, mats.band));
+    g.add(boxAt(w + 0.04, h * 0.42, d + 0.04, 0, -hang + h * 0.45, 0, mats.band));
+    g.add(boxAt(w * 0.9, 0.2, d * 0.9, 0, -hang + h, 0, mats.roof));
+  }
   g.add(boxAt(0.18, hang - h - 0.2, 0.18, 0, -hang + h + 0.2, 0, mats.steel));
   if (open) {   // the doors stand open on the side facing back down the line: a dark doorway and the two leaves pushed aside
     const doors = [boxAt(w * 0.5, h * 0.82, 0.06, 0, -hang + 0.05, d / 2 + 0.03, mats.door), ...[-1, 1].map(s => boxAt(w * 0.26, h * 0.8, 0.06, s * w * 0.4, -hang + 0.06, d / 2 + 0.1, mats.cabin))];
@@ -71,11 +74,27 @@ function cabin(c, mats, open) {
   return g;
 }
 
+// #1685: the boarding cabin as a hollow shell of thin boxes, so every face has an inner side facing the rider.
+// Floor slab, lower walls, glass panes (tagged userData.glass), corner posts and a roof slab; the hanger joins above.
+function shell(c, mats, g) {
+  const { w, d, h, hang } = c.cabin, t = 0.08, lower = 0.9, y0 = -hang;
+  g.add(boxAt(w, 0.12, d, 0, y0 - 0.12, 0, mats.roof));                       // floor, top at y0
+  for (const s of [-1, 1]) {
+    g.add(boxAt(t, lower, d, s * (w / 2 - t / 2), y0, 0, mats.cabin));          // lower side walls
+    g.add(boxAt(w, lower, t, 0, y0, s * (d / 2 - t / 2), mats.cabin));          // lower end walls (door wall too)
+    const pane = boxAt(0.02, h - lower - 0.15, d - 0.2, s * (w / 2 - t / 2), y0 + lower, 0, mats.glass);
+    const end = boxAt(w - 0.2, h - lower - 0.15, 0.02, 0, y0 + lower, s * (d / 2 - t / 2), mats.glass);
+    pane.userData.glass = end.userData.glass = true; g.add(pane, end);
+    for (const e of [-1, 1]) g.add(boxAt(0.1, h - 0.15, 0.1, s * (w / 2 - 0.05), y0, e * (d / 2 - 0.05), mats.cabin));   // corner posts
+  }
+  g.add(boxAt(w, 0.1, d, 0, y0 + h - 0.1, 0, mats.roof));                        // roof slab, below the hanger
+}
+
 // the whole cable car. ground(x, z) is the world's terrain height; boardFace the board's translated face material.
 // Returns { group, stations, towers, cabins, boardCabin, doors, board, spots } -- spots are where the halls stand (for solids).
 export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const mats = {
-    concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.glass, { transparent: true, opacity: 0.55 }), steel: lambert(COLOURS.steel),
+    concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.band, { transparent: true, opacity: 0.25, side: THREE.DoubleSide }), steel: lambert(COLOURS.steel),
     rope: lambert(COLOURS.rope), cabin: lambert(COLOURS.cabin), band: lambert(COLOURS.band), roof: lambert(COLOURS.roof), door: lambert(COLOURS.door),
   };
   const group = new THREE.Group(), spots = stationSpots(c);

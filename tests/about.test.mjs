@@ -4,7 +4,7 @@ import { PAGE_SOURCE } from './source.mjs';
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from '../about.js';
 
 test('ABOUT_LINKS: every link https, the agreed set, frozen', () => {
-  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'copernicus', 'crashcat', 'fonts', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'mapillary', 'midtown', 'nfz', 'nfzFuture', 'osm', 'otd', 'plattform', 'privacy', 'source', 'swisstopo', 'threejs', 'youtube']);
+  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'alti', 'argovia', 'boundaries', 'buildings', 'copernicus', 'crashcat', 'fonts', 'geofabrik', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'mapillary', 'midtown', 'nfz', 'nfzFuture', 'osm', 'otd', 'pixelkarte', 'plattform', 'privacy', 'source', 'srf3', 'surface', 'swisstopo', 'threejs', 'tlm', 'youtube']);
   for (const [id, url] of Object.entries(ABOUT_LINKS)) assert.match(url, /^https:\/\/[^\s]+$/, id);
   assert.equal(ABOUT_LINKS.plattform, 'https://www.plattform-sisslerfeld.com/');
   assert.equal(ABOUT_LINKS.privacy, 'https://github.com/freaxnx01/game-rhyflitzer#datenschutz--privacy');
@@ -29,19 +29,24 @@ test('aboutReturn: over the paused game during a run, else the start screen', ()
   assert.equal(aboutReturn(false), 'start');
 });
 
-test('ABOUT_TABS: the five tabs in order, frozen', () => {
-  assert.deepEqual([...ABOUT_TABS], ['people', 'game', 'credits', 'built', 'loading']);
+test('ABOUT_TABS: the six tabs in order, frozen', () => {
+  assert.deepEqual([...ABOUT_TABS], ['people', 'game', 'credits', 'sources', 'built', 'loading']);
   assert.ok(Object.isFrozen(ABOUT_TABS));
+});
+
+test('ABOUT_LINKS: the data source links of #1723 are https', () => {
+  for (const k of ['alti', 'surface', 'tlm', 'buildings', 'boundaries', 'pixelkarte', 'geofabrik', 'srf3', 'argovia'])
+    assert.match(ABOUT_LINKS[k], /^https:\/\//, k);
 });
 
 test('aboutTabIndex: arrows wrap, Home/End jump, other keys give null', () => {
   assert.equal(aboutTabIndex('ArrowRight', 0), 1);
   assert.equal(aboutTabIndex('ArrowRight', 3), 4);
-  assert.equal(aboutTabIndex('ArrowRight', 4), 0);
+  assert.equal(aboutTabIndex('ArrowRight', 5), 0);
   assert.equal(aboutTabIndex('ArrowLeft', 1), 0);
-  assert.equal(aboutTabIndex('ArrowLeft', 0), 4);
+  assert.equal(aboutTabIndex('ArrowLeft', 0), 5);
   assert.equal(aboutTabIndex('Home', 2), 0);
-  assert.equal(aboutTabIndex('End', 1), 4);
+  assert.equal(aboutTabIndex('End', 1), 5);
   for (const code of ['ArrowUp', 'ArrowDown', 'KeyW', 'Tab']) assert.equal(aboutTabIndex(code, 1), null, code);
 });
 

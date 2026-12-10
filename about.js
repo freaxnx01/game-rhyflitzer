@@ -12,6 +12,15 @@ export const ABOUT_LINKS = Object.freeze({
   gwr: 'https://www.housing-stat.ch/',   // #530: building ages
   mapillary: 'https://www.mapillary.com/app/?pKey=201062741860926',   // #1368: farm facade tile, CC BY-SA 4.0
   hist: 'https://map.geo.admin.ch/',   // #530: the 1952 houses, traced from the SWISSIMAGE HIST 1946 aerial and the Siegfriedkarte
+  alti: 'https://www.swisstopo.admin.ch/en/height-model-swissalti3d',   // #1723
+  surface: 'https://www.swisstopo.admin.ch/en/height-model-swisssurface3d',   // #1723
+  tlm: 'https://www.swisstopo.admin.ch/en/landscape-model-swisstlm3d',   // #1723
+  buildings: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta',   // #1723
+  boundaries: 'https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d',   // #1723
+  pixelkarte: 'https://www.swisstopo.admin.ch/en/national-map-swissmapraster',   // #1723
+  geofabrik: 'https://download.geofabrik.de/europe/switzerland.html',   // #1723
+  srf3: 'https://www.srf.ch/radio-srf-3',   // #1723
+  argovia: 'https://www.argovia.ch/',   // #1723
   agis: 'https://geodienste.ch/services/lwb_nutzungsflaechen',   // #506: the Aargau farm parcels
   copernicus: 'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',   // #593: the horizon backdrop
   plattform: 'https://www.plattform-sisslerfeld.com/',
@@ -31,7 +40,8 @@ const PASS = new Set(['Tab', 'Enter', 'NumpadEnter', 'Space']);
 const TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 // #564: the tabs under the fixed dedication; ids match #abouttab-<id> / #aboutpanel-<id> in index.html. #695: 'loading' = the loading screen's lines, to read in peace
-export const ABOUT_TABS = Object.freeze(['people', 'game', 'credits', 'built', 'loading']);
+// #1723: 'sources' = the geodata sources by country, after 'credits'
+export const ABOUT_TABS = Object.freeze(['people', 'game', 'credits', 'sources', 'built', 'loading']);
 
 // the tab a navigation key leads to from `current` (arrows wrap, Home/End jump), null for any other key
 export function aboutTabIndex(code, current) {
