@@ -4,35 +4,25 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { parseMmh } from '../../../worlds.js';
-import { SLICE, MARGIN, expandBox, sliceWorld } from './zuerich-slice.js';
+import { SLICE } from './zuerich-slice.js';
 import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { createPostProcessing } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
-import { buildGround } from './zuerich-ground.js';
-import { heightAt } from './zuerich-geom.js';
-import { buildRoads } from './zuerich-roads.js';
-import { prepareWater, waterLevelAt } from './zuerich-water.js';
-import { createBridges } from './zuerich-bridges.js';
-import { markWaterCrossings } from './zuerich-crossings.js';
-import { buildBridgeStructures } from './zuerich-bridge-mesh.js';
-import { prepareRail } from './zuerich-rail.js';
-import { buildRail } from './zuerich-rail-mesh.js';
-import { buildBuildings } from './zuerich-buildings.js';
+import { buildGlobalWater } from './zuerich-ground.js';
+import { createLampLights } from './zuerich-roads.js';
+import { waterLevelAt } from './zuerich-water.js';
+import { buildTileBuildings, buildingTotals } from './zuerich-buildings.js';
 import { createLandmarks, LANDMARKS_URL } from './zuerich-landmarks.js';
-import { splitReplaced, remainderBuildings, landmarksInBox } from './zuerich-landmark-plan.js';
+import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
-import { buildTrees, buildParkTrees } from './zuerich-trees.js';
-import { parseParks, parksInBox } from './zuerich-parks.js';
+import { createFacadeSwitch } from './zuerich-facade-switch.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
-import { startPose } from './zuerich-start.js';
+import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
 import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
-import { viewFromSlice } from './zuerich-worldview.js';
-import { buildIndex, poseFor } from './zuerich-jump.js';
-import { prepareDistricts } from './zuerich-districts.js';
+import { poseFor, frontPose, indexFromJumpData } from './zuerich-jump.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
@@ -43,22 +33,33 @@ import { patrolParams } from './zuerich-patrol-route.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
+import { createPhotoMaterial } from './zuerich-facades.js';
+// #1551: the tiles -- grid and view distances, the world over the loaded tiles, fade, shared materials, the far city, the
+// coarse ground and the global water, the tile builders and the streamer that runs them around the car
+import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.js';
+import { createTiledWorld } from './zuerich-tiled-world.js';
+import { createTileFade } from './zuerich-tile-fade.js';
+import { createMaterialCache } from './zuerich-material-cache.js';
+import { buildFarCity, farMaterial } from './zuerich-far-city.js';
+import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
+import { createStreamer } from './zuerich-streamer.js';
+import { parseZth } from './zuerich-zth.js';
 import { isDebugKey } from '../../../debug.js';
 import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 
-// PoC Zürich: the world, its GWR sidecar and the facade photo index live next to the page
-const WORLD_URL = '../../tests/fixtures/poc-zuerich/world.json';
-const TERRAIN_URL = '../../tests/fixtures/poc-zuerich/terrain.mmh';
-const GWR_URL = '../../tests/fixtures/poc-zuerich/gwr.json';
+// PoC Zürich (#1551): the frame's tiles and what is global to it live in data/ (tools/tile-world.mjs); the facade photo index next to the page
+const DATA_URL = './data/';
 const PHOTOS_URL = './facades/photos.json';
-const FACADE_PARAMS_URL = './data/facade-params.json';
-const META_URL = '../../tests/fixtures/poc-zuerich/meta.json';
-const PARKS_URL = '../../tests/fixtures/poc-zuerich/parks.json';
-const DISTRICTS_URL = '../../tests/fixtures/poc-zuerich/districts.json';   // #1569: optional; without it the jump directory has no Kreis/Quartier
-const STATIONS_URL = '../../tests/fixtures/poc-zuerich/stations.json';   // #1568: optional; without it the jump directory has no Bahnhöfe
 const SPOT_LABEL_MS = 2000;
+const LOADING_LABEL = 'Lädt …';
+// #1551: the tiles that must be loaded around a teleport target before the car is put down, and around the start before the
+// first frame (with ?rt= the whole load ring)
+const TELEPORT_RADIUS = 500;
+const START_RADIUS = 750;
+// While a teleport waits for its tiles nothing is drawn (the label says "Lädt …"): the streamer gets this much of every frame.
+const TELEPORT_BUDGET_MS = 60;
 
 const TIME_LABELS = {
   golden: 'Golden Hour',
@@ -79,18 +80,44 @@ async function loadOptionalJson(url) {
   }
 }
 
-async function loadWorld(setStatus) {
+async function fetchOk(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response;
+}
+
+/** #1551: one tile's files for the streamer: the JSON and the raw ZTH1 heights. */
+async function fetchTile(id) {
+  const [json, zth] = await Promise.all([
+    fetchOk(`${DATA_URL}tiles/${id}.json`).then((response) => response.json()),
+    fetchOk(`${DATA_URL}tiles/${id}.zth`).then((response) => response.arrayBuffer())
+  ]);
+  return { json, zth };
+}
+
+async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [worldResponse, terrainResponse] = await Promise.all([fetch(WORLD_URL), fetch(TERRAIN_URL)]);
-  if (!worldResponse.ok) throw new Error(`${WORLD_URL}: ${worldResponse.status}`);
-  if (!terrainResponse.ok) throw new Error(`${TERRAIN_URL}: ${terrainResponse.status}`);
-  const [world, terrainBuffer, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces, landmarkRemainders] = await Promise.all([
-    worldResponse.json(), terrainResponse.arrayBuffer(), loadOptionalJson(GWR_URL), loadOptionalJson(PHOTOS_URL),
-    loadOptionalJson(FACADE_PARAMS_URL), loadOptionalJson(META_URL), loadOptionalJson(PARKS_URL), loadOptionalJson(STATIONS_URL),
-    loadOptionalJson(DISTRICTS_URL), loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
+  const [index, coarse, global, far, jump, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders] = await Promise.all([
+    fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
+    fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
+    fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
+    fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
+    loadOptionalJson(`${DATA_URL}jump.json`), loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
+    loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`)
   ]);
-  return { landmarkIndex, landmarkReplaces, landmarkRemainders, world, terrain: parseMmh(terrainBuffer), gwr, photos, facadeParams: parseFacadeParams(facadeParams), meta, parks: parseParks(parks), stations: stations.stations, districts: prepareDistricts(districts) };
+  return {
+    index, coarse, global, far, jump, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
+    landmarkIndex, landmarkReplaces, landmarkRemainders
+  };
+}
+
+/** Runs a build generator to its end at once (a landmark that did not load rebuilds its tiles' buildings this way). */
+function runToEnd(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
 }
 
 function createRenderer(container) {
@@ -149,6 +176,60 @@ function createPipeline(renderer, scene, camera) {
   return { renderPipeline: new THREE.RenderPipeline(renderer, colorGrade.outputNode), colorGrade };
 }
 
+/**
+ * #1551: the page's side of the streamer: the builders bound to the shared materials, the detail stages and the buildings options,
+ * and the groups of every loaded tile by id (`detail`, `buildings`). A finished buildings layer is registered with the facade
+ * switch, a removed one let go (Task 17 ruling).
+ */
+function createTileLayers({ materials, buildingOptions, facadeSwitch }) {
+  const detail = new Map();
+  const buildings = new Map();
+  return {
+    detail,
+    buildings,
+    *detailSteps(record, view) {
+      const group = yield* buildTile(record, view, materials, DETAIL_STAGES);
+      detail.set(record.id, group);
+      return group;
+    },
+    *buildingSteps(record, view) {
+      const group = yield* buildTileBuildings(record, view, buildingOptions, materials);
+      buildings.set(record.id, group);
+      facadeSwitch.register(group);
+      return group;
+    },
+    dispose(group) {
+      const id = group.userData.id;
+      if (buildings.get(id) === group) {
+        buildings.delete(id);
+        facadeSwitch.unregister(id);
+      }
+      if (detail.get(id) === group) detail.delete(id);
+      disposeTile(group);
+    }
+  };
+}
+
+/**
+ * #1635/#1551: a landmark whose model did not load gets its OSM outlines back -- the buildings layers already built that hid them
+ * are built again at once with the landmark in `missing` (later tiles read the same set), their meshes swapped in place.
+ */
+function rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch }) {
+  for (const group of layers.buildings.values()) {
+    if (!group.userData.replaced?.[id]) continue;
+    const fresh = runToEnd(buildTileBuildings(world.tile(group.userData.id), view, buildingOptions, materials));
+    for (const child of [...group.children]) {
+      group.remove(child);
+      disposeTile(child);
+    }
+    for (const child of [...fresh.children]) group.add(child);
+    group.userData = fresh.userData;
+    facadeSwitch.register(group);
+  }
+}
+
+const sumOf = (groups, count) => [...groups].reduce((sum, group) => sum + count(group), 0);
+
 async function initApp() {
   const container = document.getElementById('canvas-container');
   const loadingOverlay = document.getElementById('loading-overlay');
@@ -159,18 +240,11 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { world, terrain, gwr, photos, facadeParams, meta, parks, stations, districts, landmarkIndex, landmarkReplaces, landmarkRemainders } = await loadWorld(setStatus);
-  // the landmark models load from here on, beside everything below; they are put into the scene after the houses.
-  // index.json also lists models outside the slice (Prime Tower, Mobimo Tower: no ground there yet, #1551); those are not loaded.
-  const landmarks = createLandmarks(landmarksInBox(landmarkIndex, SLICE));
-  setStatus('Zürich wird ausgeschnitten …');
-  await breathe();
-  // sliceWorld clips to SLICE plus MARGIN; the terrain spans the same outer box, so nothing floats past its edge.
-  const slice = sliceWorld(world);
-  const box = expandBox(SLICE, MARGIN);
-  // #1555: the OSM parks and squares (lawn or gravel ground) and their trees
-  const { parks: parkAreas, trees: parkTreeSpots } = parksInBox(parks, box);
-  slice.parks = parkAreas;
+  const { index, coarse, global, far, jump: jumpData, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders } = await loadFrame(setStatus);
+  const grid = index.tile;
+  // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
+  // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
+  const landmarks = createLandmarks(landmarksInBox(landmarkIndex, index.frame), { yOffset: (landmarkIndex.origin?.h ?? index.base) - index.base });
 
   const renderer = createRenderer(container);
   await renderer.init();
@@ -180,44 +254,53 @@ async function initApp() {
   await breathe();
   const lighting = new LightingSystem(scene, renderer);
 
-  // #1545: roads and squares over the water without a bridge tag (the Rathausbrücke) become bridges, their banks read before
-  // the bed is carved. Then the water: one level per river and its bed carved into the terrain, before anything samples it (#1511).
-  slice.roads = markWaterCrossings(slice.roads, slice.water, (x, z) => heightAt(terrain, x, z));
-  slice.water = prepareWater(slice, terrain);
-  const bridges = createBridges(slice.roads, terrain);
-  slice.rail = prepareRail(world, slice, terrain);   // #1553: before the ground, which is paved along the tracks
-
-  setStatus('Gelände, Rhein und Bäche …');
+  // #1551: the world is the loaded tiles (`view` answers the car, the flight and the beam); the coarse ground, the far city and
+  // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
+  setStatus('Gelände, See und Limmat …');
   await breathe();
-  buildGround(scene, slice, terrain, box);
+  const world = createTiledWorld({ index, coarse, global });
+  const view = world;
+  const fade = createTileFade(grid);
+  const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
+  const coarseMeshes = buildCoarseTiles(coarse, global, index, materials);
+  for (const mesh of coarseMeshes.values()) scene.add(mesh);
+  const farMeshes = buildFarCity(far, grid, farMaterial(fade));
+  for (const mesh of farMeshes.values()) scene.add(mesh);
+  scene.add(buildGlobalWater(global, materials, view.heightAt));
 
-  setStatus('Strassen und Laternen …');
-  await breathe();
-  const roads = buildRoads(scene, slice, terrain, bridges);
-  buildBridgeStructures(scene, bridges.pieces, terrain, bridges.areas);
-  const rail = buildRail(scene, slice.rail, terrain);
+  const facadeSwitch = createFacadeSwitch('derived');
+  const missingLandmarks = new Set();
+  const buildingOptions = { photos, facadeParams, landmarks: { replaces: landmarkReplaces, remainders: landmarkRemainders, missing: missingLandmarks } };
+  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch });
+  const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  const streamer = createStreamer({
+    world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
+    buildTile: layers.detailSteps, buildTileBuildings: layers.buildingSteps, disposeTile: layers.dispose
+  });
 
-  setStatus('Häuser und Fassaden …');
-  await breathe();
-  // The OSM buildings a landmark model stands in for are not drawn (they stay in the slice: the car still hits their outlines,
-  // the jump directory and the maps still know them); one whose model does not load is built after all.
-  const { kept, replaced } = splitReplaced(slice.buildings, landmarkReplaces);
-  const buildings = buildBuildings(scene, { ...slice, buildings: kept }, terrain, { gwr, photos, facadeParams });
-  await buildings.ready;
-  const standIns = [];
-  // What a replaced outline has beside its model (remainders.json: the museum's 2016 wing) is a building again, by landmark.
-  const wings = new Map(Object.entries(remainderBuildings(slice.buildings, landmarkRemainders))
-    .map(([id, list]) => [id, buildBuildings(scene, { ...slice, buildings: list }, terrain, { gwr, photos, facadeParams })]));
+  setStatus('Zürich wird geladen …');
+  const start = index.start;
+  await loadStart(start);
 
-  setStatus('Wald …');
-  await breathe();
-  const trees = buildTrees(scene, slice, terrain);
-  const parkTrees = buildParkTrees(scene, parkTreeSpots, terrain);
+  // The tiles around the start: every one within START_RADIUS (with ?rt= the whole load ring) is built before the first frame.
+  async function loadStart(at) {
+    const radius = new URLSearchParams(location.search).has('rt') ? distances.load : Math.min(START_RADIUS, distances.load);
+    const needDetail = world.wanted(at.x, at.z, radius);
+    const needBuildings = world.wanted(at.x, at.z, Math.min(radius, distances.buildingsLoad));
+    streamer.update(at);
+    for (;;) {
+      streamer.tick(Infinity);
+      const stats = streamer.stats();
+      const built = needDetail.every((id) => layers.detail.has(id)) && needBuildings.every((id) => layers.buildings.has(id));
+      if (built || (stats.queued === 0 && stats.building === null)) return;
+      setStatus(`Zürich wird geladen … ${layers.detail.size + layers.buildings.size} / ${needDetail.length + needBuildings.length}`);
+      await breathe();
+    }
+  }
 
   setStatus('Auto …');
   await breathe();
-  const view = viewFromSlice(slice, terrain, bridges);   // #1551: what the car, the flight and the beam ask of the world
-  const car = createCar(scene, view, startPose(slice.roads, 'Limmatquai'));
+  const car = createCar(scene, view, start);
   const carLoaded = await car.load();
   const input = createDriveInput();
 
@@ -227,6 +310,10 @@ async function initApp() {
   setStatus('Spiegelungen und Bloom …');
   await breathe();
   const { renderPipeline, colorGrade } = createPipeline(renderer, scene, camera);
+  const lampLights = createLampLights(scene);
+  const lampSpots = () => [...layers.detail.values()].flatMap((group) => group.userData.lampSpots);
+  const buildingGroups = () => layers.buildings.values();
+  const totals = () => buildingTotals(buildingGroups());
 
   const look = { time: 'golden', wet: false, facade: 'derived', spot: 'Limmatquai' };
   const elTime = document.getElementById('hud-time');
@@ -241,7 +328,7 @@ async function initApp() {
     lighting.applyPreset(look.time);
     colorGrade.applyPreset(look.time);
     cityUniforms.uRoadWetness.value = roadWetness(TIME_PRESETS[look.time].roadWetness, look.wet);
-    roads.setNight(night);
+    lampLights.setNight(night);
     car.setNight(night);
     if (elTime) elTime.textContent = TIME_LABELS[look.time];
     if (elWet) elWet.textContent = look.wet ? 'nass' : 'trocken';
@@ -249,40 +336,83 @@ async function initApp() {
   applyLook();
   if (elCamera) elCamera.textContent = car.cameraLabel;
 
-  // PoC Zürich: Shift+F cycles the Limmatquai facades Foto, Abgeleitet (#1504), Prozedural; a mode without houses is skipped
-  const facadeCounts = { photo: buildings.photoCount, derived: buildings.derivedCount };
+  // PoC Zürich: Shift+F cycles the facades Foto, Abgeleitet (#1504), Prozedural over every loaded buildings layer; a mode without
+  // houses among them is skipped
+  const facadeCounts = () => {
+    const { photoCount, derivedCount } = totals();
+    return { photo: photoCount, derived: derivedCount };
+  };
   function setFacadeMode(mode) {
-    look.facade = usableFacadeMode(mode, facadeCounts);
-    buildings.setFacadeMode(look.facade);
-    for (const built of [...standIns, ...wings.values()]) built.setFacadeMode(look.facade);
+    look.facade = usableFacadeMode(mode, facadeCounts());
+    facadeSwitch.set(look.facade);
     if (elFacade) elFacade.textContent = FACADE_LABELS[look.facade];
   }
   setFacadeMode(look.facade);
-  landmarks.addTo(scene, (x, z) => heightAt(terrain, x, z), (id) => {
-    const standIn = buildBuildings(scene, { ...slice, buildings: replaced.get(id) ?? [] }, terrain, { gwr, photos, facadeParams });
-    standIn.setFacadeMode(look.facade);
-    standIns.push(standIn);
-    if (wings.has(id)) wings.get(id).group.visible = false;   // the whole outline stands again
+  landmarks.addTo(scene, view.heightAt, (id) => {
+    missingLandmarks.add(id);
+    rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch });
   });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
     return look.facade === 'procedural'
       ? 'Fassaden: Prozedural'
-      : `Fassaden: ${FACADE_LABELS[look.facade]} (${facadeCounts[look.facade]} Häuser am Limmatquai)`;
+      : `Fassaden: ${FACADE_LABELS[look.facade]} (${facadeCounts()[look.facade]} Häuser am Limmatquai)`;
   }
   const spotLabel = document.getElementById('spot-label');
   let spotLabelTimer = 0;
-  function showSpotLabel(name) {
+  // `hold`: the label stays until the next one (the "Lädt …" of a teleport)
+  function showSpotLabel(name, hold = false) {
     if (!spotLabel) return;
     spotLabel.textContent = name;
     spotLabel.classList.add('show');
     clearTimeout(spotLabelTimer);
-    spotLabelTimer = setTimeout(() => spotLabel.classList.remove('show'), SPOT_LABEL_MS);
+    if (!hold) spotLabelTimer = setTimeout(() => spotLabel.classList.remove('show'), SPOT_LABEL_MS);
   }
+
+  // #1551: every move of the car to somewhere else goes through here -- spots, R, the map's beam, J and the patrol's Hin. The car
+  // stays frozen, the label says "Lädt …" and the streamer loads around the target; once the tiles within TELEPORT_RADIUS are in
+  // the world and drawn, `poseAt()` (asked only then: it may read the world there) gives the pose and setPose reads the real ground.
+  // Resolves with the pose, or null when there was none (or a later teleport took over).
+  const teleportRadius = Math.min(TELEPORT_RADIUS, distances.load);
+  let teleporting = null;
+  const tilesShown = (ids) => {
+    const shown = new Set(streamer.stats().loaded);
+    return ids.every((id) => shown.has(id) && world.tile(id));
+  };
+  function place(poseAt) {
+    const pose = poseAt();
+    if (pose) car.setPose(pose);
+    return pose ?? null;
+  }
+  function teleport(target, poseAt = () => target) {
+    streamer.update(target);
+    const ids = world.wanted(target.x, target.z, teleportRadius);
+    if (!teleporting && tilesShown(ids)) return Promise.resolve(place(poseAt));
+    teleporting?.resolve(null);
+    showSpotLabel(LOADING_LABEL, true);
+    return new Promise((resolve) => {
+      const job = { target, ids, poseAt, resolve, inWorld: false };
+      teleporting = job;
+      world.ensureLoaded(target.x, target.z, teleportRadius).then(() => { job.inWorld = true; });
+    });
+  }
+  // One frame of a waiting teleport: load, and put the car down once its tiles are there.
+  function stepTeleport() {
+    const job = teleporting;
+    streamer.update(job.target);
+    streamer.tick(TELEPORT_BUDGET_MS);
+    if (!job.inWorld || !tilesShown(job.ids)) return;
+    teleporting = null;
+    spotLabel?.classList.remove('show');
+    job.resolve(place(job.poseAt));
+  }
+
   function goToSpot(spot) {
     look.spot = spot.street;
-    car.setPose(startPose(slice.roads, spot.street));
-    showSpotLabel(spot.name);
+    const pose = spotPose(index.spots, spot.street);
+    if (!pose) return showSpotLabel('Hier kann nicht gesprungen werden');
+    teleport(pose).then((placed) => placed && showSpotLabel(spot.name));
+    if (!teleporting) showSpotLabel(spot.name);
   }
   const hintSpots = document.getElementById('hint-spots');
   if (hintSpots) hintSpots.innerHTML = spotHints().map((hint) => `<span class="hint"><kbd>${hint.key}</kbd> ${hint.text}</span>`).join(' · ');
@@ -290,45 +420,65 @@ async function initApp() {
   // #1547: R puts the car upright and stopped on the nearest drivable road, heading along it; nothing while flying
   function resetCar() {
     if (flight.on) return;
-    car.setPose(resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH)));
+    teleport(car.P, () => resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH)));
     showSpotLabel('Zurückgesetzt');
   }
 
-  // #1531: a double-click on a map beams the car to that point (snapped to a road); the M map closes after it
+  // #1531: a double-click on a map beams the car to that point (snapped to a road, once the tiles there are loaded); the M map closes
   function beamTo(point) {
-    const target = beamTarget(point, view);
-    if (!target) return showSpotLabel('Hier kann nicht gebeamt werden');
-    car.setPose(target);
-    showSpotLabel(`Gebeamt: ${target.name ?? 'freies Gelände'}`);
     if (maps.mode === 'big') maps.toggle();
+    teleport(point, () => beamTarget(point, view)).then((target) => {
+      showSpotLabel(target ? `Gebeamt: ${target.name ?? 'freies Gelände'}` : 'Hier kann nicht gebeamt werden');
+    });
   }
 
   createFullscreenButton(document.getElementById('fs-toggle'));
 
-  // #1538: J opens the jump directory: spots, landmarks, stations and streets (house numbers in a second step), jumped to with the same beam as the map
-  const jumpIndex = buildIndex(slice, stations, districts);
+  // #1538: J opens the jump directory (data/jump.json): spots, landmarks, places, stations and streets, house numbers in a second
+  // step. A house number has no pose in jump.json: it is worked out once the tiles around the house are loaded (its outline and
+  // the roads in front of it); a street's middle takes the pose of the street's own entry.
+  const jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...jumpData });
+  const FRONT_REACH = 120;
+  function streetEntryPose(street) {
+    return jumpIndex.entries.find((entry) => entry.ref.kind === 'street' && entry.ref.street === street && entry.pose)?.pose ?? null;
+  }
+  function houseFrontPose({ id, cx, cz }) {
+    const building = view.buildingsNear(cx, cz, 1).find((candidate) => candidate.id === id);
+    return building ? frontPose(building.ring, view.roadsNear(cx, cz, FRONT_REACH)) : null;
+  }
+  function jumpTo(entry) {
+    const { ref } = entry;
+    if (entry.pose) return teleport(entry.pose);
+    if (ref.kind === 'street') {
+      const pose = streetEntryPose(ref.street);
+      return pose ? teleport(pose) : Promise.resolve(null);
+    }
+    if (ref.kind === 'building' && Number.isFinite(ref.cx)) return teleport({ x: ref.cx, z: ref.cz }, () => houseFrontPose(ref));
+    return Promise.resolve(null);
+  }
   const jump = createJumpDialog({
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
     chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
     index: jumpIndex,
     onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
     onPick: (entry) => {
-      const pose = poseFor(entry, slice);
-      if (!pose) return showSpotLabel('Hier kann nicht gesprungen werden');
-      car.setPose(pose);
-      showSpotLabel(entry.title ?? entry.label);
+      jumpTo(entry).then((pose) => showSpotLabel(pose ? (entry.title ?? entry.label) : 'Hier kann nicht gesprungen werden'));
     }
   });
 
+  // #1551 (Tasks 21-24 port these to the tiles): the maps, the debug window and the patrol still take a slice; until then they get
+  // the frame's water and the coarse ground, no roads or buildings
+  const frameSlice = { roads: [], buildings: [], water: view.water, parks: [] };
+  const coarseTerrain = parseZth(coarse);
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
-    onBeam: beamTo, slice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...startPose(slice.roads, spot.street) }))
+    onBeam: beamTo, slice: frameSlice, box: SLICE, mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) }))
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
-  const debug = createDebugPanel({ origin: meta.origin, slice, terrain, gwr, car: flight.viewpoint, renderer, scene, camera });
+  const debug = createDebugPanel({ origin: meta.origin ?? index.origin, slice: frameSlice, terrain: coarseTerrain, gwr: {}, car: flight.viewpoint, renderer, scene, camera });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -337,13 +487,15 @@ async function initApp() {
   }
   // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
-  // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off
+  // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off.
+  // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search);
+  const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
   const patrol = createPatrol({
-    slice, terrain, bridges, box, car, panel: document.getElementById('patrol'), say: showSpotLabel,
-    houses: buildings.houses, facadeMode: () => look.facade,
-    storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? '?').slice(0, 10)}`,
-    mark: createFindingMark(scene, (x, z) => heightAt(terrain, x, z))
+    slice: frameSlice, terrain: coarseTerrain, bridges: view.bridges, box: SLICE, car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
+    houses: [], facadeMode: () => look.facade,
+    storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
+    mark: createFindingMark(scene, view.heightAt)
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
@@ -381,7 +533,7 @@ async function initApp() {
     else if (key === 'wet') look.wet = !look.wet;
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     else if (event.code === 'KeyF' && event.shiftKey) {
-      setFacadeMode(nextFacadeMode(look.facade, facadeCounts));
+      setFacadeMode(nextFacadeMode(look.facade, facadeCounts()));
       return showSpotLabel(facadeMessage());
     }
     else if (event.code === 'KeyF') return toggleFly();
@@ -405,6 +557,37 @@ async function initApp() {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  // #1551: what the streamer and the page hold, for the tests and the debug window (Task 24)
+  const detailGroups = () => [...layers.detail.values()];
+  const loadedRecords = () => detailGroups().map((group) => world.tile(group.userData.id)).filter(Boolean);
+  const meshesIn = (object) => {
+    const out = [];
+    object.traverse((node) => { if (node.isMesh) out.push(node); });
+    return out;
+  };
+  function tileStats() {
+    const stats = streamer.stats();
+    const visibleFar = [...farMeshes.values()].filter((mesh) => mesh.visible);
+    const buildingMeshes = [...buildingGroups()].flatMap(meshesIn).filter((mesh) => mesh.visible);
+    return {
+      tiles: stats.layers.detail,
+      buildingsLayers: stats.layers.buildings,
+      buildings: sumOf(buildingGroups(), (group) => world.tile(group.userData.id)?.data.buildings.length ?? 0),
+      terrainVerts: sumOf(detailGroups(), (group) => group.getObjectByName('terrain')?.geometry.getAttribute('position').count ?? 0),
+      drawCalls: sumOf(detailGroups(), (group) => group.userData.stats.draws) + buildingMeshes.length + visibleFar.length
+        + [...coarseMeshes.values()].filter((mesh) => mesh.visible).length,
+      lastBuildMs: stats.lastBuildMs,
+      maxBuildMs: stats.maxBuildMs,
+      farInstances: sumOf(visibleFar, (mesh) => mesh.count),
+      farVisible: visibleFar.length
+    };
+  }
+  const focusTile = () => {
+    const at = flight.on ? flight.eye : car.root.position;
+    const cell = tileOf(at.x, at.z, grid);
+    return cell ? tileId(cell.i, cell.j) : null;
+  };
+
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -417,50 +600,70 @@ async function initApp() {
       look.wet = Boolean(wet);
       applyLook();
     },
-    /** #1538: the jump directory -- open, its entries and the missing landmarks; the test reads the poses from it. */
-    jump: { index: jumpIndex, numbersFor: (street) => jumpIndex.numbersFor(street), poseFor: (entry) => poseFor(entry, slice), get open() { return jump.isOpen; } },
+    /** #1538: the jump directory -- open, its entries; the test reads the poses from it (jump.json; a house number has none). */
+    jump: { index: jumpIndex, numbersFor: (street) => jumpIndex.numbersFor(street), poseFor: (entry) => poseFor(entry, frameSlice), get open() { return jump.isOpen; } },
     get facadeMode() {
       return look.facade;
     },
     get spot() {
       return look.spot;
     },
-    photoCount: buildings.photoCount,
-    derivedCount: buildings.derivedCount,
-    gwrMatchRate: buildings.gwrMatchRate,
+    get photoCount() { return totals().photoCount; },
+    get derivedCount() { return totals().derivedCount; },
+    get gwrMatchRate() { return matchRate(); },
     setFacadeMode,
-    /** #1547: wall mesh name -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
-    wallSets: buildings.wallSets,
-    /** #1547: ids of the houses drawn with their derived facade (all of facade-params.json). */
-    derivedDrawn: buildings.derivedDrawn,
+    /** #1547: wall mesh name ("<tile> <mesh>") -> { buffers, attributes } (a WebGPU device binds at most 8 vertex buffers). */
+    get wallSets() { return totals().wallSets; },
+    /** #1547: ids of the houses drawn with their derived facade. */
+    get derivedDrawn() { return totals().derivedDrawn; },
     /**
      * The landmark models: `state()` = id -> { status, bounds, triangles, panels, openings, wallSet }, `replaced` = id -> the OSM
-     * building ids left out for it, `drawnBuildings()` = the ids of every building that is drawn whole as an OSM footprint,
-     * `wings()` = id -> the building ids whose rest beside the model is drawn, `groundUnder(id)` = { min, max } of the terrain
-     * along the outlines of the buildings the model replaces.
+     * building ids left out for it, `drawnBuildings()` = the ids of every building drawn as an OSM footprint in the loaded tiles,
+     * `groundUnder(id)` = { min, max } of the terrain along the outlines (in loaded tiles) of the buildings the model replaces.
      */
     landmarks: {
       state: landmarks.state,
-      replaced: Object.fromEntries([...replaced].map(([id, list]) => [id, list.map((building) => building.id)])),
-      drawnBuildings: () => [buildings, ...standIns].flatMap((built) => built.houses.map((house) => house.id)),
-      wings: () => Object.fromEntries([...wings].filter(([, built]) => built.group.visible).map(([id, built]) => [id, built.houses.map((house) => house.id)])),
+      replaced: landmarkReplaces,
+      drawnBuildings: () => totals().houses.map((house) => house.id),
       groundUnder: (id) => {
-        const heights = (replaced.get(id) ?? []).flatMap((building) => building.ring.map(([x, z]) => heightAt(terrain, x, z)));
-        return { min: Math.min(...heights), max: Math.max(...heights) };
+        const ids = new Set(landmarkReplaces[id] ?? []);
+        const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
+        const heights = rings.flatMap((ring) => ring.map(([x, z]) => view.heightAt(x, z)));
+        return heights.length ? { min: Math.min(...heights), max: Math.max(...heights) } : null;
       }
     },
     /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
-    shownWalls: buildings.shownWalls,
+    shownWalls: () => [...buildingGroups()].flatMap(meshesIn).filter((mesh) => {
+      for (let node = mesh; node; node = node.parent) if (!node.visible) return false;
+      return /^(walls|photo) /.test(mesh.name);
+    }).map((mesh) => mesh.name),
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {
       const target = resetPose(car.P, view.roadsNear(car.P.x, car.P.z, ROAD_REACH));
       return Math.hypot(target.x - car.P.x, target.z - car.P.z);
     },
-    /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default); the fps check uses it. */
-    parkTreeShadows: (on) => parkTrees.setRealShadows(on),
-    /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention); the bridge test and the look shots use it. */
-    setPose: (pose) => car.setPose(pose),
+    /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention) through teleport; resolves once it stands there. */
+    setPose: (pose) => teleport(pose),
+    /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
+    heightAt: (x, z) => view.heightAt(x, z),
+    /** #1551: resolves once the streamer has nothing left to load, build or fade. */
+    waitTiles: () => streamer.whenIdle(),
+    /**
+     * #1551: the tiles -- `loaded` (ids whose detail is drawn), `queued`, `building` (the id being built, or null), `fade(id)`,
+     * `facade(id)` (whether its photo walls and derived walls show; null where it has none or no buildings layer), `stats()`.
+     */
+    tiles: {
+      get loaded() { return streamer.stats().loaded; },
+      get queued() { return streamer.stats().queued; },
+      get building() { return streamer.stats().building; },
+      fade: (id) => ({ detail: fade.get(id, 'detail'), buildings: fade.get(id, 'buildings') }),
+      facade: (id) => {
+        const sets = layers.buildings.get(id)?.userData.facadeSets;
+        return sets ? { photo: sets.photo.visible, derived: sets.derived ? sets.derived.visible : null } : null;
+      },
+      stats: tileStats
+    },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {
       heldView = eye && target ? { eye, target } : null;
@@ -471,68 +674,98 @@ async function initApp() {
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
-    waterAt: (x, z) => ({ water: waterLevelAt(slice.water, x, z), ground: heightAt(terrain, x, z) }),
-    /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z). */
-    railNear: rail.sleepersNear,
-    railShown: rail.sleepersShown,
+    waterAt: (x, z) => ({ water: waterLevelAt(view.water, x, z), ground: view.heightAt(x, z) }),
+    /** Debug only (#1553): the number of sleepers drawn within r metres of (x, z), over the loaded tiles. */
+    railNear: (x, z, r) => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersNear(x, z, r) ?? 0),
     goToSpot: (name) => {
       const spot = spotForStreet(name);
       if (spot) goToSpot(spot);
     },
-    state: () => ({
-      facadeMode: look.facade,
-      spot: look.spot,
-      photoCount: buildings.photoCount,
-      derivedCount: buildings.derivedCount,
-      gwrMatchRate: buildings.gwrMatchRate,
-      roofKinds: buildings.roofKinds,
-      roofMeshes: buildings.roofMeshes,
-      time: look.time,
-      wet: look.wet,
-      roadWetness: cityUniforms.uRoadWetness.value,
-      buildings: buildings.count,
-      roads: slice.roads.length,
-      lamps: roads.lampCount,
-      trees: trees.count,
-      parks: slice.parks.length,
-      parkTrees: parkTrees.count,
-      rail: rail.stats,
-      car: carLoaded ? 'bulldog' : 'none',
-      recording: recorder.recording,
-      recordMime: recorder.mime,
-      recordingsSaved: recorder.saved,
-      recordBytes: recorder.bytes,
-      recordSavedBytes: recorder.savedBytes,
-      fly: flight.on,
-      eye: flight.eye,
-      camera: flight.on ? 'Flug' : car.cameraLabel,
-      position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
-      speed: car.speed,
-      heading: car.heading,
-      speedKmh: car.speedKmh,
-      map: maps.mode,
-      mapFull: maps.full,
-      audio: sound.state,
-      debug: debug.on,
-      debugBuilding: debug.on ? debug.building.id : null,
-      debugMark: debug.building,
-      lookBack: car.lookBack
-    })
+    state: () => {
+      const built = totals();
+      return {
+        facadeMode: look.facade,
+        spot: look.spot,
+        tile: focusTile(),
+        photoCount: built.photoCount,
+        derivedCount: built.derivedCount,
+        gwrMatchRate: matchRate(),
+        roofKinds: roofKinds(),
+        roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
+        time: look.time,
+        wet: look.wet,
+        roadWetness: cityUniforms.uRoadWetness.value,
+        buildings: tileStats().buildings,
+        roads: sumOf(loadedRecords(), (record) => record.data.roads.length),
+        lamps: lampSpots().length,
+        parks: sumOf(loadedRecords(), (record) => record.data.parks.length),
+        parkTrees: sumOf(loadedRecords(), (record) => record.data.parkTrees.length),
+        car: carLoaded ? 'bulldog' : 'none',
+        recording: recorder.recording,
+        recordMime: recorder.mime,
+        recordingsSaved: recorder.saved,
+        recordBytes: recorder.bytes,
+        recordSavedBytes: recorder.savedBytes,
+        fly: flight.on,
+        eye: flight.eye,
+        camera: flight.on ? 'Flug' : car.cameraLabel,
+        position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
+        speed: car.speed,
+        heading: car.heading,
+        speedKmh: car.speedKmh,
+        map: maps.mode,
+        mapFull: maps.full,
+        audio: sound.state,
+        debug: debug.on,
+        debugBuilding: debug.on ? debug.building.id : null,
+        debugMark: debug.building,
+        lookBack: car.lookBack
+      };
+    }
   };
+  // the share of the loaded buildings that matched a GWR row, and how many roofs each kind of zuerich-roof-colours.js got
+  function matchRate() {
+    const groups = [...buildingGroups()];
+    const count = sumOf(groups, (group) => group.userData.count);
+    return count ? sumOf(groups, (group) => group.userData.matched) / count : 0;
+  }
+  function roofKinds() {
+    const kinds = {};
+    for (const group of buildingGroups()) {
+      for (const [kind, n] of Object.entries(group.userData.roofKinds)) kinds[kind] = (kinds[kind] ?? 0) + n;
+    }
+    return kinds;
+  }
 
   setStatus('Erstes Bild …');
+  await renderer.compileAsync(scene, camera);
   let lastTime = performance.now();
   let elapsed = 0;
   let frames = 0;
   let fpsTimer = 0;
   let warmedUp = false;
   let heldView = null;
+  let lastEye = null;
+  const still = { x: 0, z: 0 };
+
+  // #1551: where the tiles are wanted -- the car, or the flying camera -- and how fast it moves (focusAhead looks 2 s ahead)
+  function focusVelocity(dt) {
+    if (!flight.on) {
+      lastEye = null;
+      return { x: car.P.vx, z: car.P.vz };
+    }
+    const eye = flight.eye;
+    const velocity = lastEye ? { x: (eye.x - lastEye.x) / dt, z: (eye.z - lastEye.z) / dt } : still;
+    lastEye = eye;
+    return velocity;
+  }
 
   renderer.setAnimationLoop((now) => {
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
+    if (teleporting) return stepTeleport();
 
     flight.step(dt, input);
     car.update(dt, flight.on ? flight.idle : input, patrol.drive, patrol.drive ? patrolOptions.warp : 1);
@@ -543,12 +776,14 @@ async function initApp() {
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
     }
+    streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
+    streamer.tick();
     debug.tick(now);
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
-    roads.update(elapsed, car.root.position);
+    lampLights.update(elapsed, car.root.position, lampSpots);
     lighting.update(car.root.position);
-    rail.update(camera.position);
+    for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
 
     if (!warmedUp) {

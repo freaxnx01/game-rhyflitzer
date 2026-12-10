@@ -46,7 +46,8 @@ def open_gate_page(page):
 
 
 def open_rendered_page(page):
-    page.goto(page.poc_url + "?webgl=1")
+    # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
+    page.goto(page.poc_url + "?webgl=1&rt=1000&rb=1000")
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
     assert page.is_hidden("#no-webgpu")
     return page.evaluate("window.__poc.state()")
@@ -70,9 +71,95 @@ def test_webgl_init_path_has_no_console_errors(poc_page):
     assert errors == []
 
 
-def test_world_is_built(poc_page):
+TILES = "window.__poc.tiles"
+DATA_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/data"
+
+
+def tile_index():
+    return json.loads((DATA_DIR / "index.json").read_text(encoding="utf-8"))
+
+
+def tiles_within(index, x, z, r):
+    """The ids of the tiles whose box lies within r metres of (x, z), sorted (zuerich-tile-grid.js boxDistance)."""
+    grid = index["tile"]
+    out = []
+    for j in range(grid["rows"]):
+        for i in range(grid["cols"]):
+            x0, z0 = grid["x0"] + i * grid["size"], grid["z0"] + j * grid["size"]
+            dx = max(x0 - x, 0, x - (x0 + grid["size"]))
+            dz = max(z0 - z, 0, z - (z0 + grid["size"]))
+            if math.hypot(dx, dz) <= r:
+                out.append(f"{i}_{j}")
+    return sorted(out)
+
+
+def tile_of(index, x, z):
+    grid = index["tile"]
+    return f"{math.floor((x - grid['x0']) / grid['size'])}_{math.floor((z - grid['z0']) / grid['size'])}"
+
+
+def jump_pose(label):
+    """The pose data/jump.json gives the entry called `label` (index.json lists the four spots only)."""
+    entries = json.loads((DATA_DIR / "jump.json").read_text(encoding="utf-8"))["entries"]
+    pose = next(e["pose"] for e in entries if e["label"] == label)
+    return {"x": pose["x"], "z": pose["z"], "th": pose["th"]}
+
+
+def test_tiles_hook_reports_loaded_tiles(poc_page):
+    index = tile_index()
+    start = index["start"]
     state = open_rendered_page(poc_page)
+    expected = tiles_within(index, start["x"], start["z"], 1000)
+    assert len(expected) == 19, expected
+    assert sorted(poc_page.evaluate(f"{TILES}.loaded")) == expected
+    assert (round(start["x"], 1), round(start["z"], 1)) == (16.0, -125.5)
+    assert state["tile"] == tile_of(index, start["x"], start["z"]) == "8_5", state["tile"]
+
+
+def test_teleport_waitsForTiles(poc_page):
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    near = tiles_within(index, zoo["x"], zoo["z"], 500)
+    open_rendered_page(poc_page)
+    assert not set(near) & set(poc_page.evaluate(f"{TILES}.loaded")), near   # the Zoo is out of the start ring
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    assert set(near) <= set(poc_page.evaluate(f"{TILES}.loaded")), near
+    state = poc_page.evaluate("window.__poc.state()")
+    p = state["position"]
+    assert abs(p["x"] - zoo["x"]) < 0.5 and abs(p["z"] - zoo["z"]) < 0.5, (p, zoo)
+    ground = poc_page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [p["x"], p["z"]])
+    assert abs(p["y"] - ground) < 1, (p, ground)
+    assert state["tile"] == tile_of(index, zoo["x"], zoo["z"]), state["tile"]
+
+
+def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
+    # #1551 (Task 17 ruling): the page registers every finished buildings layer with the facade switch, so a tile that
+    # loads after Shift+F draws the mode in force (photo: its photo walls group shows)
+    index = tile_index()
+    zoo = jump_pose("Zoo Zürich")
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    before = set(poc_page.evaluate(f"{TILES}.loaded"))
+    poc_page.evaluate("() => window.__poc.setFacadeMode('photo')")
+    assert poc_page.evaluate("window.__poc.facadeMode") == "photo"
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo)
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    fresh = [t for t in tiles_within(index, zoo["x"], zoo["z"], 500) if t not in before]
+    assert fresh
+    for tile in fresh:
+        assert poc_page.evaluate(f"(id) => {TILES}.facade(id)", tile) == {"photo": True, "derived": None}, tile
+    poc_page.evaluate("() => window.__poc.setFacadeMode('derived')")
+    assert all(poc_page.evaluate(f"(id) => {TILES}.facade(id)", tile)["photo"] is False for tile in fresh)
+    assert errors == []
+
+
+def test_world_is_built(poc_page):
+    index = tile_index()
+    state = open_rendered_page(poc_page)
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    assert state["buildings"] == sum(index["tiles"][t]["buildings"] for t in loaded), state["buildings"]
     assert state["buildings"] >= 1000, state
+    assert state["roads"] == sum(index["tiles"][t]["roads"] for t in loaded), state["roads"]
     assert state["roads"] >= 300, state
     assert state["car"] == "bulldog", state
     assert isinstance(state["gwrMatchRate"], (int, float)) and 0 <= state["gwrMatchRate"] <= 1, state

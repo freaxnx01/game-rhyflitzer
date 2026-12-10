@@ -3,7 +3,11 @@
 // fades (the global water, the coarse ground the streamer shows and hides itself).
 import { threeLib } from './zuerich-tile-fade.js';
 
-export function createMaterialCache(fade, lib = threeLib) {
+/**
+ * `makePhoto(map)` (optional) makes a photo wall's material from its texture: the page passes zuerich-facades.js
+ * createPhotoMaterial (camera fade and depth offset, as on the slice page); without it a plain textured material.
+ */
+export function createMaterialCache(fade, lib = threeLib, makePhoto = null) {
   const materials = new Map();
 
   function get(key, layer, make) {
@@ -21,10 +25,15 @@ export function createMaterialCache(fade, lib = threeLib) {
     material.maskNode = material.maskNode ? lib.tsl.and(material.maskNode, mask) : mask;
   }
 
-  /** One photo material per building id; the texture is assigned when the image has loaded. */
+  /** One photo material per building id; the texture is assigned (plain) or sampled (makePhoto) once the image has loaded. */
   function photo(buildingId, url) {
     return get(`photo:${buildingId}`, 'buildings', () => {
       const { THREE } = lib;
+      if (makePhoto) {
+        const map = new THREE.TextureLoader().load(url);
+        map.colorSpace = THREE.SRGBColorSpace;
+        return makePhoto(map);
+      }
       const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
       new THREE.TextureLoader().load(url, (texture) => {
         texture.colorSpace = THREE.SRGBColorSpace;

@@ -232,7 +232,7 @@ export function* railTileSteps(tileRail, view, materials, cell, box = null, lib 
     slabs
   ].filter(Boolean);
   for (const part of parts) part.renderOrder = DRAW_FIRST[part.name];
-  group.add(...parts);
+  if (parts.length > 0) group.add(...parts);   // three logs an error for add() without an object (a tile without rail)
 
   group.userData = {
     // draws: the most the tile's tracks can take in a frame (every chunk in one of its two versions)

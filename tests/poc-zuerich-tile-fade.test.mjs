@@ -16,7 +16,7 @@ class FakeGeometry {
 }
 class FakeMaterial { constructor() { this.maskNode = null; } }
 let loads = 0;
-class FakeLoader { load() { loads += 1; } }
+class FakeLoader { load(url) { loads += 1; return { url }; } }
 const lib = {
   THREE: { DataTexture: FakeTexture, BufferAttribute: FakeAttribute, MeshStandardNodeMaterial: FakeMaterial, TextureLoader: FakeLoader, RGBAFormat: 1, FloatType: 2, NearestFilter: 3 },
   tsl: { and: (a, b) => ({ op: 'and', a, b }), bool: (v) => ({ bool: v }) }
@@ -89,6 +89,21 @@ test('materialCache_photoOncePerBuilding', () => {
   assert.equal(a, b);
   assert.notEqual(a, c);
   assert.equal(loads, 2);
+  assert.deepEqual(a.maskNode, { mask: 'buildings' });
+});
+
+test('materialCache_photo_buildsThroughMakePhoto_fadedOncePerBuilding', () => {
+  loads = 0;
+  const made = [];
+  const cache = createMaterialCache(fakeFade, lib, (map) => {
+    made.push(map);
+    return Object.assign(new FakeMaterial(), { photoOf: map.url });
+  });
+  const a = cache.photo(77, 'a.jpg');
+  assert.equal(cache.photo(77, 'a.jpg'), a);
+  assert.equal(a.photoOf, 'a.jpg');
+  assert.equal(made.length, 1);
+  assert.equal(loads, 1);
   assert.deepEqual(a.maskNode, { mask: 'buildings' });
 });
 

@@ -52,8 +52,9 @@
   <link rel="modulepreload" href="./js/lighting.js" />
   <link rel="modulepreload" href="./js/post-processing.js" />
   <link rel="modulepreload" href="./js/main.js" />
-  <link rel="preload" href="../../tests/fixtures/poc-zuerich/world.json" as="fetch" crossorigin />
-  <link rel="preload" href="../../tests/fixtures/poc-zuerich/terrain.mmh" as="fetch" crossorigin />
+  <!-- #1551: the tile index and the far city are read before anything else; the tiles themselves stream in around the car -->
+  <link rel="preload" href="./data/index.json" as="fetch" crossorigin />
+  <link rel="preload" href="./data/far.json" as="fetch" crossorigin />
   <script src="../../version.js"></script>
   <script type="module" src="./js/main.js"></script>
   <link rel="stylesheet" href="./css/style.css" />

@@ -35,7 +35,7 @@ function meshOf(name, attributes, material, layout = null) {
 }
 
 /** One model as a group of two meshes: its walls with their openings (the facade material) and its roofs. */
-function landmarkGroup(id, gltf, materials, groundAt) {
+function landmarkGroup(id, gltf, materials, groundAt, yOffset) {
   const parts = [];
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((node) => {
@@ -45,6 +45,7 @@ function landmarkGroup(id, gltf, materials, groundAt) {
   });
   const raw = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
   parts.reduce((offset, part) => (raw.set(part, offset), offset + part.length), 0);
+  if (yOffset !== 0) for (let k = 1; k < raw.length; k += 3) raw[k] += yOffset;
 
   const built = landmarkGeometry(raw, id, groundAt);
   const group = new THREE.Group();
@@ -56,12 +57,14 @@ function landmarkGroup(id, gltf, materials, groundAt) {
 }
 
 /**
- * Starts loading every model of `index` (assets/landmarks/index.json; none without it) and returns at once.
+ * Starts loading every model of `index` (assets/landmarks/index.json; none without it) and returns at once. `yOffset` lifts every
+ * model into the page's frame (#1551: the models are built on index.json `origin.h` 399, the tiled frame's meta base is 392, so
+ * the page passes origin.h - base).
  * `addTo(scene, groundAt, onMissing)` puts each model into the scene as it arrives (`groundAt(x, z)` is the terrain); `onMissing(id)`
  * is called for a model that did not load, so the page can build the OSM buildings it left out for it. `state()` says what is
  * there, for the tests.
  */
-export function createLandmarks(index = {}) {
+export function createLandmarks(index = {}, { yOffset = 0 } = {}) {
   const entries = Object.entries(index.landmarks ?? {});
   const group = new THREE.Group();
   group.name = 'landmarks';
@@ -81,7 +84,7 @@ export function createLandmarks(index = {}) {
       scene.add(group);
       entries.forEach(([id], i) => loads[i].then((gltf) => {
         status.set(id, gltf ? 'loaded' : 'missing');
-        if (gltf) group.add(landmarkGroup(id, gltf, materials, groundAt));
+        if (gltf) group.add(landmarkGroup(id, gltf, materials, groundAt, yOffset));
         else onMissing(id);
       }));
     },

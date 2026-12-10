@@ -143,9 +143,10 @@ export const buildRoadTile = (...args) => finish(roadTileSteps(...args));
 
 /**
  * The real lamp lights. They are created once and re-placed around the focus point, so the frame rate holds along
- * a long lit road: the cost is a fixed 16 lights however many lamp posts the slice has.
+ * a long lit road: the cost is a fixed 16 lights however many lamp posts are loaded. #1551: `update(elapsed, focus, spotsOf)`
+ * picks the 16 nearest of `spotsOf()` (the lamp spots of the loaded tiles, or the slice's), asked only when it re-places them.
  */
-function createLampLights(scene) {
+export function createLampLights(scene) {
   const lights = [];
   for (let i = 0; i < LAMP_LIGHTS; i++) {
     const light = new threeLib.THREE.PointLight(0xffd9a8, 0, LAMP_LIGHT_DISTANCE, 2);
@@ -153,30 +154,17 @@ function createLampLights(scene) {
     scene.add(light);
     lights.push(light);
   }
-  return lights;
-}
-
-export function buildRoads(scene, slice, terrain, bridges) {
-  const { surface, lamps: posts, spots } = buildRoadTile(slice.roads, (x, z) => heightAt(terrain, x, z), bridges, memoCache(), null);
-  if (surface) scene.add(surface);
-  if (posts) scene.add(posts);
-
-  const lights = createLampLights(scene);
   let litAt = -Infinity;
   let lampsOn = false;
-
   return {
-    surface,
-    posts,
-    lampCount: spots.length,
     setNight(isNight) {
       lampsOn = isNight;
       litAt = -Infinity; // re-place at once, rather than at the next refresh
     },
-    update(elapsed, focus) {
+    update(elapsed, focus, spotsOf) {
       if (elapsed - litAt < LAMP_REFRESH_SECONDS) return;
       litAt = elapsed;
-      const nearest = lampsOn ? pickLampLights(spots, focus.x, focus.z, LAMP_LIGHTS) : [];
+      const nearest = lampsOn ? pickLampLights(spotsOf(), focus.x, focus.z, LAMP_LIGHTS) : [];
       lights.forEach((light, index) => {
         const spot = nearest[index];
         light.visible = Boolean(spot);
@@ -184,5 +172,19 @@ export function buildRoads(scene, slice, terrain, bridges) {
         if (spot) light.position.set(spot.x, spot.y, spot.z);
       });
     }
+  };
+}
+
+export function buildRoads(scene, slice, terrain, bridges) {
+  const { surface, lamps: posts, spots } = buildRoadTile(slice.roads, (x, z) => heightAt(terrain, x, z), bridges, memoCache(), null);
+  if (surface) scene.add(surface);
+  if (posts) scene.add(posts);
+  const lights = createLampLights(scene);
+  return {
+    surface,
+    posts,
+    lampCount: spots.length,
+    setNight: lights.setNight,
+    update: (elapsed, focus) => lights.update(elapsed, focus, () => spots)
   };
 }
