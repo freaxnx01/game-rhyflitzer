@@ -49,6 +49,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         page.evaluate("() => window.__mm.setFuture(true)")
         after = page.evaluate("() => window.__mm.future()")
         cable = page.evaluate("() => window.__mm.cablecar().solids")   # #581: the cable car's stations and masts are future-only solids too
+        cross = page.evaluate("() => window.__mm.futureCrossings().solids")   # #1686: so are the two Rhine crossings' parapets
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         signs_after = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         inside_hall = page.evaluate("([x, z]) => { window.__mm.place(x, z, 0); return window.__mm.future().inside; }",
@@ -61,12 +62,13 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         through = drive_north(page, 720.0, 612.0)
         b.close()
     assert before["on"] is False and before["visible"] is False and before["solidsOn"] == 0, before
-    assert boxes_on == boxes_before + after["solidsOn"] and after["solidsOn"] > 0, (boxes_before, boxes_on, after)   # the halls show on the minimap during the tour only
+    # the halls show on the minimap during the tour only; #1686: the crossings' parapets are bridge solids, which the minimap never paints
+    assert boxes_on == boxes_before + len(bachem["halls"]) + cable and after["solidsOn"] > 0, (boxes_before, boxes_on, after)
     assert boxes_back == boxes_before, (boxes_before, boxes_back)
     assert before["available"] is True and before["halls"] == len(bachem["halls"]), before
     assert signs_before == [True] * 4, signs_before            # #42: the four Südspange site signs stand today
     assert after["on"] is True and after["visible"] is True, after
-    assert after["solidsOn"] == after["solids"] == len(bachem["halls"]) + cable and cable > 0, (after, cable)
+    assert after["solidsOn"] == after["solids"] == len(bachem["halls"]) + cable + cross and cable > 0 and cross > 0, (after, cable, cross)
     assert signs_after == [False] * 4, signs_after
     assert math.hypot(after["ribbon"][0] - 1230.0, after["ribbon"][1] - 573.5) < 2, after   # the opening scene at station 1
     assert math.hypot(after["board"][0] - bachem["board"]["x"], after["board"][1] - bachem["board"]["z"]) < 2, after

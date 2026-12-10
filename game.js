@@ -1958,9 +1958,10 @@ function futureCableCar() {
 // #1686: the two planned Rhine crossings. Each deck carries the pontoon deck shape, so onBridge and surfaceGroundH
 // drive it; the approaches are ribbons draped on the terrain, so no cut, fill or embankment touches today's ground.
 // Everything goes into FUTURE.group / FUTURE.solids, so today's world stays exactly as it is.
+const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids
 function futureCrossings() {
   const env = { ground: terrainH, water: (x, z) => (L && REAL ? WATER.levelAt(x, z) : null) };
-  const asphalt = col('#4a4d52'), concrete = col('#b9b6ae'), kerb = col('#cfcbc2');
+  const asphalt = col('#4a4d52'), concrete = col('#b9b6ae'), kerb = col('#cfcbc2'), from = FUTURE.solids.length;
   FUTURE_COLLECT = true;
   for (const c of RHINE_CROSSINGS) {
     const d = crossingDeck(c, env); FUTURE.decks.push(d);
@@ -1978,6 +1979,7 @@ function futureCrossings() {
     for (const pts of c.approaches) ribbon(pts, c.hw, 0.05, 'road', asphalt, 8, true);
   }
   FUTURE_COLLECT = false;
+  CROSS.solids = FUTURE.solids.slice(from);
   for (const c of RHINE_CROSSINGS) futureBoard(crossingBoard(c), c.board);          // the board names the plan and says the position is approximate
 }
 // one collider per wallStep piece and side, as heroBridge's walls: y0 is the lowest deck surface of the piece, so a
@@ -6018,7 +6020,7 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
-window.__mm.futureCrossings = () => FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly, on: FUTURE.on }));   // #1686
+window.__mm.futureCrossings = () => ({ on: FUTURE.on, solids: CROSS.solids.length, solidsOn: CROSS.solids.filter(o => !o.off).length, inside: CROSS.solids.some(o => !o.off && solidHolds(o, P.x, P.z)), decks: FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, hw: d.hw, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, rampNear: d.rampNear, rampFar: d.rampFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly })) });   // #1686
 // #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
 // (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
 // nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.
