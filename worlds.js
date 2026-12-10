@@ -48,7 +48,7 @@ const sdfOk = (s) => s && fin(s.x0) && fin(s.z0) && fin(s.step) && s.step > 0 &&
 function regionOk(r, id) {
   return r && r.id === id && str(r.name, 80) && Array.isArray(r.gemeinden) && r.gemeinden.every((g) => str(g, 80))
     && Array.isArray(r.villages) && r.villages.length <= 200 && r.villages.every(villageOk)
-    && Array.isArray(r.jlist) && r.jlist.length <= 50 && r.jlist.every(placeOk)
+    && Array.isArray(r.jlist) && r.jlist.length <= 200 && r.jlist.every(placeOk)
     && nums(r.treeBox, 4) && (r.forestAbove === null || r.forestAbove === undefined || fin(r.forestAbove));
 }
 

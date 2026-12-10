@@ -57,9 +57,10 @@ test('checkMeta accepts phase 1 meta and refuses a wrong shape', () => {
 
 test('checkWorld accepts a phase 1 world and refuses a wrong shape', () => {
   assert.equal(W.checkWorld(world(), ID).region.name, 'Ahausen');
+  assert.equal(W.checkWorld(world({ jlist: Array.from({ length: 150 }, () => ({ n: 'x', kind: 'k', x: 0, z: 0, g: 'A' })) }), ID).region.jlist.length, 150);
   assert.equal(code(() => W.checkWorld(world(), 'ffffffffffff')), 'bad-world');
   for (const [r, o] of [[{}, { format: 'MMW2' }], [{}, { roads: {} }], [{}, { waterSdf: null }], [{}, { anchors: { landmarks: {} } }], [{ name: 7 }, {}], [{ jlist: [{ n: 'x', x: 'a', z: 0 }] }, {}],
-    [{ jlist: Array.from({ length: 51 }, () => ({ n: 'x', kind: 'k', x: 0, z: 0, g: 'A' })) }, {}], [{ villages: [{ t: 'X', x: 0, z: 0 }] }, {}], [{ treeBox: [0, 1, 2] }, {}], [{ forestAbove: 'high' }, {}], [{ gemeinden: [3] }, {}]])
+    [{ jlist: Array.from({ length: 201 }, () => ({ n: 'x', kind: 'k', x: 0, z: 0, g: 'A' })) }, {}], [{ villages: [{ t: 'X', x: 0, z: 0 }] }, {}], [{ treeBox: [0, 1, 2] }, {}], [{ forestAbove: 'high' }, {}], [{ gemeinden: [3] }, {}]])
     assert.equal(code(() => W.checkWorld(world(r, o), ID)), 'bad-world', JSON.stringify([r, o]).slice(0, 80));
   assert.equal(code(() => W.checkWorld({ format: 'MMW1' }, ID)), 'bad-world');
 });
