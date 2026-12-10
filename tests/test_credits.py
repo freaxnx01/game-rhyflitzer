@@ -320,3 +320,43 @@ def test_tanker_model_is_credited_everywhere():
         assert "DevPoly3D" in t and "CC BY 4.0" in t and "MAN TGX 2010 V8" in t, f
     strings = (ROOT / "strings.js").read_text(encoding="utf-8")
     assert strings.count("creditTanker") == 2 and 'data-i18n="creditTanker"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_data_sources_doc_describes_the_real_pipeline_1716():
+    """#1716: docs/02-data-sources.md must describe what the pipeline actually reads, not the early
+    strategy. No Overpass API, no "check before release"; the BFS terms page is cited for GWR;
+    the swisstopo table lists the products in the pipeline; LoD2/DOP20 are "not used yet";
+    SWISSIMAGE is planned per #1338; GTFS/Copernicus/Mapillary/Pixelkarte point at doc 13."""
+    t = (ROOT / "docs" / "02-data-sources.md").read_text(encoding="utf-8")
+    assert "Overpass" not in t, "the Overpass API is not used (pipeline/osm.py:11)"
+    assert "check before release" not in t, "the GWR terms are settled (BFS general terms)"
+    assert "https://www.bfs.admin.ch/de/nutzungsbedingungen" in t, "GWR cites the BFS terms page"
+    for product in ("swissALTI3D", "swissSURFACE3D", "swissTLM3D", "swissBOUNDARIES3D",
+                    "swissBUILDINGS3D", "SWISSIMAGE"):
+        assert product in t, f"swisstopo table lists {product}"
+    assert "DGM1" in t, "LGL table lists DGM1 (used)"
+    assert "LoD2" in t and "DOP20" in t, "LGL table mentions LoD2 and DOP20"
+    assert "not used yet" in t, "LoD2/DOP20 are marked not used yet"
+    assert "13-data-sources-by-country.md" in t, "points at the by-country doc for the rest"
+
+
+def test_credits_lists_the_three_landmark_churches_and_swissboundaries_1716():
+    """#1716: CREDITS.md names the three shipped swissBUILDINGS3D landmark GLBs, adds a
+    swissBOUNDARIES3D line, and a line for the Vasa model and the asphalt texture as own work."""
+    t = (ROOT / "CREDITS.md").read_text(encoding="utf-8")
+    assert "swissBUILDINGS3D" in t
+    for name in ("Fridolinskapelle Sisseln", "Kath. Kirche Hl. Bruder Klaus Stein",
+                 "Reformierte Kirche Stein"):
+        assert name in t, f"CREDITS names {name}"
+    assert "swissBOUNDARIES3D" in t and "swisstopo" in t, "new swissBOUNDARIES3D line"
+    assert "vasa" in t and "asphalt" in t and "own work" in t, "own-work line for vasa + asphalt"
+
+
+def test_vasa_and_asphalt_have_licence_files_1716():
+    """#1716: the Vasa model and the asphalt texture are own work, MIT like the repo; their
+    LICENSE.md files sit next to the assets."""
+    vasa = (ROOT / "assets" / "models" / "vasa.LICENSE.md").read_text(encoding="utf-8")
+    assert "own work" in vasa and "MIT" in vasa
+    assert "scripts/vasa/build.mjs" in vasa, "names the procedural build script"
+    asphalt = (ROOT / "textures" / "asphalt_sisseln.LICENSE.md").read_text(encoding="utf-8")
+    assert "own" in asphalt and "MIT" in asphalt and "Sisseln" in asphalt
