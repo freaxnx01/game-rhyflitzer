@@ -158,6 +158,22 @@ export function buildRotor(ac, dest) {
 
 export function applyRotor(n, mix, t) { n.lfo.frequency.setTargetAtTime(mix.rate, t, 0.2); n.f.frequency.setTargetAtTime(mix.cutoff, t, 0.2); n.out.gain.setTargetAtTime(mix.gain, t, 0.3); }
 
+// #1678 propeller voice: a sawtooth drone and a detuned octave through a lowpass, the level beaten by a sine at the blade rate, plus a little prop wash
+export function buildProp(ac, dest) {
+  const low = ac.createOscillator(), high = ac.createOscillator(); low.type = 'sawtooth'; high.type = 'triangle'; high.detune.value = 7;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = PROP.cutoff;
+  const pulse = ac.createGain(); pulse.gain.value = 0.6; const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = PROP.beatIdle; depth.gain.value = 0.4; lfo.connect(depth); depth.connect(pulse.gain);
+  const wash = ac.createBufferSource(); wash.buffer = noiseBuffer(ac, 2); wash.loop = true; const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 500; const wg = ac.createGain(); wg.gain.value = PROP.wash; wash.connect(wf); wf.connect(wg);
+  const out = ac.createGain(); out.gain.value = 0; low.connect(f); high.connect(f); f.connect(pulse); pulse.connect(out); wg.connect(out); out.connect(dest);
+  low.start(); high.start(); lfo.start(); wash.start();
+  return { low, high, lfo, f, out };
+}
+
+export function applyProp(n, mix, t) {
+  n.low.frequency.setTargetAtTime(mix.f0, t, 0.25); n.high.frequency.setTargetAtTime(mix.f0 * 2, t, 0.25);
+  n.lfo.frequency.setTargetAtTime(mix.beat, t, 0.25); n.f.frequency.setTargetAtTime(mix.cutoff, t, 0.2); n.out.gain.setTargetAtTime(mix.gain, t, 0.3);
+}
+
 // the horn: each note a detuned pair through one bandpass, held at full level for dur (no decay), short attack and release
 export function playHorn(ac, dest, horn, when) {
   const band = ac.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = horn.band; band.Q.value = 0.7;
