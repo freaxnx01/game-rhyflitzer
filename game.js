@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
-import { crownFor } from './treegeo.js';
+import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
@@ -12,7 +12,7 @@ import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRi
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
-import { TREE, conePoints, starShape, boxRing } from './adventtree.js';   // #1422: where the tree's decorations sit
+import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM
 import { buildCub, buildRunwayMarks } from './planemesh.js';   // #1430
@@ -1383,18 +1383,20 @@ function adventTinted(geo, hex, at) { const c = new THREE.Color(hex), n = geo.at
 function buildAdventTree() {
   const y = terrainH(ADVENT.x, ADVENT.z), g = new THREE.Group(), rng = mulberry32(1422), m4 = new THREE.Matrix4(), c = new THREE.Color();
   g.position.set(ADVENT.x, y, ADVENT.z);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(TREE.r, TREE.h, 12), new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
-  crown.position.y = TREE.trunkH + TREE.h / 2;
+  const skin = tieredCone(TREE.tiers, TREE.segments), cg = new THREE.BufferGeometry();   // #1726: five stacked cones, like the forest's spruces
+  cg.setAttribute('position', new THREE.BufferAttribute(skin.position, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(skin.normal, 3)); cg.setAttribute('color', new THREE.BufferAttribute(skin.color, 3));
+  cg.scale(TREE.r, TREE.h, TREE.r); cg.translate(0, TREE.trunkH, 0);   // the unit frame (y 0..1, radius 1) onto the trunk's top
+  const crown = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setHSL(...snowTreeHSL([0.36, 0.55, 0.2], SNOW)) }));
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(TREE.trunkR, TREE.trunkR, TREE.trunkH, 8), new THREE.MeshLambertMaterial({ color: 0x5a3b22 })); trunk.position.y = TREE.trunkH / 2;
-  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
+  const baubles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(BAUBLE_R, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), TREE.baubles);
   conePoints(TREE.baubles, TREE, rng).forEach(([x, py, z], i) => { baubles.setMatrixAt(i, m4.makeTranslation(x, py, z)); baubles.setColorAt(i, c.setHex([0xe0322d, 0x2f7de0, 0xffc61a, 0xa34fd6][i % 4])); });
-  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
-  conePoints(TREE.lights, TREE, rng).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));
+  const lights = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(LIGHT_R, 0), new THREE.MeshBasicMaterial({ color: 0xffd36a }), TREE.lights);
+  garlandPoints(TREE.lights, TREE).forEach(([x, py, z], i) => lights.setMatrixAt(i, m4.makeTranslation(x, py, z)));   // one string spiralling around the crown, no RNG
   baubles.frustumCulled = lights.frustumCulled = false;
   const shape = new THREE.Shape(); starShape().forEach(([x, sy], i) => i ? shape.lineTo(x, sy) : shape.moveTo(x, sy)); shape.closePath();
-  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 0.5;
+  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xffc61a, side: THREE.DoubleSide })); star.position.y = TREE.trunkH + TREE.h + 1;
   const parts = [];
-  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(1.4, 1.2, 1.4), body, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(1.5, 1.25, 0.3), 0xffc61a, [0, 0.6, 0]), adventTinted(new THREE.BoxGeometry(0.3, 1.25, 1.5), 0xffc61a, [0, 0.6, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
+  boxRing(TREE).forEach(({ x, z, rot }, i) => { const body = [0xe0322d, 0x2f7de0, 0x3fb950, 0xa34fd6][i % 4]; for (const geo of [adventTinted(new THREE.BoxGeometry(2, 1.7, 2), body, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(2.1, 1.75, 0.4), 0xffc61a, [0, 0.85, 0]), adventTinted(new THREE.BoxGeometry(0.4, 1.75, 2.1), 0xffc61a, [0, 0.85, 0])]) { geo.rotateY(rot); geo.translate(x, 0, z); parts.push(geo); } });
   const boxes = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
   g.add(crown, trunk, baubles, lights, star, boxes); ERA.group.add(g);
   ADV.group = g; ADV.lightMat = lights.material; ADV.star = star;
@@ -1441,7 +1443,7 @@ function adventOpenDoor(day) {
 function stepAdvent(dt) {
   if (!ADVENT_ON) return;
   ADV.t += dt;
-  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.75 + 0.25 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }
+  if (ADV.lightMat) { ADV.lightMat.color.setRGB(1, 0.83, 0.42).multiplyScalar(0.85 + 0.15 * Math.sin(ADV.t * 2.2)); ADV.star.rotation.y += dt * 0.6; }   // #1726: the floor 0.85..1, so the garland never reads as off
   if (NET.session) return;
   GIFT = tickGifts(GIFT, dt);
   if (driveGiftRunning(GIFT) && (R.state === 'armed' || R.state === 'racing' || R.state === 'delivery')) R.gifted = true;   // a boosted run sets no record
