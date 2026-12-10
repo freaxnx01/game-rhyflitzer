@@ -268,3 +268,40 @@ test('jumpData_numbersHaveNoPose', () => {
   assert.ok(Number.isFinite(row[2]) && Number.isFinite(row[3]));
   assert.ok(Object.values(data.numbers).flat().every((r) => r.length === 4));
 });
+
+// #1551 Task 23: the committed jump.json (the page fetches it on the first J) reaches the whole frame.
+const POC = new URL('../poc/webgpu-zuerich/', import.meta.url);
+const readData = (path) => JSON.parse(readFileSync(new URL(path, POC), 'utf8'));
+const frameJump = indexFromJumpData(readData('data/jump.json'));
+const frameBox = readData('data/index.json').frame;
+const insideFrame = (pose) => pose && pose.x >= frameBox.x0 && pose.x <= frameBox.x1 && pose.z >= frameBox.z0 && pose.z <= frameBox.z1;
+
+test('jump_hasNewLandmarks', () => {
+  for (const label of ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald', 'Zoo Zürich', 'Hardbrücke', 'Stadion Letzigrund', 'Zürichhorn']) {
+    const entry = frameJump.entries.find((e) => e.label === label && e.group !== 'Strassen');
+    assert.ok(entry, `${label} is in jump.json`);
+    assert.ok(insideFrame(entry.pose), `${label}: pose ${JSON.stringify(entry.pose)} lies inside the frame`);
+  }
+});
+
+test('jump_primeTowerPose_within80mOfBuilding', () => {
+  const prime = frameJump.entries.find((e) => e.label === 'Prime Tower');
+  const far = readData('data/far.json');
+  let centroid = null;
+  for (const id of Object.keys(far)) {
+    const k = readData(`data/tiles/${id}.json`).buildings.findIndex((b) => b.id === prime.ref.id);
+    if (k >= 0) centroid = far[id][k];
+  }
+  assert.ok(centroid, 'building 47122541 has a box in far.json');
+  assert.ok(Math.hypot(prime.pose.x - centroid[0], prime.pose.z - centroid[1]) <= 80, 'the pose is within 80 m of the tower');
+});
+
+test('search_altstetten_findsStation', () => {
+  const rows = search(frameJump, 'altstetten').filter((e) => e.group === 'Bahnhöfe' && e.label === 'Zürich Altstetten');
+  assert.equal(rows.length, 1);
+  assert.ok(insideFrame(rows[0].pose));
+});
+
+test('jump_numbersForLimmatquai_include76', () => {
+  assert.ok(frameJump.numbersFor('Limmatquai').some((e) => e.label === '76'));
+});

@@ -21,7 +21,7 @@ import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
 import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
-import { poseFor, frontPose, indexFromJumpData } from './zuerich-jump.js';
+import { frontPose, indexFromJumpData } from './zuerich-jump.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
@@ -97,17 +97,17 @@ async function fetchTile(id) {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, jump, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
-    loadOptionalJson(`${DATA_URL}jump.json`), loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
+    loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
   ]);
   return {
-    index, coarse, global, far, jump, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
+    index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
@@ -240,7 +240,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, jump: jumpData, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -451,10 +451,22 @@ async function initApp() {
   // #1538: J opens the jump directory (data/jump.json): spots, landmarks, places, stations and streets, house numbers in a second
   // step. A house number has no pose in jump.json: it is worked out once the tiles around the house are loaded (its outline and
   // the roads in front of it); a street's middle takes the pose of the street's own entry.
-  const jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...jumpData });
+  // data/jump.json is large: it is fetched on the first J (or __poc.jump.load()), not with the frame.
+  let jumpIndex = null;
+  let jumpLoading = null;
+  function loadJumpIndex() {
+    jumpLoading ??= fetchOk(`${DATA_URL}jump.json`).then((response) => response.json()).then((data) => {
+      jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...data });
+      return jumpIndex;
+    }).catch((error) => {
+      jumpLoading = null;
+      throw error;
+    });
+    return jumpLoading;
+  }
   const FRONT_REACH = 120;
   function streetEntryPose(street) {
-    return jumpIndex.entries.find((entry) => entry.ref.kind === 'street' && entry.ref.street === street && entry.pose)?.pose ?? null;
+    return jumpIndex?.entries.find((entry) => entry.ref.kind === 'street' && entry.ref.street === street && entry.pose)?.pose ?? null;
   }
   function houseFrontPose({ id, cx, cz }) {
     const building = view.buildingsNear(cx, cz, 1).find((candidate) => candidate.id === id);
@@ -473,7 +485,7 @@ async function initApp() {
   const jump = createJumpDialog({
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
     chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
-    index: jumpIndex,
+    loadIndex: loadJumpIndex,
     onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
     onPick: (entry) => {
       jumpTo(entry).then((pose) => showSpotLabel(pose ? (entry.title ?? entry.label) : 'Hier kann nicht gesprungen werden'));
@@ -616,7 +628,14 @@ async function initApp() {
       applyLook();
     },
     /** #1538: the jump directory -- open, its entries; the test reads the poses from it (jump.json; a house number has none). */
-    jump: { index: jumpIndex, numbersFor: (street) => jumpIndex.numbersFor(street), poseFor: (entry) => poseFor(entry, frameSlice), get open() { return jump.isOpen; } },
+    jump: {
+      load: loadJumpIndex,
+      get index() { return jumpIndex; },
+      numbersFor: (street) => jumpIndex.numbersFor(street),
+      /** the pose an entry jumps to; a house number's needs its tiles loaded (null before), like the pick's pose */
+      poseFor: (entry) => entry.pose ?? (entry.ref.kind === 'building' ? houseFrontPose(entry.ref) : streetEntryPose(entry.ref.street)),
+      get open() { return jump.isOpen; }
+    },
     get facadeMode() {
       return look.facade;
     },

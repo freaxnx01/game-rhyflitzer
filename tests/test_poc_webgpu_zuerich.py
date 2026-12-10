@@ -54,6 +54,13 @@ def open_rendered_page(page, extra=""):
     return page.evaluate("window.__poc.state()")
 
 
+def open_jump_page(page):
+    """The rendered page with the jump directory fetched (jump.json is lazy: the first J loads it)."""
+    state = open_rendered_page(page)
+    page.evaluate("window.__poc.jump.load()")
+    return state
+
+
 def test_no_webgpu_shows_message(poc_page):
     open_gate_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 0
@@ -540,7 +547,7 @@ def jump_pose_for(page, label, street=None):
 
 def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     assert poc_page.is_hidden("#jump")
     poc_page.keyboard.press("KeyJ")
     assert poc_page.is_visible("#jump")
@@ -561,9 +568,10 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
     assert poc_page.locator("#jump-list li").first.text_content() == "Strasse (Mitte)"
     poc_page.keyboard.type("76")
     assert poc_page.locator("#jump-list li").first.text_content() == "76"
-    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Limmatquai 76'", timeout=300000)
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]   # a house's pose needs its tiles: they are loaded now
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Limmatquai 76"
@@ -572,14 +580,15 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
 
 def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("limmatquai 76")
     assert poc_page.locator("#jump-list li").first.text_content().startswith("Limmatquai")
     assert poc_page.locator("#jump-list li", has_text="76").count() == 0   # the list shows the street only
-    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]
     poc_page.keyboard.press("Enter")
     assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Limmatquai 76'", timeout=300000)
+    expected = jump_pose_for(poc_page, "76", "Limmatquai")["pose"]   # a house's pose needs its tiles: they are loaded now
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Limmatquai 76"
@@ -587,7 +596,7 @@ def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
 
 
 def test_j_escape_in_the_numbers_step_goes_back_to_the_streets(poc_page):
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("bahnhofstrasse")
     poc_page.keyboard.press("ArrowDown")
@@ -606,7 +615,7 @@ def test_j_escape_in_the_numbers_step_goes_back_to_the_streets(poc_page):
 
 def test_j_filter_k1_hides_a_kreis_4_street_and_the_chips_filter_too(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     street = poc_page.evaluate(
         """() => window.__poc.jump.index.entries.find((e) => e.group === 'Strassen' && e.kreise.length === 1 && e.kreise[0] === 4).label"""
     )
@@ -630,7 +639,7 @@ def test_j_filter_k1_hides_a_kreis_4_street_and_the_chips_filter_too(poc_page):
 
 def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("wasd")   # drive and look keys typed into the field
     assert poc_page.input_value("#jump-q") == "wasd"
@@ -656,7 +665,7 @@ def test_j_escape_closes_and_a_landmark_can_be_picked_by_arrow_keys(poc_page):
 
 def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_jump_page(poc_page)
     poc_page.keyboard.press("KeyJ")
     poc_page.keyboard.type("stadelhofen")
     first = poc_page.locator("#jump-list li").first.text_content()
@@ -668,6 +677,20 @@ def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     moved = poc_page.evaluate("window.__poc.state().position")
     assert math.hypot(moved["x"] - expected["pose"]["x"], moved["z"] - expected["pose"]["z"]) < 30, (moved, expected)
     assert poc_page.text_content("#spot-label") == "Zürich Stadelhofen"
+    assert errors == []
+
+
+def test_j_prime_tower_is_reached_across_the_frame(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("prime tower")
+    assert poc_page.locator("#jump-list li").first.text_content().startswith("Prime Tower")
+    expected = jump_pose_for(poc_page, "Prime Tower")["pose"]
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Prime Tower'", timeout=300000)
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - expected["x"], moved["z"] - expected["z"]) < 30, (moved, expected)
     assert errors == []
 
 

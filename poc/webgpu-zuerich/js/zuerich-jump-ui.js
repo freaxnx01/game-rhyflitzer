@@ -12,10 +12,10 @@ const FOOT_NUMBERS = '<kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&r
 
 /**
  * `root` holds `input` (search), `list` (ul), `chips` (Kreis buttons), `title` and `filterLine`. `onPick(entry)` jumps; the dialog closes
- * after it. While it is open the input swallows every key event (they never reach the window, so the car and the other hotkeys stay still).
+ * after it. `loadIndex()` resolves with the index (jump.json parsed); the first open lists "Lädt …" until it has. While it is open the input swallows every key event (they never reach the window, so the car and the other hotkeys stay still).
  */
 export function createJumpDialog({
-  root, input, list, chips, title, filterLine, index, onPick, onOpen = () => {}, onClose = () => {}
+  root, input, list, chips, title, filterLine, loadIndex, onPick, onOpen = () => {}, onClose = () => {}
 }) {
   const placeholder = input.placeholder;
   const foot = root.querySelector('.jump-foot');
@@ -25,6 +25,8 @@ export function createJumpDialog({
   let street = null;          // the street whose numbers are listed (second step), else null
   let pendingNumber = null;   // 'limmatquai 76': the number to jump to when its street is picked
   let saved = null;           // the first step's text and row, restored by "back"
+  let index = null;           // set once loadIndex() has resolved
+  let loading = null;         // the pending loadIndex() promise of the first open
 
   const subOf = (entry) => [entry.group, entry.sub, entry.where].filter(Boolean).join(' · ');
 
@@ -37,7 +39,7 @@ export function createJumpDialog({
   }
 
   function renderFilter() {
-    const parsed = parseFilter(input.value, index.districts);
+    const parsed = parseFilter(input.value, index?.districts ?? null);
     const active = mergeFilters(parsed.filter, chipFilter);
     const parts = [...[...active.kreise].sort((a, b) => a - b).map((k) => `Kreis ${k}`), ...active.quartiere];
     filterLine.hidden = !parts.length;
@@ -47,7 +49,9 @@ export function createJumpDialog({
 
   function render() {
     list.classList.toggle('numbers', Boolean(street));
-    list.innerHTML = rows.length
+    list.innerHTML = !index
+      ? '<li class="none">Lädt …</li>'
+      : rows.length
       ? rows.map(renderRow).join('')
       : '<li class="none">Nichts gefunden</li>';
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
@@ -55,7 +59,8 @@ export function createJumpDialog({
   }
 
   function refresh() {
-    if (street) rows = searchNumbers(index, street, input.value, chipFilter);
+    if (!index) rows = [];
+    else if (street) rows = searchNumbers(index, street, input.value, chipFilter);
     else {
       const found = searchWithNumber(index, input.value, chipFilter);
       rows = found.rows;
@@ -73,8 +78,8 @@ export function createJumpDialog({
   }
 
   function buildChips() {
-    chips.hidden = !index.districts;
-    chips.innerHTML = (index.districts?.kreisNumbers ?? [])
+    chips.hidden = !index?.districts;
+    chips.innerHTML = (index?.districts?.kreisNumbers ?? [])
       .map((k) => `<button type="button" data-kreis="${k}" aria-pressed="false">Kreis ${k}</button>`).join('');
   }
 
@@ -86,6 +91,20 @@ export function createJumpDialog({
     root.hidden = false;
     refresh();
     input.focus();
+    if (!index) ensureIndex();
+  }
+
+  function ensureIndex() {
+    loading ??= loadIndex().then((loaded) => {
+      index = loaded;
+      buildChips();
+      if (!root.hidden) refresh();
+    }).catch((error) => {
+      loading = null;
+      list.innerHTML = '<li class="none">Verzeichnis konnte nicht geladen werden</li>';
+      throw error;
+    });
+    return loading;
   }
 
   function close() {
@@ -117,7 +136,7 @@ export function createJumpDialog({
 
   function pick(i) {
     const entry = rows[i];
-    if (!entry) return;
+    if (!entry || !index) return;
     if (street || entry.ref.kind !== 'street') return jump(entry);
     if (pendingNumber) {
       const hit = findNumber(index, entry.ref.street, pendingNumber);
