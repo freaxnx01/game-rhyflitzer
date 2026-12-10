@@ -1,7 +1,9 @@
 """WebGPU Zürich PoC page (poc/webgpu-zuerich/, #1485): the gate, the render path, the facade and spot keys.
 
-Slow (Playwright): run in the foreground. Unlike the New York PoC the whole slice builds in a few seconds, so the
-WebGL2 path (?webgl=1) runs under SwiftShader here instead of needing the GPU browser.
+Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect to the GPU
+browser (#304; the launch args below do not apply there), so the suite runs at real frame rates. Without it the page runs under
+local SwiftShader (about one frame a second at the tiled page's load). Either way the page takes the WebGL2 path (?webgl=1): the
+GPU browser has no navigator.gpu on the LAN origin.
 """
 import json
 import math
@@ -13,6 +15,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright
 
+# local SwiftShader fallback only (ignored by the GPU browser)
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => { const m = document.getElementById('no-webgpu'); return (m && !m.hidden) || window.__poc?.ready === true; }"
 # SwiftShader draws about one frame a second at this resolution, so anything that waits for frames waits in seconds.
