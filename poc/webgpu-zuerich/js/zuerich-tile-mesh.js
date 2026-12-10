@@ -102,13 +102,18 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
 /**
  * Frees what the tile owns: its geometries and the instance buffers of its instanced meshes (lamps, sleepers; InstancedMesh's
  * dispose frees those and leaves the material). The materials are the shared cache's and stay.
+ * #1551 round 5: every mesh also fires 'dispose' (InstancedMesh's dispose does it itself) -- three 0.187 drops a mesh's render
+ * objects (bindings, uniform buffers, and the references that keep the whole tile reachable) only on that event or the material's.
  */
 export function disposeTile(group) {
   for (const mesh of meshesOf(group)) {
     mesh.geometry.dispose();
     if (mesh.isInstancedMesh) mesh.dispose();
+    else mesh.dispatchEvent(DISPOSE_EVENT);
   }
 }
+
+const DISPOSE_EVENT = { type: 'dispose' };
 
 // The coarse colours: forest floor in the global forest rings, grass elsewhere, turned towards the pavement grey by `built` (0..1).
 function coarseColours(positions, forests, built) {

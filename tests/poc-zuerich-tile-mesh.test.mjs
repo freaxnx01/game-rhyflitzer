@@ -51,7 +51,10 @@ class FakeGeometry {
 class FakeSolid extends FakeGeometry {
   constructor() { super(); this.setAttribute('position', new FakeAttribute(new Float32Array(24 * 3), 3)); }
 }
-class FakeMesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; } }
+class FakeMesh {
+  constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; this.events = []; }
+  dispatchEvent(event) { this.events.push(event.type); }
+}
 class FakeInstanced extends FakeMesh {
   constructor(geometry, material, count) { super(geometry, material); this.count = count; this.isInstancedMesh = true; this.disposed = 0; threeWork.instances += count; }
   dispose() { this.disposed += 1; }
@@ -344,6 +347,16 @@ test('disposeTile_keepsMaterials', () => {
   assert.ok(instanced.some((mesh) => mesh.name === 'lamp-posts') && instanced.some((mesh) => mesh.name === 'rail-sleepers'));
   for (const mesh of instanced) assert.equal(mesh.disposed, 1, `${mesh.name}: its instance buffers are not freed`);
   for (const material of materials.all()) assert.equal(material.disposed, 0, material.key);
+});
+
+// #1551 round 5: three 0.187 frees a mesh's render objects (bindings, uniform buffers) only on the mesh's or the material's
+// 'dispose' event, not the geometry's -- the materials are shared, so without the mesh's event every unloaded tile stays reachable.
+test('disposeTile_firesDisposeOnEveryMesh', () => {
+  const group = build([...out.tiles.keys()].find((key) => view.tile(key).data.rail.tracks.length > 3), stubCache());
+  const meshes = meshesOf(group).filter((mesh) => !mesh.isInstancedMesh);
+  assert.ok(meshes.length > 3);
+  disposeTile(group);
+  for (const mesh of meshes) assert.deepEqual(mesh.events, ['dispose'], `${mesh.name}: its render objects stay`);
 });
 
 // ---------------------------------------------------------------- #1551 Task 17: the buildings layer per tile
