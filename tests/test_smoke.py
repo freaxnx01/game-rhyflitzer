@@ -190,6 +190,7 @@ def test_nitro_and_jump_menu(server):
         page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
         page.goto(f"{server}/index.html")
         page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=180000)
+        page.wait_for_function("() => !document.querySelector('#startbtn')?.disabled", timeout=180000)   # #1745: enabled once the start car's glTF loaded
         page.click("#startbtn")
         x, z, th = page.evaluate("() => { const c = window.__mm.car(); return [c.x, c.z, window.__mm.heading()]; }")
         gas = page.evaluate(f"() => window.__mm.sim({x}, {z}, {th}, 0, 4)")["speed"]
