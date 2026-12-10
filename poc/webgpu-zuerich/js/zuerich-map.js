@@ -224,9 +224,9 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   const currentLayout = () => mapLayout(full ? 'full' : 'big', window.innerWidth, window.innerHeight, aspect);
 
   function drawBig(car) {
-    ensureBigLayer();
     const placed = currentLayout();
-    const ratio = fitCanvas(big, placed.width, placed.height);
+    const ratio = fitCanvas(big, placed.width, placed.height);   // first: the canvas has its size even while the layer is painted
+    ensureBigLayer();
     const mapW = Math.round(placed.mapW * ratio);
     const mapH = Math.round(placed.mapH * ratio);
     const ox = Math.round(placed.ox * ratio);
@@ -270,7 +270,9 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   });
 
   function showOverlay() {
-    big.parentElement.classList.toggle('open', mode === 'big' || full);
+    const open = mode === 'big' || full;
+    big.parentElement.classList.toggle('open', open);
+    if (open) drawBig(lastCar);   // sized and painted at once, not at the next (on a slow renderer much later) frame
   }
 
   return {
