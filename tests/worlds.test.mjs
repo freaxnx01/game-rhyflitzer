@@ -64,6 +64,17 @@ test('checkWorld accepts a phase 1 world and refuses a wrong shape', () => {
   assert.equal(code(() => W.checkWorld({ format: 'MMW1' }, ID)), 'bad-world');
 });
 
+test('checkWorld accepts valid stations and refuses malformed ones (#1619)', () => {
+  const r = [[0, 0], [9, 0], [9, 3]];
+  const st = { n: 'Adorf', x: 0, z: 0, platforms: [r], roofs: [{ ring: r, rect: [4, 1, 9, 3, 0] }], board: { x: 0, z: 0, rot: 0, w: 9, off: 0 }, b: 7 };
+  const good = [st, { n: 'A', x: 0, z: 0, platforms: [], roofs: [] }];
+  assert.equal(W.checkWorld(world({}, { stations: good }), ID).stations.length, 2);
+  for (const stations of [{}, [{ ...st, n: 5 }], [{ ...st, x: 'a' }], [{ ...st, platforms: [[[0, 0]]] }],
+    [{ ...st, platforms: Array.from({ length: 13 }, () => r) }], [{ ...st, roofs: [{ ring: r }] }],
+    [{ ...st, board: { x: 0 } }], [{ ...st, b: 'x' }], Array(101).fill(st)])
+    assert.equal(code(() => W.checkWorld(world({}, { stations }), ID)), 'bad-world', JSON.stringify(stations).slice(0, 80));
+});
+
 test('checkFiles parses, cross-checks ids and caps sizes', () => {
   const ok = W.checkFiles({ worldText: JSON.stringify(world()), terrain: mmh(), metaText: JSON.stringify(meta()) }, ID);
   assert.equal(ok.world.region.id, ID); assert.equal(ok.meta.name, 'Ahausen'); assert.equal(ok.mmh.hdr.w, 3);
