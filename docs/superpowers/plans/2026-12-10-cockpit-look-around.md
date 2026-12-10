@@ -90,9 +90,11 @@ addEventListener('blur', lookReset);
 - [ ] **Step 4:** the Cub's exterior-hidden cockpit group (#1676 A7) is drawn by the same camera, so it turns with the view: look left to see the wing strut. Verify there is no code that pins the cockpit group to the camera.
 - [ ] **Step 5:** commit `feat(camera): drag to look around in the Super Cub cockpit (#1700)`.
 
-## Task 4: Playwright test and CHANGELOG
+## Task 4: help row, Playwright test and CHANGELOG
 
-**Files:** create `tests/test_lookaround.py`; modify `CHANGELOG.md`.
+**Files:** create `tests/test_lookaround.py`; modify `CHANGELOG.md`, `index.html`, `strings.js`, `tests/strings.test.mjs`.
+
+- [ ] **Step 0 (help row, A13):** in `index.html` after the `keyLookBack` row (line ~653) add `<kbd data-cmd="hold" data-i18n="keyLookAroundKbd">Drag</kbd><span data-i18n="keyLookAround">look around</span>` (reads "Drag: look around" / "Ziehen: umsehen"). In `strings.js` add `keyLookAroundKbd: 'Drag'`, `keyLookAround: 'look around'` after the en `keyLookBack` (~487) and `keyLookAroundKbd: 'Ziehen'`, `keyLookAround: 'umsehen'` after the de one (~1508). Do not touch `controls.js` (key bar and touch menu stay unchanged). Add a test to `tests/strings.test.mjs` that both keys exist in en and de and that `index.html` references them; run `node --test tests/strings.test.mjs tests/helpfilter.test.mjs`. If `tests/test_help_filter.py` asserts a help-row count, bump it.
 
 - [ ] **Step 1:** model `tests/test_lookaround.py` on `tests/test_plane.py` (`open_page`, same flags, flat terrain route). Test `test_drag_looks_and_releases_back`: start the game, press `c` until `window.__mm.camView === 2` (cockpit), `page.mouse.move(640, 360); page.mouse.down(); page.mouse.move(840, 360, steps=8)`, assert `__mm.look().yaw > 0.5` while held, `page.mouse.up()`, `page.wait_for_function("() => Math.abs(window.__mm.look().yaw) < 0.01", timeout=5000)`, assert no page errors. A second test `test_no_look_in_chase_view`: `camView` 0, same drag, `yaw == 0`. Run only this file, in the foreground.
 - [ ] **Step 2:** add under `## [Unreleased]` in `CHANGELOG.md`, newest first, a timestamped entry (`TZ=Europe/Zurich date '+%F %H:%M'`): ``- `<timestamp>` In the **cockpit** views of the car and the Super Cub you can **look around**: hold the mouse button and drag (on a phone: swipe) and the view turns; let go and it glides back to the front.`` Add the Cub half only if #1676 has landed.
@@ -100,4 +102,4 @@ addEventListener('blur', lookReset);
 
 ## Self-review
 
-Spec A1-A13 covered: input/scope (tasks 2-3), eye views only (`eyeViewActive`), touch collision (A4: `#gl` only, stick is a separate element), limits and glide (task 1), instant reset (`lookFrame`), left button only (task 2 step 1). Version bump and tag are not part of this change.
+Spec A1-A13 covered: input/scope (tasks 2-3), eye views only (`eyeViewActive`), touch collision (A4: `#gl` only, stick is a separate element), limits and glide (task 1), instant reset (`lookFrame`), left button only (task 2 step 1), help row (task 4 step 0). Version bump and tag are not part of this change.
