@@ -58,7 +58,7 @@ const LOADING_LABEL = 'Lädt …';
 // first frame (with ?rt= the whole load ring)
 const TELEPORT_RADIUS = 500;
 const START_RADIUS = 750;
-// While a teleport waits for its tiles nothing is drawn (the label says "Lädt …"): the streamer gets this much of every frame.
+// While a teleport waits for its tiles nothing is drawn (the label says "Lädt …"): the streamer ticks for this long every frame.
 const TELEPORT_BUDGET_MS = 60;
 
 const TIME_LABELS = {
@@ -400,7 +400,9 @@ async function initApp() {
   function stepTeleport() {
     const job = teleporting;
     streamer.update(job.target);
-    streamer.tick(TELEPORT_BUDGET_MS);
+    // many ticks of the usual budget rather than one long one: maxBuildMs keeps measuring the single steps
+    const until = performance.now() + TELEPORT_BUDGET_MS;
+    do streamer.tick(); while (performance.now() < until && streamer.stats().queued + (streamer.stats().building ? 1 : 0) > 0);
     if (!job.inWorld || !tilesShown(job.ids)) return;
     teleporting = null;
     spotLabel?.classList.remove('show');
@@ -662,7 +664,9 @@ async function initApp() {
         const sets = layers.buildings.get(id)?.userData.facadeSets;
         return sets ? { photo: sets.photo.visible, derived: sets.derived ? sets.derived.visible : null } : null;
       },
-      stats: tileStats
+      stats: tileStats,
+      /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
+      memory: () => ({ ...renderer.info.memory })
     },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {

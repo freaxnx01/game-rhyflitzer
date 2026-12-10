@@ -222,6 +222,21 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
     assert errors == []
 
 
+def test_landmark_stands_on_the_frame_ground(poc_page):
+    """#1551: the models are built on assets/landmarks/index.json origin.h (399), the frame on meta base 392; the page lifts
+    them by the difference. The Rathaus stands in the Limmat on its quay: its lowest wall foot is the carved river bed there."""
+    listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
+    lift = listed["origin"]["h"] - tile_index()["base"]
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(LANDMARKS_SETTLED, timeout=READY_TIMEOUT)
+    model = poc_page.evaluate(f"{LANDMARKS}.state()")["rathaus"]
+    assert model["status"] == "loaded", model
+    for corner in ("min", "max"):
+        assert abs(model["bounds"][corner][1] - (listed["landmarks"]["rathaus"]["bounds"][corner][1] + lift)) < 0.05, model["bounds"]
+    ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder('rathaus')")
+    assert abs(model["bounds"]["min"][1] - ground["min"]) < 1, (model["bounds"], ground)
+
+
 def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_page):
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     poc_page.route("**/assets/landmarks/grossmuenster.glb", lambda route: route.fulfill(status=404, body=""))
@@ -766,6 +781,12 @@ def test_debug_key_toggles_the_panel(poc_page):
     assert errors == []
 
 
+def fixture_lift():
+    """#1551: the fixture's heights are over its meta base (399), the tiled page's over the frame's (data/index.json base 392)."""
+    fixture = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/meta.json").read_text())
+    return fixture["base"] - tile_index()["base"]
+
+
 def bridge_pose(name):
     """The middle of the longest road piece of a named bridge, with the heading along it, and the deck height there."""
     world = json.loads((Path(__file__).parents[1] / "tests/fixtures/poc-zuerich/world.json").read_text())
@@ -774,7 +795,7 @@ def bridge_pose(name):
     (ax, az), (bx, bz) = piece["pts"][0], piece["pts"][-1]
     length = math.hypot(bx - ax, bz - az)
     middle = min(piece["tlm"], key=lambda sample: abs(sample[0] - length / 2))
-    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1]
+    return {"x": (ax + bx) / 2, "z": (az + bz) / 2, "th": math.atan2(bz - az, bx - ax)}, middle[1] + fixture_lift()
 
 
 def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
@@ -785,7 +806,7 @@ def test_car_on_the_quaibruecke_stands_on_the_deck_not_in_the_river(poc_page):
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
     y = poc_page.evaluate("window.__poc.state().position.y")
     assert deck - 0.5 < y < deck + 0.5, (y, deck)
-    assert y > 9.5, y   # the Limmat is at about 7 m in this world
+    assert y > 9.5 + fixture_lift(), y   # the Limmat is at about 7 m over the fixture base (14 m over the frame's)
     # a few frames later the car is still up there, and the parapets have kept it on the deck
     poc_page.wait_for_timeout(8000)
     moved = poc_page.evaluate("window.__poc.state().position")
@@ -806,7 +827,7 @@ def bridge_end_drive(road_id, end_index):
     length = math.hypot(bx - ax, bz - az)
     ux, uz = (bx - ax) / length, (bz - az) / length
     t = ONTO_DECK if end_index == 0 else length - ONTO_DECK
-    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1]
+    deck = min(piece["tlm"], key=lambda sample: abs(sample[0] - t))[1] + fixture_lift()
     start = {"x": ax - ux * BRIDGE_APPROACH, "z": az - uz * BRIDGE_APPROACH, "th": math.atan2(uz, ux)}
     return start, (ax, az, ux, uz), deck
 
