@@ -26,6 +26,7 @@ import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';  
 import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
 import { worldIdFromQuery, worldSearch, worldHost, loadGenerated, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
+import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
 import { offerJoin, listenForJoin } from './joinhandoff.js';   // #1111: an invite link clicked in a second tab joins in the open one
@@ -2255,6 +2256,52 @@ function parkingSign([x, z, rot], name, parent = signs) {
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ map: sharedTex('plate|' + name, () => textTex(name, 512, 96, '#ffffff', '#1f5fae', '700 64px "Barlow Condensed", sans-serif')), side: THREE.DoubleSide }));
   plate.position.set(x + nx * FACE_GAP, b + 1.75, z + nz * FACE_GAP); plate.rotation.y = -rot; parent.add(plate);
 }
+// #1619: the stations of a generated world -- a platform slab with a skirt, the canopies on their posts and the blue
+// name board (Hochrhein's look, stationAt/stationSign). Nothing here is solid and the platform is no driving surface (A8).
+function stationMeshes(stations) {
+  const counts = { platforms: 0, roofs: 0, boards: 0 };
+  const slabGeo = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const uv = []; for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 4, pos[i + 2] / 4);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
+  const topTris = (ring, y) => { const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z)); const pos = [];
+    const { pts, tris } = subdivideTris(ring, THREE.ShapeUtils.triangulateShape(v2(ring), []), 5);
+    for (let [a, b, c] of tris) { const A = pts[a], B = pts[b], C = pts[c];
+      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) [b, c] = [c, b];   // face up (+y), as in parkingMeshes
+      for (const k of [a, b, c]) { const [x, z] = pts[k]; pos.push(x, y(x, z), z); } }
+    return pos; };
+  for (const st of stations) {
+    for (const ring of st.platforms) {
+      const pos = topTris(ring, (x, z) => terrainH(x, z) + STATION.top);
+      pos.push(...stationWalls(ring, (x, z) => terrainH(x, z) + STATION.top, (x, z) => terrainH(x, z) - STATION.foot));
+      const g = slabGeo(pos); colorize(g, col(STATION.slab)); push('stone', g);
+      counts.platforms++;
+    }
+    for (const roof of st.roofs) {
+      const Y = Math.max(...roof.ring.map(([x, z]) => terrainH(x, z))) + STATION.top + STATION.roofH;
+      const pos = topTris(roof.ring, () => Y + STATION.roofT);
+      const under = topTris(roof.ring, () => Y);                 // the same triangulation, wound the other way: facing down
+      for (let i = 0; i < under.length; i += 9) pos.push(under[i + 6], under[i + 7], under[i + 8], under[i + 3], under[i + 4], under[i + 5], under[i], under[i + 1], under[i + 2]);
+      pos.push(...stationWalls(roof.ring, () => Y + STATION.roofT, () => Y));
+      const g = slabGeo(pos); colorize(g, col(STATION.canopy)); push('roofFlat', g);
+      for (const [px, pz] of canopyPosts(roof.rect)) box(STATION.post, Y - terrainH(px, pz), STATION.post, px, terrainH(px, pz), pz, roof.rect[4], col(STATION.pole), 'stone', [1, 2], 0);
+      counts.roofs++;
+    }
+    if (st.board) stationBoard(st, counts);
+  }
+  window.__mm.counts.stations = counts;
+}
+function stationBoard(st, counts) {
+  const board = st.board, { w, h } = boardSize(board);
+  const y = terrainH(board.x, board.z) + (board.off ? 0 : STATION.top) + STATION.boardY;
+  const mat = new THREE.MeshLambertMaterial({ map: textTex(st.n, 1024, 170, '#1c5fb0', '#ffffff', `700 ${boardFontPx(st.n)}px "Barlow Condensed", sans-serif`, '#ffffff') });   // #12: stationSign's board, sized for the name
+  for (const f of boardFaces(board)) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(f.x, y, f.z); m.rotation.y = f.rotY; signs.add(m); }
+  if (!board.off) for (const s of [-1, 1]) {   // a free-standing board carries two posts at its ends
+    const ex = board.x + s * w / 2 * Math.cos(board.rot), ez = board.z + s * w / 2 * Math.sin(board.rot);
+    box(STATION.post, STATION.top + STATION.boardY, STATION.post, ex, terrainH(ex, ez), ez, board.rot, col(STATION.pole), 'stone', [1, 2], 0);
+  }
+  STATION_SIGNS.push({ t: st.n, x: board.x, z: board.z });
+  counts.boards++;
+}
 function propMeshes(props) {
   const geos = propGeometries(), byKind = {};
   const past = props.filter(p => p.modern); props = props.filter(p => !p.modern);   // #530: modern props stay out of KNOCK (its stand-up would revive a 1952 collider)
@@ -2856,6 +2903,7 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world
   if (L && L.parking.length) parkingMeshes(L.parking);
+  if (L && L.stations.length) stationMeshes(L.stations);   // #1619: a generated world's railway stations
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
     const lm = L.anchors.landmarks, at = (k) => lm[k];
     if (at('dsmChimney')) { ERA_COLLECT = !!at('dsmChimney').modern; dsmChimney(at('dsmChimney').x, at('dsmChimney').z, at('dsmChimney').h || 140); ERA_COLLECT = false; }   // #530
