@@ -153,7 +153,9 @@ test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest pa
   assert.equal(planeKeyAction('KeyR'), 'reset');
   for (const k of ['KeyF', 'KeyC', 'KeyO', 'KeyI']) assert.equal(planeKeyAction(k), 'block', k);
   assert.equal(planeKeyAction('KeyT'), 'pass');
+  assert.equal(planeKeyAction('KeyB'), 'pass');
   assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
+  assert.ok(!PLANE_BLOCKED.includes('KeyB'));
 });
 
 test('CUB: the model rests on both wheels at groundPitch', () => {

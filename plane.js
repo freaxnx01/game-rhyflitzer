@@ -124,8 +124,8 @@ export function planeHits(boxes, x, z, y, cfg = PLANE) {
   return false;
 }
 
-// car-only keys that do nothing in the plane (lights, camera, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass
-export const PLANE_BLOCKED = ['KeyF', 'KeyC', 'KeyN', 'KeyB', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+// car-only keys that do nothing in the plane (lights, camera, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass; B looks back (#1675)
+export const PLANE_BLOCKED = ['KeyF', 'KeyC', 'KeyN', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code) {
   if (code === 'KeyE') return 'leave';
