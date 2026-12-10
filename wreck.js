@@ -3,7 +3,7 @@
 
 export const WRECK = {
   perHit: 0.3,       // damage of a full-strength hit (impactStrength = 1, from 25 m/s) on a mass-1 vehicle
-  landMin: 9,        // m/s of fall a landing survives for free (as before #105)
+  landMin: 20,       // m/s of fall a landing survives for free: a Sprungschanze jump lands at ~15 m/s (#971)
   delay: 3,          // s from the wreck to the new car
   coast: 2.5,        // 1/s extra drag on a wreck: from 15 m/s it is down to 2 m/s after about 1 s
   gravity: 22,       // same as the car
