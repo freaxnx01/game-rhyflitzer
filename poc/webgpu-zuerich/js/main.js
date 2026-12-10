@@ -46,7 +46,7 @@ import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
 import { ringCentre } from './zuerich-building-facts.js';
 import { isDebugKey } from '../../../debug.js';
-import { hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
+import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 
@@ -659,6 +659,8 @@ async function initApp() {
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
+    /** #1708: 'webgpu' or 'webgl', the backend the renderer runs on (a WebGPU page test refuses anything but 'webgpu'). */
+    backend: backendName(renderer),
     setTime: (id) => {
       if (!TIME_PRESETS[id]) return;
       look.time = id;

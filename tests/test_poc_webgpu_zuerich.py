@@ -2,8 +2,10 @@
 
 Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect to the GPU
 browser (#304; the launch args below do not apply there), so the suite runs at real frame rates. Without it the page runs under
-local SwiftShader (about one frame a second at the tiled page's load). Either way the page takes the WebGL2 path (?webgl=1): WebGPU needs a secure
-context and the LAN http origin has none, so these tests cover the WebGL2 path (testing the WebGPU path is a separate issue).
+local SwiftShader (about one frame a second at the tiled page's load). The tests take the WebGL2 path (?webgl=1) on the LAN http origin; the
+ones marked BOTH_BACKENDS also run on the WebGPU path (#1708): on https://poc.test, answered from the repo files by Playwright's routing
+(tests/poc_backends.py), a secure context. The WebGPU runs need the GPU browser (skipped without PW_CDP_ENDPOINT) and fail at once on a
+fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW_SOFTWARE_GL=1 does not relax that.
 
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
 set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
@@ -18,6 +20,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright
 
+import poc_backends
+
 # local SwiftShader fallback only (ignored by the GPU browser)
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => { const m = document.getElementById('no-webgpu'); return (m && !m.hidden) || window.__poc?.ready === true; }"
@@ -27,12 +31,29 @@ SETTLE_MS = 2500
 TIMES = ["golden", "midday", "twilight", "midnight"]  # TIME_ORDER in poc/webgpu-zuerich/js/poc-look.js
 
 
+# #1708: a test marked so runs on both renderer backends; plain `poc_page` stays the WebGL2 path
+BOTH_BACKENDS = pytest.mark.parametrize("poc_page", poc_backends.BACKENDS, indirect=True)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def skip_webgpu_without_gpu_browser():
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("the WebGPU path needs the GPU browser (set PW_CDP_ENDPOINT)")
+
+
 @pytest.fixture
-def poc_page(server):
+def poc_page(request, server):
+    backend = getattr(request, "param", "webgl")
+    if backend == "webgpu":
+        skip_webgpu_without_gpu_browser()
     with sync_playwright() as p:
         browser = p.chromium.launch(args=ARGS)
-        page = browser.new_context(viewport={"width": 1024, "height": 640}).new_page()
+        context = browser.new_context(viewport={"width": 1024, "height": 640})
+        if backend == "webgpu":
+            poc_backends.route_repo(context, ROOT)
+        page = context.new_page()
         page.poc_url = f"{server}/poc/webgpu-zuerich/"
+        page.poc_server, page.backend = server, backend
         yield page
         browser.close()
 
@@ -51,28 +72,45 @@ def open_gate_page(page):
     page.wait_for_selector("#no-webgpu", state="visible", timeout=30000)
 
 
-GL_RENDERER = """() => {
-  const gl = document.createElement('canvas').getContext('webgl2');
-  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
-  return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
-}"""
-
-
 def require_hardware_gl(page):
     """Fails at once on a software renderer unless PW_ALLOW_SOFTWARE_GL=1 (see the module docstring)."""
-    if os.environ.get("PW_ALLOW_SOFTWARE_GL") == "1":
-        return
-    renderer = page.evaluate(GL_RENDERER)
-    if re.search(r"swiftshader|llvmpipe", renderer, re.I):
-        hint = "" if os.environ.get("PW_CDP_ENDPOINT") else " (GPU browser not set: set PW_CDP_ENDPOINT or PW_ALLOW_SOFTWARE_GL=1)"
-        pytest.fail(f"software WebGL renderer {renderer!r}{hint}; set PW_ALLOW_SOFTWARE_GL=1 to run on it knowingly", pytrace=False)
+    problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)
+    if problem:
+        pytest.fail(problem, pytrace=False)
+
+
+def require_webgpu_adapter(page):
+    """#1708: right after the goto, before the page builds anything: a real, non-fallback adapter in a secure context."""
+    info = poc_backends.adapter_info(page)
+    problem = poc_backends.adapter_problem(info)
+    if problem:
+        pytest.fail(f"WebGPU run refused: {problem}", pytrace=False)
+    print(f"\nWEBGPU_ADAPTER {info}")
+
+
+def require_webgpu_backend(page):
+    """#1708: once the page is ready: its renderer runs the WebGPU backend, not three's WebGL2 fallback."""
+    problem = poc_backends.backend_problem(poc_backends.page_backend(page))
+    if problem:
+        pytest.fail(f"WebGPU run refused: {problem}", pytrace=False)
+
+
+def require_backend(page, backend):
+    """The guard of `backend` once the page is ready (the WebGPU adapter is checked earlier, right after the goto)."""
+    if backend == "webgpu":
+        require_webgpu_backend(page)
+    else:
+        require_hardware_gl(page)
 
 
 def open_rendered_page(page, extra=""):
     # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
-    page.goto(page.poc_url + "?webgl=1&rt=1000&rb=1000" + extra)
+    backend = getattr(page, "backend", "webgl")
+    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra))
+    if backend == "webgpu":
+        require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    require_hardware_gl(page)
+    require_backend(page, backend)
     # the main thread can stay busy building tiles for ~30 s after ready on a loaded host: wait longer than a plain is_hidden
     page.wait_for_selector("#no-webgpu", state="hidden", timeout=120000)
     return page.evaluate("window.__poc.state()")
@@ -96,7 +134,8 @@ def test_no_webgpu_path_has_no_console_errors(poc_page):
     assert errors == []
 
 
-def test_webgl_init_path_has_no_console_errors(poc_page):
+@BOTH_BACKENDS
+def test_init_path_has_no_console_errors(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 1
@@ -157,6 +196,7 @@ def loaded_building_ids(page):
     return {b["id"] for t in page.evaluate(f"{TILES}.loaded") for b in tile_file(t)["buildings"]}
 
 
+@BOTH_BACKENDS
 def test_tiles_hook_reports_loaded_tiles(poc_page):
     index = tile_index()
     start = index["start"]
@@ -168,6 +208,7 @@ def test_tiles_hook_reports_loaded_tiles(poc_page):
     assert state["tile"] == tile_of(index, start["x"], start["z"]) == "8_5", state["tile"]
 
 
+@BOTH_BACKENDS
 def test_teleport_waitsForTiles(poc_page):
     index = tile_index()
     zoo = jump_pose("Zoo Zürich")
@@ -241,6 +282,7 @@ def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
     assert errors == []
 
 
+@BOTH_BACKENDS
 def test_world_is_built(poc_page):
     index = tile_index()
     state = open_rendered_page(poc_page)
@@ -790,6 +832,7 @@ def test_spot_key_shows_the_spot_name(poc_page):
         assert name in hint, hint
 
 
+@BOTH_BACKENDS
 def test_map_key_toggles_big_map(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
@@ -804,6 +847,7 @@ def test_map_key_toggles_big_map(poc_page):
     assert errors == []
 
 
+@BOTH_BACKENDS
 def test_held_tab_shows_the_full_screen_map(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)

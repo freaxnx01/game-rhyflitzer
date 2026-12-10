@@ -2,7 +2,8 @@
 
 GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once (PW_ALLOW_SOFTWARE_GL=1 to run on it
 knowingly). Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
-WebGL2 number on the GPU browser's Vega 11; testing the WebGPU path is a separate issue (#1708).
+WebGL2 number on the GPU browser's Vega 11. #1708: the Limmatquai fps check also runs on the WebGPU path (the routed https origin of
+tests/poc_backends.py), held to the same WebGL2 baseline; a fallback or software adapter fails it at once.
 """
 import io
 import json
@@ -14,7 +15,8 @@ import pytest
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-from test_poc_webgpu_zuerich import DATA_DIR, jump_pose, require_hardware_gl, tile_index, tile_of
+import poc_backends
+from test_poc_webgpu_zuerich import DATA_DIR, ROOT, jump_pose, require_backend, require_webgpu_adapter, tile_index, tile_of
 
 READY = "() => window.__poc?.ready === true"
 READY_TIMEOUT = 180000
@@ -53,15 +55,21 @@ def best_fps(page, windows=3, seconds=10):
     return max(measure_fps(page, seconds) for _ in range(windows))
 
 
-def open_gpu_page(browser, query=""):
+def open_gpu_page(browser, query="", backend="webgl"):
     """A 1920x1080 page on the PoC, ready, its first tiles built and settled for 5 s; maxBuildMs counts from here on.
 
     The main thread can stay busy after `ready`, so the fps and build checks start only after waitTiles() and the settle.
+    #1708: backend "webgpu" opens it on the routed https origin, after the adapter guard.
     """
-    page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
-    page.goto(f"{open_gpu_page.base}/poc/webgpu-zuerich/?webgl=1{('&' + query) if query else ''}")
+    context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    if backend == "webgpu":
+        poc_backends.route_repo(context, ROOT)
+    page = context.new_page()
+    page.goto(poc_backends.page_url(backend, open_gpu_page.base, query))
+    if backend == "webgpu":
+        require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    require_hardware_gl(page)
+    require_backend(page, backend)
     page.evaluate("() => window.__poc.waitTiles()")
     page.wait_for_timeout(SETTLE_MS)
     page.evaluate("() => window.__poc.tiles.resetMaxBuildMs()")
@@ -77,12 +85,13 @@ def gpu_browser(server):
         browser.close()
 
 
-def test_fps_limmatquai_holds(gpu_browser):
-    page = open_gpu_page(gpu_browser)
+@pytest.mark.parametrize("backend", poc_backends.BACKENDS)
+def test_fps_limmatquai_holds(gpu_browser, backend):
+    page = open_gpu_page(gpu_browser, backend=backend)
     page.keyboard.press("Digit1")
     page.wait_for_timeout(2000)
     fps = best_fps(page)
-    print(f"\nFPS_MEDIAN {fps}")
+    print(f"\nFPS_MEDIAN {backend} {fps}")
     assert fps >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
 
 
