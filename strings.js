@@ -237,6 +237,9 @@ const en = {
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
   cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
+  // #1686: one board at each planned Rhine crossing -- the plan it comes from, and that the position is only approximate
+  crossingBoardA: 'Rhine bridge Sisseln · planned, cantonal structure plan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · position approximate',
+  crossingBoardB: 'Rhine crossing Stein–Bad Säckingen · buses, bikes and pedestrians only · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · planned, position approximate',
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -595,7 +598,7 @@ const en = {
   creditKnight: '3D model „KITT - Knight Rider" by thenerdybirdy (Sketchfab), CC BY 4.0; rescaled, plain interior materials, the number plate removed, the scanner light rebuilt to sweep',
   creditPlattform: 'Plattform Sisslerfeld: measurements courtesy of Verein Plattform Sisslerfeld (construction Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582: the link; the line below names the other sources
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan. Cable car: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (studied 2023, dropped 2026; in the game it runs anyway).',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem plot: Bachem\'s own site page (production from 2030). The Bachem halls in the tour are an illustration, not a plan. Cable car: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (studied 2023, dropped 2026; in the game it runs anyway). Rhine crossings: positions read off the \u201eZielbild Mobilität“ (Regionaler Sachplan Sisslerfeld 2024) in the same report; no alignment is published yet, so both are approximate.',
   // ---- #509 About ----
   aboutBtn: 'About',
   // ---- #842 Settings ----
@@ -1260,6 +1263,9 @@ const de = {
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
   cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
+  // #1686
+  crossingBoardA: 'Rheinbrücke Sisseln · geplant, kantonaler Richtplan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · Lage geschätzt',
+  crossingBoardB: 'Rheinquerung Stein–Bad Säckingen · nur Bus, Velo und Fussgänger · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · geplant, Lage geschätzt',
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -1616,7 +1622,7 @@ const de = {
   creditKnight: '3D-Modell „KITT - Knight Rider" von thenerdybirdy (Sketchfab), CC BY 4.0; neu skaliert, schlichte Materialien im Innenraum, Nummernschild entfernt, das Lauflicht neu aufgebaut, damit es hin und her läuft',
   creditPlattform: 'Plattform Sisslerfeld: Masse freundlicherweise zur Verfügung gestellt vom Verein Plattform Sisslerfeld (Bau Häring AG)',
   creditFuture: 'NFZ, „Keine Seilbahn über den Rhein“, 18.06.2026',   // #582
-  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung. Seilbahn: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (2023 geprüft, 2026 verworfen; im Spiel fährt sie trotzdem).',
+  creditFutureMore: 'Südspange: Kanton Aargau (Südspange ESP Sisslerfeld). Bachem-Areal: Bachems eigene Seite zum Standort (Produktion ab 2030). Die Bachem-Hallen in der Tour sind eine Illustration und keine Planung. Seilbahn: Kanton Aargau, „Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld“, 20.05.2026 (2023 geprüft, 2026 verworfen; im Spiel fährt sie trotzdem). Rheinquerungen: Lage aus dem \u201eZielbild Mobilität“ (Regionaler Sachplan Sisslerfeld 2024) im selben Bericht; eine Linienführung ist noch nicht publiziert, beide sind geschätzt.',
   // ---- #509 Über ----
   aboutBtn: 'Über',
   // ---- #842 Einstellungen ----

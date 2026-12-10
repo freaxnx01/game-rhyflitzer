@@ -1,7 +1,7 @@
 // #1686: the two planned Rhine crossings of the future mode -- pure data and deck maths, no DOM, no three.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROSSING_CFG, CROSSINGS, crossingDeck, crossingCorridor, pierStations } from '../rheinquerung.js';
+import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations } from '../rheinquerung.js';
 import { pontoonHit, pontoonSurfaceAt } from '../pontoon.js';
 
 // a synthetic Rhine: the south bank (z > -400) at 5 m, the north bank at 11 m, the water at 5.5 m
@@ -75,6 +75,16 @@ test('pierStations_keepAwayFromEnds', () => {
   const d = crossingDeck(CROSSINGS[0], flat); const s = pierStations(d);
   assert.ok(s.length >= 7 && s.every((t) => t >= 10 && t <= d.len - 10));
   for (let i = 1; i < s.length; i++) assert.equal(s[i] - s[i - 1], CROSSING_CFG.pierStep);
+});
+
+test('crossingBoard_standsBesideItsApproach_facingIt', () => {
+  for (const c of CROSSINGS) {
+    const b = crossingBoard(c), [, out] = c.boardAt;
+    assert.ok(Math.abs(polyDist(c.approaches[0], b.x, b.z) - Math.abs(out)) < 1e-9, c.id);   // exactly `out` metres beside it
+    const face = [Math.sin(b.rot + Math.PI / 2), -Math.cos(b.rot + Math.PI / 2)];            // futureBoard's +z face after rotation.y = PI/2 - rot
+    const [[ax, az]] = c.approaches[0];
+    assert.ok((ax - b.x) * face[0] + (az - b.z) * face[1] > 0, `${c.id}: the board looks away from its approach`);
+  }
 });
 
 test('CROSSINGS_againstWorld_clearOfBuildingsAndEndsOnRoads', async () => {

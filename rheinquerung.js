@@ -16,12 +16,12 @@ export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep
 export const CROSSINGS = [
   // A -- Rheinübergang Sisseln: the road bridge reserved in the cantonal Richtplan (Nr. 66, Vororientierung), drivable.
   // North from the Sisseln Hauptstrasse at the west edge of the village to the Schaffhauser Straße on the German bank.
-  { id: 'sisseln', busOnly: false, hw: 4.5, clear: 8, board: 'crossingBoardA',
+  { id: 'sisseln', busOnly: false, hw: 4.5, clear: 8, board: 'crossingBoardA', boardAt: [25, 10],
     approaches: [[[1360, -152], [1352, -300]], [[1352, -700], [1356, -873]]],
     a: [1352, -300], b: [1352, -700] },
   // B -- Rheinquerung Stein–Bad Säckingen: „Kommunale Erschliessung ohne MIV" in the same Zielbild, signed for bus,
   // bikes and pedestrians only. The car can still take it as a forbidden shortcut, like the Holzbrücke.
-  { id: 'stein', busOnly: true, hw: 3.5, clear: 6, board: 'crossingBoardB',
+  { id: 'stein', busOnly: true, hw: 3.5, clear: 6, board: 'crossingBoardB', boardAt: [20, 9],
     approaches: [[[-842, -312], [-858, -480]]],
     a: [-858, -480], b: [-904, -808] },
 ];
@@ -57,6 +57,14 @@ export function crossingCorridor(c, x, z, pad = 0) {
     if (segDist(x, z, ...line[i], ...line[i + 1]) <= reach) return true;
   }
   return false;
+}
+
+// the board beside the south approach, boardAt = [metres along the approach, metres out to its right]: rot is the
+// heading its long side runs at, so the face (futureBoard turns it by PI/2 - rot) looks back across the approach
+export function crossingBoard(c) {
+  const [[ax, az], [bx, bz]] = c.approaches[0], [along, out] = c.boardAt;
+  const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+  return { x: ax + ux * along - uz * out, z: az + uz * along + ux * out, rot: Math.atan2(uz, ux) - Math.PI / 2 };
 }
 
 // where the piers stand: every pierStep along the deck, never within endClear of an end (the ramps sit on the banks there)

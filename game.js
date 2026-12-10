@@ -113,7 +113,8 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView } from './camera.js';
-import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonHit, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
 import { SHADOW, shadowSize, shadowAlpha, groundTilt, sunShift, shadowOpacity, shadowShown } from './shadow.js';
@@ -508,6 +509,9 @@ const decksOnly = () => new Map([...PONTOON.decks].map(([o, e]) => [o, e.deck]))
 const ownDeck = () => PONTOON.decks.get(ownerId())?.deck ?? null;
 function onBridge(x, z, y) {
   for (const e of PONTOON.decks.values()) { const ph = pontoonHit(e.deck, x, z, y); if (ph) return ph; }
+  // #1686: the two planned Rhine crossings carry the pontoon deck shape, so the same hit test drives them -- but only
+  // while the future state is on; today's world never sees them (FUTURE.decks is filled during the world build)
+  if (FUTURE.on) for (const d of FUTURE.decks) { const h = pontoonHit(d, x, z, y); if (h) return { ...h, future: true }; }
   // an abutment (#78) is solid ground at any height: nothing drives under one, so a car or a J spot lands on it, not on the bank road it buries
   if (L) { let fill = null;
     for (const b of gridQuery(BRIDGE_GRID, x, z, 1)) {
@@ -1166,7 +1170,8 @@ let START = { x: V(1140, 685)[0], z: V(1140, 685)[1], th: Math.PI };
 // OSM world: race points come from the anchors, snapped onto the nearest drivable (non-motorway, non-bridge) road within 60 m
 const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0 };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today
 // #582: the future state -- group = what exists only in „Sisslerfeld morgen" (hidden today), present = what stands only today (the Südspange's site signs)
-const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], ribbon: null, board: null };
+// #1686: decks = the planned Rhine crossings' decks (onBridge reads them only while on), presentSolids = the tree trunks they clear
+const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], presentSolids: [], decks: [], ribbon: null, board: null };
 const snapRoad = (x, z) => { let best = null; for (const r of ROADS) { if (r.bridge || r.cls === 'motorway' || !eraShown(r, ERA.on)) continue; const n = nearestOnPolyline(r.pts, x, z); if (!best || n.d < best.n.d) best = { r, n }; } if (!best || best.n.d > 60) return [x, z]; const { r, n } = best, p = r.pts; let acc = 0; for (let i = 0; i < p.length - 1; i++) { const L2 = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc + L2 >= n.t) { const u = (n.t - acc) / (L2 || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * u, p[i][1] + (p[i + 1][1] - p[i][1]) * u]; } acc += L2; } return [x, z]; };
 if (L && L.anchors.cps.length) {
   CPS = L.anchors.cps.map(c => { const [x, z] = snapRoad(c.x, c.z); return { n: c.n, x, z }; });
@@ -1927,14 +1932,14 @@ function futureHalls(halls) {
   FUTURE_COLLECT = false;
 }
 // spec decision 9: a plain construction board by the road in front of the halls -- no logo, so it cannot read as official
-function futureBoard(b) {
+function futureBoard(b, key = 'boardText') {
   const y0 = futureSurfaceY(b.x, b.z), th = Math.PI / 2 - b.rot;
   const frame = new THREE.MeshLambertMaterial({ color: 0x8a8f96 });
-  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => drawBoardText(g, w, h, tr('boardText'), '#f5efe0', '#1f2a22', '#8a8f96')) });
+  const face = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 512, (g, w, h) => drawBoardText(g, w, h, tr(key), '#f5efe0', '#1f2a22', '#8a8f96')) });
   const board = new THREE.Mesh(new THREE.BoxGeometry(7, 1.8, 0.12), [frame, frame, frame, frame, face, frame]);
   board.position.set(b.x, y0 + 2.6, b.z); board.rotation.y = th; FUTURE.group.add(board);
   for (const s of [-2.7, 2.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 6), frame); p.position.set(b.x + Math.sin(b.rot) * s, y0 + 1.7, b.z - Math.cos(b.rot) * s); FUTURE.group.add(p); }
-  FUTURE.board = [b.x, b.z];
+  if (key === 'boardText') FUTURE.board = [b.x, b.z];   // #1686: only the Bachem board is the one the tour and __mm.future report
 }
 // #581: the Seilbahn Sisslerfeld (cablecar.js places it, cablecarmesh.js builds it) -- future-only like the halls: its
 // meshes in FUTURE.group, the two station halls and the masts as future-only solids. CABLE.ride is the player's ride.
@@ -1949,6 +1954,39 @@ function futureCableCar() {
   for (const t of CABLECAR.towers) addOBB(t.x, t.z, 2.4, 2.4, a, t.y);
   FUTURE_COLLECT = false;
   CABLE.solids = FUTURE.solids.slice(from);
+}
+// #1686: the two planned Rhine crossings. Each deck carries the pontoon deck shape, so onBridge and surfaceGroundH
+// drive it; the approaches are ribbons draped on the terrain, so no cut, fill or embankment touches today's ground.
+// Everything goes into FUTURE.group / FUTURE.solids, so today's world stays exactly as it is.
+function futureCrossings() {
+  const env = { ground: terrainH, water: (x, z) => (L && REAL ? WATER.levelAt(x, z) : null) };
+  const asphalt = col('#4a4d52'), concrete = col('#b9b6ae'), kerb = col('#cfcbc2');
+  FUTURE_COLLECT = true;
+  for (const c of RHINE_CROSSINGS) {
+    const d = crossingDeck(c, env); FUTURE.decks.push(d);
+    const hf = (x, z) => pontoonSurfaceAt(d, pontoonLocal(d, x, z)[0]);
+    const line = [d.a, d.b], off = (s) => line.map(([x, z]) => [x - d.uz * s, z + d.ux * s]);
+    strip(line, d.hw * 2, 0.06, 'road', asphalt, 8, hf);                      // the carriageway
+    strip(line, d.hw * 2 + 1.4, -1.2, 'stone', concrete, 4, hf);              // the box girder under it
+    for (const s of [-1, 1]) strip(off(s * (d.hw + 0.4)), 0.5, 1.0, 'stone', kerb, 4, hf);   // the two parapets
+    crossingParapets(d);
+    for (const t of crossingPiers(d)) {                                       // round piers, down past the river bed
+      const px = d.a[0] + d.ux * t, pz = d.a[1] + d.uz * t, top = pontoonSurfaceAt(d, t) - 1.3, bottom = top - 30;
+      const g = new THREE.CylinderGeometry(1.6, 1.8, top - bottom, 12); g.translate(px, (top + bottom) / 2, pz);
+      colorize(g, concrete); push('stone', g);
+    }
+    for (const pts of c.approaches) ribbon(pts, c.hw, 0.05, 'road', asphalt, 8, true);
+  }
+  FUTURE_COLLECT = false;
+  for (const c of RHINE_CROSSINGS) futureBoard(crossingBoard(c), c.board);          // the board names the plan and says the position is approximate
+}
+// one collider per wallStep piece and side, as heroBridge's walls: y0 is the lowest deck surface of the piece, so a
+// boat or a car under the span is not stopped by a parapet 12 m above it
+function crossingParapets(d, cfg = CROSSING_CFG) {
+  for (const s of [-1, 1]) for (let t0 = 0; t0 < d.len; t0 += cfg.wallStep) {
+    const t1 = Math.min(d.len, t0 + cfg.wallStep), tm = (t0 + t1) / 2, out = s * (d.hw + 0.4);
+    pushOBB({ x: d.a[0] + d.ux * tm - d.uz * out, z: d.a[1] + d.uz * tm + d.ux * out, hw: (t1 - t0) / 2 + 0.1, hd: 0.2, c: d.ux, s: d.uz, h: 2, bridge: true, y0: Math.min(pontoonSurfaceAt(d, t0), pontoonSurfaceAt(d, t1)) - 0.5 });
+  }
 }
 function stepCable() {
   document.body.classList.toggle('cableride', cableAboard());   // #581: no speedometer, gear or trip plate in a cabin (index.html); off again on every way out
@@ -1979,6 +2017,7 @@ function futureBuild(tour) {
   futureHalls(BACHEM.halls);
   futureBoard(BACHEM.board);
   futureCableCar();   // #581
+  futureCrossings();   // #1686
 }
 function foodTruck(x, z, rot) { // #103 Güggeli food truck: cream box body on four wheels, red cab in front (local +x), serving hatch and awning on the local -z side, hand-painted roof board; generic look, no logo (docs/07); solid
   const b = terrainH(x, z), c = Math.cos(rot), s = Math.sin(rot), R = (ox, oz) => [x + ox * c - oz * s, z + ox * s + oz * c];
@@ -5979,6 +6018,7 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #530: the new roads and the Fridolinsbruecke -- how many are hidden, where to look for them, and whether anything of them is left
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
+window.__mm.futureCrossings = () => FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly, on: FUTURE.on }));   // #1686
 // #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
 // (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
 // nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.
