@@ -32,6 +32,23 @@ def wait_frames(page, n=5):
     page.wait_for_function(f"() => window.__mm.pause().frame >= {f + n}", timeout=T)
 
 
+SETTLE = """([n]) => new Promise((done) => {
+  let last = null, same = 0;
+  const tick = () => {
+    const g = window.__mm.gpu(), key = JSON.stringify(g);
+    same = key === last ? same + 1 : 0; last = key;
+    if (same >= n) done(g); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})"""
+
+
+def settled_gpu(page, frames=20, timeout=120000):
+    """#1745: renderer.info.memory moves for ~3-6 frames after a wreck (uploads); read it once it held still for `frames` frames."""
+    page.set_default_timeout(timeout)
+    return page.evaluate(SETTLE, [frames])
+
+
 def test_a_hit_costs_damage_by_strength_and_a_slow_bump_is_free(server):
     with sync_playwright() as p:
         b, page, errors = open_hand(p, server)
@@ -182,12 +199,10 @@ def test_wreck_and_respawn_leave_gpu_memory_flat(server):
     with sync_playwright() as p:
         b, page, _ = open_hand(p, server)
         page.evaluate("() => { window.__mm.setDamage(1); window.__mm.wreckSim(3.2); }")
-        wait_frames(page)      # the first visible puff uploads the sprite quad and the smoke texture once; like test_rebuilds_free_gpu_memory, measure after that
-        before = page.evaluate("() => window.__mm.gpu()")
+        before = settled_gpu(page)      # the first visible puff uploads the sprite quad and the smoke texture once; like test_rebuilds_free_gpu_memory, measure after that (#1745: settled, not after 2 frames)
         for _ in range(2):
             page.evaluate("() => { window.__mm.setDamage(1); window.__mm.wreckSim(3.2); }")
-        wait_frames(page)
-        after = page.evaluate("() => window.__mm.gpu()")
+        after = settled_gpu(page)
         b.close()
     assert after == before, (before, after)
 
