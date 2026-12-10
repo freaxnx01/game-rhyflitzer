@@ -8,6 +8,10 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-10 14:00` „Sisslerfeld morgen“ hat zwei neue **Rheinquerungen**: eine **Strassenbrücke bei Sisseln** und einen **Übergang Stein–Bad Säckingen**, der nur für **Bus, Velo und Fussgänger** ausgeschildert ist — mit dem Auto geht es trotzdem drüber, wie über die Holzbrücke. Beide stehen nur in der Zukunft; die Tafeln und der Abschnitt „Über das Spiel“ nennen den Plan und sagen, dass die **Lage geschätzt** ist.
+
 ### Fixed
 
 - `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.

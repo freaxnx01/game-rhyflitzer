@@ -48,6 +48,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
         on = page.evaluate("() => window.__mm.cablecar()")
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         future_on = page.evaluate("() => window.__mm.future().solidsOn")   # the Bachem halls come up with it
+        cross_on = page.evaluate("() => window.__mm.futureCrossings().solidsOn")   # #1686: the Rhine crossings' parapets are bridge solids, off the minimap
         inside_on = inside_station(page, c)
         page.evaluate("() => window.__mm.setFuture(false)")
         back = page.evaluate("() => window.__mm.cablecar()")
@@ -60,7 +61,7 @@ def test_the_cable_car_stands_only_while_the_future_is_on(server):
     assert on["stations"] == 2 and on["towers"] == len(c["towers"]) and on["cabins"] == c["cabins"], on
     assert on["board"] == BOARD_EN, on
     assert inside_on is True, "the stations are solid while the future is on"
-    assert boxes_on == boxes_before + future_on and future_on > solids, (boxes_before, boxes_on, future_on)   # on the minimap only during the tour
+    assert boxes_on == boxes_before + future_on - cross_on and future_on > solids, (boxes_before, boxes_on, future_on, cross_on)   # on the minimap only during the tour
     assert back["visible"] is False and back["solidsOn"] == 0 and inside_back is False, back
     for s, g in zip([c["valley"], c["top"]], ground):                       # the cabin floor stands on the real ground
         assert abs(g - s["g"]) < 1, (s, g)

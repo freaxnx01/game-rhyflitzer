@@ -8,6 +8,7 @@
   "heli*.js": ["test_heli.py"],
   "camera.js": ["test_drone.py", "test_look_back.py"],
   "pontoon.js": ["test_pontoon.py"],
+  "rheinquerung.js": ["test_future_rhine_crossings.py"],
   "mirror.js": ["test_mirror.py"],
   "shadow.js": ["test_shadow.py"],
   "steering.js": ["test_wheels.py"],
