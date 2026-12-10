@@ -90,7 +90,7 @@ import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKe
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
-import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint } from './tutorial.js';   // #534
+import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
 import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySource, createChangeReporter, activityOf, activityData, vehicleData, vehicleSource, modeData, modeEndData, jumpData, createOnceReporter, regionData, createPlayClock } from './analytics.js';   // #538
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
@@ -6615,6 +6615,10 @@ function placeTutMark(st) { const c = tutorialStepId(st) === 'checkpoints' && TU
 const HOW_MARK = '\^A';
 const howHtml = (how) => how.via !== 'key' ? esc(tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label)))
   : how.cap === 'WASD' ? `${capsCross('WASD')} ${esc(tr('tutOr'))} ${capsCross('Arrows')}` : capsRow(how.cap);
+// #1682: the cable-car station names the keys, the touch layout its buttons -- same helper as the tutorial, plain text (renderTourHint uses textContent)
+const howText = (how) => !how ? '' : how.via === 'key' ? how.cap : tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label));
+const seilbahnHint = () => tr('tourHintSeilbahn', howText(howTo({ context: 'car', action: 'getOut' }, TUT_COARSE)), TUT_COARSE ? tr('tourBoardTouch') : 'E');
+const stationHint = (st) => st.hint === 'tourHintSeilbahn' ? seilbahnHint() : tr(st.hint);
 function tutorialHintHtml(h) { const parts = tr(h.key, HOW_MARK, h.n, h.of).split(HOW_MARK); return parts.length > 1 && h.how ? esc(parts[0]) + howHtml(h.how) + esc(parts.slice(1).join('')) : esc(parts.join('')); }
 function renderTutorialHint() { const el = $('tuthint'), html = tutorialHintHtml(tutorialHint(TUT_RUN.st, FOOT.on, TUT_COARSE, tutOnTop())); if (el.dataset.html === html && el.textContent !== '') return; el.dataset.html = html; el.innerHTML = html; }   // written only on a change (aria-live); a cleared banner is written again
 function finishTutorial() { markTutorialDone(); R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'tutorial' }; R.target = null; tutMark.visible = false; $('tuthint').textContent = tr('tutResultNext'); toastBig(tr('tutDoneBig')); TUT_RUN.endIn = TUT.endS; }
@@ -6632,18 +6636,18 @@ function stepTour(dt) {
   const st = TOUR_DEF.stations[TOUR_RUN.i];
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.endsOnArrival) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #581: the cable-car station counts on foot too
   R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
-  renderTourHint(TOUR_RUN.i ? tr(TOUR_DEF.stations[TOUR_RUN.i - 1].hint) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
+  renderTourHint(TOUR_RUN.i ? stationHint(TOUR_DEF.stations[TOUR_RUN.i - 1]) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
   tutMark.visible = true; tutMark.position.set(st.x, groundH(st.x, st.z), st.z);
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
-  renderTourHint(tr(st.hint));
+  renderTourHint(stationHint(st));
   if (tourDone(TOUR_DEF, TOUR_RUN.i - 1, false)) finishTour();   // #581: not the cable-car station -- its ride's arrival ends the tour
 }
 // #581: after the last station the hint stays and the marker stands on the waiting cabin; it goes while the cabin travels
 function stepTourRide(n) {
   if (cableRiding()) { renderTourHint(''); R.target = null; tutMark.visible = false; return; }   // aboard, "get out and take the cable car" is done with
-  renderTourHint(tr(TOUR_DEF.stations[n - 1].hint));
+  renderTourHint(stationHint(TOUR_DEF.stations[n - 1]));
   const v = CABLECAR.valley;
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', n, n) };
   tutMark.visible = true; tutMark.position.set(v.x, groundH(v.x, v.z), v.z);
