@@ -14,6 +14,7 @@ const DETOUR_FACTOR = 2.5;          // a leg longer than this times the straight
 const DETOUR_SLACK = 120;           // ... plus this many metres is a detour (the other bank of the Rhine) and is skipped
 const MIN_LEG = 1;                  // m: a leg shorter than this adds nothing
 const SAME_SPOT = 0.5;              // m: two waypoints this close are one
+const U_TURN = Math.cos((5 * Math.PI) / 6);   // a join that turns the car by more than 150 degrees is a U-turn
 
 const positive = (value) => (Number.isFinite(value) && value > 0 ? value : null);
 const finite = (value) => (Number.isFinite(value) ? value : null);
@@ -72,7 +73,7 @@ export function patrolRoute(g, { cx, cz, r = PATROL_RADIUS }) {
   let current = start;
   radii.forEach((radius, ring) => {
     for (const waypoint of loopWaypoints(g, { cx, cz }, radius)) {
-      const leg = drivableLeg(g, current, waypoint);
+      const leg = drivableLeg(g, current, waypoint, lastDirection(joined.pts));
       if (!leg) continue;
       appendLeg(joined, leg, ring);
       current = waypoint;
@@ -83,13 +84,37 @@ export function patrolRoute(g, { cx, cz, r = PATROL_RADIUS }) {
   return { pts: joined.pts, cum, road: joined.road, len: cum[cum.length - 1], joints: joined.joints, ring: joined.ring, rings: radii.length };
 }
 
-// The A* leg from one waypoint to the next, or null when there is none, when it goes nowhere, or when it is a detour.
-function drivableLeg(g, from, to) {
+/**
+ * The A* leg from one waypoint to the next, or null when there is none, when it goes nowhere, when it is a detour, or
+ * when it would turn the car back the way it came (`into`, the direction the route arrives at `from`). A U-turn at a
+ * join is not just an ugly line: the route then runs over the same stretch twice in opposite directions, and
+ * `autoStep`'s own progress tracking (`trackRoute`) cannot tell the two apart -- the car circles on the spot. The
+ * next waypoint of the loop usually lies ahead again, so skipping the leg costs a waypoint, not the loop.
+ */
+function drivableLeg(g, from, to, into) {
   if (sameSpot(from, to)) return null;
   const leg = findRoute(g, from, [to]);
   if (!leg || leg.len < MIN_LEG) return null;
   const straight = Math.hypot(to.x - from.x, to.z - from.z);
-  return leg.len > DETOUR_FACTOR * straight + DETOUR_SLACK ? null : leg;
+  if (leg.len > DETOUR_FACTOR * straight + DETOUR_SLACK) return null;
+  const out = firstDirection(leg.pts);
+  return into && out && into[0] * out[0] + into[1] * out[1] < U_TURN ? null : leg;
+}
+
+// The unit direction of the first / last stretch of a polyline that is longer than nothing, or null.
+function firstDirection(pts) {
+  for (let i = 1; i < pts.length; i++) { const d = direction(pts[0], pts[i]); if (d) return d; }
+  return null;
+}
+
+function lastDirection(pts) {
+  for (let i = pts.length - 2; i >= 0; i--) { const d = direction(pts[i], pts[pts.length - 1]); if (d) return d; }
+  return null;
+}
+
+function direction(a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+  return len < 1e-6 ? null : [dx / len, dz / len];
 }
 
 // A leg onto the joined route: its first point is the last point already there, so it is dropped (except on the very

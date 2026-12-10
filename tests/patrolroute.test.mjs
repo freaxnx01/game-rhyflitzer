@@ -42,6 +42,24 @@ test('patrolRoute_gridLoops_coversRingsDeterministically', () => {
   assert.ok(a.joints.every((j) => j.s >= 0 && j.s <= a.len && j.deg >= 1));
 });
 
+// One straight road through the centre: every waypoint of a loop that snaps to it lies either due east or due west,
+// so chaining them unchecked turns the car back the way it came -- and autoStep's trackRoute cannot tell the two
+// directions of one stretch apart, so the car circles on the spot instead of driving on.
+const straight = () => [{ n: '', cls: 'residential', w: 6, bridge: false, pts: [[-300, 0], [300, 0]] }];
+
+test('patrolRoute_neverTurnsTheCarBackTheWayItCame', () => {
+  for (const [what, roads] of [['one straight road', straight()], ['a grid', grid()]]) {
+    const route = patrolRoute(buildGraph(roads), { cx: 0, cz: 0, r: 200 });
+    assert.ok(route, `${what} through the centre gives a route`);
+    for (let i = 1; i < route.pts.length - 1; i++) {
+      const [ax, az] = route.pts[i - 1], [bx, bz] = route.pts[i], [cx, cz] = route.pts[i + 1];
+      const d1x = bx - ax, d1z = bz - az, d2x = cx - bx, d2z = cz - bz;
+      const angle = Math.abs(Math.atan2(d1x * d2z - d1z * d2x, d1x * d2x + d1z * d2z));
+      assert.ok(angle < (Math.PI * 5) / 6, `${what}: the route reverses at point ${i} (${((angle * 180) / Math.PI).toFixed(0)}°)`);
+    }
+  }
+});
+
 test('patrolRoute_noRoadNearCentre_null', () => {
   assert.equal(patrolRoute(buildGraph(grid()), { cx: 5000, cz: 5000, r: 300 }), null);
 });
