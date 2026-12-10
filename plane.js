@@ -108,6 +108,13 @@ export function inRunwayKeep(x, z, pad = 0) {
   return Math.abs(f.cross) <= RUNWAY.width / 2 + reach && f.along >= -reach && f.along <= f.len + reach;
 }
 
+// #1677: the mown strip -- 2.5 m lanes across the width, the whole strip lighter than the meadow, even lanes brighter
+export const STRIP = { lane: 2.5, lighten: 1.1, stripe: 0.04 };
+export function laneShades(width = RUNWAY.width, cfg = STRIP) {
+  const n = Math.ceil(width / cfg.lane - 1e-9);
+  return Array.from({ length: n }, (_, k) => cfg.lighten * (1 + (k % 2 ? -cfg.stripe : cfg.stripe)));
+}
+
 // an airborne plane reaching the ground: 'crash' off the strip, too steep, banked or nose down; 'hard' when firm; else 'landed'
 export function touchdown(s, strip, cfg = PLANE) {
   if (!strip || s.vy < -cfg.crashSink || Math.abs(s.roll) > cfg.landRoll || s.pitch < cfg.noseMin) return 'crash';

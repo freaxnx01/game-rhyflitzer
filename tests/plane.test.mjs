@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
-  runwayFrame, onStrip, inRunwayKeep, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM } from '../plane.js';
+  runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -137,6 +137,16 @@ test('inRunwayKeep: the strip plus 5 m and the stand keep props off; 60 m off is
   assert.equal(inRunwayKeep(...strip(200, RUNWAY.width / 2 + 4)), true);
   assert.equal(inRunwayKeep(...strip(200, 60)), false);
   assert.equal(inRunwayKeep(...strip(200, 60), 50), true);   // a big prop's radius reaches in
+});
+
+test('laneShades: 12 lanes over the 30 m, a lighter strip with alternating mowing stripes', () => {
+  const s = laneShades(30);
+  assert.equal(s.length, 12);
+  assert.ok(s.every(v => v >= 1 && v <= 1.2), 'lighter than the meadow, never glowing');
+  for (let i = 2; i < s.length; i++) assert.equal(s[i], s[i - 2], 'period 2');
+  assert.ok(s[0] > s[1], 'even lanes brighter');
+  assert.ok(Math.abs(s.reduce((a, b) => a + b) / s.length - STRIP.lighten) < 1e-9);
+  assert.equal(laneShades(31).length, 13);   // a last, narrower lane
 });
 
 test('planeHits: inside a box footprint below its top hits; above it, bridges and switched-off boxes do not', () => {
