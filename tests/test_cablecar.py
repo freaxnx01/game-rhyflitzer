@@ -300,6 +300,38 @@ def test_j_does_nothing_while_riding_and_works_after_arrival(server):
     assert errors == []
 
 
+def test_no_pontoon_prompt_while_riding_the_cable_car(server):
+    """#1683: the line crosses the Rhine, so the cabin passes within reach of both banks mid-ride -- where the
+    HUD would otherwise show "U - Pontonbruecke bauen" in mid-air. Gated on CABLE.ride.phase === 'riding' only,
+    so the prompt and U work again once arrived."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        start_tour(page)
+        board(page, c)
+        at_south_bank = page.evaluate("() => window.__mm.cableRideSim(40)")
+        south_pontoon = page.evaluate("() => window.__mm.pontoon()")
+        at_north_bank = page.evaluate("() => window.__mm.cableRideSim(35)")
+        north_pontoon = page.evaluate("() => window.__mm.pontoon()")
+        page.evaluate("() => window.__mm.stepped(true)")
+        page.evaluate("() => window.__mm.tick(0.1)")
+        prompt_mid_ride = page.text_content("#prompt")
+        page.keyboard.press("u")
+        after_u = page.evaluate("() => window.__mm.pontoon()")
+        page.evaluate("() => window.__mm.stepped(false)")
+        page.evaluate("() => window.__mm.cableRideSim(120)")
+        arrived = page.evaluate("() => window.__mm.cablecar().phase")
+        b.close()
+    assert at_south_bank["phase"] == "riding" and -450 < at_south_bank["foot"]["z"] < -390, at_south_bank
+    assert at_north_bank["phase"] == "riding" and -650 < at_north_bank["foot"]["z"] < -600, at_north_bank
+    assert south_pontoon["prompt"] is None, south_pontoon       # within reach of the south bank, still mid-air
+    assert north_pontoon["prompt"] is None, north_pontoon        # within reach of the north bank, still mid-air
+    assert prompt_mid_ride == "", prompt_mid_ride                 # the HUD line itself stays blank
+    assert after_u["on"] is False, after_u                        # U laid no deck
+    assert arrived == "arrived", arrived
+    assert errors == []
+
+
 SHOWN = "(ids) => Object.fromEntries(ids.map(i => [i, (document.getElementById(i)?.getClientRects().length ?? 0) > 0]))"
 TOUCH_IDS = ["tStick", "tG", "tE", "tMenu", "pausebtn"]
 

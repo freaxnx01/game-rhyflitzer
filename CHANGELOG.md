@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-10 14:23` While **riding the cable car** over the Rhine, <kbd>U</kbd> no longer shows a **pontoon bridge** prompt or does anything mid-air; it works again as soon as you arrive.
+
 - `2026-12-10 14:15` In the **cable car** you now see the cabin's **floor**, walls and windows from inside; the view over the Rhine stays clear.
 
 - `2026-12-10 13:53` The cable-car station of the future tour now says how to go on: get out with <kbd>Z</kbd>, walk to the **cabin**, press <kbd>E</kbd>; on touch it names the **buttons**.
