@@ -51,7 +51,7 @@ minimap with the rest of the overlay.
 A rudimentary engine from the game's own `sound.js` (`buildEngine`, `engineStep`, `engineMix`, `applyEngine`) with the
 bulldog's sound table from `bulldog.js`, driven like `game.js` does each frame (`js/zuerich-sound.js`). The input is the
 car's speed in km/h, the throttle (W, ↑, Space, N) and the smoothed acceleration, as the game's `engineInput`; `air`,
-`fly`, `dead`, `off` and `climb` are neutral (the PoC has none of them). The audio context starts on the first key or
+`fly`, `dead` and `climb` are neutral (the PoC has none of them); `off` is true while flying (#1779): the parked car's engine and tyre roll fade out and come back on landing (`__poc.state().engineMuted`). The audio context starts on the first key or
 pointer press and is suspended while the tab is hidden. No sound off switch, no horn, no crash sounds.
 
 ## Bridges

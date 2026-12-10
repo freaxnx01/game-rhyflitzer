@@ -32,3 +32,18 @@ test('engineInput_passesGasAndNitro', () => {
   assert.equal(input.gas, 1);
   assert.equal(input.nitro, 1);
 });
+
+test('engineInput_off_isPassedOnAndDefaultsToFalse', () => {   // #1779
+  assert.equal(createEngineInput()({ speed: 5, gas: 1, nitro: 0, off: true }, 0.05).off, true);
+  assert.equal(createEngineInput()({ speed: 5, gas: 1, nitro: 0 }, 0.05).off, false);
+});
+
+test('engineMix_offInput_isSilent', async () => {   // #1779: what sound.js does with the flag
+  const { engineMix } = await import('../sound.js');
+  const { BULLDOG } = await import('../bulldog.js');
+  const input = createEngineInput()({ speed: 20, gas: 1, nitro: 1, off: true }, 0.05);
+  const mix = engineMix({ rpm: 4000, gear: 2, shift: 0, load: 1, drift: 0 }, input, BULLDOG.sound.engine);
+  assert.equal(mix.gain, 0);
+  assert.equal(mix.road, 0);
+  assert.equal(mix.hiss, 0);
+});

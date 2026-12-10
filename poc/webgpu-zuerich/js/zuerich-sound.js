@@ -8,7 +8,7 @@ import { createEngineInput } from './zuerich-sound-input.js';
 const MASTER_GAIN = 0.5;
 
 /**
- * `car` gives `speed` (m/s, forward positive); `gas` and `nitro` come from `readInput()` (0 or 1). Returns `update(dt)`
+ * `car` gives `speed` (m/s, forward positive); `gas` and `nitro` come from `readInput()` (0 or 1), `off` (#1779) silences the engine. Returns `update(dt)`
  * for the frame loop and `state` ('off' before the first press, 'running' after, 'paused' while the tab is hidden).
  */
 export function createSound(car, readInput, target = window) {
@@ -18,6 +18,7 @@ export function createSound(car, readInput, target = window) {
   const idleEngineState = () => ({ rpm: BULLDOG.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 });
   let engineState = idleEngineState();
   let paused = false;
+  let muted = false;
 
   function start() {
     if (context) return;
@@ -59,8 +60,11 @@ export function createSound(car, readInput, target = window) {
       if (!context) return 'off';
       return paused ? 'paused' : 'running';
     },
+    /** #1779: true while the engine is switched off for the flight (`readInput().off`). */
+    get muted() { return muted; },
     update(dt) {
       const input = nextInput({ speed: car.speed, ...readInput() }, dt);
+      muted = input.off;
       if (!context) return;
       engineState = engineStep(engineState, input, BULLDOG.sound, dt);
       applyEngine(engine, engineMix(engineState, input, BULLDOG.sound.engine), context.currentTime);
