@@ -160,24 +160,24 @@ const polylineLength = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hy
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // The piece (oriented to start at the chain's end) whose nearer end joins `end`, or null.
-function nextPiece(pieces, used, end) {
+function nextPiece(pieces, used, end, maxGap) {
   let best = null;
   pieces.forEach((pts, k) => {
     if (used.has(k)) return;
     const forward = distance(end, pts[0]);
     const backward = distance(end, pts[pts.length - 1]);
     const gap = Math.min(forward, backward);
-    if (gap <= JOIN_GAP && (!best || gap < best.gap)) best = { k, gap, pts: forward <= backward ? pts : [...pts].reverse() };
+    if (gap <= maxGap && (!best || gap < best.gap)) best = { k, gap, pts: forward <= backward ? pts : [...pts].reverse() };
   });
   return best;
 }
 
-function chainFrom(pieces, seed) {
+function chainFrom(pieces, seed, maxGap) {
   const used = new Set([seed]);
   let chain = [...pieces[seed]];
   for (const reversed of [false, true]) {
     if (reversed) chain.reverse();
-    for (let next = nextPiece(pieces, used, chain[chain.length - 1]); next; next = nextPiece(pieces, used, chain[chain.length - 1])) {
+    for (let next = nextPiece(pieces, used, chain[chain.length - 1], maxGap); next; next = nextPiece(pieces, used, chain[chain.length - 1], maxGap)) {
       used.add(next.k);
       chain.push(...(next.gap === 0 ? next.pts.slice(1) : next.pts));
     }
@@ -187,14 +187,15 @@ function chainFrom(pieces, seed) {
 
 /**
  * #1551: the longest chain of the pieces of the street `name` joined end to end (gaps of at most 1 m): [[x, z], ...], [] for an unknown
- * name. `roads` are { n, pts: [[x, z], ...] }; the page turns map.json's flat `p` into pairs first.
+ * name. `roads` are { n, pts: [[x, z], ...] }; the page turns map.json's flat `p` into pairs first. `maxGap` (m, default 1) is how far
+ * apart two pieces' ends may be and still join: a street with dual carriageways and junction gaps (Badenerstrasse) needs about 60.
  */
-export function streetPath(roads, name) {
+export function streetPath(roads, name, maxGap = JOIN_GAP) {
   const pieces = roads.filter((road) => road.n === name && road.pts.length >= 2).map((road) => road.pts);
   let best = [];
   let bestLength = -1;
   for (let seed = 0; seed < pieces.length; seed++) {
-    const chain = chainFrom(pieces, seed);
+    const chain = chainFrom(pieces, seed, maxGap);
     const length = polylineLength(chain);
     if (length > bestLength) {
       best = chain;

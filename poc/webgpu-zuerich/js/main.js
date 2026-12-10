@@ -737,8 +737,8 @@ async function initApp() {
       const point = new THREE.Vector3(x, y, z).project(camera);
       return { x: (point.x + 1) / 2 * window.innerWidth, y: (1 - point.y) / 2 * window.innerHeight, ahead: point.z < 1 };
     },
-    /** #1551: the longest chain of the street `name`'s pieces in map.json (all of the frame's roads), as points. */
-    streetPath: (name) => loadMapRoads().then((roads) => streetPath(roads, name)),
+    /** #1551: the longest chain of the street `name`'s pieces in map.json (all of the frame's roads), as points; `maxGap` (m, default 1) joins pieces further apart. */
+    streetPath: (name, maxGap) => loadMapRoads().then((roads) => streetPath(roads, name, maxGap)),
     /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default), in every loaded tile. */
     parkTreeShadows: (on) => detailGroups().forEach((group) => group.getObjectByName('tile-trees')?.userData.setRealShadows(on)),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention) through teleport; resolves once it stands there. */
@@ -767,6 +767,11 @@ async function initApp() {
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
       memory: () => ({ ...renderer.info.memory }),
+      /** Debug only (#1551): hides or shows the detail layer of tile `id` (the seam test's negative control: a tile left out shows the sky). */
+      hideDetail: (id, hidden) => {
+        const group = layers.detail.get(id);
+        if (group) group.visible = !hidden;
+      },
       /** #1551: whether the far city's mesh of tile `id` is drawn (the tile's buildings layer is not fully there). */
       farShown: (id) => farMeshes.get(id)?.visible === true,
       /** #1551: whether box k of tile `id` in the far city is drawn (a landmark's replaced building's box is not). */

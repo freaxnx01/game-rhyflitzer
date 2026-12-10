@@ -8,10 +8,10 @@
 export const STEP_WORK = Object.freeze({
   vertex: 8000,      // vertices copied or written into a geometry's arrays (positions, colours, cells)
   normal: 24000,     // triangles whose normal is added to their vertices, or vertices normalised (vertexNormalSteps)
-  triangle: 2500,    // triangles sorted into chunks (chunkSurface)
+  triangle: 1000,    // triangles sorted into chunks (chunkSurface)
   sample: 1500,      // terrain heights looked up
-  colour: 250,       // ground colours found (forest, park, pavement and field lookups of one vertex)
-  segment: 24000,    // track segments tested for the distance to the nearest track (the rail bed)
+  colour: 100,       // ground colours found (forest, park, pavement and field lookups of one vertex)
+  segment: 6000,     // track segments tested for the distance to the nearest track (the rail bed)
   cell: 1500,        // grid cells keyed or clipped (the rail bed)
   point: 1200,       // polyline points offset or indexed (rails, slabs, pavement lines, the bed's track index)
   sleeper: 5000,     // sleepers placed and composed into an instance matrix

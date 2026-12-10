@@ -26,6 +26,7 @@ SETTLE_MS = 5000
 # before each of the three runs. The earlier single-window median runs (18, 14, 8, 20.5, 13, 18.5) show the contention.
 FPS_BASELINE_LIMMATQUAI = 24.5
 FPS_THRESHOLD = 0.85   # share of the baseline the tiled page must hold (best-of-3 windows, GPU browser shared with CI)
+FALLBACK_THRESHOLD = 0.9   # the brief's share for the rb=1000 fallback (the 0.85 ruling was for the shared-browser fps check only)
 MAX_BUILD_MS = 25      # one frame's tile building at real fps (budget 4 ms, a step may overshoot it once)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("PW_CDP_ENDPOINT"), reason="needs the GPU browser (set PW_CDP_ENDPOINT)")
@@ -213,34 +214,23 @@ def test_drive_across_tile_edge_sihlstrasse_no_step(gpu_browser):
     assert findings(samples) == [], samples["snaps"]
 
 
-def badenerstrasse_route(from_xz, to_x, gap=60):
-    """Badenerstrasse from `from_xz` westward, until x < to_x: the pieces of map.json (dual carriageways, gaps at the junctions) chained
-    westward with joins up to `gap` m. streetPath() keeps to gaps of 1 m, which splits the street into pieces of about 1 km."""
-    roads = json.loads((DATA_DIR / "map.json").read_text(encoding="utf-8"))["roads"]
-    pieces = [[[r["p"][2 * i], r["p"][2 * i + 1]] for i in range(len(r["p"]) // 2)] for r in roads if r["n"] == "Badenerstrasse"]
-    pieces = [p for p in pieces if len(p) >= 2]
-    dist = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
-    _, first, end = min((dist(p[e], from_xz), i, e) for i, p in enumerate(pieces) for e in (0, -1))
-    used = {first}
-    route = list(pieces[first] if end == 0 else pieces[first][::-1])
-    while route[-1][0] > to_x:
-        candidates = [(dist(route[-1], q[0]), i, q) for i, p in enumerate(pieces) if i not in used
-                      for q in (p, p[::-1]) if dist(route[-1], q[0]) <= gap and q[-1][0] < q[0][0] - 1]
-        if not candidates:
-            break
-        _, i, q = min(candidates, key=lambda c: c[0])
-        used.add(i)
-        route += q
-    return route
+BADENER_GAP = 60   # m: Badenerstrasse's pieces (dual carriageways, junctions) join at gaps up to 56 m
+
+
+def westbound(chain):
+    """The chain from its easternmost vertex to its west end: streetPath's chain goes up one carriageway and back down the other."""
+    east = max(range(len(chain)), key=lambda k: chain[k][0])
+    run = chain[:east + 1][::-1]
+    return run if run[-1][0] < run[0][0] else chain[east:]
 
 
 def test_drive_badenerstrasse_streams(gpu_browser):
-    # Stauffacher west to Altstetten at 6x: the streamer keeps up, the car always stands on a loaded tile
+    # Badenerstrasse from the east end of its longest chain (Albisriederplatz; streetPath's pieces stop 56 m short of the road to
+    # Stauffacher) west to Altstetten at 6x: the streamer keeps up, the car always stands on a loaded tile
     page = open_gpu_page(gpu_browser)
-    route = badenerstrasse_route((-1100, -125), -4000)
+    route = westbound(page.evaluate("(gap) => window.__poc.streetPath('Badenerstrasse', gap)", BADENER_GAP))
     length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:]))
     assert length >= 2500 and route[-1][0] < -4000, (length, route[-1])
-    assert street(page, "Badenerstrasse"), "streetPath knows Badenerstrasse"
     samples = sampled_drive(page, route, 6)
     tiles = tile_changes(samples)
     print(f"\nDRIVE_BADENER length {length:.0f} m tiles {len(set(tiles))} {tiles} frames {len(samples['ys'])} queued<= {max(samples['queued'])} "
@@ -278,25 +268,36 @@ def test_teleport_zoo_then_altstetten(gpu_browser):
 
 FADE_SAMPLER = """() => {
   const s = window.__fades = { before: new Set(window.__poc.tiles.loaded), seen: {}, stop: false };
+  let last = performance.now();
   const tick = (now) => {
+    const gap = now - last;
+    last = now;
     for (const id of window.__poc.tiles.loaded) {
       if (s.before.has(id)) continue;
       const f = window.__poc.tiles.fade(id);
-      (s.seen[id] ??= []).push([now, f.detail, f.buildings]);
+      (s.seen[id] ??= []).push([now, f.detail, f.buildings, gap]);
     }
     if (!s.stop) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }"""
+FIRST_FRAME_FADE = 0.3     # a layer first seen above this has not faded in from 0 in view, unless the frame before it was a stall
+STALL_MS = 250             # a frame gap this long means the page was blocked: the start of the fade may have gone by unsampled
+MIN_FADE_SECONDS = 0.4     # the fade is 0.5 s
+MIN_MEASURED_SHARE = 0.8   # of the new tiles, per layer
 
 
-def fade_seconds(rows, layer):
-    """Seconds from the first frame the layer shows (> 0) to the first frame it is 1, or None if the sampler missed either end."""
-    shown = next((r for r in rows if r[layer] > 0), None)
+def fade_outcome(rows, layer):
+    """('measured', seconds) from the first frame the layer shows (> 0) to the first frame it is 1, ('popped', first value) where it
+    first shows above FIRST_FRAME_FADE after a normal frame, ('skipped', why) where the sampler cannot tell."""
+    k = next((n for n, r in enumerate(rows) if r[layer] > 0), None)
     full = next((r for r in rows if r[layer] >= 1), None)
-    if not shown or not full or shown[layer] > 0.3:
-        return None
-    return (full[0] - shown[0]) / 1000
+    if k is None or full is None:
+        return "skipped", "never shown" if k is None else "never full"
+    first = rows[k]
+    if first[layer] > FIRST_FRAME_FADE:
+        return ("skipped", f"stall {first[3]:.0f} ms") if first[3] >= STALL_MS else ("popped", first[layer])
+    return "measured", (full[0] - first[0]) / 1000
 
 
 def test_no_pop_in_after_a_teleport(gpu_browser):
@@ -305,13 +306,17 @@ def test_no_pop_in_after_a_teleport(gpu_browser):
     page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose("Zoo Zürich"))
     page.evaluate("() => window.__poc.waitTiles()")
     seen = page.evaluate("() => { window.__fades.stop = true; return window.__fades.seen; }")
-    detail = {t: fade_seconds(rows, 1) for t, rows in seen.items()}
-    buildings = {t: fade_seconds(rows, 2) for t, rows in seen.items()}
-    print(f"\nFADE new tiles {len(seen)} detail {detail} buildings {buildings}")
-    measured = [v for v in detail.values() if v is not None]
-    assert measured, (seen.keys(), detail)
-    assert min(measured) >= 0.4, detail
-    assert all(v >= 0.4 for v in buildings.values() if v is not None), buildings
+    assert seen, "the teleport added no tiles"
+    for layer, name in ((1, "detail"), (2, "buildings")):
+        outcomes = {t: fade_outcome(rows, layer) for t, rows in seen.items()}
+        measured = {t: v for t, (kind, v) in outcomes.items() if kind == "measured"}
+        popped = {t: v for t, (kind, v) in outcomes.items() if kind == "popped"}
+        skipped = {t: v for t, (kind, v) in outcomes.items() if kind == "skipped"}
+        print(f"\nFADE {name}: new tiles {len(seen)} measured {len(measured)} min {min(measured.values(), default=0):.3f} s "
+              f"max {max(measured.values(), default=0):.3f} s popped {popped} skipped {skipped}")
+        assert popped == {}, f"{name} layers that appeared without fading in: {popped}"
+        assert len(measured) >= MIN_MEASURED_SHARE * len(seen), f"only {len(measured)} of {len(seen)} {name} fades measured: {skipped}"
+        assert all(v >= MIN_FADE_SECONDS for v in measured.values()), f"{name} fades: {measured}"
 
 
 # ---- the far city, the buildings fallback and the seams ----
@@ -349,52 +354,85 @@ def test_fallback_buildings_distance_1km_keeps_fps(gpu_browser):
         page.context.close()
     print(f"\nFPS default {medians['default']} rb=1000 {medians['rb1000']} baseline {FPS_BASELINE_LIMMATQUAI}")
     assert medians["rb1000"] >= 0.95 * medians["default"], medians
-    assert medians["rb1000"] >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, medians
+    assert medians["rb1000"] >= FALLBACK_THRESHOLD * FPS_BASELINE_LIMMATQUAI, medians
 
 
 SEAM_EDGES = [("limmatquai", 16, -128), ("altstetten", -3876, -1628), ("fluntern", 624, -628)]
 HIDE_HUD = ".hud, #loading-overlay { visibility: hidden !important; }"
-SKY_TOLERANCE = 22      # per channel, against the sky's mean colour
-SKY_MAX_SHARE = 0.005   # of the window's pixels
+SKY_SLACK = 4         # per channel, beyond the sky's own spread in the reference shot
+SKY_MAX_PIXELS = 0    # a gap between tiles shows the sky for whole rows of pixels: none is allowed
 
 
 def screenshot_pixels(page, clip=None):
     return Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
 
 
-def sky_reference(page):
-    """The sky's colour below the horizon: the view straight down from outside the frame, where there is no ground."""
+def sky_range(page):
+    """The sky's colour below the horizon, per channel (min, max) over the view straight down from outside the frame, where there is
+    no ground. The sky is blue-grey (blue above red by about 18): pale grey ground, roofs and roads do not match its hue."""
     page.evaluate("() => window.__poc.lookFrom({ x: 6000, y: 150, z: 0 }, { x: 6000, y: 0, z: 60 })")
     page.wait_for_timeout(3000)
     image = screenshot_pixels(page, {"x": 560, "y": 340, "width": 800, "height": 400})
     page.evaluate("() => window.__poc.lookFrom(null, null)")
-    pixels = list(image.getdata())
-    return tuple(sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+    bounds = [image.getdata(band=c) for c in range(3)]
+    return [(min(band) - SKY_SLACK, max(band) + SKY_SLACK) for band in bounds]
 
 
-def sky_pixels(image, reference):
-    return sum(1 for p in image.getdata() if all(abs(p[c] - reference[c]) <= SKY_TOLERANCE for c in range(3)))
+def sky_pixels(image, bounds):
+    """The pixels inside every channel's sky range, whose blue exceeds red as the sky's does."""
+    (rlo, rhi), (glo, ghi), (blo, bhi) = bounds
+    return sum(1 for r, g, b in image.getdata() if rlo <= r <= rhi and glo <= g <= ghi and blo <= b <= bhi and b > r + 6)
 
 
-def test_seam_shows_no_sky_between_tiles(gpu_browser):
-    page = open_gpu_page(gpu_browser)
+def seam_window(page, x, z):
+    ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [x, z])
+    at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", [x, ground, z])
+    assert at["ahead"], (x, z, at)
+    left, top = max(0, round(at["x"]) - 200), max(0, round(at["y"]) - 100)
+    return {"x": left, "y": top, "width": min(1920, left + 400) - left, "height": min(1080, top + 200) - top}
+
+
+def open_vogelschau_page(browser):
+    page = open_gpu_page(browser)
     page.add_style_tag(content=HIDE_HUD)
     page.keyboard.press("KeyV")
     page.keyboard.press("KeyV")
     assert page.evaluate("() => window.__poc.state().camera") == "Vogelschau"
-    reference = sky_reference(page)
-    print(f"\nSEAM sky reference {tuple(round(c) for c in reference)}")
+    return page
+
+
+def go_to_edge(page, x, z):
+    page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": 0})
+    page.evaluate("() => window.__poc.waitTiles()")
+    page.wait_for_timeout(3000)
+
+
+def test_seam_shows_no_sky_between_tiles(gpu_browser):
+    page = open_vogelschau_page(gpu_browser)
+    bounds = sky_range(page)
+    print(f"\nSEAM sky range {bounds}")
     for name, x, z in SEAM_EDGES:
-        page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": 0})
-        page.evaluate("() => window.__poc.waitTiles()")
-        page.wait_for_timeout(3000)
-        ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [x, z])
-        at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", [x, ground, z])
-        assert at["ahead"], (name, at)
-        left, top = max(0, round(at["x"]) - 200), max(0, round(at["y"]) - 100)
-        clip = {"x": left, "y": top, "width": min(1920, left + 400) - left, "height": min(1080, top + 200) - top}
+        go_to_edge(page, x, z)
+        clip = seam_window(page, x, z)
         window = screenshot_pixels(page, clip)
-        sky = sky_pixels(window, reference)
+        sky = sky_pixels(window, bounds)
         print(f"SEAM {name}: window {clip} sky pixels {sky} of {window.width * window.height} maxBuildMs {max_build_ms(page)}")
         assert window.width * window.height >= 40000, (name, clip)
-        assert sky <= SKY_MAX_SHARE * window.width * window.height, (name, sky)
+        assert sky <= SKY_MAX_PIXELS, (name, sky)
+
+
+def test_seam_check_fires_when_a_tile_is_missing(gpu_browser):
+    # the negative control: with the detail layer of the tile south of the edge z = -128 left out, the window shows the sky
+    page = open_vogelschau_page(gpu_browser)
+    bounds = sky_range(page)
+    name, x, z = SEAM_EDGES[0]
+    go_to_edge(page, x, z)
+    clip = seam_window(page, x, z)
+    assert sky_pixels(screenshot_pixels(page, clip), bounds) == 0
+    page.evaluate("(id) => window.__poc.tiles.hideDetail(id, true)", "8_5")
+    page.wait_for_timeout(1500)
+    window = screenshot_pixels(page, clip)
+    window.save(os.environ.get("SEAM_CONTROL_PNG", os.devnull), format="PNG")
+    sky = sky_pixels(window, bounds)
+    print(f"\nSEAM control (tile 8_5 hidden): sky pixels {sky} of {window.width * window.height}")
+    assert sky >= 0.05 * window.width * window.height, sky

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { TLM_RAIL_TOP, nearestOnPolyline, polylineLength, profileY } from '../world.js';
-import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { FIXTURE_GRID, TILE, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
@@ -671,5 +671,35 @@ for (const [name, build] of [['railStrips', railStrips], ['railHeads', railHeads
     assert.ok(whole > 10);
     // relative: a cut end is square where the whole track has a mitre joint, a few mm2 per cut
     assert.ok(Math.abs(total(cutTracks) - whole) / whole < 1e-5, `${total(cutTracks)} vs ${whole}`);
+  });
+}
+
+// #1551 Task 25 fix round 1: in the dense Altstetten yards (2_1: 163 tracks, 1_1: 165; 3_1 has single tracks of 3 000+ points, one report of up to 4.6 steps, left as it was) single bed steps took 20-90 ms in the GPU
+// browser, with the 24 000 segment tests a step then allowed (each cell's four corners and bisected edges were one report). The
+// real tiles' data, no clock: a step's counted work stays within one step plus the report that crossed it, and the bed's distance
+// tests are reported in pieces (corners, then each triangle), never a whole cell at once.
+for (const id of ['2_1', '1_1']) {
+  test(`railTile_denseYard_${id}_stepsAreBoundedByWork`, () => {
+    const data = JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.json`, import.meta.url)));
+    const [i, j] = id.split('_').map(Number);
+    const box = tileBox(i, j, TILE);
+    const view = { heightAt: () => 0 };
+    const steps = railTileSteps(data.rail, view, stubCache(), j * TILE.cols + i, box, fakeLib);
+    let count = 0;
+    let segments = 0;
+    let mostSegments = 0;
+    for (let step = null; !step?.done; count++) {
+      resetStepTally();
+      step = steps.next();
+      const units = JSON.stringify(stepTally.units);
+      assert.ok(stepTally.largest <= 2, `${id} step ${count}: one report of ${stepTally.largest} steps (${units})`);
+      assert.ok(stepTally.load <= 1 + stepTally.largest, `${id} step ${count}: ${stepTally.load} steps of work (${units})`);
+      const tested = stepTally.units.segment ?? 0;
+      segments += tested;
+      mostSegments = Math.max(mostSegments, tested);
+    }
+    assert.ok(data.rail.tracks.length >= 100, `${data.rail.tracks.length} tracks: a dense yard`);
+    assert.ok(segments > 4 * STEP_WORK.segment, `${segments} distance tests: the bed is worked on`);
+    assert.ok(mostSegments <= 2 * STEP_WORK.segment, `${mostSegments} distance tests in one step (a step is ${STEP_WORK.segment})`);
   });
 }

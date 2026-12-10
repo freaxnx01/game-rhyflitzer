@@ -416,3 +416,15 @@ test('stats_listFailedDetailLayers', async () => {
   const { s } = await failingRun({ detail: '1_0' });
   assert.deepEqual(s.streamer.stats().failed, ['1_0']);
 });
+
+test('resetMaxBuildMs_startsTheMaximumAfresh', async () => {
+  const s = setup({ steps: 10, stepMs: 1 });
+  s.streamer.update({ x: 250, z: 250 });
+  await flush();
+  s.streamer.tick(6);
+  assert.equal(s.streamer.stats().maxBuildMs, 6);
+  s.streamer.resetMaxBuildMs();
+  assert.equal(s.streamer.stats().maxBuildMs, 0);
+  s.streamer.tick(2);
+  assert.equal(s.streamer.stats().maxBuildMs, 2, 'the maximum counts again from the reset');
+});

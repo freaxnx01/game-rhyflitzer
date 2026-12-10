@@ -724,6 +724,13 @@ function* bedCellSteps(tracks, origin, reach) {
   return cells;
 }
 
+// The segments tested since the last report (the bed's unit of work), and the count starts again.
+function takeTested(segments) {
+  const tested = segments.tested;
+  segments.tested = 0;
+  return tested;
+}
+
 function cellInBox(origin, i, j, box) {
   const x = origin.x0 + (i + 0.5) * TRACK.bedCell, z = origin.z0 + (j + 0.5) * TRACK.bedCell;
   return x >= box.x0 && x < box.x1 && z >= box.z0 && z < box.z1;
@@ -829,11 +836,14 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     if (box && !cellInBox(origin, i, j, box)) continue;
     segments.tested = 0;
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
-    if (Math.max(a.inside, b.inside, c.inside, d.inside) >= 0) {
-      clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
-      clipTriangle([b, c, d]);
-    }
-    if (spendEach({ cell: 1, segment: segments.tested })) yield;
+    // in a dense yard one cell's distance tests (4 corners, up to 6 bisected edges) fill several steps: counted and yielded at each of
+    // the three stages (corners, first triangle, second triangle), the segments tested so far reported at once
+    if (spendEach({ cell: 1, segment: takeTested(segments) })) yield;
+    if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
+    clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
+    if (spend('segment', takeTested(segments))) yield;
+    clipTriangle([b, c, d]);
+    if (spend('segment', takeTested(segments))) yield;
   }
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }

@@ -124,3 +124,15 @@ test('streetPath_chainsPieces', () => {
 test('streetPath_unknownName_givesAnEmptyPath', () => {
   assert.deepEqual(streetPath(world.roads, 'Nirgendwostrasse'), []);
 });
+
+test('streetPath_maxGap_joinsPiecesFurtherApart', () => {
+  const roads = [
+    { n: 'Teststrasse', pts: [[0, 0], [100, 0]] },
+    { n: 'Teststrasse', pts: [[130, 0], [230, 0]] },   // 30 m beyond the first piece's end
+    { n: 'Teststrasse', pts: [[500, 0], [600, 0]] }
+  ];
+  assert.equal(pathLength(streetPath(roads, 'Teststrasse')), 100, 'the default gap of 1 m keeps the pieces apart');
+  const chain = streetPath(roads, 'Teststrasse', 30);
+  assert.equal(pathLength(chain), 230, 'a gap of 30 m joins them; the piece 270 m away stays out');
+  assert.deepEqual([chain[0], chain.at(-1)].sort((a, b) => a[0] - b[0]), [[0, 0], [230, 0]]);
+});
