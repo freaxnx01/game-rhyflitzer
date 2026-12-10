@@ -115,7 +115,7 @@ export function createStreamer({
       const detailShown = detail.get(layer.id)?.state === 'shown';
       const out = !detailShown || remove.includes(layer.id);
       if (out && layer.state === 'shown') hide(layer);
-      else if (out && layer.state === 'queued') forget(buildings, layer);
+      else if (out && (layer.state === 'queued' || layer.state === 'failed')) forget(buildings, layer);
       else if (!out && layer.state === 'hiding' && distanceOf(layer.id) <= plan.buildingsLoad) startFade(layer, +1);
     }
   }
@@ -226,16 +226,30 @@ export function createStreamer({
     }
   }
 
+  // One step of a build job, or null when it threw: the layer is then failed like a failed fetch (logged, the tile stays coarse
+  // or keeps its far city, no retry until it leaves the unload distance) and a half-added tile leaves the world again.
+  function runStep(layer, steps) {
+    try {
+      return steps.next();
+    } catch (error) {
+      console.warn(`Zürich streamer: the ${layer.kind} layer of tile ${layer.id} failed to build and stays out.`, error);
+      layer.state = 'failed';
+      layer.files = null;
+      if (layer.kind === 'detail' && world.tile(layer.id)) world.removeTile(layer.id);
+      return null;
+    }
+  }
+
   function build(budget) {
     const start = now();
     while (now() - start < budget) {
       current ??= nextJob();
       if (!current) break;
-      const step = current.steps.next();
-      if (!step.done) continue;
-      const { layer } = current;
+      const { layer, steps } = current;
+      const step = runStep(layer, steps);
+      if (step && !step.done) continue;
       current = null;
-      finish(layer, step.value);
+      if (step) finish(layer, step.value);
     }
     lastBuildMs = now() - start;
     if (Number.isFinite(budget)) maxBuildMs = Math.max(maxBuildMs, lastBuildMs);

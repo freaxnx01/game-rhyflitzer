@@ -16,7 +16,7 @@ function gridIds(grid) {
   return ids;
 }
 
-function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame } = {}) {
+function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {} } = {}) {
   const clock = { t: 0 };
   const log = { fetched: [], built: [], added: [], removed: [], disposed: [], maxInFlight: 0 };
   const pending = new Map();
@@ -34,13 +34,18 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
     log.built.push(`${kind} ${record.id}`);
     for (let k = 0; k < steps; k++) {
       clock.t += stepMs;
+      if (k === 1 && throwIn[kind] === record.id) throw new Error(`${kind} ${record.id} broke`);
       yield;
     }
     return { kind, id: record.id };
   };
   const tiles = new Map();
   const world = {
-    addTile(id, files) { log.added.push(id); tiles.set(id, { id, files }); },
+    addTile(id, files) {
+      if (throwIn.addTile === id) throw new Error(`addTile ${id} broke`);
+      log.added.push(id);
+      tiles.set(id, { id, files });
+    },
     removeTile(id) { log.removed.push(id); tiles.delete(id); },
     tile: (id) => tiles.get(id) ?? null,
     loadedIds: () => [...tiles.keys()]
@@ -51,12 +56,19 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
     get: (id, layer) => values.get(`${id} ${layer}`) ?? 0
   };
   const scene = new Set();
-  const sceneApi = { add: (object) => scene.add(object), remove: (object) => scene.delete(object) };
+  const sceneApi = {
+    add: (object) => { assert.ok(object, 'scene.add got a group'); scene.add(object); },
+    remove: (object) => scene.delete(object)
+  };
   const coarseMeshes = new Map(gridIds(grid).map((id) => [id, { visible: true }]));
   const farCity = new Map(gridIds(grid).map((id) => [id, { visible: true }]));
   const streamer = createStreamer({
     world, grid, distances, fetchTile, buildTile: generator('detail'), buildTileBuildings: generator('buildings'),
-    disposeTile: (group) => log.disposed.push(`${group.kind} ${group.id}`), scene: sceneApi, coarseMeshes, farCity, fade,
+    disposeTile: (group) => {
+      assert.ok(group, 'disposeTile got a group');
+      log.disposed.push(`${group.kind} ${group.id}`);
+    },
+    scene: sceneApi, coarseMeshes, farCity, fade,
     now: () => clock.t, ...(parallel ? { parallel } : {}), ...(removePerFrame ? { removePerFrame } : {})
   });
   const inScene = (kind, id) => [...scene].some((group) => group.kind === kind && group.id === id);
@@ -315,4 +327,57 @@ test('reenter_whileFadingOut_fadesBackIn', async () => {
   assert.deepEqual(s.log.removed, []);
   assert.equal(s.fade.get('0_0', 'detail'), 1);
   assert.equal(s.log.fetched.length, 1, 'not fetched again');
+});
+
+// A failing build is logged and leaves its tile coarse; the streamer keeps building the rest.
+async function failingRun(throwIn) {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(4), throwIn });
+    s.streamer.update({ x: 250, z: 250 });
+    await settle(s);
+    return { s, warnings };
+  } finally {
+    console.warn = warn;
+  }
+}
+
+test('buildThrows_tileStaysCoarse', async () => {
+  const { s, warnings } = await failingRun({ detail: '1_0' });
+  assert.equal(warnings.length, 1, 'the failure is logged');
+  assert.deepEqual([...s.streamer.stats().loaded].sort(), ['0_0', '2_0', '3_0'], 'the other tiles still build');
+  assert.ok(!s.inScene('detail', '1_0'));
+  assert.deepEqual(s.world.loadedIds().sort(), ['0_0', '2_0', '3_0'], 'the half-built tile left the world again');
+  assert.equal(s.coarseMeshes.get('1_0').visible, true);
+  assert.equal(s.streamer.stats().building, null);
+  assert.equal(s.log.built.filter((b) => b === 'detail 1_0').length, 1, 'no retry while it stays in range');
+  s.streamer.update({ x: 1e6, z: 1e6 });
+  await settle(s);
+  assert.equal(s.scene.size, 0);
+  assert.deepEqual(s.world.loadedIds(), []);
+  assert.ok(!s.log.disposed.includes('detail 1_0'), 'nothing to dispose for the failed tile');
+});
+
+test('addTileThrows_tileStaysCoarse', async () => {
+  const { s, warnings } = await failingRun({ addTile: '2_0' });
+  assert.equal(warnings.length, 1);
+  assert.deepEqual([...s.streamer.stats().loaded].sort(), ['0_0', '1_0', '3_0']);
+  assert.deepEqual(s.world.loadedIds().sort(), ['0_0', '1_0', '3_0']);
+  assert.ok(!s.log.built.includes('detail 2_0'), 'the builder never ran');
+  assert.equal(s.coarseMeshes.get('2_0').visible, true);
+});
+
+test('buildingsThrow_detailStays', async () => {
+  const { s, warnings } = await failingRun({ buildings: '0_0' });
+  assert.equal(warnings.length, 1);
+  assert.ok(s.inScene('detail', '0_0'), 'the tile keeps its detail');
+  assert.ok(!s.inScene('buildings', '0_0'));
+  assert.equal(s.farCity.get('0_0').visible, true, 'its far city stands in');
+  assert.deepEqual(s.streamer.stats().layers, { detail: 4, buildings: 3 });
+  s.streamer.update({ x: 1e6, z: 1e6 });
+  await settle(s);
+  assert.equal(s.scene.size, 0);
+  assert.deepEqual(s.world.loadedIds(), []);
 });
