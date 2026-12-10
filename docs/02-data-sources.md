@@ -1,6 +1,6 @@
 # Data sources
 
-Strategy: **OSM for structure** (roads, water, land use), **swisstopo and LGL for terrain and heights**, buildings from OSM footprints with measured heights (swissSURFACE3D on the Swiss side, DSM on the German side); **SWISSIMAGE** as colour reference and ortho ground, planned per #1338. Everything is converted once by a preprocessing script into an own tile format. The by-country table, with licence per source, is in [Data sources by country](13-data-sources-by-country.md); this page is the older strategy text.
+Strategy: **OSM for structure** (roads, water, land use), **swisstopo and LGL for terrain and heights**, buildings from OSM footprints, with heights measured from swissSURFACE3D on the Swiss side only (`pipeline/building_heights.py`; German buildings keep OSM or default heights); **SWISSIMAGE** as colour reference and ortho ground, planned per #1338. Everything is converted once by a preprocessing script into an own tile format. The by-country table, with licence per source, is in [Data sources by country](13-data-sources-by-country.md); this page is the older strategy text.
 
 ## OpenStreetMap
 
