@@ -148,8 +148,8 @@ export const PLANE_VIEWS = [{ k: 'chase', nameKey: 'camChase' }, { k: 'near', na
 // the chase-like views as heliChaseFrom / heliChaseStep configs: close over the tail, the chase cam, and a lazy drone high behind
 export const PLANE_CAMS = {
   chase: PLANE_CAM,
-  near: { camDist: 6, camH: 1.8, camAhead: 4, camUp: 1.6, camRate: 8.5, camSpeedRate: 3 },
-  drone: { camDist: 28, camH: 14, camAhead: 6, camUp: 0, camRate: 2.5, camSpeedRate: 3 },
+  near: { camDist: 6.5, camH: 2.4, camAhead: 4, camUp: 1.8, camRate: 8.5, camSpeedRate: 3 },
+  drone: { camDist: 22, camH: 10, camAhead: 6, camUp: 0, camRate: 2.5, camSpeedRate: 3 },
 };
 // the side view: metres to the plane's left, metres up, the aim point's height over the plane, the ease rate (1/s)
 export const PLANE_SIDE = { off: 13, up: 2.4, aimUp: 1.4, rate: 6 };

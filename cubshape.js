@@ -42,17 +42,19 @@ const rounded = ([a, b]) => [a.map(v => Math.round(v * 1000) / 1000), b];
 // coaming ahead, the cabin frame as round bars, the struts beside the cabin and the wing's edge overhead. Boxes as x, y
 // ranges and a width w across; bars as [from, to] point pairs.
 export const COCKPIT = {
-  panel: { x0: 0.7, x1: 0.95, y0: 1.38, y1: 1.56, w: 0.7 },
-  coaming: { x0: 0.6, x1: 1.0, y0: 1.56, y1: 1.62, w: 0.74 },
-  wing: { x0: WING.x0, x1: WING.x1, y0: CUB.wingY - WING.t / 2, y1: CUB.wingY + WING.t / 2, w: 1.0 },
-  gauges: [-1, 1].map(s => ({ x: 0.69, y: 1.48, z: s * 0.12, r: 0.07 })),   // two blind dials on the panel's face, no needles
+  panel: { x0: 0.62, x1: 0.95, y0: 0.9, y1: 1.56, w: 0.76 },   // down to the cabin floor: with the hull hidden it is the wall under the windshield
+  coaming: { x0: 0.56, x1: 1.0, y0: 1.56, y1: 1.62, w: 0.8 },
+  // the wing's edge overhead, only the part in front of the eye (what is over it is inside the camera's near plane anyway),
+  // and wide enough to leave the picture at both sides, the way the real 10.7 m span would
+  wing: { x0: -0.1, x1: WING.x1, y0: CUB.wingY - WING.t / 2, y1: CUB.wingY + WING.t / 2, w: 3.0 },
+  gauges: [-1, 1].map(s => ({ x: 0.61, y: 1.44, z: s * 0.13, r: 0.09 })),   // two blind dials on the panel's face, no needles
   barR: 0.03,
+  // only what is in front of the eye: the camera's near plane cuts everything beside and behind the seat away, and a bar
+  // sliced open by it shows its hollow inside
   bars: [
     ...[-1, 1].flatMap(s => [
-      [[1.3, 1.6, s * 0.36], [0.62, 1.92, s * 0.36]],      // windshield post
-      [[0.62, 1.92, s * 0.37], [-1, 1.88, s * 0.4]],       // cabin top rail
-      [[0.9, 1.42, s * 0.39], [-1, 1.42, s * 0.39]],       // window sill
-      [[-1, 1.42, s * 0.4], [-1, 1.88, s * 0.4]],          // door frame's rear upright
+      [[1.3, 1.6, s * 0.36], [0.62, 1.92, s * 0.36]],      // the raked windshield post
+      [[0.95, 1.42, s * 0.39], [0.25, 1.42, s * 0.39]],    // the window sill beside the seat
     ]),
     [[0.62, 1.92, -0.36], [0.62, 1.92, 0.36]],             // the windshield's top rail, across the cabin
   ],
