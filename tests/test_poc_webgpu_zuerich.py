@@ -45,11 +45,12 @@ def open_gate_page(page):
     page.wait_for_selector("#no-webgpu", state="visible", timeout=30000)
 
 
-def open_rendered_page(page):
+def open_rendered_page(page, extra=""):
     # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
-    page.goto(page.poc_url + "?webgl=1&rt=1000&rb=1000")
+    page.goto(page.poc_url + "?webgl=1&rt=1000&rb=1000" + extra)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    assert page.is_hidden("#no-webgpu")
+    # the main thread can stay busy building tiles for ~30 s after ready on a loaded host: wait longer than a plain is_hidden
+    page.wait_for_selector("#no-webgpu", state="hidden", timeout=120000)
     return page.evaluate("window.__poc.state()")
 
 
@@ -981,7 +982,7 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     # #1535: ?patrol=1 starts the patrol around the given centre: the car drives itself, the panel shows, and the house whose
     # walls float over the drawn ground is flagged as soon as the car comes within 60 m of it
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&patrol=1&cx=-781.2&cz=57.2&r=150")
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&patrol=1&cx=-781.2&cz=57.2&r=150&warp=8")   # warp: the tiles slow SwiftShader to ~1 frame a second
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     # #1551: the patrol waits for the tiles around its centre, then builds the route from them
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
@@ -1001,10 +1002,10 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
 
 def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
+    open_rendered_page(poc_page, "&warp=8&r=150")
     assert poc_page.evaluate(f"{PATROL}.running") is False
     assert poc_page.is_hidden("#patrol")
-    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    poc_page.evaluate("window.__poc.setPose({x: -781.2, z: 57.2, th: 0})")
     poc_page.keyboard.press("KeyP")
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
@@ -1029,8 +1030,8 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     # page is served over plain http on the LAN, where navigator.clipboard is missing, so the copy takes the execCommand fallback
     # and the text is read through patrol.report(), which the button copies.
     errors = watch_console_errors(poc_page)
-    open_rendered_page(poc_page)
-    poc_page.evaluate("window.__poc.setPose({x: -651, z: -40, th: 0})")
+    open_rendered_page(poc_page, "&warp=8&r=150")
+    poc_page.evaluate("window.__poc.setPose({x: -781.2, z: 57.2, th: 0})")
     poc_page.keyboard.press("KeyP")
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     poc_page.wait_for_function(f"() => {PATROL}.findings.length > 0", timeout=300000, polling=500)
@@ -1042,12 +1043,12 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     text = poc_page.evaluate(f"{PATROL}.report()")
     lines = text.split("\n")
     assert lines[0].startswith("Zürich-Patrouille v"), lines[0]
-    assert f"{len(findings)} Funde" in lines[0] and "r 600 m" in lines[0], lines[0]
+    assert f"{len(findings)} Funde" in lines[0] and "r 150 m" in lines[0], lines[0]
     assert len(lines) == 1 + len(findings), text
     assert all(re.search(r" @-?\d+\.\d,-?\d+\.\d id=\S+ mode=\w+ kind=\w+$", line) for line in lines[1:]), text
     poc_page.reload()
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
-    assert poc_page.is_visible("#patrol")
+    poc_page.wait_for_selector("#patrol", state="visible", timeout=120000)   # the main thread is busy with the tiles for a while
     assert poc_page.evaluate(f"{PATROL}.findings.length") == len(findings)
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
     poc_page.locator("#patrol [data-act=clear]").click()
