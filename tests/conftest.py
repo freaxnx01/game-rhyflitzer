@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, BrowserType
 
+import context_loss
 import gpu_browser
 import hermetic_api
 import visual_runs
@@ -21,6 +22,8 @@ RUNS = visual_runs.Collector()
 RUN_HOOK = {"launch": None}
 # #348: every new browser context answers the production /api/gallery, so no test reaches the deployed API
 API_HOOK = {"new_context": None, "new_page": None}
+# #747: every new browser context logs a lost WebGL context on stderr, so a context loss is not mistaken for a game bug
+LOSS_HOOK = {"new_context": None, "new_page": None}
 
 
 def start_ready(hook="sim"):
@@ -58,8 +61,22 @@ def _remove_api_hook():
     API_HOOK["new_context"] = API_HOOK["new_page"] = None
 
 
+def _install_loss_hook():
+    LOSS_HOOK["new_context"], LOSS_HOOK["new_page"] = Browser.new_context, Browser.new_page
+    Browser.new_context = context_loss.logging_new_context(Browser.new_context)
+    Browser.new_page = context_loss.logging_new_page(Browser.new_page)
+
+
+def _remove_loss_hook():
+    if LOSS_HOOK["new_context"] is None:
+        return
+    Browser.new_context, Browser.new_page = LOSS_HOOK["new_context"], LOSS_HOOK["new_page"]
+    LOSS_HOOK["new_context"] = LOSS_HOOK["new_page"] = None
+
+
 def pytest_configure(config):
     _install_api_hook()
+    _install_loss_hook()
     _install_gpu_hook(config)
     RUNS.start()
     RUN_HOOK["launch"] = BrowserType.launch
@@ -73,6 +90,7 @@ def pytest_unconfigure(config):
     if GPU["launch"] is not None:
         BrowserType.launch = GPU["launch"]
         GPU["endpoint"] = GPU["launch"] = None
+    _remove_loss_hook()
     _remove_api_hook()
 
 
