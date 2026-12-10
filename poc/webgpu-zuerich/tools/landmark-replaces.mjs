@@ -1,6 +1,6 @@
-// landmark-replaces.mjs — PoC Zürich: which OSM buildings of data/world.json each landmark model of assets/landmarks/ stands in for.
+// landmark-replaces.mjs — PoC Zürich: which OSM buildings of the frame (data/tiles/*.json, #1551) each landmark model of assets/landmarks/ stands in for.
 // Writes assets/landmarks/replaces.json ({ <landmark id>: [building ids] }); the page hides those buildings once the model is loaded
-// (js/zuerich-landmarks.js). Run it again whenever a landmark is exported or data/world.json is rebuilt.
+// (js/zuerich-buildings.js drawnBuildings). Run it again whenever a landmark is exported or the tiles are rebuilt (tools/tile-world.mjs).
 //
 // The rule: the model's triangles, seen from above, are drawn into a 0.5 m grid (its footprint). A building is replaced when at
 // least half of its own footprint lies in that grid, or when it holds at least half of the model's footprint (the Landesmuseum:
@@ -13,7 +13,7 @@
 //   node landmark-replaces.mjs <repo>/poc/webgpu-zuerich [<scratch>/footprints.json]
 // With the second argument it also writes every model's triangles seen from above ({ <landmark id>: [[x, z, x, z, x, z], ...] }),
 // which tools/landmark_remainders.py needs to work out what of a replaced outline the model does not cover (the museum's wing).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import draco3d from 'draco3dgltf';
 
@@ -116,7 +116,10 @@ const pocDir = process.argv[2];
 if (!pocDir) throw new Error('usage: node landmark-replaces.mjs <repo>/poc/webgpu-zuerich');
 const landmarkDir = join(pocDir, 'assets', 'landmarks');
 const { landmarks } = JSON.parse(readFileSync(join(landmarkDir, 'index.json'), 'utf8'));
-const { buildings } = JSON.parse(readFileSync(join(pocDir, 'data', 'world.json'), 'utf8'));
+// every building of the frame: each is homed whole in one tile (by its centroid), so the tiles together hold each once
+const tileDir = join(pocDir, 'data', 'tiles');
+const buildings = readdirSync(tileDir).filter((file) => file.endsWith('.json')).sort()
+  .flatMap((file) => JSON.parse(readFileSync(join(tileDir, file), 'utf8')).buildings);
 const decoderModule = await draco3d.createDecoderModule({});
 
 const replaces = {};

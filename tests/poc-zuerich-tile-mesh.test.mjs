@@ -459,7 +459,9 @@ test('buildings_tilesTogether_drawTheFixture', () => {
   assert.equal(plain.derivedDrawn.length, derivedInIndex);
 
   const totals = buildingTotals(ids.map(housesOf));
-  const replaced = Object.values(landmarks.replaces).flat();
+  // #1551: replaces.json is made from the frame; the fixture lacks the two Zürich West towers' outlines
+  const inFixture = new Set(ids.flatMap((id) => view.tile(id).data.buildings.map((building) => building.id)));
+  const replaced = Object.values(landmarks.replaces).flat().filter((buildingId) => inFixture.has(buildingId));
   const remainders = Object.values(landmarks.remainders).flat().length;
   assert.equal(totals.count, all - replaced.length + remainders);
   const derivedReplaced = plain.houses.filter((house) => house.derived && replaced.includes(house.id)).map((house) => house.id);

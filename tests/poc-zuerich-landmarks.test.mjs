@@ -75,15 +75,16 @@ test('landmarkData_EveryModel_HasALookAndReplacesBuildingsOfTheWorld', () => {
   assert.equal(ids.length, 19);
   assert.deepEqual(Object.keys(replaces).sort(), [...ids].sort());
   const inSlice = Object.keys(landmarksInBox(index, SLICE).landmarks);
-  // the two towers of Zürich West stand west of the world: listed, not loaded, and no building of the world to replace
+  // the two towers of Zürich West stand west of the slice; #1551: replaces.json is made from the frame tiles, which hold them,
+  // so every model replaces at least one building -- the slice's world.json is checked for the models inside it
   assert.deepEqual(ids.filter((id) => !inSlice.includes(id)), ['prime-tower', 'mobimo-tower']);
   const byId = new Map(world.buildings.map((building) => [building.id, building]));
   for (const id of ids) {
     assert.ok(LANDMARK_LOOK[id], `${id} has no look`);
     assert.ok(LANDMARK_STYLE[id]?.rules.length >= 1, `${id} has no style`);
-    assert.equal(replaces[id].length >= 1, inSlice.includes(id), `${id} replaces ${replaces[id].length} buildings`);
+    assert.ok(replaces[id].length >= 1, `${id} replaces ${replaces[id].length} buildings`);
     const { min, max } = index.landmarks[id].bounds;
-    for (const buildingId of replaces[id]) {
+    for (const buildingId of inSlice.includes(id) ? replaces[id] : []) {
       const building = byId.get(buildingId);
       assert.ok(building, `${id}: building ${buildingId} is not in world.json`);
       // tools/landmark-replaces.mjs picks by footprint overlap, so a replaced outline overlaps the model's box
