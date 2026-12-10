@@ -621,12 +621,20 @@ async function initApp() {
     /**
      * The landmark models: `state()` = id -> { status, bounds, triangles, panels, openings, wallSet }, `replaced` = id -> the OSM
      * building ids left out for it, `drawnBuildings()` = the ids of every building drawn as an OSM footprint in the loaded tiles,
-     * `groundUnder(id)` = { min, max } of the terrain along the outlines (in loaded tiles) of the buildings the model replaces.
+     * `wings()`, `groundUnder(id)` = { min, max } of the terrain along the outlines (in loaded tiles) of the buildings the model replaces.
      */
     landmarks: {
       state: landmarks.state,
       replaced: landmarkReplaces,
       drawnBuildings: () => totals().houses.map((house) => house.id),
+      /** id -> the building ids whose rest beside the model (remainders.json) is drawn; none for a model that did not load. */
+      wings: () => {
+        const drawn = new Set(totals().houses.map((house) => house.id));
+        return Object.fromEntries(Object.entries(landmarkRemainders)
+          .filter(([id]) => !missingLandmarks.has(id))
+          .map(([id, parts]) => [id, [...new Set(parts.map((part) => part.of))].filter((buildingId) => drawn.has(buildingId))])
+          .filter(([, ids]) => ids.length > 0));
+      },
       groundUnder: (id) => {
         const ids = new Set(landmarkReplaces[id] ?? []);
         const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
