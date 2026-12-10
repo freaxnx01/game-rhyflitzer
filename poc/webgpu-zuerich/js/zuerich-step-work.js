@@ -10,7 +10,7 @@ export const STEP_WORK = Object.freeze({
   normal: 24000,     // triangles whose normal is added to their vertices, or vertices normalised (vertexNormalSteps)
   triangle: 1000,    // triangles sorted into chunks (chunkSurface)
   sample: 1500,      // terrain heights looked up
-  colour: 100,       // ground colours found (forest, park, pavement and field lookups of one vertex)
+  colour: 250,       // ground colours found (forest, park, pavement and field lookups of one vertex)
   segment: 3000,     // track segments tested for the distance to the nearest track (the rail bed)
   cell: 1500,        // grid cells keyed or clipped (the rail bed)
   point: 1200,       // polyline points offset or indexed (rails, slabs, pavement lines, the bed's track index)
@@ -61,6 +61,9 @@ function settle(share) {
  * the next step starts empty.
  */
 export const spend = (kind, count) => settle(shareOf(kind, count));
+
+/** spend for two kinds done together, without spendEach's object per call (the ground colouring asks per vertex). */
+export const spendPair = (kindA, countA, kindB, countB) => settle(shareOf(kindA, countA) + shareOf(kindB, countB));
 
 /** spend for several kinds done together ({ kind: count }): one check, so all of it counts in the step it was done in. */
 export function spendEach(units) {

@@ -3,6 +3,7 @@
 import { makeGrid, gridAdd } from '../../../world.js';
 import { pointInRing, gridCellItems } from './zuerich-geom.js';
 import { inSlice, ringTouches } from './zuerich-slice.js';
+import { spend } from './zuerich-step-work.js';
 
 export const PARK_GROUNDS = ['grass', 'gravel', 'paved'];
 
@@ -48,9 +49,21 @@ function ringBounds(ring) {
 /** A spatial index of the parks, so a ground point only tests the parks that can contain it. */
 export function buildParkIndex(parks) {
   const grid = makeGrid(64);
+  for (const park of parks) addPark(grid, park);
+  return grid;
+}
+
+function addPark(grid, park) {
+  const [x0, z0, x1, z1] = ringBounds(park.ring);
+  gridAdd(grid, x0, z0, x1, z1, { park, area: ringArea(park.ring), minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+}
+
+/** buildParkIndex as a generator that yields once a step is full (a ring's points are the unit), returning the grid. */
+export function* parkIndexSteps(parks) {
+  const grid = makeGrid(64);
   for (const park of parks) {
-    const [x0, z0, x1, z1] = ringBounds(park.ring);
-    gridAdd(grid, x0, z0, x1, z1, { park, area: ringArea(park.ring) });
+    addPark(grid, park);
+    if (spend('point', park.ring.length)) yield;
   }
   return grid;
 }
@@ -61,6 +74,7 @@ const inPark = (park, x, z) => pointInRing(x, z, park.ring) && !list(park.holes)
 export function parkGroundAt(index, x, z) {
   let best = null;
   for (const entry of gridCellItems(index, x, z)) {
+    if (x < entry.minX || x > entry.maxX || z < entry.minZ || z > entry.maxZ) continue;   // the cell reaches past the park's box
     if ((!best || entry.area < best.area) && inPark(entry.park, x, z)) best = entry;
   }
   return best ? best.park.ground : null;

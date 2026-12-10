@@ -4,10 +4,10 @@
 import {
   makeGrid, gridAdd, gridAddSegment, gridQuery, densify, dropRepeats, offsetPolyline, polylineLength, profileY, TLM_RAIL_TOP
 } from '../../../world.js';
-import { heightAt, pointInRing } from './zuerich-geom.js';
+import { heightAt, pointInRing, gridCellItems } from './zuerich-geom.js';
 import { SLICE } from './zuerich-slice.js';
 import { tileId, tileOf } from './zuerich-tile-grid.js';
-import { spend, spendEach } from './zuerich-step-work.js';
+import { spend, spendPair } from './zuerich-step-work.js';
 
 export const TRACK = {
   step: 2,            // m: a track gets a sample at least this often, as a road ribbon does, so it follows the 4 m terrain triangles
@@ -683,18 +683,26 @@ function* segmentIndexSteps(tracks, reach) {
     if (spend('point', track.pts.length)) yield;
   }
   const index = { tested: 0, near: null };
+  // The answer is one object that every call fills in again (callers read it at once): the bed asks about ten times per clipped
+  // edge, and a record per call was the bed's garbage. The grid cell of the last call is remembered (the bed's points come in runs).
+  const hit = { d: 0, y: 0, raised: false };
   index.near = (x, z) => {
-    const segments = grid.m.get(`${Math.floor(x / grid.cell)},${Math.floor(z / grid.cell)}`);
-    if (!segments) return null;
+    const segments = gridCellItems(grid, x, z);
     index.tested += segments.length;
-    let best = null;
+    let bestD = Infinity;
     for (const s of segments) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, len2 = dx * dx + dz * dz;
       const u = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / len2));
-      const d = Math.hypot(x - (s.ax + dx * u), z - (s.az + dz * u));
-      if (d <= reach && (!best || d < best.d)) best = { d, y: s.ya + (s.yb - s.ya) * u, raised: s.raised };
+      const ex = x - (s.ax + dx * u), ez = z - (s.az + dz * u);
+      const d = Math.sqrt(ex * ex + ez * ez);
+      if (d <= reach && d < bestD) {
+        bestD = d;
+        hit.d = d;
+        hit.y = s.ya + (s.yb - s.ya) * u;
+        hit.raised = s.raised;
+      }
     }
-    return best;
+    return bestD === Infinity ? null : hit;
   };
   return index;
 }
@@ -718,7 +726,7 @@ function* bedCellSteps(tracks, origin, reach) {
       for (let i = Math.floor((x0 - reach - origin.x0) / cell); i <= Math.floor((x1 + reach - origin.x0) / cell); i++) {
         for (let j = Math.floor((z0 - reach - origin.z0) / cell); j <= Math.floor((z1 + reach - origin.z0) / cell); j++) cells.add(bedKey(i, j));
       }
-      if (spendEach({ point: 1, cell: cells.size - before })) yield;
+      if (spendPair('point', 1, 'cell', cells.size - before)) yield;
     }
   }
   return cells;
@@ -765,7 +773,8 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   const near = segments.near;
   const positions = [];
   const indices = [];
-  const vertexIds = new Map();
+  const vertexIds = new Map();   // corner vertices by bedKey
+  const edgeIds = new Map();     // crossing vertices by edgeKey (a number: a string per call was garbage)
   const corners = new Map();
 
   // How far inside the bed a point lies (negative: outside).
@@ -776,7 +785,7 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     let c = corners.get(key);
     if (!c) {
       const x = origin.x0 + i * cell, z = origin.z0 + j * cell;
-      corners.set(key, c = { key, x, z, inside: insideAt(x, z) });
+      corners.set(key, c = { key, i, j, x, z, inside: insideAt(x, z) });
     }
     return c;
   }
@@ -792,30 +801,35 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     return Math.max(ground, hit.y + (ground - hit.y) * shoulder);
   }
 
-  function vertex(key, x, z) {
-    let id = vertexIds.get(key);
+  function vertex(ids, key, x, z) {
+    let id = ids.get(key);
     if (id === undefined) {
       id = positions.length / 3;
       positions.push(x, bedHeight(x, z) + TRACK.bedLift, z);
-      vertexIds.set(key, id);
+      ids.set(key, id);
     }
     return id;
   }
 
-  const cornerVertex = (c) => vertex(c.key, c.x, c.z);
+  const cornerVertex = (c) => vertex(vertexIds, c.key, c.x, c.z);
+  // a grid edge by its lower corner and the step to the other one (the nine steps of a corner's neighbourhood)
+  const edgeKey = (a, b) => {
+    const [from, to] = a.key < b.key ? [a, b] : [b, a];
+    return from.key * 9 + (to.i - from.i + 1) * 3 + (to.j - from.j + 1);
+  };
 
   // Where the bed's edge crosses the grid edge a -> b (a inside, b outside): bisected on the distance itself, which is not
   // linear along the edge where a second track's bed comes close.
   function edgeVertex(a, b) {
-    const key = a.key < b.key ? `${a.key}|${b.key}` : `${b.key}|${a.key}`;
-    if (vertexIds.has(key)) return vertexIds.get(key);
+    const key = edgeKey(a, b);
+    if (edgeIds.has(key)) return edgeIds.get(key);
     let lo = 0, hi = 1;
     for (let step = 0; step < EDGE_BISECTIONS; step++) {
       const mid = (lo + hi) / 2;
       if (insideAt(a.x + (b.x - a.x) * mid, a.z + (b.z - a.z) * mid) >= 0) lo = mid;
       else hi = mid;
     }
-    return vertex(key, a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
+    return vertex(edgeIds, key, a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
   }
 
   // One terrain triangle, clipped to the bed: the corners inside it and the crossings on its edges, in order. A generator: an edge's
@@ -842,7 +856,7 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
     const a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
     // in a dense yard one cell's distance tests (4 corners, up to 6 bisected edges) fill several steps: reported after the corners
     // and after each edge of the two triangles
-    if (spendEach({ cell: 1, segment: takeTested(segments) })) yield;
+    if (spendPair('cell', 1, 'segment', takeTested(segments))) yield;
     if (Math.max(a.inside, b.inside, c.inside, d.inside) < 0) continue;
     yield* clipTriangle([a, b, d]);   // the split of zuerich-terrain.js: (a, b, d) and (b, c, d)
     yield* clipTriangle([b, c, d]);

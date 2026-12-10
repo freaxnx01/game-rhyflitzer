@@ -4,12 +4,12 @@
 // Materials come from the shared cache. three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { makeGrid, gridAdd, FIELD_KINDS } from '../../../world.js';
-import { heightAt, roadRibbon, pointInRing, gridCellItems } from './zuerich-geom.js';
+import { heightAt, roadRibbon, pointInRing, gridCellItems, ringWork } from './zuerich-geom.js';
 import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
-import { buildParkIndex, parkGroundAt } from './zuerich-parks.js';
+import { parkIndexSteps, parkGroundAt } from './zuerich-parks.js';
 import { terrainSurface, terrainSurfaceSteps, withSkirts } from './zuerich-terrain.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometry, surfaceGeometrySteps, finish } from './zuerich-surface.js';
-import { spend, startStep } from './zuerich-step-work.js';
+import { spend, spendPair, startStep } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -28,9 +28,14 @@ const PAVEMENT_VARIATION = 0.12;
 // #1555: OSM parks and squares -- a lawn a little greener than the open grass, and a gravel square's sand
 const PARK_GROUND = { grass: linearColour(0x5f8a3c), gravel: linearColour(0xb3a58a) };
 const STREAM_LIFT = 0.03;
-// #1551: a tile's colouring runs in steps bounded by zuerich-step-work.js (the pavement lines by their points, the colours by
-// their vertices), so the streamer can stop between them and keep to its few milliseconds per frame.
-const COLOUR_CHUNK = 50;
+// #1551: a tile's colouring runs in steps bounded by zuerich-step-work.js (the pavement lines and the rings of the indexes by their
+// points, the colours by their vertices and the ring edges they test), so the streamer can stop between them and keep to its few
+// milliseconds per frame.
+const takeRingEdges = () => {
+  const edges = ringWork.edges;
+  ringWork.edges = 0;
+  return edges;
+};
 
 // A fixed pseudo-random 0..1 per ground point, so the pavement tone does not change between loads.
 const pavementNoise = (x, z) => {
@@ -57,13 +62,25 @@ export function indexRings(items, colorOf) {
   const grid = makeGrid(64);
   for (const item of items) {
     const bounds = ringBounds(item.ring);
-    gridAdd(grid, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, { ring: item.ring, color: colorOf(item) });
+    gridAdd(grid, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, { ring: item.ring, color: colorOf(item), ...bounds });
+  }
+  return grid;
+}
+
+/** indexRings as a generator that yields once a step is full (a ring's points are the unit), returning the grid. */
+export function* indexRingsSteps(items, colorOf) {
+  const grid = makeGrid(64);
+  for (const item of items) {
+    const bounds = ringBounds(item.ring);
+    gridAdd(grid, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, { ring: item.ring, color: colorOf(item), ...bounds });
+    if (spend('point', item.ring.length)) yield;
   }
   return grid;
 }
 
 export function colourAt(grid, x, z, fallback) {
   for (const parcel of gridCellItems(grid, x, z)) {
+    if (x < parcel.minX || x > parcel.maxX || z < parcel.minZ || z > parcel.maxZ) continue;   // the cell reaches past the ring's box
     if (pointInRing(x, z, parcel.ring)) return parcel.color;
   }
   return fallback;
@@ -89,9 +106,9 @@ export function* groundColourSteps(positions, { buildings = [], roads = [], rail
     addPavementLine(pavement, points, closed);
     if (spend('point', points.length)) yield;
   }
-  const fieldIndex = indexRings(fields, cropColour);
-  const forestIndex = indexRings(forests, () => FOREST_FLOOR);
-  const parkIndex = buildParkIndex(parks);
+  const fieldIndex = yield* indexRingsSteps(fields, cropColour);
+  const forestIndex = yield* indexRingsSteps(forests, () => FOREST_FLOOR);
+  const parkIndex = yield* parkIndexSteps(parks);
   yield;
 
   const count = positions.length / 3;
@@ -109,7 +126,8 @@ export function* groundColourSteps(positions, { buildings = [], roads = [], rail
     colors[i * 3 + 1] = shade.g * tone;
     colors[i * 3 + 2] = shade.b * tone;
     paved[i] = isStreet ? 1 : 0;
-    if ((i + 1) % COLOUR_CHUNK === 0 && spend('colour', COLOUR_CHUNK)) yield;
+    // a vertex inside a big ring tests every edge of it: the ring edges tested count as well as the vertices
+    if (spendPair('colour', 1, 'edge', takeRingEdges())) yield;
   }
   return { colors, paved };
 }

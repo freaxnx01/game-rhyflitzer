@@ -157,8 +157,12 @@ export function pickLampLights(spots, x, z, n = 16) {
     .slice(0, n);
 }
 
+/** #1551: the ring edges pointInRing has tested since `edges` was last set to 0: the ground colouring's unit of work (step-work `edge`). */
+export const ringWork = { edges: 0 };
+
 /** Even-odd ray cast; points exactly on an edge may fall either way, which is fine for scattering trees. */
 export function pointInRing(x, z, ring) {
+  ringWork.edges += ring.length;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, zi] = ring[i];
@@ -221,8 +225,15 @@ const NO_ITEMS = Object.freeze([]);
 /**
  * #1551: the items of the one grid cell that holds (x, z), as the array the grid keeps ([] off every item). gridQuery(grid, x, z, 0)
  * answers the same in a fresh Set: the ground colouring asks per terrain vertex (some 16 000 vertices, three lookups each) and the
- * garbage of those Sets made single colouring steps take 20-100 ms in the GPU browser.
+ * garbage of those Sets made single colouring steps take 20-100 ms in the GPU browser. The last cell is remembered on the grid, so the
+ * grid must be complete before it is asked (the ground's indexes are).
  */
 export function gridCellItems(grid, x, z) {
-  return grid.m.get(`${Math.floor(x / grid.cell)},${Math.floor(z / grid.cell)}`) ?? NO_ITEMS;
+  const i = Math.floor(x / grid.cell);
+  const j = Math.floor(z / grid.cell);
+  const last = grid.lastCell;   // the ground's vertices walk along rows: the next one is nearly always in the cell of the one before
+  if (last && last.i === i && last.j === j) return last.items;
+  const items = grid.m.get(`${i},${j}`) ?? NO_ITEMS;
+  grid.lastCell = { i, j, items };
+  return items;
 }
