@@ -4,7 +4,8 @@ Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/confte
 browser (#304; the launch args below do not apply there), so the suite runs at real frame rates. Without it the page runs under
 local SwiftShader (about one frame a second at the tiled page's load). The tests take the WebGL2 path (?webgl=1) on the LAN http origin; the
 ones marked BOTH_BACKENDS also run on the WebGPU path (#1708): on https://poc.test, answered from the repo files by Playwright's routing
-(tests/poc_backends.py), a secure context. The WebGPU runs need the GPU browser (skipped without PW_CDP_ENDPOINT) and fail at once on a
+(tests/poc_backends.py), a secure context. The WebGPU runs need the GPU browser and PW_GPU_LOCAL_CHECKS=1 (skipped otherwise, so
+the CI GPU runners leave them out) and fail at once on a
 fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW_SOFTWARE_GL=1 does not relax that.
 
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
@@ -36,9 +37,18 @@ BOTH_BACKENDS = pytest.mark.parametrize("poc_page", poc_backends.BACKENDS, indir
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# #1551 final review I3: the WebGPU path and the fps checks depend on the GPU browser's hardware (a real adapter, the Vega 11 the
+# baseline was measured on), not on the code; the CI GPU runners differ. They run only where this is set (the local direnv).
+LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
+LOCAL_GPU_CHECKS_REASON = f"hardware-bound check: runs only with {LOCAL_GPU_CHECKS}=1 (local GPU browser), not on CI runners"
+local_gpu_checks_only = pytest.mark.skipif(os.environ.get(LOCAL_GPU_CHECKS) != "1", reason=LOCAL_GPU_CHECKS_REASON)
+
+
 def skip_webgpu_without_gpu_browser():
     if not os.environ.get("PW_CDP_ENDPOINT"):
         pytest.skip("the WebGPU path needs the GPU browser (set PW_CDP_ENDPOINT)")
+    if os.environ.get(LOCAL_GPU_CHECKS) != "1":
+        pytest.skip(f"the WebGPU path is a {LOCAL_GPU_CHECKS_REASON}")
 
 
 @pytest.fixture
