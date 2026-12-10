@@ -266,11 +266,14 @@ def on_a_road_on_the_ground(page, label):
 
 def test_teleport_zoo_then_altstetten(gpu_browser):
     page = open_gpu_page(gpu_browser)
-    for label in ("Zoo Zürich", "Zürich Altstetten"):
-        page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose(label))
+    worst = {}
+    for label in ("Zoo Zürich", "Zürich Altstetten", "Zoo Zürich (again)", "Zürich Altstetten (again)"):
+        page.evaluate("() => window.__poc.tiles.resetMaxBuildMs()")
+        page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose(label.replace(" (again)", "")))
         page.evaluate("() => window.__poc.waitTiles()")
         on_a_road_on_the_ground(page, label)
-    assert max_build_ms(page) <= MAX_BUILD_MS, max_build_ms(page)
+        worst[label] = max_build_ms(page)
+    assert max(worst.values()) <= MAX_BUILD_MS, worst
 
 
 FADE_SAMPLER = """() => {
