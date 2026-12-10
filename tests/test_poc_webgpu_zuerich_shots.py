@@ -1,12 +1,20 @@
-"""WebGPU Zürich PoC on the GPU browser (#1551): the fps baseline the tiled version is held to.
+"""WebGPU Zürich PoC on the GPU browser (#1551): the fps baseline the tiled version is held to, and the tiles checks that need a real GPU.
 
-GPU browser only (PW_CDP_ENDPOINT); skipped otherwise. Run in the foreground.
+GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once (PW_ALLOW_SOFTWARE_GL=1 to run on it
+knowingly). Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
+WebGL2 number on the GPU browser's Vega 11; testing the WebGPU path is a separate issue (#1708).
 """
+import io
+import json
+import math
 import os
 import statistics
 
 import pytest
+from PIL import Image
 from playwright.sync_api import sync_playwright
+
+from test_poc_webgpu_zuerich import DATA_DIR, jump_pose, require_hardware_gl, tile_index, tile_of
 
 READY = "() => window.__poc?.ready === true"
 READY_TIMEOUT = 180000
@@ -17,6 +25,8 @@ SETTLE_MS = 5000
 # windows: 23, 25 and 24.5 fps, median 24.5. All three CI runners (gpu-cirrus, gpu-futro, gpu-odroid) read busy=true
 # before each of the three runs. The earlier single-window median runs (18, 14, 8, 20.5, 13, 18.5) show the contention.
 FPS_BASELINE_LIMMATQUAI = 24.5
+FPS_THRESHOLD = 0.85   # share of the baseline the tiled page must hold (best-of-3 windows, GPU browser shared with CI)
+MAX_BUILD_MS = 25      # one frame's tile building at real fps (budget 4 ms, a step may overshoot it once)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("PW_CDP_ENDPOINT"), reason="needs the GPU browser (set PW_CDP_ENDPOINT)")
 
@@ -43,11 +53,17 @@ def best_fps(page, windows=3, seconds=10):
 
 
 def open_gpu_page(browser, query=""):
-    """A 1920x1080 page on the PoC, ready and settled for 5 s."""
+    """A 1920x1080 page on the PoC, ready, its first tiles built and settled for 5 s; maxBuildMs counts from here on.
+
+    The main thread can stay busy after `ready`, so the fps and build checks start only after waitTiles() and the settle.
+    """
     page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
     page.goto(f"{open_gpu_page.base}/poc/webgpu-zuerich/?webgl=1{('&' + query) if query else ''}")
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(page)
+    page.evaluate("() => window.__poc.waitTiles()")
     page.wait_for_timeout(SETTLE_MS)
+    page.evaluate("() => window.__poc.tiles.resetMaxBuildMs()")
     return page
 
 
@@ -66,4 +82,316 @@ def test_fps_limmatquai_holds(gpu_browser):
     page.wait_for_timeout(2000)
     fps = best_fps(page)
     print(f"\nFPS_MEDIAN {fps}")
-    assert fps >= 0.85 * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
+    assert fps >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
+
+
+def max_build_ms(page):
+    return page.evaluate("() => window.__poc.tiles.stats().maxBuildMs")
+
+
+# ---- driving along a street: the paths come from the street data, the checks sample every frame inside the page ----
+
+START_SAMPLER = """() => {
+  const s = window.__sampler = { ys: [], tiles: [], queued: [], notLoaded: 0, stop: false };
+  const tick = () => {
+    const pose = window.__poc.carPose();
+    s.ys.push(pose.y); s.tiles.push(pose.tile); s.queued.push(window.__poc.tiles.queued);
+    if (pose.tile && !window.__poc.tiles.loaded.includes(pose.tile)) s.notLoaded++;
+    if (!s.stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}"""
+STOP_SAMPLER = "() => { window.__sampler.stop = true; return window.__sampler; }"
+DRIVE_DONE = "() => window.__poc.state().driving === false"
+
+
+def nearest_on(points, origin):
+    """(segment index, point) of the polyline `points` nearest `origin`."""
+    best = None
+    for k in range(len(points) - 1):
+        (ax, az), (bx, bz) = points[k], points[k + 1]
+        dx, dz = bx - ax, bz - az
+        t = max(0, min(1, ((origin[0] - ax) * dx + (origin[1] - az) * dz) / ((dx * dx + dz * dz) or 1)))
+        at = [ax + t * dx, az + t * dz]
+        gap = math.hypot(at[0] - origin[0], at[1] - origin[1])
+        if best is None or gap < best[0]:
+            best = (gap, k, at)
+    return best[1], best[2]
+
+
+def walk(points, seg, start, length, forward):
+    """`length` metres along the polyline from `start` (on segment `seg`), as points."""
+    out = [start]
+    left = length
+    for k in (range(seg + 1, len(points)) if forward else range(seg, -1, -1)):
+        step = math.hypot(points[k][0] - out[-1][0], points[k][1] - out[-1][1])
+        if step >= left:
+            f = left / (step or 1)
+            out.append([out[-1][0] + f * (points[k][0] - out[-1][0]), out[-1][1] + f * (points[k][1] - out[-1][1])])
+            return out
+        out.append(list(points[k]))
+        left -= step
+    return out
+
+
+def along(points, origin, length, heads):
+    """`length` metres of the street `points` from its point nearest `origin`, in the direction `heads(dx, dz)` accepts."""
+    seg, start = nearest_on(points, origin)
+    for forward in (True, False):
+        out = walk(points, seg, start, length, forward)
+        if heads(out[-1][0] - out[0][0], out[-1][1] - out[0][1]):
+            return out
+    raise AssertionError(f"no direction of the street leads {length} m the wanted way from {origin}")
+
+
+def heading(points):
+    return math.atan2(points[1][1] - points[0][1], points[1][0] - points[0][0])
+
+
+def sampled_drive(page, points, warp, timeout=600000):
+    """Puts the car at the start of `points`, drives them with the autopilot and returns the per-frame samples of the drive."""
+    page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": points[0][0], "z": points[0][1], "th": heading(points)})
+    page.evaluate("() => window.__poc.waitTiles()")
+    page.evaluate("() => window.__poc.tiles.resetMaxBuildMs()")
+    page.evaluate(START_SAMPLER)
+    page.evaluate("([pts, warp]) => window.__poc.drive(pts, warp)", [points, warp])
+    page.wait_for_function(DRIVE_DONE, polling=500, timeout=timeout)
+    samples = page.evaluate(STOP_SAMPLER)
+    samples["snaps"] = page.evaluate("() => window.__poc.driveSnaps()")
+    samples["maxBuildMs"] = max_build_ms(page)
+    return samples
+
+
+def tile_changes(samples):
+    """The focus tiles in the order the drive entered them (consecutive repeats collapsed)."""
+    out = []
+    for tile in samples["tiles"]:
+        if tile and (not out or out[-1] != tile):
+            out.append(tile)
+    return out
+
+
+def biggest_step(samples):
+    ys = samples["ys"]
+    return max(abs(b - a) for a, b in zip(ys, ys[1:]))
+
+
+def findings(samples):
+    return [snap for snap in samples["snaps"] if snap["reason"] in ("stuck", "lost")]
+
+
+def street(page, name):
+    return page.evaluate("(name) => window.__poc.streetPath(name)", name)
+
+
+def test_drive_across_tile_edge_limmatquai_no_step(gpu_browser):
+    # (a) 60 m north from the start pose, 2.5 m south of the edge z = -128
+    page = open_gpu_page(gpu_browser)
+    start = tile_index()["start"]
+    points = along(street(page, "Limmatquai"), (start["x"], start["z"]), 60, lambda dx, dz: dz < -50)
+    samples = sampled_drive(page, points, 1)
+    print(f"\nEDGE_LIMMATQUAI tiles {tile_changes(samples)} frames {len(samples['ys'])} step {biggest_step(samples):.3f} maxBuildMs {samples['maxBuildMs']}")
+    assert tile_changes(samples) == ["8_5", "8_4"], tile_changes(samples)
+    assert biggest_step(samples) <= 0.3, biggest_step(samples)
+    assert findings(samples) == [], samples["snaps"]
+
+
+def test_drive_across_tile_edge_sihlstrasse_no_step(gpu_browser):
+    # (b) 60 m east on Sihlstrasse from x = -406 across the edge x = -376
+    page = open_gpu_page(gpu_browser)
+    path = street(page, "Sihlstrasse")
+    crossing = next((a[1] + (b[1] - a[1]) * (-406 - a[0]) / (b[0] - a[0]) for a, b in zip(path, path[1:]) if a[0] <= -406 < b[0] or b[0] <= -406 < a[0]), None)
+    assert crossing is not None, "Sihlstrasse does not cross x = -406"
+    points = along(path, (-406, crossing), 60, lambda dx, dz: dx > 50)
+    index = tile_index()
+    first, last = tile_of(index, *points[0]), tile_of(index, *points[-1])
+    assert first != last, (first, last)
+    samples = sampled_drive(page, points, 1)
+    print(f"\nEDGE_SIHLSTRASSE tiles {tile_changes(samples)} frames {len(samples['ys'])} step {biggest_step(samples):.3f} maxBuildMs {samples['maxBuildMs']}")
+    assert tile_changes(samples) == [first, last], tile_changes(samples)
+    assert biggest_step(samples) <= 0.3, biggest_step(samples)
+    assert findings(samples) == [], samples["snaps"]
+
+
+def badenerstrasse_route(from_xz, to_x, gap=60):
+    """Badenerstrasse from `from_xz` westward, until x < to_x: the pieces of map.json (dual carriageways, gaps at the junctions) chained
+    westward with joins up to `gap` m. streetPath() keeps to gaps of 1 m, which splits the street into pieces of about 1 km."""
+    roads = json.loads((DATA_DIR / "map.json").read_text(encoding="utf-8"))["roads"]
+    pieces = [[[r["p"][2 * i], r["p"][2 * i + 1]] for i in range(len(r["p"]) // 2)] for r in roads if r["n"] == "Badenerstrasse"]
+    pieces = [p for p in pieces if len(p) >= 2]
+    dist = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
+    _, first, end = min((dist(p[e], from_xz), i, e) for i, p in enumerate(pieces) for e in (0, -1))
+    used = {first}
+    route = list(pieces[first] if end == 0 else pieces[first][::-1])
+    while route[-1][0] > to_x:
+        candidates = [(dist(route[-1], q[0]), i, q) for i, p in enumerate(pieces) if i not in used
+                      for q in (p, p[::-1]) if dist(route[-1], q[0]) <= gap and q[-1][0] < q[0][0] - 1]
+        if not candidates:
+            break
+        _, i, q = min(candidates, key=lambda c: c[0])
+        used.add(i)
+        route += q
+    return route
+
+
+def test_drive_badenerstrasse_streams(gpu_browser):
+    # Stauffacher west to Altstetten at 6x: the streamer keeps up, the car always stands on a loaded tile
+    page = open_gpu_page(gpu_browser)
+    route = badenerstrasse_route((-1100, -125), -4000)
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:]))
+    assert length >= 2500 and route[-1][0] < -4000, (length, route[-1])
+    assert street(page, "Badenerstrasse"), "streetPath knows Badenerstrasse"
+    samples = sampled_drive(page, route, 6)
+    tiles = tile_changes(samples)
+    print(f"\nDRIVE_BADENER length {length:.0f} m tiles {len(set(tiles))} {tiles} frames {len(samples['ys'])} queued<= {max(samples['queued'])} "
+          f"notLoaded {samples['notLoaded']} snaps {samples['snaps']} maxBuildMs {samples['maxBuildMs']}")
+    assert max(samples["queued"]) <= 40, max(samples["queued"])
+    assert samples["notLoaded"] == 0, samples["notLoaded"]
+    assert len(set(tiles)) >= 6, tiles
+    assert findings(samples) == [], findings(samples)
+    assert samples["maxBuildMs"] <= MAX_BUILD_MS, samples["maxBuildMs"]
+
+
+# ---- teleports and fades ----
+
+def on_a_road_on_the_ground(page, label):
+    state = page.evaluate("() => window.__poc.state()")
+    p = state["position"]
+    ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [p["x"], p["z"]])
+    gap = page.evaluate("() => window.__poc.roadGap()")
+    print(f"\nTELEPORT {label}: roadGap {gap:.2f} dy {p['y'] - ground:.2f} maxBuildMs {max_build_ms(page)}")
+    assert gap < 2, (label, gap)
+    assert abs(p["y"] - ground) < 1, (label, p, ground)
+
+
+def test_teleport_zoo_then_altstetten(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    for label in ("Zoo Zürich", "Zürich Altstetten"):
+        page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose(label))
+        page.evaluate("() => window.__poc.waitTiles()")
+        on_a_road_on_the_ground(page, label)
+    assert max_build_ms(page) <= MAX_BUILD_MS, max_build_ms(page)
+
+
+FADE_SAMPLER = """() => {
+  const s = window.__fades = { before: new Set(window.__poc.tiles.loaded), seen: {}, stop: false };
+  const tick = (now) => {
+    for (const id of window.__poc.tiles.loaded) {
+      if (s.before.has(id)) continue;
+      const f = window.__poc.tiles.fade(id);
+      (s.seen[id] ??= []).push([now, f.detail, f.buildings]);
+    }
+    if (!s.stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}"""
+
+
+def fade_seconds(rows, layer):
+    """Seconds from the first frame the layer shows (> 0) to the first frame it is 1, or None if the sampler missed either end."""
+    shown = next((r for r in rows if r[layer] > 0), None)
+    full = next((r for r in rows if r[layer] >= 1), None)
+    if not shown or not full or shown[layer] > 0.3:
+        return None
+    return (full[0] - shown[0]) / 1000
+
+
+def test_no_pop_in_after_a_teleport(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    page.evaluate(FADE_SAMPLER)
+    page.evaluate("(pose) => window.__poc.setPose(pose)", jump_pose("Zoo Zürich"))
+    page.evaluate("() => window.__poc.waitTiles()")
+    seen = page.evaluate("() => { window.__fades.stop = true; return window.__fades.seen; }")
+    detail = {t: fade_seconds(rows, 1) for t, rows in seen.items()}
+    buildings = {t: fade_seconds(rows, 2) for t, rows in seen.items()}
+    print(f"\nFADE new tiles {len(seen)} detail {detail} buildings {buildings}")
+    measured = [v for v in detail.values() if v is not None]
+    assert measured, (seen.keys(), detail)
+    assert min(measured) >= 0.4, detail
+    assert all(v >= 0.4 for v in buildings.values() if v is not None), buildings
+
+
+# ---- the far city, the buildings fallback and the seams ----
+
+def test_far_city_from_air(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    index = tile_index()
+    page.keyboard.press("KeyF")
+    page.wait_for_function("() => window.__poc.state().fly === true", timeout=30000)
+    start = page.evaluate("() => window.__poc.state().eye")
+    page.keyboard.down("KeyW")
+    page.wait_for_function("(s) => { const e = window.__poc.state().eye; return Math.hypot(e.x - s.x, e.z - s.z) >= 300; }", arg=start, polling=500, timeout=180000)
+    page.keyboard.up("KeyW")
+    page.wait_for_timeout(4000)
+    page.evaluate("() => window.__poc.waitTiles()")
+    snapshot = page.evaluate("""() => {
+      const t = window.__poc.tiles;
+      const stats = t.stats();
+      return { far: stats.farInstances, buildings: window.__poc.state().buildings,
+               tiles: Object.fromEntries(Object.keys(%s).map((id) => [id, [t.fade(id).buildings, t.farShown(id)]])) };
+    }""" % json.dumps(index["tiles"]))
+    print(f"\nFAR_CITY far {snapshot['far']} + buildings {snapshot['buildings']} = {snapshot['far'] + snapshot['buildings']}, index {index['totals']['buildings']}")
+    assert snapshot["far"] + snapshot["buildings"] == index["totals"]["buildings"], snapshot
+    holes = [t for t, (fade, far) in snapshot["tiles"].items() if index["tiles"][t]["buildings"] and fade < 1 and not far]
+    assert holes == [], holes
+
+
+def test_fallback_buildings_distance_1km_keeps_fps(gpu_browser):
+    medians = {}
+    for label, query in (("default", ""), ("rb1000", "rb=1000")):
+        page = open_gpu_page(gpu_browser, query)
+        page.keyboard.press("Digit1")
+        page.wait_for_timeout(2000)
+        medians[label] = best_fps(page)
+        page.context.close()
+    print(f"\nFPS default {medians['default']} rb=1000 {medians['rb1000']} baseline {FPS_BASELINE_LIMMATQUAI}")
+    assert medians["rb1000"] >= 0.95 * medians["default"], medians
+    assert medians["rb1000"] >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, medians
+
+
+SEAM_EDGES = [("limmatquai", 16, -128), ("altstetten", -3876, -1628), ("fluntern", 624, -628)]
+HIDE_HUD = ".hud, #loading-overlay { visibility: hidden !important; }"
+SKY_TOLERANCE = 22      # per channel, against the sky's mean colour
+SKY_MAX_SHARE = 0.005   # of the window's pixels
+
+
+def screenshot_pixels(page, clip=None):
+    return Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
+
+
+def sky_reference(page):
+    """The sky's colour below the horizon: the view straight down from outside the frame, where there is no ground."""
+    page.evaluate("() => window.__poc.lookFrom({ x: 6000, y: 150, z: 0 }, { x: 6000, y: 0, z: 60 })")
+    page.wait_for_timeout(3000)
+    image = screenshot_pixels(page, {"x": 560, "y": 340, "width": 800, "height": 400})
+    page.evaluate("() => window.__poc.lookFrom(null, null)")
+    pixels = list(image.getdata())
+    return tuple(sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+
+
+def sky_pixels(image, reference):
+    return sum(1 for p in image.getdata() if all(abs(p[c] - reference[c]) <= SKY_TOLERANCE for c in range(3)))
+
+
+def test_seam_shows_no_sky_between_tiles(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    page.add_style_tag(content=HIDE_HUD)
+    page.keyboard.press("KeyV")
+    page.keyboard.press("KeyV")
+    assert page.evaluate("() => window.__poc.state().camera") == "Vogelschau"
+    reference = sky_reference(page)
+    print(f"\nSEAM sky reference {tuple(round(c) for c in reference)}")
+    for name, x, z in SEAM_EDGES:
+        page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": 0})
+        page.evaluate("() => window.__poc.waitTiles()")
+        page.wait_for_timeout(3000)
+        ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [x, z])
+        at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", [x, ground, z])
+        assert at["ahead"], (name, at)
+        left, top = max(0, round(at["x"]) - 200), max(0, round(at["y"]) - 100)
+        clip = {"x": left, "y": top, "width": min(1920, left + 400) - left, "height": min(1080, top + 200) - top}
+        window = screenshot_pixels(page, clip)
+        sky = sky_pixels(window, reference)
+        print(f"SEAM {name}: window {clip} sky pixels {sky} of {window.width * window.height} maxBuildMs {max_build_ms(page)}")
+        assert window.width * window.height >= 40000, (name, clip)
+        assert sky <= SKY_MAX_SHARE * window.width * window.height, (name, sky)

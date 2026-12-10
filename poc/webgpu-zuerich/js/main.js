@@ -627,10 +627,14 @@ async function initApp() {
   // #1551: `__poc.drive(points, warp)` -- the patrol's autopilot on any path (the fps checks drive a street with it); a snap (a turn at a
   // dead end, a stuck or lost car) goes through teleport like the patrol's
   let driving = null;
+  const driveSnaps = [];   // the snaps of the drives so far ({ reason, x, z }), for the tests: a 'stuck' or 'lost' one is a finding
   function drivePilot(P, dt) {
     if (!driving) return null;   // finished earlier in this frame's steps
     const { input, snap } = driving.pilot.step(P, dt);
-    if (snap) patrolCar.setPose(snap);
+    if (snap) {
+      driveSnaps.push({ reason: snap.reason, x: snap.x, z: snap.z });
+      patrolCar.setPose(snap);
+    }
     if (driving.pilot.done) endDrive();
     return input;
   }
@@ -724,6 +728,15 @@ async function initApp() {
     /** #1551: the autopilot drives the car along `points` ([[x, z], ...]) at `warp` (1 to 8) times real time; `driveDone()` resolves at its end. */
     drive: (points, warp = 1) => startDrive(points, warp),
     driveDone: () => driving?.done ?? Promise.resolve(),
+    /** #1551: every snap the drives made so far ({ reason: 'uturn' | 'stuck' | 'lost', x, z }); a 'stuck' or 'lost' one is a finding. */
+    driveSnaps: () => driveSnaps.map((snap) => ({ ...snap })),
+    /** #1551: the car's pose without the cost of state(): { x, y, z, tile } (tile = the focus tile). */
+    carPose: () => ({ x: car.root.position.x, y: car.root.position.y, z: car.root.position.z, tile: focusTile() }),
+    /** #1551: where the world point (x, y, z) falls on the screen, in CSS pixels ({ x, y, ahead }). */
+    project: (x, y, z) => {
+      const point = new THREE.Vector3(x, y, z).project(camera);
+      return { x: (point.x + 1) / 2 * window.innerWidth, y: (1 - point.y) / 2 * window.innerHeight, ahead: point.z < 1 };
+    },
     /** #1551: the longest chain of the street `name`'s pieces in map.json (all of the frame's roads), as points. */
     streetPath: (name) => loadMapRoads().then((roads) => streetPath(roads, name)),
     /** Debug only (#1555): park trees with real-time shadows (true) or the ground blobs (false, the default), in every loaded tile. */
@@ -748,10 +761,14 @@ async function initApp() {
         return sets ? { photo: sets.photo.visible, derived: sets.derived ? sets.derived.visible : null } : null;
       },
       stats: tileStats,
+      /** #1551: starts `stats().maxBuildMs` afresh, so a test measures what happens after its own warm-up. */
+      resetMaxBuildMs: () => streamer.resetMaxBuildMs(),
       /** #1551: the rail stats of tile `id` ({ drawn, bridges, drawnMetres, sleepers, draws, meshes }), or null where it is not drawn. */
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
       memory: () => ({ ...renderer.info.memory }),
+      /** #1551: whether the far city's mesh of tile `id` is drawn (the tile's buildings layer is not fully there). */
+      farShown: (id) => farMeshes.get(id)?.visible === true,
       /** #1551: whether box k of tile `id` in the far city is drawn (a landmark's replaced building's box is not). */
       farBox: (id, k) => {
         const mesh = farMeshes.get(id);

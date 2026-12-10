@@ -311,6 +311,10 @@ export function createStreamer({
         layers: { detail: count(detail), buildings: count(buildings) }
       };
     },
+    /** #1551: starts the maxBuildMs maximum afresh (the GPU tests measure a drive or a teleport after the page's own warm-up). */
+    resetMaxBuildMs() {
+      maxBuildMs = 0;
+    },
     /** #1551: the detail layers of `ids` are fetched and built before any other layer (a teleport's ring); null clears it. */
     prioritize(ids) {
       priority = new Set(ids ?? []);
