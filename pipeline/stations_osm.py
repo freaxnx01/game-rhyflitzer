@@ -1,10 +1,10 @@
-"""#1568: the railway stations of the Zürich PoC slice -> poc/webgpu-zuerich/data/stations.json.
+"""#1568: the railway stations of the Zürich PoC slice -> tests/fixtures/poc-zuerich/stations.json.
 
 railway=station|halt nodes, ways and closed ways (S-Bahn, SZU, funicular such as the Polybahn); not tram or bus stops, not
 station=subway. A station mapped several times under one name (node + building, platform nodes of Zürich HB) is merged to one entry.
 Input: a regional cut of the Swiss extract (`osmium extract -b ... -s simple`); output world x/z of the PoC frame (data/meta.json).
 
-    python pipeline/stations_osm.py --pbf cut.osm.pbf --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/stations.json
+    python pipeline/stations_osm.py --pbf cut.osm.pbf --meta tests/fixtures/poc-zuerich/meta.json --out tests/fixtures/poc-zuerich/stations.json
 """
 from __future__ import annotations
 

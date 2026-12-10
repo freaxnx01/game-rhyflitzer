@@ -24,16 +24,16 @@ class FrameError(ValueError):
         self.code = code
 
 
-def snap(e0: float, n0: float, e1: float, n1: float) -> tuple[float, float, float, float]:
-    """Each edge to the nearest 250 m line; refuses sides under 1 km or over 4 km after snapping."""
+def snap(e0: float, n0: float, e1: float, n1: float, max_side: float = MAX_SIDE) -> tuple[float, float, float, float]:
+    """Each edge to the nearest 250 m line; refuses sides under 1 km or over max_side (4 km) after snapping."""
     if not (e1 > e0 and n1 > n0):
         raise FrameError("bad-bbox", f"not a rectangle: {e0}, {n0}, {e1}, {n1}")
     rect = tuple(float(round(v / GRID) * GRID) for v in (e0, n0, e1, n1))
     w, h = rect[2] - rect[0], rect[3] - rect[1]
     if min(w, h) < MIN_SIDE:
         raise FrameError("too-small", f"frame {w:.0f} x {h:.0f} m: each side must be at least {MIN_SIDE:.0f} m")
-    if max(w, h) > MAX_SIDE:
-        raise FrameError("too-big", f"frame {w:.0f} x {h:.0f} m: each side must be at most {MAX_SIDE:.0f} m")
+    if max(w, h) > max_side:
+        raise FrameError("too-big", f"frame {w:.0f} x {h:.0f} m: each side must be at most {max_side:.0f} m")
     return rect
 
 

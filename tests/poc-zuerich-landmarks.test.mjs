@@ -13,8 +13,14 @@ const POC = new URL('../poc/webgpu-zuerich/', import.meta.url);
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, POC), 'utf8'));
 const index = readJson('assets/landmarks/index.json');
 const replaces = readJson('assets/landmarks/replaces.json');
-const world = readJson('data/world.json');
-const meta = readJson('data/meta.json');
+// #1551: the slice the page draws today became the test fixture; the frame's tiles (data/tiles) are where the tiled page reads
+// the buildings from, so every replaced outline must be in them too (the buildings layer hides it per tile)
+const FIXTURE = new URL('./fixtures/poc-zuerich/', import.meta.url);
+const readFixture = (name) => JSON.parse(readFileSync(new URL(name, FIXTURE), 'utf8'));
+const world = readFixture('world.json');
+const meta = readFixture('meta.json');
+const frameTiles = readJson('data/index.json').tiles;
+const frameBuildings = () => new Map(Object.keys(frameTiles).flatMap((id) => readJson(`data/tiles/${id}.json`).buildings.map((building) => [building.id, building])));
 
 test('splitReplaced_BuildingsOfTwoLandmarks_GroupsThemAndKeepsTheRest', () => {
   const buildings = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
@@ -69,15 +75,16 @@ test('landmarkData_EveryModel_HasALookAndReplacesBuildingsOfTheWorld', () => {
   assert.equal(ids.length, 19);
   assert.deepEqual(Object.keys(replaces).sort(), [...ids].sort());
   const inSlice = Object.keys(landmarksInBox(index, SLICE).landmarks);
-  // the two towers of Zürich West stand west of the world: listed, not loaded, and no building of the world to replace
+  // the two towers of Zürich West stand west of the slice; #1551: replaces.json is made from the frame tiles, which hold them,
+  // so every model replaces at least one building -- the slice's world.json is checked for the models inside it
   assert.deepEqual(ids.filter((id) => !inSlice.includes(id)), ['prime-tower', 'mobimo-tower']);
   const byId = new Map(world.buildings.map((building) => [building.id, building]));
   for (const id of ids) {
     assert.ok(LANDMARK_LOOK[id], `${id} has no look`);
     assert.ok(LANDMARK_STYLE[id]?.rules.length >= 1, `${id} has no style`);
-    assert.equal(replaces[id].length >= 1, inSlice.includes(id), `${id} replaces ${replaces[id].length} buildings`);
+    assert.ok(replaces[id].length >= 1, `${id} replaces ${replaces[id].length} buildings`);
     const { min, max } = index.landmarks[id].bounds;
-    for (const buildingId of replaces[id]) {
+    for (const buildingId of inSlice.includes(id) ? replaces[id] : []) {
       const building = byId.get(buildingId);
       assert.ok(building, `${id}: building ${buildingId} is not in world.json`);
       // tools/landmark-replaces.mjs picks by footprint overlap, so a replaced outline overlaps the model's box
@@ -88,6 +95,21 @@ test('landmarkData_EveryModel_HasALookAndReplacesBuildingsOfTheWorld', () => {
   }
   const all = Object.values(replaces).flat();
   assert.equal(new Set(all).size, all.length, 'a building is replaced by one model only');
+});
+
+test('landmarkData_EveryReplacedBuilding_IsInTheFrameTilesUnderItsModel', () => {
+  const byId = frameBuildings();
+  const all = Object.entries(replaces).flatMap(([id, buildingIds]) => buildingIds.map((buildingId) => [id, buildingId]));
+  assert.ok(all.length >= 18, `${all.length} replaced buildings`);
+  for (const [id, buildingId] of all) {
+    const building = byId.get(buildingId);
+    assert.ok(building, `${id}: building ${buildingId} is in no frame tile`);
+    const { min, max } = index.landmarks[id].bounds;
+    const xs = building.ring.map((point) => point[0]);
+    const zs = building.ring.map((point) => point[1]);
+    assert.ok(Math.max(...xs) > min[0] && Math.min(...xs) < max[0] && Math.max(...zs) > min[2] && Math.min(...zs) < max[2], `${id}: ${buildingId} lies outside the model`);
+  }
+  for (const parts of Object.values(readJson('assets/landmarks/remainders.json'))) for (const part of parts) assert.ok(byId.has(part.of), `remainder of ${part.of} is in no frame tile`);
 });
 
 // --- round 2: openings on the walls, the rest of a replaced outline -------------------------------------------------------------
@@ -263,4 +285,23 @@ test('landmarkData_Remainders_AreRestsOfReplacedBuildingsAndTheMuseumHasItsWing'
     }
   }
   assert.deepEqual(remainders.landesmuseum.map((part) => part.of), [4281153]);
+});
+
+// #1551 fix round 1: far-slots.json (tools/landmark-replaces.mjs) names the far.json box of every replaced building: its home
+// tile and its place there (far.json lists a tile's boxes in the order of the tile's buildings).
+test('landmarkData_FarSlots_NameTheBoxOfEveryReplacedBuilding', () => {
+  const slots = readJson('assets/landmarks/far-slots.json');
+  const far = readJson('data/far.json');
+  assert.deepEqual(Object.keys(slots).sort(), Object.keys(replaces).sort());
+  for (const [id, buildingIds] of Object.entries(replaces)) {
+    assert.equal(slots[id].length, buildingIds.length, id);
+    for (const [tile, k] of slots[id]) {
+      const building = readJson(`data/tiles/${tile}.json`).buildings[k];
+      assert.ok(buildingIds.includes(building.id), `${id}: ${tile} ${k} is building ${building.id}`);
+      const xs = building.ring.map((point) => point[0]);
+      const zs = building.ring.map((point) => point[1]);
+      const [cx, cz] = far[tile][k];
+      assert.ok(cx >= Math.min(...xs) && cx <= Math.max(...xs) && cz >= Math.min(...zs) && cz <= Math.max(...zs), `${id}: the box of ${tile} ${k} lies on its outline`);
+    }
+  }
 });

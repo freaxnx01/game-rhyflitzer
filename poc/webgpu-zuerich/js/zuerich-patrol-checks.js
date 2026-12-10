@@ -6,6 +6,7 @@ import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js
 import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
+import { createKeepIndex } from './zuerich-water.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
@@ -131,13 +132,33 @@ function shoreGap(ring, x, z) {
  * or house (`keep`, zuerich-water.js: the bed is not carved there on purpose): [{ x, z, level, shore }].
  */
 export function waterSamples(water, keep, box = SLICE) {
+  const steps = waterSampleSteps(water, keep, box, Infinity);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * #1551: waterSamples as a generator: it yields the number of candidate points tested since the last yield after every `perStep`
+ * of them (counted work, no clock), and returns the samples.
+ */
+export function* waterSampleSteps(water, keep, box = SLICE, perStep = 200) {
   const samples = [];
+  let tested = 0;
   for (const body of water) {
     for (const ring of body.rings) {
       const xs = ring.map((p) => p[0]);
       const zs = ring.map((p) => p[1]);
-      for (let x = Math.ceil(Math.min(...xs) / WATER_SPACING) * WATER_SPACING; x <= Math.max(...xs); x += WATER_SPACING) {
-        for (let z = Math.ceil(Math.min(...zs) / WATER_SPACING) * WATER_SPACING; z <= Math.max(...zs); z += WATER_SPACING) {
+      // #1551: only the part of the ring inside `box` is walked (a lake outline is far bigger than a tile)
+      const [x0, x1] = [Math.max(Math.min(...xs), box.x0), Math.min(Math.max(...xs), box.x1)];
+      const [z0, z1] = [Math.max(Math.min(...zs), box.z0), Math.min(Math.max(...zs), box.z1)];
+      for (let x = Math.ceil(x0 / WATER_SPACING) * WATER_SPACING; x <= x1; x += WATER_SPACING) {
+        for (let z = Math.ceil(z0 / WATER_SPACING) * WATER_SPACING; z <= z1; z += WATER_SPACING) {
+          if (++tested >= perStep) {
+            yield tested;
+            tested = 0;
+          }
           if (!inSlice(x, z, box) || !pointInRing(x, z, ring) || keep(x, z)) continue;
           const shore = shoreGap(ring, x, z);
           if (shore >= THRESHOLDS.waterShore) samples.push({ x, z, level: body.level, shore });
@@ -398,5 +419,126 @@ export function createViewpoints(roads) {
     if (best === null) return null;
     const [x, z] = points[best];
     return { x, z, th: Math.atan2(target.z - z, target.x - x) };
+  };
+}
+
+/**
+ * #1551: a check that measures the drawn ground only where the fine ground is loaded: `check` gives [] at an entry whose point
+ * `detailAt(x, z)` (zuerich-terrain-field.js) has no loaded tile for, so the coarse 20 m ground never produces a finding.
+ */
+export const whereDetailed = (detailAt, entry) => ({ ...entry, check: () => (detailAt(entry.x, entry.z) === null ? [] : entry.check()) });
+
+/** The scanner entries of the roofs of `houses` (what zuerich-buildings.js drew), each checked in the facade mode shown then. */
+export function houseEntries(houses, facadeMode = () => 'procedural') {
+  return houses.map((house) => ({ x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode())] }));
+}
+
+const insideBox = (box, x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
+
+// The point half way along a polyline (zuerich-tile-cut.js homes a deck by it).
+function halfway(pts) {
+  const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+  let left = lengths.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < lengths.length; i++) {
+    if (left <= lengths[i] || i === lengths.length - 1) {
+      const u = lengths[i] === 0 ? 0 : Math.min(1, left / lengths[i]);
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u];
+    }
+    left -= lengths[i];
+  }
+  return pts[0];
+}
+
+/**
+ * #1551: everything the patrol measures that belongs to one loaded tile (`tile`: the world's record, { box, data }), as scanner
+ * entries { x, z, check() -> findings } that give [] where `view.detailAt` has no fine ground: its buildings, the roofs of
+ * `houses` whose centre is in the tile, the water samples inside its box, the ends of the bridge decks homed in it (by the middle
+ * of their line) and its roads (each checked once, from whichever vertex the car comes near first). `view` is the world
+ * (heightAt, detailAt, water, bridges, roadsNear). All at once; the page uses scanEntriesSteps.
+ */
+export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => 'procedural') {
+  const steps = scanEntriesSteps(tile, view, houses, facadeMode, Infinity);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * #1551: scanEntriesForTile as a generator that yields { stage, work } after about `perStep` units of work (a building, a water
+ * candidate point, a road, a house or a bridge piece each count one) and at the end of every stage, and returns the entries.
+ * `work` is what was done since the last yield, so a test can bound a step without a clock. The bridge stage is one step
+ * (bridgeEnds builds one road index for all the pieces): its work is the number of pieces.
+ */
+export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'procedural', perStep = 100) {
+  const { box, data } = tile;
+  const ground = view.heightAt;
+  const plans = new Map(houses.map((house) => [house.id, house]));
+  const entries = [];
+  let work = 0;
+  const count = () => (++work >= perStep ? { stage: null, work } : null);
+  const flush = (stage) => {
+    const step = { stage, work };
+    work = 0;
+    return step;
+  };
+  for (const building of data.buildings) {
+    const [x, z] = ringCentre(building.ring);
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id) }) });
+    if (count()) yield flush('buildings');
+  }
+  entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode));
+  work += houses.length;
+  yield flush('houses');
+  const samples = yield* waterStage(waterSampleSteps(view.water, createKeepIndex(data.roads, data.buildings), box, perStep));
+  for (const sample of samples) entries.push({ x: sample.x, z: sample.z, check: () => [checkWaterPoint(sample, ground)] });
+  const pieces = view.bridges.pieces.filter((piece) => insideBox(box, ...halfway(piece.pts)));
+  const nearby = view.roadsNear((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, Math.hypot(box.x1 - box.x0, box.z1 - box.z0) / 2 + 60);
+  work += pieces.length;
+  for (const end of bridgeEnds(pieces, nearby, ground)) entries.push({ x: end.x, z: end.z, check: () => [checkBridgeEnd(end)] });
+  yield flush('bridges');
+  const checkedRoads = new Set();
+  for (const road of data.roads) {
+    const check = () => {
+      if (checkedRoads.has(road)) return [];
+      checkedRoads.add(road);
+      return [checkRoad(road, { ground, mesh: ground })];
+    };
+    for (const [x, z] of road.pts) entries.push({ x, z, check });
+    if (count()) yield flush('roads');
+  }
+  yield flush('roads');
+  return entries.map((entry) => whereDetailed(view.detailAt, entry));
+}
+
+// Passes a counted generator's yields on as { stage: 'water', work } and returns its result.
+function* waterStage(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    yield { stage: 'water', work: step.value };
+  }
+}
+
+/**
+ * #1551: a scanner over the loaded tiles: `set(id, entries)` adds a tile's entries (replacing an earlier set of that id),
+ * `remove(id)` takes them out again, `near(x, z, visit)` visits every entry within `radius` once.
+ */
+export function createTileScanner(radius) {
+  const scanners = new Map();
+  return {
+    set(id, entries) {
+      scanners.set(id, createScanner(entries, radius));
+    },
+    remove(id) {
+      scanners.delete(id);
+    },
+    has: (id) => scanners.has(id),
+    get size() {
+      return scanners.size;
+    },
+    near(x, z, visit) {
+      for (const scanner of scanners.values()) scanner.near(x, z, visit);
+    }
   };
 }

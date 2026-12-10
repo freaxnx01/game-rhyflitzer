@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-10 21:23` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
+
 - `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
 
 - `2026-12-10 16:53` Der **Weihnachtsbaum** beim Depot ist jetzt **30 m hoch** und voll geschmückt: fünf Astkränze, grosse Kugeln, eine **Lichterkette** in Spiralen um den Baum und ein grösserer Stern.
@@ -18,6 +20,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
 
+- `2026-12-10 21:47` The old Swiss Air Force jet **Venom J-1648** with its **shark mouth** now stands on its mount beside the restaurant at **Flugplatz Schupfart**.
+
 - `2026-12-10 20:11` Hold <kbd>B</kbd> in the **Super Cub** to **look back**, like in the car and the helicopter.
 
 - `2026-12-10 19:37` A running **Advent gift** now shows as a small **chip** at the top left with its **countdown** (for example 🚀 Turbo 1:12) and the door message says it **works right away**.
@@ -25,6 +29,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 - `2026-12-10 14:00` „Sisslerfeld morgen“ hat zwei neue **Rheinquerungen**: eine **Strassenbrücke bei Sisseln** und einen **Übergang Stein–Bad Säckingen**, der nur für **Bus, Velo und Fussgänger** ausgeschildert ist — mit dem Auto geht es trotzdem drüber, wie über die Holzbrücke. Beide stehen nur in der Zukunft; die Tafeln und der Abschnitt „Über das Spiel“ nennen den Plan und sagen, dass die **Lage geschätzt** ist.
 
 ### Fixed
+
+- `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
 
 - `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.
 

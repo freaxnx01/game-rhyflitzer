@@ -2,7 +2,6 @@
 // game's own (zuerich-drive.js, a port of stepCar), the car is the game's bulldog from the car table.
 import * as THREE from 'three/webgpu';
 import { BULLDOG } from '../../../bulldog.js';
-import { startPose } from './zuerich-start.js';
 import { isDebugKey } from '../../../debug.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, meshYaw, MAX_DT } from './zuerich-drive.js';
@@ -56,7 +55,9 @@ function createHeadlights(chassisPivot) {
   return spots;
 }
 
-export function createCar(scene, slice, terrain, bridges) {
+/** The car in the scene, driving the WorldView `view` (zuerich-worldview.js), first put on `startPose` ({x, z, th}). */
+export function createCar(scene, view, startPose) {
+  const { bridges } = view;
   const root = new THREE.Group();
   root.name = 'car';
   const chassisPivot = new THREE.Group();
@@ -65,7 +66,7 @@ export function createCar(scene, slice, terrain, bridges) {
 
   const headlights = createHeadlights(chassisPivot);
   // the simulation (zuerich-carsim.js): P in the game's convention, forward = (cos th, sin th); the mesh yaw is meshYaw(th)
-  const sim = createCarSim(slice, bridges);
+  const sim = createCarSim(view);
   const P = sim.P;
   let lamps = [];
   let accumulator = 0;
@@ -161,7 +162,7 @@ export function createCar(scene, slice, terrain, bridges) {
     settleBody();
   }
 
-  setPose(startPose(slice.roads, 'Limmatquai'));
+  setPose(startPose);
 
   return {
     root,

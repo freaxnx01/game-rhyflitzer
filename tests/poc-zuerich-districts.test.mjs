@@ -8,7 +8,7 @@ import {
 } from '../poc/webgpu-zuerich/js/zuerich-districts.js';
 import { buildIndex, search, searchWithNumber, searchNumbers } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 
-const read = (name) => JSON.parse(readFileSync(new URL(`../poc/webgpu-zuerich/data/${name}`, import.meta.url), 'utf8'));
+const read = (name) => JSON.parse(readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url), 'utf8'));
 const districts = prepareDistricts(read('districts.json'));
 const world = sliceWorld(read('world.json'));
 const index = buildIndex(world, read('stations.json').stations, districts);

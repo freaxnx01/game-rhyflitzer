@@ -1,0 +1,152 @@
+// #1551 Task 16: the meshes of one loaded tile -- terrain, roads and lamps, rail, bridges -- as one group, built in stages (a
+// generator that yields after each, so the streamer can spread a tile over frames), and the coarse ground of every tile. Every
+// geometry carries the tile's cell (the fade reads it); every material comes from the shared cache (zuerich-material-cache.js).
+// three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
+import { threeLib, nullInNode } from './zuerich-tile-fade.js';
+import { bridgesFromPieces } from './zuerich-bridges.js';
+import { withSkirts } from './zuerich-terrain.js';
+import { coarseSurface } from './zuerich-terrain-field.js';
+import { parseZth } from './zuerich-zth.js';
+import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
+import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
+import { roadTileSteps } from './zuerich-roads.js';
+import { railTileSteps } from './zuerich-rail-mesh.js';
+import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
+import { treeTileSteps } from './zuerich-trees.js';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
+
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'trees']);
+
+// The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
+// 3-7 m on the fixture), and out of sight under the ground next to it.
+const COARSE_SKIRT = 10;
+// A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
+const BUILT_UP = 400;
+const BUILT_UP_TINT = 0.7;
+
+// The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
+const bridgesOf = (context) => {
+  context.bridges ??= bridgesFromPieces(context.tile.data.bridges, context.view.heightAt);
+  return context.bridges;
+};
+
+/**
+ * What each stage adds to the tile's group: generators that yield between bounded steps (each well under the streamer's few
+ * milliseconds per frame).
+ */
+export const STAGES = {
+  *terrain({ tile, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, lib));
+  },
+  *roads(context) {
+    const { tile, view, materials, lib, group } = context;
+    const bridges = bridgesOf(context);
+    yield;
+    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, view.heightAt, bridges, materials, tile.cell, lib);
+    for (const part of [surface, lamps]) if (part) group.add(part);
+    context.lampSpots = spots;
+  },
+  *rail(context) {
+    const { tile, view, materials, lib, group } = context;
+    const rail = yield* railTileSteps(tile.data.rail, view, materials, tile.cell, tile.box, lib);
+    group.add(rail);
+    context.rail = rail.userData;
+  },
+  *bridges(context) {
+    const { tile, view, materials, lib, group } = context;
+    const { pieces, areas } = bridgesOf(context);
+    yield;
+    group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+  },
+  *trees({ tile, view, materials, lib, group }) {
+    group.add(yield* treeTileSteps(tile, view, materials, lib));
+  }
+};
+
+function meshesOf(object) {
+  const own = object.geometry ? [object] : [];
+  return [...own, ...(object.children || []).flatMap(meshesOf)];
+}
+
+// verts: every vertex of the tile's geometries; draws: one per mesh, but the rail's chunks count as the rail says (each chunk is
+// drawn in its near or its far version, never both).
+function tileStats(group, railGroup, rail) {
+  const meshes = meshesOf(group);
+  const verts = meshes.reduce((sum, mesh) => sum + mesh.geometry.getAttribute('position').count, 0);
+  const railMeshes = railGroup ? meshesOf(railGroup).length : 0;
+  return { verts, draws: meshes.length - railMeshes + (rail?.stats.draws ?? 0) };
+}
+
+/**
+ * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
+ * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
+ * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
+ * update, sleepersNear, stats …, or null), stats: { verts, draws } }.
+ */
+export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
+  const group = new lib.THREE.Group();
+  group.name = `tile ${tile.id}`;
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null };
+  for (const stage of stages) {
+    const build = STAGES[stage];
+    if (!build) throw new Error(`unknown tile stage: ${stage}`);
+    yield* build(context);
+    yield stage;
+  }
+  const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
+  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail) };
+  return group;
+}
+
+/**
+ * Frees what the tile owns: its geometries and the instance buffers of its instanced meshes (lamps, sleepers; InstancedMesh's
+ * dispose frees those and leaves the material). The materials are the shared cache's and stay.
+ * #1551 round 5: every mesh also fires 'dispose' (InstancedMesh's dispose does it itself) -- three 0.187 drops a mesh's render
+ * objects (bindings, uniform buffers, and the references that keep the whole tile reachable) only on that event or the material's.
+ */
+export function disposeTile(group) {
+  for (const mesh of meshesOf(group)) {
+    mesh.geometry.dispose();
+    if (mesh.isInstancedMesh) mesh.dispose();
+    else mesh.dispatchEvent(DISPOSE_EVENT);
+  }
+}
+
+const DISPOSE_EVENT = { type: 'dispose' };
+
+// The coarse colours: forest floor in the global forest rings, grass elsewhere, turned towards the pavement grey by `built` (0..1).
+function coarseColours(positions, forests, built) {
+  const count = positions.length / 3;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const shade = colourAt(forests, positions[i * 3], positions[i * 3 + 2], GRASS);
+    colors[i * 3] = shade.r + (PAVEMENT.r - shade.r) * built;
+    colors[i * 3 + 1] = shade.g + (PAVEMENT.g - shade.g) * built;
+    colors[i * 3 + 2] = shade.b + (PAVEMENT.b - shade.b) * built;
+  }
+  return { colors, paved: new Float32Array(count) };
+}
+
+/**
+ * The coarse ground of every tile of `index.tile` (the grid): Map<id, THREE.Mesh>, each the 20 m `coarse` heights (a ZTH1
+ * ArrayBuffer or parsed) over the tile box with skirts, stamped with the tile's cell. Material `coarse`, not faded (layer null):
+ * the streamer hides a tile's coarse mesh while its detail is shown.
+ */
+export function buildCoarseTiles(coarse, global, index, materials, lib = threeLib) {
+  const heights = coarse.hdr ? coarse : parseZth(coarse);
+  const grid = index.tile;
+  const forests = indexRings(global.forests || [], () => FOREST_FLOOR);
+  const material = materials.get('coarse', null, () => city.createTerrainMaterial());
+  const meshes = new Map();
+  for (let j = 0; j < grid.rows; j++) {
+    for (let i = 0; i < grid.cols; i++) {
+      const id = tileId(i, j);
+      const surface = coarseSurface(heights, tileBox(i, j, grid));
+      const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT);
+      const built = BUILT_UP_TINT * Math.min(1, (index.tiles[id]?.buildings ?? 0) / BUILT_UP);
+      meshes.set(id, groundMesh(skirted, coarseColours(skirted.positions, forests, built), material, tileCell(i, j, grid), `coarse ${id}`, lib));
+    }
+  }
+  return meshes;
+}

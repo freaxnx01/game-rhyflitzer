@@ -5,7 +5,7 @@
 // airframe (vertex colours), glass, metal, tyres, propeller (userData.prop, spun by the game).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CUB, RUNWAY, runwayFrame } from './plane.js';
+import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
 import { PAINT, FIN, WING, TAILPLANE, COCKPIT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
@@ -143,22 +143,27 @@ export function showCockpit(group, on) {
   for (const m of group.userData.exterior) m.visible = !on;
 }
 
-// the mown strip (a lighter ribbon 30 m wide, sampled every 10 m on the terrain) and white edge boards every 50 m plus threshold
-// bars at both ends (one InstancedMesh): two draw calls
+// the mown strip (30 m wide, sampled every 10 m on the terrain): one lane per 2.5 m with its own vertex shade, so the mowing
+// stripes have crisp edges (the lanes share no vertices), and the terrain's own grass texture through the caller's uv.
+// Plus white edge boards every 50 m and threshold bars at both ends (one InstancedMesh): two draw calls, the material from the caller
 const LIFT = 0.06, STEP = 10, BOARD_GAP = 50;
-export function buildRunwayMarks(terrainH) {
+export function buildRunwayMarks(terrainH, groundUV, material) {
   const [ax, az] = RUNWAY.a, { len } = runwayFrame(...RUNWAY.b), ux = (RUNWAY.b[0] - ax) / len, uz = (RUNWAY.b[1] - az) / len;
   const at = (along, cross) => [ax + ux * along - uz * cross, az + uz * along + ux * cross];
-  const half = RUNWAY.width / 2, n = Math.ceil(len / STEP), pos = [], idx = [];
-  for (let i = 0; i <= n; i++) {
-    const s = Math.min(len, i * STEP);
-    for (const c of [-half, 0, half]) { const [x, z] = at(s, c); pos.push(x, terrainH(x, z) + LIFT, z); }
-    if (i) for (let k = 0; k < 2; k++) { const a = (i - 1) * 3 + k, b = a + 3; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-  }
+  const half = RUNWAY.width / 2, n = Math.ceil(len / STEP);
+  const shades = laneShades(RUNWAY.width), pos = [], uv = [], colr = [], idx = [];
+  shades.forEach((s, k) => {
+    const c0 = -half + k * STRIP.lane, c1 = Math.min(half, c0 + STRIP.lane), base = pos.length / 3;
+    for (let i = 0; i <= n; i++) {
+      const along = Math.min(len, i * STEP);
+      for (const c of [c0, c1]) { const [x, z] = at(along, c); pos.push(x, terrainH(x, z) + LIFT, z); uv.push(...groundUV(x, z)); colr.push(s, s, s); }
+      if (i) { const a = base + (i - 1) * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    }
+  });
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const strip = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x8fb35a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  strip.receiveShadow = true;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const strip = new THREE.Mesh(geo, material); strip.receiveShadow = true;
   const spots = [];
   for (let s = 0; s <= len; s += BOARD_GAP) for (const c of [-half, half]) spots.push({ s, c, w: 3, d: 0.4 });
   for (const s of [2, len - 2]) for (let c = -half + 3; c <= half - 3; c += 3) spots.push({ s, c, w: 0.5, d: 2.2, across: true });
@@ -166,5 +171,6 @@ export function buildRunwayMarks(terrainH) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -th);
   spots.forEach((p, i) => { const [x, z] = at(p.s, p.c); m.compose(new THREE.Vector3(x, terrainH(x, z) + 0.15, z), q, new THREE.Vector3(p.w, 1, p.d)); boards.setMatrixAt(i, m); });
   const g = new THREE.Group(); g.add(strip, boards);
+  g.userData.strip = strip;
   return g;
 }

@@ -1,0 +1,51 @@
+{
+ "format": "MMR1",
+ "id": "0690504ff306",
+ "pipelineVersion": "1",
+ "name": "Zürich",
+ "bbox": {
+  "lv95": [
+   2682250.0,
+   1246250.0,
+   2684500.0,
+   1248500.0
+  ],
+  "lonlat": [
+   8.527439,
+   47.361678,
+   8.557645,
+   47.382198
+  ]
+ },
+ "origin": {
+  "lat": 47.371939,
+  "lon": 8.542539,
+  "E": 2683375.0097175282,
+  "N": 1247374.9992174963,
+  "crs": "EPSG:2056"
+ },
+ "base": 399.0,
+ "built": "2026-12-08T12:10:22+00:00",
+ "extract": {
+  "file": "switzerland-latest.osm.pbf",
+  "modified": "2026-12-07T10:15:28+00:00"
+ },
+ "race": false,
+ "counts": {
+  "roads": 2341,
+  "buildings": 4653,
+  "forests": 5,
+  "villages": 1,
+  "jlist": 15
+ },
+ "sources": [
+  "© OpenStreetMap contributors, ODbL",
+  "Water levels: swissALTI3D © swisstopo",
+  "Road heights: swissALTI3D © swisstopo",
+  "Bridge heights: swissTLM3D © swisstopo",
+  "Terrain: swissALTI3D © swisstopo",
+  "Building heights: swissSURFACE3D © swisstopo"
+ ],
+ "license": "Contains information from OpenStreetMap (c) OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/",
+ "lastPlayed": null
+}

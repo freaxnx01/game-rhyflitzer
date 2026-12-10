@@ -16,23 +16,31 @@ const DETOUR_SLACK = 120;           // ... plus this many metres is a detour
 const MIN_WIDTH = 3;                // m: narrower lanes (Altstadt gassen of 1 to 2.5 m) the car does not fit through
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
 
+/** #1551: whether the car fits on the road -- no footways, nothing narrower than MIN_WIDTH (the patrol graph and the big map). */
+export const isDrivable = (road) => !UNDRIVABLE.has(road.cls) && (road.w ?? MIN_WIDTH) >= MIN_WIDTH;
+
 const positive = (value) => (Number.isFinite(value) && value > 0 ? value : null);
 const finite = (value) => (Number.isFinite(value) ? value : null);
 const numberParam = (params, name) => (params.has(name) && params.get(name) !== '' ? Number(params.get(name)) : NaN);
 
 const MAX_WARP = 8;
+const MAX_RADIUS = 1200;   // m
+const LOAD_MARGIN = 200;   // m: the route needs the roads within r + this of the centre, inside the tile load ring
+
+/** #1551: the largest patrol radius for a tile load distance `load`: the roads out to r + 200 m must lie inside the loaded ring. */
+export const maxPatrolRadius = (load = 1500) => Math.min(MAX_RADIUS, load - LOAD_MARGIN);
 
 /**
  * `?patrol=1&cx=..&cz=..&r=..&warp=..`: { on, cx, cz, r, warp }; a missing centre is null (the car's spot), a bad radius the
- * default. `warp` (1 to 8, whole) runs the car's simulation that many times faster: the patrol script uses it, a watcher does not.
+ * default, a big one capped at maxPatrolRadius(load). `warp` (1 to 8, whole) runs the car's simulation that many times faster: the patrol script uses it, a watcher does not.
  */
-export function patrolParams(search) {
+export function patrolParams(search, load = 1500) {
   const params = new URLSearchParams(search);
   return {
     on: params.get('patrol') === '1',
     cx: finite(numberParam(params, 'cx')),
     cz: finite(numberParam(params, 'cz')),
-    r: positive(numberParam(params, 'r')) ?? PATROL_RADIUS,
+    r: Math.min(maxPatrolRadius(load), positive(numberParam(params, 'r')) ?? PATROL_RADIUS),
     warp: Math.min(MAX_WARP, Math.max(1, Math.round(positive(numberParam(params, 'warp')) ?? 1)))
   };
 }
@@ -52,7 +60,7 @@ export function roadGraph(roads) {
     return byKey.get(key);
   };
   for (const road of roads) {
-    if (UNDRIVABLE.has(road.cls) || (road.w ?? MIN_WIDTH) < MIN_WIDTH || road.pts.length < 2) continue;
+    if (!isDrivable(road) || road.pts.length < 2) continue;
     let previous = nodeAt(road.pts[0]);
     for (let i = 1; i < road.pts.length; i++) {
       const current = nodeAt(road.pts[i]);

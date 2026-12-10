@@ -2,54 +2,24 @@
 // zuerich-autopilot.js), and every house, water sample, deck end and road it passes within SCAN_RADIUS is measured
 // (zuerich-patrol-checks.js). The findings appear in a panel, newest first, each with a button that beams the car there. The
 // maths is in the pure modules; this one wires them to the car, the DOM and window.__poc.patrol.
-import { heightAt } from './zuerich-geom.js';
-import { ringCentre } from './zuerich-building-facts.js';
-import { createKeepIndex } from './zuerich-water.js';
-import { patrolRoute, PATROL_RADIUS } from './zuerich-patrol-route.js';
+import { patrolRoute, PATROL_RADIUS, maxPatrolRadius } from './zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
-  terrainMesh, checkBuilding, waterSamples, checkWaterPoint, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
-  checkCarInGround, stuckFinding, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody
+  createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody
 } from './zuerich-patrol-checks.js';
+import { createTileFeed, whenSettled } from './zuerich-patrol-tiles.js';
 import { STORAGE_KEY, findingsReport, storedFindings, restoredFindings, parseFindingsReport } from './zuerich-patrol-report.js';
 
 const SCAN_RADIUS = 60;     // m around the car in which things are measured
+const ROAD_MARGIN = 200;    // m of roads past the radius the route may use (maxPatrolRadius keeps it inside the load ring)
 const SCAN_EVERY = 0.25;    // s between two scans
 const LIST_MAX = 150;
+const VIEW_ROADS = 50;      // m around a finding in which roads give a viewpoint
 const SHOW_TURN = 0.3;      // rad the car is turned off the finding when beamed there, so it does not hide the spot from the chase camera       // findings drawn in the panel (all stay in window.__poc.patrol.findings)
 
 const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const km = (metres) => (metres / 1000).toFixed(1);
 const copyPose = (P) => ({ x: P.x, z: P.z, th: P.th });
-
-// Everything the checks look at, as scanner entries: { x, z, check() -> findings }. A road is checked once, from whichever of
-// its vertices the car comes near first.
-// #1547: a house's roof is checked in the facade mode shown when the car comes near (`facadeMode()`).
-function scanEntries({ slice, bridges, ground, mesh, houses, facadeMode }) {
-  const entries = [];
-  const planOf = new Map(houses.map((house) => [house.id, house]));
-  for (const building of slice.buildings) {
-    const [x, z] = ringCentre(building.ring);
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh, plan: planOf.get(building.id) }) });
-  }
-  for (const house of houses) entries.push({ x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode())] });
-  for (const sample of waterSamples(slice.water, createKeepIndex(slice.roads, slice.buildings))) {
-    entries.push({ x: sample.x, z: sample.z, check: () => [checkWaterPoint(sample, mesh)] });
-  }
-  for (const end of bridgeEnds(bridges.pieces, slice.roads, ground)) {
-    entries.push({ x: end.x, z: end.z, check: () => [checkBridgeEnd(end)] });
-  }
-  const checkedRoads = new Set();
-  for (const road of slice.roads) {
-    const check = () => {
-      if (checkedRoads.has(road)) return [];
-      checkedRoads.add(road);
-      return [checkRoad(road, { ground, mesh })];
-    };
-    for (const [x, z] of road.pts) entries.push({ x, z, check });
-  }
-  return entries;
-}
 
 function panelHtml() {
   const counts = Object.entries(KIND_LABELS)
@@ -69,19 +39,27 @@ function findingHtml(finding) {
 }
 
 /**
+ * #1551: over the loaded tiles. `view`/`world` is the tiled world (zuerich-tiled-world.js): the route is built from the roads
+ * around the centre once the tiles there are loaded, every tile that joins the world gets its scanner entries (one counted step per
+ * frame, zuerich-patrol-tiles.js) and loses them when it leaves, and the checks measure the drawn ground
+ * (`view.heightAt`) only where `view.detailAt` has fine ground. `houses()` is what zuerich-buildings.js drew per building.
+ * `load` is the tile load distance: it caps the radius (maxPatrolRadius).
+ *
  * The patrol: `drive` is the autopilot for car.update (null while off or paused), `observe(dt)` runs the checks after the car
  * moved. `panel` is the overlay element, `say(text)` shows a short message, `mark(finding | null)` marks a finding in the scene.
  * `houses` is what zuerich-buildings.js drew per building and `facadeMode()` the facade mode on screen (#1547). The findings are
  * kept in `storage` (localStorage) and come back after a reload; "Funde kopieren" puts them on the clipboard with `version`.
  */
 export function createPatrol({
-  slice, terrain, bridges, box, car, panel, houses = [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
+  view, world = view, load = 1500, grid, failedIds = () => [], budgetMs = () => 4, car, panel, houses = () => [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
   storage = null, version = ''
 }) {
-  const ground = (x, z) => heightAt(terrain, x, z);
-  const mesh = terrainMesh(terrain, box);
-  let viewpoints = null;
-  let run = null;          // { route, path, pilot, scanner, fall, centre, r }
+  const bridges = view.bridges;
+  const mesh = view.heightAt;
+  const feed = createTileFeed({ world, view, houses, facadeMode, radius: SCAN_RADIUS, grid });
+  let startToken = 0;
+  const viewpoints = (target) => createViewpoints(view.roadsNear(target.x, target.z, VIEW_ROADS))(target);
+  let run = null;          // { route, path, cumulative, pilot, fall, centre, r }
   let paused = false;
   let parked = null;       // where the car was when the patrol paused; it goes on from there
   let findings = createFindings();
@@ -113,7 +91,7 @@ export function createPatrol({
       return;
     }
     const kept = restoredFindings(text);
-    lastRun = kept.run;
+    lastRun = kept.run && { ...kept.run, r: Math.min(kept.run.r, maxPatrolRadius(load)) };
     for (const finding of [...kept.findings].reverse()) findings.add(finding);
     if (findings.size > 0) panel.hidden = false;
   }
@@ -189,6 +167,13 @@ export function createPatrol({
     return run.route.ring[i];
   }
 
+  // Counted steps (zuerich-patrol-tiles.js) until the frame's build budget is used up, like the streamer's tick: one step per frame
+  // would take minutes on a slow renderer, a clock-free loop would not be bounded.
+  function stepTiles() {
+    const until = performance.now() + budgetMs();
+    do feed.step(); while (feed.pending > 0 && performance.now() < until);
+  }
+
   function autopilot(P, dt) {
     if (!run) return null;   // finished or stopped earlier in this frame's steps
     const { input, snap } = run.pilot.step(P, dt);
@@ -201,6 +186,7 @@ export function createPatrol({
   }
 
   function finish() {
+    feed.stop();
     mark(null);
     say(`Patrouille fertig: ${findings.size} Funde`);
     run = null;
@@ -208,31 +194,39 @@ export function createPatrol({
     parked = null;
   }
 
-  function start({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
-    viewpoints ??= createViewpoints(slice.roads);
+  async function start({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
+    const token = ++startToken;
+    const radius = Math.min(r, maxPatrolRadius(load));
     const centre = { x: cx ?? car.P.x, z: cz ?? car.P.z };
-    const route = patrolRoute(slice.roads, { cx: centre.x, cz: centre.z, r });
+    run = null;
+    paused = false;
+    parked = null;
+    say('Patrouille: Kacheln laden …');
+    if (cx !== null && cz !== null) await car.setPose({ x: cx, z: cz });   // the streamer loads around the car
+    // loaded or failed counts as settled (a failed tile stays coarse), like the teleport
+    await whenSettled({ world, ids: world.wanted(centre.x, centre.z, radius + ROAD_MARGIN), failed: failedIds });
+    if (token !== startToken) return;
+    const route = patrolRoute(view.roadsNear(centre.x, centre.z, radius + ROAD_MARGIN), { cx: centre.x, cz: centre.z, r: radius });
     if (route.pts.length < 2) return say('Hier gibt es keine Strassen für eine Patrouille');
     const path = createPath(route.pts);
     const cumulative = [0];
     for (let i = 1; i < route.pts.length; i++) {
       cumulative.push(cumulative[i - 1] + Math.hypot(route.pts[i][0] - route.pts[i - 1][0], route.pts[i][1] - route.pts[i - 1][1]));
     }
-    lastRun = { centre, r };   // #1547: the list goes on across runs and reloads; Ende (confirmed) or Liste leeren clears it
+    await car.setPose(pointAt(path, 0));
+    if (token !== startToken) return;
+    lastRun = { centre, r: radius };   // #1547: the list goes on across runs and reloads; Ende (confirmed) or Liste leeren clears it
     drawn = -1;
-    run = {
-      route, path, cumulative, centre, r, pilot: createAutopilot(path), fall: createFallWatch(),
-      scanner: createScanner(scanEntries({ slice, bridges, ground, mesh, houses, facadeMode }), SCAN_RADIUS)
-    };
-    paused = false;
-    parked = null;
+    run = { route, path, cumulative, centre, r: radius, pilot: createAutopilot(path), fall: createFallWatch() };
+    feed.start();
     mark(null);
-    car.setPose(pointAt(path, 0));
     panel.hidden = false;
-    say(`Patrouille: ${route.rings} Runden bis ${Math.round(r)} m, ${km(path.length)} km`);
+    say(`Patrouille: ${route.rings} Runden bis ${Math.round(radius)} m, ${km(path.length)} km`);
   }
 
   function stop() {
+    startToken++;
+    feed.stop();
     mark(null);
     run = null;
     paused = false;
@@ -270,7 +264,6 @@ export function createPatrol({
    * line of a pasted "Funde kopieren" text) and marks it; the patrol pauses if it runs. tools/patrol_shots.py --from-list.
    */
   function showAt(finding) {
-    viewpoints ??= createViewpoints(slice.roads);
     const view = viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
     pause();
     car.setPose({ ...view, th: view.th + SHOW_TURN });
@@ -303,12 +296,16 @@ export function createPatrol({
       if (run && !paused) {
         const { x, z, y } = car.P;
         add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
-        add(checkCarInGround({ x, z, y }, mesh));
-        add(checkCarBody({ x, z, y, th: car.P.th, ...car.tilt }, mesh));
+        if (view.detailAt(x, z) !== null) {   // on the coarse ground the drawn ground is not what the tile will show
+          add(checkCarInGround({ x, z, y }, mesh));
+          add(checkCarBody({ x, z, y, th: car.P.th, ...car.tilt }, mesh));
+        }
+        stepTiles();
         scanClock += dt;
         if (scanClock >= SCAN_EVERY) {
           scanClock = 0;
-          run.scanner.near(x, z, (entry) => entry.check().forEach(add));
+          feed.indexRoofs();
+          feed.scanner.near(x, z, (entry) => entry.check().forEach(add));
         }
       }
       render();
@@ -329,18 +326,22 @@ export function createPatrol({
     pause,
     resume,
     show,
+    /** What the scanner has indexed: tiles done, the most in one frame, those waiting, those in the scanner (for tests). */
+    get scanWork() {
+      return { tiles: feed.stats.tiles, steps: feed.stats.steps, mostWork: feed.stats.mostWork, pending: feed.pending, indexed: feed.scanner.size };
+    },
     get running() {
       return Boolean(run);
     },
     get paused() {
       return paused;
     },
-    /** For scripts: progress { s, total, fraction, ring, rings, centre, r } and the findings, newest first. */
+    /** For scripts: progress { s, total, fraction, ring, rings, centre, r, start (the route's first node) } and the findings, newest first. */
     get progress() {
       if (!run) return null;
       return {
         s: run.pilot.s, total: run.path.length, fraction: run.path.length ? run.pilot.s / run.path.length : 1,
-        ring: ringAt(), rings: run.route.rings, centre: run.centre, r: run.r
+        ring: ringAt(), rings: run.route.rings, centre: run.centre, r: run.r, start: { x: run.path.pts[0][0], z: run.path.pts[0][1] }
       };
     },
     get findings() {

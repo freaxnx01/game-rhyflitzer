@@ -117,6 +117,21 @@ def test_w_takes_off_from_the_grass_and_the_altitude_plate_shows(server):
 
 
 @needs_world
+def test_the_runway_is_the_meadows_grass_in_both_styles(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        jump_to_airfield(page)
+        r = page.evaluate("() => window.__mm.runway()")
+        assert r["lanes"] == 12 and r["sharesGrassMap"] is True
+        assert 1.0 <= r["shades"][0] < r["shades"][1] <= 1.2
+        page.evaluate("() => window.__mm.setStyle('smooth')")
+        r2 = page.evaluate("() => window.__mm.runway()")
+        smooth_grass = page.evaluate("() => '#' + window.__mm.grassColour()")
+        assert r2["hasMap"] is False and r2["colour"] == smooth_grass
+        b.close()
+
+
+@needs_world
 def test_a_soft_touchdown_on_the_strip_lands_and_off_it_crashes_back_to_the_stand(server):
     errors = []
     with sync_playwright() as p:

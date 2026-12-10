@@ -2,13 +2,13 @@
 // North is up. World z grows to the south (the lake at z ~ +1100, the station at z ~ -590), so z maps straight to
 // canvas y and x to canvas x. A box is { x0, x1, z0, z1 } in world metres.
 
-/** World (x, z) to canvas pixels for a square box drawn at `size` px. */
-export function worldToMap(x, z, box, size) {
-  return { x: (x - box.x0) / (box.x1 - box.x0) * size, y: (z - box.z0) / (box.z1 - box.z0) * size };
+/** World (x, z) to canvas pixels; `layout` = { box, w, h }: the world box drawn w x h px. */
+export function worldToMap(x, z, { box, w, h }) {
+  return { x: (x - box.x0) / (box.x1 - box.x0) * w, y: (z - box.z0) / (box.z1 - box.z0) * h };
 }
 
-export function mapToWorld(px, py, box, size) {
-  return { x: box.x0 + px / size * (box.x1 - box.x0), z: box.z0 + py / size * (box.z1 - box.z0) };
+export function mapToWorld(px, py, { box, w, h }) {
+  return { x: box.x0 + px / w * (box.x1 - box.x0), z: box.z0 + py / h * (box.z1 - box.z0) };
 }
 
 /** The square window of `span` metres centred on the car. */
@@ -17,10 +17,10 @@ export function miniView(car, span) {
   return { x0: car.x - half, x1: car.x + half, z0: car.z - half, z1: car.z + half };
 }
 
-/** The part of the static layer (the whole `slice` drawn at `size` px) that shows `view`. Outside the slice it is clipped by the caller. */
-export function blitRect(view, slice, size) {
-  const a = worldToMap(view.x0, view.z0, slice, size);
-  const b = worldToMap(view.x1, view.z1, slice, size);
+/** The part of the static layer (`layout`: its whole box drawn w x h px) that shows `view`. Outside the box it is clipped by the caller. */
+export function blitRect(view, layout) {
+  const a = worldToMap(view.x0, view.z0, layout);
+  const b = worldToMap(view.x1, view.z1, layout);
   return { sx: a.x, sy: a.y, sw: b.x - a.x, sh: b.y - a.y };
 }
 
@@ -37,26 +37,53 @@ export function bearingDeg(th) {
 
 const BIG_HEIGHT_SHARE = 0.8;   // the M map's share of the viewport height
 
+/** The largest w x h of the given aspect (width / height) inside maxW x maxH. */
+function fitAspect(maxW, maxH, aspect) {
+  const mapH = Math.min(maxH, maxW / aspect);
+  return { mapW: Math.max(1, Math.round(mapH * aspect)), mapH: Math.max(1, Math.round(mapH)) };
+}
+
 /**
- * How a map canvas lies in a viewport of vw x vh CSS px (#1531). 'big' (the M map) is a square of 80 % of the height;
- * 'full' (Tab held) fills the whole viewport and the square slice is fitted into it, centred. `ox`, `oy` is where the
- * slice's top left corner sits in the canvas.
+ * How a map canvas lies in a viewport of vw x vh CSS px (#1531). `aspect` is the frame's width / height (#1551: not square).
+ * 'big' (the M map) is the frame fitted into 80 % of the height; 'full' (Tab held) fills the whole viewport and the frame is
+ * fitted into it, centred. `ox`, `oy` is where the map's top left corner sits in the canvas, `mapW` x `mapH` its size.
  */
-export function mapLayout(mode, vw, vh) {
+export function mapLayout(mode, vw, vh, aspect) {
   const width = Math.max(1, Math.round(vw));
   const height = Math.max(1, Math.round(vh));
   if (mode === 'big') {
-    const side = Math.max(1, Math.round(height * BIG_HEIGHT_SHARE));
-    return { width: side, height: side, side, ox: 0, oy: 0 };
+    const { mapW, mapH } = fitAspect(width, Math.round(height * BIG_HEIGHT_SHARE), aspect);
+    return { width: mapW, height: mapH, mapW, mapH, ox: 0, oy: 0 };
   }
-  const side = Math.min(width, height);
-  return { width, height, side, ox: Math.round((width - side) / 2), oy: Math.round((height - side) / 2) };
+  const { mapW, mapH } = fitAspect(width, height, aspect);
+  return { width, height, mapW, mapH, ox: Math.round((width - mapW) / 2), oy: Math.round((height - mapH) / 2) };
 }
 
-/** The world point under a canvas pixel of a map laid out by `mapLayout`, or null outside the slice's square. */
-export function canvasToWorld(px, py, layout, slice) {
-  const x = px - layout.ox;
-  const y = py - layout.oy;
-  if (x < 0 || y < 0 || x > layout.side || y > layout.side) return null;
-  return mapToWorld(x, y, slice, layout.side);
+/** The world point under a canvas pixel of a map laid out by `mapLayout`, or null outside the map. `layout` gives the world box. */
+export function canvasToWorld(px, py, placed, { box }) {
+  const x = px - placed.ox;
+  const y = py - placed.oy;
+  if (x < 0 || y < 0 || x > placed.mapW || y > placed.mapH) return null;
+  return mapToWorld(x, y, { box, w: placed.mapW, h: placed.mapH });
+}
+
+/**
+ * The minimap's rolling static layer: `span` metres square, centred where it was last painted. The window the minimap shows
+ * (400 m) stays inside it while the car is within `recentre` metres of the centre; past that it is painted again.
+ */
+export function rollingLayer({ span, recentre }) {
+  let centre = null;
+  return {
+    span,
+    get centre() {
+      return centre;
+    },
+    get box() {
+      return centre && miniView(centre, span);
+    },
+    needsRecentre: (car) => centre === null || Math.hypot(car.x - centre.x, car.z - centre.z) >= recentre,
+    recentre(car) {
+      centre = { x: car.x, z: car.z };
+    }
+  };
 }
