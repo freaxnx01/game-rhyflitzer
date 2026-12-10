@@ -506,7 +506,7 @@ async function initApp() {
   const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
   const patrol = createPatrol({
-    view, world, load: distances.load, car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
+    view, world, load: distances.load, grid, failedIds: () => streamer.stats().failed, car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
     houses: () => totals().houses, facadeMode: () => look.facade,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt)

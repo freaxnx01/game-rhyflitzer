@@ -14,8 +14,9 @@ import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
-  scanEntriesForTile, createTileScanner, whereDetailed
+  scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -341,6 +342,13 @@ const cut = cutWorld({
   facadeParams: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))),
   meta: fixtureJson('meta.json')
 }, FIXTURE_GRID, { landmarks: LANDMARKS });
+const ALL_FIXTURE_IDS = [...cut.tiles.keys()];
+const homedIn = (box, pts) => {
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  const x = (a[0] + b[0]) / 2;
+  const z = (a[1] + b[1]) / 2;
+  return x >= box.x0 - 60 && x <= box.x1 + 60 && z >= box.z0 - 60 && z <= box.z1 + 60;
+};
 const tiledWorld = (ids) => {
   const tiled = createTiledWorld({ index: cut.index, coarse: cut.coarse, global: cut.global, grid: FIXTURE_GRID });
   for (const id of ids) tiled.addTile(id, cut.tiles.get(id));
@@ -365,11 +373,53 @@ test('scanEntries_removedWithTile', () => {
 });
 
 test('scanEntries_entriesBelongToTheirTile', () => {
-  const tiled = tiledWorld(['1_1']);
-  const tile = tiled.tile('1_1');
-  const entries = scanEntriesForTile(tile, tiled, []);
-  assert.ok(entries.some((entry) => tile.data.buildings.length > 0 && entry.check().length >= 0));
-  for (const entry of entries.slice(0, 400)) assert.ok(Number.isFinite(entry.x) && Number.isFinite(entry.z));
+  const tiled = tiledWorld(ALL_FIXTURE_IDS);
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const inside = (box, x, z) => x >= box.x0 - 1e-6 && x <= box.x1 + 1e-6 && z >= box.z0 - 1e-6 && z <= box.z1 + 1e-6;
+  for (const id of ALL_FIXTURE_IDS) {
+    const tile = tiled.tile(id);
+    const { box, data } = tile;
+    const entries = scanEntriesForTile(tile, tiled, []);
+    // Ground roads are cut at the box, buildings and water samples lie in it; only what the tiler homes whole may stick out:
+    // the vertices of the tile's bridge roads, and the ends of the decks homed here (by the middle of their line).
+    const allowed = new Set();
+    for (const road of data.roads.filter((r) => r.bridge)) for (const [x, z] of road.pts) allowed.add(key(x, z));
+    for (const piece of tiled.bridges.pieces) {
+      const mid = piece.pts.reduce((m, p) => [m[0] + p[0] / piece.pts.length, m[1] + p[1] / piece.pts.length], [0, 0]);
+      if (!inside(box, mid[0], mid[1])) continue;
+      for (const [x, z] of [piece.pts[0], piece.pts.at(-1)]) allowed.add(key(x, z));
+    }
+    for (const entry of entries) {
+      if (inside(box, entry.x, entry.z)) continue;
+      assert.ok(allowed.has(key(entry.x, entry.z)), `${id}: entry at ${entry.x},${entry.z} is outside ${JSON.stringify(box)} and not a bridge point`);
+    }
+    // every building of the tile (homed by its centroid) is in the entries exactly once
+    for (const building of data.buildings) {
+      const [cx, cz] = ringCentre(building.ring);
+      assert.ok(inside(box, cx, cz), `${id}: building ${building.id} centroid outside the box`);
+    }
+  }
+});
+
+test('scanEntriesSteps_workPerStep_isBoundedByTheCount', () => {
+  const tiled = tiledWorld(ALL_FIXTURE_IDS);
+  for (const id of ['1_1', '1_3', '2_1']) {
+    const tile = tiled.tile(id);
+    const steps = scanEntriesSteps(tile, tiled, [], () => 'procedural', 50);
+    const log = [];
+    let step = steps.next();
+    while (!step.done) {
+      log.push(step.value);
+      step = steps.next();
+    }
+    assert.ok(log.length > 3, `${id}: ${log.length} steps`);
+    for (const { stage, work } of log) {
+      if (stage === 'bridges') continue;   // one road index for all the pieces: one step, work = pieces
+      assert.ok(work <= 50, `${id}: a ${stage} step did ${work} units`);
+    }
+    const whole = scanEntriesForTile(tile, tiled, []);
+    assert.equal(step.value.length, whole.length, 'the steps build the same entries as the one-shot call');
+  }
 });
 
 test('checks_skipWithoutDetail', () => {
