@@ -15,7 +15,8 @@ export function createSound(car, readInput, target = window) {
   const nextInput = createEngineInput();
   let context = null;
   let engine = null;
-  let engineState = { rpm: BULLDOG.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 };
+  const idleEngineState = () => ({ rpm: BULLDOG.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 });
+  let engineState = idleEngineState();
   let paused = false;
 
   function start() {
@@ -47,6 +48,13 @@ export function createSound(car, readInput, target = window) {
   document.addEventListener('visibilitychange', onVisibility);
 
   return {
+    /** Closes the AudioContext: the page is 'off' again and the next key or pointer press starts a fresh one (`__poc.reset()`). */
+    reset() {
+      context?.close().catch(() => {});
+      context = null;
+      engine = null;
+      engineState = idleEngineState();
+    },
     get state() {
       if (!context) return 'off';
       return paused ? 'paused' : 'running';

@@ -22,6 +22,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 import poc_backends
+import poc_shared_page
 
 # local SwiftShader fallback only (ignored by the GPU browser)
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -51,27 +52,93 @@ def skip_webgpu_without_gpu_browser():
         pytest.skip(f"the WebGPU path is a {LOCAL_GPU_CHECKS_REASON}")
 
 
-@pytest.fixture
-def poc_page(request, server):
-    backend = getattr(request, "param", "webgl")
-    if backend == "webgpu":
-        skip_webgpu_without_gpu_browser()
-    with sync_playwright() as p:
-        browser = p.chromium.launch(args=ARGS)
-        context = browser.new_context(viewport={"width": 1024, "height": 640})
+def fresh_page(test):
+    """#1763: the test gets a page of its own, loaded afresh: it checks the loading itself (the gate, the init path, the first tiles), or
+    changes what a reset cannot undo (routes that fail a file, init scripts, a custom URL, a reload, screenshots)."""
+    test.poc_fresh_page = True
+    return test
+
+
+def collection_order(item):
+    """#1763 (tests/conftest.py): the tests that share a page run together, the WebGL2 page first, then the WebGPU one, and the tests
+    with a page of their own last. Only one world is alive on the GPU browser at a time: a second one slows every test, even frozen."""
+    if getattr(item.function, "poc_fresh_page", False):
+        return 2
+    params = item.callspec.params if hasattr(item, "callspec") else {}
+    return 1 if params.get("poc_page") == "webgpu" else 0
+
+
+class PocBrowser:
+    """One browser connection per test module; the shared pages (one per backend) and the fresh pages are contexts of it."""
+
+    def __init__(self, browser, server):
+        self.browser, self.server = browser, server
+        self.shared = {}       # backend -> (context, SharedPage): the one live shared page
+        self.reloads = 0       # reloads the fingerprint caused, over every shared page this module had
+        self.loads = 0
+
+    def new_page(self, backend):
+        context = self.browser.new_context(viewport=poc_shared_page.VIEWPORT)
         if backend == "webgpu":
             poc_backends.route_repo(context, ROOT)
         page = context.new_page()
-        page.poc_url = f"{server}/poc/webgpu-zuerich/"
-        page.poc_server, page.backend = server, backend
+        page.poc_url = f"{self.server}/poc/webgpu-zuerich/"
+        page.poc_server, page.backend = self.server, backend
+        return context, page
+
+    def shared_page(self, backend):
+        self.close_shared(except_backend=backend)
+        if backend not in self.shared:
+            context, page = self.new_page(backend)
+            page.shared = poc_shared_page.SharedPage(page, backend)
+            self.shared[backend] = (context, page.shared)
+        return self.shared[backend][1]
+
+    def close_shared(self, except_backend=None):
+        """One world at a time: a resident one (frozen or not) slows every page loaded beside it."""
+        for backend in [b for b in self.shared if b != except_backend]:
+            context, shared = self.shared.pop(backend)
+            self.reloads += len(shared.reloads)
+            context.close()
+
+    def close(self):
+        self.close_shared()
+        poc_shared_page.log_line(f"{self.reloads} reload(s) caused by the fingerprint")
+        self.browser.close()
+
+
+@pytest.fixture(scope="module")
+def poc_browser(server):
+    with sync_playwright() as p:
+        poc = PocBrowser(p.chromium.launch(args=ARGS), server)
+        yield poc
+        poc.close()
+
+
+@pytest.fixture
+def poc_page(request, server, poc_browser):
+    backend = getattr(request, "param", "webgl")
+    if backend == "webgpu":
+        skip_webgpu_without_gpu_browser()
+    if getattr(request.function, "poc_fresh_page", False):
+        poc_browser.close_shared()
+        context, page = poc_browser.new_page(backend)
         yield page
-        browser.close()
+        context.close()
+        return
+    shared = poc_browser.shared_page(backend)
+    yield shared.page
+    shared.drop_listeners()
 
 
 def watch_console_errors(page):
     errors = []
-    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    on_error = lambda e: errors.append(f"pageerror: {e}")
+    on_console = lambda m: errors.append(m.text) if m.type == "error" else None
+    shared = getattr(page, "shared", None)   # #1763: a shared page forgets the test's listeners when the test is over
+    watch = shared.watch if shared else page.on
+    watch("pageerror", on_error)
+    watch("console", on_console)
     return errors
 
 
@@ -113,7 +180,7 @@ def require_backend(page, backend):
         require_hardware_gl(page)
 
 
-def open_rendered_page(page, extra=""):
+def load_rendered_page(page, extra=""):
     # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
     backend = getattr(page, "backend", "webgl")
     page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra))
@@ -126,6 +193,15 @@ def open_rendered_page(page, extra=""):
     return page.evaluate("window.__poc.state()")
 
 
+def open_rendered_page(page, extra=""):
+    """The rendered page, ready. A shared page (#1763) is reset to the state of a fresh load, and loaded afresh when the reset's
+    fingerprint differs; a fresh page is loaded."""
+    shared = getattr(page, "shared", None)
+    if shared is None:
+        return load_rendered_page(page, extra)
+    return shared.open(extra, load_rendered_page)
+
+
 def open_jump_page(page):
     """The rendered page with the jump directory fetched (jump.json is lazy: the first J loads it)."""
     state = open_rendered_page(page)
@@ -133,11 +209,13 @@ def open_jump_page(page):
     return state
 
 
+@fresh_page
 def test_no_webgpu_shows_message(poc_page):
     open_gate_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 0
 
 
+@fresh_page
 def test_no_webgpu_path_has_no_console_errors(poc_page):
     errors = watch_console_errors(poc_page)
     open_gate_page(poc_page)
@@ -145,11 +223,27 @@ def test_no_webgpu_path_has_no_console_errors(poc_page):
 
 
 @BOTH_BACKENDS
+@fresh_page
 def test_init_path_has_no_console_errors(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
     assert poc_page.locator("#canvas-container canvas").count() == 1
     assert errors == []
+
+
+def test_shared_page_state_a_reset_misses_is_caught_by_the_fingerprint_and_reloads(poc_page):
+    """#1763: the safety net. A reset that leaves the car where a test put it (here: the page's reset made a no-op, as a bug in it
+    would) is caught by the state fingerprint: the page is loaded afresh, the differing field is logged, the next test starts clean."""
+    shared = poc_page.shared
+    start = open_rendered_page(poc_page)["position"]
+    reloads = len(shared.reloads)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": 212.5, "z": -475.2, "th": -2.016})   # the leak: the car moved
+    poc_page.evaluate("() => { window.__resetPatched = true; window.__poc.reset = async () => window.__poc.stateFingerprint(); }")      # the reset that misses it
+    state = open_rendered_page(poc_page)
+    assert len(shared.reloads) == reloads + 1
+    assert any(line.startswith("pose.") for line in shared.reloads[-1]), shared.reloads[-1]
+    assert state["position"] == pytest.approx(start, abs=0.2)
+    assert poc_page.evaluate("window.__resetPatched") is None   # a fresh load, not the patched page
 
 
 TILES = "window.__poc.tiles"
@@ -207,6 +301,7 @@ def loaded_building_ids(page):
 
 
 @BOTH_BACKENDS
+@fresh_page
 def test_tiles_hook_reports_loaded_tiles(poc_page):
     index = tile_index()
     start = index["start"]
@@ -235,6 +330,7 @@ def test_teleport_waitsForTiles(poc_page):
     assert state["tile"] == tile_of(index, zoo["x"], zoo["z"]), state["tile"]
 
 
+@fresh_page
 def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
     # #1551 fix round 1: a tile whose file does not load stays coarse (the streamer does not retry it in range); a teleport into
     # its ring is put down anyway instead of showing "Lädt …" for good, and the page keeps drawing
@@ -254,6 +350,7 @@ def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
     poc_page.wait_for_function("(n) => window.__poc.frames > n + 2", arg=frames, timeout=60000)
 
 
+@fresh_page
 def test_far_city_leaves_out_the_boxes_of_landmark_buildings(poc_page):
     # #1551 fix round 1 (carry 4b): the grey far box of a building a landmark model stands in for is not drawn under the model;
     # a model that does not load (Prime Tower here) keeps its box
@@ -395,6 +492,7 @@ def test_landmark_stands_on_the_frame_ground(poc_page):
     assert abs(model["bounds"]["min"][1] - ground["min"]) < 1, (model["bounds"], ground)
 
 
+@fresh_page
 def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_page):
     replaces = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))
     poc_page.route("**/assets/landmarks/grossmuenster.glb", lambda route: route.fulfill(status=404, body=""))
@@ -1126,6 +1224,7 @@ PATROL = "window.__poc.patrol"
 FLOATING_HOUSE = 4799468   # its wall foot stands 0.6 m over the drawn ground west of the Sihl (#1541: 171055156 floated only over the old 8 m mesh)
 
 
+@fresh_page
 def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     # #1535: ?patrol=1 starts the patrol around the given centre: the car drives itself, the panel shows, and the house whose
     # walls float over the drawn ground is flagged as soon as the car comes within 60 m of it
@@ -1174,6 +1273,7 @@ def test_patrol_key_toggles_and_hin_beams_and_pauses(poc_page):
     assert errors == []
 
 
+@fresh_page
 def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     # #1547: "Funde kopieren" puts a header and one line per finding on the clipboard; the list is kept in localStorage. The test
     # page is served over plain http on the LAN, where navigator.clipboard is missing, so the copy takes the execCommand fallback
@@ -1206,6 +1306,7 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     assert errors == []
 
 
+@fresh_page
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
     are never committed."""
