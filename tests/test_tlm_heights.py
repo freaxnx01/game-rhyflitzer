@@ -130,6 +130,8 @@ def test_road_deck_ends_have_no_step(world):
 def test_untouched_crossings_unchanged(world):
     # #1231 re-baselined three A3 bridges (Kaistenbergstrasse x2, the unnamed road at -873/1091): their generic decks are
     # seated on the approach carriageway, whose surface moved when the paired carriageways were clipped at the median
+    # #1296 re-baselined six more: #1328 seats the A3 one-way twin decks (Kaistenbergstrasse x2, -873/1091 pair) on one shared
+    # line; #1257's DGM1 moved the German-side roads (Fabrikstraße 4352, Murgtalstraße 4523)
     n, bad = 0, []
     for f in FIXTURE:
         if f["tlm"] is not None:
