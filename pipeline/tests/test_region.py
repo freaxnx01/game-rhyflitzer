@@ -89,6 +89,12 @@ def test_name_villages_jlist_start(built):
     assert a["cps"] == [] and r["race"] is None and r["forestAbove"] is None
 
 
+def test_generated_world_has_a_stations_key(built):
+    """#1619: every generated world carries `stations`; the synthetic one's station is bare (no platform, no building)."""
+    _, world, _, _ = built
+    assert world["stations"] == []
+
+
 def test_race_in_the_world_file(raced):
     _, world, meta, _ = raced
     a, race = world["anchors"], world["region"]["race"]

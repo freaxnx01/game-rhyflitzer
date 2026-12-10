@@ -23,6 +23,7 @@ import race
 import terrain
 import world_boundaries
 import world_buildings
+import world_stations
 
 PIPELINE_VERSION = "1"
 PAD = 1000.0                       # m of OSM around the frame (roads and woods at the edge, Gemeinde lines)
@@ -132,6 +133,10 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: f
                             cache if dsm else None, clip_box=box, data=data, boundary_items=boundary_items,
                             near_classes=world_buildings.NEAR_GENERATED, profile_cache=cache)
     world["sources"] += ["Terrain: swissALTI3D © swisstopo"] + (["Building heights: swissSURFACE3D © swisstopo"] if dsm else [])
+    world["stations"], station_stats = world_stations.build(data.named_nodes, data.ways, data.areas, world["buildings"],
+                                                            shapely.box(*box))
+    if world["stations"]:
+        log(f"{len(world['stations'])} railway stations ({station_stats})")
     lines = [(names, line) for _, names, line in boundary_items]
     return world, data, lines, shapely.box(*box), header
 
