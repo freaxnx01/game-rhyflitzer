@@ -1,0 +1,53 @@
+name: Windows runner smoke (throwaway, #1566)
+on:
+  pull_request:
+    paths: [".github/workflows/windows-smoke.yml"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        instance: [1, 2, 3]   # three jobs at once, so all three gpu-desktop instances get one
+    runs-on: [self-hosted, Windows, gpu-windows]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Runner and tools
+        run: |
+          echo "runner=$RUNNER_NAME os=$RUNNER_OS port=${GH_CDP_PORT:-unset}"
+          bash --version | head -1; python --version; node --version; date; echo "TZ=$(date +%Z)"
+      - name: Start Chromium on the GPU (Windows)
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          port="${GH_CDP_PORT:-9222}"
+          script="$WORKSPACE\\tools\\windows-runner\\gpu-chrome.ps1"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$script" -Port "$port"
+          echo "PW_CDP_ENDPOINT=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+          echo "PW_CDP_RESTART=powershell -NoProfile -ExecutionPolicy Bypass -File \"$script\" -Port $port" >> "$GITHUB_ENV"
+      - name: Renderer (must be the real GPU)
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          from playwright.sync_api import sync_playwright
+          JS = """async () => { const gl = document.createElement('canvas').getContext('webgl2');
+            const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+            const out = {webgl: d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : null, gpu: !!navigator.gpu};
+            try { const a = navigator.gpu && await navigator.gpu.requestAdapter();
+              out.adapter = a ? {fallback: a.isFallbackAdapter, vendor: a.info && a.info.vendor, desc: a.info && a.info.description} : null; } catch (e) { out.err = String(e); }
+            return out; }"""
+          with sync_playwright() as p:
+              b = p.chromium.connect_over_cdp(os.environ["PW_CDP_ENDPOINT"], timeout=30000)
+              ctx = b.new_context(); pg = ctx.new_page()
+              pg.set_content("<p>probe</p>")
+              r = pg.evaluate(JS); print(r); ctx.close()
+          if not r["webgl"] or re.search("swiftshader|llvmpipe", r["webgl"], re.I):
+              sys.exit("software renderer: " + str(r["webgl"]))
+          PY
+      - name: A few browser tests
+        run: python -m pytest tests/test_poc_webgpu_zuerich.py::test_no_webgpu_shows_message tests/test_shard_plan.py -v
