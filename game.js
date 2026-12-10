@@ -68,7 +68,7 @@ import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTime
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
-import { PATROL_RADIUS, patrolParams, patrolRoute } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
+import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
@@ -5278,7 +5278,7 @@ function stepNavi(dt) {
 // A* legs on AUTOP's graph (patrolroute.js), the driving is the autopilot's own autoStep, and the checks measure the
 // game's heights (patrolchecks.js). A test tool, not a player feature: no key starts it (every letter is bound and
 // pause.js owns P) -- only ?patrol=1 or window.__mm.patrol.start(). Any take-over key or the panel's End stops it.
-const PATROL = { on: false, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
+const PATROL = { on: false, plan: null, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
 const PATROL_REACH = 60;        // m: a house, water sample, deck end or road probe within this of the car is checked
 const PATROL_EVERY = 0.25;      // s between two passes over the things around the car
 const PATROL_AHEAD = 10;        // m along the route the car is put down after it got stuck
@@ -5297,23 +5297,40 @@ function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindin
 function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
   if (!autoGraph()) { toast(tr('patrolNoWorld')); return false; }
   const run = { cx: cx ?? P.x, cz: cz ?? P.z, r };
-  const route = patrolRoute(AUTOP.graph, run);
-  if (!route) { toast(tr('patrolNoRoute')); return false; }
+  const plan = patrolStops(AUTOP.graph, run);
+  if (!plan) { toast(tr('patrolNoRoute')); return false; }
   stopAuto('reset'); clearNavi();   // the patrol takes the wheel from both, and it re-poses the car
-  PATROL.run = run; PATROL.st = { route, s: 0, signals: routeSignals(route), stuckT: 0 };
+  PATROL.run = run; PATROL.plan = { ...plan, at: 0, driven: 0 }; PATROL.st = null;
   PATROL.scanners = patrolScanners(run); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
   PATROL.on = true;
-  renderPatrol(); toast(tr('patrolOn', (route.len / 1000).toFixed(1)));
+  if (!planPatrolLeg()) { PATROL.on = false; PATROL.plan = null; toast(tr('patrolNoRoute')); return false; }
+  renderPatrol(); toast(tr('patrolOn', (plan.span / 1000).toFixed(1)));
   return true;
 }
 
-// ends a patrol; why: 'off' (a take-over key or End), 'arrived' (the last loop is driven) or 'reset' (silent)
+// ends a patrol; why: 'off' (a take-over key or End), 'arrived' (the last stop is reached) or 'reset' (silent)
 function stopPatrol(why) {
   if (!PATROL.on) return;
-  PATROL.on = false; PATROL.st = null; PATROL.scanners = null; PATROL.fall = null; HUD.blinker = null;
+  PATROL.on = false; PATROL.plan = null; PATROL.st = null; PATROL.scanners = null; PATROL.fall = null; HUD.blinker = null;
   if (PATROL_TOASTS[why]) toast(tr(PATROL_TOASTS[why]));
   renderPatrol();
 }
+
+// The route to the next stop the car can reach from where it stands. A stop with no leg (across the Rhine, down a
+// dead-end quarter) is passed over; false once every remaining stop has been passed over, which ends the patrol.
+function planPatrolLeg() {
+  const plan = PATROL.plan;
+  while (plan.at < plan.stops.length) {
+    const route = patrolLeg(AUTOP.graph, snapToGraph(AUTOP.graph, P.x, P.z), plan.stops[plan.at]);
+    if (route) { PATROL.st = { route, s: 0, signals: routeSignals(route), stuckT: 0 }; return true; }
+    plan.at++;
+  }
+  return false;
+}
+
+// the stop the car is driving to, and the loop that stop belongs to (both counted from 1 for the panel)
+const patrolStopNo = () => Math.min(PATROL.plan.at + 1, PATROL.plan.stops.length);
+const patrolLoopNo = () => (PATROL.plan.stops[Math.min(PATROL.plan.at, PATROL.plan.stops.length - 1)].ring) + 1;
 
 // #1248's road and green surfaces as drawn, built once per run: the triangle indexes cost seconds to build
 function patrolSurfaces() {
@@ -5352,20 +5369,29 @@ function patrolWaterSamples(inRun) {
   return out;
 }
 
-// stepCar's inputs while the patrol drives. It uses the autopilot's rules, but where the autopilot would give up the
-// patrol notes a finding and puts the car back on its route: its job is to cover every loop, not to arrive.
+// stepCar's inputs while the patrol drives. It uses the autopilot's own rules on the leg to the next stop; where the
+// autopilot would give up, the patrol notes a finding and drives on, because its job is to cover every loop.
+// A reached stop plans the leg to the next one, the way the autopilot plans the route to a new destination.
 function patrolInputs(dt) {
   const fx = Math.cos(P.th), fz = Math.sin(P.th);
   const pose = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
   const c = autoStep(PATROL.st, pose, dt);
-  if (c.status === 'arrived') { stopPatrol('arrived'); return null; }
+  if (c.status === 'arrived') { nextPatrolStop(); return null; }
   if (c.status === 'stuck') { if (addFinding(stuckFinding(P))) writeFindings(); placeOnRoute(PATROL.st.s + PATROL_AHEAD); return null; }
-  if (c.status === 'off-route') { placeOnRoute(PATROL.st.s); return null; }
+  if (c.status === 'off-route') { if (!planPatrolLeg()) stopPatrol('arrived'); return null; }   // re-plan from where the car ended up, as autoInputs does
   HUD.blinker = c.blinker;
   return c;
 }
 
-// Puts the car on its route at progress s, facing along it and at rest -- the patrol's way out of a dead end.
+// The leg is driven: count it and head for the next stop; the last one ends the patrol.
+function nextPatrolStop() {
+  PATROL.plan.driven += PATROL.st.route.len;
+  PATROL.plan.at++;
+  if (!planPatrolLeg()) { stopPatrol('arrived'); return; }
+  renderPatrolProgress();
+}
+
+// Puts the car on its leg at progress s, facing along it and at rest -- the patrol's way out of a dead end.
 function placeOnRoute(s) {
   const route = PATROL.st.route, at = pointAt(route.pts, route.cum, s), ahead = pointAt(route.pts, route.cum, s + 2);
   P.x = at[0]; P.z = at[1]; P.th = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]);
@@ -5398,12 +5424,8 @@ function scanAround() {
   return fresh;
 }
 
-// the loop the car is driving: the ring of the route point it has reached
-function patrolRing(st) {
-  let i = 0;
-  while (i < st.route.ring.length - 1 && st.route.cum[i + 1] <= st.s) i++;
-  return st.route.ring[i];
-}
+// metres driven so far: the finished legs plus the progress along the one the car is on
+const patrolDriven = () => (PATROL.plan ? PATROL.plan.driven + (PATROL.st ? PATROL.st.s : 0) : 0);
 
 const patrolReportText = () => findingsReport({ findings: PATROL.findings.list(), labels: patrolLabels(), version: window.GAME_VERSION || '0.0.0', date: new Date(), run: PATROL.run });
 
@@ -5416,9 +5438,9 @@ function renderPatrol() {
 }
 
 function renderPatrolProgress() {
-  const st = PATROL.st;
-  $('patrolprogress').textContent = st
-    ? tr('patrolProgress', (st.s / 1000).toFixed(2), (st.route.len / 1000).toFixed(2), patrolRing(st) + 1, st.route.rings)
+  const plan = PATROL.plan;
+  $('patrolprogress').textContent = plan
+    ? tr('patrolProgress', (patrolDriven() / 1000).toFixed(2), (plan.span / 1000).toFixed(2), patrolLoopNo(), plan.rings, patrolStopNo(), plan.stops.length)
     : tr('patrolIdle');
 }
 
@@ -9997,8 +10019,9 @@ addEventListener('gg-langchange', () => { if (!$('patrol').hidden) renderPatrol(
 renderPatrol();
 window.__mm.patrol = {
   get running() { return PATROL.on; },
-  get progress() { return PATROL.st ? PATROL.st.s : 0; },
-  get length() { return PATROL.st ? PATROL.st.route.len : 0; },
+  get progress() { return patrolDriven(); },
+  get span() { return PATROL.plan ? PATROL.plan.span : 0; },
+  get stops() { return PATROL.plan ? PATROL.plan.stops.length : 0; },
   get findings() { return PATROL.findings.list(); },
   get counts() { return PATROL.findings.counts(); },
   start: (opts = {}) => startPatrol(opts), stop: () => stopPatrol('off'),

@@ -1,8 +1,8 @@
-// #1698: the patrol's query parameters and its loop route over the game's own road graph. Pure module, no browser.
+// #1698: the patrol's query parameters, its ring of stops and the one-leg-at-a-time route to them. Pure, no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGraph } from '../route.js';
-import { PATROL_RADIUS, patrolParams, ringRadii, patrolRoute } from '../patrolroute.js';
+import { buildGraph, snapToGraph } from '../route.js';
+import { PATROL_RADIUS, patrolParams, ringRadii, patrolStops, patrolLeg } from '../patrolroute.js';
 
 // A 900 m grid of streets 100 m apart, with a vertex at every crossing so buildGraph joins them into one network
 const grid = () => {
@@ -13,6 +13,13 @@ const grid = () => {
   for (let i = -4; i <= 4; i++) roads.push(line(i * 100, false), line(i * 100, true));
   return roads;
 };
+
+// Two stubs facing each other 20 m apart, joined only by a 400 m spine: the other bank of the Rhine in miniature
+const twoBanks = () => [
+  { n: '', cls: 'residential', w: 6, bridge: false, pts: [[0, -400], [0, 400]] },
+  { n: '', cls: 'residential', w: 6, bridge: false, pts: [[0, -10], [400, -10]] },
+  { n: '', cls: 'residential', w: 6, bridge: false, pts: [[0, 10], [400, 10]] },
+];
 
 test('patrolParams_defaultsAndOverrides', () => {
   assert.deepEqual(patrolParams('?patrol=1'), { on: true, cx: null, cz: null, r: PATROL_RADIUS });
@@ -29,37 +36,42 @@ test('ringRadii_everyHundredMetresAndTheRadiusItself', () => {
   assert.deepEqual(ringRadii(60), [60]);
 });
 
-test('patrolRoute_gridLoops_coversRingsDeterministically', () => {
-  const g = buildGraph(grid()), a = patrolRoute(g, { cx: 0, cz: 0, r: 300 }), b = patrolRoute(g, { cx: 0, cz: 0, r: 300 });
+test('patrolStops_ringTheCentreOutwardsDeterministically', () => {
+  const g = buildGraph(grid()), a = patrolStops(g, { cx: 0, cz: 0, r: 300 }), b = patrolStops(g, { cx: 0, cz: 0, r: 300 });
   assert.equal(a.rings, 3);
-  assert.deepEqual(a.pts, b.pts);
-  assert.equal(a.cum.length, a.pts.length);
-  assert.equal(a.road.length, a.pts.length - 1);
-  assert.equal(a.ring.length, a.pts.length);
-  assert.deepEqual([...new Set(a.ring)].sort((p, q) => p - q), [0, 1, 2]);
-  assert.ok(a.len > 2 * Math.PI * 300, `route of ${a.len.toFixed(0)} m is shorter than the outer circle`);
-  assert.ok(Math.max(...a.pts.map(([x, z]) => Math.hypot(x, z))) <= 300 * 1.5);
-  assert.ok(a.joints.every((j) => j.s >= 0 && j.s <= a.len && j.deg >= 1));
+  assert.deepEqual(a.stops.map((s) => [s.x, s.z]), b.stops.map((s) => [s.x, s.z]));
+  assert.deepEqual([...new Set(a.stops.map((s) => s.ring))], [0, 1, 2]);
+  assert.ok(a.stops.length >= 3 * 6, `${a.stops.length} stops is fewer than six per loop`);
+  assert.ok(a.span > 2 * Math.PI * 300, `a span of ${a.span.toFixed(0)} m is shorter than the outer circle`);
+  // every stop sits near the circle of its own loop, and so inside the patrol's radius
+  for (const s of a.stops) assert.ok(Math.hypot(s.x, s.z) <= 300 * 1.5, `stop at ${s.x},${s.z} is outside the radius`);
+  // a stop is a snapToGraph point, so findRoute takes it unchanged
+  for (const s of a.stops) assert.ok(Number.isInteger(s.e) && Number.isFinite(s.along));
 });
 
-// One straight road through the centre: every waypoint of a loop that snaps to it lies either due east or due west,
-// so chaining them unchecked turns the car back the way it came -- and autoStep's trackRoute cannot tell the two
-// directions of one stretch apart, so the car circles on the spot instead of driving on.
-const straight = () => [{ n: '', cls: 'residential', w: 6, bridge: false, pts: [[-300, 0], [300, 0]] }];
-
-test('patrolRoute_neverTurnsTheCarBackTheWayItCame', () => {
-  for (const [what, roads] of [['one straight road', straight()], ['a grid', grid()]]) {
-    const route = patrolRoute(buildGraph(roads), { cx: 0, cz: 0, r: 200 });
-    assert.ok(route, `${what} through the centre gives a route`);
-    for (let i = 1; i < route.pts.length - 1; i++) {
-      const [ax, az] = route.pts[i - 1], [bx, bz] = route.pts[i], [cx, cz] = route.pts[i + 1];
-      const d1x = bx - ax, d1z = bz - az, d2x = cx - bx, d2z = cz - bz;
-      const angle = Math.abs(Math.atan2(d1x * d2z - d1z * d2x, d1x * d2x + d1z * d2z));
-      assert.ok(angle < (Math.PI * 5) / 6, `${what}: the route reverses at point ${i} (${((angle * 180) / Math.PI).toFixed(0)}°)`);
-    }
-  }
+test('patrolStops_outerLoopOnlyWhereThereIsRoad', () => {
+  const g = buildGraph(grid()), far = patrolStops(g, { cx: 0, cz: 0, r: 2000 });
+  assert.equal(far.rings, 20);
+  assert.ok(far.stops.every((s) => Math.hypot(s.x, s.z) < 900), 'no stop is invented where the grid ends');
 });
 
-test('patrolRoute_noRoadNearCentre_null', () => {
-  assert.equal(patrolRoute(buildGraph(grid()), { cx: 5000, cz: 5000, r: 300 }), null);
+test('patrolStops_noRoadNearCentre_null', () => {
+  assert.equal(patrolStops(buildGraph(grid()), { cx: 5000, cz: 5000, r: 300 }), null);
+});
+
+test('patrolLeg_reachableStop_routeToIt', () => {
+  const g = buildGraph(grid()), from = snapToGraph(g, 0, 0), to = snapToGraph(g, 200, 0);
+  const leg = patrolLeg(g, from, to);
+  assert.ok(leg.len > 190 && leg.len < 230, `a leg of ${leg.len.toFixed(0)} m is not the 200 m straight run`);
+  const last = leg.pts[leg.pts.length - 1];
+  assert.ok(Math.hypot(last[0] - to.x, last[1] - to.z) < 1e-6, 'the leg ends at the stop');
+});
+
+test('patrolLeg_stopAcrossTheWater_null', () => {
+  const g = buildGraph(twoBanks());
+  const near = snapToGraph(g, 400, -10), across = snapToGraph(g, 400, 10);
+  assert.ok(near && across, 'both stubs are on the network');
+  assert.equal(patrolLeg(g, near, across), null);   // 20 m apart, 820 m to drive
+  assert.equal(patrolLeg(g, near, near), null);     // the stop the car already stands on
+  assert.equal(patrolLeg(g, null, across), null);   // nowhere to start from
 });
