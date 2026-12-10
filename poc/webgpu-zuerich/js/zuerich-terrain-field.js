@@ -5,7 +5,7 @@
 // Heights are { hdr: {w, h, step, x0, z0}, data } (MMH1 field names). Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
 import { terrainSurface } from './zuerich-terrain.js';
-import { tileId, tilesAt } from './zuerich-tile-grid.js';
+import { parseTileId } from './zuerich-tile-grid.js';
 
 // m: a skirt reaches this far below the largest step between a tile's edge and the coarse ground beside it.
 const SKIRT_MARGIN = 0.5;
@@ -36,19 +36,30 @@ export function cutTerrain(terrain, box) {
  * loaded tile of tilesAt, or null), `hasDetail(x, z)` and `heightAt(x, z)` (detail, else coarse).
  */
 export function createTerrainField(coarse, grid) {
-  const tiles = new Map();
+  const tiles = new Map();   // by tile index j * cols + i: every height lookup asks, and a tile id string per lookup was garbage
+  const indexOf = (id) => {
+    const { i, j } = parseTileId(id);
+    return j * grid.cols + i;
+  };
 
+  // The first loaded tile whose closed box holds the point, in the order of tilesAt (zuerich-tile-grid.js), without its arrays.
   function detailAt(x, z) {
-    for (const { i, j } of tilesAt(x, z, grid)) {
-      const heights = tiles.get(tileId(i, j));
-      if (heights) return heightAt(heights, x, z);
+    const fi = (x - grid.x0) / grid.size, fj = (z - grid.z0) / grid.size;
+    const i1 = Math.floor(fi), j1 = Math.floor(fj);
+    const i0 = fi === i1 ? i1 - 1 : i1, j0 = fj === j1 ? j1 - 1 : j1;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        if (i < 0 || j < 0 || i >= grid.cols || j >= grid.rows) continue;
+        const heights = tiles.get(j * grid.cols + i);
+        if (heights) return heightAt(heights, x, z);
+      }
     }
     return null;
   }
 
   return {
-    addTile(id, heights) { tiles.set(id, heights); },
-    removeTile(id) { tiles.delete(id); },
+    addTile(id, heights) { tiles.set(indexOf(id), heights); },
+    removeTile(id) { tiles.delete(indexOf(id)); },
     detailAt,
     hasDetail: (x, z) => detailAt(x, z) !== null,
     heightAt(x, z) {

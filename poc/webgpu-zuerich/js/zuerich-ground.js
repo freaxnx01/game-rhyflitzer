@@ -79,7 +79,9 @@ export function* indexRingsSteps(items, colorOf) {
 }
 
 export function colourAt(grid, x, z, fallback) {
-  for (const parcel of gridCellItems(grid, x, z)) {
+  const parcels = gridCellItems(grid, x, z);
+  for (let k = 0; k < parcels.length; k++) {   // indexed: for-of made an iterator result per item in cold code (per ground vertex)
+    const parcel = parcels[k];
     if (x < parcel.minX || x > parcel.maxX || z < parcel.minZ || z > parcel.maxZ) continue;   // the cell reaches past the ring's box
     if (pointInRing(x, z, parcel.ring)) return parcel.color;
   }

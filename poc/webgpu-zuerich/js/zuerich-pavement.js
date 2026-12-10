@@ -1,6 +1,7 @@
 // #1494: paved ground for the city. Until real OSM areas (#1488) say where pavement is, a ground point counts as paved
 // when it lies within PAVE_RADIUS of a building footprint or a road centreline. Pure: no three.js, no DOM.
 import { makeGrid, gridAddSegment, gridQuery } from '../../../world.js';
+import { gridCellItems } from './zuerich-geom.js';
 
 export const PAVE_RADIUS = 25;
 const CELL = 32;
@@ -43,11 +44,11 @@ export function distanceToPavementSource(grid, x, z) {
 /**
  * The rule: paved within PAVE_RADIUS of a building footprint or a road centreline, grass further away. The same answer as
  * distanceToPavementSource(...) !== Infinity, but it reads the point's one cell and stops at the first source in reach: it runs
- * for every ground vertex of a tile (#1551: within the streamer's few milliseconds per frame).
+ * for every ground vertex of a tile (#1551: within the streamer's few milliseconds per frame), so the cell comes from gridCellItems
+ * (no key string per vertex): the grid must be complete before it is asked.
  */
 export function isPaved(grid, x, z) {
-  const segments = grid.m.get(`${Math.floor(x / grid.cell)},${Math.floor(z / grid.cell)}`);
-  if (!segments) return false;
-  for (const segment of segments) if (distanceToSegment(x, z, segment) <= PAVE_RADIUS) return true;
+  const segments = gridCellItems(grid, x, z);
+  for (let k = 0; k < segments.length; k++) if (distanceToSegment(x, z, segments[k]) <= PAVE_RADIUS) return true;   // indexed: for-of made an iterator result per item in cold code
   return false;
 }

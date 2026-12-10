@@ -234,9 +234,10 @@ const NO_ITEMS = Object.freeze([]);
 export function gridCellItems(grid, x, z) {
   const i = Math.floor(x / grid.cell);
   const j = Math.floor(z / grid.cell);
-  const last = grid.lastCell;   // the ground's vertices walk along rows: the next one is nearly always in the cell of the one before
-  if (last && last.i === i && last.j === j) return last.items;
-  const items = grid.m.get(`${i},${j}`) ?? NO_ITEMS;
-  grid.lastCell = { i, j, items };
-  return items;
+  const last = (grid.lastCell ??= { i: NaN, j: NaN, items: NO_ITEMS });   // the ground's vertices walk along rows: the next one is nearly always in the cell of the one before
+  if (last.i === i && last.j === j) return last.items;
+  last.i = i;
+  last.j = j;
+  last.items = grid.m.get(`${i},${j}`) ?? NO_ITEMS;
+  return last.items;
 }

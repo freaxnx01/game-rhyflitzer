@@ -73,7 +73,9 @@ const inPark = (park, x, z) => pointInRing(x, z, park.ring) && !list(park.holes)
 /** The ground of the park under (x, z), or null off every park; where parks overlap the smaller (more specific) one wins. */
 export function parkGroundAt(index, x, z) {
   let best = null;
-  for (const entry of gridCellItems(index, x, z)) {
+  const entries = gridCellItems(index, x, z);
+  for (let k = 0; k < entries.length; k++) {   // indexed: for-of made an iterator result per item in cold code (per ground vertex)
+    const entry = entries[k];
     if (x < entry.minX || x > entry.maxX || z < entry.minZ || z > entry.maxZ) continue;   // the cell reaches past the park's box
     if ((!best || entry.area < best.area) && inPark(entry.park, x, z)) best = entry;
   }

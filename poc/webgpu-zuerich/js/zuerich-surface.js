@@ -17,9 +17,10 @@ export const emptySurface = () => ({ positions: [], indices: [], uvs: [] });
 /** Appends `part` ({ positions, indices, uvs? }) to `out`; uvs are kept only while every part has them. */
 export function appendSurface(out, part) {
   const base = out.positions.length / 3;
-  for (const value of part.positions) out.positions.push(value);
-  for (const index of part.indices) out.indices.push(base + index);
-  if (out.uvs && part.uvs) for (const value of part.uvs) out.uvs.push(value);
+  // indexed: for-of made an iterator result per value in cold code (#1551)
+  for (let k = 0; k < part.positions.length; k++) out.positions.push(part.positions[k]);
+  for (let k = 0; k < part.indices.length; k++) out.indices.push(base + part.indices[k]);
+  if (out.uvs && part.uvs) for (let k = 0; k < part.uvs.length; k++) out.uvs.push(part.uvs[k]);
   else out.uvs = null;
   return out;
 }
