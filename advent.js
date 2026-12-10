@@ -103,6 +103,17 @@ export function tickGifts(timers, dt) {
   return out;
 }
 
+// the gifts to show as chips: every running timer, in ZERO_GIFT's order so a chip never changes place
+export function activeGifts(timers) {
+  return TIMED_KINDS.filter(kind => timers[kind] > 0).map(kind => ({ kind, secs: timers[kind] }));
+}
+
+// m:ss of the seconds left, rounded up so a running gift never reads 0:00
+export function giftClock(secs) {
+  const whole = Math.max(0, Math.ceil(secs));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 // the drive values the car uses this frame; with no drive gift running it is the vehicle's own object, untouched
 export function giftDrive(drive, timers) {
   if (timers.nitro <= 0 && timers.grip <= 0) return drive;

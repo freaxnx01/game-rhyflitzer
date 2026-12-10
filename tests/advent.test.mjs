@@ -1,7 +1,7 @@
 // #1422: the Advent calendar's pure rules -- the date window, the doors, the gift table, the timers and the store.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ADVENT, GIFTS, GIFT_KINDS, ZERO_GIFT, adventFor, seasonYear, doorState, openDoor, storageKey, loadOpened, saveOpened, startGift, tickGifts, giftDrive, driveGiftRunning, inAdventSite } from '../advent.js';
+import { ADVENT, GIFTS, GIFT_KINDS, ZERO_GIFT, adventFor, seasonYear, doorState, openDoor, storageKey, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from '../advent.js';
 
 const DRIVE = { top: 60, topNitro: 90, accel: 16, accelNitro: 34, grip: 9 };
 
@@ -139,4 +139,23 @@ test('inAdventSite_TheKeepCircle_HoldsTreesAndPropsOff', () => {
   assert.equal(inAdventSite(ADVENT.x, ADVENT.z, 0), true);
   assert.equal(inAdventSite(503, 170, 2), true);
   assert.equal(inAdventSite(520, 170, 0), false);
+});
+
+test('activeGifts_NoTimerRunning_IsEmpty', () => {
+  assert.deepEqual(activeGifts({ ...ZERO_GIFT }), []);
+});
+
+test('activeGifts_SeveralTimers_KeepsTheFixedKindOrder', () => {
+  const out = activeGifts({ turbo: 0, nitro: 12.5, grip: 0, moon: 3, sparkle: 0.1 });
+  assert.deepEqual(out.map(g => g.kind), ['nitro', 'moon', 'sparkle']);
+  assert.equal(out[0].secs, 12.5);
+});
+
+test('giftClock_Seconds_RoundsUpAsMinutesAndSeconds', () => {
+  assert.equal(giftClock(90), '1:30');
+  assert.equal(giftClock(72.4), '1:13');
+  assert.equal(giftClock(60), '1:00');
+  assert.equal(giftClock(9.01), '0:10');
+  assert.equal(giftClock(0.2), '0:01');
+  assert.equal(giftClock(300), '5:00');
 });
