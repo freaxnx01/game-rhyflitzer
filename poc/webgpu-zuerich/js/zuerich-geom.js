@@ -215,3 +215,14 @@ export function* scatterInRingSteps(ring, density, seed) {
   }
   return points;
 }
+
+const NO_ITEMS = Object.freeze([]);
+
+/**
+ * #1551: the items of the one grid cell that holds (x, z), as the array the grid keeps ([] off every item). gridQuery(grid, x, z, 0)
+ * answers the same in a fresh Set: the ground colouring asks per terrain vertex (some 16 000 vertices, three lookups each) and the
+ * garbage of those Sets made single colouring steps take 20-100 ms in the GPU browser.
+ */
+export function gridCellItems(grid, x, z) {
+  return grid.m.get(`${Math.floor(x / grid.cell)},${Math.floor(z / grid.cell)}`) ?? NO_ITEMS;
+}

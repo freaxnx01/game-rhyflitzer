@@ -3,8 +3,8 @@
 // water and the streams once for the whole frame (buildGlobalWater); buildGround keeps the whole-slice page as it was.
 // Materials come from the shared cache. three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
-import { makeGrid, gridAdd, gridQuery, FIELD_KINDS } from '../../../world.js';
-import { heightAt, roadRibbon, pointInRing } from './zuerich-geom.js';
+import { makeGrid, gridAdd, FIELD_KINDS } from '../../../world.js';
+import { heightAt, roadRibbon, pointInRing, gridCellItems } from './zuerich-geom.js';
 import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
 import { buildParkIndex, parkGroundAt } from './zuerich-parks.js';
 import { terrainSurface, terrainSurfaceSteps, withSkirts } from './zuerich-terrain.js';
@@ -63,7 +63,7 @@ export function indexRings(items, colorOf) {
 }
 
 export function colourAt(grid, x, z, fallback) {
-  for (const parcel of gridQuery(grid, x, z, 0)) {
+  for (const parcel of gridCellItems(grid, x, z)) {
     if (pointInRing(x, z, parcel.ring)) return parcel.color;
   }
   return fallback;

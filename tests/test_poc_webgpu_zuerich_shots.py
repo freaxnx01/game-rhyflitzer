@@ -288,7 +288,7 @@ MIN_MEASURED_SHARE = 0.8   # of the new tiles, per layer
 
 
 def fade_outcome(rows, layer):
-    """('measured', seconds) from the first frame the layer shows (> 0) to the first frame it is 1, ('popped', first value) where it
+    """('measured', seconds) the whole fade took, from the first frame the layer shows (> 0) to the first frame it is 1, ('popped', first value) where it
     first shows above FIRST_FRAME_FADE after a normal frame, ('skipped', why) where the sampler cannot tell."""
     k = next((n for n, r in enumerate(rows) if r[layer] > 0), None)
     full = next((r for r in rows if r[layer] >= 1), None)
@@ -297,7 +297,8 @@ def fade_outcome(rows, layer):
     first = rows[k]
     if first[layer] > FIRST_FRAME_FADE:
         return ("skipped", f"stall {first[3]:.0f} ms") if first[3] >= STALL_MS else ("popped", first[layer])
-    return "measured", (full[0] - first[0]) / 1000
+    # the fade is linear in time: the first frame seen already has `first[layer]` of it behind it, so the whole fade took this much longer
+    return "measured", (full[0] - first[0]) / 1000 / (1 - first[layer])
 
 
 def test_no_pop_in_after_a_teleport(gpu_browser):

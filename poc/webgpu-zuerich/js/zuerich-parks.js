@@ -1,7 +1,7 @@
 // #1555: the OSM parks and squares of the slice (tests/fixtures/poc-zuerich/parks.json, pipeline/parks_osm.py) -- which ground a point lies on,
 // and their trees. Pure: no three.js, no DOM, so node --test can load it.
-import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
-import { pointInRing } from './zuerich-geom.js';
+import { makeGrid, gridAdd } from '../../../world.js';
+import { pointInRing, gridCellItems } from './zuerich-geom.js';
 import { inSlice, ringTouches } from './zuerich-slice.js';
 
 export const PARK_GROUNDS = ['grass', 'gravel', 'paved'];
@@ -60,7 +60,7 @@ const inPark = (park, x, z) => pointInRing(x, z, park.ring) && !list(park.holes)
 /** The ground of the park under (x, z), or null off every park; where parks overlap the smaller (more specific) one wins. */
 export function parkGroundAt(index, x, z) {
   let best = null;
-  for (const entry of gridQuery(index, x, z, 0)) {
+  for (const entry of gridCellItems(index, x, z)) {
     if ((!best || entry.area < best.area) && inPark(entry.park, x, z)) best = entry;
   }
   return best ? best.park.ground : null;
