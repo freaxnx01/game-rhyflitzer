@@ -79,9 +79,22 @@ def named_places(named_nodes, areas, clip, kinds) -> list:
     return out
 
 
+def _capped(picked: list[dict], limit: int) -> list[dict]:
+    """Every station and halt, plus as many of the other entries as still fit under `limit`, in the given order."""
+    room = max(0, limit - sum(p["kind"] in STOP_KINDS for p in picked))
+    out = []
+    for p in picked:
+        if p["kind"] in STOP_KINDS:
+            out.append(p)
+        elif room:
+            out.append(p)
+            room -= 1
+    return out
+
+
 def jlist(named_nodes, areas, clip, limit: int = J_MAX) -> list[dict]:
     """Every village/town centre (west to east), then J_KINDS in that order, each kind by name; one entry per place;
-    at most `limit`. -> [{n, kind, x, z}]"""
+    every station and halt always; the other entries up to `limit` in all. -> [{n, kind, x, z}]"""
     centres = sorted((n.x, n.z, n.tags["name"]) for n in named_nodes
                      if n.tags.get("place") in CENTRES and n.tags.get("name") and _inside(clip, n.x, n.z))
     picked = [{"n": name, "kind": "village", "x": round(x, 1), "z": round(z, 1)} for x, z, name in centres]
@@ -89,7 +102,7 @@ def jlist(named_nodes, areas, clip, limit: int = J_MAX) -> list[dict]:
     for k, name, x, z in sorted(named_places(named_nodes, areas, clip, set(J_KINDS)), key=lambda c: (rank[c[0]], *c[1:])):
         if not any(p["n"] == name and math.hypot(p["x"] - x, p["z"] - z) < SAME_PLACE for p in picked):
             picked.append({"n": name, "kind": k, "x": round(x, 1), "z": round(z, 1)})
-    return picked[:limit]
+    return _capped(picked, limit)
 
 
 def gemeinde_at(x, z, lines) -> str | None:
