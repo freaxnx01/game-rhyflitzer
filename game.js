@@ -6690,7 +6690,7 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
-  if (v.eye) { planeEyeCamera(); return; }
+  if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
   const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
@@ -9638,7 +9638,7 @@ for (const t of ['pointerup', 'pointercancel']) $('gl').addEventListener(t, e =>
 // element) and the view turns; release and it glides back. No pointer lock, the mouse stays free for the menus (A1).
 // FOOT.on stays out (the walker's own pointer-lock look is unchanged), and on foot eyeViewActive() is false anyway.
 const LOOKAT = { st: lookZero(), id: null, x: 0, y: 0 };
-const eyeViewActive = () => !FOOT.on && !TRAIN.on && !FLY.on && !CARSEL.on && (PLANE.on ? false : !!CAM_VIEWS[camView].eye);   // task 3 (#1676) adds the Cub's cockpit view
+const eyeViewActive = () => !FOOT.on && !TRAIN.on && !FLY.on && !CARSEL.on && (PLANE.on ? !!PLANE_VIEWS[PLANE.view].eye : !!CAM_VIEWS[camView].eye);   // #1676: the Cub's cockpit is an eye view too; FLY.on is always false while PLANE.on (KeyF is blocked)
 const lookDragOk = () => eyeViewActive() && $('overlay').hidden && !PAUSE.on;
 const lookEnd = () => { LOOKAT.id = null; };
 const lookReset = () => { LOOKAT.id = null; LOOKAT.st = lookZero(); };
