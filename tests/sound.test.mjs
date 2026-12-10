@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, checkSound, RPM_RATE, ROTOR, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -275,4 +275,28 @@ test('WHISTLE_TwoTones_AboveTheCarHorn', () => {
   assert.equal(WHISTLE.notes.length, 2);
   for (const f of WHISTLE.notes) assert.ok(f > 500 && f < 1500, f);
   assert.ok(WHISTLE.dur >= 1 && WHISTLE.gain > 0 && WHISTLE.gain <= 0.25);
+});
+
+// #1678: the Super Cub's propeller mix -- the heli's rotor thump no longer speaks for the plane
+test('propMix: silent unless the plane flies, and silent when dead -- #1678', () => {
+  assert.equal(propMix(IN({ fly: true, throttle: 1 })).gain, 0);   // the heli: no plane flag
+  assert.equal(propMix(IN({ plane: true, fly: true, throttle: 1, dead: true })).gain, 0);
+  assert.ok(propMix(IN({ plane: true, fly: true, throttle: 0 })).gain > 0);   // an idling prop still drones
+});
+
+test('propMix: throttle raises the drone pitch, the propeller beat and the level -- #1678', () => {
+  const idle = propMix(IN({ plane: true, fly: true, throttle: 0 })), full = propMix(IN({ plane: true, fly: true, throttle: 1 }));
+  assert.ok(full.f0 > idle.f0 && full.beat > idle.beat && full.gain > idle.gain);
+  assert.equal(idle.f0, PROP.f0Idle);
+  assert.equal(full.beat, PROP.beatIdle + PROP.beatPerThrottle);
+});
+
+test('propMix: throttle is clamped to 0..1 -- #1678', () => {
+  assert.deepEqual(propMix(IN({ plane: true, fly: true, throttle: 5 })), propMix(IN({ plane: true, fly: true, throttle: 1 })));
+  assert.deepEqual(propMix(IN({ plane: true, fly: true, throttle: -1 })), propMix(IN({ plane: true, fly: true, throttle: 0 })));
+});
+
+test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
+  assert.equal(rotorMix(IN({ plane: true, fly: true, kmh: 100, load: 0.9 })).gain, 0);
+  assert.ok(rotorMix(IN({ fly: true, kmh: 100 })).gain > 0);
 });
