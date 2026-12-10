@@ -21,6 +21,13 @@ const twoBanks = () => [
   { n: '', cls: 'residential', w: 6, bridge: false, pts: [[0, 10], [400, 10]] },
 ];
 
+// One spur from the centre to a square ring 380 m out, and nothing in between: a 300 m loop's circle has no road on
+// it, so its stops snap outward past the radius -- what a sparse network does to a patrol
+const farRing = () => [{
+  n: '', cls: 'residential', w: 6, bridge: false,
+  pts: [[0, 0], [0, 380], [380, 380], [380, -380], [-380, -380], [-380, 380], [0, 380]],
+}];
+
 test('patrolParams_defaultsAndOverrides', () => {
   assert.deepEqual(patrolParams('?patrol=1'), { on: true, cx: null, cz: null, r: PATROL_RADIUS });
   assert.deepEqual(patrolParams('?patrol=1&pcx=10&pcz=-5&pr=300'), { on: true, cx: 10, cz: -5, r: 300 });
@@ -53,6 +60,17 @@ test('patrolStops_outerLoopOnlyWhereThereIsRoad', () => {
   const g = buildGraph(grid()), far = patrolStops(g, { cx: 0, cz: 0, r: 2000 });
   assert.equal(far.rings, 20);
   assert.ok(far.stops.every((s) => Math.hypot(s.x, s.z) < 900), 'no stop is invented where the grid ends');
+});
+
+test('patrolStops_reachCoversEveryStopEvenOutsideTheRadius', () => {
+  const dense = patrolStops(buildGraph(grid()), { cx: 0, cz: 0, r: 300 });
+  const farthest = (plan) => Math.max(...plan.stops.map((s) => Math.hypot(s.x, s.z)));
+  assert.ok(Math.abs(dense.reach - farthest(dense)) < 1e-9, `reach ${dense.reach} is not the outermost stop`);
+
+  const sparse = patrolStops(buildGraph(farRing()), { cx: 0, cz: 0, r: 300 });
+  assert.ok(sparse.stops.some((s) => Math.hypot(s.x, s.z) > 300), 'no stop snapped outside the radius');
+  assert.ok(sparse.reach > 300, `reach ${sparse.reach} does not cover the stops outside the radius`);
+  assert.ok(Math.abs(sparse.reach - farthest(sparse)) < 1e-9, `reach ${sparse.reach} is not the outermost stop`);
 });
 
 test('patrolStops_noRoadNearCentre_null', () => {

@@ -55,11 +55,15 @@ export function ringRadii(r) {
 const sameSpot = (a, b) => !!b && Math.hypot(a.x - b.x, a.z - b.z) <= SAME_SPOT;
 
 /**
- * Where the patrol goes, in order: `{ start, stops, rings, span }`, or null when no road is near the centre.
+ * Where the patrol goes, in order: `{ start, stops, rings, span, reach }`, or null when no road is near the centre.
  * `start` and every stop are `snapToGraph` points (so `findRoute` takes them as they are) and each stop carries the
  * `ring` it belongs to. `span` is the sum of the straight lines between the stops -- a lower bound for the distance
  * to drive, which is what the panel counts progress against. A point on a loop's circle with no road in reach has no
  * stop; the ring closes back on its first stop.
+ *
+ * `reach` is how far the outermost stop lies from the centre. A stop snaps up to SNAP_SHARE of its ring's radius off
+ * the ideal circle, so on a sparse network this is well over `r` (210 m over it at the default radius) -- a caller
+ * that clips work to the run's area must use `reach`, not `r`, or it leaves out ground the car drives over.
  */
 export function patrolStops(g, { cx, cz, r = PATROL_RADIUS }) {
   const start = snapToGraph(g, cx, cz);
@@ -77,7 +81,8 @@ export function patrolStops(g, { cx, cz, r = PATROL_RADIUS }) {
   if (!stops.length) return null;
   let span = 0, from = start;
   for (const stop of stops) { span += Math.hypot(stop.x - from.x, stop.z - from.z); from = stop; }
-  return { start, stops, rings: radii.length, span };
+  const reach = stops.reduce((far, stop) => Math.max(far, Math.hypot(stop.x - cx, stop.z - cz)), 0);
+  return { start, stops, rings: radii.length, span, reach };
 }
 
 /**

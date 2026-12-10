@@ -5301,7 +5301,7 @@ function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
   if (!plan) { toast(tr('patrolNoRoute')); return false; }
   stopAuto('reset'); clearNavi();   // the patrol takes the wheel from both, and it re-poses the car
   PATROL.run = run; PATROL.plan = { ...plan, at: 0, driven: 0 }; PATROL.st = null;
-  PATROL.scanners = patrolScanners(run); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
+  PATROL.scanners = patrolScanners(run, plan); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
   PATROL.on = true;
   if (!planPatrolLeg()) { PATROL.on = false; PATROL.plan = null; toast(tr('patrolNoRoute')); return false; }
   renderPatrol(); toast(tr('patrolOn', (plan.span / 1000).toFixed(1)));
@@ -5337,9 +5337,12 @@ function patrolSurfaces() {
   return { roadAt: rolesTopAt(['road', 'roadOsm', 'motorway']), greenAt: rolesTopAt(['grass', 'field', 'meadow']) };
 }
 
-// The things to measure, each clipped to the run's own circle so a 600 m patrol does not index the whole region.
-function patrolScanners({ cx, cz, r }) {
-  const reach = r + PATROL_REACH, inRun = (x, z) => Math.hypot(x - cx, z - cz) <= reach;
+// The things to measure, each clipped to the run's own circle so a 600 m patrol does not index the whole region. The
+// circle is the plan's own `reach` (its outermost stop), not the run's `r`: where the network is sparse a stop snaps
+// far off its ideal circle, and clipping to `r + PATROL_REACH` dropped the houses, water and road around such a stop
+// from the candidate lists -- the car drove past them and they were silently never checked.
+function patrolScanners({ cx, cz }, plan) {
+  const reach = plan.reach + PATROL_REACH, inRun = (x, z) => Math.hypot(x - cx, z - cz) <= reach;
   const houses = (L ? L.buildings : []).filter((b) => b.rect && b.ring && !CH_LM_BY_OSM.has(b.id) && inRun(b.rect[0], b.rect[1]))
     .map((b) => ({ x: b.rect[0], z: b.rect[1], b }));
   const decks = window.__mm.deckEndDiscDrops().map((d, i) => ({ id: `${d.id}:${i}`, x: d.end[0], z: d.end[1], drop: d.drop })).filter((e) => inRun(e.x, e.z));
@@ -5377,7 +5380,7 @@ function patrolInputs(dt) {
   const pose = { x: P.x, z: P.z, th: P.th, vf: P.vx * fx + P.vz * fz, speed: Math.hypot(P.vx, P.vz) };
   const c = autoStep(PATROL.st, pose, dt);
   if (c.status === 'arrived') { nextPatrolStop(); return null; }
-  if (c.status === 'stuck') { if (addFinding(stuckFinding(P))) writeFindings(); placeOnRoute(PATROL.st.s + PATROL_AHEAD); return null; }
+  if (c.status === 'stuck') { if (addFinding(stuckFinding(P))) { renderPatrol(); writeFindings(); } placeOnRoute(PATROL.st.s + PATROL_AHEAD); return null; }   // the panel lists it at once, as stepPatrol's own checks do
   if (c.status === 'off-route') { if (!planPatrolLeg()) stopPatrol('arrived'); return null; }   // re-plan from where the car ended up, as autoInputs does
   HUD.blinker = c.blinker;
   return c;
