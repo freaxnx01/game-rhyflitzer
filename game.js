@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, terrainGrid, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
@@ -173,6 +173,10 @@ import { yardFor, yardProps, yardStart, inYard, yardEntry, yardTyreStacks } from
 import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriches.js';   // #846: the Straussenfarm Sisseln's ostrich paddock
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
 import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from './simclock.js';   // #875
+import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
+import { hochrheinView } from './hochrhein-view.js';   // #1802: the Hochrhein's queries under the WorldView names
+import { createTerrain, sm, fbm } from './hochrhein-terrain.js';   // #1807: the Hochrhein's height model (#1802); fbm: the heuristic forest line reads it too
+import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, stream and disc surfaces drawn over it (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -231,6 +235,7 @@ const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(s
 const rr = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const col = (h) => new THREE.Color(h);
+// #1802 world build: begin
 // map-pixel → world: screenshot scale ≈ 2.54 m/px, origin at px (960,500). x east, z south.
 const S = 2.54; const W = (px, py) => [(px - 960) * S, (py - 500) * S];
 const WP = (arr) => arr.map(p => W(p[0], p[1]));
@@ -536,10 +541,6 @@ function riverDist(x, z) { if (SDF) return SDF(x, z); let m = 1e9; for (let i = 
 const RAMP_HW = 4.5;   // #1728: half the deck width -- a 9 m plank deck, not a 35.6 m wedge
 let RAMP = { x0: W(1088, 0)[0], x1: W(1098, 0)[0], z0: W(0, 567)[1] - RAMP_HW, z1: W(0, 567)[1] + RAMP_HW, h: 3.4 };
 // ---------- terrain: Rhine valley floor, Sisseln terrace, Fricktal hills south, Schwarzwald north ----------
-const hash = (ix, iz) => { let n = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n = n ^ (n >>> 16); return (n >>> 0) / 4294967295; };
-function vnoise(x, z) { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz; const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1); return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz; }
-const fbm = (x, z) => (vnoise(x, z) + 0.5 * vnoise(x * 2.1 + 7, z * 2.1 + 3) + 0.25 * vnoise(x * 4.3 + 11, z * 4.3 + 5)) / 1.75;
-const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 // real terrain from the pipeline (.mmh), kept in IndexedDB so the world can be rebuilt on reload
 const MMH = { db: null };
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('mapmadness', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -564,6 +565,31 @@ await loadStage('terrain');
 let REAL_SRC = 'uploaded';
 const REAL = await (async () => { let buf = await idbGet(REGION.idbKey); if (!buf) { REAL_SRC = 'bundled'; buf = GEN ? GEN.terrain : await fetch(REGION.terrain).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); } if (!buf) return null; try { return parseMMH(buf); } catch (e) { return null; } })();
 const L = WORLD && WORLD.format === 'MMW1' ? layoutFromWorld(WORLD) : null;
+/* #1807: the height model (hochrhein-terrain.js), created where REAL and the layout are final. The aliases keep the
+   names the world build below uses; CUT_CELLS, CUT_BASE, CUT_FLIPS and FIT_CELLS are the patch registries it fills. */
+const HT = createTerrain({ sdf: L ? L.sdf : null, real: REAL, hasLayout: !!L, handFallback: !!REGION.handFallback, riverDist, scale: S });
+const TGRID = HT.grid, CUT_N = HT.CUT_N, CUT_CELLS = HT.cutCells, CUT_BASE = HT.cutBase, CUT_FLIPS = HT.cutFlips, FIT_N = HT.FIT_N, FIT_CELLS = HT.fitCells;
+const terrainH = HT.terrainH, meshH = HT.meshH, baseH = HT.baseH, unfittedH = HT.unfittedH;
+/* #1808: the surfaces drawn over that terrain (hochrhein-surfaces.js). ERA is declared further down, so the era comes
+   in as a getter, read on every query -- exactly as lazily as the moved function declarations read it before. The
+   aliases keep the names the world build below uses; SURF_GRID, STREAM_GRID, DISC_GRID and KREISEL are its registries. */
+const HS = createSurfaces({ terrainH: HT.terrainH, eraOn: () => ERA.on });
+const KREISEL = HS.kreisel, SURF_GRID = HS.surfGrid, STREAM_GRID = HS.streamGrid, DISC_GRID = HS.discGrid, registerSurface = HS.registerSurface, surfH = HS.surfH;
+const roadSurfH = HS.roadSurfH, roadTopH = HS.roadTopH, discSurfH = HS.discSurfH, streamH = HS.streamH, streamNameAt = HS.streamNameAt;
+/* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
+   One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
+   declared below; `grid` and `levels` come in as thunks because TGRID and LEVELS are declared below too. */
+const WV = hochrheinView({
+  id: () => REGION.id,
+  box: () => ({ x0: TGRID.x0, x1: TGRID.x0 + TGRID.GW, z0: TGRID.z0, z1: TGRID.z0 + TGRID.GD }),
+  grid: () => TGRID,
+  levels: () => LEVELS,
+  terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, roadTopH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
+  heliGround: (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id),   // #277: the room's helicopter lands on the room floor, not the surface terrain
+  underHill: (x, z, y) => !!HIDE && LEVELS.isSurface() && roofedAt(x, z) && y < meshH(x, z) - 1,
+  roadSegmentsNear: (x, z, r) => gridQuery(ROAD_GRID, x, z, r),
+  collidersNear: (x, z, r) => gridQuery(OBB_GRID, x, z, r),
+});
 const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestIndex(WOODS);   // #13: 8 m bit mask of the OSM woods; always answers false in the hand layout
 const SDF = L ? sdfSampler(L.sdf) : null, WATER = L ? waterIndex(L.water) : null;
 if (L) { ROADS = L.roads; BRIDGES = []; }
@@ -729,24 +755,9 @@ window.__mm = { layout: L ? 'osm' : 'hand', camView: 0, counts: L ? { roads: L.r
 window.__mm.region = REGION.id;
 window.__mm.world = GEN ? { id: WORLD_ID, from: GEN.from, name: REGION.name } : null;   // #167
 window.__mm.worldGone = WORLD_GONE;
-function realH(x, z) { const { hdr, data } = REAL; const fx = (x - hdr.x0) / hdr.step, fz = (z - hdr.z0) / hdr.step; const i = clamp(Math.floor(fx), 0, hdr.w - 2), j = clamp(Math.floor(fz), 0, hdr.h - 2); const tx = clamp(fx - i, 0, 1), tz = clamp(fz - j, 0, 1); const a = data[j * hdr.w + i], b = data[j * hdr.w + i + 1], c = data[(j + 1) * hdr.w + i], d = data[(j + 1) * hdr.w + i + 1]; return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz; }
-// The ground is drawn as a grid mesh (16 m cells); terrainH returns exactly that mesh surface, so the car, roads, fields and
-// buildings sit on what is drawn. baseH is the underlying height model, sampled only at the grid vertices.
-const TGRID = terrainGrid(L ? L.sdf : null);
-function meshH(x, z) {
-  const G = TGRID; const fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz; if (fx < 0 || fz < 0 || fx > G.nx || fz > G.nz) return baseH(x, z);
-  if (!G.h) { G.h = new Float32Array((G.nx + 1) * (G.nz + 1)); for (let j = 0; j <= G.nz; j++) for (let i = 0; i <= G.nx; i++) G.h[j * (G.nx + 1) + i] = baseH(G.x0 + i * G.dx, G.z0 + j * G.dz); }
-  // same split as THREE.PlaneGeometry: triangles (a,b,d) and (b,c,d) with a = (i,j), b = (i,j+1), c = (i+1,j+1), d = (i+1,j)
-  const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), u = fx - i, v = fz - j, W1 = G.nx + 1; const ha = G.h[j * W1 + i], hb = G.h[(j + 1) * W1 + i], hc = G.h[(j + 1) * W1 + i + 1], hd = G.h[j * W1 + i + 1];
-  return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
-}
-// #76: 16 m cells under a road cut are replaced by a CUT_N x CUT_N patch (1 m cells, so a trough wall's step stays behind its
-// face) (key 'i,j' -> heights, row-major (CUT_N+1)^2);
-// terrainH returns the patch surface there, with the mesh's own triangle split, so everything sits on what is drawn.
-const CUT_N = 16, CUT_CELLS = new Map(), CUT_BASE = new Map(), CUT_FLIPS = new Map(), CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
-// #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
+const CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
 const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
-const FIT_N = 4, FIT_MARGIN = fitMargin(FIT_N), FIT_CELLS = new Map(), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
+const FIT_MARGIN = fitMargin(FIT_N), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
 const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0 };
 // #1265: the roads a road cut's capped ramp runs on into a tail (the cap applies only there) and their paired carriageways: their fit does not yield to
 // the 1 m patches, the patches take it in full instead (fitCutRoads), so the road stays on its profile from the cut on --
@@ -824,25 +835,6 @@ function railEmbankH(x, z) {
 }
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
-function terrainH(x, z) {
-  const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
-  if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
-    if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
-    const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // #1152: the fit beside a profiled road
-  }
-  return meshH(x, z);
-}
-// #1247: the ground before the #1152 fit -- a 1 m patch (CUT_CELLS) or the mesh: the m buildFit fits from. A yield ramp's
-// road blends to this, not to terrainH: blended with the fitted ground G = m + w·Δ it lies w·(G − y) under it on a crest
-function unfittedH(x, z) {
-  const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
-  if (CUT_CELLS.size && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_BASE.get(key) ?? CUT_CELLS.get(key);
-    if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
-  }
-  return meshH(x, z);
-}
 // #1265: what a yielding road blends to: the drawn ground (a 1 m patch or the 4 m fit, fitCutRoads included), else the mesh with fitCutRoads -- the ground
 // the fit cells start from at weight 0
 function yieldBaseH(x, z) {
@@ -853,17 +845,6 @@ function yieldBaseH(x, z) {
     const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // the drawn 4 m fit: fitCutRoads read exactly stood up to 0.3 m under its lattice in a cut (Hintere Dorfstrasse, Kaisten)
   }
   const m = meshH(x, z); return m + fitCutRoads(x, z, m);
-}
-function baseH(x, z) {
-  if (REAL) return L ? realH(x, z) : Math.max(0, realH(x, z)) * sm((riverDist(x, z) + 5) / 30);
-  if (L && !REGION.handFallback) return 0;   // #127: the made-up hills are the Rhine valley; elsewhere flat until the .mmh loads
-  const px = x / S + 960, py = z / S + 500; let h = 0;
-  h += 14 * sm((px - 1455) / 70) * sm((py - 300) / 80);          // Sisseln terrace: the Hauptstrasse climbs into the village
-  h += 150 * sm((py - 920) / 700);                                  // Fricktal hills south of the A3
-  h += 200 * sm((110 - py) / 600);                                  // Schwarzwald / Hotzenwald north of the B34
-  h += 60 * sm((140 - px) / 350) + 70 * sm((px - 1880) / 300);      // rising ground west of Bad Säckingen and east of Sisseln
-  const n = fbm(x * 0.0018, z * 0.0018) - 0.45; h += n * (3 + 45 * sm(h / 60));
-  return h * sm((riverDist(x, z) - 40) / (SDF ? 80 : 160));         // flat towards the water; the SDF is clamped at 120 m, so blend shorter there
 }
 // #1272: swissTLM3D measures a paired road deck (DECK_TWINS) above the road profile that leaves it (the A3 over the Zürcherstrasse: deck end 25.7 m,
 // the carriageway's profile 23.6 m there), and pinning the deck to the bank road bent each end down 2-3 m. A deck end standing
@@ -1131,28 +1112,6 @@ function lidGround(x, z) { return roofedAt(x, z) ? meshH(x, z) : terrainH(x, z);
 function waterLevelAt(x, z, y) { if (!LEVELS.isSurface() || onBridge(x, z, y)) return null; return openWaterAt(x, z); }
 // #336: the water at (x, z) whether or not a deck spans it -- the ground mesh carves the bed under a bridge with this
 function openWaterAt(x, z) { if (!LEVELS.isSurface()) return null; const wl = waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0); if (wl !== null || !L) return wl; const sh = streamH(x, z); return sh > -Infinity && roadSurfH(x, z) === -Infinity ? sh : null; }
-// roundabouts drawn so far: groundH lifts the car onto the cobble apron (radius 11.6, top 0.375 m) instead of sinking into it
-const KREISEL = [];
-// drawn road surfaces (draped roads, the kreisel ring): the car drives on these, not on the terrain under them
-const SURF_GRID = makeGrid(32);
-const STREAM_GRID = makeGrid(32);   // centre-line streams (the Sissle): water draped on the ground, see streamH
-function registerSurface(sf, grid = SURF_GRID) { for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(grid, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i }); return sf; }
-// interpolated with the strip's own split into triangles (A,B,C) and (A,C,D), A/B = left/right at i, D/C at i + 1
-function roadSurfH(x, z) { return surfH(SURF_GRID, x, z); }
-// #227: the ground a car on a road actually drives on -- the drawn ribbon where there is one (it lies up to 0.3 m over the bare
-// terrain on a bank), the terrain elsewhere. A bridge end is seated on this, not on the terrain under it.
-const roadTopH = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z));
-// #273: junction and road-end discs (roadPlain): drawn coarser than the roads under them, so the car drives on the drawn disc
-const DISC_GRID = makeGrid(32);
-function discSurfH(x, z) { let h = -Infinity; for (const d of gridQuery(DISC_GRID, x, z, 0)) if (!(d.modern && ERA.on) && ((x - d.x) ** 2 + (z - d.z) ** 2 <= d.r * d.r)) h = Math.max(h, trisHeightAt(d.tris, x, z)); return h; }
-function streamH(x, z) { return surfH(STREAM_GRID, x, z); }
-function streamNameAt(x, z) { for (const { sf, i } of gridQuery(STREAM_GRID, x, z, 1)) { if (sf.name && segDist(x, z, ...sf.pts[i], ...sf.pts[i + 1]) <= sf.hw) return sf.name; } return ''; }
-// #273: where along segment i of pts (x, z) projects, 0 at its start and 1 at its end
-function segS(pts, i, x, z) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az; return ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1); }
-// a point past a segment's end and before the next one's start (the outer side of a bend, or a joint itself in rounding) lies on
-// the strip's mitred corner: it takes the joint's heights
-// hits (a debug collector, #1152): every strip this reads and its height there, so a test can tell a road's own ribbon from one drawn over it
-function surfH(grid, x, z, hits = null) { const near = []; for (const { sf, i } of gridQuery(grid, x, z, 1)) { if (sf.modern && ERA.on) continue; const [ax, az] = sf.pts[i], [bx, bz] = sf.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue; const s = ((x - ax) * dx + (z - az) * dz) / L2; if (s < 0 ? !(i > 0 && segS(sf.pts, i - 1, x, z) > 1) : s > 1 && !(i < sf.pts.length - 2 && segS(sf.pts, i + 1, x, z) < 0)) continue; const t = clamp(s, 0, 1), side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); if (Math.abs(side) > sf.hw + 0.3 || (sf.lim && (side < -Math.max(sf.lim.l[i], sf.lim.l[i + 1]) - 0.3 || side > Math.max(sf.lim.r[i], sf.lim.r[i + 1]) + 0.3))) continue; const f = clamp((side / sf.hw + 1) / 2, 0, 1), hA = sf.hl[i], hB = sf.hr[i], hC = sf.hr[i + 1], hD = sf.hl[i + 1]; const v = f >= t ? hA + (hB - hA) * (f - t) + (hC - hA) * t : hA + (hC - hA) * f + (hD - hA) * (t - f); if (hits) hits.push({ sf, h: v }); const reach = Math.min(sf.hw, sf.lim ? (side < 0 ? Math.max(sf.lim.l[i], sf.lim.l[i + 1]) : Math.max(sf.lim.r[i], sf.lim.r[i + 1])) : sf.hw), len = Math.sqrt(L2); near.push({ h: v, room: Math.min(reach + 0.3 - Math.abs(side), i === 0 ? s * len : Infinity, i === sf.pts.length - 2 ? (1 - s) * len : Infinity) }); } return blendSurfaces(near); }
 // #277: the levels. The surface keeps today's ground and colliders; the ring and the eight rooms register theirs on the first ride (ringBuild).
 const LEVELS = createLevels(); const SURFACE_GRID = OBB_GRID;
 function groundH(x, z, y) { return LEVELS.isSurface() ? surfaceGroundH(x, z, y) : LEVELS.groundAt(x, z, y); }
@@ -2411,7 +2370,13 @@ function propMeshes(props) {
     ERA_COLLECT = true; if (solid) for (const p of list) addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); ERA_COLLECT = false;
   }
   const kcar = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1 };   // reused: no allocation per frame
-  KNOCK = createKnock({ THREE, parent: signs, terrainH, groups, car: () => { kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
+  KNOCK = createKnock({ THREE, parent: signs, terrainH, groups, car: () => {
+      if (TRAIN.on) {   // #502: the loco knocks props along its whole length, heavy, and never slows for them
+        kcar.x = P.x; kcar.y = TRAIN.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = LOCO.width / 2; kcar.mass = 8;
+        kcar.circles = [-0.4, -0.2, 0, 0.2, 0.4].map(f => [P.x + f * LOCO.length * Math.cos(P.th), P.z + f * LOCO.length * Math.sin(P.th)]);
+        return kcar;
+      }
+      kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
     play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); const d = knockDelta(NITRO_S.knocks, n); NITRO_S.knocks = n; if (d && nitroOn()) NITRO_S.tank = addKnockBonus(NITRO_S.tank, d); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session; #657: every newly knocked prop tops the tank up, where one applies (remote knocks and resets never do: they carry no delta)
   window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.i) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook
   window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null })); window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
@@ -3575,6 +3540,7 @@ const confetti = (() => { const n = 80, geo = new THREE.BufferGeometry(); geo.se
 function burstConfetti(x, y, z, rng) { confetti.parts = confettiBurst(confetti.n, rng); confetti.pts.position.set(x, y, z); confetti.pts.visible = true; }
 function drawConfetti(dt) { if (!confetti.parts.length) { confetti.pts.visible = false; return; } confetti.parts = stepConfetti(confetti.parts, dt); const a = confetti.pts.geometry.attributes.position; for (let i = 0; i < confetti.n; i++) { const p = confetti.parts[i]; a.setXYZ(i, p ? p.x : 0, p ? p.y : -1e4, p ? p.z : 0); } a.needsUpdate = true; }
 
+// #1802 world build: end
 await loadStage('cars');
 // ---------- vehicles (#5): one entry per vehicle, physical units (m, m/s, m/s², rad/s, Hz, km/h); compact = the stand-in while a glTF car loads (#830, no longer selectable) ----------
 // model: builder id in MODELS (gltf: reserved for a glTF file, not loaded yet); wheels: [x, z] in model metres, each mirrored to ±z
@@ -3946,7 +3912,7 @@ function buildGltfVehicle(g, v) {
 const bubbles = new THREE.Group(); bubbles.visible = false; scene.add(bubbles);
 { const tex = makeTex(32, 32, (g, w, h) => { g.clearRect(0, 0, w, h); const r = g.createRadialGradient(16, 16, 0, 16, 16, 15); r.addColorStop(0, 'rgba(255,255,255,.12)'); r.addColorStop(0.6, 'rgba(230,248,255,.18)'); r.addColorStop(0.82, 'rgba(255,255,255,.95)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(11, 10, 3, 0, 7); g.fill(); }, { alpha: true }); const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false }); for (let i = 0; i < 24; i++) { const s = new THREE.Sprite(mat); const r = rr(0.06, 0.16); s.scale.set(r * 2, r * 2, 1); s.userData.age = 0; s.userData.v = 0.8 + r * 3; s.userData.k = i; bubbles.add(s); } }
 function spawnBubble(s, fx, fz, age = 0) { const u = s.userData; u.age = age; s.position.set(P.x - fx * rr(1.6, 2.2) + fz * rr(-0.8, 0.8), P.y + 0.3 + u.v * age, P.z - fz * rr(1.6, 2.2) - fx * rr(-0.8, 0.8)); }
-function stepBubbles(dt) { const wl = waterLevelAt(P.x, P.z, P.y), on = wl !== null && P.splash > 0 && !FLY.on; const fx = Math.cos(P.th), fz = Math.sin(P.th); if (on && !bubbles.visible) for (const s of bubbles.children) spawnBubble(s, fx, fz, rr(0, 3)); bubbles.visible = on; if (!on) return; for (const s of bubbles.children) { const u = s.userData; u.age += dt; s.position.y += u.v * dt; s.position.x += Math.sin(u.age * 4 + u.k) * 0.2 * dt; s.position.z += Math.cos(u.age * 3 + u.k) * 0.2 * dt; if (u.age > 3 || s.position.y > wl) spawnBubble(s, fx, fz); } }
+function stepBubbles(dt) { const wl = WV.waterLevelAt(P.x, P.z, P.y), on = wl !== null && P.splash > 0 && !FLY.on; const fx = Math.cos(P.th), fz = Math.sin(P.th); if (on && !bubbles.visible) for (const s of bubbles.children) spawnBubble(s, fx, fz, rr(0, 3)); bubbles.visible = on; if (!on) return; for (const s of bubbles.children) { const u = s.userData; u.age += dt; s.position.y += u.v * dt; s.position.x += Math.sin(u.age * 4 + u.k) * 0.2 * dt; s.position.z += Math.cos(u.age * 3 + u.k) * 0.2 * dt; if (u.age > 3 || s.position.y > wl) spawnBubble(s, fx, fz); } }
 // #163: the car's ground shadow, a soft decal sized from the measured car. The texture is baked per build (bakeShadow), the pose is written
 // by drawShadow in the loop. Geometry pre-rotated once, so local x = car length, local z = car width, normal +y.
 // rotation.order 'YZX' = yaw outermost, then the pitch about the car's side axis, then the roll about its forward axis (the axes stepCar uses for the car).
@@ -4030,9 +3996,9 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!LEVELS.isSurface()) setBelowLook(belowKind(LEVELS.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && LEVELS.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55
@@ -4087,7 +4053,7 @@ function setBelowLook(kind) {   // 'surface' | 'ring' | 'ring2' | 'room'
 const SPOKE_DARK = { fog: '#050506', density: 0.09, skyTop: '#050506', skyHor: '#050506', hemiSky: '#fff2dc', hemiGround: '#8a8478', hemi: 0.9, sun: 0 };
 const SPOKE_LINING_MAX = 0.5;   // the dark stretch's lining at its darkest: the fog does most of the darkening now, the walls never go pure black
 const BELOW = { kind: null, q: -1, fog: new THREE.FogExp2(0x000000, 0.001) };
-function spokeDarkHere() { const sp = LEVELS.isSurface() ? null : spokeAt(P.x, P.z); return sp ? spokeDarkAt(sp.s) : 0; }
+function spokeDarkHere() { const sp = WV.levels.isSurface() ? null : spokeAt(P.x, P.z); return sp ? spokeDarkAt(sp.s) : 0; }
 function fadeBelowLook(q) {
   if (!BELOW.kind || BELOW.kind === 'surface' || q === BELOW.q) return;
   const base = BELOW.kind === 'room' && ROOM.layout && ROOM.layout.look === 'space' ? SPACE_LOOK : BELOW.kind === 'room' && ROOM.layout && ROOM.layout.look === 'dusk' ? DUSK_LOOK : BELOW_LOOKS[BELOW.kind], m = blendLook(base, SPOKE_DARK, q); BELOW.q = q;   // #491: the Enterprise room keeps its star-dome look; #588: the Ferris room its dusk
@@ -4118,7 +4084,7 @@ const ROOM = { layouts: HIDE ? RINGS.flatMap(g => g.rooms.map((r, k) => roomLayo
 const RALLYHALL_S = { hall: null, waiting: [], meshes: [], css: null, cssRoot: null, videos: [] };   // #859: the rally hall's podium cars -- the hall group they stand in, the cars still waiting for their glTF, the parked copies
 const RING_L = { ring: { built: false, group: null }, ring2: { built: false, group: null, sign: null } };
 // #1109: the other players' cars and name tags are direct scene children too (buildNetCar); below ground they must stay drawn.
-// NETCARS is declared further down; this only runs from LEVELS.onChange, i.e. on a level switch after load.
+// NETCARS is declared further down; this only runs from WV.levels.onChange, i.e. on a level switch after load.
 function netKeepNodes() { return [...NETCARS.values()].flatMap(e => [e.mesh, e.tag]).filter(Boolean); }
 const keepBelow = () => new Set([car, sky, sun, sun.target, hemi, probe, sunSprite, shadowMesh, surfaceRoot, ROOM.group, RING_L.ring.group, RING_L.ring2.group, ROOM.cab, ...netKeepNodes()]);
 const roomIndex = (id) => (ROOM.layouts ? ROOM.layouts.findIndex(R => R.id === id) : -1);
@@ -4126,8 +4092,8 @@ function showBelow(id) {   // each below-group is visible only on its own level
   for (const g of RINGS) if (RING_L[g.id].group) RING_L[g.id].group.visible = id === g.id;
   if (ROOM.group) ROOM.group.visible = ROOM.built !== null && id === ROOM.layouts[ROOM.built].id;
 }
-LEVELS.onChange((id) => {
-  OBB_GRID = LEVELS.colliders;
+WV.levels.onChange((id) => {
+  OBB_GRID = WV.levels.colliders;
   if (id !== 'surface') {
     if (CAVE_MODE.on) setCave(false);
     const keep = keepBelow(); for (const node of [...scene.children]) if (!keep.has(node)) surfaceRoot.add(node);
@@ -4273,8 +4239,8 @@ function ringBuild(g = RINGS[0]) {
     const n = ringNumberSign(2, y0), plate = new THREE.Mesh(new THREE.PlaneGeometry(n.w, n.h), new THREE.MeshBasicMaterial({ map: textTex(n.text, 512, 512, '#1c2430', '#dfe9f7', '800 440px "Barlow Condensed", sans-serif') }));
     plate.position.set(n.x, n.y, n.z); plate.rotation.y = Math.atan2(-Math.cos(LIFT.th), -Math.sin(LIFT.th)); group.add(plate); RL.sign = plate;
   }
-  LEVELS.register(g.id, { groundAt: () => y0, colliders: gridOf(all), ceilingAt: (x, z) => ringCeilingAt(x, z, y0) });
-  for (const L of ROOM.layouts) if (L.ring === g.id) LEVELS.register(L.id, { groundAt: L.groundAt, colliders: gridOf(L.colliders), ceilingAt: L.ceilingAt });
+  WV.levels.register(g.id, { groundAt: () => y0, colliders: gridOf(all), ceilingAt: (x, z) => ringCeilingAt(x, z, y0) });
+  for (const L of ROOM.layouts) if (L.ring === g.id) WV.levels.register(L.id, { groundAt: L.groundAt, colliders: gridOf(L.colliders), ceilingAt: L.ceilingAt });
   scene.add(group);
 }
 function disposeGroup(group) {   // free a thrown-away room: its own geometry (an instanced mesh's too, unless tagged sharedGeometry) and its materials and textures -- never the forest's shared tree meshes, TEX.grass or the ring's concrete
@@ -4294,7 +4260,7 @@ function ensureRoom(k) {
   for (const L of ROOM.layouts) if (L.object) delete window.__mm.counts[L.object.key || 'eiffel'];   // #491: both rings, flat layouts
   if (R.object) window.__mm.counts[R.object.key || 'eiffel'] = 1;
   if (R.object && ROOM.models[k]) attachModel(k); else if (R.object && R.object.url && R.object !== EIFFEL && !modelState(k).started) loadModel(k);   // #355: the other models fetch when their spoke is entered
-  group.visible = true; renderer.compile(scene, camera); group.visible = LEVELS.id === R.id;   // the room's programs exist before the doors open
+  group.visible = true; renderer.compile(scene, camera); group.visible = WV.levels.id === R.id;   // the room's programs exist before the doors open
 }
 // the room's meshes (#277): lawn, gravel, two rows of trees, clouds, the portal in the tree ring, and -- only with an object -- the tower
 function roomMeshes(group, R) {
@@ -4489,7 +4455,7 @@ function stepFerris() {   // #513: the wheel's turn -- visual only, from the sim
 // the Ferris room's keys (3 fireworks, 4 light show): FX.salvos are the start times of the manual salvos (sim clock, s), FX.shift the show clock's skip
 const FX = { salvos: [], shift: 0 }, FX_SHOW_TOAST = { chase: 'ferrisShowChase', pulse: 'ferrisShowPulse', sparkle: 'ferrisShowSparkle', fade: 'ferrisShowFade' };
 function pressFerrisFx(code) {   // true when the key was one of the room's and the walker or car is in the built Ferris room
-  const F = ROOM.ferris; if (!F || ROOM.built !== F.built || LEVELS.id !== ROOM.layout.id) return false;
+  const F = ROOM.ferris; if (!F || ROOM.built !== F.built || WV.levels.id !== ROOM.layout.id) return false;
   const t = simNow() / 1000;
   if (code === FERRIS_KEYS.fireworks) { FX.salvos = FX.salvos.filter(s => t - s < FERRIS.fireworks.life + 2).concat(t); toast(tr('ferrisFireworks')); return true; }
   if (code === FERRIS_KEYS.show) { FX.shift = nextPatternShift(t, FX.shift); toast(tr(FX_SHOW_TOAST[patternAt(t + FX.shift).a])); return true; }
@@ -4500,7 +4466,7 @@ function pressFerrisFx(code) {   // true when the key was one of the room's and 
 const RIDE = { s: rideIdle(), offset: 0, leave: false };
 const currentWheelAngle = () => RIDE.s.phase !== 'idle' ? rideAngle(RIDE.s) : wheelAngle(simNow() / 1000 + RIDE.offset);
 function rideContext() {   // null unless the walker is on foot in the built Ferris room
-  const F = ROOM.ferris; if (!FOOT.on || !F || ROOM.built !== F.built || LEVELS.id !== ROOM.layout.id) return null;
+  const F = ROOM.ferris; if (!FOOT.on || !F || ROOM.built !== F.built || WV.levels.id !== ROOM.layout.id) return null;
   const w = ROOM.layout.ferris.wheel, [x, z] = toWheel(w, P.x, P.z);
   return { w, local: { x, z }, grounded: !FOOT.hover && P.y - ROOM.layout.y <= RIDE_CFG.groundTol };
 }
@@ -4759,12 +4725,12 @@ const CAB_WALL_MAT = new THREE.MeshBasicMaterial({ side: THREE.BackSide, color: 
 const CAB_CAP_MAT = CAB_WALL_MAT.clone(); CAB_CAP_MAT.map = CAB_WALL_MAT.map.clone(); CAB_CAP_MAT.map.needsUpdate = true;   // #603: ceiling and floor: the same look, never scrolled
 const CAB = new THREE.Mesh(new THREE.BoxGeometry(2 * LIFT.hd - 0.2, 7, 2 * LIFT.hw - 0.2), CAB_FACE_SCROLLS.map(scrolls => scrolls ? CAB_WALL_MAT : CAB_CAP_MAT));
 CAB.visible = false; CAB.rotation.y = -LIFT.th; scene.add(CAB); ROOM.cab = CAB; for (const m of [CAB_WALL_MAT, CAB_CAP_MAT]) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(4, 2); }
-const levelFloorY = () => LEVELS.isSurface() ? (HIDE && HIDE.floor) : levelY(LEVELS.id);
+const levelFloorY = () => WV.levels.isSurface() ? (HIDE && HIDE.floor) : levelY(WV.levels.id);
 function liftIndicator(text) { const el = $('liftfloor'); el.hidden = text === null; if (text !== null) el.textContent = text; }
 function stepLift(dt) {
   if (!HIDE) return;
   stepSpokes();
-  const level = liftStopAt(LEVELS.id);
+  const level = liftStopAt(WV.levels.id);
   if (level === null) { CAB.visible = false; setFreightPad(false); return; }   // no ride inside a room: only hide the cab if it was still showing
   const onPlatform = inCabin(P.x, P.z, FOOT.on ? 0 : carRadius()) && Math.abs(P.y - levelFloorY()) < 1;
   const boost = !!keys.KeyN;   // #602: N is "faster" in the car and on foot alike; it only speeds a running ride up, it never starts one
@@ -4779,12 +4745,12 @@ function stepLift(dt) {
 // #361: the dark switch. On the ring level, entering spoke k builds room k's meshes; by position and with hysteresis (underground.js)
 // the active level swaps ring <-> room k inside the spoke's black stretch -- no teleport, no race flag, no toast; the car keeps x, y, z and speed.
 function stepSpokes() {
-  const g = ringOf(LEVELS.id); if (!g || !RING_L[g.id].built) return;
+  const g = ringOf(WV.levels.id); if (!g || !RING_L[g.id].built) return;
   fadeBelowLook(spokeDarkHere());
   if (FOOT.on) return;   // on foot (#202) the walker stays on the car's level: the spoke's cap stops it
-  const sp = spokeAt(P.x, P.z); if (LEVELS.id === g.id && sp && sp.s > 0) ensureRoom(RINGS.indexOf(g) * SPOKE.n + sp.k);
-  const next = belowLevelAt(LEVELS.id, P.x, P.z, g.rooms.map(r => r.id), g.id); if (next === LEVELS.id) return;
-  LEVELS.set(next); const at = next === g.id ? ringSpawn() : ROOM.layouts[roomIndex(next)].spawn; P.safe = [at.x, at.z, at.th];
+  const sp = spokeAt(P.x, P.z); if (WV.levels.id === g.id && sp && sp.s > 0) ensureRoom(RINGS.indexOf(g) * SPOKE.n + sp.k);
+  const next = belowLevelAt(WV.levels.id, P.x, P.z, g.rooms.map(r => r.id), g.id); if (next === WV.levels.id) return;
+  WV.levels.set(next); const at = next === g.id ? ringSpawn() : ROOM.layouts[roomIndex(next)].spawn; P.safe = [at.x, at.z, at.th];
 }
 function liftEvent(e) {
   if (e.type === 'start') { stopAuto('reset'); P.vx = P.vz = P.vy = 0; if (R.state === 'racing' || R.state === 'armed') R.jumped = true; SFX.hum(LIFT_RIDE.times.close + e.ride + LIFT_RIDE.times.open); }
@@ -4797,8 +4763,8 @@ function parkCarAt([x, z, th], y) { FOOT.car = { ...FOOT.car, x, z, y, th }; car
 // just outside door A, facing further out towards the tunnel -- nobody has to turn to drive out through the gate.
 function liftSwitch(to) {
   const before = P.y;
-  if (to === 'top') { LEVELS.set('surface'); P.y = HIDE.floor; const d = liftDoor('top'), f = [Math.cos(d.th), Math.sin(d.th)]; P.safe = [d.x + f[0] * 6, d.z + f[1] * 6, d.th]; }
-  else { const g = ringOfStop(to); ringBuild(g); LEVELS.set(g.id); P.y = g.y; const s = ringSpawn(); P.safe = [s.x, s.z, s.th]; }
+  if (to === 'top') { WV.levels.set('surface'); P.y = HIDE.floor; const d = liftDoor('top'), f = [Math.cos(d.th), Math.sin(d.th)]; P.safe = [d.x + f[0] * 6, d.z + f[1] * 6, d.th]; }
+  else { const g = ringOfStop(to); ringBuild(g); WV.levels.set(g.id); P.y = g.y; const s = ringSpawn(); P.safe = [s.x, s.z, s.th]; }
   if (FOOT.on) parkCarAt(P.safe, P.y);
   camPos.y += P.y - before; camera.position.copy(camPos);   // carry the chase camera down with the car; it keeps its mode and offset
   restShadow(); car.position.y = P.y;
@@ -5088,7 +5054,7 @@ ENTER_HANDLERS['plattform-sisslerfeld'] = () => toast(tr('plattformOpen'));   //
 const secretRevealed = () => !!(HIDE && HIDE.found);
 const jumpable = r => !r.bridge && r.cls !== 'motorway' && r.cls !== 'motorway_link' && eraShown(r, ERA.on);   // #530: a road of today is no place to land in 1952
 // back up on the surface with the lift parked at the top: every jump, and since #504 a race (re)start too; true when it came from below
-function leaveBelow() { const wasBelow = LEVELS.onJump(); LIFT_RIDE.abort(); LIFT_RIDE.place('top'); CAB.visible = false; setFreightPad(false); liftIndicator(null); return wasBelow; }
+function leaveBelow() { const wasBelow = WV.levels.onJump(); LIFT_RIDE.abort(); LIFT_RIDE.place('top'); CAB.visible = false; setFreightPad(false); liftIndicator(null); return wasBelow; }
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
 function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
 function nearestJumpable(px, pz) { let best = null; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1), x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, x, z, th: Math.atan2(dz, dx) }; } } return best; }
@@ -5100,30 +5066,40 @@ const RAMP_RUNUP = 40;   // J → Sprungschanze: metres of run-up before the ram
 function jumpToRamp(name) { if (!RAMP) return; const s = rampApproach(RAMP, RAMP_RUNUP); placeOnRoad(s.x, s.z, s.th, name); }   // off road: R returns to the run-up
 const jumpToYard = (name) => { if (!YARD) return; const s = yardStart(YARD); placeOnRoad(s.x, s.z, s.th, name); };   // #415: the head of the run-up lane, facing the rows; resetCar stands every prop up again
 const WRECK_RUNUP = 8;
-function jumpToWreck(name) { const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = groundH(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
+function jumpToWreck(name) { const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = WV.waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = WV.groundAt(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
 function randomSpot() { const segs = []; let total = 0; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; total += Math.hypot(bx - ax, bz - az); segs.push([ax, az, bx, bz, total]); } } if (!total) return; const u = Math.random() * total, [ax, az, bx, bz] = segs.find(s => s[4] >= u) || segs[segs.length - 1], t = Math.random(); placeOnRoad(ax + (bx - ax) * t, az + (bz - az) * t, Math.atan2(bz - az, bx - ax) + (Math.random() < 0.5 ? 0 : Math.PI), tr('randomSpot')); }
 // #102: first time in the cavern -- toast, jingle, remember it
 // #201: the car is under the hill -- the one place that decides cave mode, the find and the camera (#202 makes it stateful)
-function caveInside() { return !!HIDE && LEVELS.isSurface() && roofedAt(P.x, P.z) && P.y < meshH(P.x, P.z) - 1; }
+function caveInside() { return WV.underHill(P.x, P.z, P.y); }
 function foundHideout() { HIDE.found = true; try { localStorage.setItem(HIDEOUT.key, '1'); } catch (e) { } toastHtml(tr('hideoutFound'), TOAST_S.event); SFX.finish(); }
 // #105: smoke = a pool of 24 sprites made once (10 puffs/s × 2.4 s ≤ 24), one shared texture, one material each for per-puff opacity
 const SMOKE = { pool: [] };
 { const tex = makeTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, { alpha: true });
   for (let i = 0; i < WRECK.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x4a4a4a, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0 }; scene.add(s); SMOKE.pool.push(s); } }
-function emitPuff() { const s = SMOKE.pool.find(p => p.userData.age < 0); if (!s) return; const [ex, ey, ez] = VEH.engineAt ?? [VEH.collision.r, 1, 0], fx = Math.cos(P.th), fz = Math.sin(P.th); Object.assign(s.userData, { age: 0, x: P.x + VEH.scale * (ex * fx - ez * fz), z: P.z + VEH.scale * (ex * fz + ez * fx), y0: P.y + VEH.scale * ey }); }
+function emitPuffAt(x, y, z) { const s = SMOKE.pool.find(p => p.userData.age < 0); if (!s) return; Object.assign(s.userData, { age: 0, x, z, y0: y }); }   // #502: the wreck puff at any spot (the loco's crash smoke)
+function emitPuff() { const [ex, ey, ez] = VEH.engineAt ?? [VEH.collision.r, 1, 0], fx = Math.cos(P.th), fz = Math.sin(P.th); emitPuffAt(P.x + VEH.scale * (ex * fx - ez * fz), P.y + VEH.scale * ey, P.z + VEH.scale * (ex * fz + ez * fx)); }
 function stepSmoke(dt) { for (const s of SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age); if (!a) { u.age = -1; s.visible = false; continue; } s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // #462: the steam loco: a third mode beside FOOT and FLY. TRAIN.st is train.js's state on TRAIN.graph; P mirrors the loco's pose while on.
 // TRAIN.car keeps the parked car's pose (FOOT.car) while you drive, so Z out and back to the car works as from foot.
-const TRAIN = { on: false, st: null, y: 0, car: null, cam: 'chase', mesh: null, graph: null, home: null, acc: 0, puffs: 0, whistles: 0, ended: false, turn: null, table: null };
+const TRAIN = { on: false, st: null, y: 0, car: null, cam: 'chase', mesh: null, graph: null, home: null, acc: 0, puffs: 0, whistles: 0, hits: 0, ended: false, turn: null, table: null };
 { TRAIN.graph = buildTrackGraph(L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS]);
   const st = L && L.anchors && L.anchors.landmarks && L.anchors.landmarks.stationSisseln, n = st && nearestOnGraph(TRAIN.graph, st.x, st.z);
   if (n && n.dist < 200) { TRAIN.home = { edge: n.edge, s: n.s, dir: 1, v: 0, choice: 0, atEnd: false };
     if (distToEnd(TRAIN.graph, TRAIN.home) !== Infinity) TRAIN.home.dir = -1;   // face away from a buffer stop near the station
     TRAIN.mesh = buildLoco(); scene.add(TRAIN.mesh); placeLoco(TRAIN.home, null);
     { const h = poseAt(TRAIN.graph, TRAIN.home); TRAIN.table = buildTurntable(); TRAIN.table.position.set(h.x, TRAIN.y, h.z); TRAIN.table.userData.bridge.rotation.y = -h.th; scene.add(TRAIN.table); } } }   // #496
-function railY(x, z, prevY) { const ribbon = Math.max(terrainH(x, z), roadSurfH(x, z)) + 0.03; return prevY === null ? ribbon : Math.max(ribbon, groundH(x, z, prevY + 1.5)); }
+function railY(x, z, prevY) { const ribbon = Math.max(WV.heightAt(x, z), WV.roadSurfaceAt(x, z)) + 0.03; return prevY === null ? ribbon : Math.max(ribbon, WV.groundAt(x, z, prevY + 1.5)); }
 function placeLoco(st, prevY) { TRAIN.st = { ...st }; const p = poseAt(TRAIN.graph, st); TRAIN.y = railY(p.x, p.z, prevY); TRAIN.mesh.position.set(p.x, TRAIN.y, p.z); TRAIN.mesh.rotation.set(0, -p.th, 0); return p; }
 const locoBox = () => { const p = poseAt(TRAIN.graph, TRAIN.st); return parkedBox({ x: p.x, z: p.z, y: TRAIN.y, th: p.th }, { l: LOCO.length, w: LOCO.width, h: LOCO.height }); };
+// #502: the boxes on the loco's track it can crash into: the parked car (when it was left on the rails) and the Postautos.
+// A box counts only when its base is within 2 m of the rail top (TRAIN.y) -- a car on a road bridge over the line, or a bus
+// on the road under one, is not on the track. Buildings and other static solids are never here (the OSM track avoids them).
+function trainObstacles() {
+  const out = [];
+  if (TRAIN.car && Math.abs(TRAIN.car.y - TRAIN.y) < 2) out.push(parkedBox(TRAIN.car, CAR_SIZE));
+  for (const o of POSTAUTO.colliders) if (Math.abs(o.h - BUS.height - TRAIN.y) < 2) out.push(o);
+  return out;
+}
 // #462: the loco's smoke: light grey puffs from the chimney, shorter-lived and quicker to rise than the wreck's
 const TRAIN_SMOKE = { smokeLife: 1.8, smokeRise: 2.4, smokeMax: 48, pool: [] };
 { const tex = SMOKE.pool[0].material.map; for (let i = 0; i < TRAIN_SMOKE.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xd8d8d8, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0, dx: 0, dz: 0 }; scene.add(s); TRAIN_SMOKE.pool.push(s); } }
@@ -5146,14 +5122,14 @@ function endWreck() {
 }
 function stepWreck(dt) {
   if (WRECK_S.on) {
-    for (const w of car.userData.wheels) { w.d = stepDebris(w.d, dt, groundH(w.d.x, w.d.z, w.d.y)); w.steer.position.set(w.d.x, w.d.y, w.d.z); w.steer.rotateZ(w.d.spin - w.spun); w.spun = w.d.spin; }
+    for (const w of car.userData.wheels) { w.d = stepDebris(w.d, dt, WV.groundAt(w.d.x, w.d.z, w.d.y)); w.steer.position.set(w.d.x, w.d.y, w.d.z); w.steer.rotateZ(w.d.spin - w.spun); w.spun = w.d.spin; }
     const e = smokeEmit(WRECK_S.acc, dt); WRECK_S.acc = e.acc; for (let i = 0; i < e.n; i++) emitPuff();
     const k = wreckTick(WRECK_S.t, dt); WRECK_S.t = k.t;
     if (k.respawn) { resetCar(); toast(tr('newCar'), TOAST_S.event); }
   }
   stepSmoke(dt);
 }
-function resetCar() { applyPendingSwap(); /* #236 */ resetProps(); /* #415, #416 */ if (WRECK_S.on) endWreck(); stopAuto('reset'); endTrain(); endFoot(); endPlane(); /* #1430 */ FLY.on = false; P.x = P.safe[0]; P.z = P.safe[1]; P.th = P.safe[2]; P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, -Infinity); P.splash = 0; P.hinted = false; WHEEL_STATE.yaw = 0; { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow(); }   // safe spots are never on a bridge, so ask for the ground under any OSM deck
+function resetCar() { applyPendingSwap(); /* #236 */ resetProps(); /* #415, #416 */ if (WRECK_S.on) endWreck(); stopAuto('reset'); endTrain(); endFoot(); endPlane(); /* #1430 */ FLY.on = false; P.x = P.safe[0]; P.z = P.safe[1]; P.th = P.safe[2]; P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, -Infinity); P.splash = 0; P.hinted = false; WHEEL_STATE.yaw = 0; { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow(); }   // safe spots are never on a bridge, so ask for the ground under any OSM deck
 // #18 autopilot: O picks a destination (J landmarks + streets), the car drives there along an A* route (route.js). The graph is built on first use
 const AUTOP = { on: false, graph: null, graphs: { today: null, era: null }, streets: [], dest: null, goals: [], st: null, last: null, ownBlinker: false };
 function autoGraph() {   // #530: one graph per state of the layer, built on first use; AUTOP.graph / .streets point at the current one
@@ -5163,11 +5139,11 @@ function autoGraph() {   // #530: one graph per state of the layer, built on fir
   AUTOP.graph = AUTOP.graphs[key].graph; AUTOP.streets = AUTOP.graphs[key].streets;
   return AUTOP.graph;
 }
-const roadHitsAt = (x, z) => [...gridQuery(ROAD_GRID, x, z, 16)].map(({ r, i }) => ({ modern: !!r.modern, d: segDist(x, z, ...r.pts[i], ...r.pts[i + 1]), hw: r.w / 2 }));
+const roadHitsAt = (x, z) => [...WV.roadSegmentsNear(x, z, 16)].map(({ r, i }) => ({ modern: !!r.modern, d: segDist(x, z, ...r.pts[i], ...r.pts[i + 1]), hw: r.w / 2 }));
 // #530: is the car on a road (or a bridge deck) that did not exist in 1952? Independent of the layer's state
 function goneUnderCar() {
   if (roadGoneAt(roadHitsAt(P.x, P.z))) return true;
-  const was = ERA.on; ERA.on = false; const deckOfToday = !!onBridge(P.x, P.z, P.y + 0.5); ERA.on = true; const deckOf1952 = !!onBridge(P.x, P.z, P.y + 0.5); ERA.on = was;
+  const was = ERA.on; ERA.on = false; const deckOfToday = !!WV.bridgeAt(P.x, P.z, P.y + 0.5); ERA.on = true; const deckOf1952 = !!WV.bridgeAt(P.x, P.z, P.y + 0.5); ERA.on = was;
   return deckOfToday && !deckOf1952;
 }
 // ---------- #500: Postautos on their lines by the weekday timetable (postauto.js) ----------
@@ -5299,7 +5275,7 @@ function stepPostauto(dt) {
   else if (jumped || POSTAUTO.syncT <= 0) { POSTAUTO.buses = syncFleet(jumped ? [] : POSTAUTO.buses, POSTAUTO.trips, POSTAUTO.routes, now); POSTAUTO.syncT = 1; }
   POSTAUTO.prev = now;
   if (POSTAUTO.buses.some((b) => b.phase !== 'done') && gltfState('bus') === 'idle') loadVehicleModel('bus');
-  const surface = LEVELS.isSurface(), flashOn = Math.floor(simNow() / 350) % 2 === 0;
+  const surface = WV.levels.isSurface(), flashOn = Math.floor(simNow() / 350) % 2 === 0;
   const player = { x: P.x, z: P.z, v: Math.hypot(P.vx, P.vz), r: FOOT.on ? WALKER.radius : carRadius() };
   POSTAUTO.colliders = [];
   const alive = new Set();
@@ -5323,7 +5299,7 @@ function drawPostauto(b, flashOn, dt, now) {
   const p = busPose(b.route, b.s); b.pose = p;   // busEngines reads it this frame instead of posing every bus again
   if (groundStale(b.groundS, b.s)) {   // a standing or crawling bus keeps its heights; a moving one samples the ground every frame
     const c = Math.cos(p.th), s = Math.sin(p.th), half = BUS.wheelbase / 2;
-    b.yF = groundH(p.x + c * half, p.z + s * half, (b.y ?? 0) + 1); b.yR = groundH(p.x - c * half, p.z - s * half, (b.y ?? 0) + 1);
+    b.yF = WV.groundAt(p.x + c * half, p.z + s * half, (b.y ?? 0) + 1); b.yR = WV.groundAt(p.x - c * half, p.z - s * half, (b.y ?? 0) + 1);
     b.y = (b.yF + b.yR) / 2; b.groundS = b.s;
   }
   const yF = b.yF, yR = b.yR;
@@ -5472,7 +5448,7 @@ function patrolScanners({ cx, cz }, plan) {
 function patrolWaterSamples(inRun) {
   if (!L) return [];
   const out = [], step = PATROL_WATER_STEP, inset = PATROL_SHORE;
-  const wet = (x, z) => openWaterAt(x, z) !== null;
+  const wet = (x, z) => WV.openWaterAt(x, z) !== null;
   for (const w of L.water) {
     const box = w.rings[0].reduce((a, [x, z]) => ({ x0: Math.min(a.x0, x), x1: Math.max(a.x1, x), z0: Math.min(a.z0, z), z1: Math.max(a.z1, z) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
     for (let x = Math.ceil(box.x0 / step) * step; x <= box.x1; x += step) {
@@ -5512,7 +5488,7 @@ function nextPatrolStop() {
 function placeOnRoute(s) {
   const route = PATROL.st.route, at = pointAt(route.pts, route.cum, s), ahead = pointAt(route.pts, route.cum, s + 2);
   P.x = at[0]; P.z = at[1]; P.th = Math.atan2(ahead[1] - at[1], ahead[0] - at[0]);
-  P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, 1e4); P.splash = 0;
+  P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, 1e4); P.splash = 0;
   PATROL.st.s = s; PATROL.st.stuckT = 0;
   car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow();
 }
@@ -5524,7 +5500,7 @@ function stepPatrol(dt) {
   PATROL.t += dt;
   let fresh = 0;
   if (addFinding(PATROL.fall.step({ x: P.x, z: P.z, y: P.y, air: SHADOW_STATE.air > PATROL_AIR }))) fresh++;
-  if (addFinding(checkCarBody({ x: P.x, z: P.z, y: P.y, th: P.th, pitch: SHADOW_STATE.pitch }, (x, z) => groundH(x, z, P.y)))) fresh++;
+  if (addFinding(checkCarBody({ x: P.x, z: P.z, y: P.y, th: P.th, pitch: SHADOW_STATE.pitch }, (x, z) => WV.groundAt(x, z, P.y)))) fresh++;
   if (PATROL.t >= PATROL_EVERY) { PATROL.t = 0; fresh += scanAround(); }
   if (fresh) { renderPatrol(); writeFindings(); } else renderPatrolProgress();
 }
@@ -5534,8 +5510,8 @@ function scanAround() {
   const { houses, water, decks, probes } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
   let fresh = 0;
   const note = (finding) => { if (addFinding(finding)) fresh++; };
-  houses.near(P.x, P.z, (e) => note(checkHouse(e.b, terrainH)));
-  water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: terrainH, waterAt: openWaterAt, roadAt: roadSurfH })));
+  houses.near(P.x, P.z, (e) => note(checkHouse(e.b, WV.heightAt)));
+  water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: WV.heightAt, waterAt: WV.openWaterAt, roadAt: WV.roadSurfaceAt })));
   decks.near(P.x, P.z, (e) => note(checkDeck(e)));
   probes.near(P.x, P.z, (e) => note(checkRoadProbe(e, roadAt, greenAt)));
   return fresh;
@@ -5574,13 +5550,12 @@ function clearPatrol() {
 // #10: F takes off from the car's spot and lands the car on the nearest jumpable road below (not a jump: the flight already marks the run). R, J, the map and Start end a flight through resetCar
 const raceBlocksSwitch = () => { if (!raceLocksSwitch(NET.race) && !NFLAG.flagLocksSwitch(NET.flag)) return false; toast(tr('mpNoSwitch')); return true; };   // #1115: no heli, loco or walking in a network race; #1164: the same lock while a Fahnenklau game runs
 function toggleFly() { if (WRECK_S.on) return; if (FLY.on) land(); else if (!raceBlocksSwitch()) takeOff(); }
-const currentRoom = () => ROOM.layouts && ROOM.layouts[roomIndex(LEVELS.id)];
-const belowRoof = () => isRingLevel(LEVELS.id) || LEVELS.ceilingAt(P.x, P.z) !== null;   // #361: the ring, its spokes and a room's portal tunnel have no sky
-const flyZone = () => LIFT_RIDE.busy ? 'lift' : LEVELS.isSurface() ? (roofedAt(P.x, P.z) ? 'roofed' : 'open') : belowRoof() ? 'tunnel' : 'room';
-const heliGround = (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id);   // #277: the room's helicopter lands on the room floor, not the surface terrain
-function takeOff() { if (!flyAllowed(LEVELS.id, flyZone())) { toast(tr('hideoutNoSky')); return; }   // #102: no sky under the hill
-  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, heliGround(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
-function land() { if (!LEVELS.isSurface()) { P.safe = [P.x, P.z, P.th]; resetCar(); toast(tr('heliLanded')); return; }   // the room: down onto its floor right here
+const currentRoom = () => ROOM.layouts && ROOM.layouts[roomIndex(WV.levels.id)];
+const belowRoof = () => isRingLevel(WV.levels.id) || WV.levels.ceilingAt(P.x, P.z) !== null;   // #361: the ring, its spokes and a room's portal tunnel have no sky
+const flyZone = () => LIFT_RIDE.busy ? 'lift' : WV.levels.isSurface() ? (WV.roofedAt(P.x, P.z) ? 'roofed' : 'open') : belowRoof() ? 'tunnel' : 'room';
+function takeOff() { if (!flyAllowed(WV.levels.id, flyZone())) { toast(tr('hideoutNoSky')); return; }   // #102: no sky under the hill
+  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, WV.heliGroundAt(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
+function land() { if (!WV.levels.isSurface()) { P.safe = [P.x, P.z, P.th]; resetCar(); toast(tr('heliLanded')); return; }   // the room: down onto its floor right here
   const spot = landingSpot(nearestJumpable(P.x, P.z)); if (!spot) { toast(tr('heliNoRoad')); return; } P.safe = [spot.x, spot.z, spot.th]; resetCar(); toast(tr('heliLanded')); }
 // #202 on foot (Z): FOOT is the walker's state and P is the walker (so map, compass and HUD follow, as for the helicopter);
 // the car stays where stepCar last put it, FOOT.car is that pose. R, J, the map, the beam and Start end it through resetCar
@@ -5615,16 +5590,16 @@ function stepEnterGlow() {   // on foot only: every ready, visible entrance on t
   if (!FOOT.on) return;
   const pulse = reducedMotion() ? 1 : 0.85 + 0.15 * Math.sin(simNow() / 500);
   for (const e of eraEnterables()) {
-    if (!e.ready || e.level !== LEVELS.id) continue;
+    if (!e.ready || e.level !== WV.levels.id) continue;
     e.entrances.forEach((en, i) => {
       const k = glowStrength(Math.hypot(P.x - en.x, P.z - en.z)); if (k <= 0) return;
       const sp = enterGlowSprite(e.id + ':' + i), w = en.w || 1.5, at = glowAnchor(en);   // in front of the door, drawn after the glass (renderOrder)
-      sp.position.set(at.x, groundH(at.x, at.z, P.y) + 1.2, at.z); sp.scale.set(w * 2, 2.4, 1); sp.material.opacity = k * pulse; sp.visible = true;
+      sp.position.set(at.x, WV.groundAt(at.x, at.z, P.y) + 1.2, at.z); sp.scale.set(w * 2, 2.4, 1); sp.material.opacity = k * pulse; sp.visible = true;
       ENTER_GLOW.shown.push({ id: e.id, opacity: +k.toFixed(3) });
     });
   }
 }
-function leaveBuilding() { if (!INT.hall || !INT.indoors) return; const s = exitSpot(INT.hall.entrance); P.x = s.x; P.z = s.z; P.th = s.th; P.y = groundH(s.x, s.z, -Infinity); P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.hover = false; FOOT.mv = FOOT.view = null; updateInterior(); }   // #474: B inside 6c, from any floor or the roof; #895: E out teleports -- no eased speeds, the view snaps
+function leaveBuilding() { if (!INT.hall || !INT.indoors) return; const s = exitSpot(INT.hall.entrance); P.x = s.x; P.z = s.z; P.th = s.th; P.y = WV.groundAt(s.x, s.z, -Infinity); P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.hover = false; FOOT.mv = FOOT.view = null; updateInterior(); }   // #474: B inside 6c, from any floor or the roof; #895: E out teleports -- no eased speeds, the view snaps
  function pressEnter() { const n = HUD.enter; if (!n) return; const h = ENTER_HANDLERS[n.entry.id]; if (h) h(n.entry, n.entrance); else toast(tr('enterSoon')); }   // #409: E on foot at a ready entrance
 // #701: the Plattform shortcut -- 'up' at the door, 'down' on the deck by the stair; not while hovering
 const platHop = () => FOOT.on && !FOOT.hover && PLAT ? plattformHop(PLAT.frame, PLAT.base, P) : null;
@@ -5683,7 +5658,7 @@ const HINT_SPOTS = {
   depot: () => DEPOT_S.on && !ERA.on && Math.hypot(P.x - DEPOT.x, P.z - DEPOT.z) <= DEPOT.near,
   pontoon: () => !FOOT.on && !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z),
   plattform: () => !!PLAT && Math.hypot(P.x - PLAT.frame.x, P.z - PLAT.frame.z) <= 40,
-  holz: () => onBridge(P.x, P.z, P.y)?.b.kind === 'wood',
+  holz: () => WV.bridgeAt(P.x, P.z, P.y)?.b.kind === 'wood',
   crash: () => !!YARD && inYard(P.x, P.z, 15, YARD),
   ostriches: () => OSTRICHES_ON && !ERA.on && inPaddock(P.x, P.z, 30),   // #1240: no hint inside the paddock in 1952
   bodenacker: () => HUD.enter?.entry.id === 'bodenackerstrasse-6c',
@@ -5752,7 +5727,7 @@ function stepEnter() {
   stepVereinPlate();
   const ra = rideNow();   // #516: the Ferris wheel's prompt wins at the pad / in the bottom window
   if (ra.do === 'board' || ra.do === 'leave') { $('prompt').textContent = tr(ra.do === 'board' ? 'ridePrompt' : 'rideExit'); HUD.enterShown = true; return; }
-  const near = FOOT.on && !cableRiding() ? nearestEntrance(eraEnterables(), LEVELS.id, P.x, P.z, GLOW_RANGE) : null;   // #581: no door prompt from the cable car's cabin
+  const near = FOOT.on && !cableRiding() ? nearestEntrance(eraEnterables(), WV.levels.id, P.x, P.z, GLOW_RANGE) : null;   // #581: no door prompt from the cable car's cabin
   HUD.enter = enterPrompt(near) && near;
   const hop = platHop();
   if ((HUD.enter || hop) && !HUD.enterShown && $('toast').textContent === tr('footOut')) { toastT = 0; $('toast').classList.remove('show'); }   // #445, #783: the on-foot hint sits right under either prompt and would crowd it
@@ -5786,7 +5761,7 @@ function leaveTrain() {
   finishTurn();
   const p = poseAt(TRAIN.graph, TRAIN.st), side = p.th + Math.PI / 2, x = p.x + Math.cos(side) * (LOCO.width / 2 + 1.2), z = p.z + Math.sin(side) * (LOCO.width / 2 + 1.2);
   TRAIN.on = false; Object.assign(FOOT, { on: true, hover: false, vy: 0, pitch: 0, stride: 0, car: TRAIN.car, eye: null, mv: null, view: null }); TRAIN.car = null;   // #895: boardTrain skips endFoot, so the eased speeds die here
-  P.x = x; P.z = z; P.y = groundH(x, z, TRAIN.y + 1); P.vx = P.vz = P.vy = 0; P.th = p.th; toast(tr('trainOut'));
+  P.x = x; P.z = z; P.y = WV.groundAt(x, z, TRAIN.y + 1); P.vx = P.vz = P.vy = 0; P.th = p.th; toast(tr('trainOut'));
 }
 // resetCar (R in the car, J, the map, the beam, Start) leaves the loco where it stands and puts you back in the car
 function endTrain() { if (!TRAIN.on) return; finishTurn(); TRAIN.on = false; TRAIN.car = null; TRAIN.st = { ...TRAIN.st, v: 0 }; }
@@ -5813,15 +5788,28 @@ function finishTurn() {
 }
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
-  const r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
-  for (const ev of r.events) if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);
+  for (const ev of r.events) {
+    if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);
+    if (ev.type === 'hit') {   // #502: stopped dead at an obstacle -- crash sound scaled by the closing speed, dark smoke at the nose; a bump under 3 m/s only sounds
+      TRAIN.hits++;
+      const s = impactStrength(ev.speed);
+      SFX.crash(s);
+      if (s > 0) {
+        toast(tr('trainHit'), TOAST_S.event);
+        const sign = Math.sign(vBefore) || 1, nx = P.x + sign * LOCO.length / 2 * Math.cos(P.th), nz = P.z + sign * LOCO.length / 2 * Math.sin(P.th);
+        for (let i = 0, n = Math.ceil(6 * s); i < n; i++) emitPuffAt(nx, TRAIN.y + 2, nz);
+      }
+    }
+  }
   placeLoco(r.state, TRAIN.y);
   for (const w of TRAIN.mesh.userData.drivers) w.rotation.z -= turn;
   for (const w of TRAIN.mesh.userData.small) w.rotation.z -= turn * LOCO.driverR / (w.position.y);
   const a = -TRAIN.mesh.userData.drivers[0].rotation.z, [dx, dy] = rodOffset(a, LOCO.crank);
   for (const rod of TRAIN.mesh.userData.rods) rod.position.set(rod.userData.home.x + dx, rod.userData.home.y + dy, rod.userData.home.z);
   syncTrainP();
+  if (KNOCK) KNOCK.step();   // #502: street furniture on the track is knocked over like by the car; the loco keeps its speed (the slowdown is ignored)
   const c = chuffEmit(TRAIN.acc, TRAIN.st.v, dt); TRAIN.acc = c.acc;
   for (let i = 0; i < c.n; i++) { emitTrainPuff(); if (Math.abs(TRAIN.st.v) > 0.3) SFX.chuff(); }
 }
@@ -5832,7 +5820,7 @@ function getOut() {
   const car0 = { x: P.x, z: P.z, y: P.y, th: P.th }, spot = exitSpots(car0, CAR_SIZE).find(s => footFree(s.x, s.z, car0.y));
   if (!spot) { toast(tr('footNoRoom')); return; }
   stopAuto('reset'); Object.assign(FOOT, { on: true, hover: false, vy: 0, pitch: 0, stride: 0, car: car0, eye: null, mv: null, view: null }); flames.visible = false;
-  P.x = spot.x; P.z = spot.z; P.y = groundH(spot.x, spot.z, car0.y + 1); P.vx = P.vz = P.vy = 0;
+  P.x = spot.x; P.z = spot.z; P.y = WV.groundAt(spot.x, spot.z, car0.y + 1); P.vx = P.vz = P.vy = 0;
   if (R.state === 'racing' || R.state === 'armed') R.walked = true;
   HINT_CARD.sess = hintEvent(HINT_CARD.sess, 'footOut');   // #1093: the walker's own hint waits for the first time out of the car
   toast(tr('footOut'));
@@ -5853,17 +5841,17 @@ function footBlocks(o, x, z, y, under) {
   if (under && !o.secret && !o.parked) return false;
   if (o.bridge) return y >= (o.y0 ?? 0.4);
   if (y >= o.h - 0.05) return false;
-  if (buriedSolid(o, terrainH(x, z))) return false;   // #1200
+  if (buriedSolid(o, WV.heightAt(x, z))) return false;   // #1200
   return !(o.forest && (inCrossingCorridor(x, z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, x, z))));   // #1686: a crossing's ends lie in the bank woods too
 }
-const footSolids = (x, z) => [...gridQuery(OBB_GRID, x, z, WALKER.radius + 2)].filter(o => !o.off && !o.carOnly && !(o.bodenacker6 && INT.bodyOff) && !(o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)).concat((FOOT.car ? [parked()] : []), POSTAUTO.colliders);   // #567: carOnly colliders (the Plattform core) are not the walker's; #500: Postautos too
-function footFree(x, z, y0) { const y = groundH(x, z, y0 + 1), under = caveInside(); if (waterLevelAt(x, z, y) !== null) return false; return !footSolids(x, z).some(o => footBlocks(o, x, z, y, under) && colliderPush(o, x, z, WALKER.radius)); }
+const footSolids = (x, z) => [...WV.collidersNear(x, z, WALKER.radius + 2)].filter(o => !o.off && !o.carOnly && !(o.bodenacker6 && INT.bodyOff) && !(o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)).concat((FOOT.car ? [parked()] : []), POSTAUTO.colliders);   // #567: carOnly colliders (the Plattform core) are not the walker's; #500: Postautos too
+function footFree(x, z, y0) { const y = WV.groundAt(x, z, y0 + 1), under = caveInside(); if (WV.waterLevelAt(x, z, y) !== null) return false; return !footSolids(x, z).some(o => footBlocks(o, x, z, y, under) && colliderPush(o, x, z, WALKER.radius)); }
 function collideFoot(r) { const under = caveInside(); for (const o of footSolids(P.x, P.z)) { if (!footBlocks(o, P.x, P.z, P.y, under)) continue; const hit = colliderPush(o, P.x, P.z, r); if (hit) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } } }   // #500: the Postautos are solid too (last drawn frame)
 // #412: the walkway walls push too, applied like collideFoot does -- walkwayPush() keeps only those active at the walker's height,
 // so a wall of another storey never moves the walker
 function collideWalkways(r) { for (const hit of walkwayPush(walks(), P.x, P.z, P.y, r)) { P.x += hit.wx * hit.pen; P.z += hit.wz * hit.pen; } }   // #1241: walks() -- the gone hall pushes nothing in 1952
 // #411: inside 6c the terrain under the building must not lift the walker -- the EG slab (levels[0]) is the ground source there
-const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : groundH(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(walks(), x, z, y));
+const footFloorAt = (x, z, y) => footFloor(INT.indoors && INT.hall ? INT.hall.levels[0] - 1 : WV.groundAt(x, z, y), footSolids(x, z), x, z, y, WALKER, walkwayFloor(walks(), x, z, y));
 // #411: the interior state of 6c, stepped from stepOnFoot, the main loop and footSim -- area, roof, HUD floor, the door
 function updateInterior() {
   if (!INT.hall) return;
@@ -6048,12 +6036,12 @@ function disposeInterior() {
 }
 // hover stays in the level: the room's helicopter clamp; on the surface hoverMaxAgl over the ground and, under the hill, the eye under the ceiling
 function clampHover() {
-  if (!LEVELS.isSurface()) {   // a room: its own helicopter clamp; the ring and the spokes: only under their ceiling
+  if (!WV.levels.isSurface()) {   // a room: its own helicopter clamp; the ring and the spokes: only under their ceiling
     const room = currentRoom(); if (room) { const c = roomFlyClamp(P.x, P.y, P.z, room); P.x = c.x; P.y = c.y; P.z = c.z; return; }
-    const lid = LEVELS.ceilingAt(P.x, P.z); if (lid !== null) P.y = Math.min(P.y, lid - WALKER.eye - 0.3); return;
+    const lid = WV.levels.ceilingAt(P.x, P.z); if (lid !== null) P.y = Math.min(P.y, lid - WALKER.eye - 0.3); return;
   }
-  P.y = Math.min(P.y, groundH(P.x, P.z, P.y) + WALKER.hoverMaxAgl);
-  const lid = caveInside() ? ceilingH(P.x, P.z) : null; if (lid !== null) P.y = Math.min(P.y, lid - WALKER.eye - 0.3);
+  P.y = Math.min(P.y, WV.groundAt(P.x, P.z, P.y) + WALKER.hoverMaxAgl);
+  const lid = caveInside() ? WV.ceilingAt(P.x, P.z) : null; if (lid !== null) P.y = Math.min(P.y, lid - WALKER.eye - 0.3);
 }
 function stepOnFoot(dt) {
   if (LIFT_RIDE.busy) { P.vx = P.vz = 0; FOOT.mv = null; return; }   // #489: the walker rides like the car: no input during the ride
@@ -6076,7 +6064,7 @@ function footCamera(dt) { const steady = !FOOT.hover && FOOT.vy === 0 && !LIFT_R
 // #100: pontoon bridge (U). Rules in pontoon.js; here the world adapters, the key, the step and the hooks (meshes: buildPontoonMeshes below)
 // #1415 A7: a new deck may not start within bridgeClear of another player's deck (the own one is excluded, so a move can reuse its spot)
 const nearOtherDeck = (x, z) => [...PONTOON.decks].some(([o, e]) => o !== ownerId() && segDist(x, z, e.deck.a[0], e.deck.a[1], e.deck.b[0], e.deck.b[1]) <= PONTOON_CFG.bridgeClear);
-const pontoonEnv = () => ({ dist: riverDist, nameAt: L ? (x, z) => WATER.nameAt(x, z) : () => 'Rhein', waterLevel: (x, z) => (L && REAL ? WATER.levelAt(x, z) : 0) ?? 0, roadAt: (x, z) => roadDist(x, z) <= 0, bridgeNear: (x, z) => (L ? [...gridQuery(BRIDGE_GRID, x, z, PONTOON_CFG.bridgeClear)].some(b => b.kind !== 'rail' && nearestOnPolyline(b.r.pts, x, z).d <= PONTOON_CFG.bridgeClear) : BRIDGES.some(b => segDist(x, z, ...b.a, ...b.b) <= PONTOON_CFG.bridgeClear)) || nearOtherDeck(x, z), ground: (x, z) => groundH(x, z, 1e4) });
+const pontoonEnv = () => ({ dist: WV.waterDist, nameAt: L ? (x, z) => WATER.nameAt(x, z) : () => 'Rhein', waterLevel: (x, z) => (L && REAL ? WATER.levelAt(x, z) : 0) ?? 0, roadAt: (x, z) => roadDist(x, z) <= 0, bridgeNear: (x, z) => (L ? [...gridQuery(BRIDGE_GRID, x, z, PONTOON_CFG.bridgeClear)].some(b => b.kind !== 'rail' && nearestOnPolyline(b.r.pts, x, z).d <= PONTOON_CFG.bridgeClear) : BRIDGES.some(b => segDist(x, z, ...b.a, ...b.b) <= PONTOON_CFG.bridgeClear)) || nearOtherDeck(x, z), ground: (x, z) => WV.groundAt(x, z, 1e4) });
 const PONTOON_ERR = { noBank: 'pontoonNoBank', noFarBank: 'pontoonNoFarBank', hasBridge: 'pontoonHasBridge' };
 // #1190/#1415: in a session a guest does not build itself -- it asks the host and waits for the sync (A6, one round trip),
 // so two lay requests can never build two bridges. The host (also a player) applies locally and broadcasts. U near any
@@ -6102,7 +6090,7 @@ function stepPontoonWorld(dt) { for (const [owner, e] of [...PONTOON.decks]) { e
 function layPontoon(owner, line) { PONTOON.decks.set(owner, { deck: line, group: null }); buildPontoonMeshes(owner); toast(tr('pontoonBuilding'), TOAST_S.event); }
 // #1278: replace the owner's deck by a fresh line at this bank; the toast names where the old one stood (its near end's road)
 function movePontoon(owner, line) {
-  const old = PONTOON.decks.get(owner)?.deck, where = roadNameAt(gridQuery(ROAD_GRID, old.a[0], old.a[1], 1), old.a[0], old.a[1]);
+  const old = PONTOON.decks.get(owner)?.deck, where = roadNameAt(WV.roadSegmentsNear(old.a[0], old.a[1], 1), old.a[0], old.a[1]);
   PONTOON.decks.get(owner).deck = line; buildPontoonMeshes(owner);
   if (owner === ownerId()) toast(tr('pontoonMoved', where), TOAST_S.event);   // #1415: only the player whose bridge moved is told where it stood
 }
@@ -6121,7 +6109,7 @@ function buildPontoonMeshes(owner) {
     bay.add(pontoonPart(len, 0.3, d.hw * 2, 0, ym - 0.15, 0, PONTOON_MAT.deck, tilt));
     for (const s of [-1, 1]) { bay.add(pontoonPart(0.1, 0.9, 0.1, -len / 2 + 0.3, ym + 0.45, s * (d.hw + 0.1), PONTOON_MAT.rail)); bay.add(pontoonPart(len, 0.08, 0.08, 0, ym + 0.9, s * (d.hw + 0.1), PONTOON_MAT.rail, tilt)); }
     if (f.floating) bay.add(pontoonPart(1.8, 1.1, 8.0, 0, d.deckH - 0.95, 0, PONTOON_MAT.hull));   // 0.5 m freeboard over the water, 0.6 m draught
-    else for (const s of [-1, 1]) { const gy = terrainH(f.x - d.uz * s * 1.5, f.z + d.ux * s * 1.5), top = ym - 0.3, h = Math.max(0.1, top - gy); bay.add(pontoonPart(0.3, h, 0.3, 0, top - h / 2, s * 1.5, PONTOON_MAT.hull)); }
+    else for (const s of [-1, 1]) { const gy = WV.heightAt(f.x - d.uz * s * 1.5, f.z + d.ux * s * 1.5), top = ym - 0.3, h = Math.max(0.1, top - gy); bay.add(pontoonPart(0.3, h, 0.3, 0, top - h / 2, s * 1.5, PONTOON_MAT.hull)); }
     bay.visible = false; g.add(bay);
   }
   scene.add(g); e.group = g; updatePontoonMeshes(owner);
@@ -6141,13 +6129,13 @@ function adoptPontoon(ds) {
     else if (sameLine) { PONTOON.decks.get(owner).deck = { ...had, built: deck.built, dir: deck.dir }; updatePontoonMeshes(owner); }
     else { PONTOON.decks.get(owner).deck = deck; buildPontoonMeshes(owner); }
     if (!had || had.dir !== deck.dir) toast(tr(deck.dir > 0 ? 'pontoonBuilding' : 'pontoonRemoving'), TOAST_S.event);   // a bridge appeared, or its direction flipped
-    else if (!sameLine && owner === ownerId()) { const where = roadNameAt(gridQuery(ROAD_GRID, had.a[0], had.a[1], 1), had.a[0], had.a[1]); toast(tr('pontoonMoved', where), TOAST_S.event); }   // #1278: it moved -- name where the old one stood (its near end's road); the sync is the only path guests take, so the move toast must land here too
+    else if (!sameLine && owner === ownerId()) { const where = roadNameAt(WV.roadSegmentsNear(had.a[0], had.a[1], 1), had.a[0], had.a[1]); toast(tr('pontoonMoved', where), TOAST_S.event); }   // #1278: it moved -- name where the old one stood (its near end's road); the sync is the only path guests take, so the move toast must land here too
   }
 }
 // #1190: the host's pontoon state to everyone in the session -- at a lay, a take and the drive's start (A2: late joiners)
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
 function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.decks.size ? { ds: [...PONTOON.decks].map(([o, e]) => ({ o, ...deckToWire(e.deck) })) } : {}) }); }
-function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.z), floor = heliFloor(ground, gridQuery(OBB_GRID, P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = LEVELS.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
+function stepFly(dt) { LIGHTS.braking = false; const ground = WV.heliGroundAt(P.x, P.z), floor = heliFloor(ground, WV.collidersNear(P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = WV.levels.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
   const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
   P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v - Math.sin(s.th) * s.u; P.vz = Math.sin(s.th) * s.v + Math.cos(s.th) * s.u; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
   if (room) { const c = roomFlyClamp(P.x, P.y, P.z, room); P.x = c.x; P.z = c.z; P.y = c.y; }
@@ -6157,7 +6145,7 @@ function stepFly(dt) { LIGHTS.braking = false; const ground = heliGround(P.x, P.
 const tcar = { x: 0, y: 0, z: 0, th: 0, vx: 0, vz: 0, l: 4, w: 1.8, h: 1.4 };
 function ensureTyres() {
   if (!TYRES && YARD && inYard(P.x, P.z, 80, YARD)) {
-    TYRES = createTyreStacks(scene, THREE, yardTyreStacks(YARD), (px, pz) => groundH(px, pz, -Infinity), { onImpact: (v) => SFX.tyre(v), onStack: netSendTyres });   // #1418: netSendTyres is a hoisted function declaration, like netSendKnock
+    TYRES = createTyreStacks(scene, THREE, yardTyreStacks(YARD), (px, pz) => WV.groundAt(px, pz, -Infinity), { onImpact: (v) => SFX.tyre(v), onStack: netSendTyres });   // #1418: netSendTyres is a hoisted function declaration, like netSendKnock
     for (const m of TYRES_PENDING.values()) TYRES.pushStack(m.i, m.a, m.v);   // #1418: the shoves that arrived before the stacks were built
     TYRES_PENDING.clear();
   }
@@ -6175,10 +6163,10 @@ window.__mm.tyreState = () => TYRES ? TYRES.state() : null;
 window.__mm.tyreReset = () => { if (TYRES) TYRES.reset(); };
 window.__mm.sfxTyres = () => SFX.tyres();
 window.__mm.place = (x, z, th) => { P.x = x; P.z = z; if (th !== undefined) P.th = th; P.vx = P.vz = P.vy = 0; P.y = groundH(x, z, -Infinity); P.splash = 0; FOOT.eye = null; FOOT.mv = FOOT.view = null; restShadow(); };   // #895: a placement teleports -- no eased speeds, the view snaps
-window.__mm.ground = (x, z, y) => groundH(x, z, y);
+window.__mm.ground = (x, z, y) => WV.groundAt(x, z, y);
 window.__mm.landmarkBox = (id) => { const o = scene.getObjectByName(id); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return { min: b.min.toArray(), max: b.max.toArray() }; };   // #649
 window.__mm.ramp = () => RAMP && ({ x0: RAMP.x0, x1: RAMP.x1, z0: RAMP.z0, z1: RAMP.z1, h: RAMP.h });
-// review of #98: largest vertical gap between the drawn ramp top and the surface the car drives on (groundH's ramp), over a grid inside the footprint
+// review of #98: largest vertical gap between the drawn ramp top and the surface the car drives on (WV.groundAt's ramp), over a grid inside the footprint
 window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } = RAMP, ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); let gap = 0; for (let i = 1; i < 10; i++) for (let j = 1; j < 8; j++) { const x = x0 + (x1 - x0) * i / 10, z = z0 + (z1 - z0) * j / 8; ray.set(new THREE.Vector3(x, 1e4, z), down); const side = MESH.wood.material.side; MESH.wood.material.side = THREE.DoubleSide; const hit = ray.intersectObject(MESH.wood, false)[0]; MESH.wood.material.side = side; if (!hit) return Infinity; gap = Math.max(gap, Math.abs(hit.point.y - (terrainH(x, z) + h * (x - x0) / (x1 - x0)))); } return gap; };
 // drive headless: start at (x, z) on the highest surface there (a bridge deck if any), heading th at speed v, gas held, fixed 1/60 s steps
 window.__mm.heading = () => P.th;
@@ -6255,12 +6243,14 @@ window.__mm.foot = () => ({ on: FOOT.on, hover: FOOT.hover, x: P.x, y: P.y, z: P
 // #462: the steam loco's state, as the tests see it
 window.__mm.train = () => { const p = TRAIN.st ? poseAt(TRAIN.graph, TRAIN.st) : { x: NaN, z: NaN, th: 0 };
   return { placed: !!TRAIN.mesh, on: TRAIN.on, foot: FOOT.on, x: p.x, z: p.z, th: TRAIN.turn ? P.th : p.th, y: TRAIN.y, kmh: Math.abs(TRAIN.st?.v ?? 0) * 3.6, edge: TRAIN.st?.edge, s: TRAIN.st?.s,
-    choice: TRAIN.st?.choice ?? 0, atEnd: !!TRAIN.st?.atEnd, cam: TRAIN.cam, railDist: railDist(p.x, p.z), puffs: TRAIN.puffs, whistles: TRAIN.whistles, turning: !!TRAIN.turn,
+    choice: TRAIN.st?.choice ?? 0, atEnd: !!TRAIN.st?.atEnd, cam: TRAIN.cam, railDist: railDist(p.x, p.z), puffs: TRAIN.puffs, whistles: TRAIN.whistles, hits: TRAIN.hits, turning: !!TRAIN.turn,
     next: TRAIN.st ? nextSwitch(TRAIN.graph, TRAIN.st) : null, trail: TRAIN.trail || [] }; };
 window.__mm.turntable = () => ({ placed: !!TRAIN.table, x: TRAIN.table?.position.x, z: TRAIN.table?.position.z });   // #496
 window.__mm.trainSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) stepTrainMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.train(); };
 window.__mm.trainPut = (st) => { placeLoco({ v: 0, choice: 0, atEnd: false, ...st }, null); if (TRAIN.on) syncTrainP(); };
 window.__mm.trainApproaches = (back) => divergingApproaches(TRAIN.graph, back);
+window.__mm.trainObstacles = () => trainObstacles();   // #502: the boxes the loco would crash into right now
+window.__mm.trainParkCar = (x, z, th, dy = 0) => { TRAIN.car = { ...TRAIN.car, x, z, th, y: TRAIN.y + dy }; };   // #502: the parked car's pose, for tests (dy lifts it onto a bridge)
 window.__mm.resetCar = () => resetCar();
 window.__mm.walkways = (set) => { if (set) Object.assign(WALKS, set); return WALKS; };   // #412: the walkway set around the walker; tests put an interior's set in (empty = outdoors)
 window.__mm.plattform = () => PLAT && { facing: PLAT.frame.facing, base: PLAT.base, x: PLAT.frame.x, z: PLAT.frame.z, deckY: PLAT.base + PLATTFORM.deck.y, look: PLAT.look };   // #413: the tower's frame, for the stair tests; #855: look, for the real-look test
@@ -6327,7 +6317,7 @@ function eraRoadProbe() {
   }
   const rayAt = (x, z, meshes) => new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)).intersectObjects(meshes, false).length > 0;
   return { ...ERA_SAMPLES,
-    bridgeAt: (x, z) => !!onBridge(x, z, 1e4),
+    bridgeAt: (x, z) => !!WV.bridgeAt(x, z, 1e4),
     roadMeshAt: (x, z) => rayAt(x, z, sceneMeshes().filter(m => roles.has(m.userData.role))),
     meshAt: (x, z) => rayAt(x, z, sceneMeshes().filter(m => m.userData.role !== 'water' && m.userData.role !== 'grass')) };
 }
@@ -6348,7 +6338,7 @@ window.__mm.roleMaps = (role) => window.__mm.roles().includes(role)
 // #45: role of the first merged mesh a horizontal ray from (x, z) towards (tx, tz) hits, `up` m above the terrain at the target
 // #201: with up1 the ray climbs: from `up` over the ground at (x, z) to terrain + up1 over the target; the cave group's meshes count while drawn
 // #453: every role-tagged hit of that ray, nearest first: wallRoleAt takes the first, wallRolesAt the set at the first hit's distance (± eps) -- two roles there are coplanar faces, i.e. z-fighting
-const wallHits = (x, z, tx, tz, up = 2.5, up1 = null) => { const from = new THREE.Vector3(x, up1 === null ? terrainH(tx, tz) + up : groundH(x, z, 1e4) + up, z), to = new THREE.Vector3(tx, up1 === null ? from.y : terrainH(tx, tz) + up1, tz), dir = to.clone().sub(from).normalize(); const ray = new THREE.Raycaster(from, dir, 0, from.distanceTo(to) + 1); return ray.intersectObjects([...sceneMeshes(), ...(INT.housing ? [INT.housing] : []), ...(CAVE_MODE.group && CAVE_MODE.group.visible ? [CAVE_MODE.group] : [])], true).filter(h => h.object.userData.role); };
+const wallHits = (x, z, tx, tz, up = 2.5, up1 = null) => { const from = new THREE.Vector3(x, up1 === null ? WV.heightAt(tx, tz) + up : WV.groundAt(x, z, 1e4) + up, z), to = new THREE.Vector3(tx, up1 === null ? from.y : WV.heightAt(tx, tz) + up1, tz), dir = to.clone().sub(from).normalize(); const ray = new THREE.Raycaster(from, dir, 0, from.distanceTo(to) + 1); return ray.intersectObjects([...sceneMeshes(), ...(INT.housing ? [INT.housing] : []), ...(CAVE_MODE.group && CAVE_MODE.group.visible ? [CAVE_MODE.group] : [])], true).filter(h => h.object.userData.role); };
 window.__mm.wallRoleAt = (x, z, tx, tz, up = 2.5, up1 = null) => { const hit = wallHits(x, z, tx, tz, up, up1)[0]; return hit ? hit.object.userData.role : null; };
 window.__mm.wallRolesAt = (x, z, tx, tz, up = 2.5, eps = 0.01) => { const hits = wallHits(x, z, tx, tz, up); return hits.length ? [...new Set(hits.filter(h => h.distance - hits[0].distance <= eps).map(h => h.object.userData.role))].sort() : []; };
 window.__mm.houseDoor = (id) => HOUSE_DOORS.get(id) || null;   // #901: the one door of a gable house -- {x, z, y, k} on the wall, k in facadeLabels order
@@ -6356,7 +6346,7 @@ window.__mm.waterVisible = (pts) => { const ray = new THREE.Raycaster(), down = 
 window.__mm.probe = (x, z) => ({ terrain: terrainH(x, z), water: waterLevelAt(x, z, 1e4), bridge: !!onBridge(x, z, 1e4) });
 // #1374: the Original style's ambient light probe (named lightProbe: __mm.probe is the terrain sampler above)
 window.__mm.lightProbe = () => ({ visible: probe.visible, inScene: probe.parent === scene, intensity: probe.intensity, hemi: hemi.intensity, sh: probe.sh.toArray() });
-// #101: the riverbed under (x, z): groundH's value, the water surface, the bedDepth, and where the drawn terrain is (raycast on the grass mesh)
+// #101: the riverbed under (x, z): WV.groundAt's value, the water surface, the bedDepth, and where the drawn terrain is (raycast on the grass mesh)
 window.__mm.bed = (x, z) => { const rd = riverDist(x, z), water = waterLevelAt(x, z, 1e4), open = openWaterAt(x, z), ray = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)), hit = MESH.grass ? ray.intersectObject(MESH.grass, false)[0] : null; return { ground: groundH(x, z, 1e4), water, depth: water === null ? 0 : bedDepth(rd), drawn: hit ? hit.point.y : null, carved: open === null ? null : open - bedDepth(rd) }; };   // #336: carved = the bed under the water whether or not a deck spans it
 window.__mm.underwater = () => ({ on: UWS.on, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, waterDoubleSide: MESH.water ? MESH.water.material.side === THREE.DoubleSide : null, surface: { lit: !!MESH.water && !!MESH.water.material.emissive && MESH.water.material.emissive.getHex() !== 0 && MESH.water.material.emissiveIntensity > 0 }, bubbles: { visible: bubbles.visible, count: bubbles.children.length, maxY: Math.max(...bubbles.children.map(s => s.position.y)) }, fish: FISH.mesh ? FISH.mesh.count : 0, schools: FISH.schools.length, bed: { stones: BED.stones ? BED.stones.count : 0, blades: BED.weed ? BED.weed.count : 0, visible: !!BED.weed && BED.weed.visible && BED.stones.visible }, ...UWS.counts });
 window.__mm.backdrop = () => ({ loaded: !!BACKDROP.mesh, visible: !!BACKDROP.mesh && BACKDROP.mesh.visible && !!BACKDROP.mesh.parent && BACKDROP.mesh.parent === scene, tris: BACKDROP.tris, bytes: BACKDROP.bytes, ms: BACKDROP.ms, scale: BACKDROP.mesh ? BACKDROP.mesh.scale.x : 0 });   // #593
@@ -6377,11 +6367,48 @@ window.__mm.cave = () => ({ veil: CAVE_MODE.veil && CAVE_MODE.veil.visible ? CAV
 window.__mm.level = () => ({ id: LEVELS.id, grid: OBB_GRID === SURFACE_GRID ? 'surface' : 'room', y: P.y });
 window.__mm.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level: LEVELS.id });
 window.__mm.roadFit = () => ({ ...FIT_STATS, n: FIT_N, noProfile: NO_PROFILE });   // #1152: cost of the terrain fit
-window.__mm.roadTop = (x, z) => roadTopH(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => terrainH(x, z);
+window.__mm.roadTop = (x, z) => WV.roadTopAt(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => WV.heightAt(x, z);
+// #1803: the world fingerprint -- every world query at fixed points (the identity gate of the world refactor, #1802) and
+// a digest of every built geometry. worldProbe asks the 32 x 32 terrain grid plus the world's own places at four heights each.
+function probePoints() {
+  const pts = probeGrid(WV.grid);
+  if (L) for (const a of Object.values(L.anchors.landmarks)) pts.push([a.x, a.z]);
+  if (L) for (const b of OSM_BRIDGES) pts.push(pointAtLength(b.r.pts, polylineLength(b.r.pts) / 2));
+  else for (const b of BRIDGES) pts.push([(b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2]);
+  for (const d of FUTURE.decks) pts.push([d.a[0] + d.ux * d.len / 2, d.a[1] + d.uz * d.len / 2]);   // asked with the future off too, so the future variant differs there
+  for (const k of KREISEL) pts.push([k.x, k.z]);
+  if (RAMP) pts.push([(RAMP.x0 + RAMP.x1) / 2, (RAMP.z0 + RAMP.z1) / 2]);
+  if (HIDE) { const a = hideoutAxis(HIDEOUT); pts.push([a.mouth[0] + a.ux * HIDE.portal, a.mouth[1] + a.uz * HIDE.portal], [...CAVE.nodes.hall.c]); }   // the hall: roofed, with a ceiling
+  return pts;
+}
+function probeAt(x, z, y, lists) {
+  return probeRow({ y, terrainH: WV.heightAt(x, z), groundH: WV.groundAt(x, z, y), waterLevelAt: WV.waterLevelAt(x, z, y), openWaterAt: WV.openWaterAt(x, z), roadTopH: WV.roadTopAt(x, z),
+    skyGroundH: WV.skyGroundAt(x, z), heliGround: WV.heliGroundAt(x, z), bridge: bridgeRef(WV.bridgeAt(x, z, y), lists), nearestRoadPoint: WV.nearestRoadPoint(x, z, undefined, 30),
+    roofedAt: WV.roofedAt(x, z), ceilingH: WV.ceilingAt(x, z) });
+}
+window.__mm.worldProbe = () => {
+  const points = probePoints(), lists = { osm: OSM_BRIDGES, hand: BRIDGES, future: FUTURE.decks, pontoon: [...PONTOON.decks.values()].map((e) => e.deck) }, rows = [];
+  for (const [x, z] of points) for (const y of probeYs(WV.heightAt(x, z))) rows.push(probeAt(x, z, y, lists));
+  return { points, rows };
+};
+function positionDigest(o, seen) {
+  const p = o.geometry.attributes.position, il = p.isInterleavedBufferAttribute;
+  const sums = il ? positionSums(p.data.array, p.data.stride, p.count, p.offset, p.itemSize) : positionSums(p.array, p.itemSize, p.count);
+  return [digestKey(seen, o), digestEntry(p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined)];
+}
+window.__mm.geometryDigest = () => {
+  const out = {}, seen = new Map(), traffic = new Set();   // #1836: the Postautos drive to a timetable -- traffic, not the built world
+  POSTAUTO.group.traverse((o) => traffic.add(o));
+  scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, seen); out[k] = v; } });
+  return out;
+};
+// #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
+// stepped frame grabbed after it shows them in the same phase on every run
+window.__mm.lookStill = () => { TREE_WIND.time.value = 0; TEX.water.offset.y = 0; TEX.current.offset.y = 0; };
 // #1231: the paired one-way carriageways (ids) and a clipped road's drawn edges
 window.__mm.dualPairs = () => [...DUAL_PAIRS].map(([r, ms]) => [r.id, ms.map((m) => m.id)]); window.__mm.drawnEdges = (id) => DUAL_DRAWN.get(id) || null;
 window.__mm.profileW = (x, z) => profileWeight(x, z); window.__mm.fitKeys = () => [...FIT_CELLS.keys()];
-// #1152: how many drawn strips cover a point -- more than one (a parallel carriageway, a bridge deck, a ramp) and roadTopH
+// #1152: how many drawn strips cover a point -- more than one (a parallel carriageway, a bridge deck, a ramp) and WV.roadTopAt
 // reads the highest of them, not this road's own profile
 window.__mm.surfsAt = (x, z) => { const hits = [], seen = new Set(), out = []; surfH(SURF_GRID, x, z, hits); for (const { sf, h } of hits) { if (seen.has(sf)) continue; seen.add(sf); out.push({ h, hw: sf.hw }); } return out; };
 window.__mm.gridX0 = TGRID.x0; window.__mm.gridZ0 = TGRID.z0; window.__mm.gridNx = TGRID.nx; window.__mm.gridNz = TGRID.nz;
@@ -6397,10 +6424,10 @@ window.__mm.gradeAt = (x, z) => { let profile = null; for (const gc of GRADE_CUT
 // Südspange cutting) another rail deck it lies on
 function railEndGap(deck, x, z, h) {
   const sw = switchUnder(deck, x, z);
-  return Math.abs((sw ? bridgeSurfaceAt(sw.o, sw.t) : Math.max(terrainH(x, z), roadSurfH(x, z))) - h);
+  return Math.abs((sw ? bridgeSurfaceAt(sw.o, sw.t) : Math.max(WV.heightAt(x, z), WV.roadSurfaceAt(x, z))) - h);
 }
 window.__mm.crossings = () => CUTS.map(c => {
-  let road = -Infinity; for (let s = -c.flat + UNDERPASS.apron; s <= c.flat - UNDERPASS.apron; s += 1) { const [x, z] = pointAtLength(c.pts, c.t + s); road = Math.max(road, roadSurfH(x, z), terrainH(x, z)); }
+  let road = -Infinity; for (let s = -c.flat + UNDERPASS.apron; s <= c.flat - UNDERPASS.apron; s += 1) { const [x, z] = pointAtLength(c.pts, c.t + s); road = Math.max(road, WV.roadSurfaceAt(x, z), WV.heightAt(x, z)); }
   const deck = bridgeSurfaceAt(c.deck, c.tRail), p = c.deck.r.pts, ends = [[p[0], c.deck.h0], [p[p.length - 1], c.deck.h1]];
   return { x: c.x, z: c.z, road: c.road.n, depth: c.depth, arms: c.arms.length, unsettled: c.unsettled, capped: c.capped && { x: c.capped.x, z: c.capped.z, kind: c.capped.kind }, tlm: !!c.deck.tlm, tlmRoad: c.tlmRoad ?? null, deck, clearance: deck - UNDERPASS.deck - road,
            railGap: Math.max(...ends.map(([[x, z], h]) => railEndGap(c.deck, x, z, h))) };
@@ -6408,7 +6435,7 @@ window.__mm.crossings = () => CUTS.map(c => {
 // #1044: the road cuts, as __mm.crossings (no railGap) plus the lower road's and deck's OSM ids, the water level that raised the
 // floor (else null) and guardDepth, the deepest lowering under the deck's bank roads' centre lines
 window.__mm.roadCrossings = () => ROAD_CUTS.map(c => {
-  let road = -Infinity; for (let s = -c.flat + UNDERPASS.apron; s <= c.flat - UNDERPASS.apron; s += 1) { const [x, z] = pointAtLength(c.pts, c.t + s); road = Math.max(road, roadSurfH(x, z), terrainH(x, z)); }
+  let road = -Infinity; for (let s = -c.flat + UNDERPASS.apron; s <= c.flat - UNDERPASS.apron; s += 1) { const [x, z] = pointAtLength(c.pts, c.t + s); road = Math.max(road, WV.roadSurfaceAt(x, z), WV.heightAt(x, z)); }
   // guardDepth: the road cuts' lowering only -- a point a rail arm's patch reaches (its lat plus the bleed) is the rail cut's (Vordermattweg's bank road ends in the Kapfstrasse cut)
   const railAt = (x, z) => ARMS.some((a) => !a.roadCut && x >= a.bounds[0] && x <= a.bounds[2] && z >= a.bounds[1] && z <= a.bounds[3] && nearestOnPolyline(a.pts, x, z).d <= a.lat + PATCH_BLEED);
   let guardDepth = 0; for (const g of c.guards) for (let s = 0; s <= polylineLength(g.pts); s += 1) { const [x, z] = pointAtLength(g.pts, s); if (!railAt(x, z)) guardDepth = Math.max(guardDepth, cutDepth(x, z)); }
@@ -6427,9 +6454,9 @@ window.__mm.roadArmFloor = (k, x, z) => { const a = ARMS.filter((a) => a.roadCut
 // (terrain is the lowest floor of the whole network there, so where cuts overlap it stays under an arm that has surfaced)
 window.__mm.arms = () => CUTS.filter((c) => c.depth > 0).flatMap((c) => c.arms.map((a) => ({
   road: a.road.n, crossing: [c.x, c.z], x: a.x, z: a.z, f0: a.f0, grade: a.grade, reach: a.reach, stop: a.stop,
-  sides: [-1, 1].map((dir, k) => { const out = []; for (let s = 0; s <= a.reach[k]; s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z), x, z, cutFloor(a, dir * s)]); } return out; }),   // #1202: [2] the ground the cut is sized on (uncutH: the fine patches at TLM rail ends lie under the 16 m mesh)
+  sides: [-1, 1].map((dir, k) => { const out = []; for (let s = 0; s <= a.reach[k]; s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, WV.heightAt(x, z), uncutH(x, z), x, z, cutFloor(a, dir * s)]); } return out; }),   // #1202: [2] the ground the cut is sized on (uncutH: the fine patches at TLM rail ends lie under the 16 m mesh)
   // review of #156: from 3 m before each end to 30 m past it (on the road, not past its end): [s, terrain, uncut ground]
-  past: [-1, 1].map((dir, k) => { const out = [], room = dir < 0 ? a.t : polylineLength(a.pts) - a.t; for (let s = Math.max(0, a.reach[k] - 3); s <= Math.min(room, a.reach[k] + 30); s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, terrainH(x, z), uncutH(x, z)]); } return out; }) })));
+  past: [-1, 1].map((dir, k) => { const out = [], room = dir < 0 ? a.t : polylineLength(a.pts) - a.t; for (let s = Math.max(0, a.reach[k] - 3); s <= Math.min(room, a.reach[k] + 30); s += 1) { const [x, z] = pointAtLength(a.pts, a.t + dir * s); out.push([s, WV.heightAt(x, z), uncutH(x, z)]); } return out; }) })));
  window.__mm.rayFirst = (ox, oy, oz, dx, dy, dz, maxDist = 100) => { const ray = new THREE.Raycaster(new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz).normalize(), 0, maxDist), hits = ray.intersectObject(MESH.grass, false); return hits.length ? { dist: hits[0].distance, x: hits[0].point.x, y: hits[0].point.y, z: hits[0].point.z } : null; };
  window.__mm.rayHits = (x, z, from = 2000) => { const ray = new THREE.Raycaster(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0)), out = {}; for (const role of ['grass', 'field', 'meadow', 'road', 'roadOsm', 'stone', 'retaining', 'rail', 'motorway']) { const meshes = [MESH[role], ERA.group.visible ? ERA.mesh[role] : null].filter(Boolean); if (!meshes.length) continue; const ys = meshes.flatMap(m => ray.intersectObject(m, false).map(h => h.point.y)); out[role] = ys.length ? Math.max(...ys) : null; } return out; };
  window.__mm.depotSlabAt = (x, z) => { if (!DEPOT_GROUND) return null; const hit = new THREE.Raycaster(new THREE.Vector3(x, 2000, z), new THREE.Vector3(0, -1, 0)).intersectObject(DEPOT_GROUND, false)[0]; return hit ? hit.point.y : null; };   // #1409 test hook: the slab's drawn height, or null off it
@@ -6447,7 +6474,7 @@ window.__mm.fieldProbe = () => {   // #506: a ray over the largest Sisslerfeld p
   if (!best) return { hit: null, y: null, terrain: null, at: null };
   const [cx, cz] = best, ray = new THREE.Raycaster(new THREE.Vector3(cx, 2000, cz), new THREE.Vector3(0, -1, 0));
   const hit = ray.intersectObjects([MESH.field, MESH.meadow].filter(Boolean), false)[0];
-  return { hit: hit ? hit.object.userData.role : null, y: hit ? hit.point.y : null, terrain: terrainH(cx, cz), at: [Math.round(cx * 10) / 10, Math.round(cz * 10) / 10] };
+  return { hit: hit ? hit.object.userData.role : null, y: hit ? hit.point.y : null, terrain: WV.heightAt(cx, cz), at: [Math.round(cx * 10) / 10, Math.round(cz * 10) / 10] };
 };
 window.__mm.treesOnRail = () => [...(window.__TREES || []), ...(window.__FOREST || [])].filter(([x, z]) => railDist(x, z) < 4).length;
 window.__mm.treeTrunkR = treeTrunkR;
@@ -6531,7 +6558,7 @@ window.__mm.openCutFaces = (step = 0.5) => {
       const p = [+x.toFixed(1), +z.toFixed(1), +d.toFixed(2)];
       if (slopes.some((w) => covers(w, x, z))) { slope.push(p); continue; }
       // PR #156, option (a): between two corridors too close for a wall (sharedTrough) the roads share one trough, no bank is open
-      const roads = [...new Set([...gridQuery(ROAD_GRID, x, z, 16)].map(({ r }) => r))];
+      const roads = [...new Set([...WV.roadSegmentsNear(x, z, 16)].map(({ r }) => r))];
       (sharedTrough(x, z, roads) ? trough : out).push(p);
     }
   }
@@ -6554,7 +6581,7 @@ window.__mm.carSize = () => ({ ...CAR_SIZE });   // #69: body box in world metre
 // ground = the sampled ground under the car, edge = the world height of the quad's left and right edge midpoints (where it really lies)
 window.__mm.shadow = () => { const s = sunShift(sunDir(), SHADOW.bodyMid * CAR_SIZE.h); shadowMesh.updateMatrixWorld(true); const edge = [-0.5, 0.5].map(c => shadowMesh.localToWorld(new THREE.Vector3(0, 0, c)).y); return { visible: shadowMesh.visible, opacity: shadowMesh.material.opacity, size: [shadowMesh.scale.x, shadowMesh.scale.z], pos: [shadowMesh.position.x, shadowMesh.position.y, shadowMesh.position.z], rot: [shadowMesh.rotation.x, shadowMesh.rotation.y, shadowMesh.rotation.z], shift: [s.x, s.z], ground: SHADOW_STATE.y, edge }; };
 // #542: the lowest wheel's bottom above the ground (negative = sunk in), over a simulated stretch with keys held; read-only apart from the drive itself
-function wheelClearance() { car.updateMatrixWorld(true); const p = new THREE.Vector3(); let low = Infinity; for (const w of car.userData.wheels ?? []) { w.steer.getWorldPosition(p); low = Math.min(low, p.y - VEH.wheelR * VEH.scale - groundH(p.x, p.z, p.y)); } return low; }
+function wheelClearance() { car.updateMatrixWorld(true); const p = new THREE.Vector3(); let low = Infinity; for (const w of car.userData.wheels ?? []) { w.steer.getWorldPosition(p); low = Math.min(low, p.y - VEH.wheelR * VEH.scale - WV.groundAt(p.x, p.z, p.y)); } return low; }
 // the Rhy Wobbler: from speed m/s straight ahead (0: as it is), hold the keys for secs; the tip phases seen, the biggest drawn roll and
 // lift, the damage, how far the heading turned, and the angle between the motion and the heading at the end
 window.__mm.tipSim = (speed, secs, hold = []) => { const th0 = P.th; if (speed) { P.vx = Math.cos(P.th) * speed; P.vz = Math.sin(P.th) * speed; } for (const k of hold) keys[k] = true; const phases = new Set(); let roll = 0, lift = 0; for (let i = 0; i < secs * 60; i++) { stepCar(1 / 60); drawWheels(); phases.add(TIP_S.phase); roll = Math.max(roll, Math.abs(car.rotation.x)); lift = Math.max(lift, car.position.y - P.y); } for (const k of hold) keys[k] = false; return { phases: [...phases], phase: TIP_S.phase, roll, lift, dmg: P.dmg, speed: Math.hypot(P.vx, P.vz), turned: P.th - th0, slid: Math.atan2(P.vz, P.vx) - P.th }; };
@@ -6605,48 +6632,48 @@ const YAW_GAIN = 1.0, YAW_CLAMP = 0.05;
 // steering turns the car the other way in reverse; across a standstill of the forward speed it fades through zero instead of
 // flipping, or a car sliding sideways (handbrake turn: forward speed ~0) flips its own sign with each step and shakes left-right
 const STEER_FADE = 2;   // m/s
-function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...gridQuery(OBB_GRID, P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, terrainH(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && (inCrossingCorridor(P.x, P.z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z)))) continue; /* #100: the pontoon's ends lie in the woods; #1686: so do a planned Rhine crossing's */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
+function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...WV.collidersNear(P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, WV.heightAt(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && (inCrossingCorridor(P.x, P.z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z)))) continue; /* #100: the pontoon's ends lie in the woods; #1686: so do a planned Rhine crossing's */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
 function stepCar(dt) {
   LIGHTS.braking = false;   // #230: reset every step so it never sticks (airborne, flying, coasting)
   if (LIFT_RIDE.busy) { P.vx = P.vz = P.vy = 0; car.position.set(P.x, P.y, P.z); return; }   // #277: input is locked for the ride
   if (netHeld()) { P.vx = P.vz = 0; car.position.set(P.x, P.y, P.z); return; }   // #837: held on the grid until T0
   const fx = Math.cos(P.th), fz = Math.sin(P.th), rx = -fz, rz = fx; let vf = P.vx * fx + P.vz * fz, vs = P.vx * rx + P.vz * rz; const speed = Math.hypot(P.vx, P.vz);
   const mh = menuHeld() ? menuHoldInput(vf) : null;   // #1391: under the menu in a session: no keys, no autopilot, brake to a standstill
-  if (mh?.stopped && P.y <= groundH(P.x, P.z, P.y) + 0.15) { P.vx = P.vz = 0; P.gas = 0; car.position.set(P.x, P.y, P.z); return; }   // at rest, like the grid hold
+  if (mh?.stopped && P.y <= WV.groundAt(P.x, P.z, P.y) + 0.15) { P.vx = P.vz = 0; P.gas = 0; car.position.set(P.x, P.y, P.z); return; }   // at rest, like the grid hold
   const dead = WRECK_S.on, down = tipped(TIP_S), inp = dead || down || mh ? NO_INPUT : keys, tch = dead || down || mh ? NO_INPUT : touch;   // #105: a wreck ignores the keys and the touch buttons (the autopilot was stopped in startWreck); so does a car on its side
   const ap = down || mh ? null : autoInputs(dt), nitro = ap ? 0 : (inp.KeyN ? 1 : 0), gas = mh ? mh.gas : ap ? ap.gas : ((inp.Space || inp.KeyW || inp.ArrowUp || tch.g || nitro) ? 1 : 0), brake = mh ? mh.brake : ap ? ap.brake : ((inp.KeyS || inp.ArrowDown || tch.b) ? 1 : 0), steer = ap ? ap.steer : Math.max(-1, Math.min(1, ((inp.KeyD || inp.ArrowRight) ? 1 : 0) - ((inp.KeyA || inp.ArrowLeft) ? 1 : 0) + (tch.x || 0))),   /* #535: the phone's stick steers analog (tch is NO_INPUT in a wreck, so tch.x is undefined there) */ hb = ap ? 0 : ((inp.ControlLeft || inp.ControlRight || tch.h) ? 1 : 0);
-  const gh = groundH(P.x, P.z, P.y); const air = P.y > gh + 0.15;
-  const wet = waterLevelAt(P.x, P.z, P.y) !== null;   // #101: on the riverbed the engine runs, but slowly (every water modifier is gated on wet: the land trace is unchanged)
+  const gh = WV.groundAt(P.x, P.z, P.y); const air = P.y > gh + 0.15;
+  const wet = WV.waterLevelAt(P.x, P.z, P.y) !== null;   // #101: on the riverbed the engine runs, but slowly (every water modifier is gated on wet: the land trace is unchanged)
   const nb = nitroOn() ? nitroBoost(!!nitro, dt) : nitro;   // #657: where the tank applies, it gates the N-key boost (the key still feeds gas below); the surprise and gift turbos bypass it
   P.gas = gas; P.air = air; P.nitro = nb || ((SURP.turbo > 0 || (GIFT.turbo > 0 && !NET.session)) && gas) ? 1 : 0; { const d = Math.hypot(P.vx, P.vz) * dt / 1000; P.trip += d; P.odo += d; }
   stepWheels(dt, steer, vf, speed);   // #132: the visible wheel angle and roll follow the same steer input as the physics
   for (const s of car.userData.spin ?? []) { s.node.rotateX(s.rate * dt); s.turned += s.rate * dt; }   // e.g. the mixer's drum, always turning
   stepScanner(dt); stepSiren(dt);
   const D = giftDrive(VEH.drive, NET.session ? ZERO_GIFT : GIFT), th0 = P.th;   // #1422: the Advent gifts lift the drive values, never in a session
-  if (!air) { const top = (P.nitro ? D.topNitro : D.top) * (wet ? UW.topFactor : 1); if (gas) vf += (P.nitro ? D.accelNitro : D.accel) * (1 - Math.max(0, vf) / top) * dt; LIGHTS.braking = !!((brake || hb) && vf > 0.5); if (brake) { if (vf > 0.5) vf -= D.brake * dt; else vf -= D.reverse * dt * (vf > -D.reverseMax ? 1 : 0); } vf -= vf * (rollingDrag(wet, UW.drag, FOREST.inside(P.x, P.z), roadDist(P.x, P.z), D.drag) + (dead ? WRECK.coast : 0)) * dt + Math.sign(vf) * 0.6 * dt; const sl = (groundH(P.x + fx * 3, P.z + fz * 3, P.y) - groundH(P.x - fx * 3, P.z - fz * 3, P.y)) / 6; vf -= 9.81 * sl / Math.sqrt(1 + sl * sl) * dt; if (Math.abs(vf) < 0.3 && !gas && !brake) vf = 0; const grip = hb ? D.gripHandbrake : D.grip; if (!down) vs *= Math.exp(-grip * dt);   /* on its side no tyre holds it: it slides sideways */ const sf = clamp(speed / 6, 0, 1) * (1 / (1 + speed / 30)); P.th += steer * D.steerRate * sf * dt * clamp(vf / STEER_FADE, -1, 1) + (hb ? steer * 1.2 * clamp(speed / 20, 0, 1) * dt : 0); } else { P.th += steer * D.airSteer * dt; }
+  if (!air) { const top = (P.nitro ? D.topNitro : D.top) * (wet ? UW.topFactor : 1); if (gas) vf += (P.nitro ? D.accelNitro : D.accel) * (1 - Math.max(0, vf) / top) * dt; LIGHTS.braking = !!((brake || hb) && vf > 0.5); if (brake) { if (vf > 0.5) vf -= D.brake * dt; else vf -= D.reverse * dt * (vf > -D.reverseMax ? 1 : 0); } vf -= vf * (rollingDrag(wet, UW.drag, FOREST.inside(P.x, P.z), roadDist(P.x, P.z), D.drag) + (dead ? WRECK.coast : 0)) * dt + Math.sign(vf) * 0.6 * dt; const sl = (WV.groundAt(P.x + fx * 3, P.z + fz * 3, P.y) - WV.groundAt(P.x - fx * 3, P.z - fz * 3, P.y)) / 6; vf -= 9.81 * sl / Math.sqrt(1 + sl * sl) * dt; if (Math.abs(vf) < 0.3 && !gas && !brake) vf = 0; const grip = hb ? D.gripHandbrake : D.grip; if (!down) vs *= Math.exp(-grip * dt);   /* on its side no tyre holds it: it slides sideways */ const sf = clamp(speed / 6, 0, 1) * (1 / (1 + speed / 30)); P.th += steer * D.steerRate * sf * dt * clamp(vf / STEER_FADE, -1, 1) + (hb ? steer * 1.2 * clamp(speed / 20, 0, 1) * dt : 0); } else { P.th += steer * D.airSteer * dt; }
   P.vx = vf * fx + vs * rx; P.vz = vf * fz + vs * rz;
   if (VEH.tip) stepTipping(dt, air ? 0 : lateralAccel(vf, th0, P.th, dt));
   P.x += P.vx * dt; P.z += P.vz * dt;
   // in the water: everything is relative to the surface (wl), which is 0 on the hand path and the chunk level (Rhine above the Säckingen weir ~5.5 m) on the OSM path
-  const gh2 = groundH(P.x, P.z, P.y), wl = waterLevelAt(P.x, P.z, P.y);
+  const gh2 = WV.groundAt(P.x, P.z, P.y), wl = WV.waterLevelAt(P.x, P.z, P.y);
   if (RAMP && !air && crossesLip(RAMP, P.x - P.vx * dt, P.z - P.vz * dt, P.x, P.z)) P.vy = Math.max(P.vy, rampKick(P.vx));   // #969: the Sprungschanze throws the car up at its lip; `air` is the frame-start flag, so only a car driving on the ramp
-  // toast(tr('fishes')): the Midtown Madness homage, in the game language (#9). #101: no reset -- the car sinks onto the bed (gh2, see groundH)
+  // toast(tr('fishes')): the Midtown Madness homage, in the game language (#9). #101: no reset -- the car sinks onto the bed (gh2, see WV.groundAt)
   // at UW.sink, braked by the water, and once down it lies on the bed and follows it down AND up (the shelf back to the shore)
   if (wl !== null) { if (P.splash === 0) { SFX.splash(); P.hinted = false; } const was = P.splash; P.splash += dt; P.vy = 0; if (P.y > gh2 + 0.15) { const k = Math.exp(-UW.drag * dt); P.vx *= k; P.vz *= k; P.y = Math.max(P.y - UW.sink * dt, gh2); } else P.y = gh2; if (was < 0.35 && P.splash >= 0.35) toast(tr('fishes'), TOAST_S.event); if (!P.hinted && P.splash >= UW.hintAt) { P.hinted = true; toast(tr('underwaterHint'), TOAST_S.event); } }
-  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - groundH(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => groundH(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
-  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (LEVELS.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !onBridge(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
+  else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - WV.groundAt(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
+  P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (WV.levels.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !WV.bridgeAt(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
   if (KNOCK) { const sl = KNOCK.step(); if (sl) { P.vx *= 1 - sl; P.vz *= 1 - sl; } }   // #415: knocked-over props go first, so their colliders are off for this step
   { const rig = car.userData.trailer; if (rig) swingTrailer(rig, vf, (P.th - th0) / dt, dt); }   // #1103: the truck's yaw over this step turns the trailer
   collide(carRadius());
   netBump();   // #836: a remote car in a shared drive
   followCave();
   car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); flames.visible = !!P.nitro && !CAM_VIEWS[camView].eye; { const flick = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04)); for (const f of flames.children) f.scale.y = flick; }   // each cone along its own axis (local y): scaling the group would pull the flames into the body
-  const reach = BODY_PITCH.reach, slope = air ? 0 : bodySlope(gh2, groundH(P.x + fx * reach, P.z + fz * reach, P.y), groundH(P.x - fx * reach, P.z - fz * reach, P.y), reach); car.rotation.z = Math.atan(slope) * 0.8 + (air ? -P.vy * 0.03 : 0); car.rotation.x = -vs * 0.01 + TIP_S.roll;   // #347: a sample over 1 m from gh2 is a deck edge or a kerb, not the slope the car stands on
+  const reach = BODY_PITCH.reach, slope = air ? 0 : bodySlope(gh2, WV.groundAt(P.x + fx * reach, P.z + fz * reach, P.y), WV.groundAt(P.x - fx * reach, P.z - fz * reach, P.y), reach); car.rotation.z = Math.atan(slope) * 0.8 + (air ? -P.vy * 0.03 : 0); car.rotation.x = -vs * 0.01 + TIP_S.roll;   // #347: a sample over 1 m from gh2 is a deck edge or a kerb, not the slope the car stands on
   if (TIP_S.roll) { const l = tipLift(TIP_S.roll, VEH.tip.pivot * VEH.scale); car.position.set(P.x + rx * l.dz, P.y + l.dy, P.z + rz * l.dz); }   // it rolls over its outer edge, not its centre
   // #163: the shadow's pose, as state only -- drawShadow writes the mesh. The pitch reuses the car's slope above (groundTilt of
   // gh2 ± 2 * slope is atan(slope) exactly), the roll costs two new samples to the car's left and right. Airborne, the quad lies flat.
   // A sample that steps away from gh2 (kerb, trough wall, the ramp's side edge) levels that axis, and both angles are clamped (groundTilt).
-  const shLeft = groundH(P.x - rx * SHADOW.roll, P.z - rz * SHADOW.roll, P.y), shRight = groundH(P.x + rx * SHADOW.roll, P.z + rz * SHADOW.roll, P.y), tilt = groundTilt(gh2, gh2 + slope * 2, gh2 - slope * 2, shLeft, shRight, 2, SHADOW.roll);
+  const shLeft = WV.groundAt(P.x - rx * SHADOW.roll, P.z - rz * SHADOW.roll, P.y), shRight = WV.groundAt(P.x + rx * SHADOW.roll, P.z + rz * SHADOW.roll, P.y), tilt = groundTilt(gh2, gh2 + slope * 2, gh2 - slope * 2, shLeft, shRight, 2, SHADOW.roll);
   SHADOW_STATE.y = gh2; SHADOW_STATE.pitch = air ? 0 : tilt.pitch; SHADOW_STATE.roll = air ? 0 : tilt.roll; SHADOW_STATE.wet = wl !== null; SHADOW_STATE.air = P.y - gh2;
 }
 // the Rhy Wobbler: a held fast corner tips it (tipover.js), with a tyre screech. On its side it slides to a stop, scraping; landing hurts like a hit of VEH.tip.hit
@@ -6675,13 +6702,13 @@ function cycleCamera(dir = 1) {
 // #10: one heli chase cam, behind and above, looking ahead and down; C does nothing while flying
 // #102: a camera height held 1 m under the hideout's ceiling while the car is down in it (below the hill), the easing
 // camera too, not only its target; with the car up on the hill the camera stays where it is
-function underCeiling(x, z, y) { const lid = LEVELS.isSurface() ? (caveInside() ? ceilingH(x, z) : null) : LEVELS.ceilingAt(x, z); return lid === null ? y : Math.min(y, lid - 1); }
+function underCeiling(x, z, y) { const lid = WV.levels.isSurface() ? (caveInside() ? WV.ceilingAt(x, z) : null) : WV.levels.ceilingAt(x, z); return lid === null ? y : Math.min(y, lid - 1); }
 // #10 / #731: one heli chase cam, close and level behind the helicopter, eased in its frame (slop-newyork); C does nothing while flying
 // #762: s = -1 while B is held -- the chase cam in front of the machine looking back; snap on the change so it never swings through it
 function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
   if (!FLY.cam) FLY.cam = heliChaseFrom(camPos, P, th); else if (snap) FLY.cam = heliChaseSnap(P, th, FLY.v);
   const c = FLY.cam = heliChaseStep(FLY.cam, P, th, FLY.v, dt);
-  camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
+  camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up.
 // #1676: C cycles PLANE_VIEWS -- chase, near and drone are heli-style chase cams with their own PLANE_CAMS config, the
 // cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the exterior model for the cabin.
@@ -6696,7 +6723,7 @@ function planeCamera(dt, s, snap) {
   const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
   if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
   const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
-  camPos.set(c.pos.x, Math.max(c.pos.y, groundH(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
+  camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub
 function planeEyeCamera() {
   const g = PLANE.group; g.updateMatrixWorld(true);
@@ -6709,7 +6736,7 @@ function planeEyeCamera() {
 function planeSideCamera(dt, s, snap) {
   const fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
   const gx = P.x + lx * PLANE_SIDE.off, gz = P.z + lz * PLANE_SIDE.off;
-  const goal = new THREE.Vector3(gx, Math.max(P.y + PLANE_SIDE.up, groundH(gx, gz, 1e4) + 3), gz);
+  const goal = new THREE.Vector3(gx, Math.max(P.y + PLANE_SIDE.up, WV.groundAt(gx, gz, 1e4) + 3), gz);
   if (!PLANE.cam || snap) { camPos.copy(goal); PLANE.cam = {}; } else camPos.lerp(goal, 1 - Math.exp(-PLANE_SIDE.rate * dt));
   camera.position.copy(camPos); camera.lookAt(P.x, P.y + PLANE_SIDE.aimUp, P.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
@@ -6741,18 +6768,18 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
     camera.lookAt(P.x + fx * 40 * s + rx * es, P.y + ey - 1.2 + (v.k === 'cockpit' && chairOn() ? SWAY_S.pitch : 0), P.z + fz * 40 * s + rz * es);
     if (v.k === 'cockpit' && chairOn()) camera.rotateZ(SWAY_S.roll);
     lookApply(); }   // #1700: the drag-to-look offset, on top of the chair roll and the B look-back
-  else if (v.side) { const off = sideOffsets(VEH.camera, VEH.trailer), tg = sideTarget({ x: P.x, y: P.y, z: P.z, th: P.th }, off, s), jump = snap || CAM.prevView !== camView, wlc = waterLevelAt(P.x, P.z, P.y);   // #1106: whole camera block + trailer every frame; snap on B and when the view is entered
-    if (submerged(P.y, wlc)) tg.eye[1] = underwaterCamY(tg.eye[1], wlc); tg.eye[1] = Math.max(tg.eye[1], groundH(tg.eye[0], tg.eye[2], tg.eye[1]) + SIDE.minClear);
+  else if (v.side) { const off = sideOffsets(VEH.camera, VEH.trailer), tg = sideTarget({ x: P.x, y: P.y, z: P.z, th: P.th }, off, s), jump = snap || CAM.prevView !== camView, wlc = WV.waterLevelAt(P.x, P.z, P.y);   // #1106: whole camera block + trailer every frame; snap on B and when the view is entered
+    if (submerged(P.y, wlc)) tg.eye[1] = underwaterCamY(tg.eye[1], wlc); tg.eye[1] = Math.max(tg.eye[1], WV.groundAt(tg.eye[0], tg.eye[2], tg.eye[1]) + SIDE.minClear);
     const goal = new THREE.Vector3(tg.eye[0], underCeiling(tg.eye[0], tg.eye[2], tg.eye[1]), tg.eye[2]); if (jump) camPos.copy(goal); else camPos.lerp(goal, 1 - Math.exp(-SIDE.rate * dt)); camPos.y = underCeiling(camPos.x, camPos.z, camPos.y); camera.position.copy(camPos); camera.lookAt(tg.at[0], tg.at[1], tg.at[2]); }
-  else { const bx = fx * s, bz = fz * s, vc = VEH.camera[v.k]; let dist = vc.dist + speed * 0.09, h = vc.h + speed * 0.03; const under = caveInside(), blockedAt = (ux, uz) => (t) => { const tx = P.x - ux * dist * t, tz = P.z - uz * dist * t, ty = P.y + h + (1 - t) * PULL.rise;   /* #777: the height the risen camera really gets at pull t -- h is not scaled by t, the probe must match it or short obstacles pull in a camera that would have cleared them */ for (const o of gridQuery(OBB_GRID, tx, tz, 1)) { if (o.off || o.bridge || (under && !o.secret) || (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)) continue; const dx = tx - o.x, dz = tz - o.z; const lx = dx * o.c + dz * o.s, lz = -dx * o.s + dz * o.c; if (Math.abs(lx) < o.hw + 0.8 && Math.abs(lz) < o.hd + 0.8 && ty < o.h) return true; } return false; }; if (CAM.th === null) CAM.th = P.th;   // #777: seed the spawn heading, else the first frame reads a whole heading as one step of spin
-const dth = P.th - CAM.th, yaw = dt > 0 ? Math.atan2(Math.sin(dth), Math.cos(dth)) / dt : 0; CAM.th = P.th; const need = Math.min(...aheadHeadings(P.th, yaw).map((a) => clearFraction(blockedAt(Math.cos(a) * s, Math.sin(a) * s)))); CAM.pull = snap ? { pull: need, hold: PULL.hold } : pullStep(CAM.pull, need, dt); dist *= CAM.pull.pull; h += (1 - CAM.pull.pull) * PULL.rise;   /* #777: eased, held, looking ahead along the spin -- the old step loop snapped up to 1.2 m a frame */ const target = new THREE.Vector3(P.x - bx * dist, P.y + h, P.z - bz * dist); const wlc = waterLevelAt(P.x, P.z, P.y); if (submerged(P.y, wlc)) target.y = underwaterCamY(target.y, wlc); target.y = Math.max(target.y, groundH(target.x, target.z, target.y) + 1.2); target.y = underCeiling(target.x, target.z, target.y);   // #102: under the hideout's ceiling
+  else { const bx = fx * s, bz = fz * s, vc = VEH.camera[v.k]; let dist = vc.dist + speed * 0.09, h = vc.h + speed * 0.03; const under = caveInside(), blockedAt = (ux, uz) => (t) => { const tx = P.x - ux * dist * t, tz = P.z - uz * dist * t, ty = P.y + h + (1 - t) * PULL.rise;   /* #777: the height the risen camera really gets at pull t -- h is not scaled by t, the probe must match it or short obstacles pull in a camera that would have cleared them */ for (const o of WV.collidersNear(tx, tz, 1)) { if (o.off || o.bridge || (under && !o.secret) || (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9)) continue; const dx = tx - o.x, dz = tz - o.z; const lx = dx * o.c + dz * o.s, lz = -dx * o.s + dz * o.c; if (Math.abs(lx) < o.hw + 0.8 && Math.abs(lz) < o.hd + 0.8 && ty < o.h) return true; } return false; }; if (CAM.th === null) CAM.th = P.th;   // #777: seed the spawn heading, else the first frame reads a whole heading as one step of spin
+const dth = P.th - CAM.th, yaw = dt > 0 ? Math.atan2(Math.sin(dth), Math.cos(dth)) / dt : 0; CAM.th = P.th; const need = Math.min(...aheadHeadings(P.th, yaw).map((a) => clearFraction(blockedAt(Math.cos(a) * s, Math.sin(a) * s)))); CAM.pull = snap ? { pull: need, hold: PULL.hold } : pullStep(CAM.pull, need, dt); dist *= CAM.pull.pull; h += (1 - CAM.pull.pull) * PULL.rise;   /* #777: eased, held, looking ahead along the spin -- the old step loop snapped up to 1.2 m a frame */ const target = new THREE.Vector3(P.x - bx * dist, P.y + h, P.z - bz * dist); const wlc = WV.waterLevelAt(P.x, P.z, P.y); if (submerged(P.y, wlc)) target.y = underwaterCamY(target.y, wlc); target.y = Math.max(target.y, WV.groundAt(target.x, target.z, target.y) + 1.2); target.y = underCeiling(target.x, target.z, target.y);   // #102: under the hideout's ceiling
     const drone = !!v.drone; if (drone) { CAM.t += dt; const sw = droneSway(CAM.t); target.x -= fz * sw.side; target.z += fx * sw.side; target.y += sw.up; }   // #93: hover on the car's true right vector (-fz, fx), not on b, so B does not flip it
     if (snap) camPos.copy(target); else camPos.lerp(target, 1 - Math.exp(-(drone ? DRONE.rate : 6) * dt)); camPos.y = underCeiling(camPos.x, camPos.z, camPos.y); camera.position.copy(camPos);
     const ahead = drone ? DRONE.aimAhead : 6, aim = new THREE.Vector3(P.x + bx * ahead, P.y + (drone ? DRONE.aimUp : 1.2), P.z + bz * ahead); if (snap || (drone && !CAM.aiming)) CAM.aim.copy(aim); else if (drone) CAM.aim.lerp(aim, 1 - Math.exp(-DRONE.aimRate * dt)); CAM.aiming = drone; const look = drone ? CAM.aim.clone() : aim; camera.lookAt(look); }
   camTail(); }
-function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on entry */ sky.position.copy(camera.position); sunSprite.position.set(camera.position.x - 1200, camera.position.y + 560, camera.position.z - 900); const base = LEVELS.isSurface() ? 0 : levelY(LEVELS.id); sun.position.set(P.x - 300, base + 400, P.z - 200); sun.target.position.set(P.x, base, P.z);
-  const camWl = waterLevelAt(camera.position.x, camera.position.z, camera.position.y), under = camWl !== null && camera.position.y < camWl; if (under !== UWS.on) setUnderwater(under);
-  if (BACKDROP.mesh) { const m = BACKDROP.mesh, s = BACKDROP_SCALE; m.visible = backdropVisible({ surface: LEVELS.isSurface(), underwater: UWS.on, cave: CAVE_MODE.on }); m.scale.setScalar(s); m.position.copy(camera.position).multiplyScalar(1 - s); m.material.uniforms.camPos.value.copy(camera.position); m.material.uniforms.hazeCol.value.copy(skyMat.uniforms.hor.value); if (scene.fog) m.material.uniforms.fogCol.value.copy(scene.fog.color); }   // #593; #617: the fog colour too
+function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on entry */ sky.position.copy(camera.position); sunSprite.position.set(camera.position.x - 1200, camera.position.y + 560, camera.position.z - 900); const base = WV.levels.isSurface() ? 0 : levelY(WV.levels.id); sun.position.set(P.x - 300, base + 400, P.z - 200); sun.target.position.set(P.x, base, P.z);
+  const camWl = WV.waterLevelAt(camera.position.x, camera.position.z, camera.position.y), under = camWl !== null && camera.position.y < camWl; if (under !== UWS.on) setUnderwater(under);
+  if (BACKDROP.mesh) { const m = BACKDROP.mesh, s = BACKDROP_SCALE; m.visible = backdropVisible({ surface: WV.levels.isSurface(), underwater: UWS.on, cave: CAVE_MODE.on }); m.scale.setScalar(s); m.position.copy(camera.position).multiplyScalar(1 - s); m.material.uniforms.camPos.value.copy(camera.position); m.material.uniforms.hazeCol.value.copy(skyMat.uniforms.hor.value); if (scene.fog) m.material.uniforms.fogCol.value.copy(scene.fog.color); }   // #593; #617: the fog colour too
 }   // #101: the look follows the camera, not the car
 // #7 turntable: orbit the standing car at the chase distance, car.visible whatever V / the eye views say, look target shifted so the car sits in the stage's centre
 function stepTurntable(dt) { CARSEL.spin = spinStep(CARSEL.spin, dt, { dir: CARSEL.dir, drag: CARSEL.drag }); CARSEL.drag = 0; const a = CARSEL.spin.angle, d = VEH.camera.chase.dist * 1.5, h = VEH.camera.chase.h * 0.75, s = stageAt(), cy = s.y + 0.8 * VEH.scale; car.visible = true; heli.visible = false; camPos.set(s.x + Math.cos(a) * d, s.y + h, s.z + Math.sin(a) * d); camera.position.copy(camPos); const r = $('csstage').getBoundingClientRect(), ox = (r.left + r.width / 2) / innerWidth * 2 - 1, oy = 1 - (r.top + r.height / 2) / innerHeight * 2; const [sx, sy] = lookShift(ox, oy, Math.hypot(d, h - 0.8 * VEH.scale), camera.fov, camera.aspect); camera.lookAt(s.x + Math.sin(a) * sx, cy + sy, s.z - Math.cos(a) * sx); }   // right vector of a camera at angle a looking at the car: (sin a, 0, -cos a)
@@ -6761,7 +6788,7 @@ function stepTurntable(dt) { CARSEL.spin = spinStep(CARSEL.spin, dt, { dir: CARS
 // Only in the cockpit view, and only off a touch device: the mirror camera renders the same scene into MIR.rt every second
 // frame, the quad is redrawn from the last target on the others (and in pause, so the picture freezes with the game;
 // a mirror uncovered during pause gets one picture of the frozen scene).
-function aimMirror() { const fx = Math.cos(P.th), fz = Math.sin(P.th), [ex, ey] = vehEye('cockpit'), wl = waterLevelAt(P.x, P.z, P.y), y = mirrorEyeY(P.y + ey, wl, UWS.on); MIR.cam.position.set(P.x + fx * ex, y, P.z + fz * ex); MIR.cam.lookAt(P.x - fx * 40, y - 0.3, P.z - fz * 40); }   // centre line (no side offset), looking straight back
+function aimMirror() { const fx = Math.cos(P.th), fz = Math.sin(P.th), [ex, ey] = vehEye('cockpit'), wl = WV.waterLevelAt(P.x, P.z, P.y), y = mirrorEyeY(P.y + ey, wl, UWS.on); MIR.cam.position.set(P.x + fx * ex, y, P.z + fz * ex); MIR.cam.lookAt(P.x - fx * 40, y - 0.3, P.z - fz * 40); }   // centre line (no side offset), looking straight back
 function renderMirrorTarget() { const sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; try { aimMirror(); renderer.setRenderTarget(MIR.rt); renderer.render(scene, MIR.cam); } finally { renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = sh; } MIR.renders++; }   // the sun does not move with the camera: the main pass' shadow map is valid
 // setViewport/setScissor take CSS pixels and apply the pixel ratio themselves, so the rect needs no scaling; y counts from the bottom
 function drawMirrorQuad(r) { const b = MIRROR.border, y = innerHeight - r.y - r.h, c = new THREE.Color(), ca = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(c); renderer.autoClear = false; renderer.setScissorTest(true);
@@ -6788,7 +6815,7 @@ const nitroOn = () => nitroLimited(R.mode, NET.session ? NET.nitro : null);
 function nitroBoost(held, dt) { const r = stepTank(NITRO_S.tank, held, dt); NITRO_S.tank = r.tank; return r.boost ? 1 : 0; }
 const PRESENT_CANDS = presentCandidates(ROADS, L ? deckFootprints(L.roads, L.railBridges) : []);   // never under a road or rail deck: the box would sit on top, out of reach
 // #508: the viewpoint hunt -- only the OSM world carries the landmark anchors the viewpoints stand on
-const VIEWPOINTS = L ? resolveViewpoints(viewpointsFor(REGION), L.anchors.landmarks, terrainH) : [];
+const VIEWPOINTS = L ? resolveViewpoints(viewpointsFor(REGION), L.anchors.landmarks, WV.heightAt) : [];
 // #534: the tutorial -- its start and checkpoints (tutorial.js) and the Plattform deck it climbs (the viewpoint hunt's spot)
 const TUT_DEF = tutorialFor(REGION), TUT_VP = VIEWPOINTS.find(v => v.id === 'plattform') || null, TUT_ON = !!TUT_DEF && !!TUT_VP;
 // #582: the guided tour of „Sisslerfeld morgen" -- its stations live in future.js; the same gate as the tutorial's, so ?mode=future and the button agree
@@ -6856,8 +6883,8 @@ function loadBest(key) { if (!key) return null; try { const b = localStorage.get
 function applyCourse(course) {
   const snap = (c) => { const [x, z] = snapRoad(c.x, c.z); return { n: c.n, x, z }; };
   CPS = course.cps.map(snap); FINISH = snap(course.finish);
-  CPS.forEach((c, i) => cpObjs[i].g.position.set(c.x, groundH(c.x, c.z), c.z));
-  finishG.position.set(FINISH.x, groundH(FINISH.x, FINISH.z), FINISH.z);
+  CPS.forEach((c, i) => cpObjs[i].g.position.set(c.x, WV.groundAt(c.x, c.z), c.z));
+  finishG.position.set(FINISH.x, WV.groundAt(FINISH.x, FINISH.z), FINISH.z);
   COURSE.cur = course;
   R.best = loadBest(courseBestKey(REGION.bestKey, course.id)); R.blitzBest = loadBest(courseBestKey('mm.blitzBest', course.id));
 }
@@ -6868,15 +6895,15 @@ function courseFinished() { return !COURSE.cur || COURSE.cur.id === 'classic' ? 
 function courseNextText() { const next = peekCourse(); return next ? tr('courseNext', tr(next.key)) : tr('courseNextRandom'); }
 const courseWire = (c) => (c.id === 'random' ? { seed: c.seed } : { course: c.idx ?? 0 });   // #1117: what the host's race start names -- the rotation index, or the seed of its random draw
 function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
-function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: groundH(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
+function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: WV.groundAt(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
 const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'future' ? 'modeFuture' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
 function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('future', R.mode === 'future'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial', tour = R.mode === 'future' && FUTURE_ON; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : tour ? 'tourStationsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : tour ? TOUR_DEF.stations.length : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock; #582: the tour counts its stations
 // the total and the pips follow the run: a hunt can have fewer than five boxes when the roads around the start are sparse
 function setPipCount(n) { $('cpt').textContent = n; const pips = $('pips'); if (pips.children.length === n) return; pips.replaceChildren(...Array.from({ length: n }, () => document.createElement('div'))); pips.style.gridTemplateColumns = `repeat(${n},1fr)`; }
 function updatePips() { const on = R.mode === 'hunt' ? HUNT_RUN.found : R.mode === 'view' ? VIEWPOINTS.filter(v => eraShown(v, ERA.on)).map(v => VIEW_RUN.shot[VIEWPOINTS.indexOf(v)]) : R.mode === 'tutorial' ? TUT_RUN.st.steps.slice(0, -1).map((_, k) => k < TUT_RUN.st.i) : R.mode === 'future' && FUTURE_ON ? TOUR_DEF.stations.map((_, k) => k < TOUR_RUN.i) : cpObjs.map(c => c.done); $('cpn').textContent = R.mode === 'view' ? viewShotOffered() : R.done; [...$('pips').children].forEach((d, i) => d.classList.toggle('on', !!on[i])); }
 // armed -> racing is deliberately outside the !FLY.on gate below: helicopter movement starts the clock too, and it runs on in flight (#10)
-function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = netFlagArrow(); return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker; #1164: a Fahnenklau game points the arrow at the flag */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (R.mode === 'future') { stepTour(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !PLANE.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = onBridge(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
-function stepHunt(dt) { if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; { const ob = onBridge(P.x, P.z, P.y); if (ob && ob.pontoon) R.pontoon = true; } SURP = tickSurprises(SURP, dt); animatePresents(dt); drawConfetti(dt); if (HUNT_RUN.endIn > 0) { HUNT_RUN.endIn -= dt; if (HUNT_RUN.endIn <= 0) showHuntResult(); } const i = nearestPresent(HUNT_RUN.spots, HUNT_RUN.found, P.x, P.z); R.target = i < 0 ? null : { ...HUNT_RUN.spots[i], n: '', i, hunt: true }; if (i >= 0 && canCollect(HUNT_RUN.spots[i], P, R.state, FLY.on || PLANE.on || FOOT.on)) collectPresent(i); }
+function stepRace(dt) { if (R.mode === 'cruise' || R.mode === 'delivery') { R.target = netFlagArrow(); return; }   /* #551: nothing to race, nothing to point at — the state stays 'armed', so pause works and Main menu never asks to abandon; #107: a shift has its own clock and its own marker; #1164: a Fahnenklau game points the arrow at the flag */ if (R.mode === 'hunt') { stepHunt(dt); return; } if (R.mode === 'view') { stepView(dt); return; } if (R.mode === 'tutorial') { stepTutorial(dt); return; } if (R.mode === 'future') { stepTour(dt); return; } if (NET.race && R.state === 'finished') { R.target = null; return; }   /* #1120: a finished network racer has nothing to point at */ if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; if (R.state === 'racing' && R.mode === 'blitz') { R.left = blitzTick(R.left, dt); if (blitzTimeUp(R.left)) { timeUp(); return; } } let best = null, bd = 1e9; for (let i = 0; i < CPS.length; i++) if (!cpObjs[i].done) { const d = Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z); if (d < bd) { bd = d; best = { ...CPS[i], i }; } } if (!best) { best = { ...FINISH, i: -1 }; bd = Math.hypot(FINISH.x - P.x, FINISH.z - P.z); } if (best.i < 0 && NET.race?.finishHold) NET.race.finishHold = finishHeld(true, bd);   /* #1169: a refused finish reopens only after leaving the gate */ if (NET.race?.cpHold?.size) for (const i of [...NET.race.cpHold]) if (!finishHeld(true, Math.hypot(CPS[i].x - P.x, CPS[i].z - P.z))) NET.race.cpHold.delete(i);   /* #1184: a refused checkpoint reopens only after leaving it */ R.target = best; if ((R.state === 'racing' || R.state === 'armed') && !FLY.on && !PLANE.on && !FOOT.on) { if (best.i >= 0 && bd < 7 && !NET.race?.cpHold?.has(best.i)) { cpObjs[best.i].done = true; cpObjs[best.i].pillar.material = cpMatDone; cpObjs[best.i].ring.visible = false; R.done++; updatePips(); SFX.checkpoint(); if (R.mode === 'blitz') { R.left = blitzBonus(R.left); toastHtml(tr('cpToastBlitz', R.done, esc(best.n), BLITZ.bonus), TOAST_S.event); } else toastHtml(tr('cpToast', R.done, esc(best.n)), TOAST_S.event); if (R.done === 5) finishG.visible = true; if (NET.race) netRaceCp(best.i); }       else if (best.i < 0 && bd < 7 && R.state === 'racing' && !NET.race?.finishHold) { if (NET.race) netRaceFinish(); else finish(); } const ob = WV.bridgeAt(P.x, P.z, P.y); if (!R.shortcut && ob && ob.b.kind === 'wood' && ob.t > 40) { R.shortcut = true; toastHtml(tr('holzToast'), TOAST_S.event); } if (ob && ob.pontoon) R.pontoon = true; } for (const c of cpObjs) if (!c.done) c.ring.rotation.z += dt * 1.5; cpMat.opacity = 0.3 + Math.sin(simNow() / 300) * 0.08; }
+function stepHunt(dt) { if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing'; if (R.state === 'racing') R.t += dt; { const ob = WV.bridgeAt(P.x, P.z, P.y); if (ob && ob.pontoon) R.pontoon = true; } SURP = tickSurprises(SURP, dt); animatePresents(dt); drawConfetti(dt); if (HUNT_RUN.endIn > 0) { HUNT_RUN.endIn -= dt; if (HUNT_RUN.endIn <= 0) showHuntResult(); } const i = nearestPresent(HUNT_RUN.spots, HUNT_RUN.found, P.x, P.z); R.target = i < 0 ? null : { ...HUNT_RUN.spots[i], n: '', i, hunt: true }; if (i >= 0 && canCollect(HUNT_RUN.spots[i], P, R.state, FLY.on || PLANE.on || FOOT.on)) collectPresent(i); }
 // #508: the clock runs from the first movement; the arrow leads to the nearest open viewpoint, and once there to its subject
 function stepView(dt) {
   if (R.state === 'armed' && Math.hypot(P.vx, P.vz) > 0.5) R.state = 'racing';
@@ -6960,7 +6987,7 @@ function tutorialTarget(st) {
   if (id === 'getIn' && FOOT.car) return { x: FOOT.car.x, z: FOOT.car.z, i: -2, tutLabel: tr('tutCarTarget') };
   return null;
 }
-function placeTutMark(st) { const c = tutorialStepId(st) === 'checkpoints' && TUT_DEF.cps[st.cp]; tutMark.visible = !!c; if (c) tutMark.position.set(c.x, groundH(c.x, c.z), c.z); }
+function placeTutMark(st) { const c = tutorialStepId(st) === 'checkpoints' && TUT_DEF.cps[st.cp]; tutMark.visible = !!c; if (c) tutMark.position.set(c.x, WV.groundAt(c.x, c.z), c.z); }
 // #700: the keys as key graphics -- the move keys as the WASD cross "or" the arrow cross, any other key as one cap; touch stays text
 // HOW_MARK rides along as the hint's first tr() argument: a template that doesn't interpolate it yields no split, and the caps are silently dropped (the old howText() had the same gap)
 const HOW_MARK = '\^A';
@@ -6988,7 +7015,7 @@ function stepTour(dt) {
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.endsOnArrival) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #581: the cable-car station counts on foot too
   R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
   renderTourHint(TOUR_RUN.i ? stationHint(TOUR_DEF.stations[TOUR_RUN.i - 1]) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
-  tutMark.visible = true; tutMark.position.set(st.x, groundH(st.x, st.z), st.z);
+  tutMark.visible = true; tutMark.position.set(st.x, WV.groundAt(st.x, st.z), st.z);
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
@@ -7001,7 +7028,7 @@ function stepTourRide(n) {
   renderTourHint(stationHint(TOUR_DEF.stations[n - 1]));
   const v = CABLECAR.valley;
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', n, n) };
-  tutMark.visible = true; tutMark.position.set(v.x, groundH(v.x, v.z), v.z);
+  tutMark.visible = true; tutMark.position.set(v.x, WV.groundAt(v.x, v.z), v.z);
 }
 function renderTourHint(text) { const el = $('tuthint'); if (el.textContent !== text) el.textContent = text; }   // aria-live: no rewrite of an unchanged hint
 function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = TUT.endS; }   // the Bachem hint stays readable for the tutorial's end pause
@@ -7105,7 +7132,7 @@ function deliveryBest() { try { const v = Number(localStorage.getItem(BEST_DELIV
 // the nearest road a pizza can be delivered to: routable, no bridge deck, no motorway. -> { n, d } | null
 function nearestDeliveryRoad(x, z) {
   let best = null;
-  for (const { r, i } of gridQuery(ROAD_GRID, x, z, DELIV.nameRadius)) {
+  for (const { r, i } of WV.roadSegmentsNear(x, z, DELIV.nameRadius)) {
     if (!isRoutable(r) || !jumpable(r)) continue;
     const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
     const u = L2 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0, d = Math.hypot(x - ax - dx * u, z - az - dz * u);
@@ -7151,7 +7178,7 @@ function nextOrder() {
   const o = DEL.st.order, drop = dropSnap(o.x, o.z);
   o.dx = drop ? drop.x : o.x; o.dz = drop ? drop.z : o.z;
   clearNavi(); startNavi({ n: orderText(o), x: o.dx, z: o.dz });
-  const m = dropMark(); m.position.set(o.dx, groundH(o.dx, o.dz), o.dz); m.visible = true;
+  const m = dropMark(); m.position.set(o.dx, WV.groundAt(o.dx, o.dz), o.dz); m.visible = true;
   toast(tr('delivOrder', DEL.st.idx + 1, DEL.st.total, orderText(o)), TOAST_S.event);
 }
 function startDelivery(seed) {
@@ -8056,8 +8083,8 @@ function sumoBuildRing(spot) {
   const r = NSUMO.SUMO.radius, n = 96, grp = new THREE.Group(), pos = [], idx = [], line = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, groundH(x, z, -Infinity) + 0.15, z); }
-    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, groundH(x, z, -Infinity) + 0.3, z);
+    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, WV.groundAt(x, z, -Infinity) + 0.15, z); }
+    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, WV.groundAt(x, z, -Infinity) + 0.3, z);
     const a0 = 2 * i, b0 = 2 * i + 1, c0 = 2 * ((i + 1) % n), d0 = c0 + 1;
     idx.push(a0, b0, c0, b0, d0, c0);
   }
@@ -8065,7 +8092,7 @@ function sumoBuildRing(spot) {
   const edge = new THREE.BufferGeometry(); edge.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
   grp.add(new THREE.Mesh(strip, cpMat), new THREE.LineLoop(edge, new THREE.LineBasicMaterial({ color: 0xffc61a })));
   const tex = makeTex(256, 128, (g, w, h) => { g.fillStyle = '#16202c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffc61a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffc61a'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr('sumoSign'), w / 2, h / 2 + 4); }, { alpha: true });
-  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = groundH(x, z, -Infinity);
+  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = WV.groundAt(x, z, -Infinity);
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), new THREE.MeshLambertMaterial({ color: 0x555b66 })); post.position.y = 1.7;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); board.position.y = 4;
   sign.add(post, board); sign.position.set(x, y, z); grp.add(sign);
@@ -8880,19 +8907,19 @@ function boardDepot(id) {
   const name = vehicleText(tr, id, 'name');
   if (FOOT.on) endFoot();
   selectVehicle(id);
-  P.x = slot.x; P.z = slot.z; P.th = slot.th; P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, -Infinity);
+  P.x = slot.x; P.z = slot.z; P.th = slot.th; P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, -Infinity);
   WHEEL_STATE.yaw = 0; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow();
   if (R.state === 'racing' || R.state === 'armed') R.swapped = true;
   toast(tr('depotIn', name));
 }
 // ---------- #1430: the Super Cub at Flugplatz Schupfart -- board with E on the apron, fly, land; a crash puts it back on its stand ----------
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
-function planeGround(x, z) { return skyGroundH(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+function planeGround(x, z) { return WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
 // #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
 function runwayMaterial() {
   const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
   m.vertexColors = true; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
-  if (m.map) m.color.copy(groundCol(terrainH(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
+  if (m.map) m.color.copy(groundCol(WV.heightAt(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
   return m;
 }
 function buildPlane() {
@@ -8900,9 +8927,9 @@ function buildPlane() {
   // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
   // applyStyle('original') at the end of the load swaps in runwayMaterial() before the first frame renders (the loop starts after it)
   const stripMat = new THREE.MeshLambertMaterial();
-  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z), (x, z) => [(x - TGRID.x0) / 20, (TGRID.z0 + TGRID.GD - z) / 20], stripMat);
+  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => WV.heightAt(x, z), (x, z) => [(x - WV.grid.x0) / 20, (WV.grid.z0 + WV.grid.GD - z) / 20], stripMat);
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
-  drawPlane(planeStart(PLANE_STAND, terrainH(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
+  drawPlane(planeStart(PLANE_STAND, WV.heightAt(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
 }
 function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
@@ -8948,7 +8975,7 @@ function stepPlaneMode(dt) {
     if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
   }
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
-  if (planeHits(gridQuery(OBB_GRID, s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
+  if (planeHits(WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
     if (!s.ground || s.v > 8) { planeCrash(); return; }
     PLANE.st = { ...s, x: prev.x, z: prev.z, v: 0 };   // a slow nudge on the ground just stops
   }
@@ -9026,7 +9053,7 @@ function cloneStageVehicle(id, paint, remote) {
 function buildDepotSlot(s) {
   const def = VEHICLES[s.id];
   const { mesh, paint } = cloneStageVehicle(s.id, paintOnSelect(def, 'navy', false, 'navy', def));
-  mesh.position.set(s.x, groundH(s.x, s.z, -Infinity), s.z);
+  mesh.position.set(s.x, WV.groundAt(s.x, s.z, -Infinity), s.z);
   mesh.rotation.set(0, -s.th, 0);
   mesh.visible = s.id !== CHOICE.id && Math.hypot(P.x - DEPOT.x, P.z - DEPOT.z) < DEPOT.show;
   scene.add(mesh);
@@ -9057,7 +9084,7 @@ function placeDepot() {
   DEPOT_S.boxMats = DEPOT_S.slots.map((s, i) => {
     const k = kindOf(s), h = k === 'long' ? DEPOT.boxHLong : DEPOT.boxH;
     const cx = s.x - Math.cos(s.th) * s.off, cz = s.z - Math.sin(s.th) * s.off;   // #1103: the cover lies over the whole footprint, trailer included; the origin stands `off` ahead of its middle
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(cx, groundH(cx, cz, -Infinity), cz),
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(cx, WV.groundAt(cx, cz, -Infinity), cz),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -s.th, 0)), new THREE.Vector3(s.span, h, s.w));
     DEPOT_S.boxAt[i] = [k, next[k]++];
     boxes[k].setMatrixAt(DEPOT_S.boxAt[i][1], m);
@@ -9385,7 +9412,7 @@ const TTV = { open: false, from: 'world', view: 'stop', uic: null, name: '', lin
 // the stop whose board is in reach: on foot the walker's own reach, in the car further out but only while nearly standing
 function stopNear() {
   if (ERA.on) return null;   // #1242: no stop stands in 1952, so no board is ever in reach
-  if (!POSTAUTO.ready || TRAIN.on || FLY.on || WRECK_S.on || !LEVELS.isSurface()) return null;
+  if (!POSTAUTO.ready || TRAIN.on || FLY.on || WRECK_S.on || !WV.levels.isSurface()) return null;
   if (FOOT.on) return INT.indoors ? null : stopInReach(POSTAUTO.stops, P.x, P.z, TIMETABLE.reachFoot);
   if (Math.hypot(P.vx, P.vz) >= TIMETABLE.reachSpeed) return null;
   return stopInReach(POSTAUTO.stops, P.x, P.z, TIMETABLE.reachCar);
@@ -9556,7 +9583,7 @@ addEventListener('resize', readMapScale);
 const MAP_NAMES = L ? minimapNames(REGION.villages, L.anchors.labels) : [];
 const MOTORWAY_LABELS = L && REGION.motorwayRef ? motorwayLabelSpots(ROADS).map(s => ({ t: REGION.motorwayRef, x: s.x, z: s.z })) : [];   // #226
 // #1063: the terrain tint is the map's only raster -- 4 px cells, smoothed when drawn into the cache; repainted by toggleEra()
-function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
+function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && WV.roofedAt(x, z) ? WV.coarseHeightAt(x, z) : WV.heightAt(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
 paintMapShade();   // #530: also repainted by toggleEra()
 // #1063: the scene as vectors at cache resolution -- base map px through cp(), line widths in screen px (they keep their
 // true world width once wider than the floor), features outside the cache rect skipped by a bbox computed once
@@ -9591,7 +9618,7 @@ const mapToWorld = (px, py) => { const v = mapView(), bx = (px - MW / 2) / v.z +
 function stepMapZoom(dir) { MAP.zoom = ZOOMS[clamp(ZOOMS.indexOf(MAP.zoom) + dir, 0, ZOOMS.length - 1)]; renderMapZoom(); }
 function renderMapZoom() { $('mapzoom').textContent = (MAP.full ? MAP.fz : MAP.zoom) + '×'; }
 // #77: hold Tab = full map; #br gets the class `full` (CSS centres and enlarges it), only on a change
-function setFullMap(full) { if (full === MAP.full || (full && !LEVELS.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = MW / 2; MAP.fy = MH / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
+function setFullMap(full) { if (full === MAP.full || (full && !WV.levels.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = MW / 2; MAP.fy = MH / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
 function wheelStep(e, dir) {
   if (!MAP.full) return stepMapZoom(dir);
   const r = mapC.getBoundingClientRect(), v = zoomAt(mapView(), dir, (e.clientX - r.left) * MW / r.width, (e.clientY - r.top) * MH / r.height, MW, MH, ZOOMS);
@@ -9612,7 +9639,7 @@ const BEAM = { ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), t: 0, tapT:
 const BEAM_ROLES = ['grass', 'field', 'meadow', 'road', 'roadOsm', 'roadPlain'];
 const beamAllowed = () => $('overlay').hidden && $('jump').hidden && $('help').hidden && !BORDERINFO.open && !TTV.open && !PAUSE.on && !CARSEL.on && !FLY.on;   /* #403: on foot too -- beaming lands through resetCar, which ends the walk */
 function beamPick(cx, cy) { BEAM.ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); BEAM.ray.setFromCamera(BEAM.ndc, camera); BEAM.ray.far = 4000; const hit = BEAM.ray.intersectObjects(BEAM_ROLES.map(r => MESH[r]).filter(Boolean), false)[0]; return hit ? { x: hit.point.x, z: hit.point.z } : null; }
-function spotBlocked(x, z) { const keep = [P.x, P.z, P.vx, P.vz, P.dmg, P.y]; P.x = x; P.z = z; P.y = groundH(x, z, -Infinity); P.vx = P.vz = 0; collide(carRadius()); const pushed = Math.hypot(P.x - x, P.z - z) > 0.05; [P.x, P.z, P.vx, P.vz, P.dmg, P.y] = keep; return pushed || waterLevelAt(x, z, 1e4) !== null; }
+function spotBlocked(x, z) { const keep = [P.x, P.z, P.vx, P.vz, P.dmg, P.y]; P.x = x; P.z = z; P.y = WV.groundAt(x, z, -Infinity); P.vx = P.vz = 0; collide(carRadius()); const pushed = Math.hypot(P.x - x, P.z - z) > 0.05; [P.x, P.z, P.vx, P.vz, P.dmg, P.y] = keep; return pushed || WV.waterLevelAt(x, z, 1e4) !== null; }
 function beamTo(cx, cy) { if (!beamAllowed() || performance.now() - BEAM.t < 500) return; BEAM.t = performance.now(); const hit = beamPick(cx, cy), spot = hit && beamSpot(hit.x, hit.z, { blocked: spotBlocked, nearestRoad: nearestJumpable }); BEAM.last = spot; if (!spot) { toast(tr('beamNone')); return; } placeOnRoad(spot.x, spot.z, spot.th ?? P.th, tr('beamed')); }
 $('gl').addEventListener('dblclick', e => borderOrBeam(e.clientX, e.clientY));
 // #202: on foot a click on the landscape grabs the mouse for looking around, a second click lets it go (no pause); the browser lets it go on Esc (and Chrome keeps that
@@ -9754,9 +9781,9 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
   ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
-  if (!FLY.on && LEVELS.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
+  if (!FLY.on && WV.levels.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
-  if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
+  if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && WV.levels.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
   paintMapShade(); MAPBASE.ver++;   // the minimap drops the hidden buildings and roads
@@ -9866,7 +9893,7 @@ function drawPostautoPanel() {
 // follow mode (A2): the camera becomes the bus's chase cam, the car and the game state stay untouched. Only the surface
 // can start it (A9) -- below ground the rows still list, the click is ignored.
 function startFollow(key) {
-  if (!LEVELS.isSurface() || !POSTAUTO.buses.some((b) => b.key === key && b.phase !== 'done')) return;
+  if (!WV.levels.isSurface() || !POSTAUTO.buses.some((b) => b.key === key && b.phase !== 'done')) return;
   POSTAUTO.follow = key;
   $('debugpaback').hidden = false;
 }
@@ -9889,12 +9916,12 @@ $('debugpawall').addEventListener('click', (e) => { PACLOCK = wallClock(); PA_SP
 PA_SPEED_SEL.addEventListener('change', (e) => { PACLOCK = setFactor(PACLOCK, parseFactor(e.currentTarget.value), simNow(), zurichSeconds(new Date())); syncClockUrl(); e.currentTarget.blur(); });
 // building heights (data h, +rh, hsrc) over the buildings within 60 m: own grid, sprite pool and LRU, built like the house numbers (LABELS)
 const DEBUG_H = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [] };
-if (L) for (const it of heightLabels(L.buildings)) { const g = terrainH(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }
+if (L) for (const it of heightLabels(L.buildings)) { const g = WV.heightAt(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }
 for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(); s.scale.set(6.4, 1.2, 1); s.renderOrder = 10; s.visible = false; DEBUG_H.pool.push(s); scene.add(s); }
 function debugMat(t) { let m = DEBUG_H.mat.get(t); if (m) DEBUG_H.mat.delete(t); else m = new THREE.SpriteMaterial({ map: textTex(t, 512, 96, 'rgba(14,30,8,.85)', '#b6ff7a', '700 56px "Barlow Condensed", sans-serif', '#b6ff7a'), depthWrite: false, depthTest: false }); DEBUG_H.mat.set(t, m); return m; }
 function trimDebugMats() { const inUse = new Set(DEBUG_H.pool.filter(s => s.visible).map(s => s.material)); for (const [t, m] of DEBUG_H.mat) { if (DEBUG_H.mat.size <= DEBUG_H.cap) return; if (inUse.has(m)) continue; DEBUG_H.mat.delete(t); m.map.dispose(); m.dispose(); } }
 debugLayer({
-  tick(x, z) { if (!LEVELS.isSurface()) { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; return; } DEBUG_H.shown = pickLabels(gridQuery(DEBUG_H.grid, x, z, 60), x, z, 60, 40); DEBUG_H.pool.forEach((s, i) => { const it = DEBUG_H.shown[i]; s.visible = !!it; if (it) { s.material = debugMat(it.t); s.position.set(it.x, it.y, it.z); } }); trimDebugMats(); },
+  tick(x, z) { if (!WV.levels.isSurface()) { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; return; } DEBUG_H.shown = pickLabels(gridQuery(DEBUG_H.grid, x, z, 60), x, z, 60, 40); DEBUG_H.pool.forEach((s, i) => { const it = DEBUG_H.shown[i]; s.visible = !!it; if (it) { s.material = debugMat(it.t); s.position.set(it.x, it.y, it.z); } }); trimDebugMats(); },
   hide() { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; },
 });
 // #70: a label over a tall building close to the camera would leave the top of the screen: every frame, lower each shown label from its roof-top it.y to NDC y 0.8 (debug.js clampLabelY). hud runs before render, so refresh the view matrix first.
@@ -9903,7 +9930,7 @@ function clampDebugHeights() { if (!DEBUG.on) return; camera.updateMatrixWorld()
 debugSection(() => positionLines(debugPosition(L && L.origin, P.x, P.z), P.y, bearing()));
 debugSection(() => buildingLines(DEBUG_H.shown[0]));
 debugSection(() => [sizeLine(CAR_SIZE)]);   // #124: the size measured at build time
-debugSection(() => mapLines(TGRID.GW, TGRID.GD));   // #124
+debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
@@ -9953,7 +9980,7 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
@@ -10173,7 +10200,7 @@ function jumpBelow(id, s, label) {
   const g = ringOf(id); if (!g) return;
   ringBuild(g);   // registers the ring's and its rooms' levels, so LEVELS.set(id) finds them
   if (isRoomLevel(id)) { const k = roomIndex(id); ensureRoom(k); if (ROOM.layouts[k].object && !modelState(k).started) loadModel(k); }   // loadModel(0) is what loadEiffel calls
-  placeOnRoad(s.x, s.z, s.th, label); LIFT_RIDE.place(g.stop); LEVELS.set(id); P.y = g.y; P.safe = [s.x, s.z, s.th]; resetCar();
+  placeOnRoad(s.x, s.z, s.th, label); LIFT_RIDE.place(g.stop); WV.levels.set(id); P.y = g.y; P.safe = [s.x, s.z, s.th]; resetCar();
   camPos.set(s.x - Math.cos(s.th) * 12, P.y + 4, s.z - Math.sin(s.th) * 12); camera.position.copy(camPos); restShadow();
 }
 function testhubRegister(hub) {
@@ -10209,7 +10236,7 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // plain day look -- mid-fade or below ground the look is not ours to flip; the programs then compile on first sight as before.
 function compileLooks(root) {
   if (!LOOKS_READY) return;
-  const flip = CAVE_MODE.group && !CAVE_MODE.on && CAVE_MODE.k === 0 && LEVELS.isSurface();
+  const flip = CAVE_MODE.group && !CAVE_MODE.on && CAVE_MODE.k === 0 && WV.levels.isSurface();
   try {
     if (flip) setCave(true, 1);
     renderer.compile(root, camera, scene);
@@ -10264,7 +10291,7 @@ window.__mm.tick = (dt, opts = {}) => {
   frame(dt);
   return opts.grab ? $('gl').toDataURL(opts.grab === 'jpeg' ? 'image/jpeg' : 'image/png', 0.95) : null;
 };
-{ const sy = groundH(START.x, START.z); P.y = sy; camera.position.set(START.x + 14, sy + 5, START.z + 4); camPos.copy(camera.position); camera.lookAt(START.x, sy + 1, START.z); car.position.set(START.x, sy, START.z); car.rotation.y = -START.th; restShadow(); }
+{ const sy = WV.groundAt(START.x, START.z); P.y = sy; camera.position.set(START.x + 14, sy + 5, START.z + 4); camPos.copy(camera.position); camera.lookAt(START.x, sy + 1, START.z); car.position.set(START.x, sy, START.z); car.rotation.y = -START.th; restShadow(); }
 if (REGION_FALLBACK) toast(tr('regionMissing', REGION_FALLBACK), TOAST_S.event);   // #127: ?region= named a region without data
 loadPostauto();   // #500: the timetable loads in the background, never blocking play
 // #712: routes first (busPose needs them), then one stop per distinct point, laid out clear of every bus that stands there.
@@ -10305,7 +10332,7 @@ const STATS = { lastMode: null, vehicle: createChangeReporter({ name: 'vehicle',
 function trackModeStart(mode) { STATS.vehicle.flush(); umamiTrack('mode-start', { ...modeData(mode, MODES, STATS.lastMode), ...regionData(REGION), vehicle: CHOICE.id }); STATS.lastMode = mode; }
 function trackModeEnd(outcome) { umamiTrack('mode-end', modeEndData({ mode: R.mode, outcome, seconds: R.t }, MODES)); }
 umamiTrack('game-ready', { ...regionData(REGION), lang: window.GG_LANG || 'en', vehicle: CHOICE.id, vehicle_source: vehicleSource(location.search, (() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })(), vehicleIds()), mode: SHOWN.mode, touch: matchMedia('(pointer: coarse)').matches ? 'yes' : 'no' });
-setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.id, now); STATS.activity.update(activityOf({ train: TRAIN.on, level: LEVELS.id, indoors: INT.indoors, house: INT.house, foot: FOOT.on, fly: FLY.on }), now); STATS.hideout.see(LEVELS.id, RINGS); STATS.play.tick(now, !document.hidden); }, 1000);
+setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.id, now); STATS.activity.update(activityOf({ train: TRAIN.on, level: WV.levels.id, indoors: INT.indoors, house: INT.house, foot: FOOT.on, fly: FLY.on }), now); STATS.hideout.see(WV.levels.id, RINGS); STATS.play.tick(now, !document.hidden); }, 1000);
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => STATS.play.input(performance.now()), { passive: true, capture: true });   // #1365: input keeps the play clock running
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
 endLoading();

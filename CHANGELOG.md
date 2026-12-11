@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-11 01:48` **Zürich PoC**: **parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.
+
 - `2026-12-11 00:22` **Zürich PoC**: while you **fly** (<kbd>F</kbd>) the parked car's **engine sound** now fades out; it comes back when you land.
 
 - `2026-12-10 22:59` **Zürich PoC**: **flat roofs** are no longer tile-red but grey gravel, sheet metal, bitumen or greened, and the pitched roofs are a calmer mix of brown, greyed and dark tiles with **red as one tone among several**.
@@ -22,7 +24,17 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
+- `2026-12-11 02:02` **Zürich PoC**: <kbd>J</kbd> now lists **all 22 landmarks** (new: **Kunsthaus**, Kunsthaus Erweiterungsbau, **Wasserkirche**, Helmhaus, Kongresshaus und Tonhalle, Schauspielhaus Pfauen, Kirche Enge, Liebfrauenkirche, Sternwarte Urania) next to the 32 stations.
+
+- `2026-12-11 01:20` **Zürich PoC**: zoom the big **map** (<kbd>M</kbd> or <kbd>Tab</kbd>) with the **mouse wheel**, around the pointer, up to 8 times; closing the map resets the zoom. The minimap is unchanged.
+
 - `2026-12-10 23:09` In the **cockpit** views of the car and the **Super Cub** you can now **look around**: hold the mouse button and drag (on a phone: swipe) and the view turns left, right, up and down; let go and it glides back to the front. <kbd>F1</kbd> lists it as <kbd>Drag</kbd>: look around.
+- `2026-12-11 01:20` **Zürich PoC**: zoom the big **map** (<kbd>M</kbd> or <kbd>Tab</kbd>) with the **mouse wheel**, around the pointer, up to 8 times; closing the map resets the zoom. The minimap is unchanged.
+
+- `2026-12-11 01:05` **Zürich PoC**: <kbd>J</kbd> now works while you **fly**: the **flying camera** goes to the chosen place and starts its climb there, the parked car stays where it was.
+
+- `2026-12-11 00:41` Hold <kbd>B</kbd> while **flying** in the **Zürich PoC** to **look back**; release and the camera swings round again.
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
 
@@ -37,6 +49,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Fixed
 
 - `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.
+- `2026-12-11 00:33` **Zürich PoC**: forest trees no longer grow **through houses**: a house in the woods stands in a small **clearing**, no fir sticks out of its roof or leans against its walls.
 - `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
 
 - `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.

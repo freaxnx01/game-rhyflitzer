@@ -2,7 +2,8 @@
 // layer (1200 m of roads, buildings and water around the car, painted from the loaded tiles and painted again once the car is
 // 300 m off its centre); the big map is one layer of the whole frame, painted once from map.json (fetched when first needed),
 // the global water and the far boxes. North is up (see zuerich-map-math.js).
-import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, rollingLayer } from './zuerich-map-math.js';
+import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, rollingLayer, zoomBoxAt, wheelZoomFactor } from './zuerich-map-math.js';
+import { GREEN_TONES, unpackGreen } from './zuerich-map-green.js';
 
 const ROLLING_SPAN = 1200;      // m the minimap's rolling layer covers, at 1 px per metre
 const ROLLING_RECENTRE = 300;   // m the car may drift from the layer's centre before it is painted again
@@ -14,6 +15,7 @@ const MINI_SPAN = 400;          // m the minimap shows
 const MINI_CSS = 200;           // px
 const COLORS = {
   ground: '#1f2529', water: '#3f78b8', building: '#8a9099', far: '#5d646c', road: '#d9d3c3', roadMinor: '#b9b3a4',
+  green: { meadow: '#34503a', forest: '#2b5233', park: '#3f7a43' },
   car: '#ff5a3c', carEdge: '#ffffff', spot: '#ffd34d', ink: '#e9eef4'
 };
 
@@ -50,6 +52,23 @@ function paintRoads(ctx, roads, layout, pxPerMetre) {
   }
 }
 
+/** #1778: parks, woods and meadows (see zuerich-map-green.js), each area its own fill so its holes cut it and nothing else; one step per `chunk` areas. */
+function* paintGreenSteps(ctx, green, layout, chunk = Infinity) {
+  for (const tone of GREEN_TONES) {
+    const areas = green?.[tone] ?? [];
+    for (let k = 0; k < areas.length; k += chunk) {
+      ctx.fillStyle = COLORS.green[tone];
+      const part = areas.slice(k, k + chunk);
+      for (const area of part) {
+        ctx.beginPath();
+        for (const ring of area.rings) addPath(ctx, ring, layout, true);
+        ctx.fill('evenodd');
+      }
+      yield part.length;
+    }
+  }
+}
+
 function paintBuildings(ctx, buildings, layout) {
   ctx.fillStyle = COLORS.building;
   ctx.beginPath();
@@ -80,6 +99,8 @@ export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK }) {
   const layout = { box: miniView(centre, ROLLING_SPAN), w: ROLLING_SPAN, h: ROLLING_SPAN };
   const reach = ROLLING_SPAN * Math.SQRT1_2;
   clearLayer(ctx, ROLLING_SPAN, ROLLING_SPAN);
+  const green = view.greenNear?.(centre.x, centre.z, reach) ?? {};
+  yield* paintGreenSteps(ctx, green, layout, chunk);
   const rings = view.waterRingsNear(centre.x, centre.z, reach);
   paintWater(ctx, rings, layout);
   yield rings.length;
@@ -176,6 +197,8 @@ export function createBigMapLayer({ frame, view, far, makeLayer = newLayer }) {
     },
     addRoads(map) {
       paints.roads++;
+      [...paintGreenSteps(ctx, unpackGreen(map.green), layout)];   // #1778: under the water again and the roads
+      paintWater(ctx, view.water.flatMap((body) => body.rings), layout);
       paintMapRoads(ctx, map.roads, layout);
     }
   };
@@ -200,6 +223,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   const bigCtx = big.getContext('2d');
   let mode = 'mini';
   let lastCar = { x: 0, z: 0, th: 0 };
+  let shown = frame;  // #1797: the part of the frame the big map shows (the whole frame until the wheel zooms in)
   let full = false;   // Tab held: the map fills the screen, whatever `mode` is
 
   const idleCanvas = () => backCanvases.find((canvas) => canvas.layer !== rollingPaint?.layer);
@@ -285,8 +309,13 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     big.classList.toggle('full', full);
     bigCtx.fillStyle = COLORS.ground;
     bigCtx.fillRect(0, 0, big.width, big.height);
-    bigCtx.drawImage(bigPaint.layer, 0, 0, bigPaint.layout.w, bigPaint.layout.h, ox, oy, mapW, mapH);
-    const mapped = { box: frame, w: mapW, h: mapH };
+    const src = blitRect(shown, bigPaint.layout);
+    bigCtx.drawImage(bigPaint.layer, src.sx, src.sy, src.sw, src.sh, ox, oy, mapW, mapH);
+    const mapped = { box: shown, w: mapW, h: mapH };
+    bigCtx.save();   // zoomed in, spots and the arrow outside the shown part stay out of the margin
+    bigCtx.beginPath();
+    bigCtx.rect(ox, oy, mapW, mapH);
+    bigCtx.clip();
     const at = (x, z) => {
       const p = worldToMap(x, z, mapped);
       return { x: p.x + ox, y: p.y + oy };
@@ -294,12 +323,13 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     for (const spot of spots) drawSpot(spot, at, mapH);
     const p = at(car.x, car.z);
     drawArrow(bigCtx, p.x, p.y, car.th, mapH * 0.014);
+    bigCtx.restore();
     bigCtx.fillStyle = COLORS.ink;
     bigCtx.font = `bold ${Math.round(mapH * 0.03)}px system-ui, sans-serif`;
     bigCtx.textAlign = 'center';
     bigCtx.fillText('N', ox + mapW / 2, oy + mapH * 0.04);
     bigCtx.font = `${Math.round(mapH * 0.02)}px system-ui, sans-serif`;
-    bigCtx.fillText('Doppelklick: hinbeamen', ox + mapW / 2, oy + mapH - mapH * 0.015);
+    bigCtx.fillText('Mausrad: zoomen · Doppelklick: hinbeamen', ox + mapW / 2, oy + mapH - mapH * 0.015);
   }
 
   // the click's offset in the canvas's own CSS pixels (inside its border)
@@ -310,9 +340,19 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
 
   big.addEventListener('dblclick', (event) => {
     const at = offsetIn(big, event);
-    const point = canvasToWorld(at.x, at.y, currentLayout(), { box: frame });
+    const point = canvasToWorld(at.x, at.y, currentLayout(), { box: shown });
     if (point) onBeam(point);
   });
+
+  // #1797: the wheel zooms the big map around the pointer (the minimap stays as it is)
+  big.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const at = offsetIn(big, event);
+    const anchor = canvasToWorld(at.x, at.y, currentLayout(), { box: shown });
+    if (!anchor) return;
+    shown = zoomBoxAt(shown, frame, anchor, wheelZoomFactor(event.deltaY));
+    drawBig(lastCar);
+  }, { passive: false });
 
   mini.addEventListener('dblclick', (event) => {
     const at = offsetIn(mini, event);
@@ -323,6 +363,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   function showOverlay() {
     const open = mode === 'big' || full;
     big.parentElement.classList.toggle('open', open);
+    if (!open) shown = frame;   // #1797: the next time it opens it shows the whole frame again
     if (open) drawBig(lastCar);   // sized and painted at once, not at the next (on a slow renderer much later) frame
   }
 
@@ -343,6 +384,10 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
       full = Boolean(value);
       showOverlay();
       return full;
+    },
+    /** #1797: the world box the big map shows now (the frame when not zoomed). */
+    get shown() {
+      return shown;
     },
     /** car: { x, z, th } */
     draw(car) {

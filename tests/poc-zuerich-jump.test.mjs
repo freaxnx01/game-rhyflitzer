@@ -226,7 +226,8 @@ test('poseFor_station_isTheNearestDrivableRoadPointHeadingTowardsIt', () => {
 const view = viewFromSlice(world);
 
 test('FRAME_LANDMARKS_andPlaces_listTheFrameSpots', () => {
-  assert.deepEqual(FRAME_LANDMARKS.slice(LANDMARKS.length).map((l) => l.name), ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald']);
+  assert.deepEqual(FRAME_LANDMARKS.slice(LANDMARKS.length).map((l) => l.name), ['Prime Tower', 'Mobimo Tower', 'Sihlcity', 'Masoala Regenwald',
+    'Kunsthaus', 'Kunsthaus Erweiterungsbau', 'Sternwarte Urania', 'Wasserkirche', 'Helmhaus', 'Kongresshaus und Tonhalle', 'Schauspielhaus Pfauen', 'Kirche Enge', 'Liebfrauenkirche']);
   assert.deepEqual(FRAME_PLACES.map((p) => p.name), ['Zoo Zürich', 'Hardbrücke', 'Stadion Letzigrund', 'Zürichhorn']);
 });
 
@@ -304,4 +305,32 @@ test('search_altstetten_findsStation', () => {
 
 test('jump_numbersForLimmatquai_include76', () => {
   assert.ok(frameJump.numbersFor('Limmatquai').some((e) => e.label === '76'));
+});
+
+// #1782: every landmark the page draws as a model (assets/landmarks/index.json, buildings by replaces.json) and every station of the
+// frame is in the shipped directory data/jump.json
+const DATA = new URL('../poc/webgpu-zuerich/', import.meta.url);
+const readShipped = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
+
+test('jumpJson_everyModelLandmarkIsAWahrzeichen', () => {
+  const replaces = readShipped('assets/landmarks/replaces.json');
+  const names = readShipped('assets/landmarks/index.json').landmarks;
+  const listed = new Set(readShipped('data/jump.json').entries.filter((e) => e.group === 'Wahrzeichen').map((e) => e.ref.id));
+  const absent = Object.keys(names).filter((key) => !listed.has(replaces[key][0]));
+  assert.deepEqual(absent, [], `landmarks the page draws but J does not list: ${absent.join(', ')}`);
+});
+
+test('jumpJson_everyWahrzeichenHasAPoseAndADistrict', () => {
+  for (const entry of readShipped('data/jump.json').entries.filter((e) => e.group === 'Wahrzeichen')) {
+    assert.ok(entry.pose && Number.isFinite(entry.pose.x) && Number.isFinite(entry.pose.z), entry.label);
+    assert.ok(entry.kreise.length > 0, `${entry.label} has no Kreis`);
+  }
+});
+
+test('jumpJson_everyStationAndLandmarkLiesInsideTheFrame', () => {
+  const { frame } = readShipped('data/index.json');
+  const inFrame = (x, z) => x >= frame.x0 && x <= frame.x1 && z >= frame.z0 && z <= frame.z1;
+  for (const entry of readShipped('data/jump.json').entries.filter((e) => e.group === 'Bahnhöfe' || e.group === 'Wahrzeichen')) {
+    assert.ok(inFrame(entry.pose.x, entry.pose.z), `${entry.label} lies outside the frame`);
+  }
 });

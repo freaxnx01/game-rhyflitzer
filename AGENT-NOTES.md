@@ -25,6 +25,18 @@ be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
 
+## World access goes through WV (#1802)
+
+Every world query a game system makes goes through the injected `WorldView`, the `const WV` created once near the top
+of `game.js`: `WV.heightAt`, `WV.groundAt`, `WV.waterLevelAt`, `WV.bridgeAt`, `WV.levels`, `WV.grid`,
+`WV.roadSegmentsNear`, `WV.collidersNear` and the rest of `WORLD_VIEW_MEMBERS` in `worldview.js`. Only the code between
+`// #1802 world build: begin` and `// #1802 world build: end` — the code that builds the Hochrhein — may name the
+world's own internals (`terrainH`, `groundH`, `onBridge`, `LEVELS`, `TGRID`, `ROAD_GRID`, `OBB_GRID` …); a root module
+that needs a query takes it as a dependency and gets a `WV` member passed in. `tests/worldaccess.test.mjs` guards this
+line by line (comments are blanked out first, so prose may still name a query), and `tests/test_world_fingerprint.py`
+is the identity gate: its baselines are **never** re-recorded to make a refactor green — a diff there is a bug in the
+refactor.
+
 ## CI runners (#1566)
 
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
@@ -42,5 +54,7 @@ Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs f
 ## Hardware-bound Zürich PoC checks are local only (#1551)
 
 The Zürich PoC's fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`) and every WebGPU-backend test in `tests/test_poc_webgpu_zuerich*.py` depend on the GPU browser's hardware (a real WebGPU adapter, the Vega 11 the fps baseline was measured on), not on the code. They run only with **`PW_GPU_LOCAL_CHECKS=1`**, which is exported by the local direnv (`public/.envrc`) and not set on the CI runners, so the CI GPU pool skips them with a reason naming the variable. Run them by hand on the GPU browser before a change to the Zürich renderer or streamer lands.
+
+The R1 look gate `tests/test_r1_look.py` (#1803) is hardware-bound the same way: its baselines `tests/r1_look/*.png` are the local GPU browser's frames, so it runs only with `PW_GPU_LOCAL_CHECKS=1` and the CI pool skips it. Run it by hand on the GPU browser for every Rhyflitzer 2 phase 1/2 PR; if `PW_CDP_FALLBACKS` switched to another GPU browser, a red result is a GPU difference first.
 
 `test_teleport_zoo_then_altstetten` is `xfail(strict=False)` until #1748 (GC pauses after a teleport): XFAIL or XPASS are both fine, its assertions are unchanged.

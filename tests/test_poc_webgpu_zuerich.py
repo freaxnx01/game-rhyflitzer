@@ -802,6 +802,24 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
     assert errors == []
 
 
+def test_j_lists_every_model_landmark_and_jumps_to_one_that_was_missing(poc_page):
+    """#1782: the landmarks the page draws as models are all in the J directory (data/jump.json); a newly listed one can be picked."""
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    replaces = json.loads((ROOT / "poc/webgpu-zuerich/assets/landmarks/replaces.json").read_text(encoding="utf-8"))
+    listed = poc_page.evaluate("window.__poc.jump.index.entries.filter((e) => e.group === 'Wahrzeichen').map((e) => e.ref.id)")
+    assert [key for key, ids in replaces.items() if ids[0] not in listed] == []
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("Wasserkirche")
+    assert "Wasserkirche" in poc_page.locator("#jump-list li").first.text_content()
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent === 'Wasserkirche'", timeout=300000)
+    pose = jump_pose("Wasserkirche")
+    moved = poc_page.evaluate("window.__poc.state().position")
+    assert math.hypot(moved["x"] - pose["x"], moved["z"] - pose["z"]) < 30, (moved, pose)
+    assert errors == []
+
+
 def test_j_street_and_number_in_one_go_jumps_straight_to_the_house(poc_page):
     errors = watch_console_errors(poc_page)
     open_jump_page(poc_page)
@@ -1206,6 +1224,122 @@ def test_b_looks_back_while_held(poc_page):
     poc_page.wait_for_timeout(15000)
     assert poc_page.evaluate(look_back) is False
     poc_page.keyboard.up("KeyB")
+    assert errors == []
+
+
+def grass_park_points(count=60):
+    """#1778: points inside the biggest grass parks of the tile files (data the page draws green), spread over a handful of parks."""
+    parks = []
+    for path in sorted((DATA_DIR / "tiles").glob("*.json")):
+        parks += [p for p in json.loads(path.read_text(encoding="utf-8"))["parks"] if p.get("ground") == "grass"]
+
+    def inside(x, z, ring):
+        hit = False
+        for k in range(len(ring)):
+            (ax, az), (bx, bz) = ring[k - 1], ring[k]
+            if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+                hit = not hit
+        return hit
+
+    def span(park):
+        xs, zs = [q[0] for q in park["ring"]], [q[1] for q in park["ring"]]
+        return (max(xs) - min(xs)) * (max(zs) - min(zs))
+
+    points = []
+    for park in sorted(parks, key=span, reverse=True)[:6]:
+        xs, zs = [q[0] for q in park["ring"]], [q[1] for q in park["ring"]]
+        for a in range(8):
+            for b in range(8):
+                x, z = min(xs) + (max(xs) - min(xs)) * (a + 0.5) / 8, min(zs) + (max(zs) - min(zs)) * (b + 0.5) / 8
+                if inside(x, z, park["ring"]) and not any(inside(x, z, hole) for hole in park.get("holes", [])):
+                    points.append([x, z])
+    return points[:count]
+
+
+def test_big_map_draws_parks_green(poc_page):
+    """#1778: the grass parks of the tile data show green on the big map (map.json carries them for the whole frame)."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    frame = tile_index()["frame"]
+    points = grass_park_points()
+    assert points, "the tile data has grass parks"
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    count = """({ frame, points }) => {
+        const canvas = document.getElementById('map-big');
+        const ctx = canvas.getContext('2d');
+        let green = 0;
+        for (const [x, z] of points) {
+            const px = Math.round((x - frame.x0) / (frame.x1 - frame.x0) * canvas.width);
+            const py = Math.round((z - frame.z0) / (frame.z1 - frame.z0) * canvas.height);
+            const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+            if (g > r + 15 && g > b + 15) green++;
+        }
+        return green;
+    }"""
+    poc_page.wait_for_function(f"(arg) => ({count})(arg) > 0", arg={"frame": frame, "points": points}, timeout=60000)
+    assert poc_page.evaluate(count, {"frame": frame, "points": points}) >= len(points) // 3
+    poc_page.keyboard.press("KeyM")
+    assert errors == []
+
+
+def test_big_map_zooms_with_the_wheel_and_resets_when_closed(poc_page):
+    """#1797: the wheel zooms the M map around the pointer; the minimap ignores it; closing resets the zoom."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    width = "() => { const s = window.__poc.state().mapShown; return s.x1 - s.x0; }"
+    whole = poc_page.evaluate(width)
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+    centre = (box[0] + box[2] / 2, box[1] + box[3] / 2)
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(whole) => ({width})() < whole * 0.7", arg=whole, timeout=60000)
+    poc_page.mouse.wheel(0, 100000)
+    poc_page.wait_for_function(f"(whole) => Math.abs(({width})() - whole) < 1", arg=whole, timeout=60000)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(whole) => ({width})() < whole * 0.7", arg=whole, timeout=60000)
+    poc_page.keyboard.press("KeyM")
+    poc_page.keyboard.press("KeyM")
+    assert abs(poc_page.evaluate(width) - whole) < 1
+    assert errors == []
+
+
+def test_j_jumps_the_flying_camera_and_leaves_the_car_parked(poc_page):
+    """#1781: J while flying moves the flying camera to the chosen entry; the parked car stays where it was."""
+    errors = watch_console_errors(poc_page)
+    zoo = jump_pose("Zoo Zürich")
+    state = open_jump_page(poc_page)
+    parked = state["position"]
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().fly === true", timeout=30000)
+    poc_page.keyboard.press("KeyJ")
+    assert poc_page.is_visible("#jump")
+    poc_page.keyboard.type("Zoo Zürich")
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent.startsWith('Zoo')", timeout=300000)
+    eye = poc_page.evaluate("window.__poc.state().eye")
+    assert math.hypot(eye["x"] - zoo["x"], eye["z"] - zoo["z"]) < 60, (eye, zoo)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["fly"] is True
+    assert abs(state["position"]["x"] - parked["x"]) < 0.5 and abs(state["position"]["z"] - parked["z"]) < 0.5   # the car stayed parked
+    poc_page.keyboard.press("KeyF")
+    assert errors == []
+
+
+def test_b_looks_back_while_flying(poc_page):
+    """#1780: holding B turns the flying camera round; releasing returns it. The car does not look back."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().fly === true", timeout=30000)
+    look_back = "window.__poc.state().lookBack"
+    poc_page.keyboard.down("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === true", timeout=120000)
+    poc_page.keyboard.up("KeyB")
+    poc_page.wait_for_function(f"() => {look_back} === false", timeout=120000)
+    poc_page.keyboard.press("KeyF")
     assert errors == []
 
 

@@ -383,7 +383,8 @@ async function initApp() {
   const anyFailed = (ids) => streamer.stats().failed.some((id) => ids.includes(id));
   function place(poseAt) {
     const pose = poseAt();
-    if (pose) car.setPose(pose);
+    if (pose && flight.on) flight.moveTo(pose);   // #1781: flying, the camera goes there; the car stays parked
+    else if (pose) car.setPose(pose);
     return pose ?? null;
   }
   function teleport(target, poseAt = () => target) {
@@ -934,12 +935,13 @@ async function initApp() {
         speedKmh: car.speedKmh,
         map: maps.mode,
         mapFull: maps.full,
+        mapShown: maps.shown,
         audio: sound.state,
         engineMuted: sound.muted,
         debug: debug.on,
         debugBuilding: debug.on ? debug.building.id : null,
         debugMark: debug.building,
-        lookBack: car.lookBack
+        lookBack: car.lookBack || flight.lookBack
       };
     }
   };
@@ -1004,7 +1006,7 @@ async function initApp() {
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
     car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1));
     patrol.observe(dt);
-    if (flight.on) flight.applyCamera(camera, dt);
+    if (flight.on) flight.applyCamera(camera, dt, input);
     else car.applyCamera(camera, dt);
     if (heldView) {
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);

@@ -9,7 +9,9 @@ import { FIXTURE_GRID, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-gri
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
-import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
+import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH, forestTreeShape, TREE_WALL_GAP } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
+import { TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
@@ -659,6 +661,54 @@ for (const id of ['14_1', '10_0', densestParkTile()]) {
     assert.ok(count >= placed / STEP_WORK.tree, `${id}: ${count} steps for ${placed} tree units`);
   });
 }
+
+// #1786: a forest tree keeps its crown clear of every house: its own tile's and the other tiles' outlines in treeKeepOut.
+function wallDistance(x, z, ring) {
+  let best = Infinity;
+  for (let k = 0; k < ring.length; k++) {
+    const [ax, az] = ring[k];
+    const [bx, bz] = ring[(k + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return best;
+}
+
+function assertClear(spots, rings, label) {
+  for (const { x, z } of spots) {
+    const clearance = forestTreeShape(x, z).radius + TREE_WALL_GAP;
+    for (const ring of rings) {
+      assert.ok(!pointInRing(x, z, ring), `${label}: tree at ${x.toFixed(1)}, ${z.toFixed(1)} inside a house`);
+      assert.ok(wallDistance(x, z, ring) >= clearance, `${label}: tree at ${x.toFixed(1)}, ${z.toFixed(1)} ${wallDistance(x, z, ring).toFixed(1)} m from a wall`);
+    }
+  }
+}
+
+test('trees_keepClearOfOwnAndForeignHouses', () => {
+  const house = [[80, 80], [120, 80], [120, 120], [80, 120]];
+  const foreign = [[190, -20], [230, -20], [230, 20], [190, 20]];
+  const forest = { ring: [[0, 0], [200, 0], [200, 200], [0, 200]] };
+  const tile = { id: '7_7', box: { x0: 0, x1: 200, z0: 0, z1: 200 }, data: { forests: [forest], buildings: [{ ring: house }], treeKeepOut: [foreign] } };
+  const spots = treeSpots(tile);
+  const bare = treeSpots({ ...tile, data: { forests: [forest], buildings: [] } });
+  assert.ok(spots.length > 100 && spots.length < bare.length, `${spots.length} trees, ${bare.length} without the houses`);
+  assertClear(spots, [house, foreign], 'synthetic');
+});
+
+test('trees_widestCrownFitsTheCutReach', () => {
+  let widest = 0;
+  for (let k = 0; k < 2000; k++) widest = Math.max(widest, forestTreeShape(k * 3.7, k * 1.3).radius);
+  assert.ok(widest + TREE_WALL_GAP <= TREE_KEEP_OUT_REACH, `${widest} m crown`);
+});
+
+// The tester's house in the forest (Weiherholzstrasse 201, bldg 58743743): a fir stood in its roof.
+test('trees_15_5_houseInTheForestHasNoTreeInIt', () => {
+  const tile = realTree('15_5');
+  const house = tile.data.buildings.find((building) => building.id === 58743743);
+  assert.ok(house, 'bldg 58743743 is homed in 15_5');
+  assertClear(treeSpots(tile), tile.data.buildings.map((building) => building.ring).concat(tile.data.treeKeepOut ?? []), '15_5');
+});
 
 test('disposeTile_freesTreeInstances', () => {
   const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0);

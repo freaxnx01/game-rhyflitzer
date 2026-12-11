@@ -19,6 +19,13 @@ export function takeOff({ x, z, y, th }, groundAt) {
   return heliStart(x, z, y, th, groundAt(x, z));
 }
 
+/** #1781: the flight state after a jump (J) to `pose` ({ x, z, th? }): the take-off state on the ground there, kept inside the box. */
+export function flyTo(pose, groundAt, box = SLICE, th = 0) {
+  const x = clamp(pose.x, box.x0 + FLY_INSET, box.x1 - FLY_INSET);
+  const z = clamp(pose.z, box.z0 + FLY_INSET, box.z1 - FLY_INSET);
+  return takeOff({ x, z, y: groundAt(x, z), th: Number.isFinite(pose.th) ? pose.th : th }, groundAt);
+}
+
 /** One step of the flight: the game's stepHeli over the terrain (floor = ground + clearance), then the slice bounds. */
 export function flyStep(state, down, dt, groundAt, box = SLICE) {
   const ground = groundAt(state.x, state.z);

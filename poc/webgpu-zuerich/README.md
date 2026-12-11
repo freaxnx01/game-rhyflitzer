@@ -25,7 +25,7 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
   climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
   keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
-  minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
+  minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. Hold B to look back while flying (#1780, the camera turns 180 degrees; `__poc.state().lookBack`). J (or a spot key) while flying moves the flying camera to the target and starts the take-off climb there; the parked car stays (#1781, `flyTo` in `js/zuerich-fly.js`). No
   helicopter model is drawn, and buildings are not obstacles. In flight the sun's shadows reach 700 m plus twice the height over
   the ground (at most 1400 m) instead of the driving 160-420 m (#1784, `js/zuerich-shadow-range.js`): with the driving range the
   shadows ended in the middle of the frame and grew on the houses ahead as the edge swept along.
@@ -43,10 +43,10 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 ## Map
 
 A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
-four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
+four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, green areas (parks and gardens, woods, meadows; `js/zuerich-map-green.js`, #1778), roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
-minimap with the rest of the overlay.
+minimap with the rest of the overlay. The mouse wheel zooms the big map around the pointer (#1797, up to 8x, `zoomBoxAt` in the math module; the layer is 0.25 px/m, so it is soft at 8x; closing the map resets it; `__poc.state().mapShown` is the shown world box). No pinch yet.
 
 ## Sound
 
@@ -99,7 +99,7 @@ wall for the car only while no part of it stands on a deck or a ground road.
 
 ## Landmarks
 
-Nineteen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
 **Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude**, the **Sternwarte Urania**, and from the second
 batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension** (Chipperfield), the **Rathaus**, the
 **Wasserkirche**, the **Helmhaus**, **Kongresshaus and Tonhalle** (one object), the **Schauspielhaus Pfauen**, the **Kirche
@@ -249,11 +249,11 @@ The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of 
 | `data/index.json` | grid, totals, which tiles exist |
 | `data/meta.json` | frame, origin, base height |
 | `data/global.json` | what belongs to no single tile (the water, the global lists) |
-| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots |
+| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots; a forest tile also `treeKeepOut`, the outlines of other tiles' houses within 7 m of its box (#1786) |
 | `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
 | `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
 | `data/far.json` | every building as a grey box, per tile (the far city) |
-| `data/map.json` | the map (M): roads, water, rails, parks of the **whole frame** |
+| `data/map.json` | the map (M): roads and the green areas (`green`: grass parks and gardens, woods, meadow fields; #1778) of the **whole frame** |
 | `data/jump.json` | the jump directory (J); fetched on the first `J` (or `__poc.jump.load()`), not with the frame |
 | `data/facade-params.json` | the facade rules' parameters |
 
