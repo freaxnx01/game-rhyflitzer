@@ -317,9 +317,10 @@ export function checkRoof(house, mode, limits = WEBGPU_LIMITS) {
 }
 
 /**
- * #1547: the car's body partly in the ground. Its four corners (the capsule's ends and sides, bulldog.js) at the height of the
- * wheels' contact, turned by the body's pitch (nose up positive) and roll (right side down positive) as zuerich-car.js tilts it,
- * against the drawn ground: a finding when one is more than THRESHOLDS.sinking under it. `car` is { x, z, y, th, pitch, roll }.
+ * #1547: the car's body partly in the ground. Its four corners (the capsule's ends and sides, bulldog.js), turned by the body's
+ * pitch (nose up positive) and roll (right side down positive) as zuerich-car.js tilts it, against the drawn ground: a finding
+ * when one is more than THRESHOLDS.sinking under it. `car` is { x, z, y, th, pitch, roll }, where `y` is the height the body is
+ * drawn at -- #1864: the wheels' contact plus the ride height (zuerich-body.js RIDE_HEIGHT), as the caller passes it.
  */
 export function checkCarBody({ x, z, y, th, pitch = 0, roll = 0 }, mesh) {
   const fx = Math.cos(th);

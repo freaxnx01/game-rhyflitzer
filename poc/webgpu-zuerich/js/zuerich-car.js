@@ -6,12 +6,11 @@ import { isDebugKey } from '../../../debug.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, meshYaw, MAX_DT } from './zuerich-drive.js';
 import { createCarSim, STEP } from './zuerich-carsim.js';
-import { bodyAngles, PITCH_REACH } from './zuerich-body.js';
+import { bodyAngles, PITCH_REACH, CROSS_REACH, RIDE_HEIGHT } from './zuerich-body.js';
 import { createCarLoader, attachGltfBody } from './poc-car-attach.js';
 import { setLampsLit } from './poc-car.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 
-const DRIVE = { rideHeight: 0.06 };
 const AIR_CLEARANCE = 0.15;     // m: stepCar's `air` threshold
 
 // The car's own lights, in the chassis frame: the headlight pair and where the nose is (bulldog.glb is fitted to
@@ -77,8 +76,9 @@ export function createCar(scene, view, startPose) {
   let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
   const tilt = { pitch: 0, roll: 0 };   // the body's angles as last drawn (#1547: the patrol checks the body's corners with them)
 
-  // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body rolls with the sideways
-  // slip and tips in the air. Only chassisPivot tilts; root (position, yaw), the collision and the camera stay level.
+  // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body rolls with the ground's
+  // cross slope (#1864) and the sideways slip and tips in the air. Only chassisPivot tilts; root (position, yaw), the
+  // collision and the camera stay level.
   function settleBody() {
     const fx = Math.cos(P.th);
     const fz = Math.sin(P.th);
@@ -88,12 +88,15 @@ export function createCar(scene, view, startPose) {
       centre: ground,
       fore: bridges.groundAt(P.x + fx * PITCH_REACH, P.z + fz * PITCH_REACH, P.y),
       aft: bridges.groundAt(P.x - fx * PITCH_REACH, P.z - fz * PITCH_REACH, P.y),
+      // the right-hand side is (-sin th, cos th), so the left one is (sin th, -cos th)
+      left: bridges.groundAt(P.x + fz * CROSS_REACH, P.z - fx * CROSS_REACH, P.y),
+      right: bridges.groundAt(P.x - fz * CROSS_REACH, P.z + fx * CROSS_REACH, P.y),
       vs: P.vx * -fz + P.vz * fx,
       vy: P.vy
     });
     tilt.pitch = pitch;
     tilt.roll = roll;
-    root.position.set(P.x, P.y + DRIVE.rideHeight, P.z);
+    root.position.set(P.x, P.y + RIDE_HEIGHT, P.z);
     root.rotation.set(0, meshYaw(P.th), 0);
     chassisPivot.rotation.x = -pitch;   // the mesh's forward axis is +z, the game's is +x: nose up is a negative turn about x
     chassisPivot.rotation.z = roll;

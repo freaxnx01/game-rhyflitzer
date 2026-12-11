@@ -195,7 +195,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
-  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as drawn (#1547) | 0.25 m |
+  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
@@ -481,8 +481,9 @@ game's (1.25 bounce, speed loss by impact and mass), and `wallYaw` (gain 1, clam
 the wall so a shallow hit glides on instead of sticking. On bridges the water does not count. The crash sound and damage
 of a hit are not ported. The body mesh tilts as at the end of `stepCar`
 (`js/zuerich-body.js`, `bodypitch.js`): the nose follows the ground slope (`atan(slope) * 0.8`, samples 2 m ahead and
-behind, a deck edge or kerb sample is left out), the body rolls with the sideways slip (`-vs * 0.01`) and tips with the
-vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
+behind, a deck edge or kerb sample is left out), the body rolls to the cross slope of the ground (`CROSS_REACH` 1 m
+aside; a kerb sample is left out like the pitch's, 0 in the air, #1864) and with the sideways slip (`-vs * 0.01`), and
+tips with the vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
 collision and camera stay on the chassis. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
 Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.

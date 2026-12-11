@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY_PITCH } from '../bodypitch.js';
-import { bodyAngles, PITCH_GAIN, ROLL_PER_SLIP, AIR_PITCH_PER_VY } from '../poc/webgpu-zuerich/js/zuerich-body.js';
+import { bodyAngles, PITCH_GAIN, ROLL_PER_SLIP, AIR_PITCH_PER_VY, CROSS_REACH, RIDE_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const LEVEL = { air: false, centre: 10, fore: 10, aft: 10, vs: 0, vy: 0 };
 const reach = BODY_PITCH.reach;
@@ -38,3 +38,31 @@ test('bodyAngles_inTheAir_noSlopeButTheVerticalSpeedTilts', () => {
   assert.ok(Math.abs(pitch + 4 * AIR_PITCH_PER_VY) < 1e-12, `${pitch}`);
   assert.equal(roll, 0);
 });
+
+// #1864: the body also follows the cross slope of the ground it stands on, so a car on a hillside street does not put its
+// uphill corners under the drawn ground (the patrol's 'sinking' findings).
+test('bodyAngles_groundFallsToTheRight_rollsRightSideDownBySlope', () => {
+  // left 0.2 m higher than right over 2 * CROSS_REACH: slope 0.1, right side down = positive roll
+  const { roll } = bodyAngles({ ...LEVEL, left: LEVEL.centre + 0.1, right: LEVEL.centre - 0.1 });
+  assert.ok(Math.abs(roll - Math.atan(0.1 / CROSS_REACH)) < 1e-12, `${roll}`);
+});
+
+test('bodyAngles_groundRisesToTheRight_rollsLeftSideDown', () => {
+  assert.ok(bodyAngles({ ...LEVEL, left: LEVEL.centre - 0.1, right: LEVEL.centre + 0.1 }).roll < 0);
+});
+
+test('bodyAngles_sideSampleOverOneMetreOff_isLeftOut_likeAKerb', () => {
+  // right sample 1.5 m lower: a kerb/deck edge, one-sided slope from the centre to the left sample only
+  const { roll } = bodyAngles({ ...LEVEL, left: LEVEL.centre + 0.2, right: LEVEL.centre - 1.5 });
+  assert.ok(Math.abs(roll - Math.atan(0.2 / CROSS_REACH)) < 1e-12, `${roll}`);
+});
+
+test('bodyAngles_inTheAir_ignoresTheGroundRoll', () => {
+  assert.equal(bodyAngles({ ...LEVEL, air: true, left: 11, right: 9 }).roll, 0);
+});
+
+test('bodyAngles_withoutSideSamples_isTheOldRoll', () => {
+  assert.equal(bodyAngles({ ...LEVEL, vs: 5 }).roll, -5 * ROLL_PER_SLIP);
+});
+
+test('rideHeight_isTheDrawnLift', () => assert.equal(RIDE_HEIGHT, 0.06));
