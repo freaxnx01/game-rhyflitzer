@@ -302,8 +302,19 @@ test('the settings dialog has its texts in both languages (#842)', () => {
   assert.equal(translate('de', 'setAudio'), 'Audio');
   assert.equal(translate('en', 'setSound'), 'Sound');
   assert.equal(translate('de', 'setSound'), 'Ton');
-  assert.match(translate('en', 'setSoundCap'), /engine, horn, crashes/);
-  assert.match(translate('de', 'setSoundCap'), /Motor, Hupe, Crashs/);
+  assert.match(translate('en', 'setSoundCap'), /everything M mutes/);   // #546: the switch is the master, the two levels below it say what they carry
+  assert.match(translate('de', 'setSoundCap'), /alles, was M stummschaltet/);
+  assert.equal(translate('en', 'setEngine'), 'Engine');
+  assert.equal(translate('de', 'setEngine'), 'Motor');
+  assert.equal(translate('en', 'setFx'), 'Effects');
+  assert.equal(translate('de', 'setFx'), 'Effekte');
+  assert.match(translate('de', 'setFxCap'), /Hupe, Crashs/);
+  assert.equal(translate('en', 'setGraphics'), 'Graphics');
+  assert.equal(translate('de', 'setGraphics'), 'Grafik');
+  assert.equal(translate('en', 'setStyle'), 'Style');
+  assert.equal(translate('de', 'setStyle'), 'Stil');
+  assert.equal(translate('de', 'setQuality'), 'Qualität');
+  assert.deepEqual(['setQualityHigh', 'setQualityMedium', 'setQualityLow'].map((k) => translate('de', k)), ['Hoch', 'Mittel', 'Tief']);
   assert.equal(translate('en', 'setMusic'), 'Music');
   assert.equal(translate('de', 'setMusic'), 'Musik');
   assert.equal(translate('en', 'setMusicMenu'), 'Menu music');
