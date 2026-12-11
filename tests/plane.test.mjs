@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
-  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE } from '../plane.js';
+  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -130,6 +130,28 @@ test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashe
   assert.equal(touchdown(down({ vy: -1.5, roll: 0.4 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
+});
+
+// #1868: every road is a strip -- a 100 m segment of width w along +x from the origin
+const seg = (w, layer = 0) => ({ r: { pts: [[0, 0], [100, 0]], w, layer }, i: 0 });
+
+test('headTol grows with the road width and is clamped', () => {
+  close(headTol(4), 0.11, 1e-9);
+  close(headTol(14), 0.26, 1e-9);
+  assert.equal(headTol(0.3), ROAD_LAND.headMin);
+  assert.equal(headTol(40), ROAD_LAND.headMax);
+});
+
+test('onRoad: on the pavement and aligned either way counts', () => {
+  assert.ok(onRoad([seg(14)], 50, 6, 0.2));
+  assert.ok(onRoad([seg(14)], 50, -6, Math.PI - 0.2));
+  assert.equal(onRoad([seg(14)], 50, 8, 0), null);        // off the pavement
+  assert.equal(onRoad([seg(14)], 50, 0, 0.4), null);      // too far off its direction
+  assert.equal(onRoad([seg(5.5)], 50, 0, 0.2), null);     // a narrow road needs precision
+  assert.ok(onRoad([seg(5.5)], 50, 2.5, 0.1));
+  assert.equal(onRoad([seg(14, -1)], 50, 0, 0), null);    // a tunnel road never counts
+  assert.equal(onRoad([], 50, 0, 0), null);
+  assert.equal(onRoad([seg(14)], 120, 0, 0), null);       // past the segment's end
 });
 
 test('inRunwayKeep: the strip plus 5 m and the stand keep props off; 60 m off is free', () => {

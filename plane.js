@@ -100,6 +100,25 @@ export function onStrip(x, z, cfg = PLANE) {
   return Math.abs(f.cross) <= cfg.landHalfWidth && f.along >= -cfg.overrun && f.along <= f.len + cfg.overrun;
 }
 
+// #1868: every road is a strip too; the wider it is, the more off its direction a touchdown may be
+export const ROAD_LAND = { headBase: 0.05, headPerM: 0.015, headMin: 0.08, headMax: 0.35, reach: 2 };
+export const headTol = (w, cfg = ROAD_LAND) => clamp(cfg.headBase + cfg.headPerM * w, cfg.headMin, cfg.headMax);
+
+// segs: road-grid entries { r: { pts, w, layer }, i } -- the first one the plane's centre is on, aligned within headTol, else null
+export function onRoad(segs, x, z, th, cfg = ROAD_LAND) {
+  for (const sg of segs) {
+    const { r, i } = sg;
+    if (r.layer < 0) continue;   // a tunnel: the plane's ground is what a ray from the sky hits, never a tunnel road
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], len = Math.hypot(bx - ax, bz - az);
+    if (!len) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, along = (x - ax) * ux + (z - az) * uz;
+    if (along < 0 || along > len) continue;
+    if (Math.abs(-(x - ax) * uz + (z - az) * ux) > r.w / 2) continue;
+    if (Math.acos(Math.min(1, Math.abs(Math.cos(th) * ux + Math.sin(th) * uz))) <= headTol(r.w, cfg)) return sg;
+  }
+  return null;
+}
+
 const KEEP_STRIP = 5, KEEP_STAND = 12;
 // trees and props keep off the drawn strip (+5 m) and the stand (12 m); pad is the prop's own radius
 export function inRunwayKeep(x, z, pad = 0) {
