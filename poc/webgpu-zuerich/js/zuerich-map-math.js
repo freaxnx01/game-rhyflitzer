@@ -87,3 +87,25 @@ export function rollingLayer({ span, recentre }) {
     }
   };
 }
+
+/** #1797: the big map zooms in up to this factor over the whole frame (its layer is 0.25 px/m, so the picture is soft past it). */
+export const MAP_ZOOM_MAX = 8;
+
+/** The zoom factor one wheel event gives: `deltaY` < 0 (wheel up) zooms in. Symmetric, so up then down returns. */
+export const wheelZoomFactor = (deltaY) => Math.exp(-Math.max(-300, Math.min(300, deltaY)) * 0.0015);
+
+/**
+ * The part of the frame the big map shows after zooming `current` by `factor` (> 1 in) around the world point `anchor`, which
+ * stays under the pointer. Keeps the frame's aspect, never shows more than `frame` and never less than frame / MAP_ZOOM_MAX.
+ */
+export function zoomBoxAt(current, frame, anchor, factor) {
+  const frameW = frame.x1 - frame.x0;
+  const frameH = frame.z1 - frame.z0;
+  const width = Math.max(frameW / MAP_ZOOM_MAX, Math.min(frameW, (current.x1 - current.x0) / factor));
+  const height = width / frameW * frameH;
+  const fx = (anchor.x - current.x0) / (current.x1 - current.x0);
+  const fz = (anchor.z - current.z0) / (current.z1 - current.z0);
+  const x0 = Math.max(frame.x0, Math.min(frame.x1 - width, anchor.x - fx * width));
+  const z0 = Math.max(frame.z0, Math.min(frame.z1 - height, anchor.z - fz * height));
+  return { x0, x1: x0 + width, z0, z1: z0 + height };
+}

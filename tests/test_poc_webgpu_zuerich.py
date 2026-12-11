@@ -1227,6 +1227,29 @@ def test_b_looks_back_while_held(poc_page):
     assert errors == []
 
 
+def test_big_map_zooms_with_the_wheel_and_resets_when_closed(poc_page):
+    """#1797: the wheel zooms the M map around the pointer; the minimap ignores it; closing resets the zoom."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    width = "() => { const s = window.__poc.state().mapShown; return s.x1 - s.x0; }"
+    whole = poc_page.evaluate(width)
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+    centre = (box[0] + box[2] / 2, box[1] + box[3] / 2)
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(whole) => ({width})() < whole * 0.7", arg=whole, timeout=60000)
+    poc_page.mouse.wheel(0, 100000)
+    poc_page.wait_for_function(f"(whole) => Math.abs(({width})() - whole) < 1", arg=whole, timeout=60000)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(whole) => ({width})() < whole * 0.7", arg=whole, timeout=60000)
+    poc_page.keyboard.press("KeyM")
+    poc_page.keyboard.press("KeyM")
+    assert abs(poc_page.evaluate(width) - whole) < 1
+    assert errors == []
+
+
 def test_j_jumps_the_flying_camera_and_leaves_the_car_parked(poc_page):
     """#1781: J while flying moves the flying camera to the chosen entry; the parked car stays where it was."""
     errors = watch_console_errors(poc_page)

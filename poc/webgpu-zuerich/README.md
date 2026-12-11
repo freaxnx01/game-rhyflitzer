@@ -44,7 +44,7 @@ A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a bi
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
-minimap with the rest of the overlay.
+minimap with the rest of the overlay. The mouse wheel zooms the big map around the pointer (#1797, up to 8x, `zoomBoxAt` in the math module; the layer is 0.25 px/m, so it is soft at 8x; closing the map resets it; `__poc.state().mapShown` is the shown world box). No pinch yet.
 
 ## Sound
 
