@@ -37,6 +37,41 @@ line by line (comments are blanked out first, so prose may still name a query), 
 is the identity gate: its baselines are **never** re-recorded to make a refactor green — a diff there is a bug in the
 refactor.
 
+### Who owns what (`hochrhein-*.js`)
+
+| Module | Owns |
+|---|---|
+| `worldview.js` | the contract: `WORLD_VIEW_MEMBERS`, `missingMembers`, `assertWorldView` |
+| `hochrhein-load.js` | the load chain: region, world file (OSM / generated / hand-traced fallback), measured terrain, layout |
+| `hochrhein-world.js` | `createHochrheinWorld(data, hooks)` — the **only** place the six parts below are wired to each other |
+| `hochrhein-terrain.js` | height model, 16 m mesh, cut/fit patch registries |
+| `hochrhein-surfaces.js` | road/stream/disc ribbon registries and their heights, roundabouts |
+| `hochrhein-water.js` | distance field and water polygons, `riverDist`, `openWaterAt` |
+| `hochrhein-bridges.js` | hand + OSM deck and rail registry, the pontoon/future decks, `onBridge` |
+| `hochrhein-ground.js` | `groundH` and its relatives, the levels (#277), cave and heli ground |
+| `hochrhein-roads.js` | road segment grid, surface collider grid, `nearestRoadPoint` |
+| `hochrhein-view.js` | `hochrheinView(q)` — maps those query names to the `WorldView` names |
+
+The world is created **once per page load** (`const HW = createHochrheinWorld(…); const WV = HW.view;`), never
+reassigned, directly after the loaded data and above every query. `tests/worldaccess.test.mjs` checks that order; a
+query above the creation is a TDZ error that stops the page at the loading screen. The `HT`/`HS`/`HWA`/`HB`/`HR`/`HG`
+aliases right below it are for the world build region only — new code asks `WV`.
+
+### Game state the world reads: hooks, not imports
+
+`createHochrheinWorld`'s second argument. Each is a **getter called at query time**, so the world can be created
+before `ERA`/`FUTURE`/`HIDE` exist — snapshotting a value instead would keep 1952 bridges in 2026.
+
+| hook | game.js | read by |
+|---|---|---|
+| `eraOn` | `ERA.on` | `onBridge`, `surfH`, `discSurfH` |
+| `futureOn`, `futureDecks` | `FUTURE.on`, `FUTURE.decks` | `onBridge` |
+| `pontoonDecks` | `PONTOON.decks` | `onBridge` |
+| `hideout` | `HIDE` | `roofedAt`, `lidH`, `ceilingH`, `underHill`, `surfaceGroundH` |
+| `ramp` | `RAMP` | `surfaceGroundH` |
+| `handRiver`, `handBridges` | `RIVER`, `BRIDGES` | the water and the decks where there is no layout |
+| `scale` | `S` | the hand-traced plan's m/px, for the made-up hills |
+
 ## CI runners (#1566)
 
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).

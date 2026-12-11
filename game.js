@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
@@ -24,9 +24,9 @@ import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOu
 import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
-import { REGIONS, regionFromQuery, regionSearch, generatedRegion } from './regions.js';
+import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
-import { worldIdFromQuery, worldSearch, worldHost, loadGenerated, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
+import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -173,13 +173,9 @@ import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriche
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
 import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from './simclock.js';   // #875
 import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
-import { hochrheinView } from './hochrhein-view.js';   // #1802: the Hochrhein's queries under the WorldView names
-import { createTerrain, sm, fbm } from './hochrhein-terrain.js';   // #1807: the Hochrhein's height model (#1802); fbm: the heuristic forest line reads it too
-import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, stream and disc surfaces drawn over it (#1802)
-import { createWater } from './hochrhein-water.js';   // #1809: the Rhine, its distance field and the open water (#1802)
-import { createBridges } from './hochrhein-bridges.js';   // #1810: the decks a car can drive on and the hit test over them (#1802)
-import { createGround } from './hochrhein-ground.js';   // #1811: the ground over all of those, the levels and the cave queries (#1802)
-import { createRoads } from './hochrhein-roads.js';   // #1812: the road segment grid, the surface colliders and the queries over them (#1802)
+import { sm, fbm } from './hochrhein-terrain.js';   // #1807: the heuristic forest line and the hand-traced hills read these (#1802)
+import { loadHochrheinWorldFile, loadHochrheinTerrain } from './hochrhein-load.js';   // #1813: the region, its world file and the measured terrain (#1802)
+import { createHochrheinWorld } from './hochrhein-world.js';   // #1813: the six parts of the world wired together, and the WorldView over them (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -520,76 +516,41 @@ async function idbGet(k) { try { const db = await idb(); return await new Promis
 async function idbSet(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); if (v === null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); return true; } catch (e) { return false; } }
 /* parseMMH tolerates a header without `sources` (#167 A11) because the HUD joins REAL.hdr.sources; a generated world's header may not carry it. */
 function parseMMH(buf) { const dv = new DataView(buf); if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'MMH1') throw new Error(tr('errNotMmh')); const n = dv.getUint32(4, true); const hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))); const data = new Float32Array(buf, 8 + n, hdr.w * hdr.h); if (!Array.isArray(hdr.sources)) hdr.sources = []; return { hdr, data }; }
-/* OSM world from the pipeline (the region's world file); absent on a fresh clone -> hand-traced layout.
-   #127: a region without a world file of its own falls back to the default region instead (only Hochrhein is hand-traced).
-   #167: a generated world (?world=<id>) loads from the host or IndexedDB instead. */
-let WORLD = null;
-if (WORLD_ID) {
-  const got = await loadGenerated(WORLD_ID, { host: worldHost(location.href), fetch: (u) => fetch(u), idbGet });
-  if (got.gone) { WORLD_GONE = { id: WORLD_ID, ...got.gone }; REGION = REGIONS.hochrhein; }
-  else { GEN = got; WORLD = got.world; REGION = generatedRegion(WORLD_ID, got.world); }
-}
-if (!GEN) WORLD = await fetch(REGION.world).then(r => r.ok ? r.json() : null).catch(() => null);
-if (!WORLD && !REGION.handFallback) { REGION_FALLBACK = REGION.name; REGION = REGIONS.hochrhein; WORLD = await fetch(REGION.world).then(r => r.ok ? r.json() : null).catch(() => null); }
-/* measured terrain: an .mmh the player loaded (IndexedDB) wins, else the one published next to the world file.
-   #167: a generated world uses GEN.terrain directly, still subject to REGION.idbKey overrides. */
+/* #1813: the region, its world file (an OSM world from the pipeline, a generated one, or none -- then the hand-traced
+   layout) and the measured terrain all come out of hochrhein-load.js. parseMMH and idbGet stay here, the terrain
+   upload buttons use them too; the loading screen's terrain stage runs between the two halves, as it did. */
+const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => fetch(u), idbGet, regions: REGIONS });
+REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
+const WORLD = HFILE.world;
 await loadStage('terrain');
-let REAL_SRC = 'uploaded';
-const REAL = await (async () => { let buf = await idbGet(REGION.idbKey); if (!buf) { REAL_SRC = 'bundled'; buf = GEN ? GEN.terrain : await fetch(REGION.terrain).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); } if (!buf) return null; try { return parseMMH(buf); } catch (e) { return null; } })();
-const L = WORLD && WORLD.format === 'MMW1' ? layoutFromWorld(WORLD) : null;
-/* #1807: the height model (hochrhein-terrain.js), created where REAL and the layout are final. The aliases keep the
-   names the world build below uses; CUT_CELLS, CUT_BASE, CUT_FLIPS and FIT_CELLS are the patch registries it fills. */
-const HT = createTerrain({ sdf: L ? L.sdf : null, real: REAL, hasLayout: !!L, handFallback: !!REGION.handFallback, riverDist: (x, z) => HWA.riverDist(x, z), scale: S });
+const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
+const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
+/* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
+   final and before any query runs, and never reassigned. The game state the world has to read -- ERA, FUTURE, the
+   pontoon decks, HIDE, RAMP -- is declared further down, so it comes in as getters, read on every query; RIVER and
+   BRIDGES are the hand-traced water and hero bridges, the world's own only where there is no layout. */
+const HW = createHochrheinWorld(HDATA, {
+  eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks,
+  pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck),
+  hideout: () => HIDE, ramp: () => RAMP, handRiver: () => RIVER, handBridges: () => BRIDGES, scale: S,
+});
+const WV = HW.view;
+/* The names the world build below uses, part by part: the height model (#1807), the surfaces drawn over it (#1808),
+   the water (#1809), the decks (#1810), the roads and the surface colliders (#1812) and the ground over all of them
+   with the levels (#1811). The registries among them are what the build fills: the terrain patches (CUT_CELLS,
+   CUT_BASE, CUT_FLIPS, FIT_CELLS), the surface strips (SURF_GRID, STREAM_GRID, DISC_GRID, KREISEL), the decks
+   (OSM_BRIDGES, RAIL_DECKS, BRIDGE_GRID), the road segments (ROAD_GRID) and the surface colliders (OBB_GRID). */
+const HT = HW.terrain, HS = HW.surfaces, HWA = HW.water, HB = HW.bridges, HR = HW.roads, HG = HW.ground;
 const TGRID = HT.grid, CUT_N = HT.CUT_N, CUT_CELLS = HT.cutCells, CUT_BASE = HT.cutBase, CUT_FLIPS = HT.cutFlips, FIT_N = HT.FIT_N, FIT_CELLS = HT.fitCells;
 const terrainH = HT.terrainH, meshH = HT.meshH, baseH = HT.baseH, unfittedH = HT.unfittedH;
-/* #1808: the surfaces drawn over that terrain (hochrhein-surfaces.js). ERA is declared further down, so the era comes
-   in as a getter, read on every query -- exactly as lazily as the moved function declarations read it before. The
-   aliases keep the names the world build below uses; SURF_GRID, STREAM_GRID, DISC_GRID and KREISEL are its registries. */
-const HS = createSurfaces({ terrainH: HT.terrainH, eraOn: () => ERA.on });
 const KREISEL = HS.kreisel, SURF_GRID = HS.surfGrid, STREAM_GRID = HS.streamGrid, DISC_GRID = HS.discGrid, registerSurface = HS.registerSurface, surfH = HS.surfH;
 const roadSurfH = HS.roadSurfH, roadTopH = HS.roadTopH, discSurfH = HS.discSurfH, streamH = HS.streamH, streamNameAt = HS.streamNameAt;
-/* #1809: the water (hochrhein-water.js), created after the surfaces whose stream and road heights it reads. The levels
-   live in HG below, so the active level comes in as a getter, read on every query. HT above takes riverDist as a
-   lazy arrow for the same reason: the terrain is created first, and the first height is asked for long after this line.
-   The aliases keep the names the world build below uses; SDF and WATER are the layout's distance field and polygons. */
-const HWA = createWater({ layout: L, real: REAL, river: RIVER, isSurface: () => HG.levels.isSurface(), streamH: HS.streamH, roadSurfH: HS.roadSurfH });
 const SDF = HWA.sdf, WATER = HWA.index, riverDist = HWA.riverDist, openWaterAt = HWA.openWaterAt;
-/* #1810: the bridges (hochrhein-bridges.js), created here because WV below passes onBridge on. ERA and FUTURE are
-   declared further down, so the era, the future state and its decks come in as getters, read on every query -- exactly
-   as lazily as the moved function declarations read them before. The hand-traced bridges are the world's own only
-   without a layout, which is why `hand` is the empty array the line below used to assign to BRIDGES. The aliases keep
-   the names the world build uses; OSM_BRIDGES, RAIL_DECKS and BRIDGE_GRID are the registries it fills. */
-const HB = createBridges({ hasLayout: !!L, hand: L ? [] : BRIDGES, eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks, pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck) });
 const OSM_BRIDGES = HB.osm, RAIL_DECKS = HB.railDecks, BRIDGE_GRID = HB.grid;
 const onBridge = HB.onBridge, bridgeLocal = HB.bridgeLocal, bridgeProfile = HB.bridgeProfile;
-/* #1812: the roads (hochrhein-roads.js) -- the broad-phase grid over every road segment, and the surface level's
-   collider grid. It asks nothing of the other five, so it needs no deps; the world build fills both grids (addRoads
-   below for the roads, pushOBB/addSolid for the colliders). The aliases keep the names the world build uses. */
-const HR = createRoads();
 const ROAD_GRID = HR.roadGrid, OBB_GRID = HR.surfaceColliders, nearestRoadPoint = HR.nearestRoadPoint;
-/* #1811: the ground (hochrhein-ground.js), created last of the six: it answers what an object stands on over the
-   terrain, the surfaces, the water and the decks above. HIDE and RAMP are declared further down, so the hideout and
-   the Sprungschanze come in as getters, read on every query -- exactly as lazily as the moved function declarations
-   read them before. The levels (#277) live in there too, with the surface registered on the collider grid above; a
-   room registers its own, and WV.collidersNear reads the active level's on every query. The aliases keep the names the
-   world build below uses. */
-const HG = createGround({ terrain: HT, surfaces: HS, water: HWA, bridges: HB, hasRealLayout: !!(L && REAL), surfaceColliders: HR.surfaceColliders, hideout: () => HIDE, ramp: () => RAMP });
 const LEVELS = HG.levels, groundH = HG.groundH, waterLevelAt = HG.waterLevelAt, skyGroundH = HG.skyGroundH, lidGround = HG.lidGround;
 const roofedAt = HG.roofedAt, underLid = HG.underLid, lidH = HG.lidH, ceilingH = HG.ceilingH;
-/* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
-   One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
-   declared below; `grid` and `levels` are thunks, the form the view reads a value member through, and TGRID is
-   declared below too. */
-const WV = hochrheinView({
-  id: () => REGION.id,
-  box: () => ({ x0: TGRID.x0, x1: TGRID.x0 + TGRID.GW, z0: TGRID.z0, z1: TGRID.z0 + TGRID.GD }),
-  grid: () => TGRID,
-  levels: () => LEVELS,
-  terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, roadTopH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
-  heliGround: HG.heliGround, underHill: HG.underHill,
-  roadSegmentsNear: HR.roadSegmentsNear,
-  collidersNear: (x, z, r) => gridQuery(HG.levels.colliders, x, z, r),   // #277: the active level's -- the surface's grid, or the room's
-});
 const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestIndex(WOODS);   // #13: 8 m bit mask of the OSM woods; always answers false in the hand layout
 if (L) { ROADS = L.roads; BRIDGES = []; }
 HR.addRoads(ROADS);
