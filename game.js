@@ -15,8 +15,8 @@ import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, s
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views
-import { buildCub, buildRunwayMarks, showCockpit } from './planemesh.js';   // #1430; #1676: showCockpit
-import { CUB_EYE } from './cubshape.js';   // #1676: the pilot's eye in the model frame
+import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
+import { CUB_EYE, ROOF, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -5983,7 +5983,7 @@ function stepOnFoot(dt) {
 }
 function footMouse(dx, dy) { const l = footLook(P.th, FOOT.pitch, dx, dy); P.th = l.th; FOOT.pitch = l.pitch; }
 // indoors the walker comes within WALKER.radius of a wall: the outdoor near plane (0.5 m) cut the wall away and showed the street
-const CAM_NEAR = { out: 0.5, indoors: 0.05 };
+const CAM_NEAR = { out: 0.5, indoors: 0.05, cockpit: 0.2 };   // #1866: the Cub's cabin roof is 28 cm over the eye -- at 0.5 it is cut away and a look up shows a hole
 function setCameraNear(near) { if (camera.near === near) return; camera.near = near; camera.updateProjectionMatrix(); }
 function footCamera(dt) { const steady = !FOOT.hover && FOOT.vy === 0 && !LIFT_RIDE.busy; FOOT.eye = easeEye(FOOT.eye, P.y, steady, dt); FOOT.view = easeLook(FOOT.view, P.th, FOOT.pitch, dt); const v = footView(P.x, P.y + FOOT.eye.off, P.z, FOOT.view.th, FOOT.view.pitch, WALKER.eye, CAM.back); camPos.set(...v.eye); camera.position.copy(camPos); camera.lookAt(...v.at); setCameraNear(INT.indoors ? CAM_NEAR.indoors : CAM_NEAR.out); }   // #895: the view trails the body's heading by LOOK_EASE.tau (~40 ms); movement and aim keep the undamped P.th
 // #100: pontoon bridge (U). Rules in pontoon.js; here the world adapters, the key, the step and the hooks (meshes: buildPontoonMeshes below)
@@ -6642,6 +6642,7 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
@@ -8877,7 +8878,7 @@ function boardPlane() {
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
   if (!PLANE.on) return;
-  showCockpit(PLANE.group, false); camera.up.set(0, 1, 0);   // #1676: the Cub whole again and the horizon level, whatever view was on
+  showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
@@ -8906,6 +8907,8 @@ function stepPlaneMode(dt) {
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
   syncPlaneP(); PLANE.group.userData.prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);
+  const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }));
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
@@ -8921,11 +8924,26 @@ window.__mm.planePose = (o) => {
 };
 window.__mm.plane = () => {
   const s = PLANE.st || planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)), g = PLANE.group;
-  let shown = !!g, calls = 0; for (let o = g; o && shown; o = o.parent) shown = o.visible;
-  if (g) g.traverse(o => { if (o.isMesh && o.visible) calls++; });
+  let shown = !!g; for (let o = g; o && shown; o = o.parent) shown = o.visible;
+  const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
-    view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible };   // #1676: the view C last picked and whether the cabin is drawn
+    view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    gauges: g ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
+};
+// the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
+function drawnMeshes(o) {
+  if (!o.visible) return 0;
+  return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
+}
+// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail and the
+// cowl's end as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+window.__mm.cockpitNdc = () => {
+  const g = PLANE.group;
+  if (!g) return null;
+  g.updateMatrixWorld(true);
+  const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
+  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36) };
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));
