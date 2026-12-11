@@ -107,11 +107,11 @@ def summary_table(results: dict[str, dict]) -> str:
 
 SISSLEN = (1620, -468, 0)   # the plan's Hinterdorfstrasse spot (docs/gallery/shots.json parks there), th 0 = heading east
 FPS_WINDOW = """() => new Promise(r => { let n = 0; const t0 = performance.now(); (function f() { n++; if (performance.now() - t0 < 10000) requestAnimationFrame(f); else r(n / ((performance.now() - t0) / 1000)); })(); })"""
-HEAP_MB = "() => performance.memory ? performance.memory.usedJSHeapSize / 2 ** 20 : null"   # MiB, like debug.js memLine
 OVERLAY_VISIBLE = """() => { const e = document.querySelector('#overlay'); if (!e || e.hidden) return false;
   const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }"""
 KEEP_METRICS = ("JSHeapUsedSize", "Nodes")   # CDP Performance.getMetrics
 WAIT_MS = 600_000   # shots.T (240 s) is the unthrottled budget; at 6x CPU the build alone runs ~200 s, so the probe waits 10 min
+QUIET_IDLE_S, QUIET_CAP_S = 5.0, 40.0   # the wait_for_quiet budget: lazy models may still download when the scenes end
 
 
 def parse_args(argv):
@@ -171,17 +171,40 @@ def measure_scene(page, scene: str) -> dict:
 
 
 def wire_cdp(context, page, profile: dict):
-    """Cache off, the profile's network and CPU throttles on; returns (cdp, urls, sizes) for the byte accounting."""
-    urls, sizes = {}, {}
+    """Cache off, the profile's network and CPU throttles on; returns (cdp, urls, sizes, activity) for the byte
+    accounting. activity["t"] is the last finished request, so wait_for_quiet can see the lazy downloads out."""
+    urls, sizes, activity = {}, {}, {"t": time.monotonic()}
+
+    def noted(request_id, encoded):
+        sizes[request_id] = encoded or 0
+        activity["t"] = time.monotonic()
+
     cdp = context.new_cdp_session(page)
     cdp.on("Network.responseReceived", lambda p: urls.__setitem__(p["requestId"], p["response"]["url"]))
-    cdp.on("Network.loadingFinished", lambda p: sizes.__setitem__(p["requestId"], p.get("encodedDataLength") or 0))
+    cdp.on("Network.loadingFinished", lambda p: noted(p["requestId"], p.get("encodedDataLength")))
     cdp.send("Network.enable", {})
     cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
     cdp.send("Network.emulateNetworkConditions", network_conditions(profile["net"]))
     cdp.send("Emulation.setCPUThrottlingRate", {"rate": profile["cpu"]})
     cdp.send("Performance.enable", {})
-    return cdp, urls, sizes
+    return cdp, urls, sizes, activity
+
+
+def used_heap_mb(cdp) -> float:
+    """The JS heap in MiB from CDP; the headless shell's performance.memory reports a bogus constant, CDP does not."""
+    for metric in cdp.send("Performance.getMetrics")["metrics"]:
+        if metric["name"] == "JSHeapUsedSize":
+            return round(metric["value"] / 2 ** 20, 1)
+    return 0.0
+
+
+def wait_for_quiet(page, activity: dict) -> None:
+    """Let requests still in flight (the hideout's lazy Eiffel tower, 3.1 MB) finish before the byte count is final."""
+    start = time.monotonic()
+    while time.monotonic() - activity["t"] < QUIET_IDLE_S:
+        if time.monotonic() - start >= QUIET_CAP_S:
+            return
+        page.wait_for_timeout(500)   # pumps the event loop, so the loadingFinished handlers keep ticking activity
 
 
 def measure_profile(browser, base_url: str, name: str) -> dict:
@@ -196,7 +219,7 @@ def measure_profile(browser, base_url: str, name: str) -> dict:
     page.on("console", lambda msg: (errors if msg.type == "error" else console).append(msg.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("crash", lambda: crashed.append(True))
-    cdp, urls, sizes = wire_cdp(context, page, profile)
+    cdp, urls, sizes, activity = wire_cdp(context, page, profile)
     try:
         t0 = time.monotonic()
         page.goto(f"{base_url}/index.html?region=hochrhein", timeout=WAIT_MS)
@@ -205,7 +228,7 @@ def measure_profile(browser, base_url: str, name: str) -> dict:
         page.click("#startbtn", timeout=WAIT_MS)
         page.wait_for_function(shots.LOADED, arg=True, timeout=WAIT_MS)
         loaded_ms = round((time.monotonic() - t0) * 1000)
-        heap_mb = page.evaluate(HEAP_MB)
+        heap_mb = used_heap_mb(cdp)
         scenes = {}
         for scene in SCENES:
             print(f"{name}: measuring the {scene} scene ...", flush=True)
@@ -213,7 +236,8 @@ def measure_profile(browser, base_url: str, name: str) -> dict:
                 scenes[scene] = measure_scene(page, scene)
             except Exception as error:   # a scene that cannot be placed must not stop the others
                 scenes[scene] = {"skipped": str(error)}
-        heap_after_mb = page.evaluate(HEAP_MB)
+        wait_for_quiet(page, activity)
+        heap_after_mb = used_heap_mb(cdp)
         raw = cdp.send("Performance.getMetrics")["metrics"]
         metrics = {m["name"]: m["value"] for m in raw if m["name"] in KEEP_METRICS}
     finally:
