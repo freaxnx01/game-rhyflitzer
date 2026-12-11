@@ -1209,6 +1209,28 @@ def test_b_looks_back_while_held(poc_page):
     assert errors == []
 
 
+def test_j_jumps_the_flying_camera_and_leaves_the_car_parked(poc_page):
+    """#1781: J while flying moves the flying camera to the chosen entry; the parked car stays where it was."""
+    errors = watch_console_errors(poc_page)
+    zoo = jump_pose("Zoo Zürich")
+    state = open_jump_page(poc_page)
+    parked = state["position"]
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("window.__poc.state().fly === true", timeout=30000)
+    poc_page.keyboard.press("KeyJ")
+    assert poc_page.is_visible("#jump")
+    poc_page.keyboard.type("Zoo Zürich")
+    poc_page.keyboard.press("Enter")
+    poc_page.wait_for_function("document.getElementById('spot-label').textContent.startsWith('Zoo')", timeout=300000)
+    eye = poc_page.evaluate("window.__poc.state().eye")
+    assert math.hypot(eye["x"] - zoo["x"], eye["z"] - zoo["z"]) < 60, (eye, zoo)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["fly"] is True
+    assert abs(state["position"]["x"] - parked["x"]) < 0.5 and abs(state["position"]["z"] - parked["z"]) < 0.5   # the car stayed parked
+    poc_page.keyboard.press("KeyF")
+    assert errors == []
+
+
 def test_b_looks_back_while_flying(poc_page):
     """#1780: holding B turns the flying camera round; releasing returns it. The car does not look back."""
     errors = watch_console_errors(poc_page)

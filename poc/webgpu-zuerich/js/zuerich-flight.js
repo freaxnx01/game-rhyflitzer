@@ -1,7 +1,7 @@
 // #1536: the flight mode's controller: the state from zuerich-fly.js, the game's chase camera (heli.js), and a viewpoint
 // object the maps and the debug window read in place of the car -- the car itself stays parked where it was.
 import { heliChaseFrom, heliChaseStep, heliChaseSnap, chaseHeading } from '../../../heli.js';
-import { takeOff, flyStep } from './zuerich-fly.js';
+import { takeOff, flyStep, flyTo } from './zuerich-fly.js';
 import { flightLookBackActive } from './zuerich-lookback.js';
 
 const CAMERA_MIN_CLEAR = 5;   // m over the ground, as flyCamera in the game
@@ -44,6 +44,12 @@ export function createFlight({ car, view }) {
       if (state) land();
       else start(camera);
       return state !== null;
+    },
+    /** #1781: J (or a spot) while flying moves the flying camera to the pose, starting its climb there; the parked car stays put. */
+    moveTo(pose) {
+      if (!state) return;
+      state = flyTo(pose, groundAt, view.box, state.th);
+      chase = heliChaseSnap(state, chaseHeading(state.th, lookBack), 0);
     },
     step(dt, down) {
       if (state) state = flyStep(state, down, dt, groundAt, view.box);
