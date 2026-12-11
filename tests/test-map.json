@@ -78,5 +78,6 @@
   "worldprobe.js": ["test_world_fingerprint.py"],
   "worldview.js": ["test_world_fingerprint.py"],
   "hochrhein-view.js": ["test_world_fingerprint.py"],
-  "hochrhein-terrain.js": ["test_world_fingerprint.py", "test_road_profiles.py", "test_tlm_heights.py", "test_underpass.py", "test_road_underpass.py", "test_bridge_ends.py", "test_era_toggle.py", "test_baked_ao.py"]
+  "hochrhein-terrain.js": ["test_world_fingerprint.py", "test_road_profiles.py", "test_tlm_heights.py", "test_underpass.py", "test_road_underpass.py", "test_bridge_ends.py", "test_era_toggle.py", "test_baked_ao.py"],
+  "hochrhein-surfaces.js": ["test_world_fingerprint.py", "test_kreisel.py", "test_deck_end_discs.py", "test_dual_carriageway.py", "test_junction_taper.py", "test_zuercherstrasse_junction.py", "test_era_toggle.py", "test_smoke.py"]
 }
