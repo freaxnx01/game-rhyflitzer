@@ -13,7 +13,7 @@
 - Node tests first: `node --test tests/planenitro.test.mjs tests/plane.test.mjs tests/controls.test.mjs tests/sound.test.mjs`. One Playwright file only (`tests/test_plane.py`), in the foreground.
 - Commit and push before the Playwright run. The changelog stamp comes from `TZ=Europe/Zurich date '+%F %H:%M'`.
 
-## Task 1: Pure rules in planenitro.js
+### Task 1: Pure rules in planenitro.js
 
 **Files:** `planenitro.js`, `tests/planenitro.test.mjs`
 
@@ -25,7 +25,7 @@
 - [ ] Implement `PLANE_NITRO = { thrustMul: 1.5 }`, `boostCfg`, `stepPlaneTank` (delegates to `stepTank` from `./nitro.js`), `hudTank`.
 - [ ] `node --test tests/planenitro.test.mjs` passes.
 
-## Task 2: Unblock N and list it on the key bar
+### Task 2: Unblock N and list it on the key bar
 
 **Files:** `plane.js`, `controls.js`, `tests/plane.test.mjs`, `tests/controls.test.mjs`
 
@@ -33,7 +33,7 @@
 - [ ] Remove `'KeyN'` from `PLANE_BLOCKED` (`plane.js:136`) and fix the comment above it. Add `entry('planeNitro', ['KeyN'], { hold: true, label: 'keyNitro' })` to the plane table (`controls.js:70-77`).
 - [ ] Both node test files pass; the key-bar tests still hold because the entry is non-core.
 
-## Task 3: Louder prop
+### Task 3: Louder prop
 
 **Files:** `sound.js`, `tests/sound.test.mjs`
 
@@ -41,7 +41,7 @@
 - [ ] Add `boostGain: 1.6, boostF0: 12` to `PROP` (`sound.js:7`) and apply them in `propMix` (`sound.js:92`) after the throttle curve.
 - [ ] `node --test tests/sound.test.mjs` passes.
 
-## Task 4: The flame on the Cub
+### Task 4: The flame on the Cub
 
 **Files:** `planemesh.js`, `tests/plane.test.mjs`
 
@@ -49,7 +49,7 @@
 - [ ] Test (node, `buildCub` needs three.js, so only if `tests/plane.test.mjs` or another test file already imports `planemesh.js`; otherwise export a pure `FLAME = { x, y, z, r, len }` from `planemesh.js` or `cubshape.js` and assert its numbers are finite and inside the `CUB` box).
 - [ ] In `buildCub` add one cone (`ConeGeometry(0.16, 1.1, 10)`, `MeshBasicMaterial` colour `0x5ab8ff`, transparent, opacity 0.85, pointing aft), `visible = false`, as `g.userData.flame`. `showCockpit` keeps it hidden in the cockpit view.
 
-## Task 5: Wire it into the game
+### Task 5: Wire it into the game
 
 **Files:** `game.js`
 
@@ -61,7 +61,7 @@
 - [ ] Test hook beside `planeSim` (`:8912`): `window.__mm.planeNitro = () => ({ on: PLANE.on, level: PLANE.tank?.level, locked: PLANE.tank?.locked, boost: !!PLANE.boost, flame: !!PLANE.group?.userData.flame?.visible, shown: !$('nitrorow').hidden })`.
 - [ ] Node tests pass; the browser check is Task 6.
 
-## Task 6: One browser test, changelog, verify
+### Task 6: One browser test, changelog, verify
 
 **Files:** `tests/test_plane.py`, `CHANGELOG.md`
 
