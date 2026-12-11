@@ -179,13 +179,12 @@ import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, 
 import { createWater } from './hochrhein-water.js';   // #1809: the Rhine, its distance field and the open water (#1802)
 import { createBridges } from './hochrhein-bridges.js';   // #1810: the decks a car can drive on and the hit test over them (#1802)
 import { createGround } from './hochrhein-ground.js';   // #1811: the ground over all of those, the levels and the cave queries (#1802)
+import { createRoads } from './hochrhein-roads.js';   // #1812: the road segment grid, the surface colliders and the queries over them (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
 const simNow = () => simClockNow(SIMCLOCK, performance.now());
 trackPageview(); identifySource(); if (document.readyState === 'complete') umamiSettle(); else addEventListener('load', umamiSettle, { once: true });   // #538: the pageview waits in the queue for g.js
-let OBB_GRID = makeGrid(32); const ROAD_GRID = makeGrid(32);   // #277: OBB_GRID is swapped to the room's grid below (LEVELS.onChange)
-
 // UI language (#9): window.GG_LANG comes from i18n.js, a classic script that has already run (this inline module is deferred).
 // Named tr, not t: many functions here use t as a local variable.
 const tr = (key, ...args) => translate(window.GG_LANG, key, ...args);
@@ -563,14 +562,18 @@ const SDF = HWA.sdf, WATER = HWA.index, riverDist = HWA.riverDist, openWaterAt =
 const HB = createBridges({ hasLayout: !!L, hand: L ? [] : BRIDGES, eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks, pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck) });
 const OSM_BRIDGES = HB.osm, RAIL_DECKS = HB.railDecks, BRIDGE_GRID = HB.grid;
 const onBridge = HB.onBridge, bridgeLocal = HB.bridgeLocal, bridgeProfile = HB.bridgeProfile;
-/* #1811: the ground (hochrhein-ground.js), created last of the five: it answers what an object stands on over the
+/* #1812: the roads (hochrhein-roads.js) -- the broad-phase grid over every road segment, and the surface level's
+   collider grid. It asks nothing of the other four, so it needs no deps; the world build fills both grids (addRoads
+   below for the roads, pushOBB/addSolid for the colliders). The aliases keep the names the world build uses. */
+const HR = createRoads();
+const ROAD_GRID = HR.roadGrid, OBB_GRID = HR.surfaceColliders, nearestRoadPoint = HR.nearestRoadPoint;
+/* #1811: the ground (hochrhein-ground.js), created last of the six: it answers what an object stands on over the
    terrain, the surfaces, the water and the decks above. HIDE and RAMP are declared further down, so the hideout and
    the Sprungschanze come in as getters, read on every query -- exactly as lazily as the moved function declarations
-   read them before. The levels (#277) live in there too, with the surface registered on the collider grid OBB_GRID
-   starts out as; a room swaps OBB_GRID for its own, so SURFACE_GRID is taken here, before the first swap. The aliases
-   keep the names the world build below uses. */
-const SURFACE_GRID = OBB_GRID;
-const HG = createGround({ terrain: HT, surfaces: HS, water: HWA, bridges: HB, hasRealLayout: !!(L && REAL), surfaceColliders: SURFACE_GRID, hideout: () => HIDE, ramp: () => RAMP });
+   read them before. The levels (#277) live in there too, with the surface registered on the collider grid above; a
+   room registers its own, and WV.collidersNear reads the active level's on every query. The aliases keep the names the
+   world build below uses. */
+const HG = createGround({ terrain: HT, surfaces: HS, water: HWA, bridges: HB, hasRealLayout: !!(L && REAL), surfaceColliders: HR.surfaceColliders, hideout: () => HIDE, ramp: () => RAMP });
 const LEVELS = HG.levels, groundH = HG.groundH, waterLevelAt = HG.waterLevelAt, skyGroundH = HG.skyGroundH, lidGround = HG.lidGround;
 const roofedAt = HG.roofedAt, underLid = HG.underLid, lidH = HG.lidH, ceilingH = HG.ceilingH;
 /* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
@@ -584,12 +587,12 @@ const WV = hochrheinView({
   levels: () => LEVELS,
   terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, roadTopH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
   heliGround: HG.heliGround, underHill: HG.underHill,
-  roadSegmentsNear: (x, z, r) => gridQuery(ROAD_GRID, x, z, r),
-  collidersNear: (x, z, r) => gridQuery(OBB_GRID, x, z, r),
+  roadSegmentsNear: HR.roadSegmentsNear,
+  collidersNear: (x, z, r) => gridQuery(HG.levels.colliders, x, z, r),   // #277: the active level's -- the surface's grid, or the room's
 });
 const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestIndex(WOODS);   // #13: 8 m bit mask of the OSM woods; always answers false in the hand layout
 if (L) { ROADS = L.roads; BRIDGES = []; }
-for (const r of ROADS) for (let i = 0; i < r.pts.length - 1; i++) gridAddSegment(ROAD_GRID, ...r.pts[i], ...r.pts[i + 1], r.w / 2 + 2, { r, i });
+HR.addRoads(ROADS);
 if (L) for (const r of L.bridges) {
   const len = polylineLength(r.pts), kind = L.anchors.landmarks.holzbruecke && nearestOnPolyline(r.pts, L.anchors.landmarks.holzbruecke.x, L.anchors.landmarks.holzbruecke.z).d < 15 ? 'wood'
     : L.anchors.landmarks.fridolinsbruecke && nearestOnPolyline(r.pts, L.anchors.landmarks.fridolinsbruecke.x, L.anchors.landmarks.fridolinsbruecke.z).d < 15 ? 'stone' : 'generic';
@@ -3038,8 +3041,8 @@ if (CH_LM.length) (async () => {
 const LABELS = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [], all: [], t: 0, ticks: 0 };
 const PLATE = { h: 0.5, px: 96, bg: '#1b4c9c', fg: '#ffffff', font: '700 64px "Barlow Condensed", sans-serif', door: 2.4, clear: 1.8, reach: 80 };
 // #557: with a street name, the nearest point of a road so named; none in reach, or no name: the nearest road of any name
-function nearestRoadPoint(x, z, name, reach = PLATE.reach, oldOnly = false) { const scan = (want) => { let best = null, bd = Infinity; for (const { r, i } of gridQuery(ROAD_GRID, x, z, reach)) { if (want && r.n !== want) continue; if (oldOnly && r.modern) continue; const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, u = L2 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0, px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz); if (d < bd) { bd = d; best = [px, pz]; } } return bd <= reach ? best : null; }; return (name && scan(name)) || scan(); }   // #901: explicit reach -- the building loop runs before PLATE exists
-if (L) for (const it of addrLabels(plateBuildings(L.buildings, CH_LM_BY_OSM), L.anchors.landmarks, nearestRoadPoint)) { let base = Infinity; for (const [x, z] of it.foot || [[it.x, it.z]]) base = Math.min(base, terrainH(x, z)); it.y = Math.max(base + PLATE.door, terrainH(it.x, it.z) + PLATE.clear); it.foot = null; LABELS.all.push(it); gridAdd(LABELS.grid, it.x, it.z, it.x, it.z, it); }
+// the plate's own reach, passed in: nearestRoadPoint (hochrhein-roads.js) has no default, and addrLabels asks with (x, z, st)
+if (L) for (const it of addrLabels(plateBuildings(L.buildings, CH_LM_BY_OSM), L.anchors.landmarks, (x, z, st) => nearestRoadPoint(x, z, st, PLATE.reach))) { let base = Infinity; for (const [x, z] of it.foot || [[it.x, it.z]]) base = Math.min(base, terrainH(x, z)); it.y = Math.max(base + PLATE.door, terrainH(it.x, it.z) + PLATE.clear); it.foot = null; LABELS.all.push(it); gridAdd(LABELS.grid, it.x, it.z, it.x, it.z, it); }
 { const plane = new THREE.PlaneGeometry(1, 1); for (let i = 0; i < 40; i++) { const s = new THREE.Mesh(plane); s.visible = false; LABELS.pool.push(s); scene.add(s); } }
 // LRU (Map insertion order = recency): a hit moves the number to the back; trimLabelMats frees the oldest beyond LABELS.cap, never one a visible sprite shows
 function labelMat(t) { let m = LABELS.mat.get(t); if (m) LABELS.mat.delete(t); else { const cw = PLATE.px + 48 * [...t].length; m = new THREE.MeshLambertMaterial({ map: textTex(t, cw, PLATE.px, PLATE.bg, PLATE.fg, PLATE.font, PLATE.fg) }); m.userData.w = PLATE.h * cw / PLATE.px; } LABELS.mat.set(t, m); return m; }
@@ -4056,7 +4059,6 @@ function showBelow(id) {   // each below-group is visible only on its own level
   if (ROOM.group) ROOM.group.visible = ROOM.built !== null && id === ROOM.layouts[ROOM.built].id;
 }
 WV.levels.onChange((id) => {
-  OBB_GRID = WV.levels.colliders;
   if (id !== 'surface') {
     if (CAVE_MODE.on) setCave(false);
     const keep = keepBelow(); for (const node of [...scene.children]) if (!keep.has(node)) surfaceRoot.add(node);
@@ -6327,7 +6329,7 @@ window.__mm.hideoutLights = () => HIDE && HIDE.lights ? HIDE.lights.map(l => ({ 
 window.__mm.hideoutRing = () => HIDE && HIDE.ring ? Object.fromEntries(Object.entries(HIDE.ring).map(([id, ring]) => [id, ring.map(r => ({ ...r, wall: TUNNEL.wall }))])) : null;   // #201: { r0, n1 }
 // #201: cave mode as the tests see it; the lights; the last frame's draw calls; the tower; the static map's pixel over (x, z)
 window.__mm.cave = () => ({ veil: CAVE_MODE.veil && CAVE_MODE.veil.visible ? CAVE_MODE.veil.material.opacity : 0, lining: CAVE_MODE.dark && CAVE_MODE.dark.visible ? CAVE_MODE.dark.material.opacity : 0, liftHouse: !!LIFT_DOORS.top && LIFT_DOORS.top.parent.visible && LIFT_DOORS.top.visible, lamps: HIDE ? HIDE.lights.map(l => l.intensity) : [], dark: !!CAVE_MODE.dark && CAVE_MODE.dark.visible, inside: caveInside(), visible: !!CAVE_MODE.group && CAVE_MODE.group.visible, on: CAVE_MODE.on, k: CAVE_MODE.k, hemi: hemi.intensity, sun: sun.intensity, skyTop: '#' + skyMat.uniforms.top.value.getHexString(), fog: scene.fog ? '#' + scene.fog.color.getHexString() : null, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, shadows: renderer.shadowMap.enabled, treesVisible: treeBill.visible || TREE_SOLID.some(im => im.visible) || FOREST_MESHES.some(f => f.bill.visible || f.coarse.some(im => im.visible) || (f.fine && f.fine.some(im => im.visible))), lights: HIDE ? HIDE.lights.length : 0, programs: renderer.info.programs.length });
-window.__mm.level = () => ({ id: LEVELS.id, grid: OBB_GRID === SURFACE_GRID ? 'surface' : 'room', y: P.y });
+window.__mm.level = () => ({ id: LEVELS.id, grid: LEVELS.colliders === HR.surfaceColliders ? 'surface' : 'room', y: P.y });
 window.__mm.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level: LEVELS.id });
 window.__mm.roadFit = () => ({ ...FIT_STATS, n: FIT_N, noProfile: NO_PROFILE });   // #1152: cost of the terrain fit
 window.__mm.roadTop = (x, z) => WV.roadTopAt(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => WV.heightAt(x, z);
