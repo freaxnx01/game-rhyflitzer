@@ -54,6 +54,16 @@ function layerIndex(layer) {
   return LAYERS[layer];
 }
 
+/** The fragment's 4 x 4 Bayer threshold (bayerThreshold of bayerIndex at its screen pixel) as a TSL node. */
+export function bayerThresholdNode(lib = threeLib) {
+  const { screenCoordinate, mod, floor } = lib.tsl;
+  const x = mod(floor(screenCoordinate.x), 4);
+  const y = mod(floor(screenCoordinate.y), 4);
+  const b2 = (a, b) => mod(a.mul(2).add(b.mul(3)), 4);
+  const index = b2(mod(x, 2), mod(y, 2)).mul(4).add(b2(floor(x.div(2)), floor(y.div(2))));
+  return index.add(0.5).div(16);
+}
+
 export function createTileFade(grid, lib = threeLib) {
   if (!lib) throw new Error('three.js is not available');
   const { THREE } = lib;
@@ -77,35 +87,25 @@ export function createTileFade(grid, lib = threeLib) {
     return data[texel(id) + layerIndex(layer)];
   }
 
-  // The fragment's Bayer threshold from the screen pixel, and the tile's value from the tileCell attribute.
+  // The tile's value from the tileCell attribute (the fragment's Bayer threshold is bayerThresholdNode).
   function valueNode() {
-    const { attribute, float, vec2, screenCoordinate, mod, floor, texture: sample } = lib.tsl;
+    const { attribute, vec2, floor, texture: sample } = lib.tsl;
     const cell = attribute('tileCell', 'float');
     const j = floor(cell.add(0.5).div(grid.cols)); // see cellToIJ
     const i = cell.sub(j.mul(grid.cols));
     const uv = vec2(i.add(0.5).div(grid.cols), j.add(0.5).div(grid.rows));
     const rgba = sample(texture, uv);
-    return { rgba, float, screenCoordinate, mod, floor };
-  }
-
-  function thresholdNode({ screenCoordinate, mod, floor }) {
-    const x = mod(floor(screenCoordinate.x), 4);
-    const y = mod(floor(screenCoordinate.y), 4);
-    const b2 = (a, b) => mod(a.mul(2).add(b.mul(3)), 4);
-    const index = b2(mod(x, 2), mod(y, 2)).mul(4).add(b2(floor(x.div(2)), floor(y.div(2))));
-    return index.add(0.5).div(16);
+    return rgba;
   }
 
   function maskNode(layer) {
     const channel = layerIndex(layer);
-    const parts = valueNode();
-    return parts.rgba['rg'[channel]].greaterThanEqual(thresholdNode(parts));
+    return valueNode()['rg'[channel]].greaterThanEqual(bayerThresholdNode(lib));
   }
 
   /** The far city draws where buildings < the same Bayer threshold: the exact complement of maskNode('buildings'). */
   function farMaskNode() {
-    const parts = valueNode();
-    return parts.rgba.g.lessThan(thresholdNode(parts)); // farVisible: the exact complement of the buildings mask
+    return valueNode().g.lessThan(bayerThresholdNode(lib)); // farVisible: the exact complement of the buildings mask
   }
 
   return { set, get, texture, maskNode, farMaskNode };

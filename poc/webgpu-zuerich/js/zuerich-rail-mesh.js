@@ -1,11 +1,12 @@
 // PoC Zürich (#1553, #1551): the railway on screen, one tile at a time -- the ballast bed of the tile's cells, every sleeper as an
 // instance of one box, the rails of all tracks, and the slabs under the spans and rail bridges. The bed is cut into 250 m chunks,
 // sleepers and rails into 100 m chunks, so the renderer skips what is out of view. A chunk further than 120 m from the eye is drawn
-// in its far version (a sleeper is its top face, a rail its head); sleepers further than 300 m are not drawn at all (they fade into
+// in its far version (a sleeper is its top face, a rail its head); the near version's sides thin out from 60 m (#1784), so the swap
+// does not show; sleepers further than 300 m are not drawn at all (they fade into
 // the ballast before that). The geometry and the rule for the tunnels are in zuerich-rail.js (pure); the colours are the game's
 // rail ribbon (game.js TEX.rail). Every material comes from the shared cache (keys rail/*), never from a tile.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib` argument.
-import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
+import { threeLib, addTileCell, nullInNode, bayerThresholdNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
 import { TRACK, sleeperSpots, railStripsAndHeadsSteps, bedSurfaceSteps, deckSlabs, chunkSpotSteps, chunkSurfaceSteps, chunkInReach } from './zuerich-rail.js';
 import { finish, surfaceGeometrySteps, boundingSphereSteps } from './zuerich-surface.js';
@@ -50,10 +51,22 @@ const DRAW_FIRST = { 'rail-rails': -40, 'rail-sleepers': -30, 'rail-slabs': -20,
 
 const FADE_FROM = 0.6;   // share of TRACK.sleeperReach from which a sleeper fades
 
+/**
+ * #1784: the side faces (normal not up) thin out by the dither from TRACK.sideFadeFrom and are gone at TRACK.detailReach, as
+ * sideShare in zuerich-rail.js: the near version then looks like the far one where a chunk swaps. Tops are always drawn.
+ */
+function sideMask(lib) {
+  const { abs, normalLocal, positionWorld, cameraPosition, smoothstep, float } = lib.tsl;
+  const away = positionWorld.sub(cameraPosition).length();
+  const share = float(1).sub(smoothstep(TRACK.sideFadeFrom, TRACK.detailReach, away));
+  return abs(normalLocal.y).greaterThan(0.5).or(share.greaterThanEqual(bayerThresholdNode(lib)));
+}
+
 /** Wood that turns into the ballast it lies on towards TRACK.sleeperReach, so the sleepers end without an edge. */
 function createSleeperMaterial(lib) {
   const { Fn, vec3, mix, positionWorld, cameraPosition, smoothstep } = lib.tsl;
   const material = new lib.THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0 });
+  material.maskNode = sideMask(lib);
   const wood = gameColour(lib, SLEEPER);
   material.colorNode = Fn(() => {
     const away = positionWorld.sub(cameraPosition).length();
@@ -69,6 +82,7 @@ export const plainMaterial = (lib, hex, roughness, metalness = 0) => new lib.THR
 function createRailMaterial(lib) {
   const material = plainMaterial(lib, RAIL, 0.35);
   material.side = lib.THREE.DoubleSide;
+  material.maskNode = sideMask(lib);
   return material;
 }
 

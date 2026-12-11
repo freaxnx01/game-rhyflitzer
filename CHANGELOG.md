@@ -36,6 +36,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.
 - `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
 
 - `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.

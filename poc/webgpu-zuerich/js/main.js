@@ -5,6 +5,7 @@ import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { LightingSystem, TIME_PRESETS } from './lighting.js';
+import { driveShadowRange, flightShadowRange } from './zuerich-shadow-range.js';
 import { createPostProcessing } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
 import { buildGlobalWater } from './zuerich-ground.js';
@@ -1015,7 +1016,7 @@ async function initApp() {
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
-    lighting.update(car.root.position);
+    lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
     renderedFrames++;

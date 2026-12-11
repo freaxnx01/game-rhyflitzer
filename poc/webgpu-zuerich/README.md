@@ -26,7 +26,9 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
   climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
   keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. No
-  helicopter model is drawn, and buildings are not obstacles.
+  helicopter model is drawn, and buildings are not obstacles. In flight the sun's shadows reach 700 m plus twice the height over
+  the ground (at most 1400 m) instead of the driving 160-420 m (#1784, `js/zuerich-shadow-range.js`): with the driving range the
+  shadows ended in the middle of the frame and grew on the houses ahead as the edge swept along.
 - The button top right (⛶) puts the whole page into fullscreen and back (`js/zuerich-fullscreen.js`, after the game's `#fs-toggle`); hidden where the browser has no fullscreen API.
 - `§` (the key left of `1`, code `Backquote`: `` ` `` on a US keyboard; the game has no second key) records the canvas, as the game does (`record.js`: the
   format mp4/H.264 else webm, 60 fps, the bitrate by size, stop after 10 minutes). A red REC light with the time shows top left; `§` again
@@ -452,8 +454,9 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
     stubs left between tunnels). No hand-picked ids. Samples of a drawn track inside a house get no sleepers or rails.
   - **Cost** (PR#1560): the bed is drawn in 250 m chunks, sleepers and rails in 100 m chunks (at most 125 draw calls,
     fewer in view), so the renderer skips what is out of view. A chunk more than 120 m from the camera is drawn in a far
-    version (a sleeper is its top face, a rail its head); sleepers fade into the ballast from 180 m and are not drawn
-    beyond 300 m. The rails are not metallic: the pipeline marches a screen-space reflection ray for every metallic
+    version (a sleeper is its top face, a rail its head). The near version's sides thin out through the dither from 60 m and
+    are gone at 120 m (#1784, `sideShare`), so the swap does not show: seen from the air, a swapped chunk used to turn the
+    tracks ahead darker 100 m at a time. Sleepers fade into the ballast from 180 m and are not drawn beyond 300 m. The rails are not metallic: the pipeline marches a screen-space reflection ray for every metallic
     pixel, which was the biggest single cost. The tracks are drawn before the ground, top down, so a pixel of the field
     is shaded once.
   - **Not drivable.** Nothing in the drive world changes; the car drives through the rails. The ground under the
