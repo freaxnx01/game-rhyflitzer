@@ -365,7 +365,9 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .st-val{min-width:9ch}
 #settings input[type=range]{width:100%;height:44px;accent-color:var(--sun);margin:0}
 #settings input[type=range]:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-@media (max-width:600px){.st-row{grid-template-columns:1fr auto}.st-row input{grid-column:1/-1}}
+/* #546: a slider row without a switch (Engine, Effects, Mouse) keeps its slider in the slider column, under the Music one */
+.st-slider input[type=range]{grid-column:3}
+@media (max-width:600px){.st-row{grid-template-columns:1fr auto}.st-row input{grid-column:1/-1}.st-row.st-slider input[type=range]{grid-column:1/-1}}
 /* the speedo, clock, map and driving buttons mean nothing on the start screen or while choosing a world; #toast and #debug stay */
 body:has(#overlay:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#worlds:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
@@ -1033,8 +1035,14 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <section class="st-sec"><h2 data-i18n="setAudio">Audio</h2>
       <div class="st-row"><span class="st-label" id="setsoundlabel" data-i18n="setSound">Sound</span>
         <button id="setsound" class="sw" type="button" role="switch" aria-checked="true" aria-labelledby="setsoundlabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button>
-        <input id="setsoundvol" type="range" min="0" max="10" step="1" aria-labelledby="setsoundlabel">
-        <span id="setsoundpct" class="st-val"></span><p class="st-cap" data-i18n="setSoundCap">engine, horn, crashes …</p></div>
+        <p class="st-cap" data-i18n="setSoundCap">everything M mutes</p></div>
+      <!-- #546: the one Sound slider split in two -- the engine bus and the effects bus, each with its own level -->
+      <div class="st-row st-slider"><span class="st-label" id="setenginelabel" data-i18n="setEngine">Engine</span>
+        <input id="setenginevol" type="range" min="0" max="10" step="1" aria-labelledby="setenginelabel">
+        <span id="setenginepct" class="st-val"></span><p class="st-cap" data-i18n="setEngineCap">the engine of your vehicle, the rotor, the buses</p></div>
+      <div class="st-row st-slider"><span class="st-label" id="setfxlabel" data-i18n="setFx">Effects</span>
+        <input id="setfxvol" type="range" min="0" max="10" step="1" aria-labelledby="setfxlabel">
+        <span id="setfxpct" class="st-val"></span><p class="st-cap" data-i18n="setFxCap">horn, crashes, tipping over, steps …</p></div>
       <div class="st-row"><span class="st-label" id="setmusiclabel" data-i18n="setMusic">Music</span>
         <button id="setmusic" class="sw" type="button" role="switch" aria-checked="true" aria-labelledby="setmusiclabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button>
         <input id="setmusicvol" type="range" min="0" max="10" step="1" aria-labelledby="setmusiclabel">

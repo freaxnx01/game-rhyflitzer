@@ -88,7 +88,8 @@ import { PA_SPEEDS, wallClock, clockNow, setTime, setFactor, parseFactor, clockQ
 import { newNaviState, naviStep, afterReplan, describe as naviDescribe } from './navi.js';
 import { DELIV, DEPOTS, mulberry32, nearestPlace, buildAddresses, resolveDepots, homeDepots, pickOrder, newShift, beginOrder, tick as delivTick, applyImpact as delivImpact, applyPenalty as delivPenalty, isNewBest } from './delivery.js';
 import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode, menuHoldInput } from './pause.js';
-import { SETTINGS_STORE, soundOnFrom, soundVolFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn } from './settings.js';   // #842
+import { SETTINGS_STORE, soundOnFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn,
+  levelFrom, QUALITY_TIERS, qualityFrom, qualityLook, MOUSE_SENS, mouseSensFrom, mouseFactor } from './settings.js';   // #842, #546
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from './about.js';   // #509, #564, #853
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
@@ -4759,18 +4760,20 @@ const SFX = (() => {
   // #842 (D4): the sound level is persisted like the radio's; '0'/'1' for on/off, 0-10 for the volume
   const ls = (k) => { let v = null; try { v = localStorage.getItem(k); } catch (e) { } return v; };
   const save = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { } };
-  const snd = { on: soundOnFrom(ls(SETTINGS_STORE.sound)), vol: soundVolFrom(ls(SETTINGS_STORE.soundVol)) };
+  // #546: Engine and Effects have their own level; a profile from before the split seeds both from the old mm.soundVol
+  const snd = { on: soundOnFrom(ls(SETTINGS_STORE.sound)), engine: levelFrom(ls(SETTINGS_STORE.engineVol), ls(SETTINGS_STORE.soundVol)), fx: levelFrom(ls(SETTINGS_STORE.fxVol), ls(SETTINGS_STORE.soundVol)) };
   let ac = null, eng = null, rot = null, prp = null, muted = !snd.on, es = { rpm: 0, gear: 0, shift: 0 }, mix = null, rmix = null, pmix = null, frames = 0; const holds = new Set(); const holdFns = [];   // holds: every reason the sound is paused ('tab' hidden, 'menu' = #83's menu); they must not release each other.   #735: the radio follows every hold. muted = !snd.on (#842): the early-return guards, and what M reports.   #1678: prp/pmix = the Super Cub's prop voice, beside the heli's rot/rmix
-  function applySound() { muted = !snd.on; save(SETTINGS_STORE.sound, snd.on ? 1 : 0); save(SETTINGS_STORE.soundVol, snd.vol); if (ac) ac.master.gain.setTargetAtTime(soundGain(snd.on, snd.vol), ac.currentTime, 0.02); }
+  function applySound() { muted = !snd.on; save(SETTINGS_STORE.sound, snd.on ? 1 : 0); save(SETTINGS_STORE.engineVol, snd.engine); save(SETTINGS_STORE.fxVol, snd.fx); if (!ac) return; const t = ac.currentTime; ac.master.gain.setTargetAtTime(snd.on ? 1 : 0, t, 0.02); ac.engineBus.gain.setTargetAtTime(soundGain(true, snd.engine), t, 0.02); ac.fxBus.gain.setTargetAtTime(soundGain(true, snd.fx), t, 0.02); }   // #546: ac.master is the switch M flips, the two buses under it carry the levels
   const knockAt = {}, kn = { played: 0, last: null }, gate = { t: -Infinity, s: 0 }, rec = { count: 0, last: null };   // #104: the crash retrigger gate, and what it let through (for the tests)
   const steps = { count: 0 }; let tyreAt = -1, siren = null; const tyreHits = { count: 0, last: null };   // #416
   let humVoice = null;   // #602: the lift hum that is running, so a boosted ride can cut it short when it arrives
   const bv = new Map();   // #709: bus key -> { eng, es }, the Postauto engine voices
-  // #842 (D1): a.mix is the hub (0.5) into the limiter; a.master is the effects bus at the sound level. The radio bypasses the effects bus, so Sound off leaves the music playing
-  const ctx = () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const limit = ac.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 12; limit.connect(ac.destination); ac.limit = limit; const hub = ac.createGain(); hub.gain.value = 0.5; hub.connect(limit); ac.mix = hub; const master = ac.createGain(); master.gain.value = soundGain(snd.on, snd.vol); master.connect(hub); ac.master = master; } if (ac.state === 'suspended' && !holds.size) ac.resume(); return ac; };   // the limiter catches a horn, the engine and a crash landing at once; ac.limit feeds the recording too (#749)
-  function engine() { if (eng) return eng; const a = ctx(); eng = buildEngine(a, a.master, VEH.sound.engine); eng.src = VEH.sound.engine; if (!rot) rot = buildRotor(a, a.master); if (!prp) prp = buildProp(a, a.master); es = { rpm: VEH.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 }; return eng; }
-  function beep(freq, dur, type = 'sine', vol = 0.25, when = 0) { if (muted || holds.size) return; const a = ctx(); const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, a.currentTime + when); g.gain.linearRampToValueAtTime(vol, a.currentTime + when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + when + dur); o.connect(g); g.connect(a.master); o.start(a.currentTime + when); o.stop(a.currentTime + when + dur + 0.05); }
-  function burst(dur, freq, q, vol) { if (muted || holds.size) return; const a = ctx(); const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = a.createBufferSource(); s.buffer = b; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; f.Q.value = q; const g = a.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(a.master); s.start(); }
+  // #842 (D1): a.mix is the hub (0.5) into the limiter; a.master is the effects bus the Sound switch gates. The radio bypasses it, so Sound off leaves the music playing.
+  // #546: under a.master hang a.engineBus and a.fxBus, each at its own level -- M still closes both at once, because it closes the bus above them
+  const ctx = () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const limit = ac.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 12; limit.connect(ac.destination); ac.limit = limit; const hub = ac.createGain(); hub.gain.value = 0.5; hub.connect(limit); ac.mix = hub; const master = ac.createGain(); master.gain.value = snd.on ? 1 : 0; master.connect(hub); ac.master = master; for (const [name, level] of [['engineBus', snd.engine], ['fxBus', snd.fx]]) { const bus = ac.createGain(); bus.gain.value = soundGain(true, level); bus.connect(master); ac[name] = bus; } } if (ac.state === 'suspended' && !holds.size) ac.resume(); return ac; };   // the limiter catches a horn, the engine and a crash landing at once; ac.limit feeds the recording too (#749)
+  function engine() { if (eng) return eng; const a = ctx(); eng = buildEngine(a, a.engineBus, VEH.sound.engine); eng.src = VEH.sound.engine; if (!rot) rot = buildRotor(a, a.engineBus); if (!prp) prp = buildProp(a, a.engineBus); es = { rpm: VEH.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 }; return eng; }
+  function beep(freq, dur, type = 'sine', vol = 0.25, when = 0) { if (muted || holds.size) return; const a = ctx(); const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, a.currentTime + when); g.gain.linearRampToValueAtTime(vol, a.currentTime + when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + when + dur); o.connect(g); g.connect(a.fxBus); o.start(a.currentTime + when); o.stop(a.currentTime + when + dur + 0.05); }
+  function burst(dur, freq, q, vol) { if (muted || holds.size) return; const a = ctx(); const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = a.createBufferSource(); s.buffer = b; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; f.Q.value = q; const g = a.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(a.fxBus); s.start(); }
   return {
     start() { try { ctx(); engine(); } catch (e) { } },
     // input { kmh, gas, nitro, air, fly, accel, climb } from engineInput; a vehicle swap (setVehicle clones VEH) rebuilds the engine voices for the new preset
@@ -4778,37 +4781,38 @@ const SFX = (() => {
     checkpoint() { beep(660, 0.12, 'square', 0.18); beep(990, 0.18, 'square', 0.18, 0.1); },
     finish() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.25, 'square', 0.2, i * 0.12)); },
     present() { [784, 988, 1175, 1568].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.07)); },
-    crash(s) { if (muted || holds.size) return; const voice = crashVoice(s, VEH.sound.crash); if (!voice) return; const a = ctx(); if (!crashGate(gate, a.currentTime, s)) return; playCrash(a, a.master, voice); rec.count++; rec.last = { s, t: a.currentTime }; },   // #104: s = impactStrength(closing speed); a scrape (s = 0) and a muted or paused game queue nothing
+    crash(s) { if (muted || holds.size) return; const voice = crashVoice(s, VEH.sound.crash); if (!voice) return; const a = ctx(); if (!crashGate(gate, a.currentTime, s)) return; playCrash(a, a.fxBus, voice); rec.count++; rec.last = { s, t: a.currentTime }; },   // #104: s = impactStrength(closing speed); a scrape (s = 0) and a muted or paused game queue nothing
     crashes() { return { count: rec.count, last: rec.last }; },
     splash() { burst(0.6, 900, 0.5, 0.4); },
     // #415: a knocked-over prop (knock.js's recipes) and the fountain's hiss; the mute and the holds apply like everywhere else
-    knock(sound, level) { if (muted || holds.size) return; const a = ctx(), t = a.currentTime; if (t - (knockAt[sound] ?? -1) < 0.04) return; knockAt[sound] = t; playPlan(a, a.master, soundPlan(sound, level)); kn.played++; kn.last = sound; },
+    knock(sound, level) { if (muted || holds.size) return; const a = ctx(), t = a.currentTime; if (t - (knockAt[sound] ?? -1) < 0.04) return; knockAt[sound] = t; playPlan(a, a.fxBus, soundPlan(sound, level)); kn.played++; kn.last = sound; },
     knocks() { return { ...kn }; },
-    plan(p) { if (muted || holds.size) return; const a = ctx(); playPlan(a, a.master, p); kn.plans = (kn.plans || 0) + 1; },   // a ready sound plan (tipover.js's tip-over sounds)
-    hiss(seconds) { if (muted || holds.size) return; const a = ctx(); playPlan(a, a.master, hissPlan(seconds), 'swell'); kn.hisses = (kn.hisses || 0) + 1; },
+    plan(p) { if (muted || holds.size) return; const a = ctx(); playPlan(a, a.fxBus, p); kn.plans = (kn.plans || 0) + 1; },   // a ready sound plan (tipover.js's tip-over sounds)
+    hiss(seconds) { if (muted || holds.size) return; const a = ctx(); playPlan(a, a.fxBus, hissPlan(seconds), 'swell'); kn.hisses = (kn.hisses || 0) + 1; },
     // #416: a rubber thud, louder and deeper the harder the tyre was knocked (speed change in m/s); the same 50 ms retrigger gate for a whole pile
-    tyre(speed) { if (muted || holds.size || !(speed > 0)) return; const a = ctx(), t = a.currentTime, s = Math.min(1, Math.max(0, (speed - 1.4) / 12)); if (t - tyreAt < 0.05) return; tyreAt = t; const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150 - 40 * s, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.16); g.gain.setValueAtTime(0.5 * (0.15 + 0.85 * s), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(a.master); o.start(t); o.stop(t + 0.2); burst(0.07, 420 + 500 * s, 0.7, 0.2 * (0.2 + 0.8 * s)); tyreHits.count++; tyreHits.last = { speed, s, t }; },
+    tyre(speed) { if (muted || holds.size || !(speed > 0)) return; const a = ctx(), t = a.currentTime, s = Math.min(1, Math.max(0, (speed - 1.4) / 12)); if (t - tyreAt < 0.05) return; tyreAt = t; const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150 - 40 * s, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.16); g.gain.setValueAtTime(0.5 * (0.15 + 0.85 * s), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(a.fxBus); o.start(t); o.stop(t + 0.2); burst(0.07, 420 + 500 * s, 0.7, 0.2 * (0.2 + 0.8 * s)); tyreHits.count++; tyreHits.last = { speed, s, t }; },
     stepCount() { return steps.count; },
     tyres() { return { count: tyreHits.count, last: tyreHits.last }; },
     // a footstep on foot: a soft thud and a short scuff, slightly different every time
-    step() { if (muted || holds.size) return; const a = ctx(), t = a.currentTime, v = stepVoice(Math.random(), Math.random()), o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(v.freq, t); o.frequency.exponentialRampToValueAtTime(v.freq * 0.55, t + 0.09); g.gain.setValueAtTime(v.gain * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.connect(g); g.connect(a.master); o.start(t); o.stop(t + 0.12); burst(0.05, v.cutoff, 0.7, v.gain); steps.count++; },
+    step() { if (muted || holds.size) return; const a = ctx(), t = a.currentTime, v = stepVoice(Math.random(), Math.random()), o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(v.freq, t); o.frequency.exponentialRampToValueAtTime(v.freq * 0.55, t + 0.09); g.gain.setValueAtTime(v.gain * 2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.connect(g); g.connect(a.fxBus); o.start(t); o.stop(t + 0.12); burst(0.05, v.cutoff, 0.7, v.gain); steps.count++; },
     // #277: the lift's hum, a 55 Hz sawtooth through a low-pass for `dur` seconds
-    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.master); o.start(); o.stop(a.currentTime + dur + 0.05); humVoice = { o, g }; },
+    hum(dur) { if (muted || holds.size) return; const a = ctx(), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.28, a.currentTime + 0.4); g.gain.setValueAtTime(0.28, a.currentTime + Math.max(0.4, dur - 0.5)); g.gain.linearRampToValueAtTime(0, a.currentTime + dur); o.connect(f); f.connect(g); g.connect(a.fxBus); o.start(); o.stop(a.currentTime + dur + 0.05); humVoice = { o, g }; },
     // #602: the hum was scheduled for the unboosted ride, so a ride sped up with N has to fade it out on arrival instead of letting it drone on
     humStop() { if (!humVoice || !ac) return; const { o, g } = humVoice; humVoice = null; const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.2); try { o.stop(t + 0.25); } catch (e) { } },   // o.stop throws once the voice has already ended
-    horn() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, VEH.sound.horn, a.currentTime); },
-    hornAt(horn, g) { if (muted || holds.size || g < 0.02) return; const a = ctx(); playHorn(a, a.master, { ...horn, gain: horn.gain * g }, a.currentTime); },   // #1112: the other player's horn, scaled by the distance falloff (the sender's preset when known)
-    whistle() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.master, WHISTLE, a.currentTime); },
+    horn() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.fxBus, VEH.sound.horn, a.currentTime); },
+    hornAt(horn, g) { if (muted || holds.size || g < 0.02) return; const a = ctx(); playHorn(a, a.fxBus, { ...horn, gain: horn.gain * g }, a.currentTime); },   // #1112: the other player's horn, scaled by the distance falloff (the sender's preset when known)
+    whistle() { if (muted || holds.size) return; const a = ctx(); playHorn(a, a.fxBus, WHISTLE, a.currentTime); },
     // the Rhy Blaze's siren: one voice that runs while it is switched on; sirenTo moves it to the next tone (the loop calls it every step)
-    siren(on) { if (!on) { if (siren) { siren.stop(); siren = null; } return; } if (siren) return; const a = ctx(); siren = startSiren(a, a.master, SIREN); },
-    sirenVoice() { if (muted || holds.size) return null; const a = ctx(); return startSiren(a, a.master, SIREN); },   // #1279: the other player's siren -- one voice per remote car, level() follows its distance falloff
+    siren(on) { if (!on) { if (siren) { siren.stop(); siren = null; } return; } if (siren) return; const a = ctx(); siren = startSiren(a, a.fxBus, SIREN); },
+    sirenVoice() { if (muted || holds.size) return null; const a = ctx(); return startSiren(a, a.fxBus, SIREN); },   // #1279: the other player's siren -- one voice per remote car, level() follows its distance falloff
     sirenTo(freq) { if (siren && siren.freq !== freq) { siren.to(freq, ac.currentTime); } },
     sirenState() { return siren ? { freq: siren.freq } : null; },   // #462: the loco's two-tone whistle
     chuff() { burst(0.16, 380, 0.9, 0.18); },   // #462: one chuff of the cylinders, a short low steam burst
     toggle() { snd.on = !snd.on; applySound(); return muted; },   // #842: M flips the Sound switch (the effects bus), persisted
     sound() { return { ...snd }; },
     setSoundOn(on) { snd.on = !!on; applySound(); },
-    setSoundVol(v) { snd.vol = v; applySound(); },
+    setEngineVol(v) { snd.engine = v; applySound(); },
+    setFxVol(v) { snd.fx = v; applySound(); },
     blip() { beep(880, 0.06, 'square', 0.12); },   // #842: one short blip so a Sound slider move is audible
     graph() { const a = ctx(); return { ac: a, master: a.mix }; },   // #735 / #842 (D1): the radio routes its <audio> elements into the hub, so the Sound switch no longer mutes the music
     // #749: the recording's audio tap -- the limiter feeds a MediaStreamDestination behind the scenes, lazily on the first recording.
@@ -4823,7 +4827,7 @@ const SFX = (() => {
       for (const [key, s] of bv) if (!want.has(key)) { s.eng.out.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => stopEngine(s.eng), 400); bv.delete(key); }
       for (const v of list) {
         let s = bv.get(v.key);
-        if (!s) { s = { eng: buildEngine(ac, ac.master, pre.engine), es: { rpm: pre.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 } }; bv.set(v.key, s); }
+        if (!s) { s = { eng: buildEngine(ac, ac.engineBus, pre.engine), es: { rpm: pre.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 } }; bv.set(v.key, s); }
         const input = { kmh: v.kmh, gas: v.kmh > 1, nitro: false, air: false, fly: false, accel: 0, climb: 0 };
         s.es = engineStep(s.es, input, pre, dt);
         s.mix = distantMix(engineMix(s.es, input, pre.engine), v.gain);   // v.gain = the distance factor; which bands it goes on is distantMix's business
@@ -6146,7 +6150,7 @@ window.__mm.autoSim = (secs) => { const blinkers = new Set(); let maxKmh = 0, n 
 window.__mm.audio = () => SFX.state();   // #14: context state, pause holds, heard rpm / gear and the last mix
 window.__mm.radio = () => RADIO.state();   // #735
 window.__mm.radioEndMenuSong = () => RADIO.endMenuSong();
-window.__mm.sfxGraph = () => SFX.graph();   // #842: the hub (graph().master) and the effects bus (ac.master), read-only, for the tests
+window.__mm.sfxGraph = () => SFX.graph();   // #842: the hub (graph().master) and the switch M flips (ac.master), read-only, for the tests; #546: ac.engineBus / ac.fxBus hang under it
 window.__mm.sfxHold = (reason, on) => SFX.hold(reason, on);
 window.__mm.sfxBuses = (list, dt = 1 / 60) => { SFX.busEngines(list, dt); return SFX.state().busMix; };   // #709: drive the Postauto voices with a hand-made list, for the test
 window.__mm.sfx = () => { const s = SFX.state(); return { engine: s.mix ? s.mix.gain : 0, noise: s.mix ? s.mix.road : 0, frames: s.frames }; };   // #10 reads the car's engine and tyre levels
@@ -7266,7 +7270,8 @@ const SETTINGS = { on: false, from: 'start' };
 function renderSettings() {
   const s = SFX.sound(), r = RADIO.state(), musicOn = musicShownOn(r);
   const sw = (id, on) => $(id).setAttribute('aria-checked', String(on));   // #1061: the knob is the state, no text
-  sw('setsound', s.on); $('setsoundvol').value = s.vol; $('setsoundpct').textContent = tr('radioVolume', s.vol * 10);
+  sw('setsound', s.on);
+  for (const [id, level] of [['setengine', s.engine], ['setfx', s.fx]]) { $(id + 'vol').value = level; $(id + 'pct').textContent = tr('radioVolume', level * 10); }   // #546
   sw('setkeybar', KEYBAR.on); sw('setshuffle', r.shuffle);
   const st = $('setstation'); st.replaceChildren(...STATIONS.map((k) => new Option(stationName(k, tr), k))); st.value = r.station;   // rebuilt each time: the live names follow the language
   sw('sethints', HINTS_S.on); $('sethintsresetcap').textContent = tr(HINTS_S.reset ? 'setHintsResetDone' : 'setHintsResetCap');   // #1090
@@ -7278,7 +7283,8 @@ function closeSettings() { if (!SETTINGS.on) return; SETTINGS.on = false; $('set
 function settingsKey(e) { if (settingsKeyAction(e) !== 'back') return; e.preventDefault(); if (!e.repeat) closeSettings(); }   // 'pass': native Tab / Enter / Space / range arrows; 'ignore': no game key while the dialog is open
 $('settingsbtn').onclick = () => openSettings('start'); $('pausesettings').onclick = () => openSettings('pause'); $('settingsback').onclick = closeSettings;
 $('setsound').onclick = () => { SFX.setSoundOn(!SFX.sound().on); renderSettings(); };
-$('setsoundvol').oninput = (e) => { SFX.setSoundVol(+e.target.value); SFX.blip(); renderSettings(); };
+$('setenginevol').oninput = (e) => { SFX.setEngineVol(+e.target.value); renderSettings(); };   // #546: no blip -- the engine itself is the preview, a blip on the effects bus would say nothing about this slider
+$('setfxvol').oninput = (e) => { SFX.setFxVol(+e.target.value); SFX.blip(); renderSettings(); };
 $('setmusic').onclick = () => { RADIO.cmd('power'); renderSettings(); };
 $('setkeybar').onclick = () => { toggleKeybar(); renderSettings(); };
 $('sethints').onclick = () => { setHintsOn(!HINTS_S.on); renderSettings(); };
