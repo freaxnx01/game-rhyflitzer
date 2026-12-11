@@ -240,6 +240,8 @@ outline of thin boxes along the footprint at ground and eaves height and up ever
 the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
 direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
+#1783 adds `Strasse:` (the nearest named road within 40 m of the car or the flying camera), the Kreis and Quartier (`Kreis 1 · Rathaus`, from the districts in `data/jump.json`, which the first open of the window fetches), `PLZ: nicht in den Daten` (the PoC's data carries no postcode: tiles, jump.json, districts and the GWR rows have none, so none is guessed), and `Fläche 8.5 × 6.5 km = 55.25 km²` (the drawn frame, from `index.json`, so it grows with the frame). The names of the up to six landmarks within 500 m hang over them as cyan labels (`js/zuerich-landmark-labels.js`; `__poc.state().debugLandmarks` = `{ near, visible }`). The pure parts are `js/zuerich-debug-place.js`.
+
 ## Tiles (#1551)
 
 The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of **500 m tiles** over the frame (world x -4376 ... 4124, z -2628 ... 3872), of which **221 hold data**. The page draws the tiles within **1500 m** of the car (**1000 m** on a touch screen, `?rt=` below) and builds them in small steps between frames; tiles beyond that are unloaded 300 m further out. Where a tile is not ready the player sees the coarse terrain and the far city, never a hole.

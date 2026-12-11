@@ -25,6 +25,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Added
 
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
+- `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
+
 - `2026-12-11 02:02` **Zürich PoC**: <kbd>J</kbd> now lists **all 22 landmarks** (new: **Kunsthaus**, Kunsthaus Erweiterungsbau, **Wasserkirche**, Helmhaus, Kongresshaus und Tonhalle, Schauspielhaus Pfauen, Kirche Enge, Liebfrauenkirche, Sternwarte Urania) next to the 32 stations.
 
 - `2026-12-11 01:20` **Zürich PoC**: zoom the big **map** (<kbd>M</kbd> or <kbd>Tab</kbd>) with the **mouse wheel**, around the pointer, up to 8 times; closing the map resets the zoom. The minimap is unchanged.

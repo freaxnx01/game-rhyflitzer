@@ -27,6 +27,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
@@ -507,7 +508,12 @@ async function initApp() {
       vertices: sumOf(detailGroups(), (group) => group.userData.stats.verts)
     };
   };
-  const debug = createDebugPanel({ origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera });
+  const debug = createDebugPanel({
+    origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera,
+    // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
+    districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
+    landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
+  });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -940,6 +946,7 @@ async function initApp() {
         engineMuted: sound.muted,
         debug: debug.on,
         debugBuilding: debug.on ? debug.building.id : null,
+        debugLandmarks: debug.on ? debug.landmarkLabels : null,
         debugMark: debug.building,
         lookBack: car.lookBack || flight.lookBack
       };
