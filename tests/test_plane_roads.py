@@ -1,7 +1,7 @@
 """#1868: the Super Cub lands on and takes off from roads and motorways -- a wide carriageway forgives a bit of heading,
 a narrow lane only its centreline; a lamp damages the plane, a building still crashes it back onto its stand.
 The roads and the landing spots come out of data/world_hochrhein.json, so no coordinate is hand-copied here.
-Real world, terrain blocked like test_plane (flat ground, fast load). Slow (Playwright): run in the foreground."""
+Real world with the measured terrain, so the roads lie at their own heights. Slow (Playwright): run in the foreground."""
 import math
 from functools import lru_cache
 
@@ -124,12 +124,12 @@ def clear_segments(matches, min_length, room):
 LEVEL = """([segs, reach]) => segs.find(s => {
   const hs = [];
   for (let t = -reach; t <= reach; t += 10) hs.push(window.__mm.skyGround(s.x + Math.cos(s.th) * t, s.z + Math.sin(s.th) * t));
-  return Math.max(...hs) - Math.min(...hs) < 0.02 * 2 * reach;
+  return Math.max(...hs) - Math.min(...hs) < 0.01 * 2 * reach;
 }) || null"""
 
 
 def level_spot(page, segs, reach=40):
-    """The first candidate whose road surface stays under a 2 % grade over +-reach metres of the touchdown point."""
+    """The first candidate whose road surface stays under a 1 % grade over +-reach metres of the touchdown point."""
     seg = page.evaluate(LEVEL, [segs, reach])
     if seg is None:
         pytest.skip("no level stretch of road in this world")
@@ -178,9 +178,10 @@ def beside(seg, cross):
     return seg["x"] - math.sin(seg["th"]) * cross, seg["z"] + math.cos(seg["th"]) * cross
 
 
-# the approach the strip test uses: 2 m up at 25 m/s sinking 1.5 m/s, which touches down softly
+# the strip test's approach, held lower: 25 m/s sinking 1.5 m/s from 1.2 m up, so the wheels are down before the
+# lift thinning with the gliding plane's speed steepens the sink into a firm landing
 def approach(page, x, z, th):
-    plane_pose(page, x=x, z=z, agl=2, th=th, v=25, vy=-1.5, roll=0)
+    plane_pose(page, x=x, z=z, agl=1.2, th=th, v=25, vy=-1.5, roll=0)
     return plane_sim(page, 4)
 
 
@@ -196,12 +197,12 @@ def test_an_aligned_touchdown_on_the_motorway_lands_and_takes_off_again(server):
         board(page)
         seg = level_spot(page, motorways())
         landed = approach(page, seg["x"], seg["z"], seg["th"])
-        rolled = plane_sim(page, 10)
+        rolled = plane_sim(page, 10, ["KeyS"])
         up = plane_sim(page, 20, ["KeyW"])
         b.close()
     assert landed["last"] == "landed", landed
     assert landed["crashes"] == 0 and landed["ground"] is True, landed
-    assert rolled["ground"] is True and rolled["v"] < 2, rolled
+    assert rolled["ground"] is True and rolled["v"] < 1, rolled   # braked to a stop on the carriageway
     assert up["ground"] is False and up["agl"] > 5, up
     assert errors == []
 
