@@ -154,6 +154,18 @@ test('withoutComments: prose goes, code stays, line numbers hold', () => {
   assert.equal(withoutComments('/* LEVELS.\n   TGRID. */\nb = 2;'), `${' '.repeat(10)}\n${' '.repeat(12)}\nb = 2;`);
 });
 
+/* #1813, Review Focus 1: one world per page load, created before anything asks it a question. A second creation would
+   be a second world, and a query above the creation is the TDZ error that stops the page at the loading screen. */
+test('game.js: the world is created once, before the first query', () => {
+  const code = withoutComments(GAME);
+  assert.equal(code.split('createHochrheinWorld(').length - 1, 1, 'createHochrheinWorld is called once');
+  const assigned = [...code.matchAll(/(?<![.\w])WV\s*=(?!=)/g)];
+  assert.equal(assigned.length, 1, `WV is assigned ${assigned.length} times, it is the world of this page load`);
+  const query = code.search(/(?<![.\w])(?:terrainH|groundH)\s*\(/);
+  assert.ok(query >= 0, 'game.js asks the world for a height somewhere');
+  assert.ok(assigned[0].index < query, `WV is assigned at ${assigned[0].index}, the first query is above it at ${query}`);
+});
+
 /* #1802, Review Focus 5: a feature PR that queries the world directly outside the build region is caught here, not in
    a browser test. The build region may use the Hochrhein's own functions -- it is the code that builds them. */
 test('game systems outside the world build ask WV only', () => {
