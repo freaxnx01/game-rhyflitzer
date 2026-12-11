@@ -293,8 +293,8 @@ test('the settings dialog has its texts in both languages (#842)', () => {
   assert.equal(translate('de', 'settingsBtn'), 'Einstellungen');
   assert.equal(translate('en', 'setTitle'), 'Settings');
   assert.equal(translate('de', 'setTitle'), 'Einstellungen');
-  assert.equal(translate('en', 'setSub'), 'Sound, music and display');
-  assert.equal(translate('de', 'setSub'), 'Ton, Musik und Anzeige');
+  assert.equal(translate('en', 'setSub'), 'Sound, graphics, language and controls');
+  assert.equal(translate('de', 'setSub'), 'Ton, Grafik, Sprache und Steuerung');
   assert.equal(translate('en', 'setKeybar'), 'Key bar');   // the key bar's switch, moved here from the pause menu
   assert.equal(translate('de', 'setKeybar'), 'Tastenleiste');
   assert.equal(translate('de', 'setDisplay'), 'Anzeige');

@@ -5999,7 +5999,9 @@ function stepOnFoot(dt) {
   collideFoot(WALKER.radius); collideWalkways(WALKER.radius); interiorFoot(); if (FOOT.hover) clampHover(); followCave();
   const st = footSteps(FOOT.stride, Math.hypot(P.x - x0, P.z - z0), keys.KeyN, !FOOT.hover && FOOT.vy === 0); FOOT.stride = st.acc; if (st.steps > 0) SFX.step();
 }
-function footMouse(dx, dy) { const l = footLook(P.th, FOOT.pitch, dx, dy); P.th = l.th; FOOT.pitch = l.pitch; }
+// #546: how fast looking around on foot is -- 1-10, 5 = WALKER.mouse, the speed before the setting existed
+const MOUSE = { sens: mouseSensFrom((() => { try { return localStorage.getItem(SETTINGS_STORE.mouse); } catch (e) { return null; } })()) };
+function footMouse(dx, dy) { const l = footLook(P.th, FOOT.pitch, dx, dy, { ...WALKER, mouse: mouseFactor(WALKER.mouse, MOUSE.sens) }); P.th = l.th; FOOT.pitch = l.pitch; }
 // indoors the walker comes within WALKER.radius of a wall: the outdoor near plane (0.5 m) cut the wall away and showed the street
 const CAM_NEAR = { out: 0.5, indoors: 0.05 };
 function setCameraNear(near) { if (camera.near === near) return; camera.near = near; camera.updateProjectionMatrix(); }
@@ -7298,6 +7300,9 @@ function renderSettings() {
   // #546: both lists are rebuilt every time, so their names follow the language; the values are the live style and tier
   const sy = $('setstyle'); sy.replaceChildren(...Object.keys(STYLES).map((k) => new Option(tr(STYLES[k].nameKey), k))); sy.value = styleKey;
   const sq = $('setquality'); sq.replaceChildren(...QUALITY_TIERS.map((t) => new Option(tr(qualityNameKey(t)), t))); sq.value = GFX.tier;
+  $('setlang').value = window.GG_LANG;   // #546
+  for (const [id, ctx] of [['setkeyscar', 'car'], ['setkeysfoot', 'foot']]) $(id).innerHTML = barEntries(ctx).map((x) => `<span>${capsRow(x.cap)} ${esc(tr(x.label))}</span>`).join('');   // #546: read from controls.js, like the key bar -- never a second key table
+  $('setmouse').value = MOUSE.sens; $('setmouseval').textContent = String(MOUSE.sens);
 }
 const qualityNameKey = (tier) => 'setQuality' + tier[0].toUpperCase() + tier.slice(1);   // #546: 'low' -> setQualityLow
 function openSettings(from) { SETTINGS.on = true; SETTINGS.from = from; for (const k in keys) keys[k] = false; closeHelp(); $(from === 'pause' ? 'pause' : 'overlay').hidden = true; $('settings').hidden = false; renderSettings(); $('settingsback').focus(); }
@@ -7317,7 +7322,9 @@ $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode,
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
 $('setstyle').onchange = (e) => { applyStyle(e.target.value); renderSettings(); };   // #546: the same switch as T
 $('setquality').onchange = (e) => { setQuality(e.target.value); renderSettings(); };
-window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode() });
+$('setlang').onchange = (e) => window.ggSetLang(e.target.value);   // #546: the gg-langchange listener re-renders the dialog, so no renderSettings() here
+$('setmouse').oninput = (e) => { MOUSE.sens = +e.target.value; try { localStorage.setItem(SETTINGS_STORE.mouse, MOUSE.sens); } catch (e2) { } renderSettings(); };
+window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: GFX.tier, lang: window.GG_LANG, mouse: MOUSE.sens });
 function driveSelection() { const sel = WORLDS.sel; if (sameSel(sel, CURRENT_SEL)) { closeWorlds(); return; } location.search = sel.kind === 'region' ? regionSearch(location.search, sel.id) : worldSearch(location.search, sel.id); }
 function moveWorldsFocus(step) { const list = rows(), next = list.find(b => rowKey(b) === nextFocus(list.map(rowKey), rowKey(document.activeElement), step)); if (!next) return; selectRow(rowSel(next)); next.focus(); }
 function worldsKey(e) { const act = worldsKeyAction(e, document.activeElement && document.activeElement.classList.contains('ws-row')); if (act === 'back') { e.preventDefault(); closeWorlds(); } else if (act === 'next' || act === 'prev') { e.preventDefault(); moveWorldsFocus(act === 'next' ? 1 : -1); } }   // 'pass': native Tab / Enter / Space; 'ignore': no game key while a world is chosen

@@ -367,6 +367,12 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #settings input[type=range]:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 /* #546: a slider row without a switch (Engine, Effects, Mouse) keeps its slider in the slider column, under the Music one */
 .st-slider input[type=range]{grid-column:3}
+/* #546: the key list -- the caps like the key bar's, two groups side by side where there is room */
+.st-keys{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 24px}
+.st-keys h3{margin:0;font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel)}
+.st-keys div{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;font-weight:700;letter-spacing:1px;color:var(--cream)}
+.st-keys kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px;display:inline-block;min-width:1.1em;text-align:center}
+@media (pointer:coarse){#setkeysrow,#setmouserow{display:none!important}}
 @media (max-width:600px){.st-row{grid-template-columns:1fr auto}.st-row input{grid-column:1/-1}.st-row.st-slider input[type=range]{grid-column:1/-1}}
 /* the speedo, clock, map and driving buttons mean nothing on the start screen or while choosing a world; #toast and #debug stay */
 body:has(#overlay:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
@@ -1055,6 +1061,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <p class="st-cap" data-i18n="setStationCap">key 6 switches to the next one</p></div>
     </section>
     <section class="st-sec"><h2 data-i18n="setDisplay">Display</h2>
+      <!-- #546: the language, until now only the footer toggle (gg-lang); the endonyms are not translated -->
+      <div class="st-row"><span class="st-label" id="setlanglabel" data-i18n="setLanguage">Language</span>
+        <select id="setlang" class="btn small" aria-labelledby="setlanglabel"><option value="en">English</option><option value="de">Deutsch</option></select></div>
       <!-- the key bar's switch, moved here from the pause menu; desktop only, like the bar (the hints row below stays on touch) -->
       <div class="st-row" id="setkeybarrow"><span class="st-label" id="setkeybarlabel" data-i18n="setKeybar">Key bar</span>
         <button id="setkeybar" class="sw" type="button" role="switch" aria-checked="true" aria-labelledby="setkeybarlabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button>
@@ -1073,6 +1082,17 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <div class="st-row"><span class="st-label" id="setqualitylabel" data-i18n="setQuality">Quality</span>
         <select id="setquality" class="btn small" aria-labelledby="setqualitylabel"></select>
         <p class="st-cap" data-i18n="setQualityCap">lower it if the game stutters: resolution, shadows, view distance, trees</p></div>
+    </section>
+    <!-- #546: the keys, read from controls.js (read-only -- no rebinding), and how fast looking around on foot is.
+         Both say nothing on a phone, so both are hidden there, like the key bar. -->
+    <section class="st-sec"><h2 data-i18n="setControls">Controls</h2>
+      <div class="st-row" id="setkeysrow">
+        <div class="st-keys"><h3 data-i18n="setKeysCar">In the car</h3><div id="setkeyscar"></div>
+          <h3 data-i18n="setKeysFoot">On foot</h3><div id="setkeysfoot"></div></div>
+        <p class="st-cap" data-i18n="setKeysCap">all commands: F1 or Ctrl+P during a run</p></div>
+      <div class="st-row st-slider" id="setmouserow"><span class="st-label" id="setmouselabel" data-i18n="setMouse">Mouse</span>
+        <input id="setmouse" type="range" min="1" max="10" step="1" aria-labelledby="setmouselabel">
+        <span id="setmouseval" class="st-val"></span><p class="st-cap" data-i18n="setMouseCap">how fast you look around on foot</p></div>
     </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>

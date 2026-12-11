@@ -43,7 +43,8 @@ def test_opens_from_start_and_esc_returns(server):
     assert held == [], held                                          # game keys never reach the game behind the dialog
     assert after == {"settings": {"open": False, "from": "start", "sound": {"on": True, "engine": 10, "fx": 10},
                                    "music": {"on": True, "menuOn": True, "vol": 6, "shuffle": True},
-                                   "course": "turn"}, "overlay": True, "focus": "settingsbtn"}, after   # #1117: the race course, in turn on a fresh profile
+                                   "course": "turn", "gfx": "high", "lang": "en", "mouse": 5},
+                     "overlay": True, "focus": "settingsbtn"}, after   # #1117: the race course, in turn on a fresh profile; #546: full quality, the browser's language, today's mouse speed
     assert errors == []
 
 
@@ -297,3 +298,55 @@ def test_low_quality_keeps_shadows_off_after_the_cave(server):
         b.close()
     assert g["shadows"] is False and g["far"] == 1500, g
     assert errors == []
+
+
+def test_language_select_switches_the_dialog(server):
+    """#546: the Language row calls ggSetLang, and the dialog relabels itself at once -- no reload."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        page.select_option("#setlang", "de")
+        got = page.evaluate("() => ({ title: document.getElementById('settingstitle').textContent, lang: window.GG_LANG, ls: localStorage.getItem('gg-lang'), sel: document.getElementById('setlang').value })")
+        b.close()
+    assert got == {"title": "Einstellungen", "lang": "de", "ls": "de", "sel": "de"}, got
+    assert errors == []
+
+
+def test_controls_list_shows_car_and_foot_keys(server):
+    """#546: the Controls list is built from controls.js, it never restates a key."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        car = page.inner_text("#setkeyscar")
+        foot = page.inner_text("#setkeysfoot")
+        b.close()
+    assert "N" in car and "F1" in car, car       # nitro and all keys, from controls.js barEntries('car')
+    assert foot.strip() != "", foot
+    assert errors == []
+
+
+def test_mouse_sensitivity_scales_foot_look_and_persists(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        set_range(page, "#setmouse", 10)
+        got = page.evaluate("() => ({ s: window.__mm.settings().mouse, ls: localStorage.getItem('mm.mouseSens') })")
+        page.reload(); page.wait_for_function(READY, timeout=240000)
+        kept = page.evaluate("() => window.__mm.settings().mouse")
+        b.close()
+    assert got == {"s": 10, "ls": "10"} and kept == 10, (got, kept)
+    assert errors == []
+
+
+def test_controls_hidden_on_touch(server):
+    """#546: the key list and the mouse slider say nothing on a phone -- hidden there, like the key bar."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True).new_page()
+        for r in ("**/data/terrain_*.mmh", "**/data/world_hochrhein.json"): page.route(r, lambda x: x.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        page.wait_for_function(READY, timeout=240000)
+        page.tap("#settingsbtn")
+        shown = page.evaluate("() => ({ mouse: !!document.getElementById('setmouserow').offsetParent, keys: !!document.getElementById('setkeysrow').offsetParent })")
+        b.close()
+    assert shown == {"mouse": False, "keys": False}, shown
