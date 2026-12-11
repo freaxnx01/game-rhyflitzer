@@ -111,7 +111,7 @@ OVERLAY_VISIBLE = """() => { const e = document.querySelector('#overlay'); if (!
   const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }"""
 KEEP_METRICS = ("JSHeapUsedSize", "Nodes")   # CDP Performance.getMetrics
 WAIT_MS = 600_000   # shots.T (240 s) is the unthrottled budget; at 6x CPU the build alone runs ~200 s, so the probe waits 10 min
-QUIET_IDLE_S, QUIET_CAP_S = 5.0, 40.0   # the wait_for_quiet budget: lazy models may still download when the scenes end
+QUIET_CAP_S = 40.0   # the wait_for_quiet budget: a lazy model still downloading when the scenes end gets this long to land
 
 
 def parse_args(argv):
@@ -172,16 +172,20 @@ def measure_scene(page, scene: str) -> dict:
 
 def wire_cdp(context, page, profile: dict):
     """Cache off, the profile's network and CPU throttles on; returns (cdp, urls, sizes, activity) for the byte
-    accounting. activity["t"] is the last finished request, so wait_for_quiet can see the lazy downloads out."""
-    urls, sizes, activity = {}, {}, {"t": time.monotonic()}
+    accounting. activity["outstanding"] holds the ids of the started-but-not-finished requests, so wait_for_quiet
+    can wait the lazy downloads out (a redirect reuses the requestId, so a set, not a counter)."""
+    urls, sizes = {}, {}
+    activity = {"outstanding": set()}
 
     def noted(request_id, encoded):
         sizes[request_id] = encoded or 0
-        activity["t"] = time.monotonic()
+        activity["outstanding"].discard(request_id)
 
     cdp = context.new_cdp_session(page)
     cdp.on("Network.responseReceived", lambda p: urls.__setitem__(p["requestId"], p["response"]["url"]))
+    cdp.on("Network.requestWillBeSent", lambda p: activity["outstanding"].add(p["requestId"]))
     cdp.on("Network.loadingFinished", lambda p: noted(p["requestId"], p.get("encodedDataLength")))
+    cdp.on("Network.loadingFailed", lambda p: activity["outstanding"].discard(p["requestId"]))
     cdp.send("Network.enable", {})
     cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
     cdp.send("Network.emulateNetworkConditions", network_conditions(profile["net"]))
@@ -199,12 +203,11 @@ def used_heap_mb(cdp) -> float:
 
 
 def wait_for_quiet(page, activity: dict) -> None:
-    """Let requests still in flight (the hideout's lazy Eiffel tower, 3.1 MB) finish before the byte count is final."""
+    """Let the requests still in flight (the hideout's lazy Eiffel tower, 3.1 MB) land before the byte count is
+    final: only ids gone from activity["outstanding"] are safely past context.close()."""
     start = time.monotonic()
-    while time.monotonic() - activity["t"] < QUIET_IDLE_S:
-        if time.monotonic() - start >= QUIET_CAP_S:
-            return
-        page.wait_for_timeout(500)   # pumps the event loop, so the loadingFinished handlers keep ticking activity
+    while activity["outstanding"] and time.monotonic() - start < QUIET_CAP_S:
+        page.wait_for_timeout(500)   # pumps the event loop, so the loadingFinished/loadingFailed handlers drain the set
 
 
 def measure_profile(browser, base_url: str, name: str) -> dict:
