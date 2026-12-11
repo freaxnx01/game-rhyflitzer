@@ -39,9 +39,8 @@ import { FLAG, hearGain, addClockSample, clockOffset as netClockOffset, createTr
 import * as NSUMO from './netsumo.js';   // #1165: the Sumo rules
 import * as NFLAG from './netflag.js';   // #1164: the Fahnenklau rules
 import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitNormal, BUMP_DY, HIT_WINDOW } from './netbump.js';   // #836: car-to-car contact in a shared drive
-import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveRoofed, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, ceilingAt, nodeR, pointBounds } from './hideout.js';
+import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, nodeR, pointBounds } from './hideout.js';
 import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, liftRate, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
-import { createLevels } from './levels.js';
 import { flyAllowed, roomFlyClamp, roomFlyCeiling, ROOMS, ROOMS2, roomLayout, shipFrame, RIM, RINGS, ringOf, ringOfStop, liftStopAt, belowKind, levelY, isRingLevel, isRoomLevel } from './rooms.js';
 import { FRIES } from './fries.js';
 import { buildFries, friesTriangles } from './friesmesh.js';
@@ -179,6 +178,7 @@ import { createTerrain, sm, fbm } from './hochrhein-terrain.js';   // #1807: the
 import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, stream and disc surfaces drawn over it (#1802)
 import { createWater } from './hochrhein-water.js';   // #1809: the Rhine, its distance field and the open water (#1802)
 import { createBridges } from './hochrhein-bridges.js';   // #1810: the decks a car can drive on and the hit test over them (#1802)
+import { createGround } from './hochrhein-ground.js';   // #1811: the ground over all of those, the levels and the cave queries (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -549,11 +549,11 @@ const terrainH = HT.terrainH, meshH = HT.meshH, baseH = HT.baseH, unfittedH = HT
 const HS = createSurfaces({ terrainH: HT.terrainH, eraOn: () => ERA.on });
 const KREISEL = HS.kreisel, SURF_GRID = HS.surfGrid, STREAM_GRID = HS.streamGrid, DISC_GRID = HS.discGrid, registerSurface = HS.registerSurface, surfH = HS.surfH;
 const roadSurfH = HS.roadSurfH, roadTopH = HS.roadTopH, discSurfH = HS.discSurfH, streamH = HS.streamH, streamNameAt = HS.streamNameAt;
-/* #1809: the water (hochrhein-water.js), created after the surfaces whose stream and road heights it reads. LEVELS is
-   declared further down, so the active level comes in as a getter, read on every query. HT above takes riverDist as a
+/* #1809: the water (hochrhein-water.js), created after the surfaces whose stream and road heights it reads. The levels
+   live in HG below, so the active level comes in as a getter, read on every query. HT above takes riverDist as a
    lazy arrow for the same reason: the terrain is created first, and the first height is asked for long after this line.
    The aliases keep the names the world build below uses; SDF and WATER are the layout's distance field and polygons. */
-const HWA = createWater({ layout: L, real: REAL, river: RIVER, isSurface: () => LEVELS.isSurface(), streamH: HS.streamH, roadSurfH: HS.roadSurfH });
+const HWA = createWater({ layout: L, real: REAL, river: RIVER, isSurface: () => HG.levels.isSurface(), streamH: HS.streamH, roadSurfH: HS.roadSurfH });
 const SDF = HWA.sdf, WATER = HWA.index, riverDist = HWA.riverDist, openWaterAt = HWA.openWaterAt;
 /* #1810: the bridges (hochrhein-bridges.js), created here because WV below passes onBridge on. ERA and FUTURE are
    declared further down, so the era, the future state and its decks come in as getters, read on every query -- exactly
@@ -563,17 +563,27 @@ const SDF = HWA.sdf, WATER = HWA.index, riverDist = HWA.riverDist, openWaterAt =
 const HB = createBridges({ hasLayout: !!L, hand: L ? [] : BRIDGES, eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks, pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck) });
 const OSM_BRIDGES = HB.osm, RAIL_DECKS = HB.railDecks, BRIDGE_GRID = HB.grid;
 const onBridge = HB.onBridge, bridgeLocal = HB.bridgeLocal, bridgeProfile = HB.bridgeProfile;
+/* #1811: the ground (hochrhein-ground.js), created last of the five: it answers what an object stands on over the
+   terrain, the surfaces, the water and the decks above. HIDE and RAMP are declared further down, so the hideout and
+   the Sprungschanze come in as getters, read on every query -- exactly as lazily as the moved function declarations
+   read them before. The levels (#277) live in there too, with the surface registered on the collider grid OBB_GRID
+   starts out as; a room swaps OBB_GRID for its own, so SURFACE_GRID is taken here, before the first swap. The aliases
+   keep the names the world build below uses. */
+const SURFACE_GRID = OBB_GRID;
+const HG = createGround({ terrain: HT, surfaces: HS, water: HWA, bridges: HB, hasRealLayout: !!(L && REAL), surfaceColliders: SURFACE_GRID, hideout: () => HIDE, ramp: () => RAMP });
+const LEVELS = HG.levels, groundH = HG.groundH, waterLevelAt = HG.waterLevelAt, skyGroundH = HG.skyGroundH, lidGround = HG.lidGround;
+const roofedAt = HG.roofedAt, underLid = HG.underLid, lidH = HG.lidH, ceilingH = HG.ceilingH;
 /* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
    One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
-   declared below; `grid` and `levels` come in as thunks because TGRID and LEVELS are declared below too. */
+   declared below; `grid` and `levels` are thunks, the form the view reads a value member through, and TGRID is
+   declared below too. */
 const WV = hochrheinView({
   id: () => REGION.id,
   box: () => ({ x0: TGRID.x0, x1: TGRID.x0 + TGRID.GW, z0: TGRID.z0, z1: TGRID.z0 + TGRID.GD }),
   grid: () => TGRID,
   levels: () => LEVELS,
   terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, roadTopH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
-  heliGround: (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id),   // #277: the room's helicopter lands on the room floor, not the surface terrain
-  underHill: (x, z, y) => !!HIDE && LEVELS.isSurface() && roofedAt(x, z) && y < meshH(x, z) - 1,
+  heliGround: HG.heliGround, underHill: HG.underHill,
   roadSegmentsNear: (x, z, r) => gridQuery(ROAD_GRID, x, z, r),
   collidersNear: (x, z, r) => gridQuery(OBB_GRID, x, z, r),
 });
@@ -1083,36 +1093,6 @@ function sealFitEdges() {
 }
 if (L && !NO_PROFILE) sealFitEdges();
 const ROAD_CUT_DECKS = new Set(ROAD_CUTS.filter((c) => c.depth > 0).map((c) => c.deck));   // #1044: the road decks a kept road cut runs under
-// #102: under the lid? the ceiling height there (null elsewhere); the ground a helicopter sees (the hill, not the cavern floor)
-function roofedAt(x, z) { return !!HIDE && caveRoofed(x, z, HIDE.portal); }
-// the lid reaches TUNNEL.wall further out than the corridor, over the trough walls and the cut's edge (drawn and solid)
-function underLid(x, z) { return !!HIDE && caveRoofed(x, z, HIDE.portal, TUNNEL.wall); }
-function lidH(x, z) { return underLid(x, z) ? meshH(x, z) - 0.6 : null; }
-// #201: the ceiling of the cave at (x, z): tunnels capped at 12 m, the lobby 14 m, R0/N1/stubs the hill's underside
-function ceilingH(x, z) { return HIDE ? ceilingAt(x, z, meshH, HIDE.portal) : null; }
-function skyGroundH(x, z) { const g = groundH(x, z, 1e4); return roofedAt(x, z) ? Math.max(g, meshH(x, z)) : g; }
-// #201: the ground things on the surface stand on: the hill over the roofed system, the terrain (cut floors included) elsewhere
-function lidGround(x, z) { return roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); }
-// water surface at (x, z) for an object at height y, null on land or on a bridge; the river bed is bedDepth under it (groundH, #101)
-function waterLevelAt(x, z, y) { if (!LEVELS.isSurface() || onBridge(x, z, y)) return null; return openWaterAt(x, z); }
-// #277: the levels. The surface keeps today's ground and colliders; the ring and the eight rooms register theirs on the first ride (ringBuild).
-const LEVELS = createLevels(); const SURFACE_GRID = OBB_GRID;
-function groundH(x, z, y) { return LEVELS.isSurface() ? surfaceGroundH(x, z, y) : LEVELS.groundAt(x, z, y); }
-function surfaceGroundH(x, z, y) {
-  const ob = onBridge(x, z, y); if (ob && !ob.b.approach && !ob.fill) return ob.pontoon ? pontoonSurfaceAt(ob.b, ob.t) : ob.osm ? bridgeSurfaceAt(ob.b, ob.t) : bridgeProfile(ob.b, ob.t);
-  // #78: an abutment is fill, not a deck -- the ground is the higher of the fill and the bank or road already there, so it meets both
-  // without a step. Pinning it to the fill alone leaves one wherever the road ribbon is draped above the bare terrain (0.4 m at Bad Säckingen).
-  const fill = ob ? bridgeSurfaceAt(ob.b, ob.t) : -Infinity;
-  // #101: the bed shelves from the shoreline (0) to 6 m (bedDepth); the car lies and drives on it
-  const rd = riverDist(x, z), wl = waterSurface(rd, L && REAL ? WATER.levelAt(x, z) : 0); if (wl !== null) return Math.max(wl - bedDepth(rd), fill);
-  for (const k of KREISEL) if (Math.hypot(x - k.x, z - k.z) <= k.apron) return Math.max(k.b + 0.375, fill);
-  // #102: the lid is solid -- over the tunnel and the cavern, anything above the ceiling stands on the hill, not on the cut floor
-  const lid = HIDE ? lidH(x, z) : null; if (lid !== null && y > lid - 1) return meshH(x, z);
-  const t = Math.max(terrainH(x, z), roadSurfH(x, z), discSurfH(x, z), fill);
-  if (RAMP && x >= RAMP.x0 && x <= RAMP.x1 && z >= RAMP.z0 && z <= RAMP.z1) return t + RAMP.h * (x - RAMP.x0) / (RAMP.x1 - RAMP.x0);
-  return t;
-}
-LEVELS.register('surface', { groundAt: surfaceGroundH, colliders: SURFACE_GRID });
 const mk = (n, px, py) => ({ n, x: W(px, py)[0], z: W(px, py)[1] });
 let CPS = [{ n: 'Bahnhof Sisseln', x: 1780, z: 560 }, mk('Sisslerfeld', 995, 660), mk('GETEC Park Stein', 738, 330), mk('Stein Dorf', 592, 705), mk('Bahnhof Stein-Säckingen', 447, 920)];
 let FINISH = mk('Münsterplatz Bad Säckingen', 452, 464);
