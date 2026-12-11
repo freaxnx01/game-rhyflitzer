@@ -460,3 +460,40 @@ def test_seam_check_fires_when_a_tile_is_missing(gpu_browser):
     sky = sky_pixels(window, bounds)
     print(f"\nSEAM control (tile 8_5 hidden): sky pixels {sky} of {window.width * window.height}")
     assert sky >= 0.05 * window.width * window.height, sky
+
+
+# ---- Niederdorfstrasse road colour (#1577): the canyon-shaded carriageway must not read blue ----
+
+# Patches at the start pose of spot key 2 (chase camera, 1920x1080): one square of carriageway in the shade of the
+# street canyon, one in the sun. Measured at b86d6b1 (main before the fix, #1577); re-pick a box on the carriageway
+# (one in shade, one in sun) if the pose or camera ever changes, and update the comment.
+NIEDERDORF_SHADE_BOX = (600, 880, 780, 960)
+NIEDERDORF_SUN_BOX = (1250, 560, 1500, 640)
+NIEDERDORF_SHADE_MAX_BR = 1.6   # baseline (before the fix) about 3.4
+NIEDERDORF_SUN_MAX_BR = 1.25    # baseline (before the fix) about 1.4
+
+
+def mean_rgb(image, box):
+    pixels = list(image.crop(box).getdata())
+    return tuple(sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+
+
+def luminance(rgb):
+    r, g, b = rgb
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+@pytest.mark.parametrize("time_id", ["golden", "midday"])
+def test_niederdorfstrasse_road_not_blue_in_shade(gpu_browser, time_id):
+    page = open_gpu_page(gpu_browser)
+    page.evaluate("() => window.__poc.goToSpot('Niederdorfstrasse')")
+    page.evaluate("() => window.__poc.settle()")
+    page.evaluate("(t) => { window.__poc.setTime(t); window.__poc.setWet(false); }", time_id)
+    page.wait_for_timeout(3000)
+    image = screenshot_pixels(page)
+    shade, sun = mean_rgb(image, NIEDERDORF_SHADE_BOX), mean_rgb(image, NIEDERDORF_SUN_BOX)
+    shade_br, sun_br = shade[2] / shade[0], sun[2] / sun[0]
+    print(f"\nNIEDERDORF {time_id}: shade {shade} b/r {shade_br:.2f} sun {sun} b/r {sun_br:.2f}")
+    assert shade_br <= NIEDERDORF_SHADE_MAX_BR, (time_id, shade, shade_br)
+    assert sun_br <= NIEDERDORF_SUN_MAX_BR, (time_id, sun, sun_br)
+    assert luminance(shade) < luminance(sun), (time_id, shade, sun)

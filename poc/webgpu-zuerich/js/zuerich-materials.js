@@ -129,8 +129,10 @@ function roadWetMasks(field, drainage = 0.0) {
 function createRoadSurfaceMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
 
-  const cAsphaltDark = color(0x3f4145);
-  const cAsphaltLight = color(0x6b6d71);
+  // #1577: neutral to slightly warm (r >= b), not the old blue-grey pair -- the shaded canyon road is lit only by the
+  // cool sky environment and the hemisphere light, which multiplied a blue-leaning albedo into a visibly blue road.
+  const cAsphaltDark = color(0x444240);
+  const cAsphaltLight = color(0x6d6a67);
 
   const pixelSize = length(fwidth(positionWorld.xz));
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
