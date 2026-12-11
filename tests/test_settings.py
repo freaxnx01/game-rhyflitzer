@@ -38,10 +38,10 @@ def test_opens_from_start_and_esc_returns(server):
         after = page.evaluate("() => ({ settings: window.__mm.settings(), overlay: !document.getElementById('overlay').hidden, focus: document.activeElement.id })")
         b.close()
     assert state["open"] is True and state["from"] == "start", state
-    assert state["sound"] == {"on": True, "vol": 10}, state          # a fresh browser starts unmuted at the old fixed level
+    assert state["sound"] == {"on": True, "engine": 10, "fx": 10}, state   # a fresh browser starts unmuted at the old fixed level
     assert visible and title == "Settings"
     assert held == [], held                                          # game keys never reach the game behind the dialog
-    assert after == {"settings": {"open": False, "from": "start", "sound": {"on": True, "vol": 10},
+    assert after == {"settings": {"open": False, "from": "start", "sound": {"on": True, "engine": 10, "fx": 10},
                                    "music": {"on": True, "menuOn": True, "vol": 6, "shuffle": True},
                                    "course": "turn"}, "overlay": True, "focus": "settingsbtn"}, after   # #1117: the race course, in turn on a fresh profile
     assert errors == []
@@ -55,16 +55,49 @@ def test_m_and_the_dialog_share_the_sound_switch(server):
         muted = page.evaluate("() => ({ checked: document.getElementById('setsound').getAttribute('aria-checked') })")
         page.click("#setsound")                                      # the switch turns the sound back on
         on = page.evaluate("() => window.__mm.settings().sound")
-        set_range(page, "#setsoundvol", 4)
-        slid = page.evaluate("() => ({ sound: window.__mm.settings().sound, pct: document.getElementById('setsoundpct').textContent, ls: { on: localStorage.getItem('mm.sound'), vol: localStorage.getItem('mm.soundVol') } })")
+        set_range(page, "#setfxvol", 4)
+        slid = page.evaluate("() => ({ sound: window.__mm.settings().sound, pct: document.getElementById('setfxpct').textContent, ls: { on: localStorage.getItem('mm.sound'), fx: localStorage.getItem('mm.fxVol') } })")
         page.reload()
         page.wait_for_function(READY, timeout=240000)
         kept = page.evaluate("() => window.__mm.settings().sound")   # D4: the sound level survives a reload
         b.close()
     assert muted == {"checked": "false"}, muted       # the dialog shows what M did
-    assert on == {"on": True, "vol": 10}, on
-    assert slid == {"sound": {"on": True, "vol": 4}, "pct": "Volume 40 %", "ls": {"on": "1", "vol": "4"}}, slid
-    assert kept == {"on": True, "vol": 4}, kept
+    assert on == {"on": True, "engine": 10, "fx": 10}, on
+    assert slid == {"sound": {"on": True, "engine": 10, "fx": 4}, "pct": "Volume 40 %", "ls": {"on": "1", "fx": "4"}}, slid
+    assert kept == {"on": True, "engine": 10, "fx": 4}, kept
+    assert errors == []
+
+
+def test_engine_and_effects_have_their_own_levels(server):
+    """#546: the Sound row keeps the switch M flips; its one slider became two, each with its own bus."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        set_range(page, "#setenginevol", 3)
+        set_range(page, "#setfxvol", 8)
+        got = page.evaluate("""() => { const g = window.__mm.sfxGraph().ac; return {
+          sound: window.__mm.settings().sound, engine: g.engineBus.gain.value, fx: g.fxBus.gain.value,
+          pct: [document.getElementById('setenginepct').textContent, document.getElementById('setfxpct').textContent],
+          ls: [localStorage.getItem('mm.engineVol'), localStorage.getItem('mm.fxVol')] }; }""")
+        page.reload(); page.wait_for_function(READY, timeout=240000)
+        kept = page.evaluate("() => window.__mm.settings().sound")
+        b.close()
+    assert got["sound"] == {"on": True, "engine": 3, "fx": 8}, got
+    assert abs(got["engine"] - 0.09) < 0.02 and abs(got["fx"] - 0.64) < 0.02, got   # setTargetAtTime: allow the ramp
+    assert got["pct"] == ["Volume 30 %", "Volume 80 %"] and got["ls"] == ["3", "8"], got
+    assert kept == {"on": True, "engine": 3, "fx": 8}, kept
+    assert errors == []
+
+
+def test_old_sound_level_seeds_both_new_levels(server):
+    """#546: a profile from before the split has no mm.engineVol / mm.fxVol -- both start at the level it had."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.evaluate("() => { localStorage.setItem('mm.soundVol', '4'); localStorage.removeItem('mm.engineVol'); localStorage.removeItem('mm.fxVol'); }")
+        page.reload(); page.wait_for_function(READY, timeout=240000)
+        s = page.evaluate("() => window.__mm.settings().sound")
+        b.close()
+    assert s == {"on": True, "engine": 4, "fx": 4}, s
     assert errors == []
 
 
