@@ -24,6 +24,9 @@ TOOLING = (f"{TESTS}/conftest.py", f"{TESTS}/select_tests.py", f"{TESTS}/test-ma
            f"{TESTS}/hermetic_api.py", ".github/workflows/tests.yml")
 GAME_PREFIXES = ("assets/", "textures/", "editor/", "data/", "vendor/")
 GAME_PAGES = (".js", ".html")   # #577: the game's own modules and pages sit at the repo root
+# rule f: game.js is the whole game, so the smoke set runs for it the way rule d runs it for an unmapped game file.
+# Its own mapping (#1803, the world fingerprint) is extra, not a replacement (#1804).
+WHOLE_GAME = ("game.js",)
 
 
 def test_name(path):
@@ -70,6 +73,9 @@ def select(paths, test_map, existing):
         if path in TOOLING:                       # rule e
             for name in SMOKE + SELF_TESTS:
                 add(name, f"e: {path} changed")
+        if path in WHOLE_GAME:                    # rule f
+            for name in SMOKE:
+                add(name, f"f: {path} is the whole game")
         if own or mapped or path in TOOLING or not is_game_file(path):   # rule c: everything else is no browser test
             continue
         for name in SMOKE:                        # rule d

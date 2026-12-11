@@ -57,6 +57,13 @@ def test_select_an_unmapped_game_file_falls_back_to_the_smoke_set():
         assert all("d:" in reasons[n][0] for n in st.SMOKE)
 
 
+def test_select_a_mapped_game_js_still_runs_the_smoke_set():
+    """#1804: game.js is mapped (#1803), which would have dropped it out of rule d."""
+    files, reasons, _ = pick("game.js", test_map={"game.js": ["test_heli.py"]})
+    assert files == sorted(("test_heli.py",) + st.SMOKE)
+    assert all("f:" in reasons[n][0] for n in st.SMOKE)
+
+
 def test_select_tooling_changes_run_smoke_and_the_selector_unit_tests():
     for path in ("tests/conftest.py", "tests/select_tests.py", "tests/test-map.json",
                 ".github/workflows/tests.yml"):

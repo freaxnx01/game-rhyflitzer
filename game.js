@@ -174,6 +174,7 @@ import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriche
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
 import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from './simclock.js';   // #875
 import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
+import { hochrheinView } from './hochrhein-view.js';   // #1802: the Hochrhein's queries under the WorldView names
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -232,6 +233,7 @@ const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(s
 const rr = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const col = (h) => new THREE.Color(h);
+// #1802 world build: begin
 // map-pixel → world: screenshot scale ≈ 2.54 m/px, origin at px (960,500). x east, z south.
 const S = 2.54; const W = (px, py) => [(px - 960) * S, (py - 500) * S];
 const WP = (arr) => arr.map(p => W(p[0], p[1]));
@@ -565,6 +567,21 @@ await loadStage('terrain');
 let REAL_SRC = 'uploaded';
 const REAL = await (async () => { let buf = await idbGet(REGION.idbKey); if (!buf) { REAL_SRC = 'bundled'; buf = GEN ? GEN.terrain : await fetch(REGION.terrain).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); } if (!buf) return null; try { return parseMMH(buf); } catch (e) { return null; } })();
 const L = WORLD && WORLD.format === 'MMW1' ? layoutFromWorld(WORLD) : null;
+/* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
+   One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
+   declared below; `grid` and `levels` come in as thunks because TGRID and LEVELS are declared below too. */
+const WV = hochrheinView({
+  id: () => REGION.id,
+  box: () => ({ x0: TGRID.x0, x1: TGRID.x0 + TGRID.GW, z0: TGRID.z0, z1: TGRID.z0 + TGRID.GD }),
+  grid: () => TGRID,
+  levels: () => LEVELS,
+  terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
+  roadTopH: (x, z) => roadTopH(x, z),   // a const below, so it is read lazily; the same for heliGround
+  heliGround: (x, z) => heliGround(x, z),
+  underHill: (x, z, y) => !!HIDE && LEVELS.isSurface() && roofedAt(x, z) && y < meshH(x, z) - 1,
+  roadSegmentsNear: (x, z, r) => gridQuery(ROAD_GRID, x, z, r),
+  collidersNear: (x, z, r) => gridQuery(OBB_GRID, x, z, r),
+});
 const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestIndex(WOODS);   // #13: 8 m bit mask of the OSM woods; always answers false in the hand layout
 const SDF = L ? sdfSampler(L.sdf) : null, WATER = L ? waterIndex(L.water) : null;
 if (L) { ROADS = L.roads; BRIDGES = []; }
@@ -3582,6 +3599,7 @@ const confetti = (() => { const n = 80, geo = new THREE.BufferGeometry(); geo.se
 function burstConfetti(x, y, z, rng) { confetti.parts = confettiBurst(confetti.n, rng); confetti.pts.position.set(x, y, z); confetti.pts.visible = true; }
 function drawConfetti(dt) { if (!confetti.parts.length) { confetti.pts.visible = false; return; } confetti.parts = stepConfetti(confetti.parts, dt); const a = confetti.pts.geometry.attributes.position; for (let i = 0; i < confetti.n; i++) { const p = confetti.parts[i]; a.setXYZ(i, p ? p.x : 0, p ? p.y : -1e4, p ? p.z : 0); } a.needsUpdate = true; }
 
+// #1802 world build: end
 await loadStage('cars');
 // ---------- vehicles (#5): one entry per vehicle, physical units (m, m/s, m/s², rad/s, Hz, km/h); compact = the stand-in while a glTF car loads (#830, no longer selectable) ----------
 // model: builder id in MODELS (gltf: reserved for a glTF file, not loaded yet); wheels: [x, z] in model metres, each mirrored to ±z
@@ -5111,7 +5129,7 @@ function jumpToWreck(name) { const c = UWS.counts; if (!c || !c.wreck) return; c
 function randomSpot() { const segs = []; let total = 0; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; total += Math.hypot(bx - ax, bz - az); segs.push([ax, az, bx, bz, total]); } } if (!total) return; const u = Math.random() * total, [ax, az, bx, bz] = segs.find(s => s[4] >= u) || segs[segs.length - 1], t = Math.random(); placeOnRoad(ax + (bx - ax) * t, az + (bz - az) * t, Math.atan2(bz - az, bx - ax) + (Math.random() < 0.5 ? 0 : Math.PI), tr('randomSpot')); }
 // #102: first time in the cavern -- toast, jingle, remember it
 // #201: the car is under the hill -- the one place that decides cave mode, the find and the camera (#202 makes it stateful)
-function caveInside() { return !!HIDE && LEVELS.isSurface() && roofedAt(P.x, P.z) && P.y < meshH(P.x, P.z) - 1; }
+function caveInside() { return WV.underHill(P.x, P.z, P.y); }
 function foundHideout() { HIDE.found = true; try { localStorage.setItem(HIDEOUT.key, '1'); } catch (e) { } toastHtml(tr('hideoutFound'), TOAST_S.event); SFX.finish(); }
 // #105: smoke = a pool of 24 sprites made once (10 puffs/s × 2.4 s ≤ 24), one shared texture, one material each for per-puff opacity
 const SMOKE = { pool: [] };
@@ -6205,7 +6223,7 @@ window.__mm.tyreState = () => TYRES ? TYRES.state() : null;
 window.__mm.tyreReset = () => { if (TYRES) TYRES.reset(); };
 window.__mm.sfxTyres = () => SFX.tyres();
 window.__mm.place = (x, z, th) => { P.x = x; P.z = z; if (th !== undefined) P.th = th; P.vx = P.vz = P.vy = 0; P.y = groundH(x, z, -Infinity); P.splash = 0; FOOT.eye = null; FOOT.mv = FOOT.view = null; restShadow(); };   // #895: a placement teleports -- no eased speeds, the view snaps
-window.__mm.ground = (x, z, y) => groundH(x, z, y);
+window.__mm.ground = (x, z, y) => WV.groundAt(x, z, y);
 window.__mm.landmarkBox = (id) => { const o = scene.getObjectByName(id); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return { min: b.min.toArray(), max: b.max.toArray() }; };   // #649
 window.__mm.ramp = () => RAMP && ({ x0: RAMP.x0, x1: RAMP.x1, z0: RAMP.z0, z1: RAMP.z1, h: RAMP.h });
 // review of #98: largest vertical gap between the drawn ramp top and the surface the car drives on (groundH's ramp), over a grid inside the footprint
@@ -6409,11 +6427,11 @@ window.__mm.cave = () => ({ veil: CAVE_MODE.veil && CAVE_MODE.veil.visible ? CAV
 window.__mm.level = () => ({ id: LEVELS.id, grid: OBB_GRID === SURFACE_GRID ? 'surface' : 'room', y: P.y });
 window.__mm.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level: LEVELS.id });
 window.__mm.roadFit = () => ({ ...FIT_STATS, n: FIT_N, noProfile: NO_PROFILE });   // #1152: cost of the terrain fit
-window.__mm.roadTop = (x, z) => roadTopH(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => terrainH(x, z);
+window.__mm.roadTop = (x, z) => WV.roadTopAt(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => WV.heightAt(x, z);
 // #1803: the world fingerprint -- every world query at fixed points (the identity gate of the world refactor, #1802) and
 // a digest of every built geometry. worldProbe asks the 32 x 32 terrain grid plus the world's own places at four heights each.
 function probePoints() {
-  const pts = probeGrid(TGRID);
+  const pts = probeGrid(WV.grid);
   if (L) for (const a of Object.values(L.anchors.landmarks)) pts.push([a.x, a.z]);
   if (L) for (const b of OSM_BRIDGES) pts.push(pointAtLength(b.r.pts, polylineLength(b.r.pts) / 2));
   else for (const b of BRIDGES) pts.push([(b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2]);
@@ -6424,13 +6442,13 @@ function probePoints() {
   return pts;
 }
 function probeAt(x, z, y, lists) {
-  return probeRow({ y, terrainH: terrainH(x, z), groundH: groundH(x, z, y), waterLevelAt: waterLevelAt(x, z, y), openWaterAt: openWaterAt(x, z), roadTopH: roadTopH(x, z),
-    skyGroundH: skyGroundH(x, z), heliGround: heliGround(x, z), bridge: bridgeRef(onBridge(x, z, y), lists), nearestRoadPoint: nearestRoadPoint(x, z, undefined, 30),
-    roofedAt: roofedAt(x, z), ceilingH: ceilingH(x, z) });
+  return probeRow({ y, terrainH: WV.heightAt(x, z), groundH: WV.groundAt(x, z, y), waterLevelAt: WV.waterLevelAt(x, z, y), openWaterAt: WV.openWaterAt(x, z), roadTopH: WV.roadTopAt(x, z),
+    skyGroundH: WV.skyGroundAt(x, z), heliGround: WV.heliGroundAt(x, z), bridge: bridgeRef(WV.bridgeAt(x, z, y), lists), nearestRoadPoint: WV.nearestRoadPoint(x, z, undefined, 30),
+    roofedAt: WV.roofedAt(x, z), ceilingH: WV.ceilingAt(x, z) });
 }
 window.__mm.worldProbe = () => {
   const points = probePoints(), lists = { osm: OSM_BRIDGES, hand: BRIDGES, future: FUTURE.decks, pontoon: [...PONTOON.decks.values()].map((e) => e.deck) }, rows = [];
-  for (const [x, z] of points) for (const y of probeYs(terrainH(x, z))) rows.push(probeAt(x, z, y, lists));
+  for (const [x, z] of points) for (const y of probeYs(WV.heightAt(x, z))) rows.push(probeAt(x, z, y, lists));
   return { points, rows };
 };
 function positionDigest(o, i) {
