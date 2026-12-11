@@ -24,8 +24,6 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
-- `2026-12-11 21:15` Measured **loading time** and **frame cost** on simulated weak laptops and phones, ahead of the press article; the numbers and the biggest brakes are in `docs/ai-notes/2026-12-11-weak-hardware-perf.md`.
-
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 - `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
 

@@ -1,5 +1,6 @@
-"""#550: the pure parts of scripts/perfprobe.py (no browser)."""
+"""#550: the pure parts of scripts/perfprobe.py (no browser; wait_for_quiet gets a page stub)."""
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -55,6 +56,50 @@ def test_cli_requires_out_and_rejects_unknown_profiles():
         perfprobe.parse_args(["--out", "/tmp/x", "--profile", "toaster"])
     args = perfprobe.parse_args(["--out", "/tmp/x"])
     assert args.profile == ["baseline", "laptop", "phone"]
+
+
+def test_wait_for_quiet_waits_out_a_download_still_in_flight():
+    """#550: a lone long download (the hideout's lazy Eiffel tower) must hold wait_for_quiet until it lands,
+    whatever the last completion recency was -- its bytes are dropped by the context.close() right after."""
+    activity = {"outstanding": {"eiffel.glb"}}
+    pumps = []
+
+    class Page:
+        def wait_for_timeout(self, ms):
+            pumps.append(ms)
+            if len(pumps) == 3:   # the download lands on the third pump
+                activity["outstanding"].discard("eiffel.glb")
+
+    perfprobe.wait_for_quiet(Page(), activity)
+    assert activity["outstanding"] == set()
+    assert len(pumps) == 3
+
+
+def test_wait_for_quiet_returns_at_once_when_nothing_is_in_flight():
+    activity = {"outstanding": set()}
+    pumps = []
+
+    class Page:
+        def wait_for_timeout(self, ms):
+            pumps.append(ms)
+
+    perfprobe.wait_for_quiet(Page(), activity)
+    assert pumps == []
+
+
+def test_wait_for_quiet_gives_up_on_a_stuck_download_at_the_cap(monkeypatch):
+    monkeypatch.setattr(perfprobe, "QUIET_CAP_S", 0.2)
+    activity = {"outstanding": {"never-lands.glb"}}
+    pumps = []
+
+    class Page:
+        def wait_for_timeout(self, ms):
+            pumps.append(ms)
+            time.sleep(0.05)
+
+    perfprobe.wait_for_quiet(Page(), activity)
+    assert "never-lands.glb" in activity["outstanding"]   # it gave up on the stuck request instead of hanging
+    assert pumps
 
 
 def test_no_workflow_runs_the_probe():
