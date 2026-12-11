@@ -75,8 +75,9 @@ def test_engine_and_effects_have_their_own_levels(server):
         page.click("#settingsbtn")
         set_range(page, "#setenginevol", 3)
         set_range(page, "#setfxvol", 8)
-        got = page.evaluate("""() => { const g = window.__mm.sfxGraph().ac; return {
-          sound: window.__mm.settings().sound, engine: g.engineBus.gain.value, fx: g.fxBus.gain.value,
+        got = page.evaluate("""async () => { const g = window.__mm.sfxGraph().ac;
+          await new Promise(r => setTimeout(r, 400));   // applySound ramps with setTargetAtTime (0.02 s); read the settled gain
+          return { sound: window.__mm.settings().sound, engine: g.engineBus.gain.value, fx: g.fxBus.gain.value,
           pct: [document.getElementById('setenginepct').textContent, document.getElementById('setfxpct').textContent],
           ls: [localStorage.getItem('mm.engineVol'), localStorage.getItem('mm.fxVol')] }; }""")
         page.reload(); page.wait_for_function(READY, timeout=240000)
