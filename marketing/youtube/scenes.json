@@ -1,0 +1,61 @@
+{
+  "region": "hochrhein",
+  "scenes": [
+    {
+      "id": "holzbruecke",
+      "path": "scenes/holzbruecke.json",
+      "near": "holzbruecke",
+      "radius": 250,
+      "title": {
+        "de": "Rhyflitzer: Fahrt über die Holzbrücke Stein–Bad Säckingen",
+        "en": "Rhyflitzer: crossing the Holzbrücke Stein–Bad Säckingen"
+      },
+      "description": {
+        "de": "Die gedeckte Holzbrücke zwischen Stein und Bad Säckingen – im Tiefflug über die Fahrbahn, dann der Blick von oben auf den Rhein und beide Ufer.",
+        "en": "The covered wooden bridge between Stein and Bad Säckingen – a low flight over the deck, then the view from above onto the Rhine and both banks."
+      }
+    },
+    {
+      "id": "dampflok",
+      "path": "scenes/dampflok.json",
+      "near": "stationSisseln",
+      "radius": 250,
+      "title": {
+        "de": "Rhyflitzer: Dampflok am Bahnhof Sisseln",
+        "en": "Rhyflitzer: steam loco at Bahnhof Sisseln"
+      },
+      "description": {
+        "de": "Eine langsame Fahrt entlang der Gleise am Bahnhof Sisseln, vorbei an der Dampflok auf der Drehscheibe.",
+        "en": "A slow move along the tracks at Bahnhof Sisseln, passing the steam loco on its turntable."
+      }
+    },
+    {
+      "id": "hideout",
+      "path": "scenes/hideout.json",
+      "near": { "x": -703.7, "z": 1423.6 },
+      "radius": 250,
+      "title": {
+        "de": "Rhyflitzer: Reservoir Hübel – Einfahrt ins Geheimversteck",
+        "en": "Rhyflitzer: Reservoir Hübel – entering the hideout"
+      },
+      "description": {
+        "de": "Die Auffahrt über das Feld zum Tunneltor im Hübel und die ersten Meter im Innern.",
+        "en": "The approach over the field to the tunnel gate in the Hübel and the first metres inside."
+      }
+    },
+    {
+      "id": "plattform",
+      "path": "scenes/plattform.json",
+      "near": "plattform",
+      "radius": 250,
+      "title": {
+        "de": "Rhyflitzer: Plattform Sisslerfeld",
+        "en": "Rhyflitzer: the Plattform Sisslerfeld"
+      },
+      "description": {
+        "de": "Der Aufstieg an der Treppe vorbei auf das Podest der Plattform Sisslerfeld und die Wende zum DSM-Kamin.",
+        "en": "Rising past the stair onto the deck of the Plattform Sisslerfeld and the turn towards the DSM chimney."
+      }
+    }
+  ]
+}
