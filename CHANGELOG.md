@@ -22,6 +22,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-11 01:23` In the **steam loco**, <kbd>C</kbd> now cycles five views: chase, cab, **chase near**, **high behind** and **drone** (<kbd>Shift</kbd>+<kbd>C</kbd> backwards). Holding <kbd>B</kbd> works in all of them.
+
 - `2026-12-10 23:09` In the **cockpit** views of the car and the **Super Cub** you can now **look around**: hold the mouse button and drag (on a phone: swipe) and the view turns left, right, up and down; let go and it glides back to the front. <kbd>F1</kbd> lists it as <kbd>Drag</kbd>: look around.
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.

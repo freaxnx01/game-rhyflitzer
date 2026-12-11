@@ -232,3 +232,48 @@ def test_a_away_from_the_turntable_only_shows_the_hint(server):
     assert t0["kmh"] == 0, t0
     assert "turntable" in hint.lower() or "drehscheibe" in hint.lower(), hint
     assert not t1["turning"] and abs(math.remainder(t1["th"] - t0["th"], 2 * math.pi)) < 1e-6, (t0, t1)
+
+
+@needs_world
+def test_c_cycles_five_loco_views_and_shift_c_goes_back(server):
+    """#501: chase, cab, near, high, drone, then chase again; Shift+C steps backwards."""
+    with sync_playwright() as p:
+        b, page, errors = open_world(p, server)
+        board(page)
+        seen = [page.evaluate("() => window.__mm.train().cam")]
+        for _ in range(5):
+            page.keyboard.press("c")
+            seen.append(page.evaluate("() => window.__mm.train().cam"))
+        page.keyboard.press("Shift+c")
+        back = page.evaluate("() => window.__mm.train().cam")
+        b.close()
+    assert errors == []
+    assert seen == ["chase", "cab", "near", "high", "drone", "chase"], seen
+    assert back == "drone", back
+
+
+@needs_world
+def test_high_view_is_high_and_drone_with_b_shows_the_loco_from_the_front(server):
+    """#501: the high view sits >10 m over the loco; B in the drone view swings it in front of the loco; re-boarding starts in chase."""
+    ahead = "(() => { const t = window.__mm.train(), c = window.__mm.cam(); return c.d[0] * Math.cos(t.th) + c.d[2] * Math.sin(t.th); })()"
+    with sync_playwright() as p:
+        b, page, errors = open_world(p, server)
+        board(page)
+        for _ in range(3):
+            page.keyboard.press("c")
+        page.wait_for_function("() => window.__mm.train().cam === 'high' && window.__mm.cam().d[1] > 10", timeout=120000)
+        page.keyboard.press("c")
+        page.keyboard.down("KeyB")
+        page.wait_for_function(f"() => window.__mm.cam().back === true && {ahead} > 1", timeout=120000)
+        page.keyboard.up("KeyB")
+        page.keyboard.press("z")   # leave (the loco stands still) -- on foot now, so board() (which starts in the car) does not fit
+        page.wait_for_function("() => window.__mm.foot().on && !window.__mm.train().on", timeout=60000)
+        t = page.evaluate("() => window.__mm.train()")
+        side = t["th"] + math.pi / 2
+        page.evaluate("([x, z]) => window.__mm.place(x, z)", [t["x"] + math.cos(side) * 3.0, t["z"] + math.sin(side) * 3.0])
+        page.keyboard.press("z")
+        page.wait_for_function("() => window.__mm.train().on", timeout=60000)
+        cam = page.evaluate("() => window.__mm.train().cam")
+        b.close()
+    assert errors == []
+    assert cam == "chase", cam
