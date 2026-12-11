@@ -308,6 +308,12 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         page.keyboard.press("KeyC")            # on to the drone view: the near plane goes back out
         page.evaluate(step, 2)
         near_out = page.evaluate("() => window.__mm.cam().near")
+        page.keyboard.press("Shift+KeyC")      # back into the cockpit, then out of the plane altogether
+        page.evaluate(step, 2)
+        plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
+        page.keyboard.press("KeyE")
+        page.evaluate(step, 2)
+        near_car = page.evaluate("() => window.__mm.cam().near")
         b.close()
     assert cam["near"] == 0.2, cam
     assert ndc["panelTop"] < -0.35, ndc                         # the panel keeps to the bottom third
@@ -318,4 +324,5 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
     assert g2["compass"] != g1["compass"], (g1, g2)
     assert g2["rpm"] > g1["rpm"], (g1, g2)
     assert near_out == 0.5, near_out
+    assert near_car == 0.5, near_car                            # and back in the car it stays out
     assert errors == []
