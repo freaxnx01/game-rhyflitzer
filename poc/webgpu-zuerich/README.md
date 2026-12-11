@@ -97,7 +97,7 @@ wall for the car only while no part of it stands on a deck or a ground road.
 
 ## Landmarks
 
-Nineteen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
 **Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude**, the **Sternwarte Urania**, and from the second
 batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension** (Chipperfield), the **Rathaus**, the
 **Wasserkirche**, the **Helmhaus**, **Kongresshaus and Tonhalle** (one object), the **Schauspielhaus Pfauen**, the **Kirche
