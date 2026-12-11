@@ -232,3 +232,25 @@ def test_a_away_from_the_turntable_only_shows_the_hint(server):
     assert t0["kmh"] == 0, t0
     assert "turntable" in hint.lower() or "drehscheibe" in hint.lower(), hint
     assert not t1["turning"] and abs(math.remainder(t1["th"] - t0["th"], 2 * math.pi)) < 1e-6, (t0, t1)
+
+
+@needs_world
+def test_the_loco_reversing_into_the_parked_car_stops_with_a_crash(server):
+    """#502: drive off, park the car on the track where the loco stood, reverse into it."""
+    with sync_playwright() as p:
+        b, page, errors = open_world(p, server)
+        board(page)
+        t0 = page.evaluate("() => window.__mm.train()")
+        page.evaluate("() => window.__mm.trainSim(12, ['KeyW'])")
+        page.evaluate("() => window.__mm.trainSim(25, ['KeyS'])")   # brake to rest, then reverse towards the car
+        page.evaluate("([x, z, th]) => window.__mm.trainParkCar(x, z, th)", [t0["x"], t0["z"], t0["th"]])
+        assert len(page.evaluate("() => window.__mm.trainObstacles()")) >= 1
+        t = page.evaluate("() => window.__mm.trainSim(60, ['KeyS'])")   # reverse into it
+        assert t["hits"] == 1
+        assert t["kmh"] == 0
+        d = math.hypot(t["x"] - t0["x"], t["z"] - t0["z"])
+        assert d > 9, f"stopped at the car, not through it: {d}"
+        page.evaluate("([x, z, th]) => window.__mm.trainParkCar(x, z, th, 20)", [t0["x"], t0["z"], t0["th"]])
+        assert not any(o.get("parked") for o in page.evaluate("() => window.__mm.trainObstacles()")), "a car 20 m up (a bridge) is not on the track"
+        assert errors == []
+        b.close()
