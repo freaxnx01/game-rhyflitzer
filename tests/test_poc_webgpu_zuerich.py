@@ -1227,6 +1227,62 @@ def test_b_looks_back_while_held(poc_page):
     assert errors == []
 
 
+def grass_park_points(count=60):
+    """#1778: points inside the biggest grass parks of the tile files (data the page draws green), spread over a handful of parks."""
+    parks = []
+    for path in sorted((DATA_DIR / "tiles").glob("*.json")):
+        parks += [p for p in json.loads(path.read_text(encoding="utf-8"))["parks"] if p.get("ground") == "grass"]
+
+    def inside(x, z, ring):
+        hit = False
+        for k in range(len(ring)):
+            (ax, az), (bx, bz) = ring[k - 1], ring[k]
+            if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+                hit = not hit
+        return hit
+
+    def span(park):
+        xs, zs = [q[0] for q in park["ring"]], [q[1] for q in park["ring"]]
+        return (max(xs) - min(xs)) * (max(zs) - min(zs))
+
+    points = []
+    for park in sorted(parks, key=span, reverse=True)[:6]:
+        xs, zs = [q[0] for q in park["ring"]], [q[1] for q in park["ring"]]
+        for a in range(8):
+            for b in range(8):
+                x, z = min(xs) + (max(xs) - min(xs)) * (a + 0.5) / 8, min(zs) + (max(zs) - min(zs)) * (b + 0.5) / 8
+                if inside(x, z, park["ring"]) and not any(inside(x, z, hole) for hole in park.get("holes", [])):
+                    points.append([x, z])
+    return points[:count]
+
+
+def test_big_map_draws_parks_green(poc_page):
+    """#1778: the grass parks of the tile data show green on the big map (map.json carries them for the whole frame)."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    frame = tile_index()["frame"]
+    points = grass_park_points()
+    assert points, "the tile data has grass parks"
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    count = """({ frame, points }) => {
+        const canvas = document.getElementById('map-big');
+        const ctx = canvas.getContext('2d');
+        let green = 0;
+        for (const [x, z] of points) {
+            const px = Math.round((x - frame.x0) / (frame.x1 - frame.x0) * canvas.width);
+            const py = Math.round((z - frame.z0) / (frame.z1 - frame.z0) * canvas.height);
+            const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+            if (g > r + 15 && g > b + 15) green++;
+        }
+        return green;
+    }"""
+    poc_page.wait_for_function(f"(arg) => ({count})(arg) > 0", arg={"frame": frame, "points": points}, timeout=60000)
+    assert poc_page.evaluate(count, {"frame": frame, "points": points}) >= len(points) // 3
+    poc_page.keyboard.press("KeyM")
+    assert errors == []
+
+
 def test_big_map_zooms_with_the_wheel_and_resets_when_closed(poc_page):
     """#1797: the wheel zooms the M map around the pointer; the minimap ignores it; closing resets the zoom."""
     errors = watch_console_errors(poc_page)
