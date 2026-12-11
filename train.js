@@ -5,6 +5,7 @@
 // diverging switch; atEnd = standing at a buffer stop (the toast was shown).
 export const TRAIN_CFG = { snap: 1.5, accel: 1.0, top: 22.2, topNitro: 30, accelNitro: 2.0, coast: 0.05, brake: 1.2, reverseMax: 6.94, endBrakeDist: 210, endGap: 2,
   wheelR: 0.89, chuffsPerRev: 4, idleChuff: 0.6, length: 18.6, width: 3, aheadAngle: Math.PI / 2, look: 5, switchLook: 400 };
+export const TRAIN_HIT = { step: 0.25, margin: 1 };   // #502: obstacle sampling -- own constant, TRAIN_CFG is #499's nitro line
 
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dist2 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -152,8 +153,30 @@ function advance(g, st, d, cfg) {
   return cur;
 }
 
+// #502: the free track ahead of the nose against OBB boxes ({ x, z, hw, hd, c, s } -- the shapes parkedBox / busCollider
+// return): metres of motion left before the nose (three points across the width) enters a box, Infinity when nothing is
+// within `look`. Walks hit.step at a time and answers the last free sample (0 when already touching); the nose is the
+// rear end while reversing (motion(st)); a buffer stop ends the walk early.
+export function gapAhead(g, st, boxes, look, cfg = TRAIN_CFG, hit = TRAIN_HIT) {
+  let d = 0, prev = null;
+  while (d <= look) {
+    const p = poseAt(g, advance(g, st, d, cfg));
+    if (prev && prev.x === p.x && prev.z === p.z && prev.th === p.th) return Infinity;   // advance clamps at a dead end
+    const m = motion(st) * cfg.length / 2, fx = Math.cos(p.th), fz = Math.sin(p.th);
+    for (const off of [-cfg.width / 2, 0, cfg.width / 2]) {
+      const px = p.x + m * fx - off * fz, pz = p.z + m * fz + off * fx;
+      for (const b of boxes) {
+        const dx = px - b.x, dz = pz - b.z;
+        if (Math.abs(dx * b.c + dz * b.s) <= b.hw && Math.abs(-dx * b.s + dz * b.c) <= b.hd) return d === 0 ? 0 : d - hit.step;
+      }
+    }
+    prev = p; d += hit.step;
+  }
+  return Infinity;
+}
+
 // one step: speed, then the buffer-stop cap (stop endGap metres before a dead end ahead, one 'trackEnd' event), then the move
-export function stepTrain(st, input, g, dt, cfg = TRAIN_CFG) {
+export function stepTrain(st, input, g, dt, cfg = TRAIN_CFG, boxes = []) {
   let v = speedStep(st.v, input, dt, cfg);
   const events = [], room = distToEnd(g, { ...st, v }, cfg) - cfg.endGap;
   if (v !== 0 && room !== Infinity) v = Math.sign(v) * Math.min(Math.abs(v), Math.sqrt(2 * cfg.brake * Math.max(0, room)));
@@ -161,8 +184,15 @@ export function stepTrain(st, input, g, dt, cfg = TRAIN_CFG) {
     if (!st.atEnd) events.push({ type: 'trackEnd' });
     return { state: { ...st, v: 0, atEnd: true }, events };
   }
+  if (v !== 0 && boxes.length) {   // #502: an obstacle on the track (the parked car, a Postauto) stops the loco dead at the nose
+    const gap = gapAhead(g, { ...st, v }, boxes, Math.abs(v) * dt + TRAIN_HIT.margin, cfg);
+    if (Math.abs(v) * dt >= gap) {
+      if (!st.blocked) events.push({ type: 'hit', speed: Math.abs(v) });
+      return { state: { ...advance(g, { ...st, v }, gap, cfg), v: 0, blocked: true, atEnd: st.atEnd }, events };
+    }
+  }
   const moved = advance(g, { ...st, v }, Math.min(Math.abs(v) * dt, Math.max(0, room)), cfg);
-  return { state: { ...moved, atEnd: v === 0 ? st.atEnd : false }, events };
+  return { state: { ...moved, atEnd: v === 0 ? st.atEnd : false, blocked: v === 0 ? st.blocked : false }, events };
 }
 
 export function poseAt(g, st) {
