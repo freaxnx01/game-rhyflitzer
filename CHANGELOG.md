@@ -50,6 +50,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-11 22:12` **Zürich PoC**: the **Sihl** runs in its culvert under the **Hauptbahnhof** again instead of flooding the track field — no river band across the tracks, no water pits between the beds (after the next world rebuild).
 - `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.
 - `2026-12-11 00:33` **Zürich PoC**: forest trees no longer grow **through houses**: a house in the woods stands in a small **clearing**, no fir sticks out of its roof or leans against its walls.
 - `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
