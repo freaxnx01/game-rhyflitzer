@@ -8142,8 +8142,8 @@ function sumoBuildRing(spot) {
   const r = NSUMO.SUMO.radius, n = 96, grp = new THREE.Group(), pos = [], idx = [], line = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, groundH(x, z, -Infinity) + 0.15, z); }
-    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, groundH(x, z, -Infinity) + 0.3, z);
+    for (const rr2 of [r - 0.4, r + 0.4]) { const x = spot.x + c * rr2, z = spot.z + s * rr2; pos.push(x, WV.groundAt(x, z, -Infinity) + 0.15, z); }
+    const x = spot.x + c * r, z = spot.z + s * r; line.push(x, WV.groundAt(x, z, -Infinity) + 0.3, z);
     const a0 = 2 * i, b0 = 2 * i + 1, c0 = 2 * ((i + 1) % n), d0 = c0 + 1;
     idx.push(a0, b0, c0, b0, d0, c0);
   }
@@ -8151,7 +8151,7 @@ function sumoBuildRing(spot) {
   const edge = new THREE.BufferGeometry(); edge.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
   grp.add(new THREE.Mesh(strip, cpMat), new THREE.LineLoop(edge, new THREE.LineBasicMaterial({ color: 0xffc61a })));
   const tex = makeTex(256, 128, (g, w, h) => { g.fillStyle = '#16202c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffc61a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffc61a'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr('sumoSign'), w / 2, h / 2 + 4); }, { alpha: true });
-  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = groundH(x, z, -Infinity);
+  const sign = new THREE.Group(), x = spot.x, z = spot.z - (r + 3), y = WV.groundAt(x, z, -Infinity);
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.4, 0.25), new THREE.MeshLambertMaterial({ color: 0x555b66 })); post.position.y = 1.7;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); board.position.y = 4;
   sign.add(post, board); sign.position.set(x, y, z); grp.add(sign);
@@ -8966,19 +8966,19 @@ function boardDepot(id) {
   const name = vehicleText(tr, id, 'name');
   if (FOOT.on) endFoot();
   selectVehicle(id);
-  P.x = slot.x; P.z = slot.z; P.th = slot.th; P.vx = P.vz = P.vy = 0; P.y = groundH(P.x, P.z, -Infinity);
+  P.x = slot.x; P.z = slot.z; P.th = slot.th; P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, -Infinity);
   WHEEL_STATE.yaw = 0; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow();
   if (R.state === 'racing' || R.state === 'armed') R.swapped = true;
   toast(tr('depotIn', name));
 }
 // ---------- #1430: the Super Cub at Flugplatz Schupfart -- board with E on the apron, fly, land; a crash puts it back on its stand ----------
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
-function planeGround(x, z) { return skyGroundH(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+function planeGround(x, z) { return WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
 // #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
 function runwayMaterial() {
   const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
   m.vertexColors = true; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
-  if (m.map) m.color.copy(groundCol(terrainH(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
+  if (m.map) m.color.copy(groundCol(WV.heightAt(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
   return m;
 }
 function buildPlane() {
@@ -8986,9 +8986,9 @@ function buildPlane() {
   // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
   // applyStyle('original') at the end of the load swaps in runwayMaterial() before the first frame renders (the loop starts after it)
   const stripMat = new THREE.MeshLambertMaterial();
-  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => terrainH(x, z), (x, z) => [(x - TGRID.x0) / 20, (TGRID.z0 + TGRID.GD - z) / 20], stripMat);
+  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => WV.heightAt(x, z), (x, z) => [(x - WV.grid.x0) / 20, (WV.grid.z0 + WV.grid.GD - z) / 20], stripMat);
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
-  drawPlane(planeStart(PLANE_STAND, terrainH(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
+  drawPlane(planeStart(PLANE_STAND, WV.heightAt(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
 }
 function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
@@ -9034,7 +9034,7 @@ function stepPlaneMode(dt) {
     if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
   }
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
-  if (planeHits(gridQuery(OBB_GRID, s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
+  if (planeHits(WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
     if (!s.ground || s.v > 8) { planeCrash(); return; }
     PLANE.st = { ...s, x: prev.x, z: prev.z, v: 0 };   // a slow nudge on the ground just stops
   }
@@ -9112,7 +9112,7 @@ function cloneStageVehicle(id, paint, remote) {
 function buildDepotSlot(s) {
   const def = VEHICLES[s.id];
   const { mesh, paint } = cloneStageVehicle(s.id, paintOnSelect(def, 'navy', false, 'navy', def));
-  mesh.position.set(s.x, groundH(s.x, s.z, -Infinity), s.z);
+  mesh.position.set(s.x, WV.groundAt(s.x, s.z, -Infinity), s.z);
   mesh.rotation.set(0, -s.th, 0);
   mesh.visible = s.id !== CHOICE.id && Math.hypot(P.x - DEPOT.x, P.z - DEPOT.z) < DEPOT.show;
   scene.add(mesh);
@@ -9143,7 +9143,7 @@ function placeDepot() {
   DEPOT_S.boxMats = DEPOT_S.slots.map((s, i) => {
     const k = kindOf(s), h = k === 'long' ? DEPOT.boxHLong : DEPOT.boxH;
     const cx = s.x - Math.cos(s.th) * s.off, cz = s.z - Math.sin(s.th) * s.off;   // #1103: the cover lies over the whole footprint, trailer included; the origin stands `off` ahead of its middle
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(cx, groundH(cx, cz, -Infinity), cz),
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(cx, WV.groundAt(cx, cz, -Infinity), cz),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -s.th, 0)), new THREE.Vector3(s.span, h, s.w));
     DEPOT_S.boxAt[i] = [k, next[k]++];
     boxes[k].setMatrixAt(DEPOT_S.boxAt[i][1], m);
@@ -9471,7 +9471,7 @@ const TTV = { open: false, from: 'world', view: 'stop', uic: null, name: '', lin
 // the stop whose board is in reach: on foot the walker's own reach, in the car further out but only while nearly standing
 function stopNear() {
   if (ERA.on) return null;   // #1242: no stop stands in 1952, so no board is ever in reach
-  if (!POSTAUTO.ready || TRAIN.on || FLY.on || WRECK_S.on || !LEVELS.isSurface()) return null;
+  if (!POSTAUTO.ready || TRAIN.on || FLY.on || WRECK_S.on || !WV.levels.isSurface()) return null;
   if (FOOT.on) return INT.indoors ? null : stopInReach(POSTAUTO.stops, P.x, P.z, TIMETABLE.reachFoot);
   if (Math.hypot(P.vx, P.vz) >= TIMETABLE.reachSpeed) return null;
   return stopInReach(POSTAUTO.stops, P.x, P.z, TIMETABLE.reachCar);
@@ -9642,7 +9642,7 @@ addEventListener('resize', readMapScale);
 const MAP_NAMES = L ? minimapNames(REGION.villages, L.anchors.labels) : [];
 const MOTORWAY_LABELS = L && REGION.motorwayRef ? motorwayLabelSpots(ROADS).map(s => ({ t: REGION.motorwayRef, x: s.x, z: s.z })) : [];   // #226
 // #1063: the terrain tint is the map's only raster -- 4 px cells, smoothed when drawn into the cache; repainted by toggleEra()
-function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && roofedAt(x, z) ? meshH(x, z) : terrainH(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
+function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && WV.roofedAt(x, z) ? WV.coarseHeightAt(x, z) : WV.heightAt(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
 paintMapShade();   // #530: also repainted by toggleEra()
 // #1063: the scene as vectors at cache resolution -- base map px through cp(), line widths in screen px (they keep their
 // true world width once wider than the floor), features outside the cache rect skipped by a bbox computed once
@@ -9677,7 +9677,7 @@ const mapToWorld = (px, py) => { const v = mapView(), bx = (px - MW / 2) / v.z +
 function stepMapZoom(dir) { MAP.zoom = ZOOMS[clamp(ZOOMS.indexOf(MAP.zoom) + dir, 0, ZOOMS.length - 1)]; renderMapZoom(); }
 function renderMapZoom() { $('mapzoom').textContent = (MAP.full ? MAP.fz : MAP.zoom) + '×'; }
 // #77: hold Tab = full map; #br gets the class `full` (CSS centres and enlarges it), only on a change
-function setFullMap(full) { if (full === MAP.full || (full && !LEVELS.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = MW / 2; MAP.fy = MH / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
+function setFullMap(full) { if (full === MAP.full || (full && !WV.levels.isSurface())) return; MAP.full = full; if (full) { MAP.fz = 1; MAP.fx = MW / 2; MAP.fy = MH / 2; } $('br').classList.toggle('full', full); renderMapZoom(); }
 function wheelStep(e, dir) {
   if (!MAP.full) return stepMapZoom(dir);
   const r = mapC.getBoundingClientRect(), v = zoomAt(mapView(), dir, (e.clientX - r.left) * MW / r.width, (e.clientY - r.top) * MH / r.height, MW, MH, ZOOMS);
@@ -9698,7 +9698,7 @@ const BEAM = { ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), t: 0, tapT:
 const BEAM_ROLES = ['grass', 'field', 'meadow', 'road', 'roadOsm', 'roadPlain'];
 const beamAllowed = () => $('overlay').hidden && $('jump').hidden && $('help').hidden && !BORDERINFO.open && !TTV.open && !PAUSE.on && !CARSEL.on && !FLY.on;   /* #403: on foot too -- beaming lands through resetCar, which ends the walk */
 function beamPick(cx, cy) { BEAM.ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); BEAM.ray.setFromCamera(BEAM.ndc, camera); BEAM.ray.far = 4000; const hit = BEAM.ray.intersectObjects(BEAM_ROLES.map(r => MESH[r]).filter(Boolean), false)[0]; return hit ? { x: hit.point.x, z: hit.point.z } : null; }
-function spotBlocked(x, z) { const keep = [P.x, P.z, P.vx, P.vz, P.dmg, P.y]; P.x = x; P.z = z; P.y = groundH(x, z, -Infinity); P.vx = P.vz = 0; collide(carRadius()); const pushed = Math.hypot(P.x - x, P.z - z) > 0.05; [P.x, P.z, P.vx, P.vz, P.dmg, P.y] = keep; return pushed || waterLevelAt(x, z, 1e4) !== null; }
+function spotBlocked(x, z) { const keep = [P.x, P.z, P.vx, P.vz, P.dmg, P.y]; P.x = x; P.z = z; P.y = WV.groundAt(x, z, -Infinity); P.vx = P.vz = 0; collide(carRadius()); const pushed = Math.hypot(P.x - x, P.z - z) > 0.05; [P.x, P.z, P.vx, P.vz, P.dmg, P.y] = keep; return pushed || WV.waterLevelAt(x, z, 1e4) !== null; }
 function beamTo(cx, cy) { if (!beamAllowed() || performance.now() - BEAM.t < 500) return; BEAM.t = performance.now(); const hit = beamPick(cx, cy), spot = hit && beamSpot(hit.x, hit.z, { blocked: spotBlocked, nearestRoad: nearestJumpable }); BEAM.last = spot; if (!spot) { toast(tr('beamNone')); return; } placeOnRoad(spot.x, spot.z, spot.th ?? P.th, tr('beamed')); }
 $('gl').addEventListener('dblclick', e => borderOrBeam(e.clientX, e.clientY));
 // #202: on foot a click on the landscape grabs the mouse for looking around, a second click lets it go (no pause); the browser lets it go on Esc (and Chrome keeps that
@@ -9840,9 +9840,9 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
   ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
   let moved = false, placed = false;
-  if (!FLY.on && LEVELS.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
+  if (!FLY.on && WV.levels.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
-  if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && LEVELS.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
+  if (!placed && ERA.on && wasGone && !FLY.on && !FOOT.on && !TRAIN.on && WV.levels.isSurface() && !caveInside()) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); moved = true; } }   // standing on a road of today: to the nearest old one
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
   paintMapShade(); MAPBASE.ver++;   // the minimap drops the hidden buildings and roads
@@ -9952,7 +9952,7 @@ function drawPostautoPanel() {
 // follow mode (A2): the camera becomes the bus's chase cam, the car and the game state stay untouched. Only the surface
 // can start it (A9) -- below ground the rows still list, the click is ignored.
 function startFollow(key) {
-  if (!LEVELS.isSurface() || !POSTAUTO.buses.some((b) => b.key === key && b.phase !== 'done')) return;
+  if (!WV.levels.isSurface() || !POSTAUTO.buses.some((b) => b.key === key && b.phase !== 'done')) return;
   POSTAUTO.follow = key;
   $('debugpaback').hidden = false;
 }
@@ -9975,12 +9975,12 @@ $('debugpawall').addEventListener('click', (e) => { PACLOCK = wallClock(); PA_SP
 PA_SPEED_SEL.addEventListener('change', (e) => { PACLOCK = setFactor(PACLOCK, parseFactor(e.currentTarget.value), simNow(), zurichSeconds(new Date())); syncClockUrl(); e.currentTarget.blur(); });
 // building heights (data h, +rh, hsrc) over the buildings within 60 m: own grid, sprite pool and LRU, built like the house numbers (LABELS)
 const DEBUG_H = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [] };
-if (L) for (const it of heightLabels(L.buildings)) { const g = terrainH(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }
+if (L) for (const it of heightLabels(L.buildings)) { const g = WV.heightAt(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }
 for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(); s.scale.set(6.4, 1.2, 1); s.renderOrder = 10; s.visible = false; DEBUG_H.pool.push(s); scene.add(s); }
 function debugMat(t) { let m = DEBUG_H.mat.get(t); if (m) DEBUG_H.mat.delete(t); else m = new THREE.SpriteMaterial({ map: textTex(t, 512, 96, 'rgba(14,30,8,.85)', '#b6ff7a', '700 56px "Barlow Condensed", sans-serif', '#b6ff7a'), depthWrite: false, depthTest: false }); DEBUG_H.mat.set(t, m); return m; }
 function trimDebugMats() { const inUse = new Set(DEBUG_H.pool.filter(s => s.visible).map(s => s.material)); for (const [t, m] of DEBUG_H.mat) { if (DEBUG_H.mat.size <= DEBUG_H.cap) return; if (inUse.has(m)) continue; DEBUG_H.mat.delete(t); m.map.dispose(); m.dispose(); } }
 debugLayer({
-  tick(x, z) { if (!LEVELS.isSurface()) { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; return; } DEBUG_H.shown = pickLabels(gridQuery(DEBUG_H.grid, x, z, 60), x, z, 60, 40); DEBUG_H.pool.forEach((s, i) => { const it = DEBUG_H.shown[i]; s.visible = !!it; if (it) { s.material = debugMat(it.t); s.position.set(it.x, it.y, it.z); } }); trimDebugMats(); },
+  tick(x, z) { if (!WV.levels.isSurface()) { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; return; } DEBUG_H.shown = pickLabels(gridQuery(DEBUG_H.grid, x, z, 60), x, z, 60, 40); DEBUG_H.pool.forEach((s, i) => { const it = DEBUG_H.shown[i]; s.visible = !!it; if (it) { s.material = debugMat(it.t); s.position.set(it.x, it.y, it.z); } }); trimDebugMats(); },
   hide() { DEBUG_H.shown = []; for (const s of DEBUG_H.pool) s.visible = false; },
 });
 // #70: a label over a tall building close to the camera would leave the top of the screen: every frame, lower each shown label from its roof-top it.y to NDC y 0.8 (debug.js clampLabelY). hud runs before render, so refresh the view matrix first.
@@ -9989,7 +9989,7 @@ function clampDebugHeights() { if (!DEBUG.on) return; camera.updateMatrixWorld()
 debugSection(() => positionLines(debugPosition(L && L.origin, P.x, P.z), P.y, bearing()));
 debugSection(() => buildingLines(DEBUG_H.shown[0]));
 debugSection(() => [sizeLine(CAR_SIZE)]);   // #124: the size measured at build time
-debugSection(() => mapLines(TGRID.GW, TGRID.GD));   // #124
+debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
@@ -10039,7 +10039,7 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(gridQuery(ROAD_GRID, P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
@@ -10259,7 +10259,7 @@ function jumpBelow(id, s, label) {
   const g = ringOf(id); if (!g) return;
   ringBuild(g);   // registers the ring's and its rooms' levels, so LEVELS.set(id) finds them
   if (isRoomLevel(id)) { const k = roomIndex(id); ensureRoom(k); if (ROOM.layouts[k].object && !modelState(k).started) loadModel(k); }   // loadModel(0) is what loadEiffel calls
-  placeOnRoad(s.x, s.z, s.th, label); LIFT_RIDE.place(g.stop); LEVELS.set(id); P.y = g.y; P.safe = [s.x, s.z, s.th]; resetCar();
+  placeOnRoad(s.x, s.z, s.th, label); LIFT_RIDE.place(g.stop); WV.levels.set(id); P.y = g.y; P.safe = [s.x, s.z, s.th]; resetCar();
   camPos.set(s.x - Math.cos(s.th) * 12, P.y + 4, s.z - Math.sin(s.th) * 12); camera.position.copy(camPos); restShadow();
 }
 function testhubRegister(hub) {
@@ -10295,7 +10295,7 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // plain day look -- mid-fade or below ground the look is not ours to flip; the programs then compile on first sight as before.
 function compileLooks(root) {
   if (!LOOKS_READY) return;
-  const flip = CAVE_MODE.group && !CAVE_MODE.on && CAVE_MODE.k === 0 && LEVELS.isSurface();
+  const flip = CAVE_MODE.group && !CAVE_MODE.on && CAVE_MODE.k === 0 && WV.levels.isSurface();
   try {
     if (flip) setCave(true, 1);
     renderer.compile(root, camera, scene);
@@ -10350,7 +10350,7 @@ window.__mm.tick = (dt, opts = {}) => {
   frame(dt);
   return opts.grab ? $('gl').toDataURL(opts.grab === 'jpeg' ? 'image/jpeg' : 'image/png', 0.95) : null;
 };
-{ const sy = groundH(START.x, START.z); P.y = sy; camera.position.set(START.x + 14, sy + 5, START.z + 4); camPos.copy(camera.position); camera.lookAt(START.x, sy + 1, START.z); car.position.set(START.x, sy, START.z); car.rotation.y = -START.th; restShadow(); }
+{ const sy = WV.groundAt(START.x, START.z); P.y = sy; camera.position.set(START.x + 14, sy + 5, START.z + 4); camPos.copy(camera.position); camera.lookAt(START.x, sy + 1, START.z); car.position.set(START.x, sy, START.z); car.rotation.y = -START.th; restShadow(); }
 if (REGION_FALLBACK) toast(tr('regionMissing', REGION_FALLBACK), TOAST_S.event);   // #127: ?region= named a region without data
 loadPostauto();   // #500: the timetable loads in the background, never blocking play
 // #712: routes first (busPose needs them), then one stop per distinct point, laid out clear of every bus that stands there.
@@ -10391,7 +10391,7 @@ const STATS = { lastMode: null, vehicle: createChangeReporter({ name: 'vehicle',
 function trackModeStart(mode) { STATS.vehicle.flush(); umamiTrack('mode-start', { ...modeData(mode, MODES, STATS.lastMode), ...regionData(REGION), vehicle: CHOICE.id }); STATS.lastMode = mode; }
 function trackModeEnd(outcome) { umamiTrack('mode-end', modeEndData({ mode: R.mode, outcome, seconds: R.t }, MODES)); }
 umamiTrack('game-ready', { ...regionData(REGION), lang: window.GG_LANG || 'en', vehicle: CHOICE.id, vehicle_source: vehicleSource(location.search, (() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })(), vehicleIds()), mode: SHOWN.mode, touch: matchMedia('(pointer: coarse)').matches ? 'yes' : 'no' });
-setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.id, now); STATS.activity.update(activityOf({ train: TRAIN.on, level: LEVELS.id, indoors: INT.indoors, house: INT.house, foot: FOOT.on, fly: FLY.on }), now); STATS.hideout.see(LEVELS.id, RINGS); STATS.play.tick(now, !document.hidden); }, 1000);
+setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.id, now); STATS.activity.update(activityOf({ train: TRAIN.on, level: WV.levels.id, indoors: INT.indoors, house: INT.house, foot: FOOT.on, fly: FLY.on }), now); STATS.hideout.see(WV.levels.id, RINGS); STATS.play.tick(now, !document.hidden); }, 1000);
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => STATS.play.input(performance.now()), { passive: true, capture: true });   // #1365: input keeps the play clock running
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
 endLoading();
