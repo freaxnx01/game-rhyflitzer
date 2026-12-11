@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
-  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad } from '../plane.js';
+  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -16,7 +16,7 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-    reachCar: 12, reachFoot: 5 });
+    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5 });
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -179,6 +179,30 @@ test('planeHits: inside a box footprint below its top hits; above it, bridges an
   assert.equal(planeHits([box], 20, 0, 10), false);
   assert.equal(planeHits([{ ...box, bridge: true }], 0, 0, 10), false);
   assert.equal(planeHits([{ ...box, off: true }], 0, 0, 10), false);
+});
+
+test('planeHitBox: returns the box; bridge parapets are solid from y0 to y0 + railTop (#1868)', () => {
+  const box = { x: 0, z: 0, hw: 2, hd: 2, c: 1, s: 0, h: 30 };
+  assert.equal(planeHitBox([box], 0, 0, 10), box);
+  assert.equal(planeHitBox([box], 0, 0, 31), null);
+  const rail = { ...box, h: 2, bridge: true, y0: 20 };
+  assert.equal(planeHitBox([rail], 0, 0, 21), rail);
+  assert.equal(planeHitBox([rail], 0, 0, 19), null);                        // under the deck
+  assert.equal(planeHitBox([rail], 0, 0, 20 + PLANE.railTop + 0.1), null);  // over the rail
+  assert.equal(planeHitBox([{ ...box, bridge: true }], 0, 0, 10), null);    // no y0: ignored as before
+});
+
+test('hitOutcome: on the ground everything damages, in the air only the road obstacles (#1868)', () => {
+  assert.equal(hitOutcome({}, true), 'damage');
+  assert.equal(hitOutcome({ postauto: true }, false), 'damage');
+  assert.equal(hitOutcome({ bridge: true }, false), 'damage');
+  assert.equal(hitOutcome({ prop: true }, false), 'damage');
+  assert.equal(hitOutcome({}, false), 'crash');
+});
+
+test('hitDamage: the car formula -- nothing at a walk, perHit at 25 m/s (#1868)', () => {
+  assert.equal(hitDamage(2), 0);
+  close(hitDamage(25), 0.3, 1e-9);
 });
 
 test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {
