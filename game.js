@@ -42,6 +42,7 @@ import { carShape, carContact, bumpShare, bumpImpulse, bumpGate, acceptHit, hitN
 import { HIDEOUT, TUNNEL, TUNNEL_CEIL, CAVE, EIFFEL, ATOMIUM, TITANIC, VASA, LIFT, inCabin, liftDoor, nearLiftDoor, liftColliders, hideoutAxis, floorAt, portalS, inHideout, ringStations, eiffelParts, caveCuts, caveLamps, roomAt, corridorAt, caveBlend, caveDepth, caveSwitch, caveLookK, TUNNEL_DARK, CAVE_SWITCH_IN, blendLook, ringArcs, nodeR, pointBounds } from './hideout.js';
 import { createLift, shaftScrollDelta, CAB_FACE_SCROLLS, cabCentre, LIFT_TIMES, liftRate, FREIGHT_DEPTH, FREIGHT_STOPS, FREIGHT_DEFAULT, freightKeyStop, freightPadLabel, freightPadView } from './lift.js';
 import { flyAllowed, roomFlyClamp, roomFlyCeiling, ROOMS, ROOMS2, roomLayout, shipFrame, RIM, RINGS, ringOf, ringOfStop, liftStopAt, belowKind, levelY, isRingLevel, isRoomLevel } from './rooms.js';
+import { INFO, infoInReach, wikiUrl } from './roominfo.js';   // #609: the info plaque's placement data, reach and Wikipedia link
 import { FRIES } from './fries.js';
 import { buildFries, friesTriangles } from './friesmesh.js';
 import { MANNEKEN } from './manneken.js';   // #585
@@ -4006,7 +4007,7 @@ addEventListener('resize', resize);
 const surfaceRoot = new THREE.Group(); surfaceRoot.visible = false; surfaceRoot.name = 'surfaceRoot'; scene.add(surfaceRoot);
 // #361: ROOM.layouts are the eight rooms' pure layouts (data only); ROOM.layout is the layout of the room whose meshes are built
 // (ROOM.built = its index, null before) -- only one room's meshes exist at a time (#308). RING_L holds the ring level's group.
-const ROOM = { layouts: HIDE ? RINGS.flatMap(g => g.rooms.map((r, k) => roomLayout(k, r, g))) : null, layout: null, built: null, group: null, cab: null, states: {}, models: {}, placeholder: null, figure: null, manneken: null, artemis: null, shuttle: null, ferris: null, ferrisSign: null, rallyhall: null, dedication: null };
+const ROOM = { layouts: HIDE ? RINGS.flatMap(g => g.rooms.map((r, k) => roomLayout(k, r, g))) : null, layout: null, built: null, group: null, cab: null, states: {}, models: {}, placeholder: null, figure: null, manneken: null, artemis: null, shuttle: null, ferris: null, ferrisSign: null, rallyhall: null, dedication: null, info: null };
 const RALLYHALL_S = { hall: null, waiting: [], meshes: [], css: null, cssRoot: null, videos: [] };   // #859: the rally hall's podium cars -- the hall group they stand in, the cars still waiting for their glTF, the parked copies
 const RING_L = { ring: { built: false, group: null }, ring2: { built: false, group: null, sign: null } };
 // #1109: the other players' cars and name tags are direct scene children too (buildNetCar); below ground they must stay drawn.
@@ -4179,7 +4180,7 @@ function disposeGroup(group) {   // free a thrown-away room: its own geometry (a
 // #489: k is the flat layout index -- ring 1's room k stays k, ring 2's room k is 8 + k.
 function ensureRoom(k) {
   if (ROOM.built === k) return;
-  if (ROOM.group) { scene.remove(ROOM.group); const shown = ROOM.models[ROOM.built]; if (shown && shown.parent === ROOM.group) ROOM.group.remove(shown); clearRallyhallCars(); disposeGroup(ROOM.group); ROOM.group = null; ROOM.placeholder = null; ROOM.figure = null; ROOM.manneken = null; ROOM.artemis = null; ROOM.shuttle = null; ROOM.ferris = null; ROOM.ferrisSign = null; ROOM.rallyhall = null; ROOM.dedication = null; }
+  if (ROOM.group) { scene.remove(ROOM.group); const shown = ROOM.models[ROOM.built]; if (shown && shown.parent === ROOM.group) ROOM.group.remove(shown); clearRallyhallCars(); disposeGroup(ROOM.group); ROOM.group = null; ROOM.placeholder = null; ROOM.figure = null; ROOM.manneken = null; ROOM.artemis = null; ROOM.shuttle = null; ROOM.ferris = null; ROOM.ferrisSign = null; ROOM.rallyhall = null; ROOM.dedication = null; ROOM.info = null; }
   const R = ROOM.layouts[k], group = new THREE.Group(); ROOM.group = group; ROOM.layout = R; ROOM.built = k; group.visible = false;
   roomMeshes(group, R); scene.add(group);
   for (const L of ROOM.layouts) if (L.object) delete window.__mm.counts[L.object.key || 'eiffel'];   // #491: both rings, flat layouts
@@ -4192,6 +4193,7 @@ function roomMeshes(group, R) {
   const [cx, cz] = R.centre, y = R.y, a = R.portal.th;
   if (R.look === 'space') roomSpace(group, R);   // #491: the holodeck grid and the star dome instead of the meadow
   if (R.dedication) roomDedication(group, R);
+  if (R.info) roomInfo(group, R);   // #609: the info plaque on the other side of the lane
   if (R.look !== 'space') {   // #811: every space room skips the meadow, not only the one with the plaque
   // lawn: one plane, the grass texture tiled every 8 m (TEX.grass is the surface's grass; reuse it), turned to the room's own frame
   const lawnTex = TEX.grass.clone(); lawnTex.wrapS = lawnTex.wrapT = THREE.RepeatWrapping; lawnTex.repeat.set(2 * R.half / 8, 2 * R.half / 8); lawnTex.needsUpdate = true;
@@ -4454,6 +4456,41 @@ function drawDedication(g, w, h) {
   lines.forEach(([text, px, wt, colour], i) => { g.font = font(px, wt); g.fillStyle = colour; g.fillText(text, w / 2, gap * (i + 1), w - 80); });
 }
 function relabelDedication() { const d = ROOM.dedication; if (!d) return; drawDedication(d.tex.image.getContext('2d'), d.tex.image.width, d.tex.image.height); d.tex.needsUpdate = true; }
+// #609: the info plaque just inside every object room's portal (roominfo.js places it, left of the lane): the same panel, posts
+// and canvas face as the dedication, reading the room's own info data -- the object's name, a short blurb, the Wikipedia hint
+function roomInfo(group, R) {
+  const I = INFO, P = R.info;
+  const plaque = new THREE.Group(); plaque.position.set(P.x, P.y, P.z); plaque.rotation.y = Math.atan2(Math.cos(P.face), Math.sin(P.face)); plaque.userData.role = 'info';
+  const metal = new THREE.MeshLambertMaterial({ color: 0x1b2230 });
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(I.w, I.h, I.depth), metal); panel.position.y = I.lift + I.h / 2; plaque.add(panel);
+  for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, I.lift + 0.3, 0.25), metal); post.position.set(s * I.w * 0.36, (I.lift + 0.3) / 2, 0); plaque.add(post); }
+  ROOM.info = { x: P.x, z: P.z, face: P.face, title: P.title, text: P.text, wiki: P.wiki };
+  ROOM.info.tex = makeTex(1024, Math.round(1024 * I.h / I.w), drawInfo, { alpha: true });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(I.w * 0.96, I.h * 0.94), new THREE.MeshBasicMaterial({ map: ROOM.info.tex, transparent: true })); face.position.set(0, I.lift + I.h / 2, I.depth / 2 + 0.02); plaque.add(face);
+  group.add(plaque);
+}
+// the plaque's canvas: gold frame as the dedication, the title large, the blurb word-wrapped to at most 4 lines (the font steps
+// down until it fits), the footer line in the dedication's gold
+function drawInfo(g, w, h) {
+  const I = ROOM.info;
+  g.clearRect(0, 0, w, h); g.strokeStyle = '#c9a45c'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; const font = (px, wt = 700) => `${wt} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  g.font = font(112, 800); g.fillStyle = '#e8edf5'; g.fillText(tr(I.title), w / 2, 108, w - 120);
+  const maxW = w - 180; let px = 58, lines;
+  for (;;) { g.font = font(px, 500); lines = wrapWords(g, tr(I.text), maxW); if (lines.length <= 4 || px <= 34) break; px -= 8; }
+  g.fillStyle = '#9fb2cc'; const gap = px + 26;
+  lines.forEach((ln, i) => g.fillText(ln, w / 2, 196 + i * gap, maxW));
+  g.font = font(64, 600); g.fillStyle = '#c9a45c'; g.fillText(tr('infoMore'), w / 2, h - 84, maxW);
+}
+function wrapWords(g, text, max) {
+  const out = [''];
+  for (const word of text.split(' ')) {
+    const last = out[out.length - 1], tryLine = last ? last + ' ' + word : word;
+    if (last && g.measureText(tryLine).width > max) out.push(word); else out[out.length - 1] = tryLine;
+  }
+  return out;
+}
+function relabelInfo() { const d = ROOM.info; if (!d) return; drawInfo(d.tex.image.getContext('2d'), d.tex.image.width, d.tex.image.height); d.tex.needsUpdate = true; }
 // #491: the holodeck -- one unlit plane with a 10 m grid tile (the lines glow by themselves), a brighter rim along the four walls, and the
 // star dome: a sphere round the room, drawn after the global sky (renderOrder), never fogged, its texture from starField() once per build
 function roomSpace(group, R) {
@@ -4628,6 +4665,7 @@ window.__mm.vasa = () => ROOM.states[3] ? { ...ROOM.states[3], hull: VASA.hull, 
 window.__mm.titanic = () => ROOM.states[7] ? { ...ROOM.states[7], hull: TITANIC.hull, length: TITANIC.length, draught: TITANIC.draught, keel: ROOM.models[7] ? ROOM.models[7].position.y : null, basin: ROOM.layouts[7].basin && { w: ROOM.layouts[7].basin.w, end: ROOM.layouts[7].basin.end, y: ROOM.layouts[7].basin.y, lane: ROOM.layouts[7].basin.lane } } : null;   // #422
 window.__mm.ferrisFx = () => ({ salvos: FX.salvos.length, shift: FX.shift, pattern: patternAt(simNow() / 1000 + FX.shift).a, sparks: ROOM.ferris ? ROOM.ferris.fw.live : 0, sign: ROOM.ferrisSign ? { x: ROOM.ferrisSign.x, z: ROOM.ferrisSign.z } : null });   // the Ferris room's keys 3 / 4 and the sign
 window.__mm.dedication = () => ROOM.dedication && { x: ROOM.dedication.x, z: ROOM.dedication.z, face: ROOM.dedication.face, top: ROOM.dedication.top, lead: tr('dedicationLead'), solid: (({ dx, dz }) => Math.hypot(dx, dz) > 0.1)(window.__mm.pushAt(ROOM.dedication.x, ROOM.dedication.z, -1200)) };
+window.__mm.info = () => ROOM.info && { x: ROOM.info.x, z: ROOM.info.z, title: tr(ROOM.info.title), url: wikiUrl(ROOM.info.wiki, window.GG_LANG), near: !!infoNear() };   // #609: the plaque of the room built now
 window.__mm.enterprise = () => {   // #491: ring-2 room 0 is flat index 8 (#489); the glow per section is read off the loaded meshes
   if (!ROOM.states[8] || ROOM.built !== 8) return null;
   const m = ROOM.models[8], glow = {}; if (m) m.traverse(o => { if (o.isMesh && o.material.userData.glow) glow[o.material.userData.glow] = o.material.emissiveIntensity; });
@@ -5533,16 +5571,29 @@ const platOnDeck = () => FOOT.on && !FOOT.hover && PLAT ? plattformOnDeck(PLAT.f
 const openVerein = () => window.open(ABOUT_LINKS.plattform, '_blank', 'noopener');   // #914: V on the deck
 function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, dir); P.x = l.x; P.z = l.z; P.th = l.th; P.y = l.y; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.eye = null; FOOT.mv = FOOT.view = null; restShadow(); }   // #895: a hop teleports -- no eased speeds, the view snaps
 // #535: E is the one context key on foot -- lift (at the lift gap) > leave (inside) > hop (#701) > enter (at a glowing door)
-// > a parked depot vehicle (#553) > a stop's timetable board (#801); in the car E is the depot's board action or that board
+// > a parked depot vehicle (#553) > a stop's timetable board (#801) > the room's info plaque (#609); in the car E is the depot's
+// board action, that board, the Advent tree or the plaque
 function contextAction() {
   if (PLANE.on) return null;   // #1430: nothing to board, read or open from the air -- E (and the touch E) only gets out
   if (FLY.on) return null;   // #762: E is strafe right in the air -- no boarding, timetable or calendar from the sky
-  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
-  return depotNear() || planeNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
+  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear(), stopPrompt: !!stopNear(), infoPrompt: !!infoNear() });   // #581: the waiting cabin boards like a depot vehicle
+  return depotNear() || planeNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : infoNear() ? 'wiki' : null;
 }
+// #609: the plaque in reach -- only in the room whose meshes are built (not flying, not in the train; the level check keeps the
+// last room's plaque from reaching out to the ring): on foot within reach.foot, in the car within reach.car below reach.speed,
+// so E never pops a tab mid-drive
+function infoNear() {
+  const I = ROOM.info;
+  if (!I || ROOM.built === null || WV.levels.id !== ROOM.layouts[ROOM.built].id || FLY.on || TRAIN.on) return null;
+  if (FOOT.on) return infoInReach(I, P.x, P.z, INFO.reach.foot) ? I : null;
+  return Math.hypot(P.vx, P.vz) < INFO.reach.speed && infoInReach(I, P.x, P.z, INFO.reach.car) ? I : null;
+}
+// #609: E at the plaque opens the object's Wikipedia article in the game language -- the URL is built at press time, so a
+// language switch changes where it goes (openVerein is the precedent, #914)
+function openWiki() { const I = ROOM.info; if (I) window.open(wikiUrl(I.wiki, window.GG_LANG), '_blank', 'noopener'); }
 function runContextKey() { if (cableRiding()) return;   // #581: nothing to enter, leave or board from a travelling cabin
   if (pressRide()) return;   // #516: E boards the wheel / gets out -- one more enterable thing, before the doors
-  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); }
+  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); else if (a === 'wiki') openWiki(); }
 function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ? 'indoors' : 'foot'; if (TRAIN.on) return 'train'; if (PLANE.on) return 'plane'; if (FLY.on) return 'heli'; return 'car'; }
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
@@ -9459,7 +9510,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelInfo(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too; #609: the info plaques too
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
