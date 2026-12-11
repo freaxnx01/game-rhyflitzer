@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRONE, droneSway, PULL, clearFraction, aheadHeadings, pullStep, SIDE, sideOffsets, sideTarget, nextView } from '../camera.js';
+import { DRONE, droneSway, PULL, clearFraction, aheadHeadings, pullStep, SIDE, sideOffsets, sideTarget, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from '../camera.js';
 
 test('DRONE: the agreed camera constants (#93)', () => {
   assert.deepEqual(DRONE, { rate: 2.5, aimRate: 4, aimAhead: 4, aimUp: 1, swaySide: 0.5, swayUp: 0.3, swaySideHz: 0.33, swayUpHz: 0.21 });
@@ -151,4 +151,49 @@ test('nextView_SixForwardOrBackSteps_ReturnsToStart', () => {
   for (let i = 0; i < 6; i++) { f = nextView(f, 1, 6); b = nextView(b, -1, 6); }
   assert.equal(f, 2);
   assert.equal(b, 2);
+});
+
+test('TRAIN_VIEWS: chase, cab, near, high, drone in that order (#501)', () => {
+  assert.deepEqual(TRAIN_VIEWS.map(v => v.k), ['chase', 'cab', 'near', 'high', 'drone']);
+  assert.ok(TRAIN_VIEWS[1].eye && TRAIN_VIEWS[4].drone);
+  assert.equal(TRAIN_VIEWS[4].rate, DRONE.rate);
+});
+
+test('TRAIN_VIEWS: chase keeps the old numbers (#462)', () => {
+  const c = TRAIN_VIEWS[0];
+  assert.deepEqual([c.back, c.up, c.ahead, c.aimUp, c.rate], [14, 5, 8, 2, 4]);
+});
+
+test('TRAIN_VIEWS: high and drone sit higher than chase', () => {
+  const [chase, , , high, drone] = TRAIN_VIEWS;
+  assert.ok(high.up > 10 && high.up > chase.up && drone.up >= high.up);
+});
+
+test('trainViewIndex: finds a key, unknown is 0', () => {
+  assert.equal(trainViewIndex('high'), 3);
+  assert.equal(trainViewIndex('nope'), 0);
+});
+
+test('trainViewTarget: th = 0 puts the eye behind and the aim ahead', () => {
+  const t = trainViewTarget({ x: 10, y: 1, z: 5, th: 0 }, TRAIN_VIEWS[3], 1);
+  assert.ok(nearAll(t.eye, [-14, 17, 5]), JSON.stringify(t));
+  assert.ok(nearAll(t.at, [14, 2, 5]), JSON.stringify(t));
+});
+
+test('trainViewTarget: th = pi/2 follows the heading', () => {
+  const t = trainViewTarget({ x: 0, y: 0, z: 0, th: Math.PI / 2 }, TRAIN_VIEWS[0], 1);
+  assert.ok(nearAll(t.eye, [0, 5, -14]), JSON.stringify(t));
+  assert.ok(nearAll(t.at, [0, 2, 8]), JSON.stringify(t));
+});
+
+test('trainViewTarget: B (s = -1) swings the eye in front, the aim behind', () => {
+  const t = trainViewTarget({ x: 0, y: 0, z: 0, th: 0 }, TRAIN_VIEWS[4], -1);
+  assert.ok(t.eye[0] > 0 && t.at[0] < 0, JSON.stringify(t));
+});
+
+test('trainViewTarget: sway moves along the right vector, the same with B', () => {
+  const p = { x: 0, y: 0, z: 0, th: 0 }, sw = { side: 0.5, up: 0.3 };
+  const a = trainViewTarget(p, TRAIN_VIEWS[4], 1, sw), b = trainViewTarget(p, TRAIN_VIEWS[4], -1, sw);
+  assert.ok(Math.abs(a.eye[2] - 0.5) < 1e-9 && Math.abs(b.eye[2] - 0.5) < 1e-9, JSON.stringify([a, b]));
+  assert.ok(Math.abs(a.eye[1] - 20.3) < 1e-9, JSON.stringify(a));
 });
