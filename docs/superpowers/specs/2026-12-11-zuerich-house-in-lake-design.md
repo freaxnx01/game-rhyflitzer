@@ -13,10 +13,10 @@ the walls reach 6 m below the surface and only the 3 m of `h` shows over the wat
 
 ## Houses in water in the data (centre in a water ring; found by a one-off probe over all tiles)
 
-20 buildings, of which fully in water (all vertices): 611595644, 38067600, 8425577, 8425578, 38091305, 38091329,
-38067602 (58 vertices), 107959771, 132725945, 356996975, 102016468, 816381578 (Zuerichsee), 292433711 (Limmat,
-level 11.235), 101720840 (h 21.7, a pond/reservoir polygon, level 16.97). Partly in water: 102016464,
-65071744, 132725948, 356996976, 131497985 (Schanzengraben).
+20 buildings. Fully in water (all vertices, 14): 611595644, 38067600, 38096054, 8425577, 8425578, 38091305, 38091329,
+38067602 (58 vertices), 107959771, 132725945, 102016468, 816381578 (Zuerichsee), 292433711 (Limmat, level 11.235),
+101720840 (h 21.7, a pond/reservoir polygon, level 16.97). Partly in water (6): 102016464, 65071744, 132725948,
+356996975, 356996976, 131497985 (Schanzengraben).
 Several are real shore structures (baths, piers); the same rule serves them all.
 
 ## Design
