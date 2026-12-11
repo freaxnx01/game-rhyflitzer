@@ -1,0 +1,61 @@
+{
+  "region": "hochrhein",
+  "scenes": [
+    {
+      "id": "holzbruecke",
+      "path": "scenes/holzbruecke.json",
+      "near": "holzbruecke",
+      "radius": 150,
+      "title": {
+        "de": "Rhyflitzer – über die Holzbrücke Stein–Bad Säckingen",
+        "en": "Rhyflitzer – across the Holzbrücke Stein–Bad Säckingen"
+      },
+      "description": {
+        "de": "Auf Augenhöhe durch die gedeckte Holzbrücke von Stein nach Bad Säckingen, dann hoch über den Rhein mit Blick auf beide Ufer.",
+        "en": "At eye level through the covered wooden bridge from Stein to Bad Säckingen, then up over the Rhine with a view of both banks."
+      }
+    },
+    {
+      "id": "dampflok",
+      "path": "scenes/dampflok.json",
+      "near": "stationSisseln",
+      "radius": 150,
+      "title": {
+        "de": "Rhyflitzer – die Dampflok am Bahnhof Sisseln",
+        "en": "Rhyflitzer – the steam loco at Bahnhof Sisseln"
+      },
+      "description": {
+        "de": "Die Kamera gleitet dem Gleis entlang zur Dampflok, die am Bahnhof Sisseln auf ihrer Drehscheibe wartet, und steigt über das Bahnhofsareal.",
+        "en": "The camera glides along the track to the steam loco waiting on its turntable at Bahnhof Sisseln, then rises over the station area."
+      }
+    },
+    {
+      "id": "hideout",
+      "path": "scenes/hideout.json",
+      "near": { "x": -703.7, "z": 1423.6 },
+      "radius": 120,
+      "title": {
+        "de": "Rhyflitzer – das geheime Hideout im Hübel",
+        "en": "Rhyflitzer – the secret hideout in the Hübel"
+      },
+      "description": {
+        "de": "Über die Wiese den Hübel hinauf zum Tunnelportal und die ersten Meter in den Berg hinein.",
+        "en": "Up the Hübel across the meadow to the tunnel mouth and the first few metres into the hill."
+      }
+    },
+    {
+      "id": "plattform",
+      "path": "scenes/plattform.json",
+      "near": "plattform",
+      "radius": 80,
+      "title": {
+        "de": "Rhyflitzer – Plattform Sisslerfeld",
+        "en": "Rhyflitzer – Plattform Sisslerfeld"
+      },
+      "description": {
+        "de": "Im Bogen an der Wendeltreppe hoch aufs Deck der Plattform Sisslerfeld und dann der Schwenk zum Kamin der DSM.",
+        "en": "A curve up past the spiral stair to the deck of the Plattform Sisslerfeld, then a pan to the DSM chimney."
+      }
+    }
+  ]
+}
