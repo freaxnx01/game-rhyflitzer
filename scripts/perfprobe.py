@@ -20,6 +20,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,3 +101,200 @@ def summary_table(results: dict[str, dict]) -> str:
         row += [scene_cell(result.get("scenes", {}).get(s, {"skipped": "not measured"})) for s in SCENES]
         lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines)
+
+
+# ---------- the browser run (Playwright sync API; the unit tests never get here) ----------
+
+SISSLEN = (1620, -468, 0)   # the plan's Hinterdorfstrasse spot (docs/gallery/shots.json parks there), th 0 = heading east
+FPS_WINDOW = """() => new Promise(r => { let n = 0; const t0 = performance.now(); (function f() { n++; if (performance.now() - t0 < 10000) requestAnimationFrame(f); else r(n / ((performance.now() - t0) / 1000)); })(); })"""
+HEAP_MB = "() => performance.memory ? performance.memory.usedJSHeapSize / 2 ** 20 : null"   # MiB, like debug.js memLine
+OVERLAY_VISIBLE = """() => { const e = document.querySelector('#overlay'); if (!e || e.hidden) return false;
+  const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }"""
+KEEP_METRICS = ("JSHeapUsedSize", "Nodes")   # CDP Performance.getMetrics
+WAIT_MS = 600_000   # shots.T (240 s) is the unthrottled budget; at 6x CPU the build alone runs ~200 s, so the probe waits 10 min
+
+
+def parse_args(argv):
+    ap = argparse.ArgumentParser(description="Measure the real game under throttled weak-device profiles (#550).")
+    ap.add_argument("--out", type=Path, required=True,
+                    help="output directory: <profile>.json, webgl-off.json, summary.md (earlier JSONs are kept)")
+    ap.add_argument("--profile", action="append", choices=list(PROFILES), metavar="NAME",
+                    help="measure only this profile (repeatable; default: all three)")
+    args = ap.parse_args(argv)
+    args.profile = args.profile or list(PROFILES)
+    return args
+
+
+def context_options(profile: dict) -> dict:
+    """The profile's device shape: a phone viewport with its DPR and touch; None keeps the desktop defaults."""
+    options = {}
+    if profile["viewport"]:
+        options["viewport"] = profile["viewport"]
+    if profile["dpr"]:
+        options["device_scale_factor"] = profile["dpr"]
+    if profile["touch"]:
+        options["has_touch"] = True
+    return options
+
+
+def place_scene(page, scene: str) -> None:
+    """Teleport the car to the scene's spot; a world without the hook raises, and the scene is recorded as skipped."""
+    place = "([x, z, th]) => window.__mm.place(x, z, th)"
+    if scene == "sisseln":
+        page.evaluate(place, list(SISSLEN))
+    elif scene == "hideout":
+        mouth = page.evaluate("() => window.__mm.hideout() && window.__mm.hideout().mouth")
+        if not mouth:
+            raise RuntimeError("hideout() is null")
+        page.evaluate(place, [*mouth, 0])
+    else:
+        start = page.evaluate("() => window.__mm.yard() && window.__mm.yard().start")
+        if not start:
+            raise RuntimeError("yard() is null")
+        page.evaluate(place, [start["x"], start["z"], start["th"]])
+
+
+def measure_scene(page, scene: str) -> dict:
+    """The fps floor over a 10 s real-time window (rAF callbacks per second), then the scene's render and sim cost."""
+    drive = scene == "sisseln"   # the drive through Sisseln: W held, east along the Hinterdorfstrasse
+    place_scene(page, scene)
+    if drive:
+        page.keyboard.down("KeyW")
+    try:
+        fps = page.evaluate(FPS_WINDOW)
+    finally:
+        if drive:
+            page.keyboard.up("KeyW")
+    info = page.evaluate("() => window.__mm.renderInfo()")
+    phys_ms = page.evaluate("() => window.__mm.physMs")
+    return {"fps": round(fps, 2), "calls": info["calls"], "triangles": info["triangles"], "phys_ms": round(phys_ms, 2)}
+
+
+def wire_cdp(context, page, profile: dict):
+    """Cache off, the profile's network and CPU throttles on; returns (cdp, urls, sizes) for the byte accounting."""
+    urls, sizes = {}, {}
+    cdp = context.new_cdp_session(page)
+    cdp.on("Network.responseReceived", lambda p: urls.__setitem__(p["requestId"], p["response"]["url"]))
+    cdp.on("Network.loadingFinished", lambda p: sizes.__setitem__(p["requestId"], p.get("encodedDataLength") or 0))
+    cdp.send("Network.enable", {})
+    cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    cdp.send("Network.emulateNetworkConditions", network_conditions(profile["net"]))
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": profile["cpu"]})
+    cdp.send("Performance.enable", {})
+    return cdp, urls, sizes
+
+
+def measure_profile(browser, base_url: str, name: str) -> dict:
+    """One cold visit under the profile's throttles: load times, stage ms, bytes, heap, then the three scenes."""
+    import shots
+    import hermetic_api
+    profile = PROFILES[name]
+    context = browser.new_context(locale="en-US", **context_options(profile))
+    hermetic_api.route_gallery(context)
+    page = context.new_page()
+    console, errors, crashed = [], [], []
+    page.on("console", lambda msg: (errors if msg.type == "error" else console).append(msg.text))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("crash", lambda: crashed.append(True))
+    cdp, urls, sizes = wire_cdp(context, page, profile)
+    try:
+        t0 = time.monotonic()
+        page.goto(f"{base_url}/index.html?region=hochrhein", timeout=WAIT_MS)
+        page.wait_for_function(shots.READY, timeout=WAIT_MS)
+        ready_ms = round((time.monotonic() - t0) * 1000)
+        page.click("#startbtn", timeout=WAIT_MS)
+        page.wait_for_function(shots.LOADED, arg=True, timeout=WAIT_MS)
+        loaded_ms = round((time.monotonic() - t0) * 1000)
+        heap_mb = page.evaluate(HEAP_MB)
+        scenes = {}
+        for scene in SCENES:
+            print(f"{name}: measuring the {scene} scene ...", flush=True)
+            try:
+                scenes[scene] = measure_scene(page, scene)
+            except Exception as error:   # a scene that cannot be placed must not stop the others
+                scenes[scene] = {"skipped": str(error)}
+        heap_after_mb = page.evaluate(HEAP_MB)
+        raw = cdp.send("Performance.getMetrics")["metrics"]
+        metrics = {m["name"]: m["value"] for m in raw if m["name"] in KEEP_METRICS}
+    finally:
+        context.close()
+    requests = [{"url": urls.get(rid, "?"), "bytes": size} for rid, size in sizes.items()]
+    return {"ready_ms": ready_ms, "loaded_ms": loaded_ms, "stages": parse_stage_times(console),
+            "bytes": sum(sizes.values()), "top": top_requests(requests),
+            "heap_mb": heap_mb, "heap_after_mb": heap_after_mb, "metrics": metrics,
+            "scenes": scenes, "errors": errors, "crashed": bool(crashed)}
+
+
+def measure_webgl_off(playwright, base_url: str) -> dict:
+    """A reader without WebGL: what stays on screen and the first page error; the waits are bounded so the probe never hangs."""
+    import shots
+    import hermetic_api
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    browser = playwright.chromium.launch(args=shots.ARGS + ["--disable-webgl", "--disable-3d-apis"])
+    try:
+        context = browser.new_context(locale="en-US")
+        hermetic_api.route_gallery(context)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{base_url}/index.html?region=hochrhein", timeout=60000)
+        ready = True
+        try:
+            page.wait_for_function(shots.READY, timeout=60000)
+        except PlaywrightTimeout:
+            ready = False
+        if ready:
+            page.click("#startbtn", timeout=60000)
+            page.wait_for_timeout(30000)
+        return {"ready": ready,
+                "loadmsg": page.evaluate("() => document.querySelector('#loadmsg')?.textContent ?? null"),
+                "overlay_visible": page.evaluate(OVERLAY_VISIBLE),
+                "first_error": errors[0] if errors else None}
+    finally:
+        browser.close()
+
+
+def write_json(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    import shots
+    from playwright.sync_api import sync_playwright
+    httpd, base_url = shots.serve(None)   # the local page; the probe always launches SwiftShader itself (never the GPU browser)
+    results = {}
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=shots.ARGS)
+            try:
+                for name in args.profile:
+                    print(f"Measuring the {name} profile ...", flush=True)
+                    try:
+                        results[name] = measure_profile(browser, base_url, name)
+                    except Exception as error:   # one dead profile must not stop the others or the WebGL-off run
+                        results[name] = {"error": str(error)}
+                        print(f"{name}: FAILED ({error})", file=sys.stderr, flush=True)
+                    write_json(args.out / f"{name}.json", results[name])
+                    if "error" not in results[name]:
+                        print(f"{name}: world loaded in {secs(results[name]['loaded_ms'])}, "
+                              f"{megabytes(results[name]['bytes'])} transferred.", flush=True)
+                print("Measuring the WebGL-off run ...", flush=True)
+                write_json(args.out / "webgl-off.json", measure_webgl_off(p, base_url))
+            finally:
+                browser.close()
+    finally:
+        httpd.shutdown()
+    for name in PROFILES:   # a rerun refreshes only the selected profiles; earlier JSONs still join the summary
+        path = args.out / f"{name}.json"
+        if name not in results and path.exists():
+            results[name] = json.loads(path.read_text(encoding="utf-8"))
+    summary = args.out / "summary.md"
+    summary.write_text(summary_table(results) + "\n", encoding="utf-8")
+    print(f"Summary: {summary}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

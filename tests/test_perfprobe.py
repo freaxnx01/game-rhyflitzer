@@ -45,3 +45,18 @@ def test_summary_table_labels_the_fps_floor_and_renders_skipped_scenes():
     assert "fps floor (SwiftShader)" in table
     assert "| phone |" in table and "61.0 s" in table and "14.0 MB" in table
     assert "skipped" in table and "900" in table
+
+
+def test_cli_requires_out_and_rejects_unknown_profiles():
+    import pytest
+    with pytest.raises(SystemExit):
+        perfprobe.parse_args([])
+    with pytest.raises(SystemExit):
+        perfprobe.parse_args(["--out", "/tmp/x", "--profile", "toaster"])
+    args = perfprobe.parse_args(["--out", "/tmp/x"])
+    assert args.profile == ["baseline", "laptop", "phone"]
+
+
+def test_no_workflow_runs_the_probe():
+    workflows = Path(__file__).parents[1] / ".github" / "workflows"
+    assert not any("perfprobe" in p.read_text(encoding="utf-8") for p in workflows.glob("*.yml"))
