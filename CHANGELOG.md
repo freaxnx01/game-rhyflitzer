@@ -24,6 +24,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-11 21:17` The **settings** now carry the rest of the knobs: **Engine** and **Effects** have their own volume, a **Graphics** section holds the look and a **quality** level for slower devices (resolution, shadows, view distance, trees), the **language** sits beside the footer toggle, and the **keys** are listed with a **mouse speed** for walking.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 - `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
 
