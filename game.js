@@ -178,6 +178,7 @@ import { hochrheinView } from './hochrhein-view.js';   // #1802: the Hochrhein's
 import { createTerrain, sm, fbm } from './hochrhein-terrain.js';   // #1807: the Hochrhein's height model (#1802); fbm: the heuristic forest line reads it too
 import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, stream and disc surfaces drawn over it (#1802)
 import { createWater } from './hochrhein-water.js';   // #1809: the Rhine, its distance field and the open water (#1802)
+import { createBridges } from './hochrhein-bridges.js';   // #1810: the decks a car can drive on and the hit test over them (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -503,40 +504,12 @@ let BRIDGES = [
   { n: 'Fridolinsbrücke', a: W(495, 700), b: W(398, 700), hw: 4.2, deck: 7, ramp: 40, kind: 'stone' },
   { n: 'Holzbrücke', a: W(558, 478), b: W(462, 461), hw: 2.6, deck: 3.2, ramp: 25, kind: 'wood' },
 ];
-for (const b of BRIDGES) { b.len = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]); b.ux = (b.b[0] - b.a[0]) / b.len; b.uz = (b.b[1] - b.a[1]) / b.len; b.rot = Math.atan2(b.uz, b.ux); }
-function bridgeLocal(b, x, z) { const dx = x - b.a[0], dz = z - b.a[1]; return [dx * b.ux + dz * b.uz, -dx * b.uz + dz * b.ux]; }
-function bridgeProfile(b, t) { if (t < b.ramp) return b.deck * clamp(t / b.ramp, 0, 1); if (t > b.len - b.ramp) return b.deck * clamp((b.len - t) / b.ramp, 0, 1); return b.deck; }
-// y: height of the asking object (car, camera target); OSM overpasses only count from 1.5 m below their deck upward, so a car on the
-// road underneath keeps its road. Placement code passes no y. Hand-traced bridges ignore y (nothing drives under them).
-// #78: a chain piece does not reach past an end a neighbour continues (fade* === false), and an abutment stops at its bank top; without
-// this the endpoint clamp in nearestOnPolyline leaves a flat plateau hw past every end -- the step that threw the car off the Fridolinsbrücke.
-const ownsEnd = (b, x, z) => { const e = pastEnd(b.r.pts, x, z); return e === 0 || !(b.approach || b[e > 0 ? 'fade1' : 'fade0'] === false); };
-// #137: a hero span is drawn (deck, rails) on one straight chord, but its OSM pieces bend up to 1.55 m off it. A point between the
-// drawn rails is deck, measured against the chord, for the hero piece nearest to it (whose surface hAt draws there)
-function inHeroDeck(b, x, z, d) { const h = b.hero; if (!h) return false; const [t, s] = bridgeLocal(h, x, z); if (t < 0 || t > h.len || Math.abs(s) > h.hw) return false; return h.pcs.every(o => o === b || nearestOnPolyline(o.r.pts, x, z).d >= d); }
 // #100/#1415: the runtime pontoon bridges, one per player (owner = the lobby player id, host 0, solo 0); declared before
-// onBridge, which already runs while the world is built. Each entry is { deck, group }.
+// the bridge registry below, whose onBridge already runs while the world is built. Each entry is { deck, group }.
 const PONTOON = { decks: new Map(), error: null };
 const ownerId = () => (NET.session && NET.you != null ? NET.you : 0);   // A3: the lobby player id, solo 0
 const decksOnly = () => new Map([...PONTOON.decks].map(([o, e]) => [o, e.deck]));
 const ownDeck = () => PONTOON.decks.get(ownerId())?.deck ?? null;
-function onBridge(x, z, y) {
-  for (const e of PONTOON.decks.values()) { const ph = pontoonHit(e.deck, x, z, y); if (ph) return ph; }
-  // #1686: the two planned Rhine crossings carry the pontoon deck shape, so the same hit test drives them -- but only
-  // while the future state is on; today's world never sees them (FUTURE.decks is filled during the world build)
-  if (FUTURE.on) for (const d of FUTURE.decks) { const h = pontoonHit(d, x, z, y); if (h) return { ...h, future: true }; }
-  // an abutment (#78) is solid ground at any height: nothing drives under one, so a car or a J spot lands on it, not on the bank road it buries
-  if (L) { let fill = null;
-    for (const b of gridQuery(BRIDGE_GRID, x, z, 1)) {
-      if (b.modern && ERA.on) continue;   // #530: this deck is not there in 1952
-      // #227: past an open end of a generic deck the ground is fill (the bank road), not a flat deck plateau; a deck hit still wins
-      if (b.kind === 'generic' && !b.approach) { const f = endFrame(b.r.pts, x, z); if (f.e !== 0) {
-        const k = f.e > 0 ? 1 : 0, t = k ? b.len : 0;
-        if (!fill && b['fade' + k] !== false && f.along <= Math.max(b.hw, b['reach' + k] || 0) && f.across <= b.hw && bridgeAccepts(bridgeSurfaceAt(b, t), y)) fill = { b, t, osm: true, fill: true };
-        continue; } }
-      const n = nearestOnPolyline(b.r.pts, x, z); if ((n.d <= b.hw || inHeroDeck(b, x, z, n.d)) && ownsEnd(b, x, z) && (b.approach || bridgeAccepts(bridgeSurfaceAt(b, n.t), y))) return { b, t: n.t, osm: true }; }
-    return fill; }
-  for (const b of BRIDGES) { const [t, s] = bridgeLocal(b, x, z); if (t >= -2 && t <= b.len + 2 && Math.abs(s) <= b.hw) return { b, t }; } return null; }
 function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 const RAMP_HW = 4.5;   // #1728: half the deck width -- a 9 m plank deck, not a 35.6 m wedge
 let RAMP = { x0: W(1088, 0)[0], x1: W(1098, 0)[0], z0: W(0, 567)[1] - RAMP_HW, z1: W(0, 567)[1] + RAMP_HW, h: 3.4 };
@@ -582,6 +555,14 @@ const roadSurfH = HS.roadSurfH, roadTopH = HS.roadTopH, discSurfH = HS.discSurfH
    The aliases keep the names the world build below uses; SDF and WATER are the layout's distance field and polygons. */
 const HWA = createWater({ layout: L, real: REAL, river: RIVER, isSurface: () => LEVELS.isSurface(), streamH: HS.streamH, roadSurfH: HS.roadSurfH });
 const SDF = HWA.sdf, WATER = HWA.index, riverDist = HWA.riverDist, openWaterAt = HWA.openWaterAt;
+/* #1810: the bridges (hochrhein-bridges.js), created here because WV below passes onBridge on. ERA and FUTURE are
+   declared further down, so the era, the future state and its decks come in as getters, read on every query -- exactly
+   as lazily as the moved function declarations read them before. The hand-traced bridges are the world's own only
+   without a layout, which is why `hand` is the empty array the line below used to assign to BRIDGES. The aliases keep
+   the names the world build uses; OSM_BRIDGES, RAIL_DECKS and BRIDGE_GRID are the registries it fills. */
+const HB = createBridges({ hasLayout: !!L, hand: L ? [] : BRIDGES, eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks, pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck) });
+const OSM_BRIDGES = HB.osm, RAIL_DECKS = HB.railDecks, BRIDGE_GRID = HB.grid;
+const onBridge = HB.onBridge, bridgeLocal = HB.bridgeLocal, bridgeProfile = HB.bridgeProfile;
 /* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
    One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
    declared below; `grid` and `levels` come in as thunks because TGRID and LEVELS are declared below too. */
@@ -599,7 +580,6 @@ const WV = hochrheinView({
 const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestIndex(WOODS);   // #13: 8 m bit mask of the OSM woods; always answers false in the hand layout
 if (L) { ROADS = L.roads; BRIDGES = []; }
 for (const r of ROADS) for (let i = 0; i < r.pts.length - 1; i++) gridAddSegment(ROAD_GRID, ...r.pts[i], ...r.pts[i + 1], r.w / 2 + 2, { r, i });
-const OSM_BRIDGES = [], BRIDGE_GRID = makeGrid(32), RAIL_DECKS = [];
 if (L) for (const r of L.bridges) {
   const len = polylineLength(r.pts), kind = L.anchors.landmarks.holzbruecke && nearestOnPolyline(r.pts, L.anchors.landmarks.holzbruecke.x, L.anchors.landmarks.holzbruecke.z).d < 15 ? 'wood'
     : L.anchors.landmarks.fridolinsbruecke && nearestOnPolyline(r.pts, L.anchors.landmarks.fridolinsbruecke.x, L.anchors.landmarks.fridolinsbruecke.z).d < 15 ? 'stone' : 'generic';
