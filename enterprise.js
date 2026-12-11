@@ -25,6 +25,7 @@ export const ENTERPRISE = {
   // margin) is painted over with the hull colour round it at load (paintOutBakedLettering); the .glb itself stays as shipped
   bakedLettering: [{ size: 1024, x0: 822, y0: 233, x1: 841, y1: 355 }],
   url: './assets/models/enterprise_d.glb', loadWithin: 400,
+  info: { title: 'infoEnterpriseTitle', text: 'infoEnterpriseText', wiki: { en: 'USS_Enterprise_(NCC-1701-D)', de: 'USS_Enterprise_(NCC-1701-D)' } },   // #609: the plaque at the portal, left of the lane (roominfo.js)
 };
 
 // the ship's footprint centre on the room centre, `hover` m up; th = the bow's heading: back out towards the portal, turned `yaw` towards +v

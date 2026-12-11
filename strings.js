@@ -470,6 +470,7 @@ const en = {
   barBoard: 'get in',   // #553
   barTimetable: 'timetable',   // #801
   barAdvent: 'Advent calendar',   // #1422
+  barWiki: 'Wikipedia ↗',   // #609: the key bar at a room's info plaque
   barLeave: 'go out',
   barLift: 'lift',
   barHopUp: 'up to the deck',   // #701
@@ -566,6 +567,27 @@ const en = {
   creditDs9: '3D model „Deep Space Nine - Star Trek" by rossrobotics (Sketchfab), CC BY 4.0; simplified, half scale',
   creditDefiant: '3D model „U.S.S. Defiant" by Feltman_Langer (Sketchfab), CC BY 4.0; simplified, half scale',
   dedicationLead: 'In memory of',
+  infoEiffelTitle: 'Eiffel Tower',   // #609: the info plaque of every object room, just inside the portal
+  infoEiffelText: "Gustave Eiffel's 330 m wrought-iron tower, built for the 1889 World's Fair in Paris and the world's most-visited paid monument.",
+  infoAtomiumTitle: 'Atomium',
+  infoAtomiumText: "Brussels' 102 m model of an iron crystal cell, magnified 165 billion times, built for Expo 58; the Manneken Pis stands in his fountain corner nearby.",
+  infoArtemisTitle: 'Artemis II',
+  infoArtemisText: "NASA's SLS rocket with the Orion crew capsule: in April 2026 Artemis II carried the first humans past the Moon, farther from Earth than anyone before.",
+  infoVasaTitle: 'Vasa',
+  infoVasaText: 'The Swedish warship that sank on her maiden voyage in Stockholm harbour in 1628, raised in 1961 — today she is the Vasa Museum\'s centrepiece.',
+  infoRallyTitle: 'Rally hall',
+  infoRallyText: "The game's own hall of rally cars: three world-championship Rally1 cars on the podiums, with the 2026 world champion's honour board behind them.",
+  infoFerrisTitle: 'Ferris wheel',
+  infoFerrisText: 'A record-size observation wheel, 250 m across on a hub 136 m over the lawn: 48 gondolas, one turn in about ten and a half minutes.',
+  infoTitanicTitle: 'Titanic',
+  infoTitanicText: 'The RMS Titanic, 269 m and the largest ship afloat in 1912 — she sank on her maiden voyage after hitting an iceberg; more than 1,500 lives were lost.',
+  infoEnterpriseTitle: 'U.S.S. Enterprise',
+  infoEnterpriseText: "The U.S.S. Enterprise NCC-1701-D, Captain Picard's Galaxy-class starship from Star Trek: The Next Generation — 642 m, saucer, hull and two nacelles.",
+  infoDs9Title: 'Deep Space Nine',
+  infoDs9Text: "Deep Space Nine, the Cardassian station at the mouth of the Bajoran wormhole, from the Star Trek series of the same name — the U.S.S. Defiant is docked.",
+  infoShuttleTitle: 'Space Shuttle Enterprise',
+  infoShuttleText: 'The Space Shuttle Enterprise, OV-101: the prototype orbiter that never flew to space — in 1979 it stood on Launch Pad 39A for fit checks.',
+  infoMore: 'More on Wikipedia ↗',
   ferrisSignTitle: 'Ferris wheel',
   ferrisSignRide: 'Ride the wheel: {Z} get out,',
   ferrisSignBoard: 'walk to the platform, {E} at the lowest gondola',
@@ -1550,6 +1572,7 @@ const de = {
   barBoard: 'einsteigen',   // #553
   barTimetable: 'Fahrplan',   // #801
   barAdvent: 'Adventskalender',   // #1422
+  barWiki: 'Wikipedia ↗',   // #609: die Tastenleiste an der Infotafel eines Objektraums
   barLeave: 'hinaus',
   barLift: 'Lift',
   barHopUp: 'hinauf',   // #701
@@ -1646,6 +1669,27 @@ const de = {
   creditDs9: '3D-Modell „Deep Space Nine - Star Trek" von rossrobotics (Sketchfab), CC BY 4.0; vereinfacht, halber Massstab',
   creditDefiant: '3D-Modell „U.S.S. Defiant" von Feltman_Langer (Sketchfab), CC BY 4.0; vereinfacht, halber Massstab',
   dedicationLead: 'In Erinnerung an',
+  infoEiffelTitle: 'Eiffelturm',   // #609: die Infotafel jedes Objektraums, gleich hinter dem Portal
+  infoEiffelText: 'Gustave Eiffels 330 m hoher Eisenturm, gebaut für die Weltausstellung 1889 in Paris – das meistbesuchte kostenpflichtige Denkmal der Welt.',
+  infoAtomiumTitle: 'Atomium',
+  infoAtomiumText: 'Brüssels 102 m hohes Modell einer Eisenkristallzelle, 165-milliardenfach vergrössert, gebaut für die Expo 58 – in der Ecke steht der Manneken Pis im Brunnen.',
+  infoArtemisTitle: 'Artemis 2',
+  infoArtemisText: 'NASAs SLS-Rakete mit der Orion-Kapsel: Artemis 2 brachte im April 2026 Menschen erstmals um den Mond, weiter von der Erde weg als je zuvor.',
+  infoVasaTitle: 'Vasa',
+  infoVasaText: 'Das schwedische Kriegsschiff, das 1628 auf der Jungfernfahrt im Stockholmer Hafen sank, 1961 gehoben wurde – heute das Herzstück des Vasamuseums.',
+  infoRallyTitle: 'Rallyehalle',
+  infoRallyText: 'Die eigene Rallyehalle des Spiels: drei Rally1-Weltmeisterschaftswagen auf den Podesten, dahinter die Ehrentafel des Weltmeisters 2026.',
+  infoFerrisTitle: 'Riesenrad',
+  infoFerrisText: 'Ein rekordgrosses Riesenrad, 250 m breit, die Achse 136 m über dem Rasen: 48 Gondeln, eine Drehung in rund zehnundeinhalb Minuten.',
+  infoTitanicTitle: 'Titanic',
+  infoTitanicText: 'Die RMS Titanic, 269 m, 1912 das grösste Schiff der Welt – sie sank auf der Jungfernfahrt nach der Kollision mit einem Eisberg, über 1500 Menschen starben.',
+  infoEnterpriseTitle: 'U.S.S. Enterprise',
+  infoEnterpriseText: 'Die U.S.S. Enterprise NCC-1701-D, Captain Picards Galaxy-Klasse-Raumschiff aus Star Trek: The Next Generation – 642 m lang.',
+  infoDs9Title: 'Deep Space Nine',
+  infoDs9Text: 'Deep Space Nine, die cardassianische Station am bajoranischen Wurmloch aus der gleichnamigen Star-Trek-Serie – angedockt ist die U.S.S. Defiant.',
+  infoShuttleTitle: 'Space Shuttle Enterprise',
+  infoShuttleText: 'Die Space Shuttle Enterprise, OV-101: der Prototyp-Orbiter, der nie ins All flog – 1979 stand er zu Prüfungen auf Startrampe 39A.',
+  infoMore: 'Mehr auf Wikipedia ↗',
   ferrisSignTitle: 'Riesenrad',
   ferrisSignRide: 'Mitfahren: {Z} aussteigen,',
   ferrisSignBoard: 'zur Plattform gehen, {E} an der untersten Gondel',

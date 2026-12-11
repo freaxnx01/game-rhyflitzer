@@ -16,6 +16,7 @@ export const RALLYHALL = {
     { id: 'mccrae',   at: [4, 22],  th: Math.PI - 0.5, len: 4.34, wid: 1.77, hgt: 1.42, vehicle: 'rally', tint: 0x2a4fb0 },   // deep blue
   ],
   colours: { wall: 0xc9c8c2, roof: 0x8d9096, floor: 0x9b9a95, podium: 0xe6e6e2, band: 0x2c3b4d },
+  info: { title: 'infoRallyTitle', text: 'infoRallyText', wiki: { en: 'World_Rally_Championship', de: 'Rallye-Weltmeisterschaft' } },   // #609: the hall is the game's own, so the plaque links the WRC (roominfo.js)
   board: { a: 19.34, b: 0, y0: 0.8, w: 6.0, h: 2.2, panel: 0x14171c, gold: 0xd4a83a, lines: [{ text: 'Elfyn Evans', size: 0.22, y: 0.30, weight: 800 }, { text: 'WRC World Champion 2026', size: 0.14, y: 0.58, weight: 700 }, { text: '& Scott Martin', size: 0.09, y: 0.80, weight: 600 }] },
   flags: { a: 19.25, y0: 4.6, w: 5.0, h: 3.0, gap: 1.0, list: [{ id: 'wales', src: './assets/flags/wales.svg' }, { id: 'uk', src: './assets/flags/uk.svg' }] },
   videos: { a: 19.25, y0: 3.2, h: 5.6, list: [                                                                 // YouTube Shorts, 9:16, either side of the flags

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { roomLayout, eiffelRoom, ROOMS, ROOM_Y, ROOM_HALF, isRoomLevel, NEXT_ROOMS, shipRing, shipBasin, rimColliders, WATER_LIFT, QUAY, RIM } from '../rooms.js';
 import { EIFFEL, ATOMIUM, TITANIC, VASA, LIFT } from '../hideout.js';
 import { RALLYHALL } from '../rallyhall.js';
+import { INFO } from '../roominfo.js';   // #609
+import { STRINGS, translate } from '../strings.js';
 import { SPOKE, spokeFrame, spokeSigns } from '../underground.js';
 
 const CAR_R = 2.6, rooms = ROOMS.map((_, k) => roomLayout(k)), room = rooms[0];
@@ -354,7 +356,7 @@ test('roomLayout_SpaceLook_NoTreesNoPaths_WallsPortalSpawnAndFlyAsAnyRoom', () =
   assert.equal(R.look, 'space'); assert.equal(M.look, 'meadow');
   assert.deepEqual(R.trees, []); assert.deepEqual(R.paths, []); assert.ok(M.trees.length > 100 && M.paths.length === 2);
   assert.deepEqual(R.tower, { x: R.centre[0], z: R.centre[1] }); assert.equal(R.object, ENTERPRISE); assert.equal(R.basin, null);
-  assert.equal(R.colliders.length, M.colliders.length + R.dedication.colliders.length, 'the ship adds no collider (nothing comes near the floor); only the plaque does');
+  assert.equal(R.colliders.length, M.colliders.length + R.dedication.colliders.length + R.info.colliders.length, 'the ship adds no collider; only the two plaques do');
   assert.deepEqual(R.fly, M.fly); assert.deepEqual(R.portal, M.portal); assert.deepEqual(R.spawn, M.spawn);
 });
 
@@ -446,7 +448,7 @@ test('ROOMS2_Room1_HoldsDeepSpaceNine_ThirdInLine_UnsignedWithTheSpaceLook_NoPla
 
 test('roomLayout_Ds9Room_AddsNoCollider_TheCarDrivesUnderTheStation', () => {
   const M = roomLayout(1, { id: 'r2room1', name: null, object: null }, RINGS[1]);   // the same room, empty
-  assert.equal(ds9Room.colliders.length, M.colliders.length, 'the station hovers 25 m up: nothing of it is solid');
+  assert.equal(ds9Room.colliders.length, M.colliders.length + ds9Room.info.colliders.length, 'the station hovers 25 m up: nothing of it is solid; only the plaque is');
   assert.deepEqual([ds9Room.feet, ds9Room.hull], [[], []]); assert.equal(ds9Room.basin, null);
   for (const a of [0, 100, 200, 300]) assert.ok(!blocked2(ds9Room, ...toWorld(ds9Room, a, 0)), `free under the station at ${a} m from the centre`);
 });
@@ -455,4 +457,30 @@ test('roomLayout_FlyCeiling_570InTheDs9RoomOnly_420EverywhereElse', () => {
   assert.deepEqual(ds9Room.fly, { wall: 475, ceiling: DS9.ceiling });
   for (const R of [...rooms, ...rooms2].filter(r => r !== ds9Room)) assert.equal(R.fly.ceiling, ROOM_FLY.ceiling, `${R.ring} room ${R.k}`);
   assert.ok(ROOM2_Y + DS9.ceiling < BELOW_Y, 'the ceiling stays under ring 1\'s floor');
+});
+
+// #609: the info plaque at every object room's portal -- one per room with an object, none in an empty room
+test('roomLayout_EveryObjectRoom_HasAnInfoPlaque_EmptyRoomsNone', () => {
+  for (const L of [...rooms, ...rooms2]) {
+    if (!L.object) { assert.equal(L.info, null, L.id); continue; }
+    assert.ok(L.info, L.id); assert.ok(L.colliders.includes(L.info.colliders[0]), `${L.id}: the plaque is solid`);
+    assert.ok(L.info.wiki.en && L.info.wiki.de, L.id);
+    for (const lang of ['en', 'de']) for (const k of [L.info.title, L.info.text]) {
+      assert.ok(STRINGS[lang][k], `${lang}.${k}`); assert.ok(translate(lang, k).length <= 160, `${lang}.${k} too long`);
+    }
+  }
+});
+
+test('roomLayout_InfoPlaque_DoesNotTouchTheDedicationOrTheFerrisSign_LaneStaysOpen', () => {
+  for (const L of [...rooms, ...rooms2].filter(r => r.info)) {
+    const other = [L.dedication, L.ferris && L.ferris.sign].filter(Boolean);
+    for (const o of other) assert.ok(Math.hypot(o.x - L.info.x, o.z - L.info.z) > INFO.w + 4, L.id);
+    assert.equal(blocked(L, L.spawn.x + L.frame.f[0] * 25, L.spawn.z + L.frame.f[1] * 25), false, `${L.id}: the lane past the plaque is free`);
+  }
+});
+
+test('strings_InfoMoreAndBarWiki_BothLanguages', () => {
+  assert.equal(translate('en', 'infoMore'), 'More on Wikipedia ↗');
+  assert.equal(translate('de', 'infoMore'), 'Mehr auf Wikipedia ↗');
+  assert.equal(translate('de', 'barWiki'), 'Wikipedia ↗');
 });

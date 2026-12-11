@@ -163,6 +163,15 @@ test('contextKeyAction_TimetableOnlyWhenNothingElseIsUp', () => {   // #801
   assert.equal(translate('en', 'ttIn', 5), "in 5'");
 });
 
+test('contextKeyAction_WikiOnlyWhenNothingElseIsUp', () => {   // #609
+  assert.equal(contextKeyAction({ infoPrompt: true }), 'wiki');
+  assert.equal(contextKeyAction({ stopPrompt: true, infoPrompt: true }), 'timetable');
+  assert.equal(contextKeyAction({ boardPrompt: true, infoPrompt: true }), 'board');
+  assert.equal(contextKeyAction({ indoors: true, infoPrompt: true }), 'leave');
+  assert.equal(contextKeyAction({}), null);
+  assert.equal(contextLabel('wiki'), 'barWiki');
+});
+
 test('contextKeyAction_LiftWinsOverLeave_LeaveOverEnter', () => {
   assert.equal(contextKeyAction({ liftPrompt: true, indoors: true, doorPrompt: true }), 'lift');
   assert.equal(contextKeyAction({ liftPrompt: false, indoors: true, doorPrompt: true }), 'leave');

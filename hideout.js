@@ -21,25 +21,29 @@ export const CAVE = {
 // #201: the life-size tower. feet: the four foot boxes (relative to the room's tower centre, metres), measured 2026-10-11 from the loaded
 // model's footprints (__mm.eiffelFootprints): vertices below 20 m span x 36.8..69.7, z 36.8..68.6 per quadrant; the placeholder's legs end on them.
 // #201 look: metalness low -- without an environment map a metallic surface only swallows the floodlight, it reflects nothing
-export const EIFFEL = { h: 330, feet: [[-53, -53], [53, -53], [53, 53], [-53, 53]], footHw: 17, footH: 60, url: './assets/models/eiffel_tower.glb', colour: 0x6b4a32, roughness: 0.6, metalness: 0.1, loadWithin: 400 };
+export const EIFFEL = { h: 330, feet: [[-53, -53], [53, -53], [53, 53], [-53, 53]], footHw: 17, footH: 60, url: './assets/models/eiffel_tower.glb', colour: 0x6b4a32, roughness: 0.6, metalness: 0.1, loadWithin: 400,
+  info: { title: 'infoEiffelTitle', text: 'infoEiffelText', wiki: { en: 'Eiffel_Tower', de: 'Eiffelturm' } } };   // #609: title / text are strings.js keys; the plaque stands at the portal (roominfo.js)
 // #355: the Atomium (Brussels, 102 m), life size at scale 1. anchor: the model's own sphere-frame axis and ground, measured from its
 // vertices (axis x -1.5, z 3.0; the ground platform at y 0.99), which the room centre and floor take. feet: [x, z, half width] relative
 // to that axis -- the central column and entrance block (solid up to the lowest sphere's first metres), then the three bipod legs, 120 degrees
 // apart at about 48 m, each with its stairs and fence; hw per foot fits the vertices below 12 m (the car drives between and under the spheres).
-export const ATOMIUM = { key: 'atomium', h: 101.3, scale: 1, anchor: [-1.5, 0.99, 3.0], feet: [[0, 0, 14], [-49, 0, 10], [24.5, -43, 10], [29, 48, 10]], footHw: 10, footH: 30, url: './assets/models/atomium.glb', loadWithin: 400 };
+export const ATOMIUM = { key: 'atomium', h: 101.3, scale: 1, anchor: [-1.5, 0.99, 3.0], feet: [[0, 0, 14], [-49, 0, 10], [24.5, -43, 10], [29, 48, 10]], footHw: 10, footH: 30, url: './assets/models/atomium.glb', loadWithin: 400,
+  info: { title: 'infoAtomiumTitle', text: 'infoAtomiumText', wiki: { en: 'Atomium', de: 'Atomium' } } };   // #609
 // #422: the RMS Titanic (269 m, 1912), life size: scale 269 m / the model's 10686 length units. anchor: the hull's bottom centre in model units (bbox middle
 // x 1580.3, z 346.9, keel at y 0). alongV: the ship lies along the room's own cross axis, broadside to the portal. hull: [along-ship offset from the centre,
 // half length, half width] per 22 m section, measured 2026-10-20 from the optimised model's vertices (widths incl. bridge wings, +0.3 m); solid up to hullH.
 // draught: the waterline's height over the keel (the real ship drew 10.5 m); the ship sinks by it into the floor so the water (rooms.js's basin, `basin` m
 // off the widest beam) laps the hull at the waterline and hides what lies below.
-export const TITANIC = { key: 'titanic', h: 72.9, scale: 0.0251728, anchor: [1580.26, 0, 346.9], alongV: true, flat: true, length: 269, hull: [[-123.3, 11.2, 11.8], [-100.9, 11.2, 13.0], [-78.5, 11.2, 14.3], [-56.0, 11.2, 14.7], [-33.6, 11.2, 14.8], [-11.2, 11.2, 14.8], [11.2, 11.2, 14.8], [33.6, 11.2, 14.8], [56.0, 11.2, 14.8], [78.5, 11.2, 15.3], [100.9, 11.2, 12.5], [123.3, 11.2, 9.6]], hullH: 75, draught: 10.5, basin: 45, url: './assets/models/titanic.glb', loadWithin: 400 };
+export const TITANIC = { key: 'titanic', h: 72.9, scale: 0.0251728, anchor: [1580.26, 0, 346.9], alongV: true, flat: true, length: 269, hull: [[-123.3, 11.2, 11.8], [-100.9, 11.2, 13.0], [-78.5, 11.2, 14.3], [-56.0, 11.2, 14.7], [-33.6, 11.2, 14.8], [-11.2, 11.2, 14.8], [11.2, 11.2, 14.8], [33.6, 11.2, 14.8], [56.0, 11.2, 14.8], [78.5, 11.2, 15.3], [100.9, 11.2, 12.5], [123.3, 11.2, 9.6]], hullH: 75, draught: 10.5, basin: 45, url: './assets/models/titanic.glb', loadWithin: 400,
+  info: { title: 'infoTitanicTitle', text: 'infoTitanicText', wiki: { en: 'Titanic', de: 'Titanic_(Schiff)' } } };   // #609
 // #421: the Vasa (1628, Vasa Museum Stockholm), procedural (scripts/vasa/build.mjs): in metres, keel underside at the origin, +x to the bow; the
 // museum cradle's feet at y = -keelClear stand on the floor. It stands dry (no basin) and high on its cradle: the car drives under the keel from
 // end to end, so the hull boxes are solid only from just under the keel up (an overhead deck: bridge + y0); the cradle's feet (cradle.feet:
 // along, out -- five a side) and the low rails between them are solid from the floor, the lane between them opens only at the ends.
 // turn: the ship stands turned from the room's cross axis towards the far wall, the bow forward-right as you drive in. h: main truck plus the cradle.
 export const VASA = { key: 'vasa', h: 57.5, scale: 1, anchor: [0, -5, 0], keelClear: 5, alongV: true, turn: Math.PI / 4, dry: true, length: 69, hull: [[-20.3, 2.7, 1.5], [-12.5, 5.1, 9.4], [2.6, 10, 10.4], [17.3, 4.7, 3.0]], hullH: 58,
-  cradle: { feet: [[-16, 6.52], [-9, 8.71], [-2, 9.72], [5, 9.76], [12, 9.25]], footHw: 0.8, footH: 2, railHd: 0.3, railH: 0.6 }, url: './assets/models/vasa.glb', loadWithin: 400 };
+  cradle: { feet: [[-16, 6.52], [-9, 8.71], [-2, 9.72], [5, 9.76], [12, 9.25]], footHw: 0.8, footH: 2, railHd: 0.3, railH: 0.6 }, url: './assets/models/vasa.glb', loadWithin: 400,
+  info: { title: 'infoVasaTitle', text: 'infoVasaText', wiki: { en: 'Vasa_(ship)', de: 'Vasa' } } };   // #609
 // #201: the extent of [x, z] points -- a loop, not Math.min(...spread): the real model's leg has far more vertices than V8's argument limit
 export function pointBounds(points) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
