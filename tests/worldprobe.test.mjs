@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from '../worldprobe.js';
+
+test('probeGrid: n x n cell centres over the terrain grid, row by row', () => {
+  const pts = probeGrid({ x0: -100, z0: 20, GW: 400, GD: 200 }, 2);
+  assert.deepEqual(pts, [[0, 70], [200, 70], [0, 170], [200, 170]]);
+  assert.equal(probeGrid({ x0: 0, z0: 0, GW: 32, GD: 32 }).length, 32 * 32);
+});
+
+test('probeYs: no y, just above the ground, below it, and the sky', () => {
+  assert.deepEqual(probeYs(10), [undefined, 10.5, 7, 1e4]);
+});
+
+test('probeValue: numbers rounded to 1e-6, infinities and NaN as strings, null kept', () => {
+  assert.equal(probeValue(1.23456789), 1.234568);
+  assert.equal(probeValue(-0.0000001), 0);
+  assert.ok(Object.is(probeValue(-0.0000001), 0));
+  assert.equal(probeValue(-Infinity), '-inf');
+  assert.equal(probeValue(Infinity), 'inf');
+  assert.equal(probeValue(NaN), 'nan');
+  assert.equal(probeValue(null), null);
+  assert.equal(probeValue(undefined), null);
+  assert.equal(probeValue(true), true);
+  assert.equal(probeValue('osm'), 'osm');
+  assert.deepEqual(probeValue([1.0000004, -Infinity, null]), [1, '-inf', null]);
+});
+
+test('probeRow: every field through probeValue, key order kept', () => {
+  const row = probeRow({ terrainH: 3.14159265, groundH: -Infinity, bridge: null, road: [1.5, 2.0000001] });
+  assert.deepEqual(row, { terrainH: 3.141593, groundH: '-inf', bridge: null, road: [1.5, 2] });
+  assert.deepEqual(Object.keys(row), ['terrainH', 'groundH', 'bridge', 'road']);
+});
+
+test('bridgeRef: the hit as [kind, index in its list, t], null without a hit', () => {
+  const a = {}, b = {}, h = {}, f = {}, p = {};
+  const lists = { osm: [a, b], hand: [h], future: [f] };
+  assert.equal(bridgeRef(null, lists), null);
+  assert.deepEqual(bridgeRef({ b, t: 12.3456789, osm: true }, lists), ['osm', 1, 12.345679]);
+  assert.deepEqual(bridgeRef({ b: a, t: 0, osm: true, fill: true }, lists), ['osm-fill', 0, 0]);
+  assert.deepEqual(bridgeRef({ b: h, t: 4 }, lists), ['hand', 0, 4]);
+  assert.deepEqual(bridgeRef({ b: f, t: 2, pontoon: true, future: true }, lists), ['future', 0, 2]);
+  assert.deepEqual(bridgeRef({ b: p, t: 1, pontoon: true }, lists), ['pontoon', -1, 1]);
+});
+
+test('positionSums: x, y, z summed over count items of an array with a stride', () => {
+  assert.deepEqual(positionSums(new Float32Array([1, 2, 3, 4, 5, 6]), 3, 2), [5, 7, 9]);
+  assert.deepEqual(positionSums(new Float32Array([1, 2, 3, 4]), 2, 2), [4, 6, 0]);
+  assert.deepEqual(positionSums(new Float32Array([1, 2, 3, 9, 4, 5, 6, 9]), 4, 2), [5, 7, 9]);   // interleaved: stride 4
+});
+
+test('arraySum: every element of a typed array', () => {
+  assert.equal(arraySum(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1])), 22);
+  assert.equal(arraySum(new Float32Array(0)), 0);
+});
+
+test('digestEntry: [count, sx, sy, sz] rounded to 1e-3, an instance sum as a fifth value', () => {
+  assert.deepEqual(digestEntry(2, [1.00049, 2.0006, -0.0001]), [2, 1, 2.001, 0]);
+  assert.deepEqual(digestEntry(2, [1, 2, 3], 16.00001), [2, 1, 2, 3, 16]);
+});
+
+test('digestKey: traverse index, type and the object or material name', () => {
+  assert.equal(digestKey(7, { type: 'Mesh', name: 'car', material: { name: 'paint' } }), '7:Mesh:car');
+  assert.equal(digestKey(8, { type: 'Mesh', name: '', material: { name: 'paint' } }), '8:Mesh:paint');
+  assert.equal(digestKey(9, { type: 'Mesh', name: '', material: [{ name: 'a' }, { name: 'b' }] }), '9:Mesh:a|b');
+  assert.equal(digestKey(10, { type: 'Points', name: '' }), '10:Points:');
+});

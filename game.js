@@ -173,6 +173,7 @@ import { yardFor, yardProps, yardStart, inYard, yardEntry, yardTyreStacks } from
 import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriches.js';   // #846: the Straussenfarm Sisseln's ostrich paddock
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
 import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from './simclock.js';   // #875
+import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -6378,6 +6379,42 @@ window.__mm.level = () => ({ id: LEVELS.id, grid: OBB_GRID === SURFACE_GRID ? 's
 window.__mm.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level: LEVELS.id });
 window.__mm.roadFit = () => ({ ...FIT_STATS, n: FIT_N, noProfile: NO_PROFILE });   // #1152: cost of the terrain fit
 window.__mm.roadTop = (x, z) => roadTopH(x, z); window.__mm.roadSurf = (x, z) => roadSurfH(x, z); window.__mm.terrainAt = (x, z) => terrainH(x, z);
+// #1803: the world fingerprint -- every world query at fixed points (the identity gate of the world refactor, #1802) and
+// a digest of every built geometry. worldProbe asks the 32 x 32 terrain grid plus the world's own places at four heights each.
+function probePoints() {
+  const pts = probeGrid(TGRID);
+  if (L) for (const a of Object.values(L.anchors.landmarks)) pts.push([a.x, a.z]);
+  if (L) for (const b of OSM_BRIDGES) pts.push(pointAtLength(b.r.pts, polylineLength(b.r.pts) / 2));
+  else for (const b of BRIDGES) pts.push([(b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2]);
+  for (const d of FUTURE.decks) pts.push([d.a[0] + d.ux * d.len / 2, d.a[1] + d.uz * d.len / 2]);   // asked with the future off too, so the future variant differs there
+  for (const k of KREISEL) pts.push([k.x, k.z]);
+  if (RAMP) pts.push([(RAMP.x0 + RAMP.x1) / 2, (RAMP.z0 + RAMP.z1) / 2]);
+  if (HIDE) { const a = hideoutAxis(HIDEOUT); pts.push([a.mouth[0] + a.ux * HIDE.portal, a.mouth[1] + a.uz * HIDE.portal], [...CAVE.nodes.hall.c]); }   // the hall: roofed, with a ceiling
+  return pts;
+}
+function probeAt(x, z, y, lists) {
+  return probeRow({ y, terrainH: terrainH(x, z), groundH: groundH(x, z, y), waterLevelAt: waterLevelAt(x, z, y), openWaterAt: openWaterAt(x, z), roadTopH: roadTopH(x, z),
+    skyGroundH: skyGroundH(x, z), heliGround: heliGround(x, z), bridge: bridgeRef(onBridge(x, z, y), lists), nearestRoadPoint: nearestRoadPoint(x, z, undefined, 30),
+    roofedAt: roofedAt(x, z), ceilingH: ceilingH(x, z) });
+}
+window.__mm.worldProbe = () => {
+  const points = probePoints(), lists = { osm: OSM_BRIDGES, hand: BRIDGES, future: FUTURE.decks, pontoon: [...PONTOON.decks.values()].map((e) => e.deck) }, rows = [];
+  for (const [x, z] of points) for (const y of probeYs(terrainH(x, z))) rows.push(probeAt(x, z, y, lists));
+  return { points, rows };
+};
+function positionDigest(o, i) {
+  const p = o.geometry.attributes.position, il = p.isInterleavedBufferAttribute;
+  const sums = il ? positionSums(p.data.array, p.data.stride, p.count, p.offset, p.itemSize) : positionSums(p.array, p.itemSize, p.count);
+  return [digestKey(i, o), digestEntry(p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined)];
+}
+window.__mm.geometryDigest = () => {
+  const out = {}; let i = 0;
+  scene.traverse((o) => { if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, i); out[k] = v; } i++; });
+  return out;
+};
+// #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
+// stepped frame grabbed after it shows them in the same phase on every run
+window.__mm.lookStill = () => { TREE_WIND.time.value = 0; TEX.water.offset.y = 0; TEX.current.offset.y = 0; };
 // #1231: the paired one-way carriageways (ids) and a clipped road's drawn edges
 window.__mm.dualPairs = () => [...DUAL_PAIRS].map(([r, ms]) => [r.id, ms.map((m) => m.id)]); window.__mm.drawnEdges = (id) => DUAL_DRAWN.get(id) || null;
 window.__mm.profileW = (x, z) => profileWeight(x, z); window.__mm.fitKeys = () => [...FIT_CELLS.keys()];
