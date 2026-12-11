@@ -2,8 +2,8 @@
 // leg, a right leg (towards +z = south) and a left leg (towards -z), plus a long straight with a buffer stop for the physics.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRAIN_CFG, buildTrackGraph, outHeading, branchesAt, pickBranch, nodeAhead, nearestOnGraph, divergingApproaches, wrap,
-  trainInput, speedStep, distToEnd, nextSwitch, stepTrain, poseAt, chuffEmit, trainKeyAction,
+import { TRAIN_CFG, TRAIN_HIT, buildTrackGraph, outHeading, branchesAt, pickBranch, nodeAhead, nearestOnGraph, divergingApproaches, wrap,
+  trainInput, speedStep, distToEnd, nextSwitch, stepTrain, poseAt, chuffEmit, trainKeyAction, gapAhead,
   TURNTABLE, onTurntable, turnAngle, turnedState } from '../train.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
@@ -240,4 +240,70 @@ test('stepTrain_NitroTowardsABufferStop_StopsSmoothly', () => {
   assert.equal(st.v, 0); assert.ok(st.atEnd);
   assert.ok(st.s <= 1500 - TRAIN_CFG.endGap + 0.05);
   assert.ok(maxDrop < 1, `no abrupt cut (a 212 m window would cut ~7.5 m/s at once): ${maxDrop}`);
+});
+
+// #502: collision detection. A box on the long straight. STRAIGHT runs (100,0) -> (200,0); the loco (length 18.6) stands with its centre at x=130.
+const box = (x, z, hw = 2.2, hd = 0.9, th = 0) => ({ x, z, hw, hd, c: Math.cos(th), s: Math.sin(th) });
+const onStraight = (g, x, v, dir = 1) => { const n = nearestOnGraph(g, x, 0); return { edge: n.edge, s: n.s, dir, v, choice: 0, atEnd: false }; };
+
+test('gapAhead_BoxAhead_DistanceToNose', () => {
+  const g = yGraph(), st = onStraight(g, 130, 5);
+  const dir = poseAt(g, st).th === 0 ? 1 : -1;   // nose towards +x when th = 0
+  const gap = gapAhead(g, st, [box(130 + dir * 30, 0)], 40);
+  close(gap, 30 - 9.3 - 2.2, TRAIN_HIT.step + 1e-9, 'centre gap - half loco - half box');
+});
+
+test('gapAhead_NothingWithinLook_Infinity', () => {
+  const g = yGraph(), st = onStraight(g, 130, 5);
+  assert.equal(gapAhead(g, st, [box(190, 0)], 5), Infinity);
+  assert.equal(gapAhead(g, st, [], 40), Infinity);
+});
+
+test('gapAhead_BoxBesideTrack_Infinity', () => {
+  const g = yGraph(), st = onStraight(g, 130, 5);
+  assert.equal(gapAhead(g, st, [box(150, 4), box(150, -4), box(110, 4)], 40), Infinity, '3 m wide loco, box edge 3.1 m off the centreline');
+});
+
+test('gapAhead_Reversing_LooksBehind', () => {
+  const g = yGraph(), fwd = onStraight(g, 130, 5), back = { ...fwd, v: -2 };
+  const th = poseAt(g, fwd).th, behindX = 130 - Math.cos(th) * 25;
+  assert.equal(gapAhead(g, fwd, [box(behindX, 0)], 40), Infinity, 'forward: the box is behind');
+  close(gapAhead(g, back, [box(behindX, 0)], 40), 25 - 9.3 - 2.2, TRAIN_HIT.step + 1e-9, 'reversing: the rear is the nose');
+});
+
+test('gapAhead_AlreadyTouching_Zero', () => {
+  const g = yGraph(), st = onStraight(g, 130, 5), th = poseAt(g, st).th;
+  assert.equal(gapAhead(g, st, [box(130 + Math.cos(th) * 10, 0)], 40), 0);
+});
+
+test('stepTrain_HitsObstacle_StopsWithOneHitEvent', () => {
+  const g = yGraph(), th = poseAt(g, onStraight(g, 130, 10)).th, b = [box(130 + Math.cos(th) * 12, 0)];
+  let st = onStraight(g, 130, 10), hits = [];
+  for (let i = 0; i < 60; i++) { const r = stepTrain(st, { throttle: 1, brake: 0 }, g, 1 / 60, TRAIN_CFG, b); hits.push(...r.events.filter(e => e.type === 'hit')); st = r.state; }
+  assert.equal(hits.length, 1);
+  assert.ok(hits[0].speed > 9.9, `closing speed carried: ${hits[0].speed}`);
+  assert.equal(st.v, 0);
+  assert.equal(st.blocked, true);
+  close(gapAhead(g, { ...st, v: 1 }, b, 5), 0, TRAIN_HIT.step + 1e-9, 'nose at the box');
+});
+
+test('stepTrain_PressingIntoObstacle_OneHitOnly', () => {
+  const g = yGraph(), th = poseAt(g, onStraight(g, 130, 0)).th, b = [box(130 + Math.cos(th) * 10, 0)];
+  let st = { ...onStraight(g, 130, 0), blocked: true }, n = 0;
+  for (let i = 0; i < 120; i++) { const r = stepTrain(st, { throttle: 1, brake: 0 }, g, 1 / 60, TRAIN_CFG, b); n += r.events.filter(e => e.type === 'hit').length; st = r.state; }
+  assert.equal(n, 0);
+  assert.equal(st.v, 0);
+});
+
+test('stepTrain_TouchingObstacle_CanReverseAway', () => {
+  const g = yGraph(), th = poseAt(g, onStraight(g, 130, 0)).th, b = [box(130 + Math.cos(th) * 10, 0)];
+  let st = { ...onStraight(g, 130, 0), blocked: true };
+  for (let i = 0; i < 240; i++) st = stepTrain(st, { throttle: 0, brake: 1 }, g, 1 / 60, TRAIN_CFG, b).state;
+  assert.ok(st.v < 0, 'reversing');
+  assert.equal(st.blocked, false);
+});
+
+test('stepTrain_NoBoxes_UnchangedBehaviour', () => {
+  const g = yGraph(), st = onStraight(g, 130, 10);
+  assert.deepEqual(stepTrain(st, { throttle: 1, brake: 0 }, g, 1 / 60), stepTrain(st, { throttle: 1, brake: 0 }, g, 1 / 60, TRAIN_CFG, []));
 });

@@ -2412,7 +2412,13 @@ function propMeshes(props) {
     ERA_COLLECT = true; if (solid) for (const p of list) addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); ERA_COLLECT = false;
   }
   const kcar = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1 };   // reused: no allocation per frame
-  KNOCK = createKnock({ THREE, parent: signs, terrainH, groups, car: () => { kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
+  KNOCK = createKnock({ THREE, parent: signs, terrainH, groups, car: () => {
+      if (TRAIN.on) {   // #502: the loco knocks props along its whole length, heavy, and never slows for them
+        kcar.x = P.x; kcar.y = TRAIN.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = LOCO.width / 2; kcar.mass = 8;
+        kcar.circles = [-0.4, -0.2, 0, 0.2, 0.4].map(f => [P.x + f * LOCO.length * Math.cos(P.th), P.z + f * LOCO.length * Math.sin(P.th)]);
+        return kcar;
+      }
+      kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
     play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); const d = knockDelta(NITRO_S.knocks, n); NITRO_S.knocks = n; if (d && nitroOn()) NITRO_S.tank = addKnockBonus(NITRO_S.tank, d); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session; #657: every newly knocked prop tops the tank up, where one applies (remote knocks and resets never do: they carry no delta)
   window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.i) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook
   window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null })); window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
@@ -5111,11 +5117,12 @@ function foundHideout() { HIDE.found = true; try { localStorage.setItem(HIDEOUT.
 const SMOKE = { pool: [] };
 { const tex = makeTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, { alpha: true });
   for (let i = 0; i < WRECK.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x4a4a4a, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0 }; scene.add(s); SMOKE.pool.push(s); } }
-function emitPuff() { const s = SMOKE.pool.find(p => p.userData.age < 0); if (!s) return; const [ex, ey, ez] = VEH.engineAt ?? [VEH.collision.r, 1, 0], fx = Math.cos(P.th), fz = Math.sin(P.th); Object.assign(s.userData, { age: 0, x: P.x + VEH.scale * (ex * fx - ez * fz), z: P.z + VEH.scale * (ex * fz + ez * fx), y0: P.y + VEH.scale * ey }); }
+function emitPuffAt(x, y, z) { const s = SMOKE.pool.find(p => p.userData.age < 0); if (!s) return; Object.assign(s.userData, { age: 0, x, z, y0: y }); }   // #502: the wreck puff at any spot (the loco's crash smoke)
+function emitPuff() { const [ex, ey, ez] = VEH.engineAt ?? [VEH.collision.r, 1, 0], fx = Math.cos(P.th), fz = Math.sin(P.th); emitPuffAt(P.x + VEH.scale * (ex * fx - ez * fz), P.y + VEH.scale * ey, P.z + VEH.scale * (ex * fz + ez * fx)); }
 function stepSmoke(dt) { for (const s of SMOKE.pool) { const u = s.userData; if (u.age < 0) continue; u.age += dt; const a = smokeAt(u.age); if (!a) { u.age = -1; s.visible = false; continue; } s.position.set(u.x, u.y0 + a.rise, u.z); s.scale.setScalar(a.size); s.material.opacity = a.opacity; s.visible = true; } }
 // #462: the steam loco: a third mode beside FOOT and FLY. TRAIN.st is train.js's state on TRAIN.graph; P mirrors the loco's pose while on.
 // TRAIN.car keeps the parked car's pose (FOOT.car) while you drive, so Z out and back to the car works as from foot.
-const TRAIN = { on: false, st: null, y: 0, car: null, cam: 'chase', mesh: null, graph: null, home: null, acc: 0, puffs: 0, whistles: 0, ended: false, turn: null, table: null };
+const TRAIN = { on: false, st: null, y: 0, car: null, cam: 'chase', mesh: null, graph: null, home: null, acc: 0, puffs: 0, whistles: 0, hits: 0, ended: false, turn: null, table: null };
 { TRAIN.graph = buildTrackGraph(L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS]);
   const st = L && L.anchors && L.anchors.landmarks && L.anchors.landmarks.stationSisseln, n = st && nearestOnGraph(TRAIN.graph, st.x, st.z);
   if (n && n.dist < 200) { TRAIN.home = { edge: n.edge, s: n.s, dir: 1, v: 0, choice: 0, atEnd: false };
@@ -5125,6 +5132,15 @@ const TRAIN = { on: false, st: null, y: 0, car: null, cam: 'chase', mesh: null, 
 function railY(x, z, prevY) { const ribbon = Math.max(terrainH(x, z), roadSurfH(x, z)) + 0.03; return prevY === null ? ribbon : Math.max(ribbon, groundH(x, z, prevY + 1.5)); }
 function placeLoco(st, prevY) { TRAIN.st = { ...st }; const p = poseAt(TRAIN.graph, st); TRAIN.y = railY(p.x, p.z, prevY); TRAIN.mesh.position.set(p.x, TRAIN.y, p.z); TRAIN.mesh.rotation.set(0, -p.th, 0); return p; }
 const locoBox = () => { const p = poseAt(TRAIN.graph, TRAIN.st); return parkedBox({ x: p.x, z: p.z, y: TRAIN.y, th: p.th }, { l: LOCO.length, w: LOCO.width, h: LOCO.height }); };
+// #502: the boxes on the loco's track it can crash into: the parked car (when it was left on the rails) and the Postautos.
+// A box counts only when its base is within 2 m of the rail top (TRAIN.y) -- a car on a road bridge over the line, or a bus
+// on the road under one, is not on the track. Buildings and other static solids are never here (the OSM track avoids them).
+function trainObstacles() {
+  const out = [];
+  if (TRAIN.car && Math.abs(TRAIN.car.y - TRAIN.y) < 2) out.push(parkedBox(TRAIN.car, CAR_SIZE));
+  for (const o of POSTAUTO.colliders) if (Math.abs(o.h - BUS.height - TRAIN.y) < 2) out.push(o);
+  return out;
+}
 // #462: the loco's smoke: light grey puffs from the chimney, shorter-lived and quicker to rise than the wreck's
 const TRAIN_SMOKE = { smokeLife: 1.8, smokeRise: 2.4, smokeMax: 48, pool: [] };
 { const tex = SMOKE.pool[0].material.map; for (let i = 0; i < TRAIN_SMOKE.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xd8d8d8, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0, dx: 0, dz: 0 }; scene.add(s); TRAIN_SMOKE.pool.push(s); } }
@@ -5814,15 +5830,28 @@ function finishTurn() {
 }
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
-  const r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
-  for (const ev of r.events) if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);
+  for (const ev of r.events) {
+    if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);
+    if (ev.type === 'hit') {   // #502: stopped dead at an obstacle -- crash sound scaled by the closing speed, dark smoke at the nose; a bump under 3 m/s only sounds
+      TRAIN.hits++;
+      const s = impactStrength(ev.speed);
+      SFX.crash(s);
+      if (s > 0) {
+        toast(tr('trainHit'), TOAST_S.event);
+        const sign = Math.sign(vBefore) || 1, nx = P.x + sign * LOCO.length / 2 * Math.cos(P.th), nz = P.z + sign * LOCO.length / 2 * Math.sin(P.th);
+        for (let i = 0, n = Math.ceil(6 * s); i < n; i++) emitPuffAt(nx, TRAIN.y + 2, nz);
+      }
+    }
+  }
   placeLoco(r.state, TRAIN.y);
   for (const w of TRAIN.mesh.userData.drivers) w.rotation.z -= turn;
   for (const w of TRAIN.mesh.userData.small) w.rotation.z -= turn * LOCO.driverR / (w.position.y);
   const a = -TRAIN.mesh.userData.drivers[0].rotation.z, [dx, dy] = rodOffset(a, LOCO.crank);
   for (const rod of TRAIN.mesh.userData.rods) rod.position.set(rod.userData.home.x + dx, rod.userData.home.y + dy, rod.userData.home.z);
   syncTrainP();
+  if (KNOCK) KNOCK.step();   // #502: street furniture on the track is knocked over like by the car; the loco keeps its speed (the slowdown is ignored)
   const c = chuffEmit(TRAIN.acc, TRAIN.st.v, dt); TRAIN.acc = c.acc;
   for (let i = 0; i < c.n; i++) { emitTrainPuff(); if (Math.abs(TRAIN.st.v) > 0.3) SFX.chuff(); }
 }
@@ -6256,12 +6285,14 @@ window.__mm.foot = () => ({ on: FOOT.on, hover: FOOT.hover, x: P.x, y: P.y, z: P
 // #462: the steam loco's state, as the tests see it
 window.__mm.train = () => { const p = TRAIN.st ? poseAt(TRAIN.graph, TRAIN.st) : { x: NaN, z: NaN, th: 0 };
   return { placed: !!TRAIN.mesh, on: TRAIN.on, foot: FOOT.on, x: p.x, z: p.z, th: TRAIN.turn ? P.th : p.th, y: TRAIN.y, kmh: Math.abs(TRAIN.st?.v ?? 0) * 3.6, edge: TRAIN.st?.edge, s: TRAIN.st?.s,
-    choice: TRAIN.st?.choice ?? 0, atEnd: !!TRAIN.st?.atEnd, cam: TRAIN.cam, railDist: railDist(p.x, p.z), puffs: TRAIN.puffs, whistles: TRAIN.whistles, turning: !!TRAIN.turn,
+    choice: TRAIN.st?.choice ?? 0, atEnd: !!TRAIN.st?.atEnd, cam: TRAIN.cam, railDist: railDist(p.x, p.z), puffs: TRAIN.puffs, whistles: TRAIN.whistles, hits: TRAIN.hits, turning: !!TRAIN.turn,
     next: TRAIN.st ? nextSwitch(TRAIN.graph, TRAIN.st) : null, trail: TRAIN.trail || [] }; };
 window.__mm.turntable = () => ({ placed: !!TRAIN.table, x: TRAIN.table?.position.x, z: TRAIN.table?.position.z });   // #496
 window.__mm.trainSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60; i++) stepTrainMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.train(); };
 window.__mm.trainPut = (st) => { placeLoco({ v: 0, choice: 0, atEnd: false, ...st }, null); if (TRAIN.on) syncTrainP(); };
 window.__mm.trainApproaches = (back) => divergingApproaches(TRAIN.graph, back);
+window.__mm.trainObstacles = () => trainObstacles();   // #502: the boxes the loco would crash into right now
+window.__mm.trainParkCar = (x, z, th, dy = 0) => { TRAIN.car = { ...TRAIN.car, x, z, th, y: TRAIN.y + dy }; };   // #502: the parked car's pose, for tests (dy lifts it onto a bridge)
 window.__mm.resetCar = () => resetCar();
 window.__mm.walkways = (set) => { if (set) Object.assign(WALKS, set); return WALKS; };   // #412: the walkway set around the walker; tests put an interior's set in (empty = outdoors)
 window.__mm.plattform = () => PLAT && { facing: PLAT.frame.facing, base: PLAT.base, x: PLAT.frame.x, z: PLAT.frame.z, deckY: PLAT.base + PLATTFORM.deck.y, look: PLAT.look };   // #413: the tower's frame, for the stair tests; #855: look, for the real-look test

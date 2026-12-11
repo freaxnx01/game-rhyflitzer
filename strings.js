@@ -315,7 +315,8 @@ const en = {
   turnNotHere: 'Stop on the turntable at Sisseln to turn round',
   turnDone: 'Loco turned round',
   trainOut: 'Out of the locomotive',
-  trackEnd: 'End of the track',
+   trackEnd: 'End of the track',
+   trainHit: 'Collision!',
   steam: 'Steam',
   // ---- enterable buildings (#409) ----
   enterPrompt: 'E · Enter',
@@ -1396,7 +1397,8 @@ const de = {
   turnNotHere: 'Zum Wenden still auf der Drehscheibe in Sisseln halten',
   turnDone: 'Lok gewendet',
   trainOut: 'Aus der Lok ausgestiegen',
-  trackEnd: 'Gleisende',
+   trackEnd: 'Gleisende',
+   trainHit: 'Zusammenstoss!',
   steam: 'Dampf',
   // ---- enterable buildings (#409) ----
   enterPrompt: 'E · Betreten',
