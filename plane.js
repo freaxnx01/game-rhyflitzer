@@ -156,7 +156,6 @@ export function planeHitBox(boxes, x, z, y, cfg = PLANE) {
   }
   return null;
 }
-export const planeHits = (boxes, x, z, y, cfg = PLANE) => !!planeHitBox(boxes, x, z, y, cfg);
 
 // #1868: what a hit costs -- on the ground any obstacle only damages, in the air the road's own ones do
 // (buses, bridge parapets, lamps and hydrants); flying into anything else is still a crash

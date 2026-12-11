@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
-  runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, planeHits, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
+  runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage } from '../plane.js';
 
 const DT = 1 / 60;
@@ -172,13 +172,12 @@ test('laneShades: 12 lanes over the 30 m, a lighter strip with alternating mowin
   assert.equal(laneShades(31).length, 13);   // a last, narrower lane
 });
 
-test('planeHits: inside a box footprint below its top hits; above it, bridges and switched-off boxes do not', () => {
+test('planeHitBox: inside a box footprint below its top hits; above it and switched-off boxes do not', () => {
   const box = { x: 0, z: 0, hw: 5, hd: 5, c: 1, s: 0, h: 30 };
-  assert.equal(planeHits([box], 6, 0, 10), true);   // within hitMargin of the wall
-  assert.equal(planeHits([box], 0, 0, 31), false);
-  assert.equal(planeHits([box], 20, 0, 10), false);
-  assert.equal(planeHits([{ ...box, bridge: true }], 0, 0, 10), false);
-  assert.equal(planeHits([{ ...box, off: true }], 0, 0, 10), false);
+  assert.equal(planeHitBox([box], 6, 0, 10), box);   // within hitMargin of the wall
+  assert.equal(planeHitBox([box], 0, 0, 31), null);
+  assert.equal(planeHitBox([box], 20, 0, 10), null);
+  assert.equal(planeHitBox([{ ...box, off: true }], 0, 0, 10), null);
 });
 
 test('planeHitBox: returns the box; bridge parapets are solid from y0 to y0 + railTop (#1868)', () => {
