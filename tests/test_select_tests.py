@@ -6,7 +6,7 @@ import select_tests as st
 
 HERE = Path(__file__).parent
 EXISTING = {"test_smoke.py", "test_heli.py", "test_pontoon.py", "test_select_tests.py", "test_vehicles.py", "test_wheels.py",
-            "test_credits.py"} | {f"test_extra{i}.py" for i in range(10)}
+            "test_credits.py", "test_world_fingerprint.py"} | {f"test_extra{i}.py" for i in range(10)}
 MAP = {"heli*.js": ["test_heli.py"], "pontoon.js": ["test_pontoon.py"],
        "README.md": ["test_credits.py"], "tests/test_vehicles.py": ["test_wheels.py"]}
 
@@ -55,6 +55,13 @@ def test_select_an_unmapped_game_file_falls_back_to_the_smoke_set():
         files, reasons, _ = pick(path)
         assert files == sorted(st.SMOKE), path
         assert all("d:" in reasons[n][0] for n in st.SMOKE)
+
+
+def test_select_a_game_js_change_selects_its_mapped_tests_and_the_smoke_set():
+    # #1804: since #1821 game.js is mapped to its own gates; a change to the whole game still runs the smoke set
+    files, reasons, _ = pick("game.js", test_map={"game.js": ["test_world_fingerprint.py"]})
+    assert files == sorted(["test_world_fingerprint.py", *st.SMOKE])
+    assert all("d:" in reasons[n][0] for n in st.SMOKE)
 
 
 def test_select_tooling_changes_run_smoke_and_the_selector_unit_tests():

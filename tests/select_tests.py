@@ -24,6 +24,7 @@ TOOLING = (f"{TESTS}/conftest.py", f"{TESTS}/select_tests.py", f"{TESTS}/test-ma
            f"{TESTS}/hermetic_api.py", ".github/workflows/tests.yml")
 GAME_PREFIXES = ("assets/", "textures/", "editor/", "data/", "vendor/")
 GAME_PAGES = (".js", ".html")   # #577: the game's own modules and pages sit at the repo root
+GAME_ENTRY = "game.js"   # #1804: mapped to its own gates since #1821, but it is the whole game -- the smoke set runs for it too
 
 
 def test_name(path):
@@ -67,6 +68,9 @@ def select(paths, test_map, existing):
             changed.add(own)
         for name in mapped:                       # rule b
             add(name, f"b: {path} is mapped")
+        if path == GAME_ENTRY:                    # rule d: a game.js change can break anything else too
+            for name in SMOKE:
+                add(name, f"d: {path} is the whole game")
         if path in TOOLING:                       # rule e
             for name in SMOKE + SELF_TESTS:
                 add(name, f"e: {path} changed")
