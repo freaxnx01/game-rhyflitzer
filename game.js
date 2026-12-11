@@ -3923,9 +3923,23 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+// #546: the graphics quality -- a cap over the style for a weak device, not a third style. High is today's rendering;
+// Medium and Low cut the pixel ratio, the shadow map, the view distance and (Low) the trees. qualityLook holds the table,
+// effectiveStyle is what every render path reads instead of STYLES[k], so no call site has to know the tier.
+const GFX = { tier: qualityFrom((() => { try { return localStorage.getItem(SETTINGS_STORE.gfx); } catch (e) { return null; } })()) };
+function effectiveStyle(k) {
+  const base = STYLES[k], q = qualityLook(base, GFX.tier);
+  return { ...base, ...q, fog: () => { const f = base.fog(); if (f.isFogExp2) f.density = Math.max(f.density, q.minDensity); return f; } };   // Low thickens the exp fog, so the near far plane is cut inside the haze
+}
+function setQuality(tier) {
+  if (!QUALITY_TIERS.includes(tier)) throw new Error(`Unknown quality '${tier}'`);
+  GFX.tier = tier;
+  try { localStorage.setItem(SETTINGS_STORE.gfx, tier); } catch (e) { }
+  applyStyle(styleKey);
+}
+function applyStyle(k) { styleKey = k; const St = effectiveStyle(k); for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; if (sun.shadow.mapSize.x !== St.shadowMap) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(St.shadowMap, St.shadowMap); }   /* #546: a smaller map on Medium/Low -- the old render target has to go, three.js only allocates a new one once it is null */ camera.far = St.far; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && WV.levels.isSurface(); const St = effectiveStyle(styleKey), bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55
@@ -3939,7 +3953,7 @@ function dayLook(St) { const f = St.fog(); return { fog: '#' + f.color.getHexStr
 function caveLook(St) { const c = CAVE_LOOK; return { fog: c.fog, density: c.density, skyTop: c.fog, skyHor: c.fog, hemiSky: c.hemiSky, hemiGround: c.hemiGround, hemi: c.hemi, sun: St.sunI * c.sunFactor }; }
 function caveK() { return CAVE_MODE.on ? 1 : 0; }
 function applyCaveLook(k) {
-  const St = STYLES[styleKey];
+  const St = effectiveStyle(styleKey);
   if (k <= 0) { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; CAVE_MODE.k = 0; return; }
   const m = blendLook(dayLook(St), caveLook(St), k);
   CAVE_FOG.color.set(m.fog); CAVE_FOG.density = m.density; scene.fog = CAVE_FOG; skyMat.uniforms.top.value.set(m.skyTop); skyMat.uniforms.hor.value.set(m.skyHor);
@@ -3947,7 +3961,7 @@ function applyCaveLook(k) {
 }
 // the hard switches (sun disc, shadow map, forest) by `on`, the look by k (fadeCave)
 function setCave(on, k = on ? 1 : 0) {
-  CAVE_MODE.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on && !UWS.on;
+  CAVE_MODE.on = on; const St = effectiveStyle(styleKey); sunSprite.visible = !on && !UWS.on;
   if (on) { sun.castShadow = false; renderer.shadowMap.enabled = false; }
   else { sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; }
   fadeCave(k);
@@ -3970,7 +3984,7 @@ const RING_LOOK = { fog: '#0b0c0e', density: 0.006, skyTop: '#0b0c0e', skyHor: '
 const RING2_LOOK = { ...RING_LOOK, fog: RING2_STYLE.fog, skyTop: RING2_STYLE.fog, skyHor: RING2_STYLE.fog, hemiSky: RING2_STYLE.hemiSky, hemiGround: RING2_STYLE.hemiGround };
 const BELOW_LOOKS = { ring: RING_LOOK, ring2: RING2_LOOK, room: ROOM_LOOK };
 function setBelowLook(kind) {   // 'surface' | 'ring' | 'ring2' | 'room'
-  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
+  if (kind === 'surface') { BELOW.kind = 'surface'; const St = effectiveStyle(styleKey); scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
   BELOW.kind = kind; BELOW.q = -1; fadeBelowLook(spokeDarkHere()); sun.castShadow = false; renderer.shadowMap.enabled = false; sunSprite.visible = kind === 'room' && !(ROOM.layout && (ROOM.layout.look === 'space' || ROOM.layout.look === 'dusk'));   // #491: no sun disc under the star dome
 }
 // #379: in a spoke the level's own look fades over to SPOKE_DARK (spokeDarkAt, underground.js) and back, instead of a black-out and a cut:
@@ -3995,7 +4009,7 @@ function fadeBelowLook(q) {
 const HEMI_SKY = { dry: col('#dfe8ff'), wet: col('#8fd0d6') };
 function waterUnderside(on) { const m = MESH.water && MESH.water.material; if (!m || !m.emissive) return; const s = surfaceLook(on); m.emissive.set(s.emissive); m.emissiveIntensity = s.emissiveIntensity; }   // #217: the surface glows while you are under it (and only then)
 
-function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); ambient(HEMI_SKY.wet, hemi.groundColor, St.hemi * UW.hemiFactor, 0); sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, hemi.groundColor, St.hemi, 1); sun.intensity = St.sunI; } }   // #1374: the murk is hand-set, so the probe's weight is 0 under water; the ground colour stays whatever the look above chose
+function setUnderwater(on) { UWS.on = on; const St = effectiveStyle(styleKey); sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); ambient(HEMI_SKY.wet, hemi.groundColor, St.hemi * UW.hemiFactor, 0); sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, hemi.groundColor, St.hemi, 1); sun.intensity = St.sunI; } }   // #1374: the murk is hand-set, so the probe's weight is 0 under water; the ground colour stays whatever the look above chose
 function renderStyleName() { const name = tr(STYLES[styleKey].nameKey); for (const id of ['stylebtn2', 'pausestyle']) $(id).textContent = `${tr('styleLabel')} ${name}`; }   // #773: the pause dialog and the start screen carry the style switch; T too
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -4752,7 +4766,7 @@ function stepTouch(ctx, act) {
   $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(FOOT.on ? 'barJumpUp' : 'accelerate'));
 }
 window.__mm.touch = () => { stepTouch(controlContext(), contextAction()); return { ...touch, ctx: $('touch').dataset.ctx }; };   // steps first, like __mm.keybar: a headless renderer draws under 1 fps
-function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); }
+function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); renderSettings(); }   // #546: T and the dialog's Style row never disagree
 for (const id of ['stylebtn2', 'pausestyle']) document.getElementById(id).onclick = toggleStyle;
 
 // ---------- sound (WebAudio, synthesized) ----------
@@ -6538,7 +6552,11 @@ window.__mm.setVehicle = (def) => { setVehicle(def); };
 // #164: the car's shared materials, its draw-call / triangle budget and a style switch -- all read-only, for the test
 window.__mm.carMats = () => Object.fromEntries(Object.entries(carMats).map(([k, m]) => [k, { type: m.type, hasEnv: !!m.envMap, color: '#' + m.color.getHexString(), clearcoat: m.clearcoat ?? null, metalness: m.metalness ?? null, roughness: m.roughness ?? null, envMapIntensity: m.envMapIntensity ?? null, emissiveIntensity: m.emissive ? m.emissiveIntensity : null }]));
 window.__mm.carStats = () => { let meshes = 0, triangles = 0; const walk = (o) => { if (!o.visible) return; if (o.isMesh) { meshes++; const g = o.geometry; triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3); } for (const c of o.children) walk(c); }; walk(car); return { meshes, triangles }; };
-window.__mm.setStyle = (k) => { if (!Object.hasOwn(STYLES, k)) throw new Error(`Unknown style '${k}'`); applyStyle(k); };
+window.__mm.setStyle = (k) => { if (!Object.hasOwn(STYLES, k)) throw new Error(`Unknown style '${k}'`); applyStyle(k); renderSettings(); };
+// #546: what the quality tier actually did to the renderer (read-only, for the test)
+window.__mm.gfx = () => ({ tier: GFX.tier, style: styleKey, far: camera.far, pixel: renderer.getPixelRatio(), shadows: sun.castShadow, shadowMap: sun.shadow.mapSize.x });
+window.__mm.setQuality = (tier) => { setQuality(tier); renderSettings(); };
+window.__mm.setCave = (on) => setCave(!!on);   // #546: the cave's shadow switch, to check that leaving it does not bring shadows back on Low
 window.__mm.gpu = () => ({ ...renderer.info.memory });   // read-only GPU counters (geometries, textures) for the rebuild leak test
 window.__mm.cpuGeometry = () => { const roles = {}; let retainedOther = 0; for (const [role, m] of Object.entries(MESH)) { const r = roles[role] = { position: 0, other: 0 }; for (const [name, a] of Object.entries(m.geometry.attributes)) { const n = a.array ? a.array.byteLength : 0; if (name === 'position') r.position += n; else { r.other += n; retainedOther += n; } } } return { partsLeft: Object.keys(parts).length, builtOther: CPU_GEO.builtOther, retainedOther, roles }; };   // #323: CPU bytes the merged roles still hold, for the test
 window.__mm.gpuGeometry = () => Object.fromEntries(Object.entries(MESH).map(([r, m]) => [r, m.geometry.userData.gpu]));   // #1065: GPU layout per role, for the test
@@ -7277,7 +7295,11 @@ function renderSettings() {
   sw('sethints', HINTS_S.on); $('sethintsresetcap').textContent = tr(HINTS_S.reset ? 'setHintsResetDone' : 'setHintsResetCap');   // #1090
   sw('setmusic', musicOn); $('setmusicvol').value = r.vol; $('setmusicpct').textContent = tr('radioVolume', r.vol * 10); $('setmusiccap').textContent = tr(musicCaptionKey(r.inRun));
   const sc = $('setcourse'); sc.replaceChildren(new Option(tr('setCourseTurn'), 'turn'), new Option(tr('setCourseRandom'), 'random')); sc.value = courseMode();   // #1117
+  // #546: both lists are rebuilt every time, so their names follow the language; the values are the live style and tier
+  const sy = $('setstyle'); sy.replaceChildren(...Object.keys(STYLES).map((k) => new Option(tr(STYLES[k].nameKey), k))); sy.value = styleKey;
+  const sq = $('setquality'); sq.replaceChildren(...QUALITY_TIERS.map((t) => new Option(tr(qualityNameKey(t)), t))); sq.value = GFX.tier;
 }
+const qualityNameKey = (tier) => 'setQuality' + tier[0].toUpperCase() + tier.slice(1);   // #546: 'low' -> setQualityLow
 function openSettings(from) { SETTINGS.on = true; SETTINGS.from = from; for (const k in keys) keys[k] = false; closeHelp(); $(from === 'pause' ? 'pause' : 'overlay').hidden = true; $('settings').hidden = false; renderSettings(); $('settingsback').focus(); }
 function closeSettings() { if (!SETTINGS.on) return; SETTINGS.on = false; $('settings').hidden = true; const back = SETTINGS.from === 'pause'; $(back ? 'pause' : 'overlay').hidden = false; $(back ? 'pausesettings' : 'settingsbtn').focus(); }
 function settingsKey(e) { if (settingsKeyAction(e) !== 'back') return; e.preventDefault(); if (!e.repeat) closeSettings(); }   // 'pass': native Tab / Enter / Space / range arrows; 'ignore': no game key while the dialog is open
@@ -7293,6 +7315,8 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
+$('setstyle').onchange = (e) => { applyStyle(e.target.value); renderSettings(); };   // #546: the same switch as T
+$('setquality').onchange = (e) => { setQuality(e.target.value); renderSettings(); };
 window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode() });
 function driveSelection() { const sel = WORLDS.sel; if (sameSel(sel, CURRENT_SEL)) { closeWorlds(); return; } location.search = sel.kind === 'region' ? regionSearch(location.search, sel.id) : worldSearch(location.search, sel.id); }
 function moveWorldsFocus(step) { const list = rows(), next = list.find(b => rowKey(b) === nextFocus(list.map(rowKey), rowKey(document.activeElement), step)); if (!next) return; selectRow(rowSel(next)); next.focus(); }

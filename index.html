@@ -1066,6 +1066,14 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <p class="st-cap" data-i18n="setHintsCap">short tips while you drive, each one only once</p>
         <p id="sethintsresetcap" class="st-cap"></p></div>
     </section>
+    <!-- #546: the look (the same switch as T) and the quality -- a cap over the look for a weak device -->
+    <section class="st-sec"><h2 data-i18n="setGraphics">Graphics</h2>
+      <div class="st-row"><span class="st-label" id="setstylelabel" data-i18n="setStyle">Style</span>
+        <select id="setstyle" class="btn small" aria-labelledby="setstylelabel"></select></div>
+      <div class="st-row"><span class="st-label" id="setqualitylabel" data-i18n="setQuality">Quality</span>
+        <select id="setquality" class="btn small" aria-labelledby="setqualitylabel"></select>
+        <p class="st-cap" data-i18n="setQualityCap">lower it if the game stutters: resolution, shadows, view distance, trees</p></div>
+    </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>
       <div class="st-row"><span class="st-label" id="setcourselabel" data-i18n="setCourse">Course</span>

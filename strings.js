@@ -647,6 +647,14 @@ const en = {
   setShuffleCap: 'Rhyflitzer FM plays its tracks in random order',
   setStation: 'Station',
   setStationCap: 'key 6 switches to the next one',
+  /* #546: the look and the quality -- a cap over the look for a weak device */
+  setGraphics: 'Graphics',
+  setStyle: 'Style',
+  setQuality: 'Quality',
+  setQualityCap: 'lower it if the game stutters: resolution, shadows, view distance, trees',
+  setQualityHigh: 'High',
+  setQualityMedium: 'Medium',
+  setQualityLow: 'Low',
   /* #1117: the race course -- the five courses in turn, or a random one */
   setRace: 'Race',
   setCourse: 'Course',
@@ -1732,6 +1740,14 @@ const de = {
   setShuffleCap: 'Rhyflitzer FM spielt die Tracks in zufälliger Reihenfolge',
   setStation: 'Sender',
   setStationCap: 'Taste 6 schaltet zum nächsten',
+  /* #546: der Look und die Qualität -- eine Obergrenze über dem Look für schwache Geräte */
+  setGraphics: 'Grafik',
+  setStyle: 'Stil',
+  setQuality: 'Qualität',
+  setQualityCap: 'tiefer stellen, wenn das Spiel ruckelt: Auflösung, Schatten, Sichtweite, Bäume',
+  setQualityHigh: 'Hoch',
+  setQualityMedium: 'Mittel',
+  setQualityLow: 'Tief',
   /* #1117: die Rennstrecke -- die fünf Strecken im Wechsel oder eine zufällige */
   setRace: 'Rennen',
   setCourse: 'Strecke',

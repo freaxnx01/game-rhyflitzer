@@ -253,3 +253,47 @@ def test_opens_from_the_pause_menu_and_back_returns_there(server):
     assert opened["settings"]["music"]["on"] is True, opened
     assert after == {"settings": False, "pauseShown": True, "paused": True, "focus": "pausesettings"}, after   # Esc goes back, it does not resume
     assert errors == []
+
+
+def test_quality_low_caps_the_renderer_and_survives_reload(server):
+    """#546: Quality is a cap over the style -- High is today's rendering, Low cuts resolution, shadows and view distance."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        before = page.evaluate("() => window.__mm.gfx()")
+        page.click("#settingsbtn")
+        page.select_option("#setstyle", "smooth")
+        page.select_option("#setquality", "low")
+        low = page.evaluate("() => window.__mm.gfx()")
+        page.select_option("#setquality", "medium")
+        med = page.evaluate("() => window.__mm.gfx()")
+        page.select_option("#setquality", "low")
+        page.reload(); page.wait_for_function(READY, timeout=240000)
+        kept = page.evaluate("() => ({ gfx: window.__mm.gfx(), ls: localStorage.getItem('mm.gfx') })")
+        b.close()
+    assert before["tier"] == "high" and before["far"] == 4200, before
+    assert low["style"] == "smooth" and low["far"] == 1500 and low["shadows"] is False and low["pixel"] <= 0.75, low
+    assert med["far"] == 2500 and med["shadows"] is True and med["shadowMap"] == 1024 and med["pixel"] <= 1, med
+    assert kept["gfx"]["tier"] == "low" and kept["gfx"]["far"] == 1500 and kept["ls"] == "low", kept
+    assert errors == []
+
+
+def test_t_key_and_style_select_agree(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.keyboard.press("KeyT")
+        page.click("#settingsbtn")
+        shown = page.eval_on_selector("#setstyle", "s => s.value")
+        b.close()
+    assert shown == "smooth", shown
+    assert errors == []
+
+
+def test_low_quality_keeps_shadows_off_after_the_cave(server):
+    """#546: leaving the cave restores the style's shadows -- on Low there are none to restore."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.evaluate("() => { window.__mm.setStyle('smooth'); window.__mm.setQuality('low'); window.__mm.setCave(true); window.__mm.setCave(false); }")
+        g = page.evaluate("() => window.__mm.gfx()")
+        b.close()
+    assert g["shadows"] is False and g["far"] == 1500, g
+    assert errors == []
