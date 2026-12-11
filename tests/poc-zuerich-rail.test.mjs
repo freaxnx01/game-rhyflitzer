@@ -13,7 +13,7 @@ import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-wat
 import { buildRailTile, railTileSteps } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 import {
-  TRACK, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
+  TRACK, sideShare, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
   RAIL_PIECE
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 
@@ -712,3 +712,19 @@ for (const id of ['2_1', '1_1']) {
     assert.ok(mostSegments <= 2 * STEP_WORK.segment, `${mostSegments} distance tests in one step (a step is ${STEP_WORK.segment})`);
   });
 }
+
+// #1784: the sides of the sleepers and rails (the near version) fade out with the distance, gone where a chunk turns to its far
+// version (tops only): the swap, a 100 m square at a time, no longer darkens the tracks in front of a flying camera.
+test('sideShare_fadesOutBeforeTheChunkSwap', () => {
+  assert.equal(sideShare(0), 1);
+  assert.equal(sideShare(TRACK.sideFadeFrom), 1);
+  assert.equal(sideShare(TRACK.detailReach), 0);
+  assert.equal(sideShare(TRACK.detailReach + 50), 0);
+  assert.ok(TRACK.sideFadeFrom < TRACK.detailReach);
+  let last = 1;
+  for (let d = TRACK.sideFadeFrom; d <= TRACK.detailReach; d += 5) {
+    assert.ok(sideShare(d) <= last, `${d} m`);
+    last = sideShare(d);
+  }
+  assert.ok(sideShare((TRACK.sideFadeFrom + TRACK.detailReach) / 2) > 0.3 && sideShare((TRACK.sideFadeFrom + TRACK.detailReach) / 2) < 0.7);
+});

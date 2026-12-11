@@ -309,14 +309,12 @@ class LightingSystem {
     this.bakeEnvironmentMap();
   }
 
-  update(focusPos) {
+  /** `range`: how far the shadows reach from the viewer (zuerich-shadow-range.js: driving or flying). */
+  update(range) {
     // SunLightShadow automatically fits & texel-snaps its 2 cascades to the view camera frustum
     // every frame inside SunShadowNode.renderShadow(), splitting [near, far] halfway between a uniform and a
     // logarithmic split (the near cascade ends at ~far / 4).
-    // PoC Sisseln: the cascade box follows the car through a 2 km village, so it stays tighter than New York's --
-    // 160 m at ground level, opening up with the top camera's altitude.
-    const altitude = focusPos && Number.isFinite(focusPos.y) ? Math.max(0, focusPos.y) : 0;
-    this.sunLight.shadow.camera.far = Math.max(160, Math.min(420, 150 + altitude * 1.5));
+    this.sunLight.shadow.camera.far = range;
   }
 }
 

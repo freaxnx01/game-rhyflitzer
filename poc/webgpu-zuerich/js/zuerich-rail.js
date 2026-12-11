@@ -22,6 +22,7 @@ export const TRACK = {
   slab: 1.2,          // m: the deck under a raised stretch (the game's UNDERPASS.deck)
   chunk: 100,         // m: sleepers and rails are drawn in square chunks this wide, so those out of view or out of reach are skipped
   detailReach: 120,   // m from the eye: further away a sleeper is its top face and a rail its head (the sides are a pixel high)
+  sideFadeFrom: 60,   // m from the eye (#1784): the sides of the sleepers and rails thin out from here and are gone at detailReach
   sleeperReach: 300,  // m from the eye: further away a sleeper is a few pixels in the haze, and is not drawn
   bedChunk: 250       // m: the chunks of the bed (drawn whole at any distance)
 };
@@ -1043,6 +1044,17 @@ export function* chunkSpotSteps(spots, size = TRACK.chunk) {
     if (spend('sleeper', inCell.length)) yield;
   }
   return chunks;
+}
+
+/**
+ * #1784: the share of a sleeper's or rail's side faces drawn at `distance` metres from the eye: 1 up to TRACK.sideFadeFrom, 0 from
+ * TRACK.detailReach, smoothstep between. A chunk turns to its far version (no sides) only once all of it lies past detailReach, so
+ * the swap changes nothing on screen. Seen from the air, many sub-pixel sides darken a track as a whole: when a chunk swapped
+ * outright, the tracks ahead of a flying camera darkened 100 m at a time. The shader (zuerich-rail-mesh.js) mirrors this.
+ */
+export function sideShare(distance) {
+  const t = Math.min(1, Math.max(0, (distance - TRACK.sideFadeFrom) / (TRACK.detailReach - TRACK.sideFadeFrom)));
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /** Is any of the chunk within `reach` metres of the eye [x, y, z]? */
