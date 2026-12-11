@@ -74,3 +74,29 @@ export function sideTarget(pose, off, s) {
 export function nextView(index, dir, count) {
   return ((index + dir) % count + count) % count;
 }
+
+// #501: the steam loco's camera views, in the order C cycles them (Shift+C backwards). back / up: the eye behind and over the
+// loco's origin (mid-length, so chase keeps the 14 m it has had since #462); ahead / aimUp: the look point in front of and over it;
+// rate: lerp rate (1/s); eye: the driver's cab, placed by game.js from the mesh; drone: hovers on droneSway with a lagging aim
+export const TRAIN_VIEWS = [
+  { k: 'chase', nameKey: 'camTrainChase', back: 14, up: 5, ahead: 8, aimUp: 2, rate: 4 },
+  { k: 'cab', nameKey: 'camTrainCab', eye: true },
+  { k: 'near', nameKey: 'camTrainNear', back: 9, up: 3, ahead: 10, aimUp: 2.2, rate: 6 },
+  { k: 'high', nameKey: 'camTrainHigh', back: 24, up: 16, ahead: 4, aimUp: 1, rate: 3 },
+  { k: 'drone', nameKey: 'camTrainDrone', back: 30, up: 20, ahead: 4, aimUp: 1, rate: DRONE.rate, drone: true },
+];
+
+export function trainViewIndex(k) {
+  const i = TRAIN_VIEWS.findIndex((v) => v.k === k);
+  return i < 0 ? 0 : i;
+}
+
+// pose { x, y, z, th }: forward (cos th, sin th), right (-sin th, cos th); s = -1 while B is held mirrors eye and aim along forward.
+// sway rides the true right vector, so B does not flip the hover.
+export function trainViewTarget(pose, view, s, sway = { side: 0, up: 0 }) {
+  const fx = Math.cos(pose.th), fz = Math.sin(pose.th), rx = -fz, rz = fx;
+  return {
+    eye: [pose.x - fx * view.back * s + rx * sway.side, pose.y + view.up + sway.up, pose.z - fz * view.back * s + rz * sway.side],
+    at: [pose.x + fx * view.ahead * s, pose.y + view.aimUp, pose.z + fz * view.ahead * s],
+  };
+}
