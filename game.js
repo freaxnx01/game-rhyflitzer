@@ -563,7 +563,7 @@ const HB = createBridges({ hasLayout: !!L, hand: L ? [] : BRIDGES, eraOn: () => 
 const OSM_BRIDGES = HB.osm, RAIL_DECKS = HB.railDecks, BRIDGE_GRID = HB.grid;
 const onBridge = HB.onBridge, bridgeLocal = HB.bridgeLocal, bridgeProfile = HB.bridgeProfile;
 /* #1812: the roads (hochrhein-roads.js) -- the broad-phase grid over every road segment, and the surface level's
-   collider grid. It asks nothing of the other four, so it needs no deps; the world build fills both grids (addRoads
+   collider grid. It asks nothing of the other five, so it needs no deps; the world build fills both grids (addRoads
    below for the roads, pushOBB/addSolid for the colliders). The aliases keep the names the world build uses. */
 const HR = createRoads();
 const ROAD_GRID = HR.roadGrid, OBB_GRID = HR.surfaceColliders, nearestRoadPoint = HR.nearestRoadPoint;
@@ -3040,8 +3040,7 @@ if (CH_LM.length) (async () => {
 // a pool of 40 plates, refilled every 250 ms, one material per number
 const LABELS = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [], all: [], t: 0, ticks: 0 };
 const PLATE = { h: 0.5, px: 96, bg: '#1b4c9c', fg: '#ffffff', font: '700 64px "Barlow Condensed", sans-serif', door: 2.4, clear: 1.8, reach: 80 };
-// #557: with a street name, the nearest point of a road so named; none in reach, or no name: the nearest road of any name
-// the plate's own reach, passed in: nearestRoadPoint (hochrhein-roads.js) has no default, and addrLabels asks with (x, z, st)
+// #557: the plate's own reach, passed in -- nearestRoadPoint (hochrhein-roads.js) has no default, and addrLabels asks with (x, z, st)
 if (L) for (const it of addrLabels(plateBuildings(L.buildings, CH_LM_BY_OSM), L.anchors.landmarks, (x, z, st) => nearestRoadPoint(x, z, st, PLATE.reach))) { let base = Infinity; for (const [x, z] of it.foot || [[it.x, it.z]]) base = Math.min(base, terrainH(x, z)); it.y = Math.max(base + PLATE.door, terrainH(it.x, it.z) + PLATE.clear); it.foot = null; LABELS.all.push(it); gridAdd(LABELS.grid, it.x, it.z, it.x, it.z, it); }
 { const plane = new THREE.PlaneGeometry(1, 1); for (let i = 0; i < 40; i++) { const s = new THREE.Mesh(plane); s.visible = false; LABELS.pool.push(s); scene.add(s); } }
 // LRU (Map insertion order = recency): a hit moves the number to the back; trimLabelMats frees the oldest beyond LABELS.cap, never one a visible sprite shows
