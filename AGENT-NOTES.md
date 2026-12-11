@@ -25,6 +25,18 @@ be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
 
+## World access goes through WV (#1802)
+
+Every world query a game system makes goes through the injected `WorldView`, the `const WV` created once near the top
+of `game.js`: `WV.heightAt`, `WV.groundAt`, `WV.waterLevelAt`, `WV.bridgeAt`, `WV.levels`, `WV.grid`,
+`WV.roadSegmentsNear`, `WV.collidersNear` and the rest of `WORLD_VIEW_MEMBERS` in `worldview.js`. Only the code between
+`// #1802 world build: begin` and `// #1802 world build: end` — the code that builds the Hochrhein — may name the
+world's own internals (`terrainH`, `groundH`, `onBridge`, `LEVELS`, `TGRID`, `ROAD_GRID`, `OBB_GRID` …); a root module
+that needs a query takes it as a dependency and gets a `WV` member passed in. `tests/worldaccess.test.mjs` guards this
+line by line (comments are blanked out first, so prose may still name a query), and `tests/test_world_fingerprint.py`
+is the identity gate: its baselines are **never** re-recorded to make a refactor green — a diff there is a bug in the
+refactor.
+
 ## CI runners (#1566)
 
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
