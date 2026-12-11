@@ -19,7 +19,7 @@ import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.j
 import { prepareRail, sleeperSpots } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { drawnHeight, ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
-import { cutWorld, GROUND_MARGIN } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { cutWorld, GROUND_MARGIN, TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { PAVE_RADIUS } from '../poc/webgpu-zuerich/js/zuerich-pavement.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
@@ -286,7 +286,9 @@ test('cut_globalAndIndexShape', () => {
   }
   assert.equal(out.index.totals.derived, 21);
   for (const tile of tiles) {
-    assert.deepEqual(Object.keys(tile).sort(), ['box', 'bridges', 'buildings', 'content', 'fields', 'forests', 'ground', 'gwr', 'id', 'models', 'parkTrees', 'parks', 'rail', 'roads', 'skirt'].sort());
+    const keys = ['box', 'bridges', 'buildings', 'content', 'fields', 'forests', 'ground', 'gwr', 'id', 'models', 'parkTrees', 'parks', 'rail', 'roads', 'skirt'];
+    if ('treeKeepOut' in tile) keys.push('treeKeepOut');
+    assert.deepEqual(Object.keys(tile).sort(), keys.sort());
     for (const id of Object.keys(tile.gwr)) assert.ok(tile.buildings.some((building) => String(building.id) === id));
     assert.ok(tile.skirt >= 0.5);
     assert.ok(out.index.tiles[tile.id].bytes > out.tiles.get(tile.id).zth.byteLength);
@@ -349,4 +351,23 @@ test('cut_groundReachesPastTheBox', () => {
     assert.ok(tile.parks.length <= parks.length && tile.forests.length <= forests.length);
   }
   assert.ok(pastEdge > 100, `${pastEdge} paving lines reach past a tile edge`);
+});
+
+// #1786: a forest tile carries the outlines of the houses homed in other tiles that reach within TREE_KEEP_OUT_REACH of its box,
+// so its trees keep clear of them as of its own houses; a tile without forest, or with no such house, has no treeKeepOut.
+test('cutWorld_forestTile_carriesForeignHousesNearItsBox', () => {
+  // the house's bounding box overlaps the tile box grown by the reach
+  const near = (ring, box) => Math.max(...ring.map(([x]) => x)) >= box.x0 - TREE_KEEP_OUT_REACH && Math.min(...ring.map(([x]) => x)) <= box.x1 + TREE_KEEP_OUT_REACH
+    && Math.max(...ring.map(([, z]) => z)) >= box.z0 - TREE_KEEP_OUT_REACH && Math.min(...ring.map(([, z]) => z)) <= box.z1 + TREE_KEEP_OUT_REACH;
+  const homes = new Map(tiles.flatMap((tile) => tile.buildings.map((building) => [building, tile.id])));
+  let carried = 0;
+  for (const tile of tiles) {
+    const expected = [...homes].filter(([building, id]) => id !== tile.id && near(building.ring, tile.box)).map(([building]) => building.ring);
+    const wanted = tile.forests.length > 0 && expected.length > 0;
+    assert.equal('treeKeepOut' in tile, wanted, `${tile.id}: treeKeepOut present`);
+    if (!wanted) continue;
+    assert.deepEqual(new Set(tile.treeKeepOut.map((ring) => JSON.stringify(ring))), new Set(expected.map((ring) => JSON.stringify(ring))), tile.id);
+    carried += tile.treeKeepOut.length;
+  }
+  assert.ok(carried > 0, 'the fixture has forest tiles next to houses of other tiles');
 });
