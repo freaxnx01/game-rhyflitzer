@@ -6451,14 +6451,15 @@ window.__mm.worldProbe = () => {
   for (const [x, z] of points) for (const y of probeYs(WV.heightAt(x, z))) rows.push(probeAt(x, z, y, lists));
   return { points, rows };
 };
-function positionDigest(o, i) {
+function positionDigest(o, seen) {
   const p = o.geometry.attributes.position, il = p.isInterleavedBufferAttribute;
   const sums = il ? positionSums(p.data.array, p.data.stride, p.count, p.offset, p.itemSize) : positionSums(p.array, p.itemSize, p.count);
-  return [digestKey(i, o), digestEntry(p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined)];
+  return [digestKey(seen, o), digestEntry(p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined)];
 }
 window.__mm.geometryDigest = () => {
-  const out = {}; let i = 0;
-  scene.traverse((o) => { if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, i); out[k] = v; } i++; });
+  const out = {}, seen = new Map(), traffic = new Set();   // #1836: the Postautos drive to a timetable -- traffic, not the built world
+  POSTAUTO.group.traverse((o) => traffic.add(o));
+  scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, seen); out[k] = v; } });
   return out;
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a

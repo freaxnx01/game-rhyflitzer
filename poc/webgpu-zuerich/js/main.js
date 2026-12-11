@@ -934,6 +934,7 @@ async function initApp() {
         speedKmh: car.speedKmh,
         map: maps.mode,
         mapFull: maps.full,
+        mapShown: maps.shown,
         audio: sound.state,
         engineMuted: sound.muted,
         debug: debug.on,

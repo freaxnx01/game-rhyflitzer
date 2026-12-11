@@ -58,7 +58,18 @@ export function digestEntry(count, sums, instanceSum) {
   return entry;
 }
 
-export function digestKey(index, object) {
+export function digestLabel(object) {
   const m = object.material, mat = Array.isArray(m) ? m.map((x) => x.name).join('|') : m ? m.name : '';
-  return `${index}:${object.type}:${object.name || mat || ''}`;
+  return `${object.type}:${object.name || mat || ''}`;
+}
+
+// The labels from below the scene down to the object, plus how many objects came before it on the same path. Not the
+// traverse index: the glTF cars and landmarks join the scene whenever their download finishes, and a global index would
+// renumber everything after them (#1836).
+export function digestKey(seen, object) {
+  const labels = [];
+  for (let o = object; o && o.parent; o = o.parent) labels.unshift(digestLabel(o));
+  const path = labels.join('/'), n = seen.get(path) || 0;
+  seen.set(path, n + 1);
+  return `${path}#${n}`;
 }

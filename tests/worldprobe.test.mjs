@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from '../worldprobe.js';
+import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestLabel, digestKey } from '../worldprobe.js';
 
 test('probeGrid: n x n cell centres over the terrain grid, row by row', () => {
   const pts = probeGrid({ x0: -100, z0: 20, GW: 400, GD: 200 }, 2);
@@ -59,9 +59,29 @@ test('digestEntry: [count, sx, sy, sz] rounded to 1e-3, an instance sum as a fif
   assert.deepEqual(digestEntry(2, [1, 2, 3], 16.00001), [2, 1, 2, 3, 16]);
 });
 
-test('digestKey: traverse index, type and the object or material name', () => {
-  assert.equal(digestKey(7, { type: 'Mesh', name: 'car', material: { name: 'paint' } }), '7:Mesh:car');
-  assert.equal(digestKey(8, { type: 'Mesh', name: '', material: { name: 'paint' } }), '8:Mesh:paint');
-  assert.equal(digestKey(9, { type: 'Mesh', name: '', material: [{ name: 'a' }, { name: 'b' }] }), '9:Mesh:a|b');
-  assert.equal(digestKey(10, { type: 'Points', name: '' }), '10:Points:');
+test('digestLabel: type and the object or material name', () => {
+  assert.equal(digestLabel({ type: 'Mesh', name: 'car', material: { name: 'paint' } }), 'Mesh:car');
+  assert.equal(digestLabel({ type: 'Mesh', name: '', material: { name: 'paint' } }), 'Mesh:paint');
+  assert.equal(digestLabel({ type: 'Mesh', name: '', material: [{ name: 'a' }, { name: 'b' }] }), 'Mesh:a|b');
+  assert.equal(digestLabel({ type: 'Points', name: '' }), 'Points:');
+});
+
+test('digestKey: the label path below the scene and the how-many-th object on that path', () => {
+  const scene = { type: 'Scene', name: '', parent: null };
+  const group = { type: 'Group', name: 'car', parent: scene };
+  const body = { type: 'Mesh', name: 'body', parent: group };
+  const seen = new Map();
+  assert.equal(digestKey(seen, body), 'Group:car/Mesh:body#0');
+  assert.equal(digestKey(seen, { type: 'Sprite', name: '', parent: scene }), 'Sprite:#0');
+  assert.equal(digestKey(seen, { type: 'Sprite', name: '', parent: scene }), 'Sprite:#1');
+  assert.equal(digestKey(seen, body), 'Group:car/Mesh:body#1');
+});
+
+test('digestKey: an object added earlier on another path does not renumber the rest (#1836: glTF cars arrive at any time)', () => {
+  const scene = { type: 'Scene', name: '', parent: null }, sprite = { type: 'Sprite', name: '', parent: scene };
+  const car = { type: 'Mesh', name: 'body_1', parent: { type: 'Group', name: '', parent: scene } };
+  const before = new Map(), after = new Map();
+  digestKey(before, sprite); const late = digestKey(before, sprite);
+  digestKey(after, car); digestKey(after, sprite);
+  assert.equal(digestKey(after, sprite), late);
 });

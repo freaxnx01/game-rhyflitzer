@@ -33,7 +33,18 @@ export const FRAME_LANDMARKS = [
   { name: 'Prime Tower', id: 47122541, address: 'Hardstrasse 201' },
   { name: 'Mobimo Tower', id: 55001867, address: 'Turbinenstrasse 18' },
   { name: 'Sihlcity', id: 28566567, address: 'Kalanderplatz 1' },
-  { name: 'Masoala Regenwald', id: 23463043, address: 'Rolf-Balsiger-Strasse 18' }
+  { name: 'Masoala Regenwald', id: 23463043, address: 'Rolf-Balsiger-Strasse 18' },
+  // #1782: the rest of the landmarks the page draws as models (assets/landmarks/index.json); ids from replaces.json, the address
+  // from the building's own street and house number in its tile
+  { name: 'Kunsthaus', id: 3768127, address: 'Heimplatz 1' },
+  { name: 'Kunsthaus Erweiterungsbau', id: 506741267, address: 'Heimplatz 5' },
+  { name: 'Sternwarte Urania', id: 78574952, address: 'Uraniastrasse 9' },
+  { name: 'Wasserkirche', id: 112795856, address: 'Limmatquai 29' },
+  { name: 'Helmhaus', id: 89974133, address: 'Limmatquai 31' },
+  { name: 'Kongresshaus und Tonhalle', id: 21997088, address: 'Beethovenstrasse 1–8' },
+  { name: 'Schauspielhaus Pfauen', id: 276558284, address: 'Rämistrasse 34' },
+  { name: 'Kirche Enge', id: 28660060, address: 'Bürglistrasse 15' },
+  { name: 'Liebfrauenkirche', id: 5937142, address: 'Weinbergstrasse 32' }
 ];
 
 // Zürich Altstetten is no place: it comes from stations.json (group Bahnhöfe).

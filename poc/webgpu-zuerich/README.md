@@ -41,10 +41,10 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 ## Map
 
 A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
-four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, roads (wider ones thicker) and buildings
+four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, green areas (parks and gardens, woods, meadows; `js/zuerich-map-green.js`, #1778), roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
-minimap with the rest of the overlay.
+minimap with the rest of the overlay. The mouse wheel zooms the big map around the pointer (#1797, up to 8x, `zoomBoxAt` in the math module; the layer is 0.25 px/m, so it is soft at 8x; closing the map resets it; `__poc.state().mapShown` is the shown world box). No pinch yet.
 
 ## Sound
 
@@ -97,7 +97,7 @@ wall for the car only while no part of it stands on a deck or a ground road.
 
 ## Landmarks
 
-Nineteen landmarks stand as real 3D models instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
+Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
 **Fraumünster**, **St. Peter** (nave and tower), the **ETH Hauptgebäude**, the **Sternwarte Urania**, and from the second
 batch the **Opernhaus**, the **Kunsthaus** (Moser building) and its **extension** (Chipperfield), the **Rathaus**, the
 **Wasserkirche**, the **Helmhaus**, **Kongresshaus and Tonhalle** (one object), the **Schauspielhaus Pfauen**, the **Kirche
@@ -251,7 +251,7 @@ The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of 
 | `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
 | `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
 | `data/far.json` | every building as a grey box, per tile (the far city) |
-| `data/map.json` | the map (M): roads, water, rails, parks of the **whole frame** |
+| `data/map.json` | the map (M): roads and the green areas (`green`: grass parks and gardens, woods, meadow fields; #1778) of the **whole frame** |
 | `data/jump.json` | the jump directory (J); fetched on the first `J` (or `__poc.jump.load()`), not with the frame |
 | `data/facade-params.json` | the facade rules' parameters |
 

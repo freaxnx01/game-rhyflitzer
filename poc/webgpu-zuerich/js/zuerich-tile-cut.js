@@ -15,6 +15,7 @@ import { prepareRail, cutRail, TRACK } from './zuerich-rail.js';
 import { buildIndex, jumpData, FRAME_LANDMARKS } from './zuerich-jump.js';
 import { viewFromSlice } from './zuerich-worldview.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
+import { GREEN_TONES, greenAreas } from './zuerich-map-green.js';
 import { clipPolyline, clipRing, ringTouches } from './zuerich-slice.js';
 import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
 import { derivedSelection, streetPiecesOf } from './zuerich-building-plan.js';
@@ -299,6 +300,18 @@ function mapRoad(road) {
   return { c: road.cls, n: road.n || null, w: road.w, d: isDrivable(road) ? 1 : 0, p: flat };
 }
 
+/**
+ * #1778: map.json's `green`, { tone: [[flat ring, ...hole rings], ...] } with a ring as [x0, z0, x1, z1, ...] in whole metres, simplified
+ * like the roads: the parks (grass only), woods and meadow fields of the world. Areas that shrink to nothing are dropped.
+ */
+export function mapGreen({ parks, forests, fields }) {
+  const flat = (ring) => simplifyLine(dropRepeats(ring), MAP_TOLERANCE).flatMap(([x, z]) => [Math.round(x), Math.round(z)]);
+  const areas = greenAreas({ parks, forests, fields });
+  return Object.fromEntries(GREEN_TONES.map((tone) => [tone, areas[tone]
+    .map((area) => area.rings.map(flat).filter((ring) => ring.length >= 6))
+    .filter((rings) => rings.length > 0)]));
+}
+
 // ---------------------------------------------------------------- facade counts
 
 function derivedIds(world, facadeDoc) {
@@ -424,6 +437,6 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
     far,
     tiles: out,
     jump: JSON.parse(JSON.stringify(jumpData(directory, { roads, buildings }, view))),
-    map: { version: FORMAT_VERSION, frame: box, roads: roads.filter((road) => road.pts.length >= 2).map(mapRoad) }
+    map: { version: FORMAT_VERSION, frame: box, roads: roads.filter((road) => road.pts.length >= 2).map(mapRoad), green: mapGreen({ parks: parks.parks, forests: list(world.forests), fields: list(world.fields) }) }
   };
 }
