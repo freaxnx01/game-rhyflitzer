@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGround } from '../hochrhein-ground.js';
-import { bridgeSurfaceAt } from '../world.js';
+import { bridgeSurfaceAt, makeGrid, gridAdd, gridQuery } from '../world.js';
 import { bedDepth } from '../underwater.js';
 import { levelY } from '../rooms.js';
 
@@ -92,4 +92,19 @@ test('createGround: the surface level is registered on the collider grid it was 
   const ground = createGround(fakes({ surfaceColliders }));
   assert.equal(ground.levels.id, 'surface');
   assert.equal(ground.levels.colliders, surfaceColliders);
+});
+
+/* #1812: WV.collidersNear reads `levels.colliders` on every query -- that is what replaced the OBB_GRID the level
+   switch used to swap, so a room's colliders must answer in place of the surface's the moment the level changes. */
+test('createGround: collidersNear follows the active level', () => {
+  const surfaceColliders = makeGrid(32), ringColliders = makeGrid(32);
+  const a = { x: 0, z: 0 }, b = { x: 0, z: 0 };
+  gridAdd(surfaceColliders, -1, -1, 1, 1, a);
+  gridAdd(ringColliders, -1, -1, 1, 1, b);
+  const ground = createGround(fakes({ surfaceColliders }));
+  const collidersNear = (x, z, r) => gridQuery(ground.levels.colliders, x, z, r);
+  ground.levels.register('ring', { groundAt: () => -600, colliders: ringColliders });
+  assert.deepEqual([...collidersNear(0, 0, 1)], [a]);
+  ground.levels.set('ring');
+  assert.deepEqual([...collidersNear(0, 0, 1)], [b]);
 });
