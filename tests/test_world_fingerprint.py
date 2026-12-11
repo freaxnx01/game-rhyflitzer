@@ -8,6 +8,8 @@ test_smoke.py::test_hand_traced_fallback) and ehrendingen (?region=ehrendingen).
 
 The page is pinned to ?season=green&advent=0: the season, the snow and the Advent tree follow today's date and would change
 the built world in spring or after Christmas. The baselines are never re-recorded inside phase 1 of #1802; a diff is a bug.
+(One exception, before any world code moved: #1836 keyed the digest by label path instead of traverse index -- the glTF cars
+arrive whenever their download ends and renumbered everything after them -- and left the timetabled Postautos out.)
 
 Re-recording (only outside phase 1, on main's world code), two passes so random props are found:
   RECORD_WORLD_FINGERPRINT=1 python -m pytest tests/test_world_fingerprint.py -q   # writes the baselines
