@@ -80,5 +80,6 @@
   "hochrhein-view.js": ["test_world_fingerprint.py"],
   "hochrhein-terrain.js": ["test_world_fingerprint.py", "test_road_profiles.py", "test_tlm_heights.py", "test_underpass.py", "test_road_underpass.py", "test_bridge_ends.py", "test_era_toggle.py", "test_baked_ao.py"],
   "hochrhein-surfaces.js": ["test_world_fingerprint.py", "test_kreisel.py", "test_deck_end_discs.py", "test_dual_carriageway.py", "test_junction_taper.py", "test_zuercherstrasse_junction.py", "test_era_toggle.py", "test_smoke.py"],
-  "hochrhein-water.js": ["test_world_fingerprint.py", "test_underwater.py", "test_water_seams.py", "test_fridolinsinsel.py", "test_smoke.py", "test_world.py"]
+  "hochrhein-water.js": ["test_world_fingerprint.py", "test_underwater.py", "test_water_seams.py", "test_fridolinsinsel.py", "test_smoke.py", "test_world.py"],
+  "hochrhein-ground.js": ["test_world_fingerprint.py", "test_hideout.py", "test_heli.py", "test_jump.py", "test_enter_6c_ground.py", "test_multiplayer_below.py", "test_room_geometry_leak.py", "test_underwater.py"]
 }
