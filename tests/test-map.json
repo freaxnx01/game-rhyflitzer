@@ -77,5 +77,6 @@
   "game.js": ["test_world_fingerprint.py", "test_r1_look.py"],
   "worldprobe.js": ["test_world_fingerprint.py"],
   "worldview.js": ["test_world_fingerprint.py"],
-  "hochrhein-view.js": ["test_world_fingerprint.py"]
+  "hochrhein-view.js": ["test_world_fingerprint.py"],
+  "hochrhein-terrain.js": ["test_world_fingerprint.py", "test_road_profiles.py", "test_tlm_heights.py", "test_underpass.py", "test_road_underpass.py", "test_bridge_ends.py", "test_era_toggle.py", "test_baked_ao.py"]
 }
