@@ -38,28 +38,69 @@ const STRUT_SHOWS_FROM = 1.75;   // the struts are drawn from the door frame's h
 const strutAbove = ([a, b], y) => { const t = (y - a[1]) / (b[1] - a[1]); return [a.map((v, i) => lerp(v, b[i], t)), b]; };
 const rounded = ([a, b]) => [a.map(v => Math.round(v * 1000) / 1000), b];
 
-// what the cockpit view draws around the eye (the exterior model is hidden while it is on): the instrument panel and its
-// coaming ahead, the cabin frame as round bars, the struts beside the cabin and the wing's edge overhead. Boxes as x, y
-// ranges and a width w across; bars as [from, to] point pairs.
+// #1866: the cockpit's own roof. The exterior is hidden in this view, so the cabin may sit higher than the real wing's
+// underside (1.86): lifted by ROOF_LIFT the windshield's top rail is 18° over the eye line instead of 12°, which leaves
+// the sky open where the old wing box lay as a bar across the picture. The struts' upper ends take the same lift.
+export const ROOF_LIFT = 0.1;
+export const ROOF = CUB.wingY - WING.t / 2 + ROOF_LIFT;
+// the lift applied to a strut's upper end so it still meets the lifted wing
+const liftTop = ([a, b]) => [a, [b[0], b[1] + ROOF_LIFT, b[2]]];
+// a z range on side s (-1 left, +1 right), ordered low to high whichever side it is on
+const across = (s, near, far) => ({ z0: Math.min(s * near, s * far), z1: Math.max(s * near, s * far) });
+
+// #1866: the cockpit view's own colours. The panel is cream so the black dials and the yellow frame read apart from it.
+export const COCKPIT_PAINT = { panel: 0xe6d9b4, dark: 0x2b2a26, fabric: 0xcdb97a, rib: 0xd9a90f, dial: 0x15161a, tick: 0xf4f4f0, needle: 0xf4f4f0, north: 0xe0322d, glass: 0x9fc3d6 };
+
+// what the cockpit view draws around the eye (the exterior model is hidden while it is on): the low cream panel with its
+// four gauges and the black glareshield ahead, the yellow nose deck out to the spinner, the cabin floor, its fabric walls
+// and its frame bars, and overhead the skylight with the spars, the wing roots and their ribs. Boxes as x, y ranges with
+// either a width w across the centre line or a z range; bars as [from, to] point pairs.
 export const COCKPIT = {
-  panel: { x0: 0.62, x1: 0.95, y0: 0.9, y1: 1.56, w: 0.76 },   // down to the cabin floor: with the hull hidden it is the wall under the windshield
-  coaming: { x0: 0.56, x1: 1.0, y0: 1.56, y1: 1.62, w: 0.8 },
-  // the wing's edge overhead, only the part in front of the eye (what is over it is inside the camera's near plane anyway),
-  // and wide enough to leave the picture at both sides, the way the real 10.7 m span would
-  wing: { x0: -0.1, x1: WING.x1, y0: CUB.wingY - WING.t / 2, y1: CUB.wingY + WING.t / 2, w: 3.0 },
-  gauges: [-1, 1].map(s => ({ x: 0.61, y: 1.44, z: s * 0.13, r: 0.09 })),   // two blind dials on the panel's face, no needles
-  barR: 0.03,
-  // only what is in front of the eye: the camera's near plane cuts everything beside and behind the seat away, and a bar
-  // sliced open by it shows its hollow inside
+  panel: { x0: 0.75, x1: 0.95, y0: 0.9, y1: 1.38, w: 0.76 },   // the face at x0 looks at the pilot; its top is 15° under the eye line
+  coaming: { x0: 0.55, x1: 1.0, y0: 1.38, y1: 1.42, w: 0.8 },   // the glareshield, the highest point of the panel
+  // the nose deck in place of the hidden hull: down and in towards the nose, stopping under the spinner
+  cowl: { x0: 1.0, x1: 2.0, y0: 0.98, topBack: 1.42, topFront: 1.36, wBack: 0.76, wFront: 0.6 },
+  floor: { x0: -1.0, x1: 0.75, y0: 0.88, y1: 0.9, w: 0.76 },
+  walls: [-1, 1].map(s => ({ x0: -1.0, x1: 0.75, y0: 0.9, y1: 1.42, ...across(s, 0.37, 0.39) })),   // the fabric sides, seen when looking around
+  // one root per side, mirrored by planemesh.js: the centre over the cabin stays open, that is the skylight
+  wing: { x0: WING.x0, x1: WING.x1, y0: ROOF, y1: ROOF + WING.t, z0: 0.4, z1: 2.9 },
+  ribs: [-1, 1].flatMap(s => [0.4, 0.7, 1.0, 1.3, 1.6, 1.9].map(z => ({ x0: -1.05, x1: 0.45, y0: ROOF - 0.014, y1: ROOF, z: s * z, w: 0.02 }))),
+  spars: [0.35, -0.6].map(x => [[x, ROOF + 0.04, -0.42], [x, ROOF + 0.04, 0.42]]),   // front and rear, on top of the roof, seen through the pane
+  skylight: { x0: -0.7, x1: 0.5, y: ROOF, w: 0.76 },
+  // four live dials on the panel's face, left to right as the pilot reads them; the needles are their own meshes
+  gauges: [['airspeed', -0.27], ['altitude', -0.09], ['rpm', 0.09], ['compass', 0.27]].map(([k, z]) => ({ k, x: 0.75, y: 1.22, z, r: 0.07 })),
+  barR: 0.025,
   bars: [
     ...[-1, 1].flatMap(s => [
-      [[1.3, 1.6, s * 0.36], [0.62, 1.92, s * 0.36]],      // the raked windshield post
-      [[0.95, 1.42, s * 0.39], [0.25, 1.42, s * 0.39]],    // the window sill beside the seat
+      [[1.0, 1.42, s * 0.38], [0.5, ROOF, s * 0.38]],       // the raked windshield post
+      [[0.95, 1.42, s * 0.39], [0.25, 1.42, s * 0.39]],     // the window sill beside the seat
+      [[0.5, ROOF, s * 0.38], [-0.7, ROOF, s * 0.38]],      // the skylight's side rail
     ]),
-    [[0.62, 1.92, -0.36], [0.62, 1.92, 0.36]],             // the windshield's top rail, across the cabin
+    [[0.5, ROOF, -0.38], [0.5, ROOF, 0.38]],                // the windshield's top rail, across the cabin
+    [[-0.7, ROOF, -0.38], [-0.7, ROOF, 0.38]],              // the skylight's rear rail
   ],
-  struts: [-1, 1].flatMap(s => wingStruts(s).map(line => rounded(strutAbove(line, STRUT_SHOWS_FROM)))),
+  struts: [-1, 1].flatMap(s => wingStruts(s).map(line => liftTop(rounded(strutAbove(line, STRUT_SHOWS_FROM))))),
 };
+
+// #1866: the gauge scales -- airspeed in km/h, the altimeter one needle turn per altPerTurn metres, rpm from the throttle
+export const GAUGE = { sweep: 270, vMax: 200, altPerTurn: 1000, rpmIdle: 600, rpmRange: 2000, rpmMax: 3000 };
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// a dial's needle angle for a fraction of its scale: degrees clockwise from 12 o'clock, the sweep centred on 12 o'clock
+const sweep = (frac) => -GAUGE.sweep / 2 + GAUGE.sweep * clamp(frac, 0, 1);
+// the compass bearing of a heading, as game.js's bearing(): 0 north, 90 east
+const bearing = (th) => ((Math.atan2(Math.cos(th), -Math.sin(th)) * 180 / Math.PI) + 360) % 360;
+
+// the four needle angles in degrees clockwise from 12 o'clock, from the live plane state (v in m/s, altitude in m,
+// throttle 0..1, th in rad with 0 = east). The compass needle points north on a fixed card, so it reads -bearing.
+export function gaugeAngles({ v, altitude, throttle, th }) {
+  const m = Number.isFinite(altitude) ? altitude : 0;
+  return {
+    airspeed: sweep(v * 3.6 / GAUGE.vMax),
+    altitude: 360 * (((m % GAUGE.altPerTurn) + GAUGE.altPerTurn) % GAUGE.altPerTurn) / GAUGE.altPerTurn,
+    rpm: sweep((GAUGE.rpmIdle + GAUGE.rpmRange * clamp(throttle, 0, 1)) / GAUGE.rpmMax),
+    compass: -bearing(th) || 0,
+  };
+}
 
 // linear between the rows of a nose-first table (x descending); past either end the end row holds
 function interpolate(table, x) {
