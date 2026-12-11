@@ -37,6 +37,7 @@ export const SHUTTLE = {
     windows: { u0: 31.6, u1: 33.4, w: 3.2, n: 2.1 },
   },
   colours: { tank: 0xc0682e, white: 0xf2f2ee, belly: 0x26282c, dark: 0x3a3d42, nozzle: 0x6e6e70, deck: 0x55595e, concrete: 0xb9b5aa, trench: 0x34353a, steel: 0x7d838b, rss: 0xd8d8d2, arm: 0x9aa0a6, water: 0xdcdcd6 },
+  info: { title: 'infoShuttleTitle', text: 'infoShuttleText', wiki: { en: 'Space_Shuttle_Enterprise', de: 'Enterprise_(Raumfähre)' } },   // #609: the plaque at the portal (roominfo.js)
 };
 
 const part = (kind, r0, r1, y0, y1, colour, x = 0, z = 0) => ({ kind, r0, r1, y0, y1, x, z, colour });
