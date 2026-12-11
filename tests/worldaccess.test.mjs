@@ -10,6 +10,12 @@ const END = '// #1802 world build: end';
 
 const IDENT = /^[A-Za-z_$][\w$]*/;
 
+/* The Hochrhein world's own query names. Outside the build region the game asks WV instead, so a hit on one of these
+   is a direct world query -- #1802. Not a member (`deps.terrainH`) and not an object key (`terrainH: …`), both of which
+   are how the root modules take the query as a dependency. */
+const DIRECT_QUERY = /(?<![.\w])(terrainH|groundH|surfaceGroundH|meshH|waterLevelAt|openWaterAt|onBridge|skyGroundH|lidGround|heliGround|roofedAt|ceilingH|roadTopH|roadSurfH|riverDist|nearestRoadPoint)\b(?!\s*:)/;
+const DIRECT_WORLD = [DIRECT_QUERY, /gridQuery\(\s*(?:ROAD_GRID|OBB_GRID)/, /(?<![.\w])LEVELS\./, /(?<![.\w])TGRID\./];
+
 // the names an `import { a, b as c } from '…'` statement binds (`c`, not `b`)
 function importedNames(source) {
   const names = new Set();
@@ -31,6 +37,38 @@ function stringEnd(source, i) {
   }
   return source.length - 1;
 }
+
+/* The source with every comment blanked out, newlines and therefore line numbers kept. The guard matches names, and
+   the names also appear in prose ("groundH's layers are not all built yet"); a comment is not an access. */
+function withoutComments(source) {
+  let out = '';
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      out += blanked(source.slice(i, nl < 0 ? source.length : nl));
+      if (nl < 0) break;
+      i = nl - 1;
+      continue;
+    }
+    if (c === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i), stop = end < 0 ? source.length : end + 2;
+      out += blanked(source.slice(i, stop));
+      i = stop - 1;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      const end = stringEnd(source, i);
+      out += source.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+const blanked = (text) => text.replace(/[^\n]/g, ' ');
 
 // the index of the bracket that closes the one at `i`
 function balancedEnd(source, i) {
@@ -107,4 +145,25 @@ test('game.js: the world build region is marked once, begin before end', () => {
   assert.equal(begins, 1, `${BEGIN} appears ${begins} times`);
   assert.equal(ends, 1, `${END} appears ${ends} times`);
   assert.ok(GAME.indexOf(BEGIN) < GAME.indexOf(END), 'the begin marker comes first');
+});
+
+test('withoutComments: prose goes, code stays, line numbers hold', () => {
+  assert.equal(withoutComments('a = groundH(1);   // groundH is the ground').trimEnd(), 'a = groundH(1);');
+  assert.equal(withoutComments('a = 1; /* meshH */ b = 2;'), `a = 1;${' '.repeat(13)}b = 2;`);
+  assert.equal(withoutComments("const u = 'https://x/y'; // riverDist").trimEnd(), "const u = 'https://x/y';");
+  assert.equal(withoutComments('/* LEVELS.\n   TGRID. */\nb = 2;'), `${' '.repeat(10)}\n${' '.repeat(12)}\nb = 2;`);
+});
+
+/* #1802, Review Focus 5: a feature PR that queries the world directly outside the build region is caught here, not in
+   a browser test. The build region may use the Hochrhein's own functions -- it is the code that builds them. */
+test('game systems outside the world build ask WV only', () => {
+  const raw = GAME.split('\n'), code = withoutComments(GAME).split('\n');
+  const begin = raw.findIndex((line) => line.includes(BEGIN)), end = raw.findIndex((line) => line.includes(END));
+  const offenders = [];
+  for (let i = 0; i < code.length; i++) {
+    if (i >= begin && i <= end) continue;                      // the world build: these functions are its own
+    if (raw[i].includes('window.__mm.')) continue;             // a debug hook, deliberately on the internals
+    if (DIRECT_WORLD.some((pattern) => pattern.test(code[i]))) offenders.push(`${i + 1}: ${raw[i].trim()}`);
+  }
+  assert.deepEqual(offenders, [], `game.js queries the world directly instead of through WV:\n${offenders.join('\n')}`);
 });
