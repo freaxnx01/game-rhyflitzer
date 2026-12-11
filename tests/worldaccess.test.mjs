@@ -38,6 +38,8 @@ function stringEnd(source, i) {
   return source.length - 1;
 }
 
+const blanked = (text) => text.replace(/[^\n]/g, ' ');
+
 /* The source with every comment blanked out, newlines and therefore line numbers kept. The guard matches names, and
    the names also appear in prose ("groundH's layers are not all built yet"); a comment is not an access. */
 function withoutComments(source) {
@@ -67,8 +69,6 @@ function withoutComments(source) {
   }
   return out;
 }
-
-const blanked = (text) => text.replace(/[^\n]/g, ' ');
 
 // the index of the bracket that closes the one at `i`
 function balancedEnd(source, i) {
