@@ -19,6 +19,7 @@ export const FERRIS = {
   fireworks: { every: 10, perSalvo: [3, 5], particles: 120, life: 2.5, speed: [25, 45], g: 9.81, colours: ['#ff4d4d', '#ffd23f', '#5ce1ff', '#7dff6b', '#ff7be5', '#ffffff'] },
   pad: { hw: 5, hd: 20, lift: 0.12 },                      // #516: gravel boarding pad under the rim: 10 m along the axle x 40 m across (hd covers the bottom window's exit, #588)
   sign: { a: 45, b: 14, w: 7, h: 4.6, lift: 1.2, depth: 0.4 },   // the instructions sign just inside the portal, right of the lane (like the Enterprise room's plaque): a into the room, b to the right driving in
+  info: { title: 'infoFerrisTitle', text: 'infoFerrisText', wiki: { en: 'Ferris_wheel', de: 'Riesenrad' } },   // #609: the info plaque on the other side of the lane (roominfo.js)
   colours: { rim: 0xf2f2ee, steel: 0x3a3d42, foot: 0x8a8d92, gondolas: [0xc9503f, 0x3f7fc9, 0xe0b13a, 0x4aa36b, 0xd9d9d9, 0x8a5fb3] },
 };
 

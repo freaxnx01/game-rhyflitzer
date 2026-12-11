@@ -18,6 +18,7 @@ export const ARTEMIS = {
   cm: { y0: 89.0, y1: 94.5, r1: 0.9 },                      // crew module under the abort system's ogive
   las: { y0: 94.5, y1: 98.1, r: 0.45, nose: 0.8 },          // abort tower; the nose cone is the last `nose` m of it
   capsule: { at: [-50, 45], r: 2.515, rTop: 0.95, h: 3.3, shield: 0.5, tunnel: { r: 0.5, h: 0.4 }, stand: { h: 1.0, r: 2.0, post: 0.12 }, ring: { r: 11, hw: 3 }, hw: 3.0, clear: 0.6 },
+  info: { title: 'infoArtemisTitle', text: 'infoArtemisText', wiki: { en: 'Artemis_II', de: 'Artemis_2' } },   // #609: the plaque at the portal (roominfo.js)
   colours: { core: 0xd27a35, white: 0xf2f2ee, dark: 0x3a3d42, nozzle: 0x6e6e70, shell: 0x9a9ea3, shield: 0x8a6a4a, stand: 0x2b2e34, deck: 0x55595e, pad: 0xb9b5aa },
 };
 
