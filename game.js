@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, blendSurfaces, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, trisHeightAt, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, sdfSampler, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, bridgeDeckAt, bridgeSurfaceAt, bridgeAccepts, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, pastEnd, seatEnd, endFrame, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
@@ -176,6 +176,7 @@ import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from
 import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
 import { hochrheinView } from './hochrhein-view.js';   // #1802: the Hochrhein's queries under the WorldView names
 import { createTerrain, sm, fbm } from './hochrhein-terrain.js';   // #1807: the Hochrhein's height model (#1802); fbm: the heuristic forest line reads it too
+import { createSurfaces } from './hochrhein-surfaces.js';   // #1808: the road, stream and disc surfaces drawn over it (#1802)
 // #875: the sim clock -- wall time while playing, exact fixed steps while a capture drives __mm.tick. simNow() replaces
 // performance.now() at every simulation/visual read; UI timing (loading, toasts, debounces) stays on the wall clock.
 let SIMCLOCK = createSimClock();
@@ -569,6 +570,12 @@ const L = WORLD && WORLD.format === 'MMW1' ? layoutFromWorld(WORLD) : null;
 const HT = createTerrain({ sdf: L ? L.sdf : null, real: REAL, hasLayout: !!L, handFallback: !!REGION.handFallback, riverDist, scale: S });
 const TGRID = HT.grid, CUT_N = HT.CUT_N, CUT_CELLS = HT.cutCells, CUT_BASE = HT.cutBase, CUT_FLIPS = HT.cutFlips, FIT_N = HT.FIT_N, FIT_CELLS = HT.fitCells;
 const terrainH = HT.terrainH, meshH = HT.meshH, baseH = HT.baseH, unfittedH = HT.unfittedH;
+/* #1808: the surfaces drawn over that terrain (hochrhein-surfaces.js). ERA is declared further down, so the era comes
+   in as a getter, read on every query -- exactly as lazily as the moved function declarations read it before. The
+   aliases keep the names the world build below uses; SURF_GRID, STREAM_GRID, DISC_GRID and KREISEL are its registries. */
+const HS = createSurfaces({ terrainH: HT.terrainH, eraOn: () => ERA.on });
+const KREISEL = HS.kreisel, SURF_GRID = HS.surfGrid, STREAM_GRID = HS.streamGrid, DISC_GRID = HS.discGrid, registerSurface = HS.registerSurface, surfH = HS.surfH;
+const roadSurfH = HS.roadSurfH, roadTopH = HS.roadTopH, discSurfH = HS.discSurfH, streamH = HS.streamH, streamNameAt = HS.streamNameAt;
 /* #1802: the world every game system asks from here on -- the first place REGION is final, and before any query runs.
    One per page load, never reassigned. The members delegate at call time, so the Hochrhein's own functions may be
    declared below; `grid` and `levels` come in as thunks because TGRID and LEVELS are declared below too. */
@@ -577,8 +584,7 @@ const WV = hochrheinView({
   box: () => ({ x0: TGRID.x0, x1: TGRID.x0 + TGRID.GW, z0: TGRID.z0, z1: TGRID.z0 + TGRID.GD }),
   grid: () => TGRID,
   levels: () => LEVELS,
-  terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
-  roadTopH: (x, z) => roadTopH(x, z),   // a const below, so it is read lazily
+  terrainH, groundH, waterLevelAt, openWaterAt, roadSurfH, roadTopH, riverDist, meshH, onBridge, skyGroundH, roofedAt, ceilingH, nearestRoadPoint,
   heliGround: (x, z) => LEVELS.isSurface() ? skyGroundH(x, z) : levelY(LEVELS.id),   // #277: the room's helicopter lands on the room floor, not the surface terrain
   underHill: (x, z, y) => !!HIDE && LEVELS.isSurface() && roofedAt(x, z) && y < meshH(x, z) - 1,
   roadSegmentsNear: (x, z, r) => gridQuery(ROAD_GRID, x, z, r),
@@ -1106,28 +1112,6 @@ function lidGround(x, z) { return roofedAt(x, z) ? meshH(x, z) : terrainH(x, z);
 function waterLevelAt(x, z, y) { if (!LEVELS.isSurface() || onBridge(x, z, y)) return null; return openWaterAt(x, z); }
 // #336: the water at (x, z) whether or not a deck spans it -- the ground mesh carves the bed under a bridge with this
 function openWaterAt(x, z) { if (!LEVELS.isSurface()) return null; const wl = waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0); if (wl !== null || !L) return wl; const sh = streamH(x, z); return sh > -Infinity && roadSurfH(x, z) === -Infinity ? sh : null; }
-// roundabouts drawn so far: groundH lifts the car onto the cobble apron (radius 11.6, top 0.375 m) instead of sinking into it
-const KREISEL = [];
-// drawn road surfaces (draped roads, the kreisel ring): the car drives on these, not on the terrain under them
-const SURF_GRID = makeGrid(32);
-const STREAM_GRID = makeGrid(32);   // centre-line streams (the Sissle): water draped on the ground, see streamH
-function registerSurface(sf, grid = SURF_GRID) { for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(grid, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i }); return sf; }
-// interpolated with the strip's own split into triangles (A,B,C) and (A,C,D), A/B = left/right at i, D/C at i + 1
-function roadSurfH(x, z) { return surfH(SURF_GRID, x, z); }
-// #227: the ground a car on a road actually drives on -- the drawn ribbon where there is one (it lies up to 0.3 m over the bare
-// terrain on a bank), the terrain elsewhere. A bridge end is seated on this, not on the terrain under it.
-const roadTopH = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z));
-// #273: junction and road-end discs (roadPlain): drawn coarser than the roads under them, so the car drives on the drawn disc
-const DISC_GRID = makeGrid(32);
-function discSurfH(x, z) { let h = -Infinity; for (const d of gridQuery(DISC_GRID, x, z, 0)) if (!(d.modern && ERA.on) && ((x - d.x) ** 2 + (z - d.z) ** 2 <= d.r * d.r)) h = Math.max(h, trisHeightAt(d.tris, x, z)); return h; }
-function streamH(x, z) { return surfH(STREAM_GRID, x, z); }
-function streamNameAt(x, z) { for (const { sf, i } of gridQuery(STREAM_GRID, x, z, 1)) { if (sf.name && segDist(x, z, ...sf.pts[i], ...sf.pts[i + 1]) <= sf.hw) return sf.name; } return ''; }
-// #273: where along segment i of pts (x, z) projects, 0 at its start and 1 at its end
-function segS(pts, i, x, z) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az; return ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1); }
-// a point past a segment's end and before the next one's start (the outer side of a bend, or a joint itself in rounding) lies on
-// the strip's mitred corner: it takes the joint's heights
-// hits (a debug collector, #1152): every strip this reads and its height there, so a test can tell a road's own ribbon from one drawn over it
-function surfH(grid, x, z, hits = null) { const near = []; for (const { sf, i } of gridQuery(grid, x, z, 1)) { if (sf.modern && ERA.on) continue; const [ax, az] = sf.pts[i], [bx, bz] = sf.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue; const s = ((x - ax) * dx + (z - az) * dz) / L2; if (s < 0 ? !(i > 0 && segS(sf.pts, i - 1, x, z) > 1) : s > 1 && !(i < sf.pts.length - 2 && segS(sf.pts, i + 1, x, z) < 0)) continue; const t = clamp(s, 0, 1), side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); if (Math.abs(side) > sf.hw + 0.3 || (sf.lim && (side < -Math.max(sf.lim.l[i], sf.lim.l[i + 1]) - 0.3 || side > Math.max(sf.lim.r[i], sf.lim.r[i + 1]) + 0.3))) continue; const f = clamp((side / sf.hw + 1) / 2, 0, 1), hA = sf.hl[i], hB = sf.hr[i], hC = sf.hr[i + 1], hD = sf.hl[i + 1]; const v = f >= t ? hA + (hB - hA) * (f - t) + (hC - hA) * t : hA + (hC - hA) * f + (hD - hA) * (t - f); if (hits) hits.push({ sf, h: v }); const reach = Math.min(sf.hw, sf.lim ? (side < 0 ? Math.max(sf.lim.l[i], sf.lim.l[i + 1]) : Math.max(sf.lim.r[i], sf.lim.r[i + 1])) : sf.hw), len = Math.sqrt(L2); near.push({ h: v, room: Math.min(reach + 0.3 - Math.abs(side), i === 0 ? s * len : Infinity, i === sf.pts.length - 2 ? (1 - s) * len : Infinity) }); } return blendSurfaces(near); }
 // #277: the levels. The surface keeps today's ground and colliders; the ring and the eight rooms register theirs on the first ride (ringBuild).
 const LEVELS = createLevels(); const SURFACE_GRID = OBB_GRID;
 function groundH(x, z, y) { return LEVELS.isSurface() ? surfaceGroundH(x, z, y) : LEVELS.groundAt(x, z, y); }
