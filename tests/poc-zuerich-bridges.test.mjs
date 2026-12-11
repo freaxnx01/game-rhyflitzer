@@ -6,6 +6,8 @@ import { cutPolyline } from '../world.js';
 import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.js';
+import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
+import { bridgeEnds, checkBridgeEnd } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { FIXTURE_GRID, tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import {
   isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges,
@@ -159,6 +161,48 @@ test('parapetWalls_onTheRunOntoTheBank_areLeftOut', () => {
   const [piece] = bridgePieces([road({ tlm: [[0, 8.5], [40, 8.5]] }), bankRoad], dip);
   const walls = parapetWalls(piece, () => -Infinity);
   assert.ok(walls.every((w) => w.ring.every((p) => p[0] >= -0.01)), 'no wall west of the deck end');
+});
+
+// #1544: a measured deck end seats on the bank its road climbs to even when that climb is over the game's 3 m (an end without a
+// measured height keeps the 3 m). As the Lindenhofstrasse end: the street leaves it at 20.5 m and its bank top stands 3.4 m up, 5 m on.
+const bankClimb = (x) => (x < 40 ? 17 : Math.min(23.9, 20.5 + (x - 40) * 0.67));
+const climbRoad = { n: 'Lindenhofstrasse', cls: 'residential', w: 5.5, pts: [[40, 0], [80, 0]] };
+
+test('bridgePieces_measuredEndOverABankClimbing3_4m_seatsOnTheBankTop', () => {
+  const [piece] = bridgePieces([road({ tlm: [[0, 24.6], [40, 24.6]] }), climbRoad], bankClimb);
+  const index = createDeckIndex([piece]);
+  assert.ok(Math.abs(index.surfaceAt(45, 0) - bankClimb(45)) < 0.05, index.surfaceAt(45, 0));
+  assert.ok(piece.runs[1] < piece.len - 4, `runs on ${piece.len - piece.runs[1]} m onto the bank`);
+});
+
+test('bridgePieces_unmeasuredEndOverABankClimbing3_4m_keepsTheGameLimit', () => {
+  const [piece] = bridgePieces([road({ tlm: undefined }), climbRoad], bankClimb);
+  assert.equal(piece.runs[1], piece.len);
+  assert.ok(Math.abs(profileAlong(piece, piece.len) - 20.5) < 0.05, profileAlong(piece, piece.len));
+});
+
+// The ends of one committed tile's road decks, from its own roads and heights (as the patrol sees them on the page).
+function tileBridgeEnds(id) {
+  const tile = JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.json`, import.meta.url)));
+  const terrain = parseZth(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.zth`, import.meta.url)));
+  const at = (x, z) => heightAt(terrain, x, z);
+  return bridgeEnds(resolveBridges(tile.roads, at).pieces, tile.roads, at);
+}
+
+const endOfRoad = (ends, roadId, index) => ends.find((end) => end.piece.road.id === roadId && end.index === index);
+
+test('checkBridgeEnd_lindenhofstrasseOverTheStreet_isNoStep', () => {
+  const end = endOfRoad(tileBridgeEnds('8_4'), 24978194, 1);
+  assert.ok(end, 'the Lindenhofstrasse deck end meets a street');
+  const flag = checkBridgeEnd(end);
+  assert.equal(flag, null, flag && flag.text);
+});
+
+test('checkBridgeEnd_kalkbreitestrasseOverTheStreet_isNoStep', () => {
+  const end = endOfRoad(tileBridgeEnds('5_4'), 5944797, 1);
+  assert.ok(end, 'the Kalkbreitestrasse deck end meets a street');
+  const flag = checkBridgeEnd(end);
+  assert.equal(flag, null, flag && flag.text);
 });
 
 // #1551: the tiler resolves the bridges once over the whole frame and bakes the pieces to JSON; the page rebuilds the same API.
