@@ -196,12 +196,31 @@ test('tracks that meet have one height where they meet', () => {
   assert.ok(joints > 150, `${joints} joints`);
 });
 
+// #1589: under the HB field the Sihl runs in a culvert, so the pipeline leaves it out of the water and no drawn track of the
+// fixture crosses water any more. The seat over water is checked on a second slice with that body (OSM w182078377's outline,
+// level 9.12) laid back in by hand: the real track polylines of the field, with a river across them.
+const SIHL_UNDER_HB = {
+  kind: 'water', name: 'Sihl', level: 9.12,
+  rings: [[[-418.8, -652.9], [-399.2, -645.3], [-389.1, -638.3], [-386.2, -645.3], [-380.0, -657.9], [-370.2, -679.7],
+    [-363.3, -696.9], [-318.0, -815.6], [-329.9, -820.3], [-347.7, -830.3], [-366.5, -840.7], [-372.9, -847.5],
+    [-376.2, -850.9], [-380.1, -840.6], [-387.1, -822.3], [-423.4, -727.7], [-431.2, -708.2], [-439.5, -689.0],
+    [-442.8, -682.0], [-451.4, -663.9], [-439.6, -660.8]]]
+};
+
+function overTheSihl() {
+  const wet = sliceWorld(world);
+  const wetTerrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
+  wet.water = prepareWater({ ...wet, water: [...wet.water, SIHL_UNDER_HB] }, wetTerrain);
+  return { slice: wet, rail: prepareRail(world, wet, wetTerrain) };
+}
+
 test('over the Sihl a track runs level from bank to bank, above the water', () => {
-  const sihl = rail.tracks.filter((track) => track.kind === 'ground' && track.pts.some(([x, z]) => waterLevelAt(slice.water, x, z) !== null));
+  const { slice: wet, rail: wetRail } = overTheSihl();
+  const sihl = wetRail.tracks.filter((track) => track.kind === 'ground' && track.pts.some(([x, z]) => waterLevelAt(wet.water, x, z) !== null));
   assert.ok(sihl.length >= 10, `${sihl.length} drawn tracks cross water`);
   for (const track of sihl) {
     track.pts.forEach(([x, z], i) => {
-      const level = waterLevelAt(slice.water, x, z);
+      const level = waterLevelAt(wet.water, x, z);
       if (level === null) return;
       assert.equal(track.raised[i], true);
       assert.ok(track.ys[i] > level + 1.5, `track ${track.index} is ${track.ys[i] - level} m over the water at ${x}, ${z}`);
@@ -211,6 +230,11 @@ test('over the Sihl a track runs level from bank to bank, above the water', () =
       if (track.raised[i] && track.raised[i - 1]) assert.ok(Math.abs(track.ys[i] - track.ys[i - 1]) <= 0.04 * run + 1e-6, `track ${track.index} steps on its span`);
     }
   }
+});
+
+test('no drawn track of the fixture crosses water: the Sihl under the HB is a culvert', () => {
+  const wet = rail.tracks.filter((track) => track.kind === 'ground' && track.pts.some(([x, z]) => waterLevelAt(slice.water, x, z) !== null));
+  assert.deepEqual(wet.map((track) => track.index), []);
 });
 
 test('a rail bridge carries its track at the measured height, and the tracks on meet it', () => {

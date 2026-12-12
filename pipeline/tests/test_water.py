@@ -179,3 +179,32 @@ def test_sources_name_lgl_only_when_the_terrain_has_it():
     assert Wt.sources({"sources": ["swissALTI3D (c) swisstopo"]}) == ["Water levels: swissALTI3D © swisstopo"]
     assert Wt.sources({"sources": ["swissALTI3D (c) swisstopo", "DGM1 Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (resampled to 8 m)"]}) \
         == ["Water levels: swissALTI3D © swisstopo", Wt.LGL_LEVEL_SOURCE]
+
+
+@pytest.mark.parametrize("tags", [
+    {"natural": "water", "water": "river", "tunnel": "yes", "location": "underground", "layer": "-2"},  # the Sihl under Zürich HB (w182078377)
+    {"natural": "water", "tunnel": "culvert"},
+    {"natural": "water", "covered": "yes"},
+    {"natural": "water", "location": "underground"},
+    {"natural": "water", "location": "indoor"},
+])
+def test_polygons_underground_area_water_is_left_out(tags):
+    """#1589: a piped river is not drawn: the PoC drew the Sihl culvert as a river across the HB track field."""
+    assert Wt.polygons([Area(10, False, tags, shapely.box(0, 0, 100, 100))], [], CLIP) == []
+
+
+@pytest.mark.parametrize("tags", [
+    {"natural": "water", "water": "river", "layer": "-1"},      # open river under a bridge, layer alone says nothing
+    {"natural": "water", "tunnel": "no"},
+    {"natural": "water", "covered": "no"},
+])
+def test_polygons_open_area_water_is_kept(tags):
+    assert len(Wt.polygons([Area(11, False, tags, shapely.box(0, 0, 100, 100))], [], CLIP)) == 1
+
+
+def test_streams_under_a_culvert_area_are_not_masked_by_it():
+    """The culvert area no longer masks centre lines either: an open stream through its outline stays a stream."""
+    culvert = Area(12, False, {"natural": "water", "tunnel": "yes"}, shapely.box(100, 0, 200, 400))
+    brook = Way(13, {"waterway": "stream"}, shapely.LineString([(0, 50), (400, 50)]))
+    out = Wt.streams([culvert], [brook], CLIP)
+    assert len(out) == 1 and out[0]["w"] == 3.0

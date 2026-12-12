@@ -2,7 +2,7 @@
 // browser-only), so the look is asserted here on the numbers and the triangle soup; planemesh.js only turns them into geometry.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, CUB_EYE, COCKPIT, wingStruts } from '../cubshape.js';
+import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles } from '../cubshape.js';
 import { PLANE, CUB } from '../plane.js';
 
 const channels = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -104,8 +104,69 @@ test('COCKPIT_strutsAndWing_frameTheViewWithoutBlockingIt', () => {
     assert.ok(Math.abs(a[2]) >= 0.25 && Math.abs(b[2]) >= 0.25, 'beside the eye, not on the centre line');
     assert.ok(b[1] > CUB_EYE.y, `the upper end ${b[1]} is over the eye`);
   }
-  assert.ok(COCKPIT.wing.y0 > CUB_EYE.y, 'the wing edge is overhead');
+  assert.ok(COCKPIT.wing.y0 > CUB_EYE.y, 'the wing root is overhead');
+  assert.equal(COCKPIT.wing.y0, ROOF, 'the wing root sits on the cabin roof');
+  assert.ok(COCKPIT.wing.z0 >= 0.38, 'the root starts outside the cabin, so the centre stays open');
   assert.ok(COCKPIT.wing.x0 < COCKPIT.panel.x0, 'the wing reaches back over the cabin, it does not start in front of the panel');
+});
+
+// #1866: a low cream panel well under the eye line -- the old one reached to 1.56, 12 cm under the eye, and filled 40% of the picture
+test('COCKPIT_lowPanel_sitsWellUnderTheEye', () => {
+  assert.ok(COCKPIT.coaming.y1 <= 1.42, `the glareshield top ${COCKPIT.coaming.y1}`);
+  assert.ok(COCKPIT.panel.y1 <= 1.38, `the panel face top ${COCKPIT.panel.y1}`);
+  const slope = (CUB_EYE.y - COCKPIT.coaming.y1) / (COCKPIT.coaming.x0 - CUB_EYE.x);
+  assert.ok(slope > 0.25, `more than 14° under the eye line, got ${round3(slope)}`);
+});
+
+// #1866: the roof over the cabin is a window, not a box: nothing opaque between the skylight's ends over the centre line
+test('COCKPIT_skylight_isOpenOverTheCabin', () => {
+  assert.ok(ROOF > CUB_EYE.y + 0.25, `the roof ${ROOF} is a good head's height over the eye`);
+  assert.equal(round3(ROOF), round3(CUB.wingY - WING.t / 2 + ROOF_LIFT));
+  const sky = COCKPIT.skylight;
+  assert.ok(sky.x0 <= -0.7 && sky.x1 >= 0.5, `the pane spans ${sky.x0}..${sky.x1}`);
+  assert.equal(sky.y, ROOF, 'the pane lies in the roof');
+  assert.ok(sky.w / 2 >= 0.37, 'as wide as the cabin');
+  for (const rib of COCKPIT.ribs) assert.ok(Math.abs(rib.z) >= COCKPIT.wing.z0, `a rib at z ${rib.z} hangs over the skylight`);
+  assert.equal(COCKPIT.spars.length, 2, 'a front and a rear spar');
+  for (const [a, b] of COCKPIT.spars) assert.ok(a[1] > ROOF && b[1] > ROOF, 'the spars lie on top of the roof');
+  for (const part of [COCKPIT.cowl, COCKPIT.floor, ...COCKPIT.walls, COCKPIT.panel, COCKPIT.coaming]) {
+    const top = Math.max(part.y1 ?? -Infinity, part.topBack ?? -Infinity, part.topFront ?? -Infinity);
+    assert.ok(top <= ROOF - 0.1, `a cabin part reaches up to ${top}, into the skylight`);
+  }
+});
+
+// #1866: the nose deck stops under the spinner, so the propeller and the landscape stay in sight
+test('COCKPIT_cowl_endsUnderTheSpinner', () => {
+  assert.ok(COCKPIT.cowl.x1 <= CUB.propX, `the cowl ends at ${COCKPIT.cowl.x1}, behind the propeller ${CUB.propX}`);
+  assert.ok(COCKPIT.cowl.topFront < 1.28 + 0.17, 'the spinner shows over the cowl');
+  assert.ok(COCKPIT.cowl.topFront < COCKPIT.cowl.topBack, 'the deck slopes down towards the nose');
+  assert.ok(COCKPIT.cowl.wFront < COCKPIT.cowl.wBack, 'and narrows towards the nose');
+});
+
+test('COCKPIT_fourGauges_onThePanelFace', () => {
+  assert.deepEqual(COCKPIT.gauges.map(g => g.k), ['airspeed', 'altitude', 'rpm', 'compass']);
+});
+
+test('COCKPIT_struts_meetTheLiftedWing', () => {
+  for (const [, b] of COCKPIT.struts) assert.ok(Math.abs(b[1] - (CUB.wingY - 0.08 + ROOF_LIFT)) < 1e-9, `the upper end ${b[1]} meets the lifted wing`);
+});
+
+// #1866: the needle angles, degrees clockwise from 12 o'clock, pure so the scales can be read off without a browser
+test('gaugeAngles_scales_sweep270DegreesAndWrapHonestly', () => {
+  const at = (o) => gaugeAngles({ v: 0, altitude: 0, throttle: 0, th: 0, ...o });
+  assert.equal(at({ v: 0 }).airspeed, -GAUGE.sweep / 2);
+  assert.equal(at({ v: GAUGE.vMax / 3.6 }).airspeed, GAUGE.sweep / 2);
+  assert.equal(at({ v: 100 }).airspeed, GAUGE.sweep / 2, 'past the end the needle stops');
+  assert.equal(at({ altitude: 0 }).altitude, 0);
+  assert.equal(at({ altitude: 250 }).altitude, 90);
+  assert.equal(at({ altitude: 1250 }).altitude, 90, 'one turn per 1000 m');
+  assert.equal(at({ altitude: -250 }).altitude, 270, 'below the datum it wraps the other way');
+  assert.equal(at({ altitude: NaN }).altitude, 0, 'no measured base reads zero, it does not read NaN');
+  assert.ok(Math.abs(at({ throttle: 0 }).rpm - -81) < 1e-9, 'idle 600 rpm');
+  assert.ok(Math.abs(at({ throttle: 1 }).rpm - 99) < 1e-9, 'full 2600 rpm');
+  assert.equal(at({ th: -Math.PI / 2 }).compass, 0, 'flying north the needle points up');
+  assert.equal(at({ th: 0 }).compass, -90, 'flying east north is to the left');
+  assert.equal(at({ th: Math.PI / 2 }).compass, -180, 'flying south north is behind');
 });
 
 test('wingStruts_bothSides_runFromTheBellyOutUnderTheWing', () => {

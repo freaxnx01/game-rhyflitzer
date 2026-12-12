@@ -14,9 +14,9 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views
-import { buildCub, buildRunwayMarks, showCockpit } from './planemesh.js';   // #1430; #1676: showCockpit
-import { CUB_EYE } from './cubshape.js';   // #1676: the pilot's eye in the model frame
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
+import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
+import { CUB_EYE, ROOF, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -1250,7 +1250,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2286,7 +2286,7 @@ function propMeshes(props) {
     mesh.castShadow = true; signs.add(mesh);
     const worldN = list.filter(p => !p.yard).length; if (worldN) window.__mm.counts.props[kind] = worldN;   // #415: the yard's own props are counted apart (counts.yard)
     const solid = PROP_SOLID[kind];
-    if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; }   // #415: knock.js switches the collider off when the prop goes over
+    if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; p.obb.prop = true; }   // #415: knock.js switches the collider off when the prop goes over; #1868: a street prop damages the plane instead of crashing it
     groups[kind] = { mesh, list };
   }
   const modernKinds = {}; for (const p of past) (modernKinds[p.kind] ||= []).push(p);
@@ -5983,7 +5983,7 @@ function stepOnFoot(dt) {
 }
 function footMouse(dx, dy) { const l = footLook(P.th, FOOT.pitch, dx, dy); P.th = l.th; FOOT.pitch = l.pitch; }
 // indoors the walker comes within WALKER.radius of a wall: the outdoor near plane (0.5 m) cut the wall away and showed the street
-const CAM_NEAR = { out: 0.5, indoors: 0.05 };
+const CAM_NEAR = { out: 0.5, indoors: 0.05, cockpit: 0.2 };   // #1866: the Cub's cabin roof is 28 cm over the eye -- at 0.5 it is cut away and a look up shows a hole
 function setCameraNear(near) { if (camera.near === near) return; camera.near = near; camera.updateProjectionMatrix(); }
 function footCamera(dt) { const steady = !FOOT.hover && FOOT.vy === 0 && !LIFT_RIDE.busy; FOOT.eye = easeEye(FOOT.eye, P.y, steady, dt); FOOT.view = easeLook(FOOT.view, P.th, FOOT.pitch, dt); const v = footView(P.x, P.y + FOOT.eye.off, P.z, FOOT.view.th, FOOT.view.pitch, WALKER.eye, CAM.back); camPos.set(...v.eye); camera.position.copy(camPos); camera.lookAt(...v.at); setCameraNear(INT.indoors ? CAM_NEAR.indoors : CAM_NEAR.out); }   // #895: the view trails the body's heading by LOOK_EASE.tau (~40 ms); movement and aim keep the undamped P.th
 // #100: pontoon bridge (U). Rules in pontoon.js; here the world adapters, the key, the step and the hooks (meshes: buildPontoonMeshes below)
@@ -6642,6 +6642,7 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
@@ -8865,7 +8866,7 @@ function planeNear() {
   return d <= PLANE_CFG.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s); }
-function planeToStand() { PLANE.st = planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; syncPlaneP(); }
+function planeToStand() { PLANE.st = planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 function boardPlane() {
   if (!planeNear()) return;
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
@@ -8877,7 +8878,7 @@ function boardPlane() {
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
   if (!PLANE.on) return;
-  showCockpit(PLANE.group, false); camera.up.set(0, 1, 0);   // #1676: the Cub whole again and the horizon level, whatever view was on
+  showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
@@ -8895,17 +8896,28 @@ function stepPlaneMode(dt) {
   const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z));
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
-    PLANE.last = touchdown(s, onStrip(s.x, s.z));
+    // #1868: the strip, or any road wide enough for the heading the plane came down with
+    PLANE.last = touchdown(s, onStrip(s.x, s.z) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th));
     if (PLANE.last === 'crash') { planeCrash(); return; }
     if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
   }
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
-  if (planeHits(WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
-    if (!s.ground || s.v > 8) { planeCrash(); return; }
-    PLANE.st = { ...s, x: prev.x, z: prev.z, v: 0 };   // a slow nudge on the ground just stops
+  PLANE.hitT = Math.max(0, PLANE.hitT - dt);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y);
+  if (hit) {
+    if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
+    if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula
+      const strength = impactStrength(s.v);
+      PLANE.dmg = Math.min(1, PLANE.dmg + hitDamage(s.v)); PLANE.hitT = PLANE_CFG.hitCooldown;
+      if (strength > 0) SFX.crash(strength);
+    }
+    if (PLANE.dmg >= 1) { planeCrash(); return; }
+    PLANE.st = { ...s, x: prev.x, z: prev.z, v: s.ground ? 0 : s.v / 2 };   // a road obstacle stops the roll, or halves the flight
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
   syncPlaneP(); PLANE.group.userData.prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);
+  const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }));
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
@@ -8921,11 +8933,26 @@ window.__mm.planePose = (o) => {
 };
 window.__mm.plane = () => {
   const s = PLANE.st || planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)), g = PLANE.group;
-  let shown = !!g, calls = 0; for (let o = g; o && shown; o = o.parent) shown = o.visible;
-  if (g) g.traverse(o => { if (o.isMesh && o.visible) calls++; });
+  let shown = !!g; for (let o = g; o && shown; o = o.parent) shown = o.visible;
+  const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
-    view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible };   // #1676: the view C last picked and whether the cabin is drawn
+    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
+    view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    gauges: g ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
+};
+// the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
+function drawnMeshes(o) {
+  if (!o.visible) return 0;
+  return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
+}
+// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail and the
+// cowl's end as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+window.__mm.cockpitNdc = () => {
+  const g = PLANE.group;
+  if (!g) return null;
+  g.updateMatrixWorld(true);
+  const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
+  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36) };
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));
@@ -9872,7 +9899,8 @@ function updateNaviPanel() {
   el.style.opacity = FLY.on ? 0.4 : 1;   // in the helicopter the Navi stops counting (stepNavi), so the panel is dimmed
 }
 const DMG_FMT = new Intl.NumberFormat(navigator.language, { style: 'percent' });
-function showDamage() { const pct = Math.round(P.dmg * 100); if (pct === HUD.dmgPct) return; HUD.dmgPct = pct; $('dmg').firstElementChild.style.width = pct + '%'; $('dmg').classList.toggle('crit', pct >= 75); $('dmg').setAttribute('aria-valuenow', String(pct)); $('dmgpct').textContent = DMG_FMT.format(pct / 100); }
+// #1868: the plane's own damage while boarded, the car's again after getting out
+function showDamage() { const pct = Math.round((PLANE.on ? PLANE.dmg : P.dmg) * 100); if (pct === HUD.dmgPct) return; HUD.dmgPct = pct; $('dmg').firstElementChild.style.width = pct + '%'; $('dmg').classList.toggle('crit', pct >= 75); $('dmg').setAttribute('aria-valuenow', String(pct)); $('dmgpct').textContent = DMG_FMT.format(pct / 100); }
 // #270: applies the shared lamp state (#270 head/tail, #271 hazard, #230 brake) to the compact's shared materials and the DeLorean's
 // local lamp materials, and drives the blinker boxes + HUD arrows. Called from hud() every frame, where the blinker block used to live.
 function applyLamps() { const flashOn = Math.floor(simNow() / 350) % 2 === 0; const s = lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn }); carMats.lampHead.emissiveIntensity = s.headLevel; carMats.lampTail.emissiveIntensity = s.tailLevel; for (const m of GLTF_LAMPS.head) m.emissiveIntensity = s.headLevel; for (const m of GLTF_LAMPS.tail) m.emissiveIntensity = s.tailLevel; for (const l of LOCAL_LAMPS) { l.head.color.setHex(0xfff6d0).multiplyScalar(s.headLevel / LAMP.head.off); l.tail.color.setHex(0xe0322d).multiplyScalar(s.tailLevel / LAMP.tail.off); } $('blL').className = s.left ? 'on' : ''; $('blR').className = s.right ? 'on' : ''; BLINK.left.visible = s.left; BLINK.right.visible = s.right; }

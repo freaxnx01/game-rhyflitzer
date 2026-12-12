@@ -129,8 +129,15 @@ function roadWetMasks(field, drainage = 0.0) {
 function createRoadSurfaceMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
 
-  const cAsphaltDark = color(0x3f4145);
-  const cAsphaltLight = color(0x6b6d71);
+  // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
+  // gets no sun, only the cool sky -- the baked sky environment and the hemisphere light -- and a blue-leaning albedo
+  // under that light turned the carriageway blue.
+  const cAsphaltDark = color(0x3a3732);
+  const cAsphaltLight = color(0x5e5953);
+  // The canyon bounce (see emissiveNode): the hemisphere light's warm ground colour, at the share of the road's own
+  // brightness a sunlit front sends back down. It stays well under the sunlight, so a lit road hardly notices it.
+  const cCanyonBounce = color(0xc88a62);
+  const CANYON_FILL = 0.08;
 
   const pixelSize = length(fwidth(positionWorld.xz));
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
@@ -187,11 +194,15 @@ function createRoadSurfaceMaterial() {
     return bumpNormal(swell.add(grit).mul(float(1.0).sub(puddle)));
   })();
 
-  // The sky the standing water mirrors, as a cheap base under the screen-space reflection
+  // The sky the standing water mirrors, as a cheap base under the screen-space reflection, plus the warm light the
+  // sunlit fronts of a street bounce back down onto it (#1577): there is no global illumination, so without this the
+  // shaded half of a canyon is lit by the blue sky alone. uCanyonBounce is each preset's own measure of it, the colour
+  // the terracotta / limestone of the presets' hemiGround.
   mat.emissiveNode = Fn(() => {
     const roadFresnel = pow(clamp(float(1.0).sub(abs(viewDir.y)), 0.0, 1.0), 2.3);
     const skyMirror = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, 0.40).mul(0.10);
-    return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07);
+    const canyonBounce = cCanyonBounce.mul(cityUniforms.uCanyonBounce).mul(CANYON_FILL);
+    return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07).add(canyonBounce);
   })();
 
   return mat;

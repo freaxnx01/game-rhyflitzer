@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, COCKPIT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -100,20 +100,70 @@ function propeller() {
   return merged([box(-0.03, 0.03, -CUB.propR, CUB.propR, 0.13), spinner]);
 }
 
-// #1676: what the cockpit view puts around the eye, one vertex-coloured mesh: the dark panel with two blind dials and its
-// coaming, the cabin frame and the wing's edge in the airframe's yellow, the struts in metal grey. The hull itself stays
-// hidden in that view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin.
-function cockpit() {
-  const { panel, coaming, wing, gauges, bars, struts, barR } = COCKPIT;
-  const disc = (g) => { const c = new THREE.CylinderGeometry(g.r, g.r, 0.012, 12); c.rotateZ(Math.PI / 2); c.translate(g.x, g.y, g.z); return c; };
+// an axis-aligned box from its x, y and z ranges -- box() centres its width on the centre line, this one does not
+const slab = ({ x0, x1, y0, y1, z0, z1 }) => box(x0, x1, y0, y1, Math.abs(z1 - z0)).translate(0, 0, (z0 + z1) / 2);
+// a disc facing the pilot (its axis along x), from its x range and radius
+function disc(x0, x1, r, y, z) {
+  const g = new THREE.CylinderGeometry(r, r, x1 - x0, 20);
+  g.rotateZ(Math.PI / 2); g.translate((x0 + x1) / 2, y, z);
+  return g;
+}
+// #1866: the nose deck -- a box whose front face is pulled down to topFront and in to wFront, the way halfPanel pulls a wing tip
+function cowling({ x0, x1, y0, topBack, topFront, wBack, wFront }) {
+  const g = box(x0, x1, y0, topBack, wBack), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) < (x0 + x1) / 2) continue;                        // only the front end moves
+    if (p.getY(i) > (y0 + topBack) / 2) p.setY(i, topFront);        // the deck slopes down towards the spinner
+    p.setZ(i, Math.sign(p.getZ(i)) * wFront / 2);                   // and narrows with it
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// #1866: one gauge's static parts -- the metal bezel, the dark face a hair in front of it and eight white ticks round the rim
+function gaugeFace(g) {
+  const ticks = [];
+  for (let k = 0; k < 8; k++) {
+    const t = box(-0.002, 0.002, 0.052, 0.064, 0.004);
+    t.rotateX(k * Math.PI / 4); t.translate(g.x - 0.005, g.y, g.z);
+    ticks.push(painted(t, COCKPIT_PAINT.tick));
+  }
+  return [painted(disc(g.x, g.x + 0.01, g.r + 0.01, g.y, g.z), PAINT.metal),
+    painted(disc(g.x - 0.006, g.x + 0.006, g.r, g.y, g.z), COCKPIT_PAINT.dial), ...ticks];
+}
+
+// #1676, #1866: what the cockpit view puts around the eye, one vertex-coloured mesh. The hull itself stays hidden in that
+// view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin: the low cream
+// panel with its four dials and the black glareshield, the yellow nose deck out to the spinner, the floor and the fabric
+// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight.
+function cockpitCabin() {
+  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR } = COCKPIT;
   return merged([
-    painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), PAINT.prop),
-    painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), PAINT.prop),
-    ...gauges.map(g => painted(disc(g), PAINT.metal)),
+    painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), COCKPIT_PAINT.panel),
+    painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), COCKPIT_PAINT.dark),
+    painted(cowling(cowl), PAINT.yellow),
+    painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), COCKPIT_PAINT.dark),
+    ...walls.map(w => painted(slab(w), COCKPIT_PAINT.fabric)),
+    ...[-1, 1].map(s => painted(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 }), PAINT.yellow)),
+    ...ribs.map(r => painted(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z), COCKPIT_PAINT.rib)),
+    ...spars.map(([a, b]) => painted(bar(a, b, 0.03), PAINT.metal)),
     ...bars.map(([a, b]) => painted(bar(a, b, barR), PAINT.yellow)),
-    painted(box(wing.x0, wing.x1, wing.y0, wing.y1, wing.w), PAINT.yellow),
+    ...gauges.flatMap(gaugeFace),
     ...struts.map(([a, b]) => painted(bar(a, b, 0.035), PAINT.metal)),
   ]);
+}
+// #1866: the skylight's pane, 1 cm thick in the roof -- tinted so the wing and the sky read as seen through a window
+function cockpitGlass() {
+  const { x0, x1, y, w } = COCKPIT.skylight;
+  return new THREE.Mesh(box(x0, x1, y - 0.005, y + 0.005, w),
+    new THREE.MeshStandardMaterial({ color: COCKPIT_PAINT.glass, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));
+}
+// #1866: one gauge's needle, its own unlit mesh pivoting on the hub -- at rotation 0 it points to 12 o'clock
+function needle(g) {
+  const geo = new THREE.BoxGeometry(0.004, 0.06, 0.006);
+  geo.translate(0, 0.03, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: g.k === 'compass' ? COCKPIT_PAINT.north : COCKPIT_PAINT.needle }));
+  m.position.set(g.x - 0.01, g.y, g.z);
+  return m;
 }
 
 export function buildCub() {
@@ -126,12 +176,15 @@ export function buildCub() {
   const prop = new THREE.Mesh(propeller(), mat({ color: PAINT.prop }));
   prop.position.set(CUB.propX, HUB_Y, 0);
   for (const m of [frame, glassMesh, metalMesh, tyreMesh, prop]) { m.castShadow = true; g.add(m); }
-  const inside = new THREE.Mesh(cockpit(), mat({ vertexColors: true }));   // #1676: drawn only in the cockpit view, in place of the exterior
+  const inside = new THREE.Group();   // #1676: drawn only in the cockpit view, in place of the exterior
+  const needles = Object.fromEntries(COCKPIT.gauges.map(gauge => [gauge.k, needle(gauge)]));   // #1866: one per gauge, turned by tickCockpit
+  inside.add(new THREE.Mesh(cockpitCabin(), mat({ vertexColors: true })), cockpitGlass(), ...Object.values(needles));
   inside.visible = false;
   g.add(inside);
   g.rotation.order = 'YZX';   // heading, then pitch, then roll in the plane's own frame
   g.userData.prop = prop;
   g.userData.cockpit = inside;
+  g.userData.needles = needles;
   g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh];   // the propeller stays in sight from the seat
   return g;
 }
@@ -141,6 +194,13 @@ export function showCockpit(group, on) {
   if (!group || !group.userData.cockpit) return;
   group.userData.cockpit.visible = on;
   for (const m of group.userData.exterior) m.visible = !on;
+}
+
+// #1866: the gauge needles for this step, degrees clockwise from 12 o'clock (gaugeAngles); a group without needles is a no-op
+export function tickCockpit(group, angles) {
+  const needles = group?.userData.needles;
+  if (!needles) return;
+  for (const [k, mesh] of Object.entries(needles)) mesh.rotation.x = angles[k] * Math.PI / 180;
 }
 
 // the mown strip (30 m wide, sampled every 10 m on the terrain): one lane per 2.5 m with its own vertex shade, so the mowing
