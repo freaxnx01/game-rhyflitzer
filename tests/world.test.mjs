@@ -6,7 +6,7 @@ import { borderCrossing, BORDER } from '../holzbruecke.js';
 import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
-import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
+import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
 
 test('grid finds segments near a point only', () => {
   const g = makeGrid(32);
@@ -1692,6 +1692,43 @@ test('meshLift spends lookups by area, not by the longest side, so a sliver stay
   const fat = [[0, 0], [30, 0], [0, 30]];
   calls = 0; meshLift(fat, [[0, 1, 2]], [0, 0, 0], bump);
   assert.ok(calls > 40, `${calls} lookups`);                                   // a real triangle still gets a real lattice
+});
+
+test('refineDraped leaves a triangle on a plane alone', () => {
+  const pts = [[0, 0], [48, 0], [0, 48]], plane = ([x, z]) => 0.1 * x - 0.05 * z;
+  assert.deepEqual(refineDraped(pts, [[0, 1, 2]], plane, 0.3, 8, 4).tris, [[0, 1, 2]]);
+});
+
+test('refineDraped splits over a trough until the plane is within tol or the edges are short', () => {
+  const pts = [[0, 0], [48, 0], [48, 48], [0, 48]], tris = [[0, 1, 2], [0, 2, 3]];
+  const trough = ([x]) => Math.abs(x - 24) < 12 ? -(1 + Math.cos(Math.PI * (x - 24) / 12)) / 2 : 0;   // 1 m deep, 24 m wide, along z
+  const r = refineDraped(pts, tris, trough, 0.3, 8, 4);
+  assert.ok(r.tris.length > 2);
+  let area = 0; for (const [a, b, c] of r.tris) {
+    const [A, B, C] = [r.pts[a], r.pts[b], r.pts[c]], s = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+    assert.ok(s > 0, 'winding kept'); area += s / 2;
+    const long = Math.max(...[[A, B], [B, C], [C, A]].map(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+    const tri = [A[0], trough(A), A[1], B[0], trough(B), B[1], C[0], trough(C), C[1]];
+    let dev = 0; for (let u = 0; u <= 1; u += 0.1) for (let v = 0; u + v <= 1; v += 0.1) {
+      const x = A[0] + u * (B[0] - A[0]) + v * (C[0] - A[0]), z = A[1] + u * (B[1] - A[1]) + v * (C[1] - A[1]);
+      const d = trisHeightAt(tri, x, z); if (d !== -Infinity) dev = Math.max(dev, Math.abs(trough([x, z]) - d));
+    }
+    assert.ok(dev <= 0.3 + 0.1 || long <= 8, `dev ${dev} long ${long}`);   // 0.1: the 4 m lattice vs this finer one
+  }
+  assert.ok(Math.abs(area - 48 * 48) < 1e-6);
+});
+
+test('refineDraped leaves no vertex inside another triangle edge (no cracks)', () => {
+  const pts = [[0, 0], [48, 0], [48, 48], [0, 48]];
+  const bump = ([x, z]) => Math.max(0, 2 - Math.hypot(x - 10, z - 30) / 3);
+  const { pts: P, tris } = refineDraped(pts, [[0, 1, 2], [0, 2, 3]], bump, 0.3, 8, 4);
+  const used = new Set(tris.flat());
+  for (const [a, b, c] of tris) for (const [p, q] of [[a, b], [b, c], [c, a]]) for (const k of used) {
+    if (k === p || k === q) continue;
+    const [px, pz] = P[p], [qx, qz] = P[q], [kx, kz] = P[k], L = Math.hypot(qx - px, qz - pz);
+    const cross = Math.abs((qx - px) * (kz - pz) - (qz - pz) * (kx - px)) / L, t = ((kx - px) * (qx - px) + (kz - pz) * (qz - pz)) / (L * L);
+    assert.ok(!(cross < 1e-9 && t > 1e-9 && t < 1 - 1e-9), `vertex ${k} on edge ${p}-${q}`);
+  }
 });
 
 test('layoutFromWorld carries fields and defaults to none', () => {
