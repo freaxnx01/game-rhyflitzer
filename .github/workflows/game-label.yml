@@ -2,10 +2,10 @@ name: Game label
 
 # Two games live in this repo: Hochrhein (repo root) and the Zürich PoC (poc/webgpu-zuerich).
 # Every PR and issue gets game:hochrhein and/or game:zuerich, so reports (/whats-live, /queue) can filter by game.
-# PRs: by changed paths, the same split as the release.json files. Issues: by title (Zürich/Zuerich -> zuerich).
+# PRs (pull_request: pull_request_target failed at startup here): by changed paths, the same split as the release.json files. Issues: by title (Zürich/Zuerich -> zuerich).
 # Labels are only added, never removed: a label set by hand stays.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
   issues:
     types: [opened, reopened, edited]
@@ -25,7 +25,7 @@ jobs:
       REPO: ${{ github.repository }}
     steps:
       - name: Label a pull request by its changed paths
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         env:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
