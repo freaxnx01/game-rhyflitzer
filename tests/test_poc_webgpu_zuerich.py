@@ -581,7 +581,7 @@ def test_drive_keys_move_the_car(poc_page, key):
 
 # #1590: the two carriageways of the Ulmbergtunnel, driven from 15 m before one portal to 15 m past the other.
 TUNNEL_LEAD = 15
-DRIVING_DONE = "() => window.__poc.state().driving === false"
+TUNNEL_DRIVE_TIMEOUT = 300   # s: the drive is 290 m at eight times real time, a few seconds on the GPU browser
 
 
 def ulmberg_carriageways():
@@ -614,12 +614,18 @@ def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
         poc_page.evaluate("() => window.__poc.waitTiles()")
         snaps_before = len(poc_page.evaluate("() => window.__poc.driveSnaps()"))
         poc_page.evaluate("([pts, warp]) => window.__poc.drive(pts, warp)", [route, 8])
-        # inside the tube on the way: polled while the car drives, so it is caught at some sample
-        poc_page.wait_for_function("() => window.__poc.state().inTunnel", polling=250, timeout=300000)
-        poc_page.wait_for_function(DRIVING_DONE, polling=500, timeout=300000)
-        position = poc_page.evaluate("window.__poc.state().position")
+        in_tunnel = False
+        deadline = time.time() + TUNNEL_DRIVE_TIMEOUT
+        while time.time() < deadline:
+            state = poc_page.evaluate("window.__poc.state()")
+            in_tunnel = in_tunnel or state["inTunnel"]
+            if not state["driving"]:
+                break
+            time.sleep(1)
+        assert in_tunnel, f"never inside the tube, last at {state['position']}"
+        assert not state["driving"], f"still driving after {TUNNEL_DRIVE_TIMEOUT} s, at {state['position']}"
         # the autopilot is done 3 m before the route's end and the car rolls on a little: it stands past the far portal
-        gap = math.hypot(position["x"] - target[0], position["z"] - target[1])
+        gap = math.hypot(state["position"]["x"] - target[0], state["position"]["z"] - target[1])
         assert gap <= 8, f"stopped {gap} m short of the end of the route, {TUNNEL_LEAD} m past the far portal"
         snaps = poc_page.evaluate("() => window.__poc.driveSnaps()")[snaps_before:]
         assert [snap for snap in snaps if snap["reason"] in ("stuck", "lost")] == [], snaps
