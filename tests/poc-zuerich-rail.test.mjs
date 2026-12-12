@@ -1,6 +1,6 @@
-// #1553: the Zürich PoC's railway -- which tracks of world.json run underground (the data has no tunnel flag), how a track is
-// seated on the drawn terrain, on a span over water and on a rail bridge, and the geometry drawn along it: one merged ballast
-// bed, sleepers and two rails. Real polylines from the world file throughout.
+// #1553: the Zürich PoC's railway -- which tracks of world.json run underground (#1590: the tunnels of swissTLM3D say which,
+// data/tunnels.json), how a track is seated on the drawn terrain, on a span over water and on a rail bridge, and the geometry
+// drawn along it: one merged ballast bed, sleepers and two rails. Real polylines from the world file throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,16 +13,18 @@ import { prepareWater, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-wat
 import { buildRailTile, railTileSteps } from '../poc/webgpu-zuerich/js/zuerich-rail-mesh.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 import {
-  TRACK, sideShare, undergroundRail, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
+  TRACK, sideShare, tunnelRail, TUNNEL_SHARE, prepareRail, sleeperSpots, railStrips, bedSurface, deckSlabs, railHeads, chunkSpots, chunkSurface, chunkInReach, cutRail,
   RAIL_PIECE
 } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
+const tunnels = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/tunnels.json', import.meta.url))).tunnels;
 const slice = sliceWorld(world);
 slice.water = prepareWater(slice, terrain);
 const ground = (x, z) => heightAt(terrain, x, z);
-const rail = prepareRail(world, slice, terrain);
+const rail = prepareRail(world, slice, terrain, tunnels);
 const trackOf = (index) => rail.tracks.find((track) => track.kind === 'ground' && track.index === index);
 
 // A line across the HB track field, 330 m west of the station hall, square to the tracks.
@@ -83,43 +85,46 @@ test('world.json: every track of the HB field is its own polyline; the two it ho
   });
 });
 
-test('undergroundRail: a track that crosses a ground-level road is underground, the road stays on top', () => {
-  const tracks = [[[0, 0], [400, 0]], [[0, 20], [400, 20]]];
-  const roads = [{ pts: [[50, -10], [50, 10]], bridge: false, layer: 0 }, { pts: [[60, 10], [60, 30]], bridge: true, layer: 1 }];
-  const under = undergroundRail(tracks, { roads, buildings: [], water: [] });
-  assert.equal(under.get(0), 'road');
-  assert.equal(under.has(1), false, 'a road bridge over a track leaves it in the open');
-});
-
-test('undergroundRail: a track with a third of its length under houses or water is underground', () => {
-  const tracks = [[[0, 0], [300, 0]], [[0, 50], [300, 50]], [[0, 100], [300, 100]], [[0, 150], [300, 150]]];
-  const buildings = [{ ring: [[10, -5], [120, -5], [120, 5], [10, 5]] }, { ring: [[10, 95], [80, 95], [80, 105], [10, 105]] }];
-  const water = [{ rings: [[[20, 40], [130, 40], [130, 60], [20, 60]]] }, { rings: [[[280, 140], [320, 140], [320, 160], [280, 160]]] }];
-  const under = undergroundRail(tracks, { roads: [], buildings, water });
-  assert.equal(under.get(0), 'covered');
-  assert.equal(under.get(1), 'covered');
-  assert.equal(under.has(2), false, 'a shed over less than a third of a track does not bury it');
-  assert.equal(under.get(3), 'covered', 'a track that ends in open water runs under it: a bridge would be its own polyline');
-});
-
-test('undergroundRail: a short run with no way into the open is underground, a long one between two tunnels is not', () => {
-  const roadAt = (x) => ({ pts: [[x, -5], [x, 5]], bridge: false, layer: 0 });
+// #1590: the tunnels of swissTLM3D decide, not the #1553 heuristic (what lies on top of a track).
+test('tunnelRail_syntheticTube_hidesTheTrackThatRunsAlongIt', () => {
+  const tube = createTunnelIndex([{ kind: 'rail', name: 'T', w: 5, pts: [[0, 0, 10], [200, 0, 10]], portals: [true, true] }]);
   const tracks = [
-    [[0, 0], [50, 0]],        // 0: under a road
-    [[50, 0], [150, 0]],      // 1: joins 0 and 2 only, 100 m
-    [[150, 0], [250, 0]],     // 2: under a road
-    [[250, 0], [300, 0]],     // 3: joins 2 and 4 ...
-    [[300, 0], [700, 0]],     // 4: ... 450 m together, closed in by 2 and 6: a station in the open between two tunnels
-    [[0, 0], [-40, 0]],       // 5: a dead end off 0
-    [[700, 0], [800, 0]],     // 6: under a road
-    [[0, 500], [30, 500]],    // 7: a stray piece that joins nothing
-    [[0, 600], [60, 600]],    // 8: a short track, but a rail bridge leads on from it
-    [[1100, 0], [1125, 0]]    // 9: a short track that leaves the slice
+    [[0, 0], [200, 0]],       // 0: the track in the tube
+    [[0, 0], [100, 0]],       // 1: the first half of it, still underground
+    [[0, 0], [400, 0]],       // 2: half of it in the tube, half on out: at the share, underground
+    [[0, 0], [600, 0]],       // 3: a third of it in the tube: a surface track
+    [[100, -100], [100, 100]] // 4: a track across the tube, not along it: a surface track
   ];
-  const open = [[[60, 600], [90, 600]]];
-  const under = undergroundRail(tracks, { roads: [roadAt(10), roadAt(210), roadAt(750)], buildings: [], water: [], open });
-  assert.deepEqual([...under.keys()].sort((a, b) => a - b), [0, 1, 2, 5, 6, 7]);
-  for (const index of [1, 5, 7]) assert.equal(under.get(index), 'link');
+  const under = tunnelRail(tracks, tube);
+  assert.deepEqual([...under.keys()].sort((a, b) => a - b), [0, 1, 2]);
+  for (const index of under.keys()) assert.equal(under.get(index), 'tunnel');
+});
+
+test('tunnelRail_fixture_hidesTracksInTlmTunnels', () => {
+  const index = createTunnelIndex(tunnels);
+  const lines = world.rail.map((pts) => (pts.length >= 2 ? pts : null));
+  const under = tunnelRail(lines, index);
+  assert.equal(under.size, 110, 'the tracks of the fixture frame that run in a TLM rail tunnel');
+  const shareOf = (i) => index.undergroundShare(world.rail[i], 'rail');
+  for (const i of under.keys()) assert.ok(shareOf(i) >= TUNNEL_SHARE, `track ${i} is hidden at share ${shareOf(i)}`);
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i] || under.has(i)) continue;
+    assert.ok(shareOf(i) < TUNNEL_SHARE, `track ${i} is drawn at share ${shareOf(i)}`);
+  }
+});
+
+test('prepareRail_reportsTunnelReason', () => {
+  assert.deepEqual(Object.keys(rail.stats.reasons), ['tunnel']);
+  assert.equal(rail.stats.reasons.tunnel, rail.underground.size);
+  assert.equal(rail.stats.underground, 110);
+  assert.equal(rail.stats.drawn, 273);
+  for (const reason of rail.underground.values()) assert.equal(reason, 'tunnel');
+});
+
+test('prepareRail_withoutTunnelData_drawsEveryTrack', () => {
+  const plain = prepareRail(world, slice, terrain);
+  assert.equal(plain.underground.size, 0);
+  assert.equal(plain.stats.reasons.tunnel, 0);
 });
 
 test('the tracks left out: the S-Bahn and SZU tunnels, not the terminus tracks', () => {
@@ -130,10 +135,10 @@ test('the tracks left out: the S-Bahn and SZU tunnels, not the terminus tracks',
     assert.ok(hits.length > 0);
     for (const hit of hits) assert.ok(rail.underground.has(hit.index), `polyline ${hit.index} at ${x}, ${z} is drawn`);
   }
-  // the terminus tracks west of the hall, on the field cut
+  // The terminus tracks west of the hall, on the field cut: 13 of the 23 polylines that cross it are drawn. The other ten run
+  // in a tube of the TLM data for more than half their length -- the Löwenstrasse and Museumstrasse tunnels start under the field.
   const drawnOnCut = rail.tracks.filter((track) => cutsOf(track.pts).length > 0);
-  assert.ok(drawnOnCut.length >= 15, `only ${drawnOnCut.length} drawn tracks cross the field cut`);
-  assert.ok(rail.underground.size >= 40 && rail.underground.size <= 110, `${rail.underground.size} polylines left out`);
+  assert.equal(drawnOnCut.length, 13, `${drawnOnCut.length} drawn tracks cross the field cut`);
   assert.equal(rail.stats.drawn + rail.stats.underground + rail.stats.duplicates, world.rail.length);
 });
 
@@ -214,7 +219,7 @@ function overTheSihl() {
   const wet = sliceWorld(world);
   const wetTerrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
   wet.water = prepareWater({ ...wet, water: [...wet.water, SIHL_UNDER_HB] }, wetTerrain);
-  return { slice: wet, rail: prepareRail(world, wet, wetTerrain) };
+  return { slice: wet, rail: prepareRail(world, wet, wetTerrain, tunnels) };
 }
 
 test('over the Sihl a track runs level from bank to bank, above the water', () => {
@@ -433,7 +438,7 @@ test('chunkSurface: the triangles are the same, sorted by cell, each chunk with 
   const strips = { positions: [], indices: [] };
   for (const track of rail.tracks) railStrips(track, strips);
   const chunks = chunkSurface(strips, TRACK.bedChunk);
-  assert.ok(chunks.length > 20 && chunks.length < 150, `${chunks.length} chunks`);
+  assert.ok(chunks.length > 15 && chunks.length < 150, `${chunks.length} chunks`);   // #1590: 19, the drawn network of the tunnel data
   assert.equal(new Set(chunks.map((chunk) => chunk.cell)).size, chunks.length);
   assert.equal(chunks.reduce((sum, chunk) => sum + chunk.indices.length, 0), strips.indices.length);
   const key = (p, i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]].join(',');
@@ -630,6 +635,20 @@ test('railTile_materialsFromCache', () => {
   for (const key of after) assert.match(key, /^detail:rail\//);
   buildTileOf(second, materials);
   assert.deepEqual([...materials.keys].sort(), [...after].sort());
+});
+
+// #1590: the committed tiles were cut before the tunnels were known, so the builder applies the rail rule again to what it
+// loads: a track of the tile that runs in a tube is not built, the ones beside it are.
+test('railTile_trackInATunnel_isNotBuilt', () => {
+  const id = [...cut.keys()].reduce((best, key) => (cut.get(key).tracks.length > cut.get(best).tracks.length ? key : best));
+  const tileRail = cut.get(id);
+  const track = tileRail.tracks.find((piece) => piece.kind === 'ground');
+  const tube = { kind: 'rail', name: 'Prüftunnel', w: 5, portals: [true, true], pts: track.pts.map(([x, z], i) => [x, z, track.ys[i]]) };
+  const [i, j] = id.split('_').map(Number);
+  const inTunnel = buildRailTile(tileRail, { heightAt: ground, tunnels: createTunnelIndex([tube]) }, stubCache(), j * FIXTURE_GRID.cols + i, tileBoxOf(id), fakeLib);
+  const open = buildTileOf(id);
+  assert.ok(sleeperSpots(track).length > 0);
+  assert.equal(inTunnel.userData.stats.sleepers, open.userData.stats.sleepers - sleeperSpots(track).length);
 });
 
 // #1551 Task 20b: the HB track field took 126 ms in one step in the browser (the whole bed meshed and its normals computed at

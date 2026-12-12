@@ -29,7 +29,7 @@ const freshTerrain = () => parseMmh(read('terrain.mmh'));
 const inputs = (over = {}) => ({
   world, terrain: freshTerrain(), gwr: readJson('gwr.json'), parks: readJson('parks.json'), stations: readJson('stations.json'),
   districts: readJson('districts.json'), places: [], facadeParams: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))),
-  meta: readJson('meta.json'), ...over
+  meta: readJson('meta.json'), tunnels: readJson('tunnels.json').tunnels, ...over
 });
 
 const out = cutWorld(inputs(), FIXTURE_GRID, { landmarks: LANDMARKS });
@@ -214,7 +214,8 @@ test('far_oneBoxPerBuilding', () => {
 });
 
 test('cut_railPerTileSumsToWhole', () => {
-  const rail = prepareRail(world, { water: levelled }, carved);
+  const rail = prepareRail(world, { water: levelled }, carved, readJson('tunnels.json').tunnels);
+  assert.equal(rail.stats.underground, 110);   // #1590: the tracks in a TLM rail tunnel are not cut into the tiles
   const sum = (key) => Object.values(out.index.tiles).reduce((total, tile) => total + tile[key], 0);
   assert.equal(rail.stats.bridges, 2);
   assert.equal(sum('railBridges'), rail.stats.bridges);
@@ -319,7 +320,7 @@ test('cli_fixture_writesEveryFile', () => {
       '--world', fixture('world.json'), '--terrain', fixture('terrain.mmh'), '--gwr', fixture('gwr.json'),
       '--parks', fixture('parks.json'), '--stations', fixture('stations.json'), '--districts', fixture('districts.json'),
       '--places', emptyPlaces, '--facade-params', poc('data/facade-params.json'), '--meta', fixture('meta.json'),
-      '--out', outDir, '--fixture-grid'], { encoding: 'utf8' });
+      '--tunnels', fixture('tunnels.json'), '--out', outDir, '--fixture-grid'], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     for (const name of ['index.json', 'global.json', 'far.json', 'jump.json', 'map.json', 'meta.json']) JSON.parse(fs.readFileSync(path.join(outDir, name)));
     assert.ok(fs.statSync(path.join(outDir, 'coarse.zth')).size > 0);

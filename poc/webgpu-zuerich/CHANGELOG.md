@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-12 15:55` Die **Tunnel** der Stadt stehen jetzt gestrichelt auf der **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) — Strassentunnel grau, Bahntunnel dunkel —, und die **Patrouille** meldet eine Strasse oder ein Gleis, das im Tunnel gezeichnet ist.
+  - en: The city's **tunnels** now show **dashed on the map** (<kbd>M</kbd>, <kbd>Tab</kbd>) — road tunnels grey, rail tunnels dark — and the **patrol** reports a road or a track that is drawn inside a tunnel.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
   - en: Click the **version number** to see **what's new** in the latest versions.
 - `2026-12-12 10:40` Under the **Hardbrücke** the bridge now stands on rows of **upright square columns** instead of wide tilted wall slabs, and the **stairs** down to the bank are plain steps again — no more giant leaning panels hanging off the deck.
@@ -28,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-12 15:55` Die **Gleise im Tunnel** verschwinden jetzt nach den **Tunneldaten** von swissTLM3D statt nach einer Schätzung: die S-Bahn-Tunnel bleiben unsichtbar, und kein Gleis liegt mehr über einem Tunnel im Gelände.
+  - en: **Tracks in a tunnel** are now hidden from swissTLM3D's **tunnel data** instead of a guess: the S-Bahn tunnels stay out of sight, and no track is left lying over a tunnel on the hillside.
 - `2026-12-12 15:02` Ein **Tunnel** ist jetzt **zu sehen**: Das Gelände **öffnet sich vor dem Portal**, statt es zuzudecken, jedes Portal hat eine **Stirnmauer** aus Beton, und in einem Strassentunnel fährst Du durch eine echte **Röhre** mit Wänden, Decke und alle zwölf Meter einem **Lichtband**. Ein Bahntunnel zeigt nur sein dunkles Portal.
   - en: A **tunnel** is now **there to see**: the ground **opens in front of the mouth** instead of closing over it, every portal has a concrete **head wall**, and inside a road tunnel you drive through a real **tube** with walls, ceiling and a **light strip** every twelve metres. A railway tunnel shows its dark mouth and nothing else.
 - `2026-12-12 12:40` Das Auto **neigt sich beim Fahren in die Hangstrasse** und steht **wieder gerade**, sobald es hält, so dass ein mit <kbd>R</kbd> zurückgesetztes Auto waagrecht steht.

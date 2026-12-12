@@ -491,7 +491,7 @@ async function initApp() {
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) }))
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car

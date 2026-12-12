@@ -8,7 +8,9 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib` argument.
 import { threeLib, addTileCell, nullInNode, bayerThresholdNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
-import { TRACK, sleeperSpots, railStripsAndHeadsSteps, bedSurfaceSteps, deckSlabs, chunkSpotSteps, chunkSurfaceSteps, chunkInReach } from './zuerich-rail.js';
+import {
+  TRACK, TUNNEL_SHARE, sleeperSpots, railStripsAndHeadsSteps, bedSurfaceSteps, deckSlabs, chunkSpotSteps, chunkSurfaceSteps, chunkInReach
+} from './zuerich-rail.js';
 import { finish, surfaceGeometrySteps, boundingSphereSteps } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
 
@@ -217,9 +219,14 @@ function showChunks(chunks, eye, reach) {
   }
 }
 
+// #1590: the committed tiles were cut before the tunnels of swissTLM3D were known, so the rail rule (zuerich-rail.js
+// tunnelRail) is applied again to the tracks of a loaded tile. A rail bridge is a deck in the open, it is never in a tube.
+const inTunnel = (track, tunnels) =>
+  track.kind === 'ground' && !!tunnels && tunnels.undergroundShare(track.pts, 'rail') >= TUNNEL_SHARE;
+
 /**
  * The railway of one tile (`tileRail`: one entry of cutRail in zuerich-rail.js, or a whole prepareRail) as a Group. `view` is a
- * WorldView (heightAt) and may carry `terrainOrigin` ({ x0, z0 }, the terrain header: the bed's grid is laid on its lines);
+ * WorldView (heightAt, tunnels) and may carry `terrainOrigin` ({ x0, z0 }, the terrain header: the bed's grid is laid on its lines);
  * `materials` the shared cache (get(key, layer, make)); `cell` the tile's cell for the fade; `box` the tile's box: the bed is
  * emitted only for the cells inside it, so the neighbouring tiles' beds join without a gap or an overlap (no box: the whole bed).
  * `group.userData` = { stats: { drawn, bridges, drawnMetres, sleepers, draws, meshes }, update(eye), sleepersNear(x, z, r), sleepersShown() }.
@@ -231,7 +238,7 @@ export function* railTileSteps(tileRail, view, materials, cell, box = null, lib 
   const origin = view.terrainOrigin ?? (box && { x0: box.x0, z0: box.z0 });
   if (!origin) throw new Error('buildRailTile needs a box or a view.terrainOrigin to lay the bed on');
   startStep();
-  const tracks = tileRail.tracks;
+  const tracks = tileRail.tracks.filter((track) => !inTunnel(track, view.tunnels));
   const spots = [];
   const slabSurface = { positions: [], indices: [] };
   for (const track of tracks) {
