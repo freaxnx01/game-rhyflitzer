@@ -38,10 +38,12 @@ export function createCarSim(view) {
   }
 
   // Walls: building footprints always, the parapets of the deck the car is on, water unless the car is on a deck or a road.
+  // #1590: inside a tunnel tube only the tube's own walls count -- the houses and the river above it are 20 m overhead.
   function collide() {
-    pushOutOfRings(P, view.buildingsNear(P.x, P.z, NEAR_RINGS).map((building) => building.ring), body.collision, body.mass);
+    const inTube = view.tunnels.inTube(P.x, P.z, P.y);
+    if (!inTube) pushOutOfRings(P, view.buildingsNear(P.x, P.z, NEAR_RINGS).map((building) => building.ring), body.collision, body.mass);
     pushOutOfRings(P, bridges.wallsNear(P.x, P.z, NEAR_RINGS, P.y), body.collision, body.mass);
-    if (onDeckOrRoad()) return;
+    if (inTube || onDeckOrRoad()) return;
     pushOutOfRings(P, view.waterRingsNear(P.x, P.z, NEAR_RINGS), body.collision, body.mass);
   }
 

@@ -90,18 +90,19 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
+    loadOptionalJson(`${DATA_URL}tunnels.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
+    tunnels: tunnels.tunnels ?? [], landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
 
@@ -233,7 +234,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -251,7 +252,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global });
+  const world = createTiledWorld({ index, coarse, global, tunnels });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -936,6 +937,8 @@ async function initApp() {
         eye: flight.eye,
         camera: flight.on ? 'Flug' : car.cameraLabel,
         position: { x: car.root.position.x, y: car.root.position.y, z: car.root.position.z },
+        // #1590: whether the car is inside a road tunnel tube right now (the Ulmbergtunnel drive asserts it)
+        inTunnel: view.tunnels.inTube(car.root.position.x, car.root.position.z, car.root.position.y),
         speed: car.speed,
         heading: car.heading,
         speedKmh: car.speedKmh,
