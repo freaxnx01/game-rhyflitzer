@@ -26,6 +26,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-12 13:51` **Zürich PoC**: the **Ulmbergtunnel** can be **driven through**, in both directions — the car follows the real tunnel floor from swissTLM3D instead of the hill above it, and the houses on the Ulmberg no longer stop it down there. Every road and rail tunnel of the city now comes from data, with its **portals** marked.
 - `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 - `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
