@@ -25,6 +25,11 @@ const COARSE_SKIRT = 10;
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
 
+// #1590: where the hill would cover a tunnel tube or its portal, the terrain leaves its triangles out. A world without tunnel
+// data (the fixture tests) asks nothing, so the terrain is built as before.
+const terrainCut = (view) =>
+  (view.tunnels.tunnels.length > 0 ? (x, z, y) => view.tunnels.cutsTerrain(x, z, y) : null);
+
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
 const bridgesOf = (context) => {
   context.bridges ??= bridgesFromPieces(context.tile.data.bridges, context.view.heightAt);
@@ -36,8 +41,8 @@ const bridgesOf = (context) => {
  * milliseconds per frame).
  */
 export const STAGES = {
-  *terrain({ tile, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, lib));
+  *terrain({ tile, view, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, lib, terrainCut(view)));
   },
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
