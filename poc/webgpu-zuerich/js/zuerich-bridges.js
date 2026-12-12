@@ -19,6 +19,7 @@ const PIER_MIN_SPAN = 20;     // m: a shorter bridge needs no pier
 const ALONGSIDE_GAP = 4;      // m between the edges of a sidewalk piece and the road deck it runs beside
 const RUN_MAX = 30;           // m: a deck end runs on onto its bank at most this far (the game's approaches: 60 m)
 const RUN_SLACK = 0.3;        // m: the bank counts as reached this close under the deck height
+const TLM_MAX_LIFT = 4.5;     // m: a measured deck end seats on a bank that climbs this far (the game's END_SEAT.maxLift is 3 m for ends without a measured height)
 
 export const isFootbridge = (road) => FOOT_CLASSES.has(road.cls);
 
@@ -73,10 +74,10 @@ function terrainAlong(way, terrainAt, metres) {
 }
 
 /** The game's seatGenericEnds: the lowest bank top the ways on climb to within END_SEAT.reach (seatEnd), or null if none does. */
-function seatOn(ways, terrainAt) {
+function seatOn(ways, terrainAt, maxLift = END_SEAT.maxLift) {
   let best = null;
   for (const way of ways) {
-    const seat = seatEnd(terrainAlong(way, terrainAt, END_SEAT.reach));
+    const seat = seatEnd(terrainAlong(way, terrainAt, END_SEAT.reach), { ...END_SEAT, maxLift });
     if (seat.reach > 0 && (!best || seat.h < best.y)) best = { reach: seat.reach, way, y: seat.h };
   }
   return best;
@@ -128,7 +129,7 @@ function endOf(piece, endIndex, ctx) {
   const known = piece.tlm ? measuredEnd(piece, endIndex) : jointHeight(piece, end, ctx.done) ?? deckBeside(piece, end, ctx.done);
   if (joint) return { y: known ?? ctx.terrainAt(...end), run: null };
   const ways = roads.length ? roads : [axisWay(piece.line, endIndex)];
-  const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt) : null;
+  const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt, piece.tlm ? TLM_MAX_LIFT : END_SEAT.maxLift) : null;
   if (seat) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
   if (known === null) return { y: ctx.terrainAt(...end), run: null };
   return { y: known, run: reachOn(ways, known, ctx.terrainAt) };
