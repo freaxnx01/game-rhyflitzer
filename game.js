@@ -3026,7 +3026,8 @@ function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = 
 // #539: a language switch redraws every built sign, altitude line included
 function relabelVillageSigns() { for (const [t, s] of VILLAGE_SIGNS.sprites) { s.material.map.dispose(); s.material.map = villageTex(t, villageAltLine(t)); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; } }
 function updateVillageNames(x, z) {   // #258: none inside the cave (no sky; the sprites ignore depth, so they would show through the rock)
-  VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
+  // #1947: Ctrl+H and the camera path hide them too
+  VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() && !document.body.classList.contains('hud-off') ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
   for (const s of VILLAGE_SIGNS.sprites.values()) s.visible = false;
   // #539: the sprite keeps the name's world height l.h (the texture's own aspect, so a second line grows it downwards)
   VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; const img = s.material.map.image, sh = l.h * img.height / 160; s.scale.set(sh * img.width / img.height, sh, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2 + (0.5 - 80 / img.height) * sh, l.z); });
