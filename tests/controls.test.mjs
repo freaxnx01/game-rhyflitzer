@@ -256,6 +256,11 @@ test('plane context (#1430): throttle, bank, pull up / push down, get out, back 
   assert.equal(actionFor('plane', 'KeyF'), null);   // no landing key: the plane lands on the runway
   assert.equal(actionFor('plane', 'KeyB'), 'lookBack');   // #1675: B looks back, but not as a core bar entry
   assert.ok(!menuEntries('plane').some(e => e.action === 'lookBack'));
+  assert.deepEqual(by('planeNitro').keys, ['KeyN']);      // #1867: N boosts, held, neither core nor in the ☰ menu
+  assert.equal(by('planeNitro').hold, true);
+  assert.equal(by('planeNitro').core, false);
+  assert.equal(by('planeNitro').label, 'keyNitro');
+  assert.ok(!menuEntries('plane').some(e => e.action === 'planeNitro'));
   assert.deepEqual(conflicts(), []);
 });
 

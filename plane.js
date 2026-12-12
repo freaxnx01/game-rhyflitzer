@@ -163,9 +163,9 @@ export const hitOutcome = (o, ground) => (ground || o.postauto || o.bridge || o.
 // one hit, by the car's formula (wreck.js), with the plane's speed as the closing speed
 export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg.mass);
 
-// car-only keys that do nothing in the plane (lights, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
-// B looks back (#1675), C cycles the plane's own camera views (#1676)
-export const PLANE_BLOCKED = ['KeyF', 'KeyN', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+// car-only keys that do nothing in the plane (lights, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
+// B looks back (#1675), C cycles the plane's own camera views (#1676), N is the plane's own nitro boost (#1867)
+export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code) {
   if (code === 'KeyE') return 'leave';
