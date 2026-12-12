@@ -1,7 +1,7 @@
 // PoC Zürich (#1590): what a tunnel looks like -- a road tube's floor ribbon, ceiling, side walls and light strips, the head wall
 // around every portal (the opening left out of it), the wall that closes an end the frame box cut off, and the black void behind a
 // rail portal, which has no tube at all. Built per tile from the frame's tunnels (data/tunnels.json): a piece belongs to every
-// tile whose box it meets, with TUBE.reach of slack, so the ground's hole over a tube is always filled.
+// tile whose box its footprint meets (see `meets`), so the hole the ground has over a tube is always filled.
 // The geometry is plain positions/indices (tunnelGeometry, pure); three.js is not installed in node: the node tests inject fakes
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
@@ -40,11 +40,14 @@ function addQuad(out, a, b, c, d) {
 
 const downward = (quad) => [quad[3], quad[2], quad[1], quad[0]];
 
-const meets = (box, x0, z0, x1, z1) =>
-  x1 >= box.x0 - TUBE.reach && x0 <= box.x1 + TUBE.reach && z1 >= box.z0 - TUBE.reach && z0 <= box.z1 + TUBE.reach;
-const segmentMeets = (box, a, b) =>
-  meets(box, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
-const pointMeets = (box, x, z) => meets(box, x, z, x, z);
+// Whether a piece whose axis spans (x0, z0) .. (x1, z1) and whose body reaches `pad` m around it belongs to this tile: its
+// footprint against the tile box with TUBE.reach of slack. The slack makes a piece on a tile edge the work of both its tiles,
+// which is a little geometry twice and no hole where one of them is loaded and the other is not.
+const meets = (box, pad, x0, z0, x1, z1) => x1 + pad >= box.x0 - TUBE.reach && x0 - pad <= box.x1 + TUBE.reach
+  && z1 + pad >= box.z0 - TUBE.reach && z0 - pad <= box.z1 + TUBE.reach;
+const segmentMeets = (box, tube, a, b) =>
+  meets(box, tube.hw, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+const pointMeets = (box, tube, x, z) => meets(box, tube.hw, x, z, x, z);
 
 // Whether any of the tube can belong to this tile: its own box against the tile's. Spares a 4 km tunnel's offsets in every tile.
 function tubeMeets(box, tube) {
@@ -55,7 +58,7 @@ function tubeMeets(box, tube) {
     x1 = Math.max(x1, x);
     z1 = Math.max(z1, z);
   }
-  return meets(box, x0, z0, x1, z1);
+  return meets(box, tube.hw, x0, z0, x1, z1);
 }
 
 // The mouth of an end (0 = the first point, 1 = the last): where it is, the unit direction out of the tunnel, and the floor there.
@@ -87,12 +90,12 @@ function floorRun(tube) {
   return { pts, ys };
 }
 
-// The quads of a `hw` wide ribbon along `pts` at `ys` + `dy`, one per segment meeting the box, each wound to face up.
-function* ribbonQuads(box, pts, ys, hw, dy) {
-  const left = offsetPolyline(pts, -hw);
-  const right = offsetPolyline(pts, hw);
+// The quads of a ribbon as wide as the tube along `pts` at `ys` + `dy`, one per segment meeting the box, each wound to face up.
+function* ribbonQuads(box, tube, pts, ys, dy) {
+  const left = offsetPolyline(pts, -tube.hw);
+  const right = offsetPolyline(pts, tube.hw);
   for (let i = 1; i < pts.length; i++) {
-    if (!segmentMeets(box, pts[i - 1], pts[i])) continue;
+    if (!segmentMeets(box, tube, pts[i - 1], pts[i])) continue;
     yield [at(left[i - 1], ys[i - 1] + dy), at(right[i - 1], ys[i - 1] + dy), at(right[i], ys[i] + dy), at(left[i], ys[i] + dy)];
   }
 }
@@ -102,7 +105,7 @@ function addSideWalls(out, box, tube) {
   for (const sign of [1, -1]) {
     const side = offsetPolyline(tube.line, sign * tube.hw);
     for (let i = 1; i < tube.line.length; i++) {
-      if (!segmentMeets(box, tube.line[i - 1], tube.line[i])) continue;
+      if (!segmentMeets(box, tube, tube.line[i - 1], tube.line[i])) continue;
       addQuad(out, at(side[i - 1], tube.ys[i - 1]), at(side[i], tube.ys[i]),
         at(side[i], tube.ys[i] + tube.ceiling), at(side[i - 1], tube.ys[i - 1] + tube.ceiling));
     }
@@ -115,7 +118,7 @@ function addLights(out, box, tube) {
   const total = tube.lengths[tube.lengths.length - 1];
   for (let s = 0; s <= total; s += spacing) {
     const place = placeAlong(tube, s);
-    if (!pointMeets(box, place.x, place.z)) continue;
+    if (!pointMeets(box, tube, place.x, place.z)) continue;
     const y = floorAlong(tube, s) + tube.ceiling - drop;
     const corner = (along, lateral) => [place.x + place.ux * along - place.uz * lateral, place.z + place.uz * along + place.ux * lateral];
     const quad = [at(corner(-length / 2, -width / 2), y), at(corner(-length / 2, width / 2), y),
@@ -164,8 +167,8 @@ function addHeadWall(out, tube, end, heightAt) {
 // A road tube: the floor ribbon, the ceiling over it, the side walls and the light strips.
 function addTube(parts, box, tube) {
   const run = floorRun(tube);
-  for (const quad of ribbonQuads(box, run.pts, run.ys, tube.hw, TUBE.lift)) addQuad(parts.floor, ...quad);
-  for (const quad of ribbonQuads(box, tube.line, tube.ys, tube.hw, tube.ceiling)) addQuad(parts.walls, ...downward(quad));
+  for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
+  for (const quad of ribbonQuads(box, tube, tube.line, tube.ys, tube.ceiling)) addQuad(parts.walls, ...downward(quad));
   addSideWalls(parts.walls, box, tube);
   addLights(parts.lights, box, tube);
 }
@@ -175,7 +178,7 @@ function addTube(parts, box, tube) {
 function addEnds(parts, box, tube, heightAt) {
   for (const end of [0, 1]) {
     const mouth = mouthOf(tube, end);
-    if (!pointMeets(box, mouth.x, mouth.z)) continue;
+    if (!pointMeets(box, tube, mouth.x, mouth.z)) continue;
     const portal = tube.tunnel.portals[end];
     if (portal === true) {
       addHeadWall(parts.portals, tube, end, heightAt);

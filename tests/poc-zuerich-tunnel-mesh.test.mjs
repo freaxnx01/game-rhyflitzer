@@ -88,8 +88,10 @@ test('tunnelGeometry_edgeEnd_isClosedByAWallAcrossTheTube', () => {
 });
 
 test('tunnelGeometry_pieceBeyondTheBoxReach_isLeftToTheNeighbourTile', () => {
-  const inReach = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach - 1, y]) };
-  const beyond = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + 1, y]) };
+  // the tube's body reaches w/2 past its axis, so that much and TUBE.reach past the box edge still belongs to this tile
+  const past = TUBE.reach + halfWidth;
+  const inReach = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + past - 1, y]) };
+  const beyond = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + past + 1, y]) };
   assert.ok(triangles(tunnelGeometry([inReach], BOX, HILL)) > 0);
   assert.equal(triangles(tunnelGeometry([beyond], BOX, HILL)), 0);
 });
