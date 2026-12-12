@@ -1,0 +1,46 @@
+name: Game label
+
+# Two games live in this repo: Hochrhein (repo root) and the Zürich PoC (poc/webgpu-zuerich).
+# Every PR and issue gets game:hochrhein and/or game:zuerich, so reports (/whats-live, /queue) can filter by game.
+# PRs: by changed paths, the same split as the release.json files. Issues: by title (Zürich/Zuerich -> zuerich).
+# Labels are only added, never removed: a label set by hand stays.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issues:
+    types: [opened, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Label a pull request by its changed paths
+        if: github.event_name == 'pull_request_target'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api "repos/$REPO/pulls/$NUMBER/files" --paginate --jq '.[].filename')
+          labels=()
+          grep -qE '^poc/webgpu-zuerich/|^tests/[^/]*zuerich' <<<"$files" && labels+=(game:zuerich)
+          grep -vE '^poc/|^tests/[^/]*zuerich' <<<"$files" | grep -q . && labels+=(game:hochrhein)
+          echo "PR #$NUMBER: ${labels[*]:-no game}"
+          for l in "${labels[@]}"; do gh pr edit "$NUMBER" -R "$REPO" --add-label "$l"; done
+      - name: Label an issue by its title
+        if: github.event_name == 'issues'
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          if grep -qiE 'zürich|zuerich|zurich' <<<"$TITLE"; then label=game:zuerich; else label=game:hochrhein; fi
+          echo "Issue #$NUMBER: $label"
+          gh issue edit "$NUMBER" -R "$REPO" --add-label "$label"
