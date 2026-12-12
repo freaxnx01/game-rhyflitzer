@@ -402,6 +402,28 @@ function createStructureMaterial(baseColor = 0x8a8f94, roughness = 0.65) {
   return mat;
 }
 
+/**
+ * #1590: the concrete of a tunnel -- the bridge slab's, but double-sided: the tube's walls and ceiling and the portal walls are
+ * single planes, seen from inside the tube and from the open cut over it alike.
+ */
+function createTunnelConcreteMaterial() {
+  const mat = createStructureMaterial(0x9b9a94, 0.85);
+  mat.side = THREE.DoubleSide;
+  return mat;
+}
+
+/** #1590: the light strips under a tunnel ceiling. They glow by day as well -- a tunnel is dark whatever the time preset says. */
+function createTunnelLightMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.4, metalness: 0.0, color: 0xfff4de, side: THREE.DoubleSide });
+  mat.emissiveNode = color(0xfff0d2).mul(4.0);
+  return mat;
+}
+
+/** #1590: the dark behind a rail portal, unlit so no sun reaches into the tube. */
+function createTunnelVoidMaterial() {
+  return new THREE.MeshBasicNodeMaterial({ color: 0x05060a, side: THREE.DoubleSide });
+}
+
 export {
   cityUniforms,
   hash2D,
@@ -417,5 +439,8 @@ export {
   createTerrainMaterial,
   createFoliageMaterial,
   createLampGlobeMaterial,
-  createStructureMaterial
+  createStructureMaterial,
+  createTunnelConcreteMaterial,
+  createTunnelLightMaterial,
+  createTunnelVoidMaterial
 };

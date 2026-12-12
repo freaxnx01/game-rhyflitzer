@@ -79,6 +79,34 @@ test('terrainSurface_randomPoints_drawnGroundAndHeightAtAgreeWithin5cm', () => {
   assert.ok(worst < 0.05, `worst ${worst} m`);
 });
 
+// The centre of every drawn triangle, read from the surface's own index buffer.
+function centroids({ positions, indices }) {
+  const out = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    out.push([0, 1, 2].map((axis) => (positions[a + axis] + positions[b + axis] + positions[c + axis]) / 3));
+  }
+  return out;
+}
+
+// #1590: over a tunnel tube the hill would cover the tube and its portal, so the terrain stage leaves out every triangle whose
+// centre the tunnel index cuts away (cutsTerrain). The vertices stay: the skirt is built from the same grid.
+test('terrainSurface_withCut_dropsTrianglesOverTube', () => {
+  const hdr = { x0: -20, z0: -20, step: 4, w: 11, h: 11 };
+  const flat = { hdr, data: new Float32Array(hdr.w * hdr.h).fill(12) };
+  const plain = { x0: -20, x1: 20, z0: -20, z1: 20 };
+  const whole = terrainSurface(flat, plain);
+  const { xs, zs } = terrainLines(hdr, plain);
+  assert.equal(whole.indices.length, (xs.length - 1) * (zs.length - 1) * 6);
+  assert.ok(centroids(whole).some(([, , z]) => Math.abs(z) < 3.5), 'the whole surface covers the tube');
+
+  const open = terrainSurface(flat, plain, (x, z, y) => Math.abs(z) < 3.5 && y === 12);
+  assert.deepEqual(centroids(open).filter(([, , z]) => Math.abs(z) < 3.5), []);
+  assert.ok(open.indices.length > 0, 'the ground beside the tube is still drawn');
+  assert.ok(open.indices.length < whole.indices.length, 'nothing was cut away');
+  assert.equal(open.positions.length, whole.positions.length);
+});
+
 test('terrainSurface_triangles_faceUp', () => {
   const { positions, indices } = surface;
   for (let t = 0; t < indices.length; t += 3 * 997) {

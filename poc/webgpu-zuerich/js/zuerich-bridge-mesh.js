@@ -6,7 +6,7 @@
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
 import { heightAt, pointInRing } from './zuerich-geom.js';
-import { capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { appendStrip, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
 import { profileAlong, pierStations, pierColumns, isStairLike, arcLengths, pointAlong } from './zuerich-bridges.js';
@@ -21,18 +21,6 @@ const PIER = { thick: 1.6, bedSink: 0.6, minDepth: 1.2 };
 const SURFACE_SINK = 0.02;               // the slab top lies this far under the surface, which the road ribbon covers
 const RUN_FOOT = 0.3;                    // m: the fill under a run onto the bank reaches this far into the ground
 
-// Two rows of vertices -> a quad strip. `up` flips the winding so the face looks the way its normal should.
-function strip(rowA, rowB, flip, out) {
-  const base = out.positions.length / 3;
-  for (const row of [rowA, rowB]) for (const p of row) out.positions.push(p[0], p[1], p[2]);
-  const n = rowA.length;
-  for (let i = 0; i < n - 1; i++) {
-    const a0 = base + i, a1 = base + i + 1, b0 = base + n + i, b1 = base + n + i + 1;
-    if (flip) out.indices.push(a0, b0, a1, a1, b0, b1);
-    else out.indices.push(a0, a1, b0, a1, b1, b0);
-  }
-}
-
 /**
  * A box cross-section (lateral offsets `a` < `b` from the centre line, heights `y0` < `y1` relative to `ys[i]`) extruded
  * along `pts`. Four faces, each its own strip so the edges stay sharp.
@@ -40,10 +28,10 @@ function strip(rowA, rowB, flip, out) {
 function extrude(pts, ys, a, b, y0, y1, out) {
   const at = (offset, dy) => offsetPolyline(pts, offset).map((p, i) => [p[0], ys[i] + dy, p[1]]);
   const aLow = at(a, y0), aHigh = at(a, y1), bLow = at(b, y0), bHigh = at(b, y1);
-  strip(aHigh, bHigh, true, out);    // top
-  strip(aLow, bLow, false, out);     // bottom
-  strip(bLow, bHigh, true, out);     // the +lateral side
-  strip(aLow, aHigh, false, out);    // the -lateral side
+  appendStrip(out, aHigh, bHigh, true);    // top
+  appendStrip(out, aLow, bLow, false);     // bottom
+  appendStrip(out, bLow, bHigh, true);     // the +lateral side
+  appendStrip(out, aLow, aHigh, false);    // the -lateral side
 }
 
 const newBuffers = () => ({ positions: [], indices: [] });

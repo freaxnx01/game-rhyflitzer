@@ -12,11 +12,12 @@ import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS
 import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
+import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -24,6 +25,11 @@ const COARSE_SKIRT = 10;
 // A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
+
+// #1590: where the hill would cover a tunnel tube or its portal, the terrain leaves its triangles out. A world without tunnel
+// data (the fixture tests) asks nothing, so the terrain is built as before.
+const terrainCut = (view) =>
+  (view.tunnels.tunnels.length > 0 ? (x, z, y) => view.tunnels.cutsTerrain(x, z, y) : null);
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
 const bridgesOf = (context) => {
@@ -36,8 +42,8 @@ const bridgesOf = (context) => {
  * milliseconds per frame).
  */
 export const STAGES = {
-  *terrain({ tile, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, lib));
+  *terrain({ tile, view, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, lib, terrainCut(view)));
   },
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
@@ -58,6 +64,9 @@ export const STAGES = {
     const { pieces, areas } = bridgesOf(context);
     yield;
     group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+  },
+  *tunnels({ tile, view, materials, lib, group }) {
+    group.add(yield* tunnelTileSteps(view.tunnels.tunnels, tile.box, view.heightAt, materials, tile.cell, lib));
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));

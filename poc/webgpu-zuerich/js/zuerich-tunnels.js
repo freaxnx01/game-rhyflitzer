@@ -81,6 +81,20 @@ function hitsAt(grid, x, z) {
   return [...nearest.values()];
 }
 
+// TLM draws a twin tube as two lines (the Ulmbergtunnel's two carriageways), so a wall between them would stand in the other
+// carriageway: whether a tube of the same tunnel as `own` -- but not `own` itself -- covers the point.
+const coveredByTwin = (grid, x, z, own) => hitsAt(grid, x, z).some(
+  (hit) => hit.tunnel !== own && hit.tunnel.name && hit.tunnel.name === own.name);
+
+/**
+ * coveredByTwin over `tunnels` as `(x, z, own) => boolean`, `own` one of the records: the drawn walls (zuerich-tunnel-mesh.js)
+ * leave out the same pieces the collision walls do.
+ */
+export function twinCover(tunnels = []) {
+  const grid = segmentGrid(tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepare));
+  return (x, z, own) => coveredByTwin(grid, x, z, own);
+}
+
 const ringBox = (ring) => [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])),
   Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))];
 
@@ -169,8 +183,7 @@ function samples(pts, step) {
 export function createTunnelIndex(tunnels = []) {
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepare);
   const grid = segmentGrid(tubes);
-  const insideTwin = (x, z, own) => hitsAt(grid, x, z).some(
-    (hit) => hit.tube !== own && hit.tunnel.name && hit.tunnel.name === own.tunnel.name);
+  const insideTwin = (x, z, own) => coveredByTwin(grid, x, z, own.tunnel);
   const wallGrid = makeGrid(CELL);
   for (const tube of tubes.filter((t) => t.tunnel.kind === 'road')) {
     for (const wall of tubeWalls(tube, insideTwin)) gridAdd(wallGrid, ...ringBox(wall.ring), wall);
