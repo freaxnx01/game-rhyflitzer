@@ -29,6 +29,8 @@ test('hideOutsideVillage: flags buildings whose rect centre is outside, counts t
   assert.equal(hideOutsideVillage(bs, (x) => x > 20), 1);
   assert.equal(bs[0].modern, undefined);
   assert.equal(bs[2].modern, true);
+  assert.equal(bs[2].eraOut, true);   // the flag came from the boundary, not from the register
+  assert.equal(bs[1].eraOut, undefined);
   assert.equal(ERA_VILLAGE, 'Sisseln');
 });
 

@@ -17,6 +17,13 @@ test('facadeType_eachRule_matchesSpecTable', () => {
   assert.equal(facadeType(B({ roof: 'flat', h: 8 }), H), 'low');
 });
 
+// #1969: outside Sisseln every building is flagged so 1952 hides it -- that flag says nothing about the building's age,
+// so today's farmhouse keeps its farm facade
+test('facadeType_hiddenOutsideTheVillage_stillTypedByItsAge', () => {
+  assert.equal(facadeType(B({ modern: true, eraOut: true }), H), 'farm');
+  assert.equal(facadeType(B({ modern: true }), H), 'house');
+});
+
 test('facadeType_excluded_returnsNull', () => {
   assert.equal(facadeType(B({ fc: '#a0522d' }), H), null);
   assert.equal(facadeType(B({}), { ...H, isRowHouse: () => true }), null);

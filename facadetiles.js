@@ -14,13 +14,15 @@ export const FACADE_TILES = {
 export const FACADE_TYPES = ['public', 'industrial', 'farm', 'house', 'block', 'low'];
 
 // b.use set (school, kindergarten, gym, station, werkhof) beats every palette rule
-// b.palette 'industrial' beats the roof rules; pitched splits on b.modern, flat on b.h > 8.
+// b.palette 'industrial' beats the roof rules; pitched splits on the building's age, flat on b.h > 8.
+// #1969: b.modern carries two meanings -- the GWR year and "hidden in 1952"; b.eraOut marks the second one
+// (every building outside Sisseln), and that says nothing about the age, so a farmhouse out there stays a farm.
 // Not typed (null, always the canvas path): colour-tagged (b.fc), row houses, Bodenackerstrasse 6.
 export function facadeType(b, { pitched, isRowHouse, isBodenacker6 }) {
   if (b.fc || isRowHouse(b) || isBodenacker6(b)) return null;
   if (b.use) return 'public';
   if (b.palette === 'industrial') return 'industrial';
-  if (pitched.has(b.roof)) return b.modern ? 'house' : 'farm';
+  if (pitched.has(b.roof)) return b.modern && !b.eraOut ? 'house' : 'farm';
   return b.h > 8 ? 'block' : 'low';
 }
 
