@@ -7,7 +7,7 @@ from conftest import start_ready
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = start_ready()
 T = 240000
-BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery before Choose car; #1969 the two time trips sit in the #timegroup, not in the row itself
+BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "erabtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery before Choose car; #1969 the two time trips share the #timegroup after the tutorial
 SECONDARY = ["worldbtn", "stylebtn2", "aboutbtn", "settingsbtn", "musicbtn", "reloadbtn"]   # #735 Music, #842 Settings between About and Music, #1076 Reload (hidden on the website)
 
 
@@ -28,7 +28,7 @@ def ids(page, sel):
 
 
 def test_bar_order_focus_order_and_enter_starts(server):
-    """The steel bar is 7 + the time travel pair + 2 buttons in wireframe order (#107 added Delivery), Tab walks it, Enter on the focused button starts."""
+    """The steel bar is 7 + the time travel pair + 2 buttons in wireframe order (#107 added Delivery; #1969 the pair sits in #timegroup), Tab walks it, Enter on the focused button starts."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
         bar = ids(page, "#overlay .bar .row:not(.secondary) > button")
