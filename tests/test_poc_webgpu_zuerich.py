@@ -579,6 +579,53 @@ def test_drive_keys_move_the_car(poc_page, key):
     assert errors == []
 
 
+# #1590: the two carriageways of the Ulmbergtunnel, driven from 15 m before one portal to 15 m past the other.
+TUNNEL_LEAD = 15
+DRIVING_DONE = "() => window.__poc.state().driving === false"
+
+
+def ulmberg_carriageways():
+    """The Ulmbergtunnel's two tubes from data/tunnels.json (its short ramp pieces left out), as [[x, z], ...] routes."""
+    tunnels = json.loads((DATA_DIR / "tunnels.json").read_text(encoding="utf-8"))["tunnels"]
+    tubes = [t for t in tunnels if t["name"] == "Ulmbergtunnel" and len(t["pts"]) >= 10]
+    assert len(tubes) == 2, [len(t["pts"]) for t in tubes]
+    return [lead_in_out([[x, z] for x, z, _ in tube["pts"]]) for tube in tubes]
+
+
+def lead_in_out(points):
+    """`points` with TUNNEL_LEAD metres of straight added at either end, along the direction there."""
+    def out(tip, inner):
+        dx, dz = tip[0] - inner[0], tip[1] - inner[1]
+        length = math.hypot(dx, dz) or 1
+        return [tip[0] + dx / length * TUNNEL_LEAD, tip[1] + dz / length * TUNNEL_LEAD]
+    return [out(points[0], points[1])] + points + [out(points[-1], points[-2])]
+
+
+def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
+    # The autopilot (__poc.drive, the hook the patrol and the shot checks use) drives the page's own car simulation along the
+    # tunnel axis at eight times real time: steering from here cannot hold a car in a 7 m wide tube at the page's frame rate.
+    # A car that falls through the floor or sticks in a wall does not get 1.5 m further in 3 s and is reported as a snap.
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    for route in ulmberg_carriageways():
+        start, target = route[0], route[-1]
+        heading = math.atan2(route[1][1] - start[1], route[1][0] - start[0])
+        poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": start[0], "z": start[1], "th": heading})
+        poc_page.evaluate("() => window.__poc.waitTiles()")
+        snaps_before = len(poc_page.evaluate("() => window.__poc.driveSnaps()"))
+        poc_page.evaluate("([pts, warp]) => window.__poc.drive(pts, warp)", [route, 8])
+        # inside the tube on the way: polled while the car drives, so it is caught at some sample
+        poc_page.wait_for_function("() => window.__poc.state().inTunnel", polling=250, timeout=300000)
+        poc_page.wait_for_function(DRIVING_DONE, polling=500, timeout=300000)
+        position = poc_page.evaluate("window.__poc.state().position")
+        # the autopilot is done 3 m before the route's end and the car rolls on a little: it stands past the far portal
+        gap = math.hypot(position["x"] - target[0], position["z"] - target[1])
+        assert gap <= 8, f"stopped {gap} m short of the end of the route, {TUNNEL_LEAD} m past the far portal"
+        snaps = poc_page.evaluate("() => window.__poc.driveSnaps()")[snaps_before:]
+        assert [snap for snap in snaps if snap["reason"] in ("stuck", "lost")] == [], snaps
+    assert errors == []
+
+
 def test_r_puts_the_car_back_on_the_road_upright_and_stopped(poc_page):
     # #1547: the car driving off the road on the slope above 39514468 (beamed there); R puts it on the nearest drivable road
     # point, stopped and level, heading along the road. Shift+R is the wet roads key now, so the roads stay dry.
