@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-12 15:02` **Zürich PoC**: a tunnel is now **there to see**: the ground **opens in front of the mouth** instead of closing over it, every portal has a concrete **head wall**, and inside a road tunnel you drive through a real **tube** — walls, ceiling and a **light strip** every twelve metres. A railway tunnel shows its dark mouth and nothing else.
+
 - `2026-12-12 12:40` **Zürich PoC**: the car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
 
 - `2026-12-11 21:58` **Zürich PoC**: on a hillside street the car now **leans into the slope** instead of standing level with its uphill corners in the ground, and the patrol measures the body **where it is drawn**.
