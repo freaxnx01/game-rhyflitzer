@@ -86,6 +86,7 @@ import { pickVoices, ledCurrent, groundStale } from './postautofx.js';   // #709
 import { DISPLAY_TEX, displayLayout, REAR_TEX, REAR_GRID, REAR_CELL, rearFrame, stretchRearQuad, quadSize, splitRearTriangles, normalizeUv } from './busdisplay.js';   // #713, #800
 import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautodebug.js';   // #707
 import { PA_SPEEDS, wallClock, clockNow, setTime, setFactor, parseFactor, clockQuery, clockFromQuery, fleetSteps, jumpLimit } from './paclock.js';   // #726
+import { parseCharter, charterBusRoute, charterTrip } from './charter.js';   // #758
 import { newNaviState, naviStep, afterReplan, describe as naviDescribe } from './navi.js';
 import { DELIV, DEPOTS, mulberry32, nearestPlace, buildAddresses, resolveDepots, homeDepots, pickOrder, newShift, beginOrder, tick as delivTick, applyImpact as delivImpact, applyPenalty as delivPenalty, isNewBest } from './delivery.js';
 import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode, menuHoldInput } from './pause.js';
@@ -5079,6 +5080,7 @@ function goneUnderCar() {
 // The timetable loads in the background after the world, never blocking play. The clock is real Europe/Zurich time (A0a),
 // unless ?patime=HH:MM starts it at a fixed time for testers (A11); a jump > PA.resync re-places the fleet (A3).
 const POSTAUTO = { ready: false, routes: new Map(), trips: [], buses: [], stops: [], meshes: new Map(), colliders: [], group: new THREE.Group(), prev: null, syncT: 0, forceSync: false, modelFailed: false, follow: null };
+const CHARTER = { key: null, routeId: null, len: 0 };   // #758: the run __mm.charter started, null when none
 scene.add(POSTAUTO.group);
 // #726: the fleet clock -- Europe/Zurich wall time, or set from the panel / ?patime=HH:MM, at a ?pasp= time-lapse factor
 const PA_QUERY = clockFromQuery(new URLSearchParams(location.search).get('patime'), new URLSearchParams(location.search).get('pasp'));
@@ -6132,6 +6134,34 @@ window.__mm.postauto = () => ({ ready: POSTAUTO.ready, clock: postautoClock(), m
   voices: SFX.state().busVoices,
   panel: { rows: document.querySelectorAll('#debugparows button').length, clock: $('debugpaclock').textContent },
   buses: POSTAUTO.buses.filter((b) => b.phase !== 'done').map((b) => { const p = busPose(b.route, b.s); return { key: b.key, line: b.trip.line, to: b.trip.to, route: b.route.id, phase: b.phase, k: b.k, s: b.s, v: b.v, x: p.x, z: p.z, th: p.th, y: b.y, leg: b.leg ?? 0, legs: b.legs?.length ?? 1, blinker: busBlinker(b, postautoClock()), led: POSTAUTO.meshes.get(b.key)?.userData.led ?? null, wheelSpin: POSTAUTO.meshes.get(b.key)?.userData.spin ?? null }; }) });
+// #758: the charter hook -- a special Postauto run (Sonderfahrt) the marketing renders drive. Test-only: nothing in
+// normal play calls it, so the fleet is the timetable's alone unless start() adds the charter's route and trip. A
+// second start replaces the first run (its trip goes, its bus is dropped, the follow cam is released with it).
+window.__mm.charter = {
+  start(text) {
+    if (!POSTAUTO.ready) return { ok: false, error: 'timetable not ready' };
+    if (ERA.on) return { ok: false, error: 'no Postauto in 1952' };
+    if (!WV.levels.isSurface()) return { ok: false, error: 'below ground' };
+    const parsed = parseCharter(text);
+    if (!parsed.ok) return parsed;
+    const c = parsed.charter;
+    const route = busRoute(charterBusRoute(c), ROADS, autoGraph());
+    POSTAUTO.routes.set(c.route.id, route);
+    const trip = charterTrip(c, postautoClock());
+    POSTAUTO.trips = [...POSTAUTO.trips.filter((t) => t.route !== c.route.id), trip];   // a new array: fleetRuns memoises by reference
+    POSTAUTO.buses = POSTAUTO.buses.filter((b) => !b.key.startsWith(c.route.id + ':'));
+    POSTAUTO.forceSync = true;
+    if (POSTAUTO.follow?.startsWith(c.route.id + ':')) stopFollow();
+    CHARTER.key = tripKey(trip); CHARTER.routeId = c.route.id; CHARTER.len = route.len;
+    return { ok: true, key: CHARTER.key, len: CHARTER.len, hold: c.hold };
+  },
+  follow() { if (CHARTER.key) startFollow(CHARTER.key); return !!CHARTER.key && POSTAUTO.follow === CHARTER.key; },
+  state() {
+    const b = POSTAUTO.buses.find((x) => x.key === CHARTER.key && x.phase !== 'done') ?? null;
+    return { key: CHARTER.key, present: !!b, phase: b?.phase ?? null, k: b?.k ?? null, s: b?.s ?? null, len: CHARTER.len,
+      arrived: !!b && ((b.k === 1 && b.phase === 'stand') || b.s >= CHARTER.len - 1), model: gltfState('bus'), follow: POSTAUTO.follow };
+  },
+};
 window.__mm.postautoDisplay = () => {   // #713: read-only, for the test -- the baked Display material must stay shared and untouched
   const cached = GLTF_CARS.bus?.mats?.all.find((m) => m.name === 'Display') ?? null;
   return { cachedMapWidth: cached?.map?.image?.width ?? null,
