@@ -22,3 +22,7 @@ __pycache__/
 # ch-landmarks skill: swisstopo tile downloads and local Python venv
 .cache/
 .venv/
+
+# generated at deploy time by the release workflow (#1918), never committed
+release-notes.json
+poc/webgpu-zuerich/release-notes.json
