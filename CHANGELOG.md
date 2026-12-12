@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 14:21` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) liegt die Anzeige mit Höhe und Gas jetzt auf der **Blendschutzkante**, alle vier **Uhren** bleiben lesbar, und durchs **Dachfenster** sieht man den sonnenbeschienenen **gelben Flügel** mit seinen Rippen statt eines grauen Balkens.
+  - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the height and throttle plate now sits on the **glareshield**, so all four **gauges** stay readable, and the **skylight** shows the sun-lit **yellow wing** with its ribs instead of a grey bar.
+
 - `2026-12-11 22:10` The **Super Cub cockpit** (<kbd>C</kbd>) is now a real cabin: a low cream **panel** with four **live gauges** (airspeed, altitude, rpm, compass), the yellow nose and spinner ahead, and a **skylight** with the wing overhead.
 
 - `2026-12-10 21:45` The **About** credits now name the **landmark churches** (Fridolinskapelle Sisseln, the two churches in Stein) as the shipped swissBUILDINGS3D models, instead of the Holzbrücke reference cage.
