@@ -8998,6 +8998,7 @@ window.__mm.plane = () => {
   const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
+    groups: Object.fromEntries(Object.entries(PLANE.groups).map(([k, g]) => [k, g.visible])),   // #1946: which flyer's own group is in sight -- the twin is hidden while the Cub is parked
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
     parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
     gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
