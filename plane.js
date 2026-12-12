@@ -73,7 +73,8 @@ function stepAir(s, input, throttle, dt, ground, cfg) {
     : input.pitch !== 0 ? clamp(s.pitch + input.pitch * cfg.pitchRate * dt, -cfg.pitchMax, cfg.pitchMax)
     : settle(s.pitch, cfg.trim, cfg.levelRate, dt);
   const roll = settle(s.roll, input.bank * cfg.rollMax, cfg.rollRate, dt);
-  const yaw = clamp(G * Math.tan(s.roll) / Math.max(s.v, cfg.vStall), -cfg.yawMax, cfg.yawMax);
+  // #1946: a cfg with yawV turns as tightly as it would at that speed -- without it (the Cub) the clamp is the stall speed alone
+  const yaw = clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
   const th = s.th + yaw * dt;
   const v = Math.max(0, s.v + (throttle * cfg.accel - cfg.drag * s.v - cfg.gravPath * G * Math.sin(pitch)) * dt);
   const lift = clamp((v - cfg.vStall) / (cfg.vFull - cfg.vStall), 0, 1);

@@ -1,0 +1,44 @@
+// #1946: the de Havilland Venom J-1648 as a flyable jet -- the Super Cub's flight model (plane.js) on the jet's own
+// numbers, plus the flyer table game.js reads to tell the two apart. Pure (no three.js, no DOM), tested with
+// `node --test tests/jet.test.mjs`. venommesh.js builds the flying twin, game.js wires the mode up.
+// Spec: docs/superpowers/specs/2026-12-12-venom-jet-flight-design.md
+import { PLANE, STAND, RUNWAY, PLANE_CAMS, PLANE_SIDE, runwayFrame } from './plane.js';
+import { CUB_EYE } from './cubshape.js';
+import { VENOM, podRadius } from './venom.js';
+
+// 10.5 / 0.06 = 175 m/s top speed (3.5x the Cub's 50), 262 m/s with the afterburner's 1.5x thrust. yawV is new in
+// stepAir: the jet turns as tightly as it would at 60 m/s, so a full circle takes about 25 s instead of 165.
+export const JET = { ...PLANE, accel: 10.5, drag: 0.06, brake: 8, vRotate: 38, vLiftAuto: 48, vStall: 32, vFull: 45,
+  groundPitch: 0, rollMax: 1.0, rollRate: 2.5, yawV: 60, stallSink: 9, softSink: 4, crashSink: 8, reachCar: 15, reachFoot: 8 };
+
+// how high the display jet's main wheels stand over the grass: the flying twin's airframe is sunk by this much inside
+// its group, so the group's origin is the point the wheels roll on -- the frame every plane state (plane.js) is in
+export const JET_LIFT = VENOM.gear.wheelY - VENOM.gear.main.r;
+
+// a pose on the runway centreline, `inset` metres back from threshold 25 (RUNWAY.b), nose towards threshold 07 (RUNWAY.a)
+export function standOnRunway(inset) {
+  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, { len } = runwayFrame(bx, bz);
+  const ux = (bx - ax) / len, uz = (bz - az) / len, along = len - inset;
+  return { x: ax + ux * along, z: az + uz * along, th: Math.atan2(az - bz, ax - bx) };
+}
+// the flying twin waits at the strip's east end, with about 500 m of runway ahead of it
+export const JET_STAND = standOnRunway(30);
+
+// the pilot's eye in the twin's group frame: on the centre line under the canopy, a head's height over the pod's top deck
+const podAxisY = VENOM.belly + VENOM.pod.h / 2;
+const podTop = (x) => podAxisY + podRadius(x) * VENOM.pod.h / VENOM.pod.w;
+const EYE_X = 2.1, EYE_OVER_DECK = 0.2;
+export const JET_EYE = { x: EYE_X, y: podTop(EYE_X) + EYE_OVER_DECK - JET_LIFT, z: 0 };
+
+// the jet is 9.7 m long over the Cub's 6.9 and spans 12.7 over 10.7, so every camera distance is the Cub's x 1.4
+const CAM_SCALE = 1.4;
+const scaled = (cam) => ({ ...cam, camDist: cam.camDist * CAM_SCALE, camH: cam.camH * CAM_SCALE, camAhead: cam.camAhead * CAM_SCALE, camUp: cam.camUp * CAM_SCALE });
+export const JET_CAMS = Object.fromEntries(Object.entries(PLANE_CAMS).map(([k, cam]) => [k, scaled(cam)]));
+export const JET_SIDE = { ...PLANE_SIDE, off: PLANE_SIDE.off * CAM_SCALE, up: PLANE_SIDE.up * CAM_SCALE, aimUp: PLANE_SIDE.aimUp * CAM_SCALE };
+
+// what PLANE.kind picks: the flight config, the stand a fresh aircraft starts on, the camera configs, the side view and
+// the pilot's eye. `board` is where E boards it from -- the Cub has none, it is boarded at its own stand.
+export const FLYERS = {
+  cub: { cfg: PLANE, stand: STAND, cams: PLANE_CAMS, side: PLANE_SIDE, eye: CUB_EYE },
+  venom: { cfg: JET, stand: JET_STAND, cams: JET_CAMS, side: JET_SIDE, eye: JET_EYE, board: { x: VENOM.at[0], z: VENOM.at[1] } },
+};
