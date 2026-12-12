@@ -26,6 +26,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 - `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
 
@@ -41,6 +42,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 - `2026-12-11 00:41` Hold <kbd>B</kbd> while **flying** in the **Zürich PoC** to **look back**; release and the camera swings round again.
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
+
+- `2026-12-12 10:40` **Zürich PoC**: under the **Hardbrücke** the bridge now stands on rows of **upright square columns** instead of wide tilted wall slabs, and the **stairs** down to the bank are plain steps again — no more giant leaning panels hanging off the deck.
 
 - `2026-12-10 21:47` The old Swiss Air Force jet **Venom J-1648** with its **shark mouth** now stands on its mount beside the restaurant at **Flugplatz Schupfart**.
 

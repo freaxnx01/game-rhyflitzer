@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bridgeBufferSteps, bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
-import { bridgesFromPieces } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { bridgesFromPieces, bridgePieces, pierStations, pierColumns, PIER_COLUMN } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { STEP_WORK, stepTally, resetStepTally, startStep } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 
 const ground = () => 400;
@@ -38,4 +38,58 @@ test('bridgeBuffers_inSteps_sameAsInOneGo', () => {
   let step;
   do step = steps.next(); while (!step.done);
   assert.deepEqual(step.value, bridgeBuffers(pieces, [], ground));
+});
+
+// #1791: what the mesh draws under the Hardbrücke. A deck of 9 m over its bank 20 m below, and the 6 m footway stub from the
+// deck down to that bank which OSM tags as a plain `footway` (the tester saw its slab as a tilted wall).
+const deckRoad = { n: 'Hardbrücke', cls: 'primary', w: 9, bridge: true, pts: [[0, 0], [60, 0]], tlm: [[0, 22.9], [60, 22.9]] };
+const stairRoad = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[20, 5], [20, 11]] };
+const bank = () => 2;
+
+// A buffer's triangles as their three corners ([x, y, z]), and a triangle's unit normal (three's: (c - b) x (a - b)).
+const trianglesOf = ({ positions, indices }) => Array.from({ length: indices.length / 3 }, (_, t) =>
+  [0, 1, 2].map((k) => indices[t * 3 + k] * 3).map((i) => [positions[i], positions[i + 1], positions[i + 2]]));
+
+function normalOf([a, b, c]) {
+  const [u, v] = [c, a].map((p) => p.map((value, k) => value - b[k]));
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const length = Math.hypot(...n) || 1;
+  return n.map((value) => value / length);
+}
+
+test('bridgeBuffers_stairStub_hasNoSlabAndNoRailing', () => {
+  const stub = bridgePieces([deckRoad, stairRoad], () => 13.3).find((piece) => piece.road === stairRoad);
+  const steep = bridgeBuffers([stub], [], () => 13.3);
+  assert.equal(steep.concrete.indices.length, 0, 'a stair stub gets no slab');
+  assert.equal(steep.steel.indices.length, 0, 'and no railing');
+  const laidFlat = bridgeBuffers([{ ...stub, prof: [[0, 13.3], [stub.len, 13.3]] }], [], () => 13.3);
+  assert.ok(laidFlat.concrete.indices.length > 0, 'the same piece laid flat is a footbridge with a slab');
+  assert.ok(laidFlat.steel.indices.length > 0, 'and a railing');
+});
+
+test('bridgeBuffers_pier_isClosedUprightColumns', () => {
+  for (const w of [9, 20]) {
+    const [deck] = bridgePieces([{ ...deckRoad, w }], bank);
+    const triangles = trianglesOf(bridgeBuffers([deck], [], bank).concrete);
+    const columns = pierStations(deck).flatMap((t) => pierColumns(deck, t));
+    assert.ok(columns.length >= 6, `${w} m deck: ${columns.length} columns`);
+    let claimed = 0;
+    for (const column of columns) {
+      const where = `${w} m deck, column at ${column.x.toFixed(1)}/${column.z.toFixed(1)}`;
+      // every triangle drawn around the column's centre, from well outside it (2.5 m): a wall slab across the deck is not one
+      const mine = triangles.filter((tri) => tri.every(([x, , z]) => Math.hypot(x - column.x, z - column.z) < 2.5));
+      claimed += mine.length;
+      assert.equal(mine.length, 12, `${where}: a closed box of 12 triangles`);
+      const normals = mine.map(normalOf);
+      assert.equal(normals.filter((n) => Math.abs(n[1]) < 1e-6).length, 8, `${where}: four upright faces, no tilted one`);
+      assert.equal(normals.filter((n) => n[1] > 1 - 1e-6).length, 2, `${where}: a top cap`);
+      assert.equal(normals.filter((n) => n[1] < -1 + 1e-6).length, 2, `${where}: a bottom cap`);
+      for (const [axis, name] of [[0, 'x'], [2, 'z']]) {
+        const values = mine.flat().map((corner) => corner[axis]);
+        const extent = Math.max(...values) - Math.min(...values);
+        assert.ok(extent <= PIER_COLUMN.side + 0.01, `${where}: ${extent.toFixed(2)} m across in ${name}`);
+      }
+    }
+    assert.equal(claimed, 12 * columns.length, `${w} m deck: no triangle counted twice`);
+  }
 });
