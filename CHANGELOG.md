@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-12 21:00` Die **Venom J-1648** steht jetzt in der **Sprungliste** (<kbd>J</kbd>) unter Schupfart, bei den **Sehenswürdigkeiten** und kommt ab und zu als **Checkpoint** in einer zufälligen Strecke vor. In der 1952-Ansicht fehlt sie, wie der Jet selbst.
+  - en: The **Venom J-1648** is now in the **jump list** (<kbd>J</kbd>) under Schupfart, among the **sights**, and now and then turns up as a **checkpoint** on a random course. It is not there in the 1952 view, just like the jet itself.
+
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
   - en: Click the **version number** to see **what's new** in the latest versions.
 
