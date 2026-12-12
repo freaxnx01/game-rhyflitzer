@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-12 14:21` In the **Super Cub cockpit** (<kbd>C</kbd>) the height and throttle plate now sits on the **glareshield**, so all four **gauges** stay readable, and the **skylight** shows the sun-lit **yellow wing** with its ribs instead of a grey bar.
+
 - `2026-12-12 12:40` **Zürich PoC**: the car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
 
 - `2026-12-11 21:58` **Zürich PoC**: on a hillside street the car now **leans into the slope** instead of standing level with its uphill corners in the ground, and the patrol measures the body **where it is drawn**.
