@@ -49,6 +49,28 @@ def test_venom_stands_on_the_lawn_stops_the_car_and_is_gone_in_1952(server):
 
 
 @needs_world
+def test_venom_is_a_landmark_and_gone_in_1952(server):
+    """#1966: J lists the Venom, Enter parks the car by the jet; in 1952 the row is gone."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("venom")
+        listed = page.evaluate("() => window.__mm.jumpList()")
+        page.keyboard.press("Enter")
+        c = page.evaluate("() => window.__mm.car()")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("venom")
+        past = page.evaluate("() => window.__mm.jumpList()")
+        b.close()
+    assert [r["n"] for r in listed] == ["Venom J-1648", "Random spot"], listed   # jumpRows() always trails a Random spot row (#1430)
+    assert math.hypot(c["x"] + 1020, c["z"] - 4700) < 25, c
+    assert [r["n"] for r in past if r["n"].startswith("Venom")] == [], past
+    assert not errors, errors
+
+
+@needs_world
 def test_venom_lettering_sits_on_the_tail_booms(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)

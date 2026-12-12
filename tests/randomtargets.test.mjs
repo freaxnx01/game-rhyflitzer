@@ -13,8 +13,13 @@ const pool = landmarkEntries(LANDMARK_INFO, world.anchors.landmarks, world.build
   .map(e => { const [x, z] = e.draw || e.j || [e.x, e.z]; return { n: e.n, x, z }; })   // as game.js randomPool: #1430 draw before j
   .filter(q => snapToGraph(graph, q.x, q.z, 60));
 
-for (const name of ['A3-Brücke Mumpf', 'Flugplatz Schupfart', 'LANDI-Turm', 'Fridolinskapelle', 'Rhein-Ufer Sisseln']) {
+for (const name of ['A3-Brücke Mumpf', 'Flugplatz Schupfart', 'LANDI-Turm', 'Fridolinskapelle', 'Rhein-Ufer Sisseln', 'Venom J-1648']) {
   test(`randomPool_realWorld_contains_${name}`, () => {
     assert.ok(pool.some(q => q.n === name), name);
   });
 }
+
+test('randomPool_realWorld_venomDrawsAtItsLaneEnd', () => {
+  const q = pool.find(e => e.n === 'Venom J-1648');
+  assert.deepEqual([q.x, q.z], [-1014.6, 4716.9]);   // no draw: the pool falls back to jump
+});
