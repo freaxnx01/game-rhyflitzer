@@ -28,6 +28,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
   - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the plane is now whole when you **look around**: the **rear fuselage**, fin and tailplane lie behind the seat, the **wing struts** run down to the fuselage, the wing out to its tip, and <kbd>B</kbd> looks back from the seat.
 
+- `2026-12-12 19:17` Das **Nitro** der **Super Cub** ist jetzt **unendlich**: <kbd>N</kbd> gedrückt hält, solange es gehalten wird — keine Tankanzeige mehr im Flug, der **Jet** bekommt später einen **Nachbrenner**.
+  - en: The **Super Cub's nitro** is now **endless**: holding <kbd>N</kbd> boosts for as long as it is held — no tank row in the HUD while flying; the **jet** gets an **afterburner** later.
+
 - `2026-12-12 19:16` <kbd>Strg</kbd>+<kbd>H</kbd> blendet jetzt auch die **Ortsnamen** mit **Höhe ü. M.** aus (und wieder ein) – genau wie bei der Kamerafahrt.
   - en: <kbd>Ctrl</kbd>+<kbd>H</kbd> now also hides the **place names** with their **altitude** (and brings them back) – just like during camera-path playback.
 
