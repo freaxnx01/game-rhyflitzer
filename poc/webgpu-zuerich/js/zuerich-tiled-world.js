@@ -6,6 +6,7 @@ import { ringIndex, roadIndex } from './zuerich-worldview.js';
 import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR } from './zuerich-driveworld.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
+import { createTunnelIndex } from './zuerich-tunnels.js';
 import { parseZth } from './zuerich-zth.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
@@ -92,10 +93,12 @@ function finish(steps) {
  * addTileSteps(id, files) (addTile as a generator: the tile's indexes are built over a few steps and it joins the world at the end),
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
- * `global` the global JSON (water), `index` the tile index (its frame is the view's box).
+ * `global` the global JSON (water), `index` the tile index (its frame is the view's box), `tunnels` the frame's tunnels
+ * (#1590, data/tunnels.json) -- global like the water, answered by the view's `tunnels` index.
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [] }) {
   const field = createTerrainField(parseZth(coarse), grid);
+  const tunnelIndex = createTunnelIndex(tunnels);
   const tiles = new Map();
   const listeners = new Set();
   let waiters = [];
@@ -156,10 +159,13 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
     return null;
   };
 
+  // #1590: inside a road tube the car's ground is the tunnel floor and the tube's walls come with the bridges' ones. A pose with
+  // y = Infinity (setPose) is above every tube window, so it still lands on the hill over the tunnel.
   const bridges = {
     surfaceAt,
-    wallsNear: (x, z, r, y) => tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
-    groundAt: (x, z, y) => surfaceAt(x, z, y) ?? field.heightAt(x, z),
+    wallsNear: (x, z, r, y) => [...tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
+      ...tunnelIndex.wallsNear(x, z, r, y)],
+    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? surfaceAt(x, z, y) ?? field.heightAt(x, z),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
@@ -194,6 +200,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile }) {
     waterRingsNear,
     water,
     bridges,
+    tunnels: tunnelIndex,
     addTile(id, files) {
       finish(addTileSteps(id, files));
     },

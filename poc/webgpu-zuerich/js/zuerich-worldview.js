@@ -4,6 +4,7 @@ import { makeGrid, gridAdd, gridAddSegment, gridQuery } from '../../../world.js'
 import { SLICE } from './zuerich-slice.js';
 import { heightAt as terrainHeightAt, pointInRing } from './zuerich-geom.js';
 import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
+import { createTunnelIndex } from './zuerich-tunnels.js';
 
 /**
  * @typedef {object} WorldBridges
@@ -26,6 +27,7 @@ import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} waterRingsNear  water rings holding (x, z) or within r
  * @property {object[]} water  the water bodies (levels, names)
  * @property {WorldBridges} bridges  the decks the car drives on and their parapets
+ * @property {object} tunnels  the tunnel index (#1590, zuerich-tunnels.js); empty when the world has no tunnel data
  */
 
 const BUILDING_CELL = 32;
@@ -115,6 +117,7 @@ export function viewFromSlice(slice, terrain = null, bridges = null) {
     nearestRoad: (x, z) => nearestRoad(roadGrid, x, z),
     waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
     water,
-    bridges: bridgesOf(bridges, heightAt)
+    bridges: bridgesOf(bridges, heightAt),
+    tunnels: createTunnelIndex(slice.tunnels || [])
   };
 }
