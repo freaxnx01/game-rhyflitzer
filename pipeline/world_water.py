@@ -43,13 +43,24 @@ def _width(tags, kind):
     return float(m.group(1).replace(",", ".")) if m else LINE_WIDTH[kind]
 
 
+UNDERGROUND_LOCATIONS = {"underground", "indoor"}
+
+
+def _underground(tags) -> bool:
+    """#1589: piped or covered area water (the Sihl under Zürich HB) is not drawn and not carved."""
+    return (tags.get("tunnel", "no") != "no" or tags.get("covered") == "yes"
+            or tags.get("location") in UNDERGROUND_LOCATIONS)
+
+
 def polygons(areas, ways, clip):
     """Area water (natural=water, riverbanks), clipped and repaired, plus centre lines wider than FLAT_WIDTH buffered
-    where no area covers them. Narrower centre lines are streams()."""
+    where no area covers them. Narrower centre lines are streams(). Piped and covered areas are left out."""
     out = []
     for a in areas:
         t = a.tags
         if not (t.get("natural") == "water" or "water" in t or t.get("waterway") == "riverbank"):
+            continue
+        if _underground(t):
             continue
         g = a.geom if a.geom.is_valid else make_valid(a.geom)
         if not a.geom.is_valid:
