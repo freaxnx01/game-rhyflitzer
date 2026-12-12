@@ -138,3 +138,26 @@ test('realSlice_roadsBesideTheRiverKeepTheirGround', () => {
   // the Rudolf-Brun-Brücke's west end lies inside the Limmat polygon, on the Uraniastrasse bank
   assert.equal(heightAt(terrain, -53.3, -275.2), heightAt(raw, -53.3, -275.2));
 });
+
+// #1589/#1787: the Sihl runs in a culvert under the HB track field (OSM w182078377, tunnel=yes location=underground)
+const TRACK_FIELD = [[-384, -744], [-400, -700], [-340, -760]];
+const bodiesAt = (slice, x, z) => slice.water.filter((b) => b.rings.some((ring) => pointInRing(x, z, ring)));
+
+test('realSlice_theHbTrackFieldOverTheSihlHasNoWater', () => {
+  const { slice } = prepared();
+  for (const [x, z] of TRACK_FIELD) assert.deepEqual(bodiesAt(slice, x, z).map((b) => b.name), [], `water at ${x}, ${z}`);
+});
+
+test('realSlice_theHbTrackFieldIsNotCarved', () => {
+  const { terrain } = prepared();
+  const raw = realTerrain();
+  for (const [x, z] of TRACK_FIELD) assert.equal(heightAt(terrain, x, z), heightAt(raw, x, z), `carved at ${x}, ${z}`);
+});
+
+test('realSlice_theSihlNorthOfTheHbKeepsItsOwnLevel', () => {
+  // with the culvert every Sihl piece shared one median (5.515), above the north pieces' own 3.35 and 4.08
+  const { slice } = prepared();
+  const [north] = bodiesAt(slice, -330, -900);
+  assert.ok(north && north.name === 'Sihl', 'the open Sihl north of the HB is water');
+  assert.ok(north.level <= 4.08 + 1e-6, `north Sihl at ${north.level}`);
+});
