@@ -94,7 +94,10 @@ The terrain over the Limmat and the lake is the water surface itself (swissALTI3
 off it, so without more the ground showed through the water. As in the game, the ground inside each water outline is lowered to a
 bed under the surface (`js/zuerich-water.js`, the game's `bedDepth`: 0.3 m per metre from the shore, at most 6 m, here at least
 0.4 m), except under ground roads and houses that reach into the outline. The world cuts the Limmat into 500 m tiles with levels
-from 6.64 to 7.15 m; touching pieces of one named water share the median level, so the river has no steps. The water outline is a
+from 6.64 to 7.15 m; touching pieces of one named water whose levels lie within 0.75 m of each other share their median level, so
+a flat reach has no steps. Where a river falls more than that (the Limmat below the Letten weir, the Sihl) its surface steps
+there instead of lying metres off its banks: with one median for all 22 Limmat pieces, from the lake to Werdhölzli, the Altstadt
+reach was drawn 2.5 m under the lake it flows out of and the bank poked through the water (#1865). The water outline is a
 wall for the car only while no part of it stands on a deck or a ground road. Area water that OSM maps as piped or covered
 (`tunnel`, `covered=yes`, `location=underground|indoor`; in this frame only the Sihl under the Hauptbahnhof) is left out by the
 pipeline, so the track field over it is neither carved to a river bed nor drawn as a river, and the Sihl north and south of the
@@ -198,7 +201,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
-  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as drawn (#1547) | 0.25 m |
+  | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
@@ -484,8 +487,10 @@ game's (1.25 bounce, speed loss by impact and mass), and `wallYaw` (gain 1, clam
 the wall so a shallow hit glides on instead of sticking. On bridges the water does not count. The crash sound and damage
 of a hit are not ported. The body mesh tilts as at the end of `stepCar`
 (`js/zuerich-body.js`, `bodypitch.js`): the nose follows the ground slope (`atan(slope) * 0.8`, samples 2 m ahead and
-behind, a deck edge or kerb sample is left out), the body rolls with the sideways slip (`-vs * 0.01`) and tips with the
-vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
+behind, a deck edge or kerb sample is left out), the body rolls to the cross slope of the ground (`CROSS_REACH` 1 m
+aside; a kerb sample is left out like the pitch's, 0 in the air, #1864) -- eased in with the speed, full from
+`ROLL_EASE_SPEED` 1 m/s on, so a car just put down with <kbd>R</kbd> stands upright -- and with the sideways slip (`-vs * 0.01`), and
+tips with the vertical speed in the air. The game has no brake dive or squat, so the PoC has none either. Only the body mesh tilts,
 collision and camera stay on the chassis. The
 chase and near cameras are ported from `stepCamera` (`game.js:6183`, same commit), without the obstacle pull-in.
 Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.

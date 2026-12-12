@@ -5,20 +5,22 @@ All notable changes to this project are documented here, following
 [Semantic Versioning](https://semver.org).
 
 Every entry carries the date and time it went live, in Swiss local time (Europe/Zurich).
+New entries are written in German with an indented `- en:` line for the English text; older
+entries written before this rule show unchanged in both languages. The Zürich PoC has its own
+changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+
+### Added
+
+- `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
+  - en: Click the **version number** to see **what's new** in the latest versions.
 
 ### Changed
 
 - `2026-12-11 22:10` The **Super Cub cockpit** (<kbd>C</kbd>) is now a real cabin: a low cream **panel** with four **live gauges** (airspeed, altitude, rpm, compass), the yellow nose and spinner ahead, and a **skylight** with the wing overhead.
 
-- `2026-12-11 01:48` **Zürich PoC**: **parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.
-
-- `2026-12-11 00:22` **Zürich PoC**: while you **fly** (<kbd>F</kbd>) the parked car's **engine sound** now fades out; it comes back when you land.
-
-- `2026-12-10 22:59` **Zürich PoC**: **flat roofs** are no longer tile-red but grey gravel, sheet metal, bitumen or greened, and the pitched roofs are a calmer mix of brown, greyed and dark tiles with **red as one tone among several**.
 - `2026-12-10 21:45` The **About** credits now name the **landmark churches** (Fridolinskapelle Sisseln, the two churches in Stein) as the shipped swissBUILDINGS3D models, instead of the Holzbrücke reference cage.
-- `2026-12-10 21:23` The **Zürich PoC** now covers the city **from Altstetten to the Zoo**: the houses, roads, bridges and railways load as tiles around your car and fade in as you drive, far houses show as grey boxes. <kbd>J</kbd> jumps to any street or station of that area, and the map (<kbd>M</kbd>) shows the **whole area**.
 
 - `2026-12-10 20:05` The **Super Cub** now sounds like a **propeller plane**: an engine drone and a propeller beat that rise with the throttle, no more helicopter thump.
 
@@ -26,25 +28,14 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Added
 
+- `2026-12-12 13:51` **Zürich PoC**: the **Ulmbergtunnel** can be **driven through**, in both directions — the car follows the real tunnel floor from swissTLM3D instead of the hill above it, and the houses on the Ulmberg no longer stop it down there. Every road and rail tunnel of the city now comes from data, with its **portals** marked.
 - `2026-12-12 13:46` Hold <kbd>N</kbd> in the **Super Cub** for a short **nitro boost**: about 1.5x thrust, a blue **flame** at the exhaust and a louder engine, out of the plane's own **tank** that is full when you board and shows in the HUD. The car's tank stays as you left it.
 - `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
-- `2026-12-11 02:30` **Zürich PoC**: the **debug window** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) now shows the **street**, the **Kreis and Quartier** and the **area of the drawn frame in km²**, and hangs the **names of the landmarks** near you over them. The postcode (PLZ) is not in the data yet, the line says so.
-
-- `2026-12-11 02:02` **Zürich PoC**: <kbd>J</kbd> now lists **all 22 landmarks** (new: **Kunsthaus**, Kunsthaus Erweiterungsbau, **Wasserkirche**, Helmhaus, Kongresshaus und Tonhalle, Schauspielhaus Pfauen, Kirche Enge, Liebfrauenkirche, Sternwarte Urania) next to the 32 stations.
-
-- `2026-12-11 01:20` **Zürich PoC**: zoom the big **map** (<kbd>M</kbd> or <kbd>Tab</kbd>) with the **mouse wheel**, around the pointer, up to 8 times; closing the map resets the zoom. The minimap is unchanged.
 
 - `2026-12-10 23:09` In the **cockpit** views of the car and the **Super Cub** you can now **look around**: hold the mouse button and drag (on a phone: swipe) and the view turns left, right, up and down; let go and it glides back to the front. <kbd>F1</kbd> lists it as <kbd>Drag</kbd>: look around.
-- `2026-12-11 01:20` **Zürich PoC**: zoom the big **map** (<kbd>M</kbd> or <kbd>Tab</kbd>) with the **mouse wheel**, around the pointer, up to 8 times; closing the map resets the zoom. The minimap is unchanged.
-
-- `2026-12-11 01:05` **Zürich PoC**: <kbd>J</kbd> now works while you **fly**: the **flying camera** goes to the chosen place and starts its climb there, the parked car stays where it was.
-
-- `2026-12-11 00:41` Hold <kbd>B</kbd> while **flying** in the **Zürich PoC** to **look back**; release and the camera swings round again.
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
-
-- `2026-12-12 10:40` **Zürich PoC**: under the **Hardbrücke** the bridge now stands on rows of **upright square columns** instead of wide tilted wall slabs, and the **stairs** down to the bank are plain steps again — no more giant leaning panels hanging off the deck.
 
 - `2026-12-10 21:47` The old Swiss Air Force jet **Venom J-1648** with its **shark mouth** now stands on its mount beside the restaurant at **Flugplatz Schupfart**.
 
@@ -56,11 +47,6 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
-- `2026-12-12 10:21` **Zürich PoC**: in the shade of the narrow Niederdorfstrasse the **road** is dark **asphalt** again instead of blue: the sunlit house fronts now throw their warm light back down onto the carriageway, as they do in a real alley.
-- `2026-12-11 22:12` **Zürich PoC**: the **Sihl** runs in its culvert under the **Hauptbahnhof** again instead of flooding the track field — no river band across the tracks, no water pits between the beds (after the next world rebuild).
-- `2026-12-11 22:02` **Zürich PoC**: the **Lindenhofstrasse** bridge in the old town now comes down to the street at its end instead of breaking off **4 m above** it, and so does the deck at the Kalkbreitestrasse.
-- `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.
-- `2026-12-11 00:33` **Zürich PoC**: forest trees no longer grow **through houses**: a house in the woods stands in a small **clearing**, no fir sticks out of its roof or leans against its walls.
 - `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
 
 - `2026-12-10 16:59` The cable car's two ropes on the German side now end on a **steel wheel** in the top station instead of stopping in mid-air.
@@ -98,10 +84,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-09 15:39` **Nitro** (<kbd>N</kbd>) now comes from a **tank** in time trial and Blitz; in multiplayer the host picks **tank or unlimited**.
 - `2026-12-09 15:33` New multiplayer mode **Fahnenklau**: bump the car with the **flag** on its roof to steal it, first to hold it 60 s wins.
-- `2026-12-09 15:14` Ten more landmarks stand as real 3D models in the **Zürich preview**: the **Opernhaus**, the **Kunsthaus** with its extension, the **Rathaus** on its arches over the Limmat, Helmhaus and Wasserkirche, Kongresshaus and Tonhalle, the Schauspielhaus, the Kirche Enge and the Liebfrauenkirche.
-- `2026-12-09 13:02` The landmarks in the **Zürich preview** got **windows**: round arches and the great portal on the Hauptbahnhof, window rows on the ETH, pointed church windows and belfry openings on the towers. The **Landesmuseum's new wing** stands again beside the castle.
 - `2026-12-09 12:43` Im **Frachtlift** im Reservoir Hübel beschleunigt gehaltenes <kbd>N</kbd> die **Fahrt** auf das **Dreifache** – loslassen, und es geht normal weiter.
-- `2026-12-09 11:08` In the **Zürich preview** (`/poc/webgpu-zuerich/`) the **Hauptbahnhof**, the **ETH** and the churches Grossmünster, Fraumünster and St. Peter now stand as real 3D models with their towers and domes, and so do the Landesmuseum and the Urania observatory.
 - `2026-12-09 09:40` On a **phone or tablet** the start screen now says the game is **best played on a computer with a keyboard**, with a **Share link** button to send it on or keep it for later. You can still start right away; × hides the note.
 - `2026-12-08 21:29` The HUD shows your **altitude** in m ü. M. – in the car, on foot, hovering, in the helicopter and in the steam loco – and every **village sign** shows how high the village lies.
 
@@ -187,8 +170,6 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 ### Changed
 
 - `2026-12-09 14:34` Das **Flugzeug** in Schupfart ist jetzt gelb mit schwarzem Blitz und hat Rumpf, Leitwerk und Räder, die man erkennt; die **Kamera** sitzt näher dran, <kbd>J</kbd> stellt das Auto schräg hinter die linke Flügelspitze, und die Halle daneben sieht aus wie ein **Hangar**.
-- `2026-12-09 13:37` Zürich PoC: the old town's **roofs** are a warmer, clearly **red-brown** clay again from the air, with less grey between them; slate roofs no longer turn black in the evening shade.
-- `2026-12-09 12:57` Zürich PoC: the **roofs** are no longer one orange. From the air the old town shows **weathered clay** from brown-red to almost brown, with slate and **Eternit grey** between, copper green on some churches, and gravel, green or bitumen on the flat roofs; every house keeps its own tone.
 - `2026-12-07 23:04` On a phone held upright the **debug panel** (`?debug`) starts **folded** to one line; a tap opens it, and the **?** shows the legend in place of the values.
 - `2026-12-04 19:31` Die anonyme **Statistik** zählt jetzt auch, wie viele **Minuten** gespielt werden (nur bei sichtbarem Tab und mit Eingaben in den letzten 5 Minuten); der **Datenschutz**-Text unter «Über» sagt es.
 - `2026-12-03 16:12` Die Einstellungen **Ton, Musik, Zufallswiedergabe, Tastenleiste, Hinweise** und der **Sessel auf dem Dach** sind jetzt **Schiebeschalter**: der Knopf zeigt den Zustand, kein «ein/aus» mehr als Text. Auch per <kbd>Tab</kbd> und <kbd>Leertaste</kbd> bedienbar.

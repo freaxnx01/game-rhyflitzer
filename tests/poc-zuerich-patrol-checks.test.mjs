@@ -23,7 +23,7 @@ import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
-import { bodyAngles, PITCH_REACH } from '../poc/webgpu-zuerich/js/zuerich-body.js';
+import { bodyAngles, PITCH_REACH, CROSS_REACH, RIDE_HEIGHT, ROLL_EASE_SPEED } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
 const readTerrain = () => parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
@@ -294,20 +294,22 @@ test('checkRoof_everyHouseInTheSlice_everyFacadeMode_hasWallsUnderItsRoof', () =
   }
 });
 
-// the car's pose as the page draws it: standing on the ground, the body pitched as zuerich-car.js settles it
-function standing(x, z, th) {
+// the car's pose as the page draws it where the patrol measures it -- driving along the road at its ride height, the body
+// pitched and rolled as zuerich-car.js settles it (#1864: the cross slope too, the right-hand side is (-sin th, cos th))
+function driving(x, z, th) {
   const y = bridges.groundAt(x, z, Infinity);
   const fx = Math.cos(th);
   const fz = Math.sin(th);
   const { pitch, roll } = bodyAngles({
-    air: false, centre: y, vs: 0, vy: 0,
-    fore: bridges.groundAt(x + fx * PITCH_REACH, z + fz * PITCH_REACH, y), aft: bridges.groundAt(x - fx * PITCH_REACH, z - fz * PITCH_REACH, y)
+    air: false, centre: y, vs: 0, vy: 0, speed: ROLL_EASE_SPEED,
+    fore: bridges.groundAt(x + fx * PITCH_REACH, z + fz * PITCH_REACH, y), aft: bridges.groundAt(x - fx * PITCH_REACH, z - fz * PITCH_REACH, y),
+    left: bridges.groundAt(x + fz * CROSS_REACH, z - fx * CROSS_REACH, y), right: bridges.groundAt(x - fz * CROSS_REACH, z + fx * CROSS_REACH, y)
   });
-  return { x, z, y, th, pitch, roll };
+  return { x, z, y: y + RIDE_HEIGHT, th, pitch, roll };
 }
 
 test('checkCarBody_tunnelstrasse_sideOfTheCarInTheHill_centreOnTheGround', () => {
-  const car = standing(-808.7, 596.9, -2.289);
+  const car = driving(-808.7, 596.9, -2.289);
   assert.equal(checkCarInGround(car, mesh), null);   // the old centre check sees nothing
   const finding = checkCarBody(car, mesh);
   assert.ok(finding && finding.value > 3, JSON.stringify(finding));
@@ -316,8 +318,8 @@ test('checkCarBody_tunnelstrasse_sideOfTheCarInTheHill_centreOnTheGround', () =>
 });
 
 test('checkCarBody_limmatquai_isClean', () => {
-  assert.equal(checkCarBody(standing(16, -125.5, 0), mesh), null);
-  assert.equal(checkCarBody(standing(16, -125.5, Math.PI / 2), mesh), null);
+  assert.equal(checkCarBody(driving(16, -125.5, 0), mesh), null);
+  assert.equal(checkCarBody(driving(16, -125.5, Math.PI / 2), mesh), null);
 });
 
 test('checkCarBody_bodyTiltedIntoTheGround_isFlagged_levelOnTheSameGroundIsNot', () => {
@@ -326,6 +328,30 @@ test('checkCarBody_bodyTiltedIntoTheGround_isFlagged_levelOnTheSameGroundIsNot',
   const nose = checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: -0.15, roll: 0 }, flat);   // nose down: 2.75 m * tan(0.15) = 0.42 m
   assert.ok(nose && nose.value > 0.4 && nose.value < 0.45, JSON.stringify(nose));
   assert.ok(checkCarBody({ x: 0, z: 0, y: 0, th: 0, pitch: 0, roll: 0.3 }, flat), 'rolled onto its right side');
+});
+
+// #1864: the body the patrol checks is the body that is drawn -- rolled to the ground's cross slope and at its ride height.
+test('checkCarBody_sideSlope_levelBodyIsFlagged_rolledBodyIsNot', () => {
+  const slope = (x, z) => 0.4 * z;   // a 40 % cross slope for th = 0: the car's right-hand side is +z
+  const car = { x: 0, z: 0, y: 0, th: 0, pitch: 0 };
+  const level = checkCarBody({ ...car, roll: 0 }, slope);
+  assert.ok(level && Math.abs(level.value - 0.4) < 1e-9, JSON.stringify(level));
+  assert.equal(level.kind, 'sinking');
+  const { roll } = bodyAngles({ air: false, centre: 0, fore: 0, aft: 0, left: -0.4, right: 0.4, vs: 0, vy: 0, speed: ROLL_EASE_SPEED });
+  assert.equal(checkCarBody({ ...car, roll }, slope), null);
+});
+
+test('thresholds_sinking_isStillAQuarterMetre', () => {
+  assert.equal(THRESHOLDS.sinking, 0.25);
+});
+
+test('checkCarBody_drawnLift_isCountedByTheCaller', () => {
+  // the contract: `y` is the body's own height, so the caller adds the ride height the car is drawn at
+  const bank = (x, z) => (z >= CROSS_REACH ? 0.4 : 0);
+  const car = { x: 0, z: 0, th: 0, pitch: 0, roll: 0 };
+  const onTheGround = checkCarBody({ ...car, y: 0 }, bank);
+  const asDrawn = checkCarBody({ ...car, y: RIDE_HEIGHT }, bank);
+  assert.ok(Math.abs(onTheGround.value - asDrawn.value - RIDE_HEIGHT) < 1e-9, `${onTheGround.value} ${asDrawn.value}`);
 });
 
 test('kindLabels_newChecks_haveGermanLabels', () => {
