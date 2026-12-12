@@ -1288,19 +1288,31 @@ function joinPiece(chain, p, same) {
   if (same(chain[0], p.at(-1))) return p.slice(0, -1).concat(chain);
   return p.slice(1).reverse().concat(chain);
 }
-// One polyline from the CH/DE border lines, or null when there are none or they don't join end to end.
-export function nationalBorder(boundaries, de = BORDER_DE, tol = 1) {
-  const pieces = boundaries.filter(b => b.names.length === 2 && b.names.filter(n => de.includes(n)).length === 1).map(b => b.pts);
+// The lines joined end to end into one polyline, or null when there are none or one of them does not join.
+function chainLines(pieces, same) {
   if (!pieces.length) return null;
-  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
-  let chain = pieces.shift().slice();
-  while (pieces.length) {
-    const i = pieces.findIndex(p => [p[0], p.at(-1)].some(e => same(chain[0], e) || same(chain.at(-1), e)));
+  const rest = pieces.slice(1);
+  let chain = pieces[0].slice();
+  while (rest.length) {
+    const i = rest.findIndex(p => [p[0], p.at(-1)].some(e => same(chain[0], e) || same(chain.at(-1), e)));
     if (i < 0) return null;
-    chain = joinPiece(chain, pieces.splice(i, 1)[0], same);
+    chain = joinPiece(chain, rest.splice(i, 1)[0], same);
   }
   return chain;
 }
+// One polyline from the CH/DE border lines, or null when there are none or they don't join end to end.
+export function nationalBorder(boundaries, de = BORDER_DE, tol = 1) {
+  const pieces = boundaries.filter(b => b.names.length === 2 && b.names.filter(n => de.includes(n)).length === 1).map(b => b.pts);
+  return chainLines(pieces, (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol);
+}
+// #1969: one Gemeinde's ring: every #48 boundary line that names it, chained into a closed loop (1952 keeps only what
+// stands inside Sisseln). null when the world has no such lines or they do not close.
+export function villageRing(boundaries, name, tol = 1) {
+  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  const ring = chainLines(boundaries.filter(b => b.names.includes(name)).map(b => b.pts), same);
+  return ring && ring.length > 3 && same(ring[0], ring.at(-1)) ? ring : null;
+}
+export function outsideRing(ring, x, z) { return !!ring && !inRing(ring, x, z); }
 // #397: the ring of the first wood that contains the point (the Fridolinsinsel is an OSM wood), or null
 export function ringAround(forests, pt) { return forests.find(f => inRing(f.ring, pt[0], pt[1]))?.ring ?? null; }
 // #397: the OLD national border (the Talweg of 1808). There is no data source for it; this is an APPROXIMATION from the press reports
