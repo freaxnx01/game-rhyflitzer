@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.
+  - en: <kbd>J</kbd> in the **plane** now beams you **into the air** above the target: the Super Cub appears about 150 m over it and flies on at once.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
   - en: Click the **version number** to see **what's new** in the latest versions.
 
