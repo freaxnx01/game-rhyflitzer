@@ -40,6 +40,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 - `2026-12-10 22:10` Press <kbd>C</kbd> in the **Super Cub** to switch the **camera**: chase, near, **cockpit** (the pilot's seat with the instrument panel and the propeller in front), drone and side. <kbd>Shift</kbd>+<kbd>C</kbd> goes back.
 
+- `2026-12-12 10:40` **Zürich PoC**: under the **Hardbrücke** the bridge now stands on rows of **upright square columns** instead of wide tilted wall slabs, and the **stairs** down to the bank are plain steps again — no more giant leaning panels hanging off the deck.
+
 - `2026-12-10 21:47` The old Swiss Air Force jet **Venom J-1648** with its **shark mouth** now stands on its mount beside the restaurant at **Flugplatz Schupfart**.
 
 - `2026-12-10 20:11` Hold <kbd>B</kbd> in the **Super Cub** to **look back**, like in the car and the helicopter.
