@@ -1,1 +1,1 @@
-{"channel":"beta","tagPrefix":"v","paths":[".",":(exclude)poc"]}
+{"channel":"beta","tagPrefix":"v","paths":[".",":(exclude)poc",":(exclude)tests/*zuerich*"]}

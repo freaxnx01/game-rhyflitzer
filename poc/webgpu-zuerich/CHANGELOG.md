@@ -28,6 +28,10 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-12 15:02` Ein **Tunnel** ist jetzt **zu sehen**: Das Gelände **öffnet sich vor dem Portal**, statt es zuzudecken, jedes Portal hat eine **Stirnmauer** aus Beton, und in einem Strassentunnel fährst Du durch eine echte **Röhre** mit Wänden, Decke und alle zwölf Meter einem **Lichtband**. Ein Bahntunnel zeigt nur sein dunkles Portal.
+  - en: A **tunnel** is now **there to see**: the ground **opens in front of the mouth** instead of closing over it, every portal has a concrete **head wall**, and inside a road tunnel you drive through a real **tube** with walls, ceiling and a **light strip** every twelve metres. A railway tunnel shows its dark mouth and nothing else.
+- `2026-12-12 12:40` Das Auto **neigt sich beim Fahren in die Hangstrasse** und steht **wieder gerade**, sobald es hält, so dass ein mit <kbd>R</kbd> zurückgesetztes Auto waagrecht steht.
+  - en: The car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
 - `2026-12-12 12:40` The car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
 - `2026-12-11 21:58` On a hillside street the car now **leans into the slope** instead of standing level with its uphill corners in the ground, and the patrol measures the body **where it is drawn**.
 - `2026-12-11 01:48` **Parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.
