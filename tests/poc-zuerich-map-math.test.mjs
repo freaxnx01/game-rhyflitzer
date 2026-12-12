@@ -235,3 +235,49 @@ test('wheelZoomFactor_wheelUp_zoomsInAndDownZoomsOut', () => {
   assert.equal(wheelZoomFactor(0), 1);
   assert.ok(Math.abs(wheelZoomFactor(-100) * wheelZoomFactor(100) - 1) < 1e-9);
 });
+
+// #1590: the tunnels of the frame on both maps -- dashed under the roads' colours, the rail tubes darker than the road tubes
+import { tunnelDash, rollingPaintSteps as rollingPaint } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+const TUNNELS = [
+  { kind: 'road', w: 11, pts: [[0, 0, -10], [200, 0, -10]], portals: [true, true] },
+  { kind: 'rail', w: 5, pts: [[0, 50, -20], [200, 50, -20]], portals: [true, true] }
+];
+
+// A canvas context that logs every call and every style it is set to, in order.
+const logCtx = () => {
+  const log = [];
+  return new Proxy({ log }, {
+    get: (target, name) => (name === 'log' ? log : (...args) => { log.push([name, ...args]); }),
+    set: (target, name, value) => { log.push(['=', name, value]); return true; }
+  });
+};
+
+test('tunnelDash_road_isDashed', () => {
+  assert.deepEqual(tunnelDash('road').dash, [6, 4]);
+  assert.deepEqual(tunnelDash('rail').dash, [6, 4]);
+  assert.notEqual(tunnelDash('rail').colour, tunnelDash('road').colour);
+  assert.equal(tunnelDash('what').colour, tunnelDash('road').colour, 'an unknown kind reads as a road tube');
+});
+
+test('rollingPaintSteps_tunnelsAreDashedAfterTheRoads', () => {
+  const ring = [[0, 0], [1, 0], [1, 1]];
+  const view = { waterRingsNear: () => [ring], roadsNear: () => [{ pts: ring, w: 7 }], buildingsNear: () => [] };
+  const ctx = logCtx();
+  [...rollingPaint({ ctx, view, centre: { x: 0, z: 0 }, tunnels: TUNNELS })];
+  const dashes = ctx.log.filter(([name]) => name === 'setLineDash');
+  assert.equal(dashes.length, TUNNELS.length + 1, 'one dash per tunnel, and the dash cleared at the end');
+  assert.deepEqual(dashes[0], ['setLineDash', [6, 4]]);
+  assert.deepEqual(dashes.at(-1), ['setLineDash', []]);
+  const colours = ctx.log.filter(([mark, name]) => mark === '=' && name === 'strokeStyle').map(([, , value]) => value);
+  assert.deepEqual(colours.slice(-2), [tunnelDash('road').colour, tunnelDash('rail').colour]);
+  const at = (name) => ctx.log.findIndex(([entry]) => entry === name);
+  assert.ok(at('setLineDash') > at('stroke'), 'the tunnels are painted over the roads');
+});
+
+test('rollingPaintSteps_withoutTunnels_paintsNoDash', () => {
+  const view = { waterRingsNear: () => [], roadsNear: () => [], buildingsNear: () => [] };
+  const ctx = logCtx();
+  [...rollingPaint({ ctx, view, centre: { x: 0, z: 0 } })];
+  assert.equal(ctx.log.filter(([name]) => name === 'setLineDash').length, 0);
+});

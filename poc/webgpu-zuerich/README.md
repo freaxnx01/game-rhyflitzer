@@ -44,7 +44,8 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 
 A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, green areas (parks and gardens, woods, meadows; `js/zuerich-map-green.js`, #1778), roads (wider ones thicker) and buildings
-are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
+are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. The tunnels
+(#1590, `data/tunnels.json`) are dashed over the roads, a road tube in the roads' grey, a rail tube dark (`tunnelDash`). World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
 minimap with the rest of the overlay. The mouse wheel zooms the big map around the pointer (#1797, up to 8x, `zoomBoxAt` in the math module; the layer is 0.25 px/m, so it is soft at 8x; closing the map resets it; `__poc.state().mapShown` is the shown world box). No pinch yet.
 
@@ -199,6 +200,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
+  | Strasse im Tunnel sichtbar | a drawn ground road or track inside a tunnel tube (#1590): half or more of the 10 m around a sample runs along the tube | 10 m from a portal |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |

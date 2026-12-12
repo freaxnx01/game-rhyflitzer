@@ -137,8 +137,8 @@ function tubeWalls(tube, insideTwin) {
   return walls;
 }
 
-// A sample every SHARE_STEP along the polyline, with the direction of the segment it lies on.
-function samples(pts, step) {
+/** A sample { x, z, ux, uz } every `step` m along the polyline, with the direction of the piece it lies on. */
+export function lineSamples(pts, step) {
   const lengths = arcLengths(pts);
   const total = lengths[lengths.length - 1];
   if (total === 0) return [];
@@ -214,7 +214,7 @@ export function createTunnelIndex(tunnels = []) {
       .filter((wall) => y >= wall.floor - BELOW && y <= wall.floor + CEILING.road).map((wall) => wall.ring),
     cutsTerrain: (x, z, terrainY) => hitsAt(grid, x, z).some((hit) => terrainY < hit.floor + hit.tube.ceiling + COVER),
     undergroundShare(pts, kind) {
-      const points = samples(pts, SHARE_STEP);
+      const points = lineSamples(pts, SHARE_STEP);
       if (points.length === 0) return 0;
       const inside = points.filter((p) => alongTube(p.x, p.z, p.ux, p.uz, kind)).length;
       return inside / points.length;
