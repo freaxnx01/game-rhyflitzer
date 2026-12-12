@@ -4,7 +4,8 @@
 export const RPM_RATE = { up: 12000, down: 20000 };   // rpm per second the heard rpm may move: revs up fast, drops faster on a shift
 export const ROTOR = { rate: 5.5, ratePerKmh: 0.012, gain: 1.2, cutoff: 260, hoverLoad: 0.45, ratePerLoad: 1.5, gainPerLoad: 0.5 };   // #10 helicopter: blade thump (Hz), lowpassed noise. #731: the thump follows the engine load (slop-newyork js/audio-sources.js): 0.45 = hover
 // #1678 propeller: the Super Cub's flat-four drone (Hz) and the blade beat (Hz), both rising with the throttle
-export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02 };
+// #1867: while the nitro boost runs, the drone is louder (x boostGain) and higher (+ boostF0 Hz)
+export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02, boostGain: 1.6, boostF0: 12 };
 // #462: the steam loco's whistle, two bright tones through playHorn
 export const WHISTLE = { notes: [622, 740], dur: 1.4, gain: 0.2, band: 1600, wave: 'sawtooth' };
 
@@ -91,9 +92,9 @@ export function rotorMix(input) {
 // #1678: what the prop voice plays for a plane state: droning f0 (Hz), the propeller beat (Hz) and the level, all rising with the throttle
 export function propMix(input) {
   if (!input.plane || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff };
-  const th = clamp(input.throttle ?? 0, 0, 1);
-  return { f0: PROP.f0Idle + PROP.f0PerThrottle * th, beat: PROP.beatIdle + PROP.beatPerThrottle * th,
-    gain: PROP.gainIdle + PROP.gainPerThrottle * th, cutoff: PROP.cutoff };
+  const th = clamp(input.throttle ?? 0, 0, 1), boost = !!input.boost;   // #1867: the nitro boost on top of the throttle curve
+  return { f0: PROP.f0Idle + PROP.f0PerThrottle * th + (boost ? PROP.boostF0 : 0), beat: PROP.beatIdle + PROP.beatPerThrottle * th,
+    gain: (PROP.gainIdle + PROP.gainPerThrottle * th) * (boost ? PROP.boostGain : 1), cutoff: PROP.cutoff };
 }
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;

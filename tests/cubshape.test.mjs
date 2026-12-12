@@ -2,7 +2,7 @@
 // browser-only), so the look is asserted here on the numbers and the triangle soup; planemesh.js only turns them into geometry.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles } from '../cubshape.js';
+import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles, FLAME } from '../cubshape.js';
 import { PLANE, CUB } from '../plane.js';
 
 const channels = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -175,4 +175,14 @@ test('wingStruts_bothSides_runFromTheBellyOutUnderTheWing', () => {
     assert.ok(Math.abs(b[2]) > Math.abs(a[2]) && b[1] > a[1], 'out and up');
     assert.ok(Math.abs(b[1] - (CUB.wingY - 0.08)) < 1e-9, 'the upper end meets the wing');
   }
+});
+
+// #1867: the nitro flame's place on the airframe -- planemesh.js builds the cone from these numbers
+test('FLAME_nitroExhaust_sitsOutboardUnderTheCabinAndTrailsAft', () => {
+  for (const v of Object.values(FLAME)) assert.ok(Number.isFinite(v), `${v} is a number`);
+  assert.ok(FLAME.r > 0 && FLAME.len > 0);
+  assert.ok(FLAME.z > sectionAt(FLAME.x).hw, 'outboard of the hull on the right side, so it is not swallowed by it');
+  assert.ok(FLAME.y > sectionAt(FLAME.x).y0 && FLAME.y < stripeAt(FLAME.x).lo, 'under the cabin, over the belly line');
+  assert.ok(FLAME.x + FLAME.len / 2 < 2 && FLAME.x - FLAME.len / 2 > -4.8, 'the cone stays between the cowling face and the tail post');
+  assert.ok(FLAME.z < CUB.span / 2 && FLAME.y < Math.max(...FIN.map(p => p[1])), 'inside the model box');
 });

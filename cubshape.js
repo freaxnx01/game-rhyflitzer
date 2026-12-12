@@ -24,6 +24,10 @@ export const WING = { x0: -1.1, x1: 0.5, t: 0.18, tip: 0.8, tipChord: 1.0 };
 // the tailplane planform: root chord at z 0, tip chord at z ±halfSpan, lying on the deck between y0 and y1
 export const TAILPLANE = { root: [-5.05, -3.95], tip: [-4.9, -4.1], halfSpan: 1.6, y0: 1.46, y1: 1.52 };
 
+// #1867: the nitro flame -- a cone at the exhaust on the right side under the cabin, its base at x + len / 2 and its
+// tip trailing aft, just outboard of the hull so the fuselage does not swallow it. The car's flame size (game.js).
+export const FLAME = { x: 0.95, y: 0.95, z: 0.42, r: 0.16, len: 1.1 };
+
 // the two wing struts of one side as [from, to] in the model frame (s = -1 the left wing, +1 the right): out of the belly,
 // up under the wing. planemesh.js draws them, the cockpit view (COCKPIT.struts) shows their upper ends beside the cabin.
 export const wingStruts = (s) => [[[0.3, 0.9, s * 0.36], [0.25, CUB.wingY - 0.08, s * 2.9]],

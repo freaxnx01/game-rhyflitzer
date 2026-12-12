@@ -29,6 +29,7 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ### Added
 
 - `2026-12-12 13:51` **Zürich PoC**: the **Ulmbergtunnel** can be **driven through**, in both directions — the car follows the real tunnel floor from swissTLM3D instead of the hill above it, and the houses on the Ulmberg no longer stop it down there. Every road and rail tunnel of the city now comes from data, with its **portals** marked.
+- `2026-12-12 13:46` Hold <kbd>N</kbd> in the **Super Cub** for a short **nitro boost**: about 1.5x thrust, a blue **flame** at the exhaust and a louder engine, out of the plane's own **tank** that is full when you board and shows in the HUD. The car's tank stays as you left it.
 - `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 
