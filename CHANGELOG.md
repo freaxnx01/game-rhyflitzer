@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 15:55` Der **Propeller** der Super Cub klingt jetzt wie ein echter: im **Steigflug** wird der Ton tiefer und lauter, im **Sinkflug** höher, mit leisem **Fahrtwind** dazu.
+  - en: The Super Cub's **propeller** now sounds like a real one: **climbing**, the tone drops and gets louder; **sinking**, it rises, with a soft **wind rush** on top.
+
 - `2026-12-12 14:21` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) liegt die Anzeige mit Höhe und Gas jetzt auf der **Blendschutzkante**, alle vier **Uhren** bleiben lesbar, und durchs **Dachfenster** sieht man den sonnenbeschienenen **gelben Flügel** mit seinen Rippen statt eines grauen Balkens.
   - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the height and throttle plate now sits on the **glareshield**, so all four **gauges** stay readable, and the **skylight** shows the sun-lit **yellow wing** with its ribs instead of a grey bar.
 

@@ -130,7 +130,7 @@ import { BODY_PITCH, bodySlope } from './bodypitch.js';   // #347: a pitch sampl
 import { DELOREAN_BODY, DELOREAN_GLASS, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from './delorean.js';
 import { MINI_BODY, MINI_GLASS, CHAIR, SWAY, stepSway } from './mini.js';
 import { COMPACT, loftBody, WHEEL_PROFILE, spokeBars, archRadius, ARCH } from './carbody.js';
-import { gearAt, engineStep, engineMix, distantMix, rotorMix, propMix, checkSound, buildEngine, stopEngine, applyEngine, buildRotor, applyRotor, buildProp, applyProp, playHorn, startSiren, stepVoice, WHISTLE } from './sound.js';
+import { gearAt, engineStep, engineMix, distantMix, rotorMix, propMix, smoothVy, checkSound, buildEngine, stopEngine, applyEngine, buildRotor, applyRotor, buildProp, applyProp, playHorn, startSiren, stepVoice, WHISTLE } from './sound.js';
 import { TRACKS, MENU_TRACK, LIVE, FM, isFm, STATIONS, stationName, stationOrder, nextStation, RADIO_STORE, RADIO_SHOW_S, radioKeyAction, nextTrack, prevTrack, stepPos, stepVolume, trackGain, menuGain, radioOnFrom, shuffleOnFrom, stationFrom, volumeFrom, menuMusicOnFrom, srfVerdict, displayFor, createEarlyMenu } from './radio.js';   // #735, #841, #845
 import { createTyreStacks } from './tyres.js';   // #416: the physics engine itself loads lazily, only once the car comes near the Crash-Platz
 import { impactStrength, crashVoice, crashGate, checkCrash, playCrash } from './impact.js';
@@ -4840,10 +4840,12 @@ document.addEventListener('visibilitychange', () => SFX.hold('tab', document.hid
 // #1130: what the engine voice hears. accel (m/s^2 forward, smoothed over ~0.2 s so a single frame's jitter does not
 // rev it) and climb (m/s) are what sound.js makes the continuous load from; on foot and on the train both are 0
 const ACCEL_S = { v: 0, a: 0 };
+const PLANE_VY_S = { v: 0 };   // #1889: the plane's own climb rate (m/s), smoothed, for the prop voice -- climb is the car's P.vy and stays 0 in the plane
 function engineInput(dt) {
   const driving = !(FOOT.on || TRAIN.on), kmh = driving ? Math.hypot(P.vx, P.vz) * 3.6 : 0, v = kmh / 3.6;
   ACCEL_S.a += ((dt > 0 ? (v - ACCEL_S.v) / dt : 0) - ACCEL_S.a) * Math.min(1, dt * 5); ACCEL_S.v = v;
-  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, throttle: PLANE.on ? PLANE.st.throttle : 0, boost: PLANE.on && PLANE.boost, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
+  PLANE_VY_S.v = PLANE.on ? smoothVy(PLANE_VY_S.v, PLANE.st.vy, dt) : 0;
+  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, throttle: PLANE.on ? PLANE.st.throttle : 0, boost: PLANE.on && PLANE.boost, planeVy: PLANE_VY_S.v, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
     accel: driving ? ACCEL_S.a : 0, climb: driving ? P.vy : 0 };
 }
 // #735, #845, #1016: the car radio -- Rhyflitzer FM Mix / Rock / Cruise (the tracks in assets/music) or a live station (SRF 3, Radio Argovia) -- and the start screen's menu music.
