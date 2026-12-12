@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHits, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
 import { buildCub, buildRunwayMarks, showCockpit } from './planemesh.js';   // #1430; #1676: showCockpit
 import { CUB_EYE } from './cubshape.js';   // #1676: the pilot's eye in the model frame
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -1250,7 +1250,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2286,7 +2286,7 @@ function propMeshes(props) {
     mesh.castShadow = true; signs.add(mesh);
     const worldN = list.filter(p => !p.yard).length; if (worldN) window.__mm.counts.props[kind] = worldN;   // #415: the yard's own props are counted apart (counts.yard)
     const solid = PROP_SOLID[kind];
-    if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; }   // #415: knock.js switches the collider off when the prop goes over
+    if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; p.obb.prop = true; }   // #415: knock.js switches the collider off when the prop goes over; #1868: a street prop damages the plane instead of crashing it
     groups[kind] = { mesh, list };
   }
   const modernKinds = {}; for (const p of past) (modernKinds[p.kind] ||= []).push(p);
@@ -8865,7 +8865,7 @@ function planeNear() {
   return d <= PLANE_CFG.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s); }
-function planeToStand() { PLANE.st = planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; syncPlaneP(); }
+function planeToStand() { PLANE.st = planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 function boardPlane() {
   if (!planeNear()) return;
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
@@ -8895,14 +8895,23 @@ function stepPlaneMode(dt) {
   const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z));
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
-    PLANE.last = touchdown(s, onStrip(s.x, s.z));
+    // #1868: the strip, or any road wide enough for the heading the plane came down with
+    PLANE.last = touchdown(s, onStrip(s.x, s.z) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th));
     if (PLANE.last === 'crash') { planeCrash(); return; }
     if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
   }
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
-  if (planeHits(WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), s.x, s.z, s.y)) {
-    if (!s.ground || s.v > 8) { planeCrash(); return; }
-    PLANE.st = { ...s, x: prev.x, z: prev.z, v: 0 };   // a slow nudge on the ground just stops
+  PLANE.hitT = Math.max(0, PLANE.hitT - dt);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y);
+  if (hit) {
+    if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
+    if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula
+      const strength = impactStrength(s.v);
+      PLANE.dmg = Math.min(1, PLANE.dmg + hitDamage(s.v)); PLANE.hitT = PLANE_CFG.hitCooldown;
+      if (strength > 0) SFX.crash(strength);
+    }
+    if (PLANE.dmg >= 1) { planeCrash(); return; }
+    PLANE.st = { ...s, x: prev.x, z: prev.z, v: s.ground ? 0 : s.v / 2 };   // a road obstacle stops the roll, or halves the flight
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
   syncPlaneP(); PLANE.group.userData.prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);
@@ -8924,7 +8933,7 @@ window.__mm.plane = () => {
   let shown = !!g, calls = 0; for (let o = g; o && shown; o = o.parent) shown = o.visible;
   if (g) g.traverse(o => { if (o.isMesh && o.visible) calls++; });
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
+    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible };   // #1676: the view C last picked and whether the cabin is drawn
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
@@ -9872,7 +9881,8 @@ function updateNaviPanel() {
   el.style.opacity = FLY.on ? 0.4 : 1;   // in the helicopter the Navi stops counting (stepNavi), so the panel is dimmed
 }
 const DMG_FMT = new Intl.NumberFormat(navigator.language, { style: 'percent' });
-function showDamage() { const pct = Math.round(P.dmg * 100); if (pct === HUD.dmgPct) return; HUD.dmgPct = pct; $('dmg').firstElementChild.style.width = pct + '%'; $('dmg').classList.toggle('crit', pct >= 75); $('dmg').setAttribute('aria-valuenow', String(pct)); $('dmgpct').textContent = DMG_FMT.format(pct / 100); }
+// #1868: the plane's own damage while boarded, the car's again after getting out
+function showDamage() { const pct = Math.round((PLANE.on ? PLANE.dmg : P.dmg) * 100); if (pct === HUD.dmgPct) return; HUD.dmgPct = pct; $('dmg').firstElementChild.style.width = pct + '%'; $('dmg').classList.toggle('crit', pct >= 75); $('dmg').setAttribute('aria-valuenow', String(pct)); $('dmgpct').textContent = DMG_FMT.format(pct / 100); }
 // #270: applies the shared lamp state (#270 head/tail, #271 hazard, #230 brake) to the compact's shared materials and the DeLorean's
 // local lamp materials, and drives the blinker boxes + HUD arrows. Called from hud() every frame, where the blinker block used to live.
 function applyLamps() { const flashOn = Math.floor(simNow() / 350) % 2 === 0; const s = lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn }); carMats.lampHead.emissiveIntensity = s.headLevel; carMats.lampTail.emissiveIntensity = s.tailLevel; for (const m of GLTF_LAMPS.head) m.emissiveIntensity = s.headLevel; for (const m of GLTF_LAMPS.tail) m.emissiveIntensity = s.tailLevel; for (const l of LOCAL_LAMPS) { l.head.color.setHex(0xfff6d0).multiplyScalar(s.headLevel / LAMP.head.off); l.tail.color.setHex(0xe0322d).multiplyScalar(s.tailLevel / LAMP.tail.off); } $('blL').className = s.left ? 'on' : ''; $('blR').className = s.right ? 'on' : ''; BLINK.left.visible = s.left; BLINK.right.visible = s.right; }
