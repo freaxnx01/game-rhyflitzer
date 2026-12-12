@@ -326,3 +326,49 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
     assert near_out == 0.5, near_out
     assert near_car == 0.5, near_car                            # and back in the car it stays out
     assert errors == []
+
+
+@needs_world
+def test_n_boosts_the_cub_from_its_own_tank_with_a_flame(server):
+    """#1867: a held N multiplies the thrust while the plane's own tank lasts -- the take-off roll is faster, the tank
+    drains, a blue flame shows (never in the cockpit), the HUD row shows the plane tank and the car's is untouched."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        page.wait_for_function("() => window.__mm.planeNitro().shown", timeout=120000)   # also in Cruise, where the car's row is hidden
+        full = page.evaluate("() => window.__mm.planeNitro()")
+        car_before = page.evaluate("() => window.__mm.nitroTank()")
+        x, z = strip(40)
+        plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
+        plain = plane_sim(page, 2, ["KeyW"])
+        plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
+        boosted = plane_sim(page, 2, ["KeyW", "KeyN"])
+        drained = page.evaluate("() => window.__mm.planeNitro()")
+        car_after = page.evaluate("() => window.__mm.nitroTank()")
+        page.keyboard.down("KeyN")                 # held for real, so the loop's own frames keep the flame alight
+        plane_sim(page, 0.1)
+        flaming = page.evaluate("() => window.__mm.planeNitro()")
+        page.keyboard.press("KeyC")                # chase -> near -> cockpit: from the seat the flame stays out of the picture
+        page.keyboard.press("KeyC")
+        plane_sim(page, 0.1)
+        inside = page.evaluate("() => window.__mm.planeNitro()")
+        page.keyboard.up("KeyN")
+        plane_sim(page, 0.1)
+        cold = page.evaluate("() => window.__mm.planeNitro()")
+        plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
+        page.keyboard.press("KeyE")                # back in the car: the row goes by the car's rule again
+        page.evaluate(FRAMES)
+        out = page.evaluate("() => ({ ...window.__mm.nitroTank(), flame: window.__mm.planeNitro().flame })")
+        b.close()
+    assert full["level"] == 1 and full["locked"] is False, full      # boarding fills the plane's own tank
+    assert full["boost"] is False and full["flame"] is False, full
+    assert boosted["v"] > plain["v"] + 1, (plain["v"], boosted["v"])  # 1.5x thrust shortens the take-off roll
+    assert drained["level"] < 0.9, drained
+    assert car_after["level"] == car_before["level"], (car_before, car_after)   # flying never touches the car's tank
+    assert flaming["boost"] is True and flaming["flame"] is True, flaming
+    assert inside["boost"] is True and inside["flame"] is False, inside
+    assert cold["boost"] is False and cold["flame"] is False, cold
+    assert out["shown"] == out["on"], out                            # out of the plane the row follows the mode again
+    assert out["flame"] is False, out
+    assert errors == []
