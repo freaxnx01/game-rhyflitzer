@@ -91,9 +91,9 @@ def plane_pose(page, **pose):
     return page.evaluate("(p) => window.__mm.planePose(p)", pose)
 
 
-# #1927: the #planeplate HUD plate's top and bottom edge as NDC y, like cockpitNdc()'s values
+# #1927: the #planeplate HUD plate's top and bottom edge as NDC y, like cockpitNdc()'s values, and its gap to the bottom edge in px
 PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
-             " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h }; }")
+             " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h, gap: h - r.bottom }; }")
 
 
 def text(page, sel):
@@ -327,7 +327,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
     assert 0.4 < ndc["topRail"] < 0.75, ndc                     # the top rail in the upper half, skylight above it
     assert -0.35 < ndc["cowlEnd"] < -0.1, ndc                   # the nose ends just under the horizon
     assert ndc["shieldFront"] > plate["top"] and plate["bottom"] > ndc["gaugeTop"], (ndc, plate)   # #1927: the plate sits on the glareshield, clear of the dials
-    assert plate_out["bottom"] < -0.6, plate_out               # every other view keeps it low, as before
+    assert abs(plate_out["gap"] - 150) < 1, plate_out           # every other view keeps it 150 px over the bottom edge, as before
     assert set(g1) == {"airspeed", "altitude", "rpm", "compass"}, g1
     assert g2["airspeed"] > g1["airspeed"] + 10, (g1, g2)
     assert g2["compass"] != g1["compass"], (g1, g2)
