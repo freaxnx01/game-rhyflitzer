@@ -2,11 +2,12 @@
 // #1629: classic Cub yellow with a black lightning stripe; the shape tables and the fuselage loft live in the pure cubshape.js.
 // Sizes from plane.js CUB (pure, tested). Model frame: x forward, y up, z to the right wing; the origin is the ground point under
 // the main wheels, so the group pitched by groundPitch rests on the main wheels and the tailwheel. Five meshes, one material each:
-// airframe (vertex colours), glass, metal, tyres, propeller (userData.prop, spun by the game).
+// airframe (vertex colours; #1952: two draw groups, the hull with the wing and the tail), glass, metal, tyres, propeller
+// (userData.prop, spun by the game).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, splitLoft, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME; #1952: splitLoft
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -47,10 +48,10 @@ function skylit(g) {
 const bare = (g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const merged = (parts) => mergeGeometries(parts.map(bare), false);
 
-// the fuselage loft. cubshape.js paints in sRGB channels, the way a hex literal reads; THREE.Color(hex) turns those into the
-// renderer's working space for every other part, so the loft's colours take the same step and its yellow matches the wing's.
-function fuselage() {
-  const { position, color } = loftFuselage(), c = new THREE.Color(), working = new Float32Array(color.length);
+// a part of the fuselage loft. cubshape.js paints in sRGB channels, the way a hex literal reads; THREE.Color(hex) turns those
+// into the renderer's working space for every other part, so the loft's colours take the same step and its yellow matches the wing's.
+function fuselage({ position, color }) {
+  const c = new THREE.Color(), working = new Float32Array(color.length);
   for (let i = 0; i < color.length; i += 3) {
     c.setRGB(color[i], color[i + 1], color[i + 2], THREE.SRGBColorSpace);
     working[i] = c.r; working[i + 1] = c.g; working[i + 2] = c.b;
@@ -73,16 +74,25 @@ function halfPanel(x0, x1, y0, y1, outer, s, [back, front]) {
   g.computeVertexNormals();
   return g;
 }
+// the wing's tapered tip on side s at height wy0..wy1, as the exterior has it; #1952: the cockpit view draws the same tip on its lifted wing
+const wingTip = (wy0, wy1, s) => halfPanel(WING.x0, WING.x1, wy0, wy1, WING.tip, s, [WING.x1 - WING.tipChord, WING.x1]).translate(0, 0, s * (CUB.span / 2 - WING.tip));
+// #1952: two draw groups in one mesh -- 0 the hull with the wing, which wraps the eye and is hidden from the seat, 1 the rear
+// fuselage behind the cabin with the tail, drawn in every view. The loft is cut at HULL_SPLIT (cubshape.js), between triangles.
 function airframe() {
-  const half = CUB.span / 2, { x0, x1, t, tip, tipChord } = WING, wy0 = CUB.wingY - t / 2, wy1 = CUB.wingY + t / 2;
+  const half = CUB.span / 2, { x0, x1, t, tip } = WING, wy0 = CUB.wingY - t / 2, wy1 = CUB.wingY + t / 2;
   const fin = new THREE.ExtrudeGeometry(new THREE.Shape(FIN.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.07, bevelEnabled: false });
-  return merged([
-    fuselage(),                                                                   // nose to tail post; it brings its own yellow and stripe black
+  const { fore, aft } = splitLoft(loftFuselage());
+  const hull = merged([
+    fuselage(fore),                                                               // the nose to the rear fuselage row; it brings its own yellow and stripe black
     painted(box(x0, x1, wy0, wy1, 2 * (half - tip)), PAINT.yellow),               // the wing's rectangular centre section
-    ...[-1, 1].map(s => painted(halfPanel(x0, x1, wy0, wy1, tip, s, [x1 - tipChord, x1]).translate(0, 0, s * (half - tip)), PAINT.yellow)),   // its tapered tips
+    ...[-1, 1].map(s => painted(wingTip(wy0, wy1, s), PAINT.yellow)),             // its tapered tips
+  ]);
+  const tail = merged([
+    fuselage(aft),                                                                // the rear fuselage row to the tail post
     ...[-1, 1].map(s => painted(halfPanel(TAILPLANE.root[0], TAILPLANE.root[1], TAILPLANE.y0, TAILPLANE.y1, TAILPLANE.halfSpan, s, TAILPLANE.tip), PAINT.yellow)),   // the tailplane
     painted(fin.translate(0, 0, -0.035), PAINT.yellow),                           // fin and rudder, one outline on the centre line
   ]);
+  return mergeGeometries([hull, tail], true);
 }
 // the cabin greenhouse: a raked windshield and the sills above the fuselage, a hair wider than it so they show
 function glass() {
@@ -94,7 +104,7 @@ function glass() {
 function metal() {
   const parts = [];
   for (const s of [-1, 1]) {
-    for (const [a, b] of wingStruts(s)) parts.push(bar(a, b, 0.035));   // #1676: the same lines the cockpit view shows
+    for (const [a, b] of wingStruts(s)) parts.push(bar(a, b, 0.035));   // #1952: drawn from the seat too, topped up by COCKPIT.struts
     parts.push(bar([0.35, 0.88, s * 0.3], [CUB.mainX, CUB.mainR, s * 0.88], 0.04), bar([-0.4, 0.88, s * 0.3], [CUB.mainX, CUB.mainR, s * 0.88], 0.04));   // gear legs
   }
   parts.push(bar([CUB.tailX + 0.25, 1.32, 0], [CUB.tailX, TAIL_HUB_Y, 0], 0.03));   // tailwheel spring
@@ -116,13 +126,15 @@ function disc(x0, x1, r, y, z) {
   g.rotateZ(Math.PI / 2); g.translate((x0 + x1) / 2, y, z);
   return g;
 }
-// #1866: the nose deck -- a box whose front face is pulled down to topFront and in to wFront, the way halfPanel pulls a wing tip
-function cowling({ x0, x1, y0, topBack, topFront, wBack, wFront }) {
-  const g = box(x0, x1, y0, topBack, wBack), p = g.attributes.position;
+// #1866: a deck -- a box whose top and width differ at its two ends, each end pulled to its own top and width the way
+// halfPanel pulls a wing tip: the nose deck slopes down and narrows towards the spinner, the rear deck (#1952) rises and
+// narrows aft to meet the rear fuselage
+function deck({ x0, x1, y0, top, w }) {
+  const g = box(x0, x1, y0, top[0], w[0]), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    if (p.getX(i) < (x0 + x1) / 2) continue;                        // only the front end moves
-    if (p.getY(i) > (y0 + topBack) / 2) p.setY(i, topFront);        // the deck slopes down towards the spinner
-    p.setZ(i, Math.sign(p.getZ(i)) * wFront / 2);                   // and narrows with it
+    if (p.getX(i) < (x0 + x1) / 2) continue;                        // the x0 end is the box as built; only the x1 end moves
+    if (p.getY(i) > (y0 + top[0]) / 2) p.setY(i, top[1]);
+    p.setZ(i, Math.sign(p.getZ(i)) * w[1] / 2);
   }
   g.computeVertexNormals();
   return g;
@@ -139,20 +151,24 @@ function gaugeFace(g) {
     painted(disc(g.x - 0.006, g.x + 0.006, g.r, g.y, g.z), COCKPIT_PAINT.dial), ...ticks];
 }
 
-// #1676, #1866: what the cockpit view puts around the eye, one vertex-coloured mesh. The hull itself stays hidden in that
-// view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin: the low cream
-// panel with its four dials and the black glareshield, the yellow nose deck out to the spinner, the floor and the fabric
-// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight (#1927: lit
-// from above, see skylit).
+// #1676, #1866: what the cockpit view puts around the eye, one vertex-coloured mesh. The hull in front of the rear fuselage row
+// stays hidden in that view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the cabin:
+// the low cream panel with its four dials and the black glareshield, the yellow nose deck out to the spinner, the floor,
+// the fabric walls and the rear deck (#1952, out to where the exterior's own rear fuselage takes over), the yellow frame bars, and
+// overhead the spars, the wing with its ribs round the open skylight (#1927: lit from above, see skylit; #1952: out to the
+// real span, the roof closed behind the skylight) and the stubs that top the exterior's struts up to the lifted wing.
 function cockpitCabin() {
-  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR, sparR } = COCKPIT;
+  const { panel, coaming, cowl, floor, walls, rearDeck, wing, roofAft, ribs, spars, gauges, bars, struts, barR, sparR } = COCKPIT;
   return merged([
     painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), COCKPIT_PAINT.panel),
     painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), COCKPIT_PAINT.dark),
-    painted(cowling(cowl), PAINT.yellow),
+    painted(deck(cowl), PAINT.yellow),
     painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), COCKPIT_PAINT.dark),
     ...walls.map(w => painted(slab(w), COCKPIT_PAINT.fabric)),
+    painted(deck(rearDeck), PAINT.yellow),
     ...[-1, 1].map(s => painted(skylit(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 })), PAINT.yellow)),
+    ...[-1, 1].map(s => painted(skylit(wingTip(wing.y0, wing.y1, s)), PAINT.yellow)),
+    painted(skylit(box(roofAft.x0, roofAft.x1, roofAft.y0, roofAft.y1, roofAft.w)), PAINT.yellow),
     ...ribs.map(r => painted(skylit(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z)), COCKPIT_PAINT.rib)),
     ...spars.map(([a, b]) => painted(skylit(bar(a, b, sparR)), COCKPIT_PAINT.spar)),
     ...bars.map(([a, b]) => painted(bar(a, b, barR), PAINT.yellow)),
@@ -187,7 +203,8 @@ function needle(g) {
 export function buildCub() {
   const g = new THREE.Group();
   const mat = (o) => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05, ...o });
-  const frame = new THREE.Mesh(airframe(), mat({ vertexColors: true }));
+  const hull = mat({ vertexColors: true }), tail = mat({ vertexColors: true });   // #1952: one per draw group of the airframe
+  const frame = new THREE.Mesh(airframe(), [hull, tail]);
   const glassMesh = new THREE.Mesh(glass(), mat({ color: PAINT.glass, roughness: 0.15, metalness: 0.3 }));
   const metalMesh = new THREE.Mesh(metal(), mat({ color: PAINT.metal, metalness: 0.6, roughness: 0.4 }));
   const tyreMesh = new THREE.Mesh(tyres(), mat({ color: PAINT.tyre, roughness: 0.9 }));
@@ -206,15 +223,18 @@ export function buildCub() {
   g.userData.flame = flame;
   g.userData.cockpit = inside;
   g.userData.needles = needles;
-  g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh];   // the propeller stays in sight from the seat
+  g.userData.parts = { hull, tail, glass: glassMesh, metal: metalMesh, tyres: tyreMesh, prop };   // #1952: by name, each with its own .visible
+  g.userData.aroundEye = [hull, glassMesh];   // what the cockpit view takes away: the hull with the wing and the greenhouse; the tail, the struts, the gear and the propeller stay in sight from the seat
   return g;
 }
 
-// #1676: the cockpit view swaps the exterior model for the cabin shapes; off again puts the Cub back together
+// #1676: the cockpit view swaps the parts around the eye for the cabin shapes; off again puts the Cub back together.
+// #1952: only those parts -- the rear fuselage and the tail (the airframe's second draw group), the struts and the gear
+// are the exterior's own and stay, so a look back or sideways from the seat sees a whole aeroplane.
 export function showCockpit(group, on) {
   if (!group || !group.userData.cockpit) return;
   group.userData.cockpit.visible = on;
-  for (const m of group.userData.exterior) m.visible = !on;
+  for (const m of group.userData.aroundEye) m.visible = !on;
 }
 
 // #1866: the gauge needles for this step, degrees clockwise from 12 o'clock (gaugeAngles); a group without needles is a no-op
