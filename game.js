@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, beamState, beamHeading } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
 import { CUB_EYE, ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales; #1927: the gauge positions
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -3026,7 +3026,8 @@ function villageSprite(t) { let s = VILLAGE_SIGNS.sprites.get(t); if (!s) { s = 
 // #539: a language switch redraws every built sign, altitude line included
 function relabelVillageSigns() { for (const [t, s] of VILLAGE_SIGNS.sprites) { s.material.map.dispose(); s.material.map = villageTex(t, villageAltLine(t)); s.userData.alt = villageAlt(t); s.userData.lang = window.GG_LANG; } }
 function updateVillageNames(x, z) {   // #258: none inside the cave (no sky; the sprites ignore depth, so they would show through the rock)
-  VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
+  // #1947: Ctrl+H and the camera path hide them too
+  VILLAGE_SIGNS.shown = L && !CAVE_MODE.on && CAVE_MODE.k < 1 && LEVELS.isSurface() && !document.body.classList.contains('hud-off') ? villageNames(REGION.villages, x, z, VILLAGE_SIGNS.border) : [];
   for (const s of VILLAGE_SIGNS.sprites.values()) s.visible = false;
   // #539: the sprite keeps the name's world height l.h (the texture's own aspect, so a second line grows it downwards)
   VILLAGE_SIGNS.shown.forEach((l, rank) => { const s = villageSprite(l.t); s.visible = true; s.material.opacity = l.opacity * (1 - CAVE_MODE.k); s.renderOrder = 20 - rank; const img = s.material.map.image, sh = l.h * img.height / 160; s.scale.set(sh * img.width / img.height, sh, 1); s.position.set(l.x, VILLAGE_SIGNS.ground.get(l.t) + 70 + l.h / 2 + (0.5 - 80 / img.height) * sh, l.z); });
@@ -4985,9 +4986,17 @@ const jumpable = r => !r.bridge && r.cls !== 'motorway' && r.cls !== 'motorway_l
 // back up on the surface with the lift parked at the top: every jump, and since #504 a race (re)start too; true when it came from below
 function leaveBelow() { const wasBelow = WV.levels.onJump(); LIFT_RIDE.abort(); LIFT_RIDE.place('top'); CAB.visible = false; setFreightPad(false); liftIndicator(null); return wasBelow; }
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
-function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
+// #1945: a teleport while flying keeps the plane flying: 150 m over the spot, at cruise, facing th; the car stays parked
+function beamPlane(x, z, th, name, kind) {
+  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi();
+  PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  syncPlaneP();
+  if (R.state === 'racing' || R.state === 'armed') R.jumped = true;
+  closeJump(); toast(name);
+}
+function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ if (PLANE.on) { beamPlane(x, z, th, name, kind); return; } umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
 function nearestJumpable(px, pz) { let best = null; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1), x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, x, z, th: Math.atan2(dz, dx) }; } } return best; }
-function jumpTo(p) { if (PLANE_ON && p.j && inRunwayKeep(p.j[0], p.j[1])) { const at = { x: p.j[0], z: p.j[1], th: 0 }; placeOnRoad(at.x, at.z, jumpHeading(p, at), p.n, entryKind(p)); return; }   /* #1430: the apron beside the Super Cub has no road -- land right there, like the depot */ const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, entryKind(p)); }   // #79: a landmark's own jump spot (j), facing the landmark
+function jumpTo(p) { if (PLANE.on) { const [tx, tz] = p.j || [p.x, p.z]; placeOnRoad(tx, tz, beamHeading(PLANE.st, tx, tz), p.n, entryKind(p)); return; }   /* #1945: flying -- the real target, not the nearest road point */ if (PLANE_ON && p.j && inRunwayKeep(p.j[0], p.j[1])) { const at = { x: p.j[0], z: p.j[1], th: 0 }; placeOnRoad(at.x, at.z, jumpHeading(p, at), p.n, entryKind(p)); return; }   /* #1430: the apron beside the Super Cub has no road -- land right there, like the depot */ const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, entryKind(p)); }   // #79: a landmark's own jump spot (j), facing the landmark
 const jumpToDepot = (name) => { const s = depotStart(); placeOnRoad(s.x, s.z, s.th, name); };   // #553: off road like the ramp -- the meadow is no road; the strip's west end, mid-depth, facing east down the rows (#1301: one start spot with the landmark's jump)
 // along the road, turned towards the landmark (#79); a look point (#102) turns the car straight at it, off the road's line
 function jumpHeading(p, best) { if (p.look) return Math.atan2(p.look[1] - best.z, p.look[0] - best.x); return p.j ? faceToward(best.th, best.x, best.z, p.x, p.z) : best.th; }
@@ -4995,7 +5004,7 @@ const RAMP_RUNUP = 40;   // J → Sprungschanze: metres of run-up before the ram
 function jumpToRamp(name) { if (!RAMP) return; const s = rampApproach(RAMP, RAMP_RUNUP); placeOnRoad(s.x, s.z, s.th, name); }   // off road: R returns to the run-up
 const jumpToYard = (name) => { if (!YARD) return; const s = yardStart(YARD); placeOnRoad(s.x, s.z, s.th, name); };   // #415: the head of the run-up lane, facing the rows; resetCar stands every prop up again
 const WRECK_RUNUP = 8;
-function jumpToWreck(name) { const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = WV.waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = WV.groundAt(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
+function jumpToWreck(name) { if (PLANE.on) { const c = UWS.counts; if (!c || !c.wreck) return; placeOnRoad(c.wreck[0], c.wreck[1], beamHeading(PLANE.st, c.wreck[0], c.wreck[1]), name); return; }   /* #1945: flying -- in the air over the wreck, not the run-up */ const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = WV.waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = WV.groundAt(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
 function randomSpot() { const segs = []; let total = 0; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; total += Math.hypot(bx - ax, bz - az); segs.push([ax, az, bx, bz, total]); } } if (!total) return; const u = Math.random() * total, [ax, az, bx, bz] = segs.find(s => s[4] >= u) || segs[segs.length - 1], t = Math.random(); placeOnRoad(ax + (bx - ax) * t, az + (bz - az) * t, Math.atan2(bz - az, bx - ax) + (Math.random() < 0.5 ? 0 : Math.PI), tr('randomSpot')); }
 // #102: first time in the cavern -- toast, jingle, remember it
 // #201: the car is under the hill -- the one place that decides cave mode, the find and the camera (#202 makes it stateful)
@@ -6640,28 +6649,29 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
   camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up.
 // #1676: C cycles PLANE_VIEWS -- chase, near and drone are heli-style chase cams with their own PLANE_CAMS config, the
-// cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the exterior model for the cabin.
+// cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the hull around the eye for the cabin.
 // #1675: s = -1 while B is held -- the chase cam in front of the plane looking back (and the side view from the right), snapped
-// on the frame B changes so it never swings through it
+// on the frame B changes so it never swings through it; #1952: from the seat it turns the eye to the tail
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
   $('planeplate').classList.toggle('cockpit', !!v.eye);   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
-  if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
+  if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
   const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
   if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
   const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
   camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
-// #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub
-function planeEyeCamera() {
+// #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
+// #1952: s = -1 (B held) looks straight back along the fuselage at the tail
+function planeEyeCamera(s) {
   const g = PLANE.group; g.updateMatrixWorld(true);
   const eye = g.localToWorld(new THREE.Vector3(CUB_EYE.x, CUB_EYE.y, CUB_EYE.z));
   camPos.copy(eye); camera.position.copy(camPos);
   camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
-  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40, CUB_EYE.y, CUB_EYE.z));
+  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40 * s, CUB_EYE.y, CUB_EYE.z));
   camera.lookAt(at); }
 // #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
 function planeSideCamera(dt, s, snap) {
@@ -8955,6 +8965,7 @@ window.__mm.plane = () => {
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    parts: g ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups)
     gauges: g ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too

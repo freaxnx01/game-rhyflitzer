@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
-  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage } from '../plane.js';
+  PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
+  BEAM, beamState, beamHeading } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -270,6 +271,31 @@ test('strings: the plane hint says Space lifts her off at 65 km/h, in both langu
   const { STRINGS } = await import('../strings.js');
   assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
   assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+});
+
+test('BEAM: the agreed constants (#1945)', () => {
+  assert.deepEqual(BEAM, { agl: 150, v: 28, throttle: 0.6, minRun: 20 });
+});
+
+test('beamState: 150 m above the ground, airborne, level, at cruise (#1945)', () => {
+  assert.deepEqual(beamState(10, 20, 1.2, 300), { x: 10, z: 20, y: 450, th: 1.2, v: 28, vy: 0, pitch: PLANE.trim, roll: 0, throttle: 0.6, ground: false, stalled: false });
+});
+
+test('beamState: flies on by itself for 10 s (#1945)', () => {
+  const s = run(beamState(10, 20, 1.2, 300), IDLE, 10, 300);
+  assert.equal(s.ground, false);
+  assert.equal(s.stalled, false);
+  assert.ok(s.v > PLANE.vFull, `v ${s.v}`);
+  assert.ok(s.y - 300 > 100, `agl ${s.y - 300}`);
+});
+
+test('beamHeading: the bearing from the plane to the target (#1945)', () => {
+  close(beamHeading({ x: 0, z: 0, th: 3 }, 100, 0), 0, 1e-9);
+  close(beamHeading({ x: 0, z: 0, th: 3 }, 0, 100), Math.PI / 2, 1e-9);
+});
+
+test('beamHeading: closer than minRun keeps the heading (#1945)', () => {
+  assert.equal(beamHeading({ x: 0, z: 0, th: 3 }, 5, 5), 3);
 });
 
 test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over the plane (#1629)', async () => {
