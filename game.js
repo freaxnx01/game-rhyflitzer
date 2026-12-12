@@ -47,7 +47,8 @@ import { buildFries, friesTriangles } from './friesmesh.js';
 import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
-import { buildVenom } from './venommesh.js';
+import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
+import { FLYERS } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
 import { DS9 } from './ds9.js';   // #620: the station hovers and bobs on the Enterprise's machinery
@@ -130,7 +131,7 @@ import { BODY_PITCH, bodySlope } from './bodypitch.js';   // #347: a pitch sampl
 import { DELOREAN_BODY, DELOREAN_GLASS, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from './delorean.js';
 import { MINI_BODY, MINI_GLASS, CHAIR, SWAY, stepSway } from './mini.js';
 import { COMPACT, loftBody, WHEEL_PROFILE, spokeBars, archRadius, ARCH } from './carbody.js';
-import { gearAt, engineStep, engineMix, distantMix, rotorMix, propMix, smoothVy, checkSound, buildEngine, stopEngine, applyEngine, buildRotor, applyRotor, buildProp, applyProp, playHorn, startSiren, stepVoice, WHISTLE } from './sound.js';
+import { gearAt, engineStep, engineMix, distantMix, rotorMix, propMix, jetMix, smoothVy, checkSound, buildEngine, stopEngine, applyEngine, buildRotor, applyRotor, buildProp, applyProp, buildJet, applyJet, playHorn, startSiren, stepVoice, WHISTLE } from './sound.js';
 import { TRACKS, MENU_TRACK, LIVE, FM, isFm, STATIONS, stationName, stationOrder, nextStation, RADIO_STORE, RADIO_SHOW_S, radioKeyAction, nextTrack, prevTrack, stepPos, stepVolume, trackGain, menuGain, radioOnFrom, shuffleOnFrom, stationFrom, volumeFrom, menuMusicOnFrom, srfVerdict, displayFor, createEarlyMenu } from './radio.js';   // #735, #841, #845
 import { createTyreStacks } from './tyres.js';   // #416: the physics engine itself loads lazily, only once the car comes near the Crash-Platz
 import { impactStrength, crashVoice, crashGate, checkCrash, playCrash } from './impact.js';
@@ -1258,7 +1259,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank)
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {} };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -1268,6 +1269,7 @@ function depotSlabRect() { return { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x
 // nearest field, like the Crash-Platz, so the depot never shows a hard field edge against the asphalt
 const DEPOT_FIELD_GAP = 3;
 function growRect(r, g) { return { x0: r.x0 - g, x1: r.x1 + g, z0: r.z0 - g, z1: r.z1 + g }; }
+const flyer = () => FLYERS[PLANE.kind];   // #1946: the boarded aircraft's own config, stand, cameras, side view and pilot's eye
 function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 // #1422: the Christmas tree with the Advent calendar. GIFT = the running gifts in seconds (never saved: a reload ends them); ADV = the tree's meshes and the dialog.
@@ -4770,7 +4772,7 @@ const SFX = (() => {
   const ls = (k) => { let v = null; try { v = localStorage.getItem(k); } catch (e) { } return v; };
   const save = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { } };
   const snd = { on: soundOnFrom(ls(SETTINGS_STORE.sound)), vol: soundVolFrom(ls(SETTINGS_STORE.soundVol)) };
-  let ac = null, eng = null, rot = null, prp = null, muted = !snd.on, es = { rpm: 0, gear: 0, shift: 0 }, mix = null, rmix = null, pmix = null, frames = 0; const holds = new Set(); const holdFns = [];   // holds: every reason the sound is paused ('tab' hidden, 'menu' = #83's menu); they must not release each other.   #735: the radio follows every hold. muted = !snd.on (#842): the early-return guards, and what M reports.   #1678: prp/pmix = the Super Cub's prop voice, beside the heli's rot/rmix
+  let ac = null, eng = null, rot = null, prp = null, jt = null, muted = !snd.on, es = { rpm: 0, gear: 0, shift: 0 }, mix = null, rmix = null, pmix = null, jmix = null, frames = 0; const holds = new Set(); const holdFns = [];   // holds: every reason the sound is paused ('tab' hidden, 'menu' = #83's menu); they must not release each other.   #735: the radio follows every hold. muted = !snd.on (#842): the early-return guards, and what M reports.   #1678: prp/pmix = the Super Cub's prop voice, beside the heli's rot/rmix.   #1946: jt/jmix = the Venom's jet voice
   function applySound() { muted = !snd.on; save(SETTINGS_STORE.sound, snd.on ? 1 : 0); save(SETTINGS_STORE.soundVol, snd.vol); if (ac) ac.master.gain.setTargetAtTime(soundGain(snd.on, snd.vol), ac.currentTime, 0.02); }
   const knockAt = {}, kn = { played: 0, last: null }, gate = { t: -Infinity, s: 0 }, rec = { count: 0, last: null };   // #104: the crash retrigger gate, and what it let through (for the tests)
   const steps = { count: 0 }; let tyreAt = -1, siren = null; const tyreHits = { count: 0, last: null };   // #416
@@ -4778,13 +4780,13 @@ const SFX = (() => {
   const bv = new Map();   // #709: bus key -> { eng, es }, the Postauto engine voices
   // #842 (D1): a.mix is the hub (0.5) into the limiter; a.master is the effects bus at the sound level. The radio bypasses the effects bus, so Sound off leaves the music playing
   const ctx = () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const limit = ac.createDynamicsCompressor(); limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 12; limit.connect(ac.destination); ac.limit = limit; const hub = ac.createGain(); hub.gain.value = 0.5; hub.connect(limit); ac.mix = hub; const master = ac.createGain(); master.gain.value = soundGain(snd.on, snd.vol); master.connect(hub); ac.master = master; } if (ac.state === 'suspended' && !holds.size) ac.resume(); return ac; };   // the limiter catches a horn, the engine and a crash landing at once; ac.limit feeds the recording too (#749)
-  function engine() { if (eng) return eng; const a = ctx(); eng = buildEngine(a, a.master, VEH.sound.engine); eng.src = VEH.sound.engine; if (!rot) rot = buildRotor(a, a.master); if (!prp) prp = buildProp(a, a.master); es = { rpm: VEH.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 }; return eng; }
+  function engine() { if (eng) return eng; const a = ctx(); eng = buildEngine(a, a.master, VEH.sound.engine); eng.src = VEH.sound.engine; if (!rot) rot = buildRotor(a, a.master); if (!prp) prp = buildProp(a, a.master); if (!jt) jt = buildJet(a, a.master); es = { rpm: VEH.sound.engine.idleRpm, gear: 0, shift: 0, load: 0, drift: 0 }; return eng; }
   function beep(freq, dur, type = 'sine', vol = 0.25, when = 0) { if (muted || holds.size) return; const a = ctx(); const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, a.currentTime + when); g.gain.linearRampToValueAtTime(vol, a.currentTime + when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + when + dur); o.connect(g); g.connect(a.master); o.start(a.currentTime + when); o.stop(a.currentTime + when + dur + 0.05); }
   function burst(dur, freq, q, vol) { if (muted || holds.size) return; const a = ctx(); const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = a.createBufferSource(); s.buffer = b; const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; f.Q.value = q; const g = a.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(a.master); s.start(); }
   return {
     start() { try { ctx(); engine(); } catch (e) { } },
     // input { kmh, gas, nitro, air, fly, accel, climb } from engineInput; a vehicle swap (setVehicle clones VEH) rebuilds the engine voices for the new preset
-    update(input, dt) { if (!eng) return; if (eng.src !== VEH.sound.engine) { stopEngine(eng); eng = null; engine(); } es = engineStep(es, input, VEH.sound, dt); mix = engineMix(es, input, VEH.sound.engine); rmix = rotorMix(input); pmix = propMix(input); frames++; const t = ac.currentTime; applyEngine(eng, mix, t); applyRotor(rot, rmix, t); applyProp(prp, pmix, t); },
+    update(input, dt) { if (!eng) return; if (eng.src !== VEH.sound.engine) { stopEngine(eng); eng = null; engine(); } es = engineStep(es, input, VEH.sound, dt); mix = engineMix(es, input, VEH.sound.engine); rmix = rotorMix(input); pmix = propMix(input); jmix = jetMix(input); frames++; const t = ac.currentTime; applyEngine(eng, mix, t); applyRotor(rot, rmix, t); applyProp(prp, pmix, t); applyJet(jt, jmix, t); },
     checkpoint() { beep(660, 0.12, 'square', 0.18); beep(990, 0.18, 'square', 0.18, 0.1); },
     finish() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.25, 'square', 0.2, i * 0.12)); },
     present() { [784, 988, 1175, 1568].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.07)); },
@@ -4840,7 +4842,7 @@ const SFX = (() => {
         applyEngine(s.eng, s.mix, t);
       }
     },
-    state() { return { ctx: ac ? ac.state : 'none', muted, sound: { ...snd }, holds: [...holds], rpm: es.rpm, gear: es.gear, shift: es.shift, frames, mix: mix && { ...mix }, rotor: rmix && { ...rmix }, prop: pmix && { ...pmix }, busVoices: bv.size,
+    state() { return { ctx: ac ? ac.state : 'none', muted, sound: { ...snd }, holds: [...holds], rpm: es.rpm, gear: es.gear, shift: es.shift, frames, mix: mix && { ...mix }, rotor: rmix && { ...rmix }, prop: pmix && { ...pmix }, jet: jmix && { ...jmix }, busVoices: bv.size,
       busMix: [...bv].map(([key, s]) => ({ key, ...s.mix })) }; },   // #709: what each Postauto voice is playing, for the test
   };
 })();
@@ -4853,7 +4855,7 @@ function engineInput(dt) {
   const driving = !(FOOT.on || TRAIN.on), kmh = driving ? Math.hypot(P.vx, P.vz) * 3.6 : 0, v = kmh / 3.6;
   ACCEL_S.a += ((dt > 0 ? (v - ACCEL_S.v) / dt : 0) - ACCEL_S.a) * Math.min(1, dt * 5); ACCEL_S.v = v;
   PLANE_VY_S.v = PLANE.on ? smoothVy(PLANE_VY_S.v, PLANE.st.vy, dt) : 0;
-  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, throttle: PLANE.on ? PLANE.st.throttle : 0, boost: PLANE.on && PLANE.boost, planeVy: PLANE_VY_S.v, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
+  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, jet: PLANE.on && PLANE.kind === 'venom', throttle: PLANE.on ? PLANE.st.throttle : 0, boost: PLANE.on && PLANE.boost, planeVy: PLANE_VY_S.v, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
     accel: driving ? ACCEL_S.a : 0, climb: driving ? P.vy : 0 };
 }
 // #735, #845, #1016: the car radio -- Rhyflitzer FM Mix / Rock / Cruise (the tracks in assets/music) or a live station (SRF 3, Radio Argovia) -- and the start screen's menu music.
@@ -5557,12 +5559,12 @@ function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, d
 function contextAction() {
   if (PLANE.on) return null;   // #1430: nothing to board, read or open from the air -- E (and the touch E) only gets out
   if (FLY.on) return null;   // #762: E is strafe right in the air -- no boarding, timetable or calendar from the sky
-  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
-  return depotNear() || planeNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
+  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear() || jetNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
+  return depotNear() || planeNear() || jetNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
 }
 function runContextKey() { if (cableRiding()) return;   // #581: nothing to enter, leave or board from a travelling cabin
   if (pressRide()) return;   // #516: E boards the wheel / gets out -- one more enterable thing, before the doors
-  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); }
+  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); else if (jetNear()) boardPlane('venom'); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); }
 function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ? 'indoors' : 'foot'; if (TRAIN.on) return 'train'; if (PLANE.on) return 'plane'; if (FLY.on) return 'heli'; return 'car'; }
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
@@ -5683,6 +5685,7 @@ function stepEnter() {
     if (cableNear()) { $('prompt').textContent = tr('cablePrompt'); HUD.enterShown = true; }   // #581: the waiting cabin
     else if (dep) { $('prompt').textContent = tr('depotPrompt', vehicleText(tr, dep, 'name')); HUD.enterShown = true; }
     else if (planeNear()) { $('prompt').textContent = tr('planePrompt'); HUD.enterShown = true; }   // #1430: the Super Cub on its stand
+    else if (jetNear()) { $('prompt').textContent = tr('jetPrompt'); HUD.enterShown = true; }   // #1946: the Venom on its display mount
     else if (stopNear()) { $('prompt').textContent = tr('ttPrompt'); HUD.enterShown = true; }   // #801: last of all -- the board of the PostAuto stop in reach
     else if (HUD.enterShown) { $('prompt').textContent = ''; HUD.enterShown = false; } }
 }
@@ -6671,31 +6674,31 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
-  $('planeplate').classList.toggle('cockpit', !!v.eye);   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials
+  $('planeplate').classList.toggle('cockpit', !!v.eye && PLANE.kind === 'cub');   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials; #1946: the jet draws no dials to clear
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
-  const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
+  const cfg = flyer().cams[v.k], th = chaseHeading(P.th, s < 0);
   if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
   const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
   camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
 // #1952: s = -1 (B held) looks straight back along the fuselage at the tail
 function planeEyeCamera(s) {
-  const g = PLANE.group; g.updateMatrixWorld(true);
-  const eye = g.localToWorld(new THREE.Vector3(CUB_EYE.x, CUB_EYE.y, CUB_EYE.z));
+  const g = PLANE.group, e = flyer().eye; g.updateMatrixWorld(true);
+  const eye = g.localToWorld(new THREE.Vector3(e.x, e.y, e.z));
   camPos.copy(eye); camera.position.copy(camPos);
   camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
-  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40 * s, CUB_EYE.y, CUB_EYE.z));
+  const at = g.localToWorld(new THREE.Vector3(e.x + 40 * s, e.y, e.z));
   camera.lookAt(at); }
 // #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
 function planeSideCamera(dt, s, snap) {
-  const fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
-  const gx = P.x + lx * PLANE_SIDE.off, gz = P.z + lz * PLANE_SIDE.off;
-  const goal = new THREE.Vector3(gx, Math.max(P.y + PLANE_SIDE.up, WV.groundAt(gx, gz, 1e4) + 3), gz);
-  if (!PLANE.cam || snap) { camPos.copy(goal); PLANE.cam = {}; } else camPos.lerp(goal, 1 - Math.exp(-PLANE_SIDE.rate * dt));
-  camera.position.copy(camPos); camera.lookAt(P.x, P.y + PLANE_SIDE.aimUp, P.z); }
+  const side = flyer().side, fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
+  const gx = P.x + lx * side.off, gz = P.z + lz * side.off;
+  const goal = new THREE.Vector3(gx, Math.max(P.y + side.up, WV.groundAt(gx, gz, 1e4) + 3), gz);
+  if (!PLANE.cam || snap) { camPos.copy(goal); PLANE.cam = {}; } else camPos.lerp(goal, 1 - Math.exp(-side.rate * dt));
+  camera.position.copy(camPos); camera.lookAt(P.x, P.y + side.aimUp, P.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
 function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the chase cam in front of the loco, the cab looking back over the tender
   const fx = Math.cos(P.th), fz = Math.sin(P.th), rx = -fz, rz = fx;
@@ -8884,7 +8887,7 @@ function buildPlane() {
   // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
   // applyStyle('original') at the end of the load swaps in runwayMaterial() before the first frame renders (the loop starts after it)
   const stripMat = new THREE.MeshLambertMaterial();
-  PLANE.group = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => WV.heightAt(x, z), (x, z) => [(x - WV.grid.x0) / 20, (WV.grid.z0 + WV.grid.GD - z) / 20], stripMat);
+  PLANE.group = PLANE.groups.cub = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => WV.heightAt(x, z), (x, z) => [(x - WV.grid.x0) / 20, (WV.grid.z0 + WV.grid.GD - z) / 20], stripMat);
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
   drawPlane(planeStart(PLANE_STAND, WV.heightAt(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
 }
@@ -8896,15 +8899,26 @@ function planeNear() {
   if (FOOT.on) return d <= PLANE_CFG.reachFoot;
   return d <= PLANE_CFG.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
+// #1946: in reach of E by the display Venom -- planeNear's guards, measured to the mount and with the jet's own reach
+function jetNear() {
+  if (!PLANE_ON || !VENOM_S || !PLANE.group || PLANE.on || ERA.on || NET.session || deliveryActive() || WRECK_S.on || FLY.on || TRAIN.on) return false;
+  const { board, cfg } = FLYERS.venom, d = Math.hypot(P.x - board.x, P.z - board.z);
+  if (FOOT.on) return d <= cfg.reachFoot;
+  return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
+}
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s); }
-function planeToStand() { PLANE.st = planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
-function boardPlane() {
-  if (!planeNear()) return;
+function planeToStand() { const { stand, cfg } = flyer(); PLANE.st = planeStart(stand, planeGround(stand.x, stand.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
+// #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
+// Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
+function boardPlane(kind = 'cub') {
+  if (!(kind === 'venom' ? jetNear() : planeNear())) return;
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
+  if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
+  PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
-  toast(tr('planeIn'));
+  if (kind === 'venom') toast(tr('jetIn')); else toast(tr('planeIn'));
 }
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
@@ -8912,6 +8926,8 @@ function endPlane() {
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.boost = false; showPlaneFlame(false);   // #1867: no flame on the parked Cub, whatever N was doing
+  if (PLANE.kind !== 'cub') PLANE.group.visible = false;   // #1946: the flying twin goes out of sight; the display Venom never left its mount
+  PLANE.kind = 'cub'; PLANE.group = PLANE.groups.cub;
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
 }
@@ -8933,29 +8949,31 @@ function stepPlaneMode(dt) {
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
   PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
-  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z), boostCfg(PLANE_CFG, PLANE.boost));
+  const cfg = flyer().cfg;
+  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
-    PLANE.last = touchdown(s, onStrip(s.x, s.z) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th));
+    PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th), cfg);
     if (PLANE.last === 'crash') { planeCrash(); return; }
     if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
   }
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
   PLANE.hitT = Math.max(0, PLANE.hitT - dt);
-  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y, cfg);
   if (hit) {
     if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
     if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula
       const strength = impactStrength(s.v);
-      PLANE.dmg = Math.min(1, PLANE.dmg + hitDamage(s.v)); PLANE.hitT = PLANE_CFG.hitCooldown;
+      PLANE.dmg = Math.min(1, PLANE.dmg + hitDamage(s.v, cfg)); PLANE.hitT = cfg.hitCooldown;
       if (strength > 0) SFX.crash(strength);
     }
     if (PLANE.dmg >= 1) { planeCrash(); return; }
     PLANE.st = { ...s, x: prev.x, z: prev.z, v: s.ground ? 0 : s.v / 2 };   // a road obstacle stops the roll, or halves the flight
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
-  syncPlaneP(); PLANE.group.userData.prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);
+  syncPlaneP();
+  const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
   tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }));
 }
@@ -8969,20 +8987,20 @@ window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = tr
 window.__mm.planePose = (o) => {
   if (!PLANE.on) return null;
   const v = o.v ?? 0, vy = o.vy ?? 0, agl = o.agl ?? 0, onGround = agl <= 0;
-  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? PLANE_CFG.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
+  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
     roll: o.roll ?? 0, throttle: o.throttle ?? 0, ground: onGround, stalled: false };
   PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; syncPlaneP();
   return window.__mm.plane();
 };
 window.__mm.plane = () => {
-  const s = PLANE.st || planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)), g = PLANE.group;
+  const { stand, cfg } = flyer(), s = PLANE.st || planeStart(stand, planeGround(stand.x, stand.z), cfg), g = PLANE.group;
   let shown = !!g; for (let o = g; o && shown; o = o.parent) shown = o.visible;
   const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
+    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
-    parts: g ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups)
-    gauges: g ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
+    parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
+    gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
 function drawnMeshes(o) {
