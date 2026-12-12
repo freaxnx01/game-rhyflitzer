@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 import poc_backends
 from test_poc_webgpu_zuerich import (DATA_DIR, ROOT, jump_pose, local_gpu_checks_only, require_backend, require_webgpu_adapter,
                                      skip_webgpu_without_gpu_browser, tile_index, tile_of)
+from zuerich_fades import MIN_FADE_SECONDS, MIN_MEASURED_SHARE, fade_outcome
 
 READY = "() => window.__poc?.ready === true"
 READY_TIMEOUT = 180000
@@ -303,24 +304,6 @@ FADE_SAMPLER = """() => {
   };
   requestAnimationFrame(tick);
 }"""
-FIRST_FRAME_FADE = 0.3     # a layer first seen above this has not faded in from 0 in view, unless the frame before it was a stall
-STALL_MS = 250             # a frame gap this long means the page was blocked: the start of the fade may have gone by unsampled
-MIN_FADE_SECONDS = 0.4     # the fade is 0.5 s
-MIN_MEASURED_SHARE = 0.8   # of the new tiles, per layer
-
-
-def fade_outcome(rows, layer):
-    """('measured', seconds) the whole fade took, from the first frame the layer shows (> 0) to the first frame it is 1, ('popped', first value) where it
-    first shows above FIRST_FRAME_FADE after a normal frame, ('skipped', why) where the sampler cannot tell."""
-    k = next((n for n, r in enumerate(rows) if r[layer] > 0), None)
-    full = next((r for r in rows if r[layer] >= 1), None)
-    if k is None or full is None:
-        return "skipped", "never shown" if k is None else "never full"
-    first = rows[k]
-    if first[layer] > FIRST_FRAME_FADE:
-        return ("skipped", f"stall {first[3]:.0f} ms") if first[3] >= STALL_MS else ("popped", first[layer])
-    # the fade is linear in time: the first frame seen already has `first[layer]` of it behind it, so the whole fade took this much longer
-    return "measured", (full[0] - first[0]) / 1000 / (1 - first[layer])
 
 
 def test_no_pop_in_after_a_teleport(gpu_browser):
