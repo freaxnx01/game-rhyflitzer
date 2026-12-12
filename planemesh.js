@@ -163,6 +163,7 @@ function nitroFlame() {
   const m = new THREE.Mesh(new THREE.ConeGeometry(FLAME.r, FLAME.len, 10), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }));
   m.rotation.z = Math.PI / 2;   // the cone's axis is y: turned a quarter, its tip points along -x
   m.position.set(FLAME.x, FLAME.y, FLAME.z);
+  m.name = 'nitroflame';   // #1803: a named mesh is its own path in the world fingerprint, so it adds a key instead of renumbering every unnamed mesh after it
   m.visible = false;
   return m;
 }
