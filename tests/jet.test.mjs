@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JET, JET_LIFT, JET_STAND, JET_EYE, JET_CAMS, JET_SIDE, FLYERS, standOnRunway } from '../jet.js';
-import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane } from '../plane.js';
+import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane, touchdown } from '../plane.js';
 import { CUB_EYE } from '../cubshape.js';
 import { VENOM } from '../venom.js';
 
@@ -46,6 +46,15 @@ test('JET: full throttle in level flight runs past 150 m/s', () => {
   const air = { x: 0, z: 0, y: 300, th: 0, v: 100, vy: 0, pitch: JET.trim, roll: 0, throttle: 1, ground: false, stalled: false };
   const s = run(air, { throttle: 1, bank: 0, pitch: 0 }, 40, JET);
   assert.ok(s.v > 150, `only ${s.v} m/s`);
+});
+
+test('JET: it may come down twice as hard as the Cub before it is a crash', () => {
+  const down = (vy) => ({ vy, roll: 0, pitch: 0 });
+  assert.equal(touchdown(down(-3), true, JET), 'landed');
+  assert.equal(touchdown(down(-6), true, JET), 'hard');
+  assert.equal(touchdown(down(-6), true), 'crash', "the Cub's own tolerances are untouched");
+  assert.equal(touchdown(down(-9), true, JET), 'crash');
+  assert.equal(touchdown(down(-3), false, JET), 'crash', 'off the strip and off a road it is a crash whatever the sink rate');
 });
 
 test('JET_LIFT and JET_EYE: the wheels touch the group\'s origin and the eye sits under the canopy', () => {
