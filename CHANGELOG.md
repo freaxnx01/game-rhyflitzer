@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-12 12:40` **Zürich PoC**: the car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
+
 - `2026-12-11 21:58` **Zürich PoC**: on a hillside street the car now **leans into the slope** instead of standing level with its uphill corners in the ground, and the patrol measures the body **where it is drawn**.
 
 - `2026-12-11 01:48` **Zürich PoC**: **parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.

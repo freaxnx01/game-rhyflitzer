@@ -43,9 +43,10 @@ the ground under it.
   `zuerich-car.js`). `bodyAngles` takes `left` / `right` ground samples and adds `atan(bodySlope(centre, left, right,
   CROSS_REACH))` to the roll: the cross slope is read like the pitch's, so a kerb or deck-edge sample more than
   `BODY_PITCH.step` off is left out (`bodypitch.js`) and the slope runs one-sided. In the air the ground roll is 0. A
-  caller without side samples gets the old roll (`left`/`right` default to `centre`).
-- `zuerich-car.js`: `settleBody` samples the ground `CROSS_REACH` to each side of the heading and draws the body at
-  `P.y + RIDE_HEIGHT` from the one shared constant.
+  caller without side samples gets the old roll (`left`/`right` default to `centre`). The ground roll is eased in with
+  `speed`, full from `ROLL_EASE_SPEED` (1 m/s) on, so a car standing still is upright (A5).
+- `zuerich-car.js`: `settleBody` samples the ground `CROSS_REACH` to each side of the heading, passes the car's ground
+  speed and draws the body at `P.y + RIDE_HEIGHT` from the one shared constant.
 - `zuerich-patrol.js`: `observe` passes `y + RIDE_HEIGHT` to `checkCarBody`. `checkCarInGround` keeps `y` -- its 1 m is
   for the hill, not the body.
 
@@ -60,13 +61,19 @@ the ground under it.
   which hides a clipping the player sees; `zuerich-body.js:20-27`.
 - **A4** [med] `PITCH_GAIN` stays 0.8. Rejected: gain 1.0 (parity with the game, #1503): it clears one more cell and
   worsens another.
+- **A5** [high] The ground roll belongs to a driving car: it is eased in with the speed and 0 at a standstill (maintainer
+  decision, 2026-12-12, after `test_r_puts_the_car_back_on_the_road_upright_and_stopped` went red on roll -0.059 rad).
+  Rejected: relaxing that test, and easing the roll in over time after a reset (state and `dt` in `settleBody` for the
+  same result). The patrol is unaffected: `observe` only measures while the autopilot drives, at 4 to 9 m/s.
 
 ## Consequences
 
-- The car leans into side slopes (up to about 0.2 rad on a 20 % cross slope); camera and collision stay level, only
-  `chassisPivot` tilts.
+- The car leans into side slopes while it drives (up to about 0.2 rad on a 20 % cross slope); camera and collision stay
+  level, only `chassisPivot` tilts.
 - Cells with a bank at the road edge stay flagged, with the real maximum depth: the report shows fewer, deeper findings.
-- `__poc.tilt()` returns a roll when the car stands on a side slope (the page tests read it).
+- `__poc.tilt()` returns a roll while the car drives along a side slope and 0 once it stands (the page tests read it).
+- A car parked on a side slope -- after <kbd>R</kbd> or a *Hin* jump to a finding -- stands level and may put its uphill
+  corners in the bank again; that is the visible price of A5.
 
 ## Goals
 

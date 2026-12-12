@@ -76,9 +76,9 @@ export function createCar(scene, view, startPose) {
   let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
   const tilt = { pitch: 0, roll: 0 };   // the body's angles as last drawn (#1547: the patrol checks the body's corners with them)
 
-  // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body rolls with the ground's
-  // cross slope (#1864) and the sideways slip and tips in the air. Only chassisPivot tilts; root (position, yaw), the
-  // collision and the camera stay level.
+  // The body tilts as in stepCar (zuerich-body.js): the nose follows the ground slope, the body of a driving car rolls
+  // with the ground's cross slope (#1864) and the sideways slip and tips in the air. Only chassisPivot tilts; root
+  // (position, yaw), the collision and the camera stay level.
   function settleBody() {
     const fx = Math.cos(P.th);
     const fz = Math.sin(P.th);
@@ -92,7 +92,8 @@ export function createCar(scene, view, startPose) {
       left: bridges.groundAt(P.x + fz * CROSS_REACH, P.z - fx * CROSS_REACH, P.y),
       right: bridges.groundAt(P.x - fz * CROSS_REACH, P.z + fx * CROSS_REACH, P.y),
       vs: P.vx * -fz + P.vz * fx,
-      vy: P.vy
+      vy: P.vy,
+      speed: Math.hypot(P.vx, P.vz)
     });
     tilt.pitch = pitch;
     tilt.roll = roll;
