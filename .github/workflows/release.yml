@@ -1,0 +1,20 @@
+name: Release
+
+# #1918: every push to main is a release of each game whose files changed (beta: feat -> minor, fix/perf -> patch),
+# then Pages is deployed from this workflow (Pages source = GitHub Actions). See agent-workflow docs/GAME-RELEASE.md.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  release:
+    uses: freaxnx01/agent-workflow/.github/workflows/game-release.yml@v2
+    with:
+      games: |
+        .
+        poc/webgpu-zuerich
