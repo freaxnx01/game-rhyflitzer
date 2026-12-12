@@ -1,7 +1,7 @@
 """#468: the Little Classic's real 3D model (assets/mini.glb). Slow (Playwright): run in the foreground."""
 from playwright.sync_api import sync_playwright
 
-from test_carselect import open_page, open_carsel, wait_frames
+from test_carselect import open_page, open_carsel, pick_vehicle, wait_frames
 
 STATS_JS = "() => window.__mm.carStats()"
 CHAIR_ON = '{"id":"mini","paint":"navy","chair":true}'
@@ -69,7 +69,7 @@ def test_mini_picked_in_the_garage_shows_no_primitives_before_the_model(server):
         b, page, errors = open_page(p, server)
         open_carsel(page)
         page.evaluate(record)
-        page.click('#csgarage button[data-id="mini"]')
+        pick_vehicle(page, "mini")
         page.wait_for_function("() => window.__mm.gltfVehicle('mini').state === 'ready' && window.__mm.gltfVehicle('mini').wheels === 4", timeout=180000)
         wait_frames(page)
         seen = page.evaluate("() => window.__seen")

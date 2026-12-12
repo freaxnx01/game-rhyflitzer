@@ -1,7 +1,7 @@
 """The Rhy Fizz's 3D model (assets/fizz.glb): a drinks truck with ten wheels and fairy lights. Slow (Playwright): run in the foreground."""
 from playwright.sync_api import sync_playwright
 
-from test_carselect import open_carsel, open_page, wait_frames
+from test_carselect import open_carsel, open_page, pick_vehicle, wait_frames
 
 STATS_JS = "() => window.__mm.carStats()"
 
@@ -54,7 +54,7 @@ def test_fizz_picked_in_the_garage_swaps_in_without_paint(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
         open_carsel(page)
-        page.click('#csgarage button[data-id="fizz"]')
+        pick_vehicle(page, "fizz")
         page.wait_for_function("() => window.__mm.gltfVehicle('fizz').state === 'ready' && window.__mm.gltfVehicle('fizz').wheels === 10", timeout=180000)
         wait_frames(page)
         swatches = page.evaluate("() => [...document.querySelectorAll('#cspaints button')].every(b => b.disabled)")
