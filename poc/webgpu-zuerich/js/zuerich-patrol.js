@@ -7,6 +7,7 @@ import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
   createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody
 } from './zuerich-patrol-checks.js';
+import { RIDE_HEIGHT } from './zuerich-body.js';
 import { createTileFeed, whenSettled } from './zuerich-patrol-tiles.js';
 import { STORAGE_KEY, findingsReport, storedFindings, restoredFindings, parseFindingsReport } from './zuerich-patrol-report.js';
 
@@ -297,8 +298,8 @@ export function createPatrol({
         const { x, z, y } = car.P;
         add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
         if (view.detailAt(x, z) !== null) {   // on the coarse ground the drawn ground is not what the tile will show
-          add(checkCarInGround({ x, z, y }, mesh));
-          add(checkCarBody({ x, z, y, th: car.P.th, ...car.tilt }, mesh));
+          add(checkCarInGround({ x, z, y }, mesh));   // the car itself in the hill: its 1 m is for the hill, not the body
+          add(checkCarBody({ x, z, y: y + RIDE_HEIGHT, th: car.P.th, ...car.tilt }, mesh));
         }
         stepTiles();
         scanClock += dt;
