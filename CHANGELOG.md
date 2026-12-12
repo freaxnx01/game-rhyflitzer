@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 19:17` Das **Nitro** der **Super Cub** ist jetzt **unendlich**: <kbd>N</kbd> gedrückt hält, solange es gehalten wird — keine Tankanzeige mehr im Flug, der **Jet** bekommt später einen **Nachbrenner**.
+  - en: The **Super Cub's nitro** is now **endless**: holding <kbd>N</kbd> boosts for as long as it is held — no tank row in the HUD while flying; the **jet** gets an **afterburner** later.
+
 - `2026-12-12 15:55` Der **Propeller** der Super Cub klingt jetzt wie ein echter: im **Steigflug** wird der Ton tiefer und lauter, im **Sinkflug** höher, mit leisem **Fahrtwind** dazu.
   - en: The Super Cub's **propeller** now sounds like a real one: **climbing**, the tone drops and gets louder; **sinking**, it rises, with a soft **wind rush** on top.
 
