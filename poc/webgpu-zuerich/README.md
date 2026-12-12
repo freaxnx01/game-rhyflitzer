@@ -44,7 +44,8 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 
 A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, green areas (parks and gardens, woods, meadows; `js/zuerich-map-green.js`, #1778), roads (wider ones thicker) and buildings
-are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. World z grows
+are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. The tunnels
+(#1590, `data/tunnels.json`) are dashed over the roads, a road tube in the roads' grey, a rail tube dark (`tunnelDash`). World z grows
 to the south, so z maps straight to canvas y; the transform is `js/zuerich-map-math.js` (node-tested). `H` hides the
 minimap with the rest of the overlay. The mouse wheel zooms the big map around the pointer (#1797, up to 8x, `zoomBoxAt` in the math module; the layer is 0.25 px/m, so it is soft at 8x; closing the map resets it; `__poc.state().mapShown` is the shown world box). No pinch yet.
 
@@ -199,6 +200,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
+  | Strasse im Tunnel sichtbar | a drawn ground road or track inside a tunnel tube (#1590): half or more of the 10 m around a sample runs along the tube | 10 m from a portal |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
@@ -307,7 +309,8 @@ python pipeline/places_osm.py --pbf build/cut.osm.pbf --meta build/meta.json \
   --ids r9344765 w377214522 w28733849 n7780852122 --out build/places.json
 node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain build/terrain.mmh --gwr build/gwr.json \
   --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
-  --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json --out poc/webgpu-zuerich/data
+  --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
+  --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
@@ -446,8 +449,8 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   `cut.osm.pbf` is the region's own cut (`osm_cut.cut` over the frame plus 1 km, as `osm.py world` makes it).
 - **Railway tracks** (#1553, `js/zuerich-rail.js` pure, `js/zuerich-rail-mesh.js` meshes): the track field behind the
   Hauptbahnhof and every other `railway=rail` track of the slice that runs in the open. `world.json` has 385 `rail`
-  polylines (one per OSM track, two of them exact copies) and 2 `railBridges`; 306 are drawn (24.7 km), 77 left out as
-  underground (14.3 km). Four kinds of mesh: one **ballast bed** for all tracks (marching triangles over the distance to the
+  polylines (one per OSM track, two of them exact copies) and 2 `railBridges`; 273 are drawn (21.3 km), 110 left out as
+  underground (17.7 km). Four kinds of mesh: one **ballast bed** for all tracks (marching triangles over the distance to the
   nearest track on a 2 m grid, so parallel tracks and switches share one surface and nothing overlaps), **sleepers** as
   instanced boxes (about 38 000), the two **rails** per track merged, and **slabs** under the stretches
   that ride above the ground (the spans over the Sihl, the two rail bridges). Colours are the game's `TEX.rail`.
@@ -455,11 +458,13 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
     network (the 4 m height data steps at platform edges; a rail laid on it sample by sample waves). Tracks that meet
     have one height where they meet. Over water the track runs level from bank to bank. On a rail bridge it follows the
     measured deck profile, as in the game, and a ground track that meets the bridge leaves it at 4 % at most.
-  - **Underground rule.** The data carries no `tunnel` or `layer` for rail (the pipeline drops them), so a polyline is
-    left out as a whole when it (a) crosses a ground-level road (in this slice no track crosses a road at grade), (b)
-    runs for a third of its length or more under buildings or open water, or ends in open water, or (c) belongs to a
-    run of joined polylines of 150 m or less that nowhere joins the drawn network, a rail bridge or the slice edge (the
-    stubs left between tunnels). No hand-picked ids. Samples of a drawn track inside a house get no sleepers or rails.
+  - **Underground rule** (#1590). The OSM data carries no `tunnel` or `layer` for rail (the pipeline drops them), so the
+    tunnels of swissTLM3D say which tracks run underground: a polyline is left out as a whole when half or more of its
+    samples run along a rail tube of `data/tunnels.json` (`tunnelRail`, `undergroundShare`). No hand-picked ids, and no
+    guessing from what lies on top of a track any more (the #1553 heuristic: road crossings, cover by houses or water,
+    short links). The tiler needs `--tunnels`; the tiles committed before #1590 are filtered again by the mesh builder
+    when they load, so they stop drawing a track over a tunnel. Samples of a drawn track inside a house get no sleepers
+    or rails.
   - **Cost** (PR#1560): the bed is drawn in 250 m chunks, sleepers and rails in 100 m chunks (at most 125 draw calls,
     fewer in view), so the renderer skips what is out of view. A chunk more than 120 m from the camera is drawn in a far
     version (a sleeper is its top face, a rail its head). The near version's sides thin out through the dither from 60 m and

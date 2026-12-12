@@ -21,9 +21,6 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-12 15:55` Der **Propeller** der Super Cub klingt jetzt wie ein echter: im **Steigflug** wird der Ton tiefer und lauter, im **Sinkflug** höher, mit leisem **Fahrtwind** dazu.
   - en: The Super Cub's **propeller** now sounds like a real one: **climbing**, the tone drops and gets louder; **sinking**, it rises, with a soft **wind rush** on top.
 
-- `2026-12-12 15:02` **Zürich PoC**: a tunnel is now **there to see**: the ground **opens in front of the mouth** instead of closing over it, every portal has a concrete **head wall**, and inside a road tunnel you drive through a real **tube** — walls, ceiling and a **light strip** every twelve metres. A railway tunnel shows its dark mouth and nothing else.
-
-- `2026-12-12 12:40` **Zürich PoC**: the car **leans into a hillside street as it drives** and stands **upright again** once it stops, so a car put back on the road with <kbd>R</kbd> is level.
 - `2026-12-12 14:21` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) liegt die Anzeige mit Höhe und Gas jetzt auf der **Blendschutzkante**, alle vier **Uhren** bleiben lesbar, und durchs **Dachfenster** sieht man den sonnenbeschienenen **gelben Flügel** mit seinen Rippen statt eines grauen Balkens.
   - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the height and throttle plate now sits on the **glareshield**, so all four **gauges** stay readable, and the **skylight** shows the sun-lit **yellow wing** with its ribs instead of a grey bar.
 

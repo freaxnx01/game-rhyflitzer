@@ -14,12 +14,15 @@ import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
-  scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed
+  scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
+  carChecksApply
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { TRACK } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
@@ -407,9 +410,16 @@ test('scanEntries_entriesBelongToTheirTile', () => {
     const { box, data } = tile;
     const entries = scanEntriesForTile(tile, tiled, []);
     // Ground roads are cut at the box, buildings and water samples lie in it; only what the tiler homes whole may stick out:
-    // the vertices of the tile's bridge roads, and the ends of the decks homed here (by the middle of their line).
+    // the vertices of the tile's bridge roads, the ends of the decks homed here (by the middle of their line), and the middle
+    // of a track (#1590), whose cut piece reaches past the box by the ballast bed's reach so the neighbours' beds join.
     const allowed = new Set();
     for (const road of data.roads.filter((r) => r.bridge)) for (const [x, z] of road.pts) allowed.add(key(x, z));
+    for (const track of data.rail.tracks) {
+      const mid = [(track.pts[0][0] + track.pts.at(-1)[0]) / 2, (track.pts[0][1] + track.pts.at(-1)[1]) / 2];
+      assert.ok(inside(box, mid[0], mid[1]) || Math.min(...[mid[0] - box.x0, box.x1 - mid[0], mid[1] - box.z0, box.z1 - mid[1]]) >= -TRACK.bedHalf,
+        `${id}: track middle at ${mid} is more than the bed's reach outside the box`);
+      allowed.add(key(...mid));
+    }
     for (const piece of tiled.bridges.pieces) {
       const mid = piece.pts.reduce((m, p) => [m[0] + p[0] / piece.pts.length, m[1] + p[1] / piece.pts.length], [0, 0]);
       if (!inside(box, mid[0], mid[1])) continue;
@@ -459,4 +469,64 @@ test('checks_skipWithoutDetail', () => {
   const coarseOnly = scanEntriesForTile({ box: { x0: -100, x1: 100, z0: -100, z1: 100 }, data: { buildings: world.buildings.slice(0, 5), roads: world.roads.slice(0, 5) } }, tiled, []);
   assert.ok(coarseOnly.length > 0);
   for (const e of coarseOnly) assert.deepEqual(e.check(), [], 'no tile loaded: no finding');
+});
+
+// #1590: a road or a track drawn inside a tunnel -- the terrain over a shallow tube is cut away, so a ribbon left on it would
+// hang in the open cut. The tube below: a synthetic road tunnel 200 m long, its floor 10 m under the terrain.
+const TUBE = {
+  id: 0, kind: 'road', name: 'Prüftunnel', cls: 'Autobahn', gallery: false, w: 11,
+  pts: [[0, 0, -10], [200, 0, -10]], portals: [true, true]
+};
+const tubeIndex = createTunnelIndex([TUBE]);
+const tubePortals = portalPoints([TUBE]);
+
+test('checkTunnelRoad_groundRoadInsideTube_reports', () => {
+  const finding = checkTunnelRoad([[50, 0], [150, 0]], tubeIndex, tubePortals);
+  assert.ok(finding, 'a road 50 m into the tube is a finding');
+  assert.equal(finding.kind, 'tunnelRoad');
+  assert.equal(KIND_LABELS.tunnelRoad, 'Strasse im Tunnel sichtbar');
+  assert.equal(THRESHOLDS.tunnelRoad, 10);
+  assert.ok(finding.x >= 50 && finding.x <= 150, `the finding is on the road at ${finding.x}`);
+  assert.match(finding.text, /Prüftunnel/);
+});
+
+test('checkTunnelRoad_atPortalMouth_silent', () => {
+  assert.equal(checkTunnelRoad([[0, 0], [5, 0]], tubeIndex, tubePortals), null, '5 m from the portal: the mouth of the tube');
+  assert.equal(checkTunnelRoad([[195, 0], [200, 0]], tubeIndex, tubePortals), null, 'the far portal');
+});
+
+test('checkTunnelRoad_besideAndAcrossTheTube_silent', () => {
+  assert.equal(checkTunnelRoad([[50, 40], [150, 40]], tubeIndex, tubePortals), null, 'a road beside the tube');
+  assert.equal(checkTunnelRoad([[100, -50], [100, 50]], tubeIndex, tubePortals), null, 'a road across the tube, not along it');
+  assert.equal(checkTunnelRoad([[50, 0], [150, 0]], createTunnelIndex([]), []), null, 'a frame without tunnels');
+});
+
+test('portalPoints_edgeAndJointEnds_areNoMouths', () => {
+  const tunnels = [
+    { kind: 'road', w: 7, pts: [[0, 0, 0], [100, 0, 0]], portals: [true, 'edge'] },
+    { kind: 'rail', w: 5, pts: [[0, 50, 0], [100, 50, 0]], portals: [false, true] }
+  ];
+  assert.deepEqual(portalPoints(tunnels), [[0, 0], [100, 50]]);
+});
+
+test('carInTube_skipsSunkCheck', () => {
+  const hill = () => 0;              // the hill over the tube: the drawn terrain at 0 m
+  const inside = { x: 100, z: 0, y: -10 };   // the car on the tube's floor, 10 m under it
+  const view = { detailAt: () => 0, tunnels: tubeIndex };
+  assert.ok(checkCarInGround(inside, hill), 'without the tunnels the car reads as sunk in the hill');
+  assert.ok(checkCarBody({ ...inside, y: inside.y + RIDE_HEIGHT, th: 0 }, hill), 'and its body as sinking');
+  assert.equal(carChecksApply(inside, view), false, 'in the tube the car is measured against nothing');
+  assert.equal(carChecksApply({ x: 100, z: 0, y: 0 }, view), true, 'on the hill over the tube it is measured');
+  assert.equal(carChecksApply({ x: 100, z: 0, y: 0 }, { detailAt: () => null, tunnels: tubeIndex }), false, 'coarse ground');
+});
+
+test('scanEntries_tileRoadsAndTracks_askForTunnelRoad', () => {
+  const tiled = tiledWorld(['1_1']);
+  const tile = tiled.tile('1_1');
+  const asked = [];
+  const spy = { ...tiled, tunnels: { tunnels: [TUBE], at: (x, z) => (asked.push([x, z]), null), undergroundShare: () => 0 } };
+  const entries = scanEntriesForTile(tile, spy, []);
+  for (const entry of entries) entry.check();
+  assert.ok(asked.length > 0, 'the tile\'s roads and tracks are measured against the tunnels');
+  assert.ok(tile.data.rail.tracks.length > 0, 'the tile has tracks');
 });

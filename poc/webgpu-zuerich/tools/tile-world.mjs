@@ -1,6 +1,6 @@
 // #1551: the tiler CLI. Reads the world and its sidecars, cuts them with cutWorld and writes the tile files.
 // node tile-world.mjs --world W --terrain T --gwr G --parks P --stations S --districts D --places PL
-//   --facade-params F --meta M --out DIR [--photos PH] [--fixture-grid]
+//   --facade-params F --meta M --tunnels TU --out DIR [--photos PH] [--fixture-grid]
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -10,7 +10,7 @@ import { TILE, FIXTURE_GRID } from '../js/zuerich-tile-grid.js';
 import { LANDMARKS, FRAME_LANDMARKS } from '../js/zuerich-jump.js';
 import { cutWorld } from '../js/zuerich-tile-cut.js';
 
-const REQUIRED = ['world', 'terrain', 'gwr', 'parks', 'stations', 'districts', 'places', 'facade-params', 'meta', 'out'];
+const REQUIRED = ['world', 'terrain', 'gwr', 'parks', 'stations', 'districts', 'places', 'facade-params', 'meta', 'tunnels', 'out'];
 const DEFAULT_PHOTOS = fileURLToPath(new URL('../facades/photos.json', import.meta.url));
 
 function parseArgs(argv) {
@@ -63,7 +63,8 @@ function main() {
   const inputs = {
     world: readJson(args.world), terrain: parseMmh(fs.readFileSync(args.terrain)), gwr: readJson(args.gwr), parks: readJson(args.parks),
     stations: readJson(args.stations), districts: readJson(args.districts), places: readJson(args.places),
-    facadeParams: readJson(args['facade-params']), meta, photos: photosFile ? readJson(photosFile) : {}
+    facadeParams: readJson(args['facade-params']), meta, tunnels: readJson(args.tunnels).tunnels,
+    photos: photosFile ? readJson(photosFile) : {}
   };
   const grid = args['fixture-grid'] ? FIXTURE_GRID : TILE;
   const out = cutWorld(inputs, grid, { landmarks: args['fixture-grid'] ? LANDMARKS : FRAME_LANDMARKS });

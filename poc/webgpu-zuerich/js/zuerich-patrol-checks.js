@@ -6,6 +6,7 @@ import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js
 import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
+import { lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex } from './zuerich-water.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
@@ -19,6 +20,7 @@ export const KIND_LABELS = {
   water: 'Gelände im Wasser',
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
+  tunnelRoad: 'Strasse im Tunnel sichtbar',
   fall: 'Auto stürzt',
   sunk: 'Auto im Gelände',
   sinking: 'Auto versinkt',
@@ -32,6 +34,7 @@ export const THRESHOLDS = {
   waterShore: 3,     // m inside the outline before a water sample counts (the mesh makes every shore a slope)
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
+  tunnelRoad: 10,    // m from a portal a drawn line may still run in a tube (#1590: the mouth, where the ribbon belongs)
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
@@ -55,6 +58,9 @@ const VIEW_DISTANCE = 15;        // m from the object a viewpoint likes to stand
 const VIEW_REACH = 45;           // m: roads further away give no viewpoint
 const VIEW_STEP = 2;             // m between the road points a viewpoint is picked from
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
+const TUBE_STEP = 10;            // m between the samples of a line that are tested against the tunnels
+const TUBE_WINDOW = 10;          // m of the line around a sample whose share in a tube decides
+const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
 
 const m1 = (value) => Math.abs(value).toFixed(1);
 const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -265,6 +271,58 @@ export function checkRoad(road, { ground, mesh }) {
   };
 }
 
+/** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
+ * there) and a joint with the next tunnel are no mouths: a line drawn there is inside the tube.
+ */
+export function portalPoints(tunnels) {
+  const mouths = [];
+  for (const tunnel of tunnels) {
+    if (!tunnel.pts || tunnel.pts.length < 2) continue;
+    const ends = [tunnel.pts[0], tunnel.pts[tunnel.pts.length - 1]];
+    ends.forEach(([x, z], end) => { if (tunnel.portals?.[end] === true) mouths.push([x, z]); });
+  }
+  return mouths;
+}
+
+// m from the nearest portal mouth; Infinity for a tunnel with none (both its ends cut by the frame box).
+const fromMouth = (x, z, mouths) => Math.min(Infinity, ...mouths.map(([mx, mz]) => Math.hypot(x - mx, z - mz)));
+
+/**
+ * #1590: a drawn line of the ground -- a tile road that is not a bridge, a rail track -- that runs inside a tunnel. The terrain
+ * over a shallow tube is cut away, so a ribbon left on it hangs over the open cut; deeper down the line is drawn inside the hill.
+ * `pts` is the polyline, `tunnels` the tunnel index (zuerich-tunnels.js), `mouths` the portal points a line may reach
+ * (portalPoints): a sample within THRESHOLDS.tunnelRoad of one is the tunnel's mouth, where the road belongs. A sample counts
+ * when a tube covers it and TUBE_SHARE of the TUBE_WINDOW metres of line around it runs along a tube of that kind -- a road
+ * crossing over a tunnel keeps its ribbon. The first sample that counts is the finding.
+ */
+export function checkTunnelRoad(pts, tunnels, mouths = []) {
+  if (!tunnels || !pts || pts.length < 2) return null;
+  for (const { x, z, ux, uz } of lineSamples(pts, TUBE_STEP)) {
+    const hit = tunnels.at(x, z);
+    if (!hit) continue;
+    const gap = fromMouth(x, z, mouths);
+    if (gap <= THRESHOLDS.tunnelRoad) continue;
+    const half = TUBE_WINDOW / 2;
+    const window = [[x - ux * half, z - uz * half], [x + ux * half, z + uz * half]];
+    const share = tunnels.undergroundShare(window, hit.tunnel.kind);
+    if (share < TUBE_SHARE) continue;
+    const name = hit.tunnel.name || hit.tunnel.cls || 'Tunnel';
+    const behind = Number.isFinite(gap) ? `, ${m1(gap)} m vom Portal` : '';
+    return { kind: 'tunnelRoad', id: cellId(x, z), x, z, value: share, text: `${name}: Strasse oder Gleis im Tunnel gezeichnet${behind}` };
+  }
+  return null;
+}
+
+/**
+ * #1590: whether the patrol measures the car against the drawn ground at all. Not on the coarse ground (`view.detailAt` has no
+ * fine ground there: what the tile will show is not what is drawn), and not inside a tunnel tube -- the hill over it stands over
+ * the car by design, which the sunk and sinking checks would read as the car vanishing into it.
+ */
+export function carChecksApply({ x, z, y }, view) {
+  if (view.detailAt(x, z) === null) return false;
+  return !view.tunnels?.inTube(x, z, y);
+}
+
 /**
  * Watches the car's height against the ground it stands on (`ground`: the deck or terrain under it): `sample({ x, z, y, ground })`
  * gives a 'fall' finding when the car lands more than THRESHOLDS.fall below where it left the ground, or sinks that far under it.
@@ -454,8 +512,9 @@ function halfway(pts) {
  * #1551: everything the patrol measures that belongs to one loaded tile (`tile`: the world's record, { box, data }), as scanner
  * entries { x, z, check() -> findings } that give [] where `view.detailAt` has no fine ground: its buildings, the roofs of
  * `houses` whose centre is in the tile, the water samples inside its box, the ends of the bridge decks homed in it (by the middle
- * of their line) and its roads (each checked once, from whichever vertex the car comes near first). `view` is the world
- * (heightAt, detailAt, water, bridges, roadsNear). All at once; the page uses scanEntriesSteps.
+ * of their line), its roads (each checked once, from whichever vertex the car comes near first) and, against the tunnels, its
+ * ground tracks (#1590). `view` is the world (heightAt, detailAt, water, bridges, roadsNear, tunnels). All at once; the page
+ * uses scanEntriesSteps.
  */
 export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => 'procedural') {
   const steps = scanEntriesSteps(tile, view, houses, facadeMode, Infinity);
@@ -467,7 +526,8 @@ export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => '
 
 /**
  * #1551: scanEntriesForTile as a generator that yields { stage, work } after about `perStep` units of work (a building, a water
- * candidate point, a road, a house or a bridge piece each count one) and at the end of every stage, and returns the entries.
+ * candidate point, a road, a track, a house or a bridge piece each count one) and at the end of every stage, and returns the
+ * entries.
  * `work` is what was done since the last yield, so a test can bound a step without a clock. The bridge stage is one step
  * (bridgeEnds builds one road index for all the pieces): its work is the number of pieces.
  */
@@ -498,17 +558,25 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   work += pieces.length;
   for (const end of bridgeEnds(pieces, nearby, ground)) entries.push({ x: end.x, z: end.z, check: () => [checkBridgeEnd(end)] });
   yield flush('bridges');
+  const mouths = portalPoints(view.tunnels?.tunnels ?? []);
   const checkedRoads = new Set();
   for (const road of data.roads) {
     const check = () => {
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
-      return [checkRoad(road, { ground, mesh: ground })];
+      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths)];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');
   }
   yield flush('roads');
+  // #1590: the tile's tracks against the tunnels as well -- a track the tiler cut before the tunnels were known
+  for (const track of (data.rail?.tracks ?? []).filter((piece) => piece.kind === 'ground')) {
+    const [x, z] = halfway(track.pts);
+    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths)] });
+    if (count()) yield flush('rail');
+  }
+  yield flush('rail');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));
 }
 

@@ -2,10 +2,10 @@
 // at, and the geometry along it: one merged ballast bed, sleepers and two rails. Pure: no three.js, no DOM, so node --test can
 // load it. The look is the game's rail ribbon (game.js TEX.rail: ballast, sleepers across, two rails), built as geometry.
 import {
-  makeGrid, gridAdd, gridAddSegment, gridQuery, densify, dropRepeats, offsetPolyline, polylineLength, profileY, TLM_RAIL_TOP
+  makeGrid, gridAdd, gridAddSegment, gridQuery, dropRepeats, offsetPolyline, polylineLength, profileY, TLM_RAIL_TOP
 } from '../../../world.js';
 import { heightAt, pointInRing, gridCellItems } from './zuerich-geom.js';
-import { SLICE } from './zuerich-slice.js';
+import { createTunnelIndex } from './zuerich-tunnels.js';
 import { tileId, tileOf } from './zuerich-tile-grid.js';
 import { spend, spendPair } from './zuerich-step-work.js';
 
@@ -27,11 +27,9 @@ export const TRACK = {
   bedChunk: 250       // m: the chunks of the bed (drawn whole at any distance)
 };
 
-const COVER_STEP = 1;         // m: a track is sampled this often for what lies over it
-const COVERED_SHARE = 1 / 3;  // of its length under houses or open water: a tunnel, not a surface track
-const LINK_MAX = 150;         // m: a run of track this short with no way into the open network is underground with its tunnels
-const JOIN = 0.25;            // m: two polylines share a point when a vertex of one lies this close to an end of the other
-const EDGE = 1;               // m: an end this close to the slice edge runs on outside, it is not a dead end
+export const TUNNEL_SHARE = 0.5;   // #1590: a track with this share of its samples in a rail tube runs in the tunnel, it is not drawn
+
+const JOIN = 0.25;            // m: a track end this close to a rail bridge's end is pinned to its height
 const SPAN_SHOULDER = 3;      // samples: a span over water starts this far back on the bank (the bed is carved into the 4 m grid)
 const PIN_GRADE = 0.04;       // a track leaves a bridge end's height by at most this much per metre
 const SMOOTH = 3;             // passes: the seat is smoothed over this many samples (6 m) either side
@@ -57,117 +55,18 @@ function ringIndex(rings) {
   };
 }
 
-function segmentsCross(a, b, c, d) {
-  const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];
-  const den = rx * sz - rz * sx;
-  if (Math.abs(den) < 1e-12) return false;
-  const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den;
-  const u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
-}
-
-// Roads a train cannot cross in the open: on the ground, not a bridge over the track. The slice has no level crossing.
-const isGroundRoad = (road) => !road.bridge && (road.layer ?? 0) === 0;
-
-function groundRoadIndex(roads) {
-  const grid = makeGrid(32);
-  for (const road of roads.filter(isGroundRoad)) {
-    for (let i = 1; i < road.pts.length; i++) gridAddSegment(grid, ...road.pts[i - 1], ...road.pts[i], 0, [road.pts[i - 1], road.pts[i]]);
-  }
-  return grid;
-}
-
-function crossesRoad(pts, grid) {
-  for (let i = 1; i < pts.length; i++) {
-    const [a, b] = [pts[i - 1], pts[i]];
-    const reach = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
-    for (const [c, d] of gridQuery(grid, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, reach)) if (segmentsCross(a, b, c, d)) return true;
-  }
-  return false;
-}
-
-function coveredShare(pts, isCovered) {
-  const samples = densify(pts, COVER_STEP);
-  return samples.filter(([x, z]) => isCovered(x, z)).length / samples.length;
-}
-
-const pointKey = ([x, z]) => `${Math.round(x / JOIN)},${Math.round(z / JOIN)}`;
-
-// For every end of every polyline: the other polylines with a vertex on it (a switch lies on an inner vertex of the main track).
-function joinsOf(lines) {
-  const at = new Map();
-  lines.forEach((pts, index) => {
-    for (const point of pts) {
-      const key = pointKey(point);
-      if (!at.has(key)) at.set(key, new Set());
-      at.get(key).add(index);
-    }
-  });
-  const ends = (pts) => (pts.length ? [pts[0], pts[pts.length - 1]] : []);
-  return lines.map((pts, index) => ends(pts).map((end) => [...at.get(pointKey(end))].filter((other) => other !== index)));
-}
-
-// The tracks not yet known to be underground, grouped into runs that join each other end to end (indices; an index past
-// `rail` is one of the `open` polylines).
-function openRuns(rail, open, under) {
-  const lines = [...rail.map((pts) => pts || []), ...open];
-  const joins = joinsOf(lines);
-  const neighbours = lines.map(() => new Set());
-  joins.forEach((ends, index) => {
-    for (const other of ends.flat()) {
-      neighbours[index].add(other);
-      neighbours[other].add(index);
-    }
-  });
-  const isOpen = (index) => lines[index].length > 0 && !under.has(index);
-  const seen = new Set();
-  const runs = [];
-  lines.forEach((_, start) => {
-    if (seen.has(start) || !isOpen(start)) return;
-    const run = [start];
-    seen.add(start);
-    for (let k = 0; k < run.length; k++) {
-      for (const other of neighbours[run[k]]) {
-        if (seen.has(other) || !isOpen(other)) continue;
-        seen.add(other);
-        run.push(other);
-      }
-    }
-    runs.push(run);
-  });
-  return runs;
-}
-
-const onEdge = ([x, z], box) => Math.min(x - box.x0, box.x1 - x, z - box.z0, box.z1 - z) <= EDGE;
-
 /**
- * The track polylines that run underground: Map(index -> reason). world.json keeps every `railway=rail` way that is not a bridge
- * and drops its `tunnel` and `layer` tags, so the tunnels are told from what lies on top of them:
- * - 'road': the track crosses a road that lies on the ground (not a bridge). No railway of the slice has a level crossing.
- * - 'covered': a third or more of its length lies under houses or open water, or it ends in open water (a track over a river
- *   is a bridge, and the bridges are their own polylines: one that stops in the river runs under it).
- * - 'link': a run of joined tracks, at most LINK_MAX metres of them, that meets nothing in the open: its ends join underground
- *   tracks only, or nothing (a cross passage, the stub tracks of an underground station). A longer run closed in by tunnels
- *   stays: Stadelhofen lies in the open between two.
- * `open` are polylines that are never underground (the rail bridges): a run that joins one, or reaches the slice edge, is no link.
+ * The track polylines that run in a tunnel: Map(index -> 'tunnel'). world.json keeps every `railway=rail` way that is not a
+ * bridge and drops its `tunnel` and `layer` tags, so the tunnels of swissTLM3D say which of them run underground (#1590,
+ * data/tunnels.json, pipeline/tunnels_tlm.py): a track with TUNNEL_SHARE of its samples along a rail tube is in the tunnel.
+ * `tunnels` is a tunnel index (zuerich-tunnels.js); an entry of `rail` that is null (a duplicate) is left out.
  */
-export function undergroundRail(rail, { roads = [], buildings = [], water = [], open = [], box = SLICE }) {
-  const roadGrid = groundRoadIndex(roads);
-  const inHouse = ringIndex(buildings.map((building) => building.ring));
-  const inWater = ringIndex(water.flatMap((body) => body.rings));
+export function tunnelRail(rail, tunnels) {
   const under = new Map();
-  const endsInWater = (pts) => inWater(...pts[0]) || inWater(...pts[pts.length - 1]);
   rail.forEach((pts, index) => {
-    if (!pts) return;
-    if (crossesRoad(pts, roadGrid)) under.set(index, 'road');
-    else if (endsInWater(pts) || coveredShare(pts, (x, z) => inHouse(x, z) || inWater(x, z)) >= COVERED_SHARE) under.set(index, 'covered');
+    if (!pts || pts.length < 2) return;
+    if (tunnels.undergroundShare(pts, 'rail') >= TUNNEL_SHARE) under.set(index, 'tunnel');
   });
-
-  for (const run of openRuns(rail, open, under)) {
-    const closedIn = run.every((index) => index < rail.length && !onEdge(rail[index][0], box) && !onEdge(rail[index][rail[index].length - 1], box));
-    const metres = run.reduce((sum, index) => sum + (index < rail.length ? polylineLength(rail[index]) : 0), 0);
-    if (closedIn && metres <= LINK_MAX) for (const index of run) under.set(index, 'link');
-  }
   return under;
 }
 
@@ -340,18 +239,19 @@ function duplicateLines(lines) {
 
 /**
  * The railway the PoC draws, from the world file: `tracks` (the surface tracks and the rail bridges, each { kind, index, pts,
- * ys, raised, hidden }), `underground` (Map(index -> reason) of the polylines left out), `lines` (the drawn tracks as { pts },
- * for the pavement) and `stats`. `slice.water` must be prepared (the beds carved) before this samples the terrain.
+ * ys, raised, hidden }), `underground` (Map(index -> 'tunnel') of the polylines left out), `lines` (the drawn tracks as { pts },
+ * for the pavement) and `stats`. `tunnels` is data/tunnels.json's list (#1590): the tracks running in one are left out.
+ * `slice.water` must be prepared (the beds carved) before this samples the terrain.
  */
-export function prepareRail(world, slice, terrain) {
+export function prepareRail(world, slice, terrain, tunnels = []) {
   const rail = (world.rail || []).map((pts) => dropRepeats(pts));
   const skipped = duplicateLines(rail);
   rail.forEach((pts, index) => { if (pts.length < 2) skipped.add(index); });
   const railBridges = (world.railBridges || []).filter((bridge) => dropRepeats(bridge.pts).length >= 2);
   const groundAt = (x, z) => heightAt(terrain, x, z);
-  const cover = { roads: world.roads || [], buildings: world.buildings || [], water: slice.water || [] };
+  const cover = { buildings: world.buildings || [], water: slice.water || [] };
   const candidates = rail.map((pts, index) => (skipped.has(index) ? null : pts));
-  const underground = undergroundRail(candidates, { ...cover, open: railBridges.map((bridge) => bridge.pts) });
+  const underground = tunnelRail(candidates, createTunnelIndex(tunnels));
   const ctx = { groundAt, inWater: ringIndex(cover.water.flatMap((body) => body.rings)), inHouse: ringIndex(cover.buildings.map((b) => b.ring)) };
 
   const bridges = railBridges.map((bridge, index) => ({ kind: 'bridge', index, ...seatBridge(bridge, groundAt) }));
@@ -360,7 +260,7 @@ export function prepareRail(world, slice, terrain) {
   const ground = seatTracks(drawn.map((index) => rail[index]), { ...ctx, pinsOf }).map((seated, k) => ({ kind: 'ground', index: drawn[k], ...seated }));
   const tracks = [...ground, ...bridges];
 
-  const reasons = { road: 0, covered: 0, link: 0 };
+  const reasons = { tunnel: 0 };
   for (const reason of underground.values()) reasons[reason]++;
   const metres = (lines) => Math.round(lines.reduce((sum, pts) => sum + polylineLength(pts), 0));
   return {

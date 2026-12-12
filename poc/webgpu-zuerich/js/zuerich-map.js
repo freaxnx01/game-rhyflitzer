@@ -16,8 +16,30 @@ const MINI_CSS = 200;           // px
 const COLORS = {
   ground: '#1f2529', water: '#3f78b8', building: '#8a9099', far: '#5d646c', road: '#d9d3c3', roadMinor: '#b9b3a4',
   green: { meadow: '#34503a', forest: '#2b5233', park: '#3f7a43' },
+  tunnel: { road: '#b9b3a4', rail: '#565c66' },   // #1590: a road tube in the roads' grey, a rail tube dark
   car: '#ff5a3c', carEdge: '#ffffff', spot: '#ffd34d', ink: '#e9eef4'
 };
+const TUNNEL_DASH = [6, 4];     // px on, px off at 1 px per metre (the minimap's rolling layer); scaled with the layer
+
+/** #1590: how a tunnel of `kind` is drawn on the maps: the dash pattern at 1 px per metre and the line's colour. */
+export const tunnelDash = (kind) => ({ dash: TUNNEL_DASH, colour: COLORS.tunnel[kind] ?? COLORS.tunnel.road });
+
+/** The tunnels of the frame as dashed lines over the roads, each as wide as its tube. */
+function paintTunnels(ctx, tunnels, layout, pxPerMetre) {
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  for (const tunnel of tunnels) {
+    if (!tunnel.pts || tunnel.pts.length < 2) continue;
+    const { dash, colour } = tunnelDash(tunnel.kind);
+    ctx.setLineDash(dash.map((length) => Math.max(1, length * pxPerMetre)));
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = Math.max(1, (tunnel.w || 7) * pxPerMetre);
+    ctx.beginPath();
+    addPath(ctx, tunnel.pts, layout, false);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
 
 function addPath(ctx, pts, layout, close) {
   pts.forEach(([x, z], i) => {
@@ -91,11 +113,12 @@ function newLayer(width, height) {
 }
 
 /**
- * The minimap's rolling layer around `centre` as a job: water, roads and buildings of the loaded tiles painted into `ctx`
- * (a canvas of ROLLING_SPAN px, cleared first). Each `next()` does one bounded step and yields the number of items it drew
- * (at most `chunk`), so the caller can spend a counted amount of work per frame; the job is done when `next().done`.
+ * The minimap's rolling layer around `centre` as a job: water, roads, the `tunnels` of the frame (#1590) and the buildings of
+ * the loaded tiles painted into `ctx` (a canvas of ROLLING_SPAN px, cleared first). Each `next()` does one bounded step and
+ * yields the number of items it drew (at most `chunk`), so the caller can spend a counted amount of work per frame; the job is
+ * done when `next().done`.
  */
-export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK }) {
+export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK, tunnels = [] }) {
   const layout = { box: miniView(centre, ROLLING_SPAN), w: ROLLING_SPAN, h: ROLLING_SPAN };
   const reach = ROLLING_SPAN * Math.SQRT1_2;
   clearLayer(ctx, ROLLING_SPAN, ROLLING_SPAN);
@@ -110,6 +133,10 @@ export function* rollingPaintSteps({ ctx, view, centre, chunk = PAINT_CHUNK }) {
     const part = roads.slice(k, k + chunk);
     paintRoads(ctx, part, layout, 1);
     yield part.length;
+  }
+  if (tunnels.length > 0) {
+    paintTunnels(ctx, tunnels, layout, 1);
+    yield tunnels.length;
   }
   const buildings = view.buildingsNear(centre.x, centre.z, reach);
   yield 0;
@@ -180,9 +207,10 @@ function fitCanvas(canvas, cssWidth, cssHeight = cssWidth) {
 
 /**
  * The big map's layer: the whole frame at 0.25 px/m. `paintStatic()` draws global water and the far boxes once, `addRoads(map)`
- * draws map.json's roads on top when they arrive (nothing is painted twice). `paints` counts the passes, for the tests.
+ * draws map.json's roads and the `tunnels` of the frame on top when they arrive (nothing is painted twice). `paints` counts the
+ * passes, for the tests.
  */
-export function createBigMapLayer({ frame, view, far, makeLayer = newLayer }) {
+export function createBigMapLayer({ frame, view, far, tunnels = [], makeLayer = newLayer }) {
   const w = Math.round((frame.x1 - frame.x0) * BIG_PX_PER_M);
   const h = Math.round((frame.z1 - frame.z0) * BIG_PX_PER_M);
   const { layer, ctx } = makeLayer(w, h);
@@ -200,16 +228,18 @@ export function createBigMapLayer({ frame, view, far, makeLayer = newLayer }) {
       [...paintGreenSteps(ctx, unpackGreen(map.green), layout)];   // #1778: under the water again and the roads
       paintWater(ctx, view.water.flatMap((body) => body.rings), layout);
       paintMapRoads(ctx, map.roads, layout);
+      paintTunnels(ctx, tunnels, layout, BIG_PX_PER_M);
     }
   };
 }
 
 /**
  * `view` is the tiled world's query API (roadsNear, buildingsNear, waterRingsNear, water), `world` the tiles (onChange), `frame`
- * the frame's box, `far` far.json, `fetchMap()` resolves with map.json, `spots` [{ name, x, z }] the named places. The canvases
- * `mini` and `big` are in the page; `onBeam({ x, z })` is called on a double-click.
+ * the frame's box, `far` far.json, `fetchMap()` resolves with map.json, `spots` [{ name, x, z }] the named places, `tunnels`
+ * data/tunnels.json's list (#1590), drawn dashed over the roads on both maps. The canvases `mini` and `big` are in the page;
+ * `onBeam({ x, z })` is called on a double-click.
  */
-export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, onBeam = () => {} }) {
+export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {} }) {
   const aspect = (frame.x1 - frame.x0) / (frame.z1 - frame.z0);
   const rolling = rollingLayer({ span: ROLLING_SPAN, recentre: ROLLING_RECENTRE });
   let rollingPaint = null;   // the finished layer being shown: { layer, layout }
@@ -230,7 +260,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
 
   function startRepaint(car, now) {
     const target = idleCanvas();
-    job = { steps: rollingPaintSteps({ ctx: target.ctx, view, centre: { x: car.x, z: car.z } }), centre: { x: car.x, z: car.z }, target };
+    job = { steps: rollingPaintSteps({ ctx: target.ctx, view, centre: { x: car.x, z: car.z }, tunnels }), centre: { x: car.x, z: car.z }, target };
     rollingDirty = false;
     lastPaint = now;
   }
@@ -255,7 +285,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   // the big map's layer is painted when first needed (water and far boxes, once); map.json's roads are added on arrival
   function ensureBigLayer() {
     if (bigPaint) return;
-    bigPaint = createBigMapLayer({ frame, view, far });
+    bigPaint = createBigMapLayer({ frame, view, far, tunnels });
     bigPaint.paintStatic();
     fetchMap().then((map) => bigPaint.addRoads(map), (error) => console.warn('map.json did not load, the big map has no roads', error));
   }
