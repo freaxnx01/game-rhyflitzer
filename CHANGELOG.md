@@ -11,11 +11,17 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-12 19:54` Die **Beschriftung J-1648** am Venom in Schupfart steht jetzt auf den **Leitwerksträgern**, statt dahinter in der Luft zu schweben.
+  - en: The **J-1648 lettering** on the Venom at Schupfart now sits on the **tail booms** instead of floating in the air behind them.
+
 ### Added
 
 - `2026-12-12 21:00` Die **Venom J-1648** steht jetzt in der **Sprungliste** (<kbd>J</kbd>) unter Schupfart, bei den **Sehenswürdigkeiten** und kommt ab und zu als **Checkpoint** in einer zufälligen Strecke vor. In der 1952-Ansicht fehlt sie, wie der Jet selbst.
   - en: The **Venom J-1648** is now in the **jump list** (<kbd>J</kbd>) under Schupfart, among the **sights**, and now and then turns up as a **checkpoint** on a random course. It is not there in the 1952 view, just like the jet itself.
-
+- `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.
+  - en: <kbd>J</kbd> in the **plane** now beams you **into the air** above the target: the Super Cub appears about 150 m over it and flies on at once.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
   - en: Click the **version number** to see **what's new** in the latest versions.
 
@@ -61,6 +67,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-10 14:00` „Sisslerfeld morgen“ hat zwei neue **Rheinquerungen**: eine **Strassenbrücke bei Sisseln** und einen **Übergang Stein–Bad Säckingen**, der nur für **Bus, Velo und Fussgänger** ausgeschildert ist — mit dem Auto geht es trotzdem drüber, wie über die Holzbrücke. Beide stehen nur in der Zukunft; die Tafeln und der Abschnitt „Über das Spiel“ nennen den Plan und sagen, dass die **Lage geschätzt** ist.
 
 ### Fixed
+
+- `2026-12-12 20:09` Die **Felder** liegen jetzt auf dem Boden, statt wie beim Staffelweg am **Flugplatz Schupfart** darüber zu schweben.
+  - en: **Fields** now lie on the ground instead of floating above it, as they did beside the Staffelweg at **Flugplatz Schupfart**.
 
 - `2026-12-10 20:05` Die **Graspiste** in Schupfart ist jetzt gemähtes **Gras** mit **Mähstreifen** statt einer unnatürlich grünen Fläche — sie passt sich dem Stil und der Jahreszeit an, wie die Wiese drumherum.
 

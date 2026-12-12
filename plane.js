@@ -43,6 +43,16 @@ export function planeStart(pose, ground, cfg = PLANE) {
 
 export const planeLoad = (throttle) => 0.3 + 0.6 * throttle;
 
+// #1945: J in the plane puts it in the air over the target, at cruise (28 m/s is steady at throttle 0.6: above vFull, far from the stall)
+export const BEAM = { agl: 150, v: 28, throttle: 0.6, minRun: 20 };
+export function beamState(x, z, th, ground, cfg = PLANE, beam = BEAM) {
+  return { x, z, y: ground + beam.agl, th, v: beam.v, vy: 0, pitch: cfg.trim, roll: 0, throttle: beam.throttle, ground: false, stalled: false };
+}
+// the bearing from where the plane was to the target; closer than minRun it keeps its heading
+export function beamHeading(from, x, z, beam = BEAM) {
+  return Math.hypot(x - from.x, z - from.z) < beam.minRun ? from.th : Math.atan2(z - from.z, x - from.x);
+}
+
 const moved = (s, th, v, dt) => ({ x: s.x + Math.cos(th) * v * dt, z: s.z + Math.sin(th) * v * dt });
 
 // tailwheel roll: tail down at rest, tail up above tailUpV; lift-off with pull-up from vRotate, or by itself at vLiftAuto

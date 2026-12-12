@@ -3,7 +3,7 @@
 // posts and the decal atlas. venommesh.js builds the meshes from these; only this file is pure enough to unit-test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VENOM, podRadius, wingOutline, venomBoxes, mountPosts, ATLAS, tileUV } from '../venom.js';
+import { VENOM, podRadius, wingOutline, venomBoxes, mountPosts, ATLAS, tileUV, boomRadius, boomSurfacePoint } from '../venom.js';
 
 const STAFFELWEG = [[-1014.6, 4716.9], [-1012.8, 4709.7], [-1006.4, 4698.3], [-995.3, 4690.6]], JUMP = STAFFELWEG[0];   // #1417
 const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + t * dx - x, az + t * dz - z); };
@@ -33,6 +33,21 @@ test('mountPosts_ThreePostsUnderTheWheels', () => {
   const P = mountPosts();
   assert.deepEqual(P[0], { kind: 'nose', foot: [2.9, 0], head: [3.5, 1.45, 0] });
   assert.deepEqual(P.slice(1).map(p => p.head), [[-0.2, 1.75, 1.7], [-0.2, 1.75, -1.7]]);
+});
+test('boomRadius_FrontAndTail_TaperFromR0ToR1', () => {
+  assert.ok(Math.abs(boomRadius(VENOM.boom.x0) - VENOM.boom.r0) < 1e-9);
+  assert.ok(Math.abs(boomRadius(VENOM.boom.x1) - VENOM.boom.r1) < 1e-9);
+  assert.ok(Math.abs(boomRadius(-2.9) - 0.195) < 1e-9);
+});
+test('boomSurfacePoint_OutwardOfTheBoomAxis_ProudOfTheSurface', () => {
+  const B = VENOM.boom;
+  for (const side of [1, -1]) for (const a of [-0.7, 0, 0.7]) {
+    const [x, y, z] = boomSurfacePoint(B.reg.x, a, side);
+    const d = Math.hypot(y - B.y, z - side * B.z);
+    assert.ok(Math.abs(d - (boomRadius(x) + 0.01)) < 1e-9, 'on the surface, 0.01 proud');
+    assert.ok(side * z > B.z, 'outward of the boom axis');
+  }
+  assert.deepEqual(boomSurfacePoint(B.reg.x, 0, 1).map(v => Math.round(v * 1000) / 1000), [-2.9, 2.65, 1.705]);
 });
 test('ATLAS_SixTilesInsideTheCanvas', () => {
   assert.deepEqual(Object.keys(ATLAS.tiles), ['roundel', 'fin', 'reg', 'n48', 'plaque', 'shark']);

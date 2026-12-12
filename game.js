@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, beamState, beamHeading } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
 import { CUB_EYE, ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales; #1927: the gauge positions
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -1138,11 +1138,16 @@ function waterPolys() {
 }
 // #506: the real parcels, draped on the terrain. Kept 1 m off every road by the pipeline (world_fields), so a ray from a
 // road can never hit one; meshLift keeps each triangle over the terrain folds between its vertices (no grass patches on a field).
-// FIELD_EDGE: earcut fans a diagonal per ring vertex, so the triangle count grows with the ring vertex count, not the area:
-// measured on the real 3505 parcels, maxEdge 16 gives 1.52 M tris (blows the 400 k budget and the 2 GB test cap), 24 gives
-// 794 k, 48 gives 286 k with a worst lift of 0.16 m over rolling ground -- the budget wins (the plan's 250 k estimate).
-const FIELD_LIFT = 0.02, FIELD_EDGE = 48;
+// FIELD_EDGE: earcut fans a diagonal per ring vertex, so the triangle count grows with the ring vertex count, not the area --
+// a flat 48 m triangle cannot follow the terrain under it (the 16 m mesh, the 4 m fit cells beside every profiled road, the
+// 1 m cut cells), so meshLift raises all three of its corners and the parcel floats: measured on the real 4188 parcels,
+// 36.6 % of the field area sat more than 0.3 m over the ground, worst lift 5.7 m, up to 1.74 m beside the Staffelweg at
+// Flugplatz Schupfart (#1943). refineDraped now splits exactly those triangles before the lift: 7.1 % over 0.3 m,
+// 0.30 % over 0.6 m, ~831 k triangles (the test budget is 1 M). FIELD_TOL/FIELD_MIN_EDGE/FIELD_STEP are measured in the
+// spec -- 0.25/6 costs 1.03 M triangles for nothing at the Staffelweg, 0.2/4 runs the page out of memory.
+const FIELD_LIFT = 0.02, FIELD_EDGE = 48, FIELD_TOL = 0.3, FIELD_MIN_EDGE = 8, FIELD_STEP = 4;
 function fieldMeshes(list, countsKey) {   // #530: today's strips and the 1952 ones share the builder
+  const t0 = performance.now();
   const counts = { n: 0, tris: 0, lwb: 0, osm: 0 };
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
@@ -1151,6 +1156,7 @@ function fieldMeshes(list, countsKey) {   // #530: today's strips and the 1952 o
     let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
     if (DEPOT_ON) ({ pts, tris } = cutRect(pts, tris, growRect(depotSlabRect(), DEPOT_FIELD_GAP)));   // #1409: keep off the depot's slab
     if (!tris.length) return;
+    ({ pts, tris } = refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP));   // #1943: follow the ground
     const h = pts.map(([x, z]) => terrainH(x, z) + FIELD_LIFT), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z));
     let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
@@ -1164,6 +1170,7 @@ function fieldMeshes(list, countsKey) {   // #530: today's strips and the 1952 o
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.computeVertexNormals();
     push(spec.role, g); counts.n++; counts.tris += tris.length; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
   });
+  counts.ms = Math.round(performance.now() - t0);   // #1943: what the refinement costs
   window.__mm.counts[countsKey] = counts;
 }
 function ribbon(src, hw, y, role, c, tileLen = 8, onTerrain = false, hFn = null, clip = null) { const g = ribbonGeo(src, hw, y, tileLen, onTerrain, hFn, clip); colorize(g, c); push(role, g); return g; }
@@ -4986,9 +4993,17 @@ const jumpable = r => !r.bridge && r.cls !== 'motorway' && r.cls !== 'motorway_l
 // back up on the surface with the lift parked at the top: every jump, and since #504 a race (re)start too; true when it came from below
 function leaveBelow() { const wasBelow = WV.levels.onJump(); LIFT_RIDE.abort(); LIFT_RIDE.place('top'); CAB.visible = false; setFreightPad(false); liftIndicator(null); return wasBelow; }
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
-function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
+// #1945: a teleport while flying keeps the plane flying: 150 m over the spot, at cruise, facing th; the car stays parked
+function beamPlane(x, z, th, name, kind) {
+  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi();
+  PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  syncPlaneP();
+  if (R.state === 'racing' || R.state === 'armed') R.jumped = true;
+  closeJump(); toast(name);
+}
+function placeOnRoad(x, z, th, name, kind) { if (deliveryActive()) { toast(tr('delivNoCheat')); return; }   /* #107: every teleport runs through here -- J, the minimap jump / double-tap and the landscape beam */ if (PLANE.on) { beamPlane(x, z, th, name, kind); return; } umamiTrack('jump', jumpData(name, kind)); const wasBelow = leaveBelow(); P.safe = [x, z, th]; LAST_JUMP = [x, z]; clearNavi(); resetCar(); if (wasBelow) { camPos.set(x - Math.cos(th) * 12, P.y + 4, z - Math.sin(th) * 12); camera.position.copy(camPos); } if (R.state === 'racing' || R.state === 'armed') R.jumped = true; closeJump(); toast(name); }
 function nearestJumpable(px, pz) { let best = null; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1), x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, x, z, th: Math.atan2(dz, dx) }; } } return best; }
-function jumpTo(p) { if (PLANE_ON && p.j && inRunwayKeep(p.j[0], p.j[1])) { const at = { x: p.j[0], z: p.j[1], th: 0 }; placeOnRoad(at.x, at.z, jumpHeading(p, at), p.n, entryKind(p)); return; }   /* #1430: the apron beside the Super Cub has no road -- land right there, like the depot */ const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, entryKind(p)); }   // #79: a landmark's own jump spot (j), facing the landmark
+function jumpTo(p) { if (PLANE.on) { const [tx, tz] = p.j || [p.x, p.z]; placeOnRoad(tx, tz, beamHeading(PLANE.st, tx, tz), p.n, entryKind(p)); return; }   /* #1945: flying -- the real target, not the nearest road point */ if (PLANE_ON && p.j && inRunwayKeep(p.j[0], p.j[1])) { const at = { x: p.j[0], z: p.j[1], th: 0 }; placeOnRoad(at.x, at.z, jumpHeading(p, at), p.n, entryKind(p)); return; }   /* #1430: the apron beside the Super Cub has no road -- land right there, like the depot */ const [tx, tz] = p.j || [p.x, p.z], best = nearestJumpable(tx, tz); if (!best) return; placeOnRoad(best.x, best.z, jumpHeading(p, best), p.n, entryKind(p)); }   // #79: a landmark's own jump spot (j), facing the landmark
 const jumpToDepot = (name) => { const s = depotStart(); placeOnRoad(s.x, s.z, s.th, name); };   // #553: off road like the ramp -- the meadow is no road; the strip's west end, mid-depth, facing east down the rows (#1301: one start spot with the landmark's jump)
 // along the road, turned towards the landmark (#79); a look point (#102) turns the car straight at it, off the road's line
 function jumpHeading(p, best) { if (p.look) return Math.atan2(p.look[1] - best.z, p.look[0] - best.x); return p.j ? faceToward(best.th, best.x, best.z, p.x, p.z) : best.th; }
@@ -4996,7 +5011,7 @@ const RAMP_RUNUP = 40;   // J → Sprungschanze: metres of run-up before the ram
 function jumpToRamp(name) { if (!RAMP) return; const s = rampApproach(RAMP, RAMP_RUNUP); placeOnRoad(s.x, s.z, s.th, name); }   // off road: R returns to the run-up
 const jumpToYard = (name) => { if (!YARD) return; const s = yardStart(YARD); placeOnRoad(s.x, s.z, s.th, name); };   // #415: the head of the run-up lane, facing the rows; resetCar stands every prop up again
 const WRECK_RUNUP = 8;
-function jumpToWreck(name) { const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = WV.waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = WV.groundAt(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
+function jumpToWreck(name) { if (PLANE.on) { const c = UWS.counts; if (!c || !c.wreck) return; placeOnRoad(c.wreck[0], c.wreck[1], beamHeading(PLANE.st, c.wreck[0], c.wreck[1]), name); return; }   /* #1945: flying -- in the air over the wreck, not the run-up */ const c = UWS.counts; if (!c || !c.wreck) return; const [bx, bz] = c.wreck, th = Math.atan2(c.wreckCar[1] - bz, c.wreckCar[0] - bx), px = bx - Math.cos(th) * WRECK_RUNUP, pz = bz - Math.sin(th) * WRECK_RUNUP, wet = WV.waterLevelAt(px, pz, 1e4) !== null, x = wet ? px : bx, z = wet ? pz : bz, road = nearestJumpable(bx, bz); if (!road) return; placeOnRoad(road.x, road.z, road.th, name); P.x = x; P.z = z; P.th = th; P.y = WV.groundAt(x, z, -Infinity); restShadow(); camPos.set(x - Math.cos(th) * 12, P.y + 3, z - Math.sin(th) * 12); }
 function randomSpot() { const segs = []; let total = 0; for (const r of ROADS) { if (!jumpable(r)) continue; for (let i = 0; i < r.pts.length - 1; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; total += Math.hypot(bx - ax, bz - az); segs.push([ax, az, bx, bz, total]); } } if (!total) return; const u = Math.random() * total, [ax, az, bx, bz] = segs.find(s => s[4] >= u) || segs[segs.length - 1], t = Math.random(); placeOnRoad(ax + (bx - ax) * t, az + (bz - az) * t, Math.atan2(bz - az, bx - ax) + (Math.random() < 0.5 ? 0 : Math.PI), tr('randomSpot')); }
 // #102: first time in the cavern -- toast, jingle, remember it
 // #201: the car is under the hill -- the one place that decides cave mode, the find and the camera (#202 makes it stateful)
@@ -6330,6 +6345,15 @@ window.__mm.geometryDigest = () => {
   const out = {}, seen = new Map(), traffic = new Set();   // #1836: the Postautos drive to a timetable -- traffic, not the built world
   POSTAUTO.group.traverse((o) => traffic.add(o));
   scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, seen); out[k] = v; } });
+  return out;
+};
+// #1943: the geometryDigest keys of the role meshes named in `roles` -- which fingerprint entries a field change may move
+window.__mm.roleDigestKeys = (roles) => {
+  const seen = new Map(), keys = new Map(), traffic = new Set();
+  POSTAUTO.group.traverse((o) => traffic.add(o));
+  scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) keys.set(o, digestKey(seen, o)); });
+  const out = [];
+  for (const r of roles) for (const m of [MESH[r], ERA.mesh[r], ERA.pastMesh[r], FUTURE.mesh[r]]) { const k = m && keys.get(m); if (k) out.push(k); }
   return out;
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a

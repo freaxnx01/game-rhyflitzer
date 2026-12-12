@@ -421,3 +421,26 @@ def test_n_boosts_the_cub_from_its_own_tank_with_a_flame(server):
     assert out["shown"] == out["on"], out                            # out of the plane the row follows the mode again
     assert out["flame"] is False, out
     assert errors == []
+
+
+@needs_world
+def test_j_in_the_plane_beams_it_into_the_air_over_the_target(server):
+    """#1945: J while flying keeps the plane flying, 150 m over the target, at cruise, facing it."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        parked = plane(page)["car"]
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("münst")
+        page.keyboard.press("Enter")
+        after = plane(page)
+        flown = page.evaluate("() => window.__mm.planeSim(5)")
+        b.close()
+    assert after["on"] is True and after["ground"] is False, after
+    assert 140 <= after["agl"] <= 160, after
+    assert abs(after["v"] - 28) < 1, after
+    assert flown["on"] is True and flown["ground"] is False and flown["stalled"] is False, flown
+    assert flown["agl"] > 100, flown
+    assert after["car"] == parked
+    assert errors == []

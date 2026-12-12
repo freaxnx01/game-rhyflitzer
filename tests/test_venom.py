@@ -68,3 +68,19 @@ def test_venom_is_a_landmark_and_gone_in_1952(server):
     assert math.hypot(c["x"] + 1020, c["z"] - 4700) < 25, c
     assert [r["n"] for r in past if r["n"].startswith("Venom")] == [], past
     assert not errors, errors
+
+
+@needs_world
+def test_venom_lettering_sits_on_the_tail_booms(server):
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        d = page.evaluate("""async () => {
+          const m = await import('/venommesh.js'), v = await import('/venom.js');
+          const pos = m.buildVenom(v.VENOM).children[1].geometry.attributes.position, B = v.VENOM.boom, out = [];
+          for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            if (x > -3.6 && x < -2.2 && y > 2.4 && y < 2.95 && Math.abs(z) > 1) out.push(Math.hypot(y - B.y, Math.abs(z) - B.z) - v.boomRadius(x)); }
+          return out; }""")
+        b.close()
+    assert len(d) >= 90, len(d)   # two shells of 9 x 5 vertices, non-indexed
+    assert all(0.005 <= e <= 0.02 for e in d), (min(d), max(d))
+    assert not errors, errors
