@@ -68,7 +68,7 @@ import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBar
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
-import { boostCfg, stepPlaneTank, hudTank } from './planenitro.js';   // #1867: the Super Cub's nitro boost — pure rules
+import { boostCfg, planeBoost, hudTank } from './planenitro.js';   // #1948: the Super Cub's endless nitro — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
@@ -1251,7 +1251,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, tank: fullTank(), boost: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1867: the plane's own nitro tank and whether the boost runs
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank)
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2184,7 +2184,7 @@ function showKnockRow() { const n = KROW.props + KROW.tyres; $('knockn').textCon
 // #657: the tank bar in the #tl plate — only where the tank applies, dimmed while the boost is locked out.
 // #1867: in the plane it is the plane's own tank, whatever the mode; back in the car the car's again.
 function showNitroRow() {
-  const row = hudTank(PLANE.on, PLANE.tank, nitroOn(), NITRO_S.tank);
+  const row = hudTank(PLANE.on, null, nitroOn(), NITRO_S.tank);   // #1948: PLANE.tank is gone (endless); planeOn hides the row
   $('nitrorow').hidden = !row.shown;
   if (!row.shown) return;
   $('nitrofill').style.width = `${Math.round(row.level * 100)}%`;
@@ -8876,7 +8876,7 @@ function boardPlane() {
   if (!planeNear()) return;
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
-  stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; PLANE.tank = fullTank(); planeToStand();   // #1867: boarding is the only full tank -- a crash puts the plane back on its stand with what is left
+  stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
   toast(tr('planeIn'));
 }
@@ -8906,9 +8906,8 @@ function stepPlaneMode(dt) {
   const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
-  const boosted = stepPlaneTank(PLANE.tank, !!keys.KeyN, dt);   // #1867: N boosts while the plane's own tank lasts
-  PLANE.tank = boosted.tank; PLANE.boost = boosted.boost; showPlaneFlame(boosted.boost);
-  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z), boostCfg(PLANE_CFG, boosted.boost));
+  PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
+  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z), boostCfg(PLANE_CFG, PLANE.boost));
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
@@ -8936,8 +8935,8 @@ function stepPlaneMode(dt) {
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
-// #1867 test hook: the plane's nitro -- its tank, whether the boost runs, whether the flame shows and whether the HUD row does
-window.__mm.planeNitro = () => ({ on: PLANE.on, level: PLANE.tank.level, locked: PLANE.tank.locked, boost: PLANE.boost,
+// #1948 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the flame shows and whether the HUD row does
+window.__mm.planeNitro = () => ({ on: PLANE.on, level: 0, locked: false, boost: PLANE.boost,
   flame: !!PLANE.group?.userData.flame.visible, shown: !$('nitrorow').hidden });
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
