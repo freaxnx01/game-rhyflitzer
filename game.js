@@ -16,7 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
-import { CUB_EYE, ROOF, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales
+import { CUB_EYE, ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales; #1927: the gauge positions
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -68,6 +68,7 @@ import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBar
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
+import { boostCfg, stepPlaneTank, hudTank } from './planenitro.js';   // #1867: the Super Cub's nitro boost — pure rules
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
@@ -1250,7 +1251,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, tank: fullTank(), boost: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1867: the plane's own nitro tank and whether the boost runs
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2180,13 +2181,14 @@ function propGeometries() {
 let TYRES = null;   // #416: the Crash-Platz's tyre stacks, built on first approach
 const KROW = { props: 0, tyres: 0, t: 0 };   // the "knocked over" row counts knocked props and tyres off their start pose
 function showKnockRow() { const n = KROW.props + KROW.tyres; $('knockn').textContent = n; $('knockrow').style.display = n ? '' : 'none'; }
-// #657: the tank bar in the #tl plate — only where the tank applies, dimmed while the boost is locked out
+// #657: the tank bar in the #tl plate — only where the tank applies, dimmed while the boost is locked out.
+// #1867: in the plane it is the plane's own tank, whatever the mode; back in the car the car's again.
 function showNitroRow() {
-  const on = nitroOn();
-  $('nitrorow').hidden = !on;
-  if (!on) return;
-  $('nitrofill').style.width = `${Math.round(NITRO_S.tank.level * 100)}%`;
-  $('nitrorow').classList.toggle('low', NITRO_S.tank.locked);
+  const row = hudTank(PLANE.on, PLANE.tank, nitroOn(), NITRO_S.tank);
+  $('nitrorow').hidden = !row.shown;
+  if (!row.shown) return;
+  $('nitrofill').style.width = `${Math.round(row.level * 100)}%`;
+  $('nitrorow').classList.toggle('low', row.locked);
 }
 let KNOCK = null;   // #415: knock.js's controller, built with the props
 const PROP_SOLID = { lamp: { size: 0.3, h: 6 }, hydrant: { size: 0.4, h: 0.9 } };
@@ -4841,7 +4843,7 @@ const ACCEL_S = { v: 0, a: 0 };
 function engineInput(dt) {
   const driving = !(FOOT.on || TRAIN.on), kmh = driving ? Math.hypot(P.vx, P.vz) * 3.6 : 0, v = kmh / 3.6;
   ACCEL_S.a += ((dt > 0 ? (v - ACCEL_S.v) / dt : 0) - ACCEL_S.a) * Math.min(1, dt * 5); ACCEL_S.v = v;
-  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, throttle: PLANE.on ? PLANE.st.throttle : 0, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
+  return { kmh, gas: driving ? P.gas : 0, nitro: P.nitro, air: P.air, fly: FLY.on || PLANE.on, plane: PLANE.on, throttle: PLANE.on ? PLANE.st.throttle : 0, boost: PLANE.on && PLANE.boost, load: PLANE.on ? planeLoad(PLANE.st.throttle) : FLY.load, dead: WRECK_S.on, off: !driving || PLANE.on,   // #1430: in the plane the car engine is off; #1678: the plane plays its own prop voice (propMix), the rotor stays the heli's
     accel: driving ? ACCEL_S.a : 0, climb: driving ? P.vy : 0 };
 }
 // #735, #845, #1016: the car radio -- Rhyflitzer FM Mix / Rock / Cruise (the tracks in assets/music) or a live station (SRF 3, Radio Argovia) -- and the start screen's menu music.
@@ -6642,6 +6644,7 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  $('planeplate').classList.toggle('cockpit', !!v.eye);   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
@@ -8871,7 +8874,7 @@ function boardPlane() {
   if (!planeNear()) return;
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
-  stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();
+  stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; PLANE.tank = fullTank(); planeToStand();   // #1867: boarding is the only full tank -- a crash puts the plane back on its stand with what is left
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
   toast(tr('planeIn'));
 }
@@ -8880,6 +8883,7 @@ function endPlane() {
   if (!PLANE.on) return;
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
+  PLANE.boost = false; showPlaneFlame(false);   // #1867: no flame on the parked Cub, whatever N was doing
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
 }
@@ -8887,13 +8891,22 @@ function leavePlane() { const s = PLANE.st; if (!s.ground || s.v > 0.5) { toast(
 const PLANE_HOP = 1;   // s: a touch sooner than this after lift-off is still the take-off roll (the wheels skip while lift builds), no verdict
 const PLANE_HIT_REACH = 30;   // m: how far around the plane gridQuery looks for boxes
 function planeCrash() { SFX.crash(); toast(tr('planeCrash')); PLANE.crashes++; PLANE.last = 'crash'; planeToStand(); }
+// #1867: the nitro flame, flickering like the car's; never in the cockpit view, where it would sit in the picture
+function showPlaneFlame(on) {
+  const f = PLANE.group?.userData.flame;
+  if (!f) return;
+  f.visible = on && !PLANE_VIEWS[PLANE.view].eye;
+  if (f.visible) f.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));
+}
 // one fixed step: the input (bank overridden past the world's edge), the flight model, the touchdown verdict and the obstacle check
 function stepPlaneMode(dt) {
   LIGHTS.braking = false; flames.visible = false;
   const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
-  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z));
+  const boosted = stepPlaneTank(PLANE.tank, !!keys.KeyN, dt);   // #1867: N boosts while the plane's own tank lasts
+  PLANE.tank = boosted.tank; PLANE.boost = boosted.boost; showPlaneFlame(boosted.boost);
+  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn }, dt, planeGround(prev.x, prev.z), boostCfg(PLANE_CFG, boosted.boost));
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
@@ -8921,6 +8934,9 @@ function stepPlaneMode(dt) {
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
+// #1867 test hook: the plane's nitro -- its tank, whether the boost runs, whether the flame shows and whether the HUD row does
+window.__mm.planeNitro = () => ({ on: PLANE.on, level: PLANE.tank.level, locked: PLANE.tank.locked, boost: PLANE.boost,
+  flame: !!PLANE.group?.userData.flame.visible, shown: !$('nitrorow').hidden });
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
 window.__mm.planePose = (o) => {
@@ -8945,14 +8961,15 @@ function drawnMeshes(o) {
   if (!o.visible) return 0;
   return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
 }
-// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail and the
-// cowl's end as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail, the
+// cowl's end, the glareshield's front edge and the dials' top as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
 window.__mm.cockpitNdc = () => {
   const g = PLANE.group;
   if (!g) return null;
   g.updateMatrixWorld(true);
   const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
-  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36) };
+  const gauge = COCKPIT.gauges[0];
+  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36), shieldFront: ndc(1.0, 1.42), gaugeTop: ndc(gauge.x, gauge.y + gauge.r) };   // #1927: the glareshield's front edge and the dials' top, the band the plate sits in
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));

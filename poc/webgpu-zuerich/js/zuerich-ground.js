@@ -154,13 +154,14 @@ export const createTerrainMaterial = () => city.createTerrainMaterial();
  * The terrain of one tile (a TileRecord, zuerich-tiled-world.js): its 4 m heights over its box with skirts `data.skirt` deep,
  * coloured from its own file alone (its buildings and `data.ground`: the paving polylines and the forest, field and park rings
  * that reach past its box, zuerich-tile-cut.js), so its edge matches the neighbour's whatever is loaded. One mesh, material
- * `terrain` (layer detail), stamped with the tile's cell. A generator that yields between bounded steps and returns the mesh.
+ * `terrain` (layer detail), stamped with the tile's cell. `cut(x, z, y)` (#1590) leaves the ground over a tunnel out.
+ * A generator that yields between bounded steps and returns the mesh.
  */
-export function* terrainTileSteps(tile, materials, lib = threeLib) {
+export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib) {
   const ground = tile.data.ground;
   if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
   startStep();
-  const surface = yield* terrainSurfaceSteps(tile.heights, tile.box);
+  const surface = yield* terrainSurfaceSteps(tile.heights, tile.box, cut);
   yield;
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, tile.data.skirt);
   const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
@@ -168,7 +169,7 @@ export function* terrainTileSteps(tile, materials, lib = threeLib) {
   return yield* groundMeshSteps(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);
 }
 
-export const buildTerrainTile = (tile, materials, lib = threeLib) => finish(terrainTileSteps(tile, materials, lib));
+export const buildTerrainTile = (tile, materials, cut = null, lib = threeLib) => finish(terrainTileSteps(tile, materials, cut, lib));
 
 /** The water bodies: flat surfaces at their own `level`, which is what makes the Limmat sit in its valley. */
 function waterMesh(water, material, lib) {

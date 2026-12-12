@@ -212,6 +212,9 @@ test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest pa
   assert.equal(planeKeyAction('KeyB'), 'pass');
   assert.equal(planeKeyAction('KeyC'), 'pass');   // #1676: C cycles the plane's own camera views
   assert.ok(!PLANE_BLOCKED.includes('KeyC'));
+  assert.equal(planeKeyAction('KeyN'), 'pass');   // #1867: N is the plane's nitro, it reaches stepPlaneMode
+  assert.ok(!PLANE_BLOCKED.includes('KeyN'));
+  assert.ok(PLANE_BLOCKED.includes('KeyH') && PLANE_BLOCKED.includes('KeyL'), 'the other car-only keys stay blocked');
   assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
   assert.ok(!PLANE_BLOCKED.includes('KeyB'));
 });

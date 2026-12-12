@@ -122,3 +122,34 @@ test('checkBuilding_nearSeilergraben_drawnGroundNoLongerClimbsTheFacade', () => 
     assert.deepEqual(checkBuilding(slice.buildings.find((b) => b.id === id), drawn), [], String(id));
   }
 });
+
+// #1590: a flat 4 m grid at y = 12 over a 16 m box, and the centroids of its triangles.
+const FLAT = { hdr: { x0: -8, z0: -8, step: 4, w: 5, h: 5 }, data: new Float32Array(25).fill(12) };
+const FLAT_BOX = { x0: -8, z0: -8, x1: 8, z1: 8 };
+
+function centroids({ positions, indices }) {
+  const out = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [0, 1, 2].map((k) => indices[t + k] * 3);
+    const mean = (offset) => corners.reduce((sum, at) => sum + positions[at + offset], 0) / 3;
+    out.push([mean(0), mean(1), mean(2)]);
+  }
+  return out;
+}
+
+test('terrainSurface_withCut_dropsTrianglesOverTube', () => {
+  // the tube runs along x, 7 m wide: the ground over it is gone, the ground beside it is drawn as before
+  const whole = terrainSurface(FLAT, FLAT_BOX);
+  const cut = terrainSurface(FLAT, FLAT_BOX, (x, z, y) => Math.abs(z) < 3.5 && y === 12);
+  const kept = centroids(whole).filter(([, , z]) => Math.abs(z) >= 3.5).length;
+  assert.ok(kept < whole.indices.length / 3, 'the cut has to drop something');
+  assert.equal(cut.indices.length, kept * 3);
+  for (const [, , z] of centroids(cut)) assert.ok(Math.abs(z) >= 3.5, `triangle at z ${z} stands over the tube`);
+});
+
+test('terrainSurface_withoutCut_keepsEveryTriangle', () => {
+  const lines = terrainLines(FLAT.hdr, FLAT_BOX);
+  const whole = terrainSurface(FLAT, FLAT_BOX);
+  assert.equal(whole.indices.length, (lines.xs.length - 1) * (lines.zs.length - 1) * 6);
+  assert.equal(terrainSurface(FLAT, FLAT_BOX, null).indices.length, whole.indices.length);
+});

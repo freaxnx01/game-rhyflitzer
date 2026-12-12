@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -34,6 +34,14 @@ function bar(a, b, r) {
 function wheel(x, y, z, r, w) {
   const g = new THREE.CylinderGeometry(r, r, w, 14);
   g.rotateX(Math.PI / 2); g.translate(x, y, z);
+  return g;
+}
+// #1927: a part seen from below but lit as from above -- every normal points up, so the hemisphere's sky colour and the sun
+// reach it. The wing roots, ribs and spars over the skylight are the Cub's fabric wing with the sun shining through it; lit
+// by the ground colour only they were dark brown corners, and the spar a grey bar.
+function skylit(g) {
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 }
 const bare = (g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
@@ -134,18 +142,19 @@ function gaugeFace(g) {
 // #1676, #1866: what the cockpit view puts around the eye, one vertex-coloured mesh. The hull itself stays hidden in that
 // view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin: the low cream
 // panel with its four dials and the black glareshield, the yellow nose deck out to the spinner, the floor and the fabric
-// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight.
+// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight (#1927: lit
+// from above, see skylit).
 function cockpitCabin() {
-  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR } = COCKPIT;
+  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR, sparR } = COCKPIT;
   return merged([
     painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), COCKPIT_PAINT.panel),
     painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), COCKPIT_PAINT.dark),
     painted(cowling(cowl), PAINT.yellow),
     painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), COCKPIT_PAINT.dark),
     ...walls.map(w => painted(slab(w), COCKPIT_PAINT.fabric)),
-    ...[-1, 1].map(s => painted(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 }), PAINT.yellow)),
-    ...ribs.map(r => painted(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z), COCKPIT_PAINT.rib)),
-    ...spars.map(([a, b]) => painted(bar(a, b, 0.03), PAINT.metal)),
+    ...[-1, 1].map(s => painted(skylit(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 })), PAINT.yellow)),
+    ...ribs.map(r => painted(skylit(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z)), COCKPIT_PAINT.rib)),
+    ...spars.map(([a, b]) => painted(skylit(bar(a, b, sparR)), COCKPIT_PAINT.spar)),
     ...bars.map(([a, b]) => painted(bar(a, b, barR), PAINT.yellow)),
     ...gauges.flatMap(gaugeFace),
     ...struts.map(([a, b]) => painted(bar(a, b, 0.035), PAINT.metal)),
@@ -158,6 +167,15 @@ function cockpitGlass() {
     new THREE.MeshStandardMaterial({ color: COCKPIT_PAINT.glass, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));
 }
 // #1866: one gauge's needle, its own unlit mesh pivoting on the hub -- at rotation 0 it points to 12 o'clock
+// #1867: the nitro flame, in the car's look (game.js) -- unlit blue, hidden until the boost runs, the apex trailing aft
+function nitroFlame() {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(FLAME.r, FLAME.len, 10), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }));
+  m.rotation.z = Math.PI / 2;   // the cone's axis is y: turned a quarter, its tip points along -x
+  m.position.set(FLAME.x, FLAME.y, FLAME.z);
+  m.name = 'nitroflame';   // #1803: a named mesh is its own path in the world fingerprint, so it adds a key instead of renumbering every unnamed mesh after it
+  m.visible = false;
+  return m;
+}
 function needle(g) {
   const geo = new THREE.BoxGeometry(0.004, 0.06, 0.006);
   geo.translate(0, 0.03, 0);
@@ -176,6 +194,8 @@ export function buildCub() {
   const prop = new THREE.Mesh(propeller(), mat({ color: PAINT.prop }));
   prop.position.set(CUB.propX, HUB_Y, 0);
   for (const m of [frame, glassMesh, metalMesh, tyreMesh, prop]) { m.castShadow = true; g.add(m); }
+  const flame = nitroFlame();   // #1867: hidden at rest, so the Cub still draws five meshes without the boost
+  g.add(flame);
   const inside = new THREE.Group();   // #1676: drawn only in the cockpit view, in place of the exterior
   const needles = Object.fromEntries(COCKPIT.gauges.map(gauge => [gauge.k, needle(gauge)]));   // #1866: one per gauge, turned by tickCockpit
   inside.add(new THREE.Mesh(cockpitCabin(), mat({ vertexColors: true })), cockpitGlass(), ...Object.values(needles));
@@ -183,6 +203,7 @@ export function buildCub() {
   g.add(inside);
   g.rotation.order = 'YZX';   // heading, then pitch, then roll in the plane's own frame
   g.userData.prop = prop;
+  g.userData.flame = flame;
   g.userData.cockpit = inside;
   g.userData.needles = needles;
   g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh];   // the propeller stays in sight from the seat

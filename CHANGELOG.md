@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 14:21` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) liegt die Anzeige mit Höhe und Gas jetzt auf der **Blendschutzkante**, alle vier **Uhren** bleiben lesbar, und durchs **Dachfenster** sieht man den sonnenbeschienenen **gelben Flügel** mit seinen Rippen statt eines grauen Balkens.
+  - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the height and throttle plate now sits on the **glareshield**, so all four **gauges** stay readable, and the **skylight** shows the sun-lit **yellow wing** with its ribs instead of a grey bar.
+
 - `2026-12-11 22:10` The **Super Cub cockpit** (<kbd>C</kbd>) is now a real cabin: a low cream **panel** with four **live gauges** (airspeed, altitude, rpm, compass), the yellow nose and spinner ahead, and a **skylight** with the wing overhead.
 
 - `2026-12-10 21:45` The **About** credits now name the **landmark churches** (Fridolinskapelle Sisseln, the two churches in Stein) as the shipped swissBUILDINGS3D models, instead of the Holzbrücke reference cage.
@@ -29,6 +32,7 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ### Added
 
 - `2026-12-12 13:51` **Zürich PoC**: the **Ulmbergtunnel** can be **driven through**, in both directions — the car follows the real tunnel floor from swissTLM3D instead of the hill above it, and the houses on the Ulmberg no longer stop it down there. Every road and rail tunnel of the city now comes from data, with its **portals** marked.
+- `2026-12-12 13:46` Hold <kbd>N</kbd> in the **Super Cub** for a short **nitro boost**: about 1.5x thrust, a blue **flame** at the exhaust and a louder engine, out of the plane's own **tank** that is full when you board and shows in the HUD. The car's tank stays as you left it.
 - `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.
 - `2026-12-11 01:41` The **steam loco** now **crashes** into the parked car and Postautos standing on its track and stops dead at the nose, and knocks **Robidogs** and benches flying like the car does.
 
