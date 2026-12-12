@@ -10,6 +10,8 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Changed
 
+- `2026-12-11 22:10` The **Super Cub cockpit** (<kbd>C</kbd>) is now a real cabin: a low cream **panel** with four **live gauges** (airspeed, altitude, rpm, compass), the yellow nose and spinner ahead, and a **skylight** with the wing overhead.
+
 - `2026-12-11 01:48` **Zürich PoC**: **parks, gardens, woods and meadows** are now **green** on the minimap and the big map (<kbd>M</kbd>, <kbd>Tab</kbd>); squares of paving or gravel stay grey.
 
 - `2026-12-11 00:22` **Zürich PoC**: while you **fly** (<kbd>F</kbd>) the parked car's **engine sound** now fades out; it comes back when you land.
