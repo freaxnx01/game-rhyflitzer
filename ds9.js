@@ -17,4 +17,5 @@ export const DS9 = {
   // round -- 51 m over it, and still 30 m under ring 1's floor 600 m above this one
   ceiling: 570,
   url: './assets/models/ds9.glb', loadWithin: 400,
+  info: { title: 'infoDs9Title', text: 'infoDs9Text', wiki: { en: 'Star_Trek:_Deep_Space_Nine', de: 'Star_Trek:_Deep_Space_Nine' } },   // #609: both languages the series article -- Deep_Space_Nine only redirects there
 };

@@ -12,6 +12,7 @@ import { DS9 } from './ds9.js';                            // #620
 import { FRIES, friesPlacement } from './fries.js';
 import { MANNEKEN, mannekenPlacement } from './manneken.js';   // #585
 import { RALLYHALL, rallyhallPlacement } from './rallyhall.js';   // #859
+import { INFO, infoPlacement } from './roominfo.js';         // #609
 import { BELOW_Y, BELOW2_Y, SPOKE, spokeFrame } from './underground.js';
 
 export const ROOM_Y = BELOW_Y, ROOM_HALF = 250;
@@ -170,6 +171,10 @@ export function roomLayout(k, room = ROOMS[k], ring = RINGS[0]) {
   // the plaque for Sir Patrick Stewart just inside the Enterprise room's portal (enterprise.js places it)
   const dedication = room.dedication ? dedicationPlacement({ portal: { c: P }, frame: { f, v }, y: Y }, room.dedication) : null;
   if (dedication) colliders.push(...dedication.colliders);
+  // #609: the info plaque just inside every object room's portal, left of the lane (roominfo.js places it; the dedication and
+  // the Ferris sign stand on the right) -- an empty room gets none, so finding it stays the surprise the unsigned spoke keeps
+  const info = room.object && room.object.info ? { ...infoPlacement({ portal: { c: P }, frame: { f, v }, y: Y }), ...room.object.info } : null;
+  if (info) colliders.push(...info.colliders);
   // two rows of trees all the way round the square (Chebyshev distance from the centre), jittered along and across the row,
   // with a gap left near the portal so the tunnel opens into the lawn
   const rand = rng(277), trees = [];
@@ -196,7 +201,7 @@ export function roomLayout(k, room = ROOMS[k], ring = RINGS[0]) {
       const dx = x - P[0], dz = z - P[1], a = dx * f[0] + dz * f[1], b = dx * v[0] + dz * v[1];
       return a >= tunA0 && a <= 0 && Math.abs(b) <= SPOKE.hw + 1 ? Y + SPOKE.ceiling : null;
     },
-    object: room.object, tower: room.object ? { x: cx, z: cz } : null, feet, hull, basin, figure, corner, artemis, ferris, shuttle, rallyhall, dedication, colliders, trees, paths,
+    object: room.object, tower: room.object ? { x: cx, z: cz } : null, feet, hull, basin, figure, corner, artemis, ferris, shuttle, rallyhall, dedication, info, colliders, trees, paths,
     portal: { c: P, th: Math.atan2(f[1], f[0]), hw: SPOKE.hw, h: SPOKE.ceiling },
     spawn: { x: at(20, 0)[0], z: at(20, 0)[1], th: Math.atan2(f[1], f[0]) },
     towerView: room.object ? { x: view[0], z: view[1], th: Math.atan2(f[1], f[0]) } : null,
