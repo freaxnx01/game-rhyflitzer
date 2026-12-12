@@ -47,6 +47,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-12 17:40` Die **Daten der Stadt** sind neu gebaut: die **Sihl** fliesst im **Hauptbahnhof** wirklich in ihrem Kanal, die **Limmat** liegt nur dort auf ihrem Pegel, wo das Gelände flach ist, die **Brücken** sitzen sauber auf den Ufern, und die **Tunnel** sind in den Kacheln.
+  - en: The city's **data is rebuilt**: the **Sihl** now runs in its culvert at the **Hauptbahnhof**, the **Limmat** is levelled only where the ground is flat, the **bridges** sit cleanly on the banks, and the **tunnels** are in the tiles.
 - `2026-12-12 12:39` The **Limmat** in the Altstadt lies at its real **level** again, the bank no longer pokes through (after the next re-tile).
 - `2026-12-12 10:21` In the shade of the narrow Niederdorfstrasse the **road** is dark **asphalt** again instead of blue: the sunlit house fronts now throw their warm light back down onto the carriageway, as they do in a real alley.
 - `2026-12-11 22:12` The **Sihl** runs in its culvert under the **Hauptbahnhof** again instead of flooding the track field — no river band across the tracks, no water pits between the beds (after the next world rebuild).

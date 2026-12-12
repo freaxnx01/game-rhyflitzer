@@ -47,6 +47,20 @@ def test_village_name_big_from_afar_hidden_inside(server):
 
 
 @needs_world
+def test_ctrl_h_hides_the_village_names_and_brings_them_back(server):
+    """#1947: Ctrl+H (hud-off) hides the village sign sprites too, and they come back when it is lifted."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        page.evaluate(f"() => window.__mm.place({SISSELN[0] + 1500}, {SISSELN[1]})")       # 1.5 km east of Sisseln
+        page.wait_for_function("() => window.__mm.villageSprites().length > 0", timeout=60000)
+        page.keyboard.press("Control+h")
+        page.wait_for_function("() => window.__mm.villageSprites().length === 0", timeout=60000)
+        page.keyboard.press("Control+h")
+        page.wait_for_function("() => window.__mm.villageSprites().length > 0", timeout=60000)
+        br.close()
+
+
+@needs_world
 def test_far_villages_and_own_village_hidden(server):
     with sync_playwright() as p:
         br, page = open_page(p, server)
