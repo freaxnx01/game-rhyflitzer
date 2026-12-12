@@ -25,7 +25,7 @@ const out = cutWorld({
   world: readJson('world.json'), terrain: parseMmh(read('terrain.mmh')), gwr: readJson('gwr.json'), parks: readJson('parks.json'),
   stations: readJson('stations.json'), districts: readJson('districts.json'), places: [],
   facadeParams: JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url))),
-  meta: readJson('meta.json')
+  meta: readJson('meta.json'), tunnels: readJson('tunnels.json').tunnels
 }, FIXTURE_GRID, { landmarks: LANDMARKS });
 
 const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });

@@ -357,7 +357,8 @@ const sumOf = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
 /**
  * The world cut into tiles over `grid`. Inputs are the parsed files: `terrain` a parsed MMH1 ({hdr, data}, left untouched), the
- * others JSON documents (`stations` {stations} or an array, `places` {places} or an array, `photos` optional). Options:
+ * others JSON documents (`stations` {stations} or an array, `places` {places} or an array, `tunnels` data/tunnels.json's list
+ * (#1590), `photos` optional). Options:
  * `landmarks` (default FRAME_LANDMARKS) and `frame` (default the grid's box).
  * Returns { index, coarse (ZTH1 ArrayBuffer), global, far, tiles: Map(id -> {json, zth: ArrayBuffer}), jump, map }; every JSON
  * part is plain JSON already (the tile JSON went through JSON.stringify once, so ±Infinity is null as in the file).
@@ -365,7 +366,7 @@ const sumOf = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
  * outside its home tile, and a landmark id or place missing.
  */
 export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = null } = {}) {
-  const { world, gwr = {}, districts = null, facadeParams = {}, meta = {}, photos = {} } = inputs;
+  const { world, gwr = {}, districts = null, facadeParams = {}, meta = {}, photos = {}, tunnels = [] } = inputs;
   const stations = list(inputs.stations?.stations ?? inputs.stations);
   const places = list(inputs.places?.places ?? inputs.places);
   checkGrid(inputs.terrain, grid);
@@ -384,8 +385,8 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
   // 2. the bridges, resolved over all roads on the carved grid, homed whole: pieces by midpoint, deck areas by their centre
   homeBridges(resolveBridges(roads, groundAt), grid, tiles);
   homeBridgeRoads(roads, grid, tiles);
-  // 3. the rail, seated on the carved grid, then cut
-  const rail = prepareRail(world, { water }, terrain);
+  // 3. the rail, seated on the carved grid, then cut (#1590: the tracks in a TLM tunnel are left out)
+  const rail = prepareRail(world, { water }, terrain, tunnels);
   homeRail(rail, cutRail(rail, grid), grid, tiles);
   // 4. the far city and the buildings' homes
   const far = {};
