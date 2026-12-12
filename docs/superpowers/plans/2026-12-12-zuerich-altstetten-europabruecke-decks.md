@@ -1,7 +1,5 @@
 # Zürich Altstetten ramp and Europabrücke decks Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development or superpowers:executing-plans. Steps use `- [ ]`.
-
 **Goal (#1790):** the Altstetten station ramp reaches the ground; no parapet pieces in the Europabrücke carriageways, no doubled parapets along its sidewalks.
 
 **Architecture:** Three rules in `js/zuerich-bridges.js` (descent run, sidewalks follow their deck, road parapet open towards a sidewalk); walls carry `side`/`t` so `js/zuerich-bridge-mesh.js` draws parapets only where walls stand; tiles re-baked with #1789's `tools/rebridge-tiles.mjs --all`.
@@ -10,7 +8,7 @@
 
 ## Global Constraints
 
-- **Start only after #1789 is merged** (adds `tools/rebridge-tiles.mjs`; same tiles, `index.json`, README). Tool missing on `main` → stop and report.
+- **Start only after #1789 is merged** (adds `tools/rebridge-tiles.mjs`); tool missing → stop and report. Never concurrently with #1789 or #1775 (frame west: re-cuts all tiles, ids shift; the tile names below are pre-#1775).
 - New constants in `zuerich-bridges.js`: `DESCENT_GRADE = 0.10`, `DESCENT_MAX = 40`, `DESCENT_MAX_DROP = 4.0`, `BESIDE_COS = 0.9`.
 - No OSM rebuild, no `pipeline/` change. Wall `t` rounded to 0.01 m.
 - Changelog: `poc/webgpu-zuerich/CHANGELOG.md`, German line + indented `- en:` line, `TZ=Europe/Zurich date '+%F %H:%M'`, 1-3 bold words.
