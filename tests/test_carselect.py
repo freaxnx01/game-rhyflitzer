@@ -65,7 +65,8 @@ def open_carsel(page):
 def pick_vehicle(page, vid, timeout=T):
     """Pick a vehicle from the All vehicles gallery (#1971: the blank garage tiles are gone).
     Opens the gallery unless it is already open, selects the 'all' chip, clicks the tile for `vid`,
-    and waits until the gallery has closed and the selection screen is still open with that vehicle chosen."""
+    and waits until the gallery has closed with the selection screen still open.
+    Callers wait for the id themselves: a vehicle whose model failed falls back to another one."""
     if page.evaluate("() => document.querySelector('#csgallery').hidden"):
         page.click("#csgallerybtn", timeout=timeout)
         page.wait_for_function("() => !document.querySelector('#csgallery').hidden", timeout=timeout)
@@ -73,7 +74,6 @@ def pick_vehicle(page, vid, timeout=T):
     page.wait_for_function("() => window.__mm.carGallery().type === 'all'", timeout=timeout)
     page.click(f'#csgallery button[data-id="{vid}"]', timeout=timeout)
     page.wait_for_function("() => window.__mm.carsel().open && document.querySelector('#csgallery').hidden", timeout=timeout)
-    page.wait_for_function(f"() => window.__mm.carsel().id === {json.dumps(vid)}", timeout=timeout)
 
 
 def lit_counts(page):

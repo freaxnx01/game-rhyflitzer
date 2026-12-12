@@ -117,9 +117,12 @@ def test_a_failed_load_falls_back_to_the_compact_with_a_toast(server):
         page.wait_for_function("() => window.__mm.toast().shown", timeout=120000)
         got = page.evaluate("() => ({ id: window.__mm.carsel().id, toast: window.__mm.toast(), stored: JSON.parse(localStorage.getItem('mm.car')).id, size: window.__mm.carSize().l })")
         requests = []
-        page.on("request", lambda r: requests.append(r.url))
         page.click("#carbtn")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
+        page.click("#csgallerybtn")
+        page.click('#csgallery button[data-type="all"]')
+        page.wait_for_function("() => { const g = window.__mm.carGallery(); return g.type === 'all' && g.tiles.every(t => t.photo || t.failed); }", timeout=180000)
+        page.on("request", lambda r: requests.append(r.url))   # opening the gallery loads every model (#1971); only the pick itself must not retry
         pick_vehicle(page, "hatchback")
         wait_frames(page)
         again = page.evaluate("() => ({ state: window.__mm.gltfVehicle().state, id: window.__mm.carsel().id })")

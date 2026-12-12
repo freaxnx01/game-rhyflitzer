@@ -198,7 +198,7 @@ def test_poisoned_vehicle_id_stays_text_in_the_garage(server):
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
         page.click("#csgallerybtn", timeout=T)
         page.wait_for_function("() => !document.querySelector('#csgallery').hidden", timeout=T)
-        clean(page, "#csgallery")
+        clean(page, "#csgallery .cs-tname")   # the thumbnails are real <img>s; the names must carry none
         labels = page.eval_on_selector_all("#csgallery .cs-tname", "els => els.map(e => e.textContent)")
         assert POISON in labels, labels
         assert errs == []
