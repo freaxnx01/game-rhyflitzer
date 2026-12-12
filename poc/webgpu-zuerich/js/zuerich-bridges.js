@@ -264,6 +264,70 @@ export function pierStations(piece) {
   return Array.from({ length: count }, (_, k) => from + (span * (k + 1)) / (count + 1));
 }
 
+/** The arc length of a polyline at each of its points. */
+export function arcLengths(pts) {
+  const lengths = [0];
+  for (let i = 1; i < pts.length; i++) lengths.push(lengths[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return lengths;
+}
+
+/** The centre line's point at arc length `t`, with its segment's direction; `lengths` = arcLengths(piece.pts), when known. */
+export function pointAlong(piece, t, lengths = arcLengths(piece.pts)) {
+  let i = 1;
+  while (i < lengths.length - 1 && lengths[i] < t) i++;
+  const k = (t - lengths[i - 1]) / ((lengths[i] - lengths[i - 1]) || 1);
+  const [ax, az] = piece.pts[i - 1];
+  const [bx, bz] = piece.pts[i];
+  return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, dx: bx - ax, dz: bz - az };
+}
+
+const STAIR_WINDOW = 3;               // m: the stretch a piece's slope is measured over
+export const STAIR_MAX_SLOPE = 0.7;   // 35 degrees: steeper than the steepest flight of real steps in the slice (0.18)
+
+// The steepest slope of a profile [[t, y], ...] over a stretch of at least `window` metres (the first sample that far on).
+function steepestSlope(prof, window) {
+  let steepest = 0;
+  for (let i = 0; i < prof.length; i++) {
+    const far = prof.find(([t]) => t - prof[i][0] >= window);
+    if (!far) break;
+    steepest = Math.max(steepest, Math.abs(far[1] - prof[i][1]) / (far[0] - prof[i][0]));
+  }
+  return steepest;
+}
+
+/**
+ * #1791: a footway piece that is a flight of stairs rather than a deck -- a 4 to 6 m stub from a bridge deck down to its bank, as
+ * at the Hardbrücke. OSM tags those as a plain `footway`, so the piece comes out as a 60 to 70 degree ramp whose slab hangs off
+ * the deck as a tilted wall; the mesh draws the ribbon alone for it. A piece shorter than the window is measured over its length.
+ */
+export function isStairLike(piece) {
+  if (!piece.foot) return false;
+  return steepestSlope(piece.prof, Math.min(STAIR_WINDOW, piece.len)) > STAIR_MAX_SLOPE;
+}
+
+export const PIER_COLUMN = Object.freeze({
+  side: 1.4,       // m: a column is square in plan, this wide
+  spacing: 4.5,    // m of deck width per column
+  inset: 0.6       // m the outermost column centres stay inside the parapet lines
+});
+
+/**
+ * The columns of the pier at arc length `t`, across the deck: one per PIER_COLUMN.spacing of width but at least two, evenly
+ * spaced over the inset width, each upright, square and turned to the deck direction ((ux, uz), a unit vector).
+ */
+export function pierColumns(piece, t) {
+  const width = 2 * (piece.hw - PIER_COLUMN.inset);
+  const count = Math.max(2, Math.round(width / PIER_COLUMN.spacing));
+  const here = pointAlong(piece, t);
+  const length = Math.hypot(here.dx, here.dz) || 1;
+  const ux = here.dx / length;
+  const uz = here.dz / length;
+  return Array.from({ length: count }, (_, k) => {
+    const lateral = -width / 2 + ((k + 0.5) * width) / count;
+    return { x: here.x - uz * lateral, z: here.z + ux * lateral, ux, uz, side: PIER_COLUMN.side };
+  });
+}
+
 /** Ground carriageways (not bridges) as an index: `surfaceAt(x, z)` is `terrainAt` where one covers the point, else -Infinity. */
 export function createGroundRoadIndex(roads, terrainAt) {
   const grid = makeGrid(32);
