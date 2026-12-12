@@ -50,6 +50,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-12 10:21` **Zürich PoC**: in the shade of the narrow Niederdorfstrasse the **road** is dark **asphalt** again instead of blue: the sunlit house fronts now throw their warm light back down onto the carriageway, as they do in a real alley.
 - `2026-12-11 22:02` **Zürich PoC**: the **Lindenhofstrasse** bridge in the old town now comes down to the street at its end instead of breaking off **4 m above** it, and so does the deck at the Kalkbreitestrasse.
 - `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.
 - `2026-12-11 00:33` **Zürich PoC**: forest trees no longer grow **through houses**: a house in the woods stands in a small **clearing**, no fir sticks out of its roof or leans against its walls.
