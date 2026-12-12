@@ -296,6 +296,17 @@ test('propMix: throttle is clamped to 0..1 -- #1678', () => {
   assert.deepEqual(propMix(IN({ plane: true, fly: true, throttle: -1 })), propMix(IN({ plane: true, fly: true, throttle: 0 })));
 });
 
+// #1867: the nitro boost makes the prop louder and higher, on top of the throttle curve
+test('propMix: the boost raises the level and the pitch, and only for a live plane -- #1867', () => {
+  const plain = propMix(IN({ plane: true, fly: true, throttle: 1 })), boosted = propMix(IN({ plane: true, fly: true, throttle: 1, boost: true }));
+  assert.equal(boosted.gain, plain.gain * PROP.boostGain);
+  assert.equal(boosted.f0, plain.f0 + PROP.boostF0);
+  assert.equal(boosted.beat, plain.beat);
+  assert.equal(propMix(IN({ fly: true, throttle: 1, boost: true })).gain, 0);                    // the heli has no prop voice
+  assert.equal(propMix(IN({ plane: true, fly: true, throttle: 1, boost: true, dead: true })).gain, 0);
+  assert.deepEqual(plain, propMix(IN({ plane: true, fly: true, throttle: 1, boost: false })));   // without the boost nothing moves
+});
+
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
   assert.equal(rotorMix(IN({ plane: true, fly: true, kmh: 100, load: 0.9 })).gain, 0);
   assert.ok(rotorMix(IN({ fly: true, kmh: 100 })).gain > 0);
