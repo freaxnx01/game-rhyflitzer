@@ -30,6 +30,29 @@ test('levelWaterBodies_sameNameApart_keepTheirOwnLevels', () => {
   assert.deepEqual(bodies.map((b) => b.level), [5, 8]);
 });
 
+test('levelWaterBodies_aRiverThatFalls_isLevelledOnlyWithinOneStep', () => {
+  // #1865: the live Limmat falls from the lake (13.7) to Werdhölzli; one median for all 22 pieces (11.235) drew the
+  // Altstadt reach 2.5 m under its surface and the bank poked through at x 30 z 216
+  const bodies = levelWaterBodies([
+    { name: 'Limmat', level: 13.7, rings: [square(0, 0, 10, 10)] },
+    { name: 'Limmat', level: 13.6, rings: [square(10, 0, 20, 10)] },
+    { name: 'Limmat', level: 13.5, rings: [square(20, 0, 30, 10)] },
+    { name: 'Limmat', level: 11.0, rings: [square(30, 0, 40, 10)] },
+    { name: 'Limmat', level: 10.9, rings: [square(40, 0, 50, 10)] },
+    { name: 'Limmat', level: 10.8, rings: [square(50, 0, 60, 10)] }
+  ]);
+  assert.deepEqual(bodies.map((b) => b.level), [13.6, 13.6, 13.6, 10.9, 10.9, 10.9]);
+});
+
+test('levelWaterBodies_aSlowFall_doesNotChainPastOneStep', () => {
+  // pieces 0.4 m apart each: linking neighbours alone would chain them all into one level again
+  const bodies = levelWaterBodies([0, 1, 2, 3, 4].map((k) => ({ name: 'Sihl', level: 10 - 0.4 * k, rings: [square(10 * k, 0, 10 * k + 10, 10)] })));
+  const levels = bodies.map((b) => b.level);
+  assert.equal(new Set(levels.slice(0, 2)).size, 1, levels.join(', '));
+  assert.ok(Math.max(...levels) - Math.min(...levels) > 0.75, levels.join(', '));
+  bodies.forEach((b, k) => assert.ok(Math.abs(b.level - (10 - 0.4 * k)) <= 0.75, `${k}: ${b.level}`));
+});
+
 test('carveWaterBeds_insideTheWater_liesUnderTheSurface_outsideIsUntouched', () => {
   const terrain = grid(7.25);
   carveWaterBeds(terrain, [{ name: 'Limmat', level: 6.7, rings: [square(-20, -40, 20, 40)] }], () => false);
