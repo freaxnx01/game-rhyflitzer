@@ -8,7 +8,7 @@
 // In the jet's own frame: +x to the nose, y up from the grass, z across the span; the origin is mid-length on the ground.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { VENOM, ATLAS, podRadius, wingOutline, mountPosts, tileUV } from './venom.js';
+import { VENOM, ATLAS, podRadius, wingOutline, mountPosts, tileUV, boomRadius, boomSurfacePoint } from './venom.js';
 
 const PROUD = 0.01;        // how far a decal stands off the surface it is painted on
 const SEG = 12;            // segments round a pod, a boom, a tank or a post
@@ -46,11 +46,6 @@ const wheel = (x, y, z, r, w) => { const g = new THREE.CylinderGeometry(r, r, w,
 // the pod's outer surface at x: its half width across the span, its half depth up and down, and the top and the underside
 const podAxis = (cfg) => cfg.belly + cfg.pod.h / 2;
 const podHalfH = (x, cfg) => podRadius(x, cfg) * cfg.pod.h / cfg.pod.w;
-// the boom's radius at x, tapering from r0 at its front to r1 at its tail
-function boomRadius(x, cfg) {
-  const B = cfg.boom, t = Math.min(1, Math.max(0, (B.x0 - x) / (B.x0 - B.x1)));
-  return B.r0 + (B.r1 - B.r0) * t;
-}
 // the wing's leading edge at z: the root chord swept back to the tip
 const leadingAt = (z, cfg) => cfg.wing.root[0] + (cfg.wing.tip[0] - cfg.wing.root[0]) * Math.abs(z) / cfg.wing.half;
 
@@ -209,6 +204,25 @@ function sharkShell(cfg, side) {
   return g;
 }
 
+// the registration is no flat quad: a shell of the boom's own curve, PROUD off it, over the outer face of the boom. u runs
+// along +x on the starboard side and along -x on the port side, so the text reads left to right from outside on both.
+function boomShell(cfg, side) {
+  const B = cfg.boom, NX = 8, NA = 4, { u0, v0, u1, v1 } = tileUV('reg'), pos = [], uv = [], idx = [];
+  for (let i = 0; i <= NX; i++) {
+    const t = i / NX, x = B.reg.x - B.reg.w / 2 + B.reg.w * t, amax = (B.reg.h / 2) / (boomRadius(x, cfg) + PROUD);
+    for (let j = 0; j <= NA; j++) {
+      pos.push(...boomSurfacePoint(x, -amax + 2 * amax * (j / NA), side, cfg, PROUD));
+      uv.push(side > 0 ? u0 + (u1 - u0) * t : u1 - (u1 - u0) * t, v0 + (v1 - v0) * (j / NA));
+    }
+  }
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
 function decals(cfg) {
   const parts = [], W = cfg.wing, RD = cfg.roundel, FN = cfg.fin, B = cfg.boom, axis = podAxis(cfg);
   for (const side of [-1, 1]) {
@@ -218,7 +232,7 @@ function decals(cfg) {
     // does not come out back to front
     const turn = side < 0 ? Math.PI : 0;
     parts.push(place(quad('fin', FN.flash, FN.flash), FN.x, (FN.y0 + FN.y1) / 2 + 0.1, side * (B.z + FN.t / 2 + PROUD), 0, turn));
-    parts.push(place(quad('reg', B.reg.w, B.reg.h), B.reg.x, B.y + 0.04, side * (boomRadius(B.reg.x, cfg) + PROUD), 0, turn));
+    parts.push(boomShell(cfg, side));
     parts.push(place(quad('n48', 0.25, 0.25), 3.2, axis - 0.35, side * (podRadius(3.2, cfg) + PROUD), 0, turn));
     parts.push(sharkShell(cfg, side));
   }

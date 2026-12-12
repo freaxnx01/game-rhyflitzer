@@ -11,6 +11,11 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-12 19:54` Die **Beschriftung J-1648** am Venom in Schupfart steht jetzt auf den **Leitwerksträgern**, statt dahinter in der Luft zu schweben.
+  - en: The **J-1648 lettering** on the Venom at Schupfart now sits on the **tail booms** instead of floating in the air behind them.
+
 ### Added
 
 - `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.

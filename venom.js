@@ -69,3 +69,15 @@ export function tileUV(name, atlas = ATLAS) {
   const [x, y, w, h] = atlas.tiles[name];
   return { u0: x / atlas.w, v0: 1 - (y + h) / atlas.h, u1: (x + w) / atlas.w, v1: 1 - y / atlas.h };
 }
+
+// the boom's radius at x, tapering from r0 at its front to r1 at its tail
+export function boomRadius(x, cfg = VENOM) {
+  const B = cfg.boom, t = Math.min(1, Math.max(0, (B.x0 - x) / (B.x0 - B.x1)));
+  return B.r0 + (B.r1 - B.r0) * t;
+}
+
+// the point on the boom's outer surface at x, `a` rad above the outward horizontal, PROUD off it; side is +1 or -1
+export function boomSurfacePoint(x, a, side, cfg = VENOM, proud = 0.01) {
+  const R = boomRadius(x, cfg) + proud;
+  return [x, cfg.boom.y + R * Math.sin(a), side * (cfg.boom.z + R * Math.cos(a))];
+}
