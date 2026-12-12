@@ -695,3 +695,40 @@ def test_tutorial_start_switches_1952_off(server):
     assert not era["on"] and era["visible"], era
     assert step == "drive", step
     assert page.errors == []
+
+
+# #1969: the Time travel group in the main menu, and 1952 = Sisseln only
+@needs_world
+def test_menu_1952_starts_in_sisseln_and_menu_returns_today(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US").new_page()
+        page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        page.wait_for_function(READY, timeout=240000)
+        page.wait_for_function("() => !document.querySelector('#erabtn').disabled", timeout=180000)
+        page.click("#erabtn")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        on = page.evaluate(ERA); mode = page.evaluate("() => document.body.classList.contains('cruise')")
+        page.keyboard.press("Escape"); page.click("#pausemenu")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        b.close()
+    assert on["on"] and on["village"] and on["outside"] > 4000 and mode, on
+
+
+@needs_world
+def test_1952_hides_buildings_and_landmarks_outside_sisseln(server):
+    """The LANDI-Turm (Eiken) and the Münster (Bad Säckingen) go; a 1952 house in Sisseln and Bahnhof Sisseln stay."""
+    spots = {"landi": (1832.7, 627.7), "muenster": (-1331.0, -172.7), "kapelle": (1744.18, -424.69), "bahnhof": (1940.5, 539.0)}
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        today = {k: page.evaluate(f"() => window.__mm.solidAt({x}, {z})") for k, (x, z) in spots.items()}
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = {k: page.evaluate(f"() => window.__mm.solidAt({x}, {z})") for k, (x, z) in spots.items()}
+        errors = page.errors
+        b.close()
+    assert all(v["any"] and v["on"] for v in today.values()), today
+    assert not past["landi"]["on"] and not past["muenster"]["on"], past
+    assert past["kapelle"]["on"] and past["bahnhof"]["on"], past
+    assert errors == []
