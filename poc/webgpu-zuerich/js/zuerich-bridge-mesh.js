@@ -9,7 +9,7 @@ import { heightAt, pointInRing } from './zuerich-geom.js';
 import { capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
-import { profileAlong, pierStations } from './zuerich-bridges.js';
+import { profileAlong, pierStations, pierColumns, isStairLike, arcLengths, pointAlong } from './zuerich-bridges.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -17,15 +17,9 @@ const SLAB = { road: 1.0, foot: 0.3 };   // m thick, hanging from the deck surfa
 const SLAB_OVERHANG = 0.25;              // m the slab reaches past the parapet line
 const PARAPET = { height: 1.0, thick: 0.3 };
 const RAIL = { post: 0.07, posts: 4, top: 1.05, mid: 0.55, bar: 0.05 };
-const PIER = { thick: 1.6, inset: 0.6, bedSink: 0.6, minDepth: 1.2 };
+const PIER = { thick: 1.6, bedSink: 0.6, minDepth: 1.2 };
 const SURFACE_SINK = 0.02;               // the slab top lies this far under the surface, which the road ribbon covers
 const RUN_FOOT = 0.3;                    // m: the fill under a run onto the bank reaches this far into the ground
-
-function arcLengths(pts) {
-  const t = [0];
-  for (let i = 1; i < pts.length; i++) t.push(t[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  return t;
-}
 
 // Two rows of vertices -> a quad strip. `up` flips the winding so the face looks the way its normal should.
 function strip(rowA, rowB, flip, out) {
@@ -120,18 +114,8 @@ function* addRailings(piece, ys, steel) {
   }
 }
 
-// The centre line's point at arc length t, with its segment's direction; `lengths` = arcLengths(piece.pts), when known.
-function pointAt(piece, t, lengths = arcLengths(piece.pts)) {
-  let i = 1;
-  while (i < lengths.length - 1 && lengths[i] < t) i++;
-  const k = (t - lengths[i - 1]) / ((lengths[i] - lengths[i - 1]) || 1);
-  const [ax, az] = piece.pts[i - 1];
-  const [bx, bz] = piece.pts[i];
-  return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, dx: bx - ax, dz: bz - az };
-}
-
 function addPost(piece, d, lateral, steel, lengths) {
-  const here = pointAt(piece, d, lengths);
+  const here = pointAlong(piece, d, lengths);
   const length = Math.hypot(here.dx, here.dz) || 1;
   const ux = (here.dx / length) * RAIL.post;
   const uz = (here.dz / length) * RAIL.post;
@@ -140,18 +124,30 @@ function addPost(piece, d, lateral, steel, lengths) {
   extrude(pts, [y, y], lateral - RAIL.post / 2, lateral + RAIL.post / 2, -SURFACE_SINK, RAIL.top, steel);
 }
 
+// #1791: one pier column (pierColumns), a closed upright box from the slab underside down to the bed: six faces, each with its
+// own four vertices (as the extruded faces have), so the edges stay sharp and the shared normals do not round the column off.
+function addColumn(column, top, bottom, concrete) {
+  const half = column.side / 2;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, lateral]) => [
+    column.x + (column.ux * along - column.uz * lateral) * half,
+    column.z + (column.uz * along + column.ux * lateral) * half
+  ]);
+  const at = (p, y) => [p[0], y, p[1]];
+  for (let i = 0; i < 4; i++) {
+    const [p, q] = [corners[i], corners[(i + 1) % 4]];
+    addQuad(at(p, top), at(q, top), at(q, bottom), at(p, bottom), concrete);
+  }
+  addQuad(...[...corners].reverse().map((p) => at(p, top)), concrete);
+  addQuad(...corners.map((p) => at(p, bottom)), concrete);
+}
+
 function addPiers(piece, groundAt, concrete) {
   for (const t of pierStations(piece)) {
-    const here = pointAt(piece, t);
-    const length = Math.hypot(here.dx, here.dz) || 1;
-    const ux = (here.dx / length) * (PIER.thick / 2);
-    const uz = (here.dz / length) * (PIER.thick / 2);
+    const here = pointAlong(piece, t);
     const slabBottom = profileAlong(piece, t) - SLAB.road;
     const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
-    const pts = [[here.x - ux, here.z - uz], [here.x + ux, here.z + uz]];
-    const half = piece.hw - PIER.inset;
-    extrude(pts, [slabBottom, slabBottom], -half, half, bed - slabBottom, 0.02, concrete);
+    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete);
   }
 }
 
@@ -261,6 +257,7 @@ export function* bridgeBufferSteps(pieces, areas, groundAt, lib = threeLib) {
 
 // One piece in three steps: slab, railings or parapets, piers (a long footbridge's railing posts alone take a millisecond or two).
 function* addPiece(piece, groundAt, buffers) {
+  if (isStairLike(piece)) return;   // #1791: a flight of stairs, not a deck: a slab that steep hangs off the bridge as a wall
   const ys = surfaceHeights(piece);
   addSlab(piece, ys, buffers.concrete, groundAt);
   if (piece.crossing) return;   // a footway across a road deck: it is the carriageway's own surface, no railing, no pier

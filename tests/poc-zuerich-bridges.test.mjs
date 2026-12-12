@@ -11,7 +11,7 @@ import { bridgeEnds, checkBridgeEnd } from '../poc/webgpu-zuerich/js/zuerich-pat
 import { FIXTURE_GRID, tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import {
   isFootbridge, bridgePieces, createDeckIndex, parapetLines, parapetWalls, pierStations, profileAlong, createBridges,
-  resolveBridges, bakePieces, bridgesFromPieces, createWallIndex
+  resolveBridges, bakePieces, bridgesFromPieces, createWallIndex, isStairLike, pierColumns, PIER_COLUMN
 } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 
 const flat = (h) => () => h;
@@ -108,6 +108,64 @@ test('pierStations_longBridge_getsInteriorPiers_shortOneNone', () => {
 test('pierStations_footbridge_hasNone', () => {
   const [piece] = bridgePieces([road({ cls: 'footway', w: 3, pts: [[0, 0], [60, 0]], tlm: [[0, 10], [60, 10]] })], flat(5));
   assert.equal(pierStations(piece).length, 0);
+});
+
+// #1791: the stair stubs at the Hardbrücke (a 4 to 6 m footway from the deck down to its bank) are too steep for a slab: OSM
+// draws the stairs as a plain footway, so the deck piece is a 60 to 70 degree ramp that reads as a tilted wall slab.
+const hardbrueckeDeck = road({ n: 'Hardbrücke', cls: 'primary', w: 9, tlm: [[0, 22.9], [40, 22.9]] });
+const stairStub = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[20, 5], [20, 11]] };
+
+test('isStairLike_shortFootwayDropping9m_isTrue', () => {
+  const pieces = bridgePieces([hardbrueckeDeck, stairStub], flat(13.3));
+  const stub = pieces.find((piece) => piece.road === stairStub);
+  assert.ok(Math.abs(profileAlong(stub, 0) - 22.9) < 0.05, profileAlong(stub, 0));
+  assert.ok(Math.abs(profileAlong(stub, stub.len) - 13.3) < 0.05, profileAlong(stub, stub.len));
+  assert.equal(isStairLike(stub), true);
+});
+
+test('isStairLike_longFootbridgeAndFlatSteps_isFalse', () => {
+  const footbridge = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[0, 80], [60, 80]], tlm: [[0, 10], [60, 10.4]] };
+  const steps = { n: '', cls: 'steps', w: 3, bridge: true, pts: [[0, 50], [14, 50]], tlm: [[0, 12.5], [14, 10]] };
+  const steepDeck = road({ pts: [[0, 120], [40, 120]], tlm: [[0, 40], [40, 10]] });
+  const pieces = bridgePieces([footbridge, steps, steepDeck], flat(5));
+  const pieceOf = (osmRoad) => pieces.find((piece) => piece.road === osmRoad);
+  assert.equal(isStairLike(pieceOf(footbridge)), false);
+  assert.equal(isStairLike(pieceOf(steps)), false, 'a flight of steps is drawn flat: it is a deck, not a ramp');
+  assert.equal(isStairLike(pieceOf(steepDeck)), false, 'a carriageway keeps its slab however steep it runs');
+});
+
+test('isStairLike_dataHardbruecke_flagsTheStubsOnly', () => {
+  const tile = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/4_2.json', import.meta.url)));
+  const { pieces } = bridgesFromPieces(tile.bridges, flat(0));
+  const flagged = (id) => {
+    const piece = pieces.find((p) => p.road.id === id);
+    assert.ok(piece, `piece ${id}`);
+    return isStairLike(piece);
+  };
+  for (const id of [292828485, 292828491, 292828678, 715720639, 1245020620]) assert.equal(flagged(id), true, `stub ${id}`);
+  for (const id of [365613462, 5880361]) assert.equal(flagged(id), false, `deck ${id}`);
+});
+
+const deckOfWidth = (w) => bridgePieces([road({ w, pts: [[0, 0], [60, 0]], tlm: [[0, 10], [60, 10]] })], flat(0))[0];
+
+test('pierColumns_wideDeck_isARowOfUprightSquareColumns', () => {
+  for (const [w, count] of [[9, 2], [12, 2], [20, 4]]) {
+    const piece = deckOfWidth(w);
+    const t = pierStations(piece)[0];
+    const columns = pierColumns(piece, t);
+    assert.equal(columns.length, count, `${w} m deck`);
+    assert.ok(columns.every((column) => column.side === PIER_COLUMN.side && column.side === 1.4), 'square columns of 1.4 m');
+    // the deck runs along x, so the row stands on the lateral line through the station and every column faces along it
+    assert.ok(columns.every((column) => Math.abs(column.x - t) < 1e-9 && column.ux === 1 && column.uz === 0), `${w} m deck: the row at ${t}`);
+    assert.ok(columns.every((column) => Math.abs(column.z) <= piece.hw - 0.6 + 1e-9), `${w} m deck: inside the deck`);
+    const gaps = columns.slice(1).map((column, k) => column.z - columns[k].z);
+    assert.ok(gaps.every((gap) => Math.abs(gap - gaps[0]) < 1e-9 && gap > 0), `${w} m deck: evenly spaced (${gaps})`);
+  }
+});
+
+test('pierColumns_narrowDeck_hasAtLeastTwoColumns', () => {
+  const piece = deckOfWidth(6);
+  assert.equal(pierColumns(piece, pierStations(piece)[0]).length, 2);
 });
 
 test('createBridges_groundAt_isTheDeckOnABridgeAndTheTerrainOffIt', () => {
