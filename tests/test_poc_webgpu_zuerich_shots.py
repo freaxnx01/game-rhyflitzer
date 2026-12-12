@@ -2,7 +2,7 @@
 
 GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once (PW_ALLOW_SOFTWARE_GL=1 to run on it
 knowingly). The fps checks and the WebGPU path are hardware-bound and run only with PW_GPU_LOCAL_CHECKS=1 (the local direnv), so the
-CI GPU runners skip them; the teleport test is an expected failure until #1748. Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
+CI GPU runners skip them, as does the Badenerstrasse build budget (#1853); the teleport test is an expected failure until #1748. Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
 WebGL2 number on the GPU browser's Vega 11. #1708: the Limmatquai fps check also runs on the WebGPU path (the routed https origin of
 tests/poc_backends.py), held to the same WebGL2 baseline; a fallback or software adapter fails it at once.
 """
@@ -245,10 +245,9 @@ def westbound(chain):
     return run if run[-1][0] < run[0][0] else chain[east:]
 
 
-def test_drive_badenerstrasse_streams(gpu_browser):
-    # Badenerstrasse from the east end of its longest chain (Albisriederplatz; streetPath's pieces stop 56 m short of the road to
-    # Stauffacher) west to Altstetten at 6x: the streamer keeps up, the car always stands on a loaded tile
-    page = open_gpu_page(gpu_browser)
+def drive_badenerstrasse(page):
+    """Badenerstrasse from the east end of its longest chain (Albisriederplatz; streetPath's pieces stop 56 m short of the road to
+    Stauffacher) west to Altstetten at 6x: the per-frame samples and the focus tiles of the drive."""
     route = westbound(page.evaluate("(gap) => window.__poc.streetPath('Badenerstrasse', gap)", BADENER_GAP))
     length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:]))
     assert length >= 2500 and route[-1][0] < -4000, (length, route[-1])
@@ -256,10 +255,23 @@ def test_drive_badenerstrasse_streams(gpu_browser):
     tiles = tile_changes(samples)
     print(f"\nDRIVE_BADENER length {length:.0f} m tiles {len(set(tiles))} {tiles} frames {len(samples['ys'])} queued<= {max(samples['queued'])} "
           f"notLoaded {samples['notLoaded']} snaps {samples['snaps']} maxBuildMs {samples['maxBuildMs']}")
+    return samples, tiles
+
+
+def test_drive_badenerstrasse_streams(gpu_browser):
+    # the streamer keeps up on every runner: the car always stands on a loaded tile, the queue stays short
+    samples, tiles = drive_badenerstrasse(open_gpu_page(gpu_browser))
     assert max(samples["queued"]) <= 40, max(samples["queued"])
     assert samples["notLoaded"] == 0, samples["notLoaded"]
     assert len(set(tiles)) >= 6, tiles
     assert findings(samples) == [], findings(samples)
+
+
+@local_gpu_checks_only
+def test_drive_badenerstrasse_build_budget(gpu_browser):
+    # #1853: a wall-clock CPU limit, calibrated on the GPU browser; a slower runner's CPU makes one build step several times longer
+    # (gpu-odroid: 92.5 ms with every streaming check green). GC pauses inside steps are #1748.
+    samples, _ = drive_badenerstrasse(open_gpu_page(gpu_browser))
     assert samples["maxBuildMs"] <= MAX_BUILD_MS, samples["maxBuildMs"]
 
 
