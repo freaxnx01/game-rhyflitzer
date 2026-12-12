@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VENOM, ATLAS, podRadius, wingOutline, mountPosts, tileUV, boomRadius, boomSurfacePoint } from './venom.js';
+import { JET_LIFT } from './jet.js';   // #1946: how far the flying twin's airframe is sunk inside its group, so the wheels roll on the origin
 
 const PROUD = 0.01;        // how far a decal stands off the surface it is painted on
 const SEG = 12;            // segments round a pod, a boom, a tank or a post
@@ -50,6 +51,11 @@ const podHalfH = (x, cfg) => podRadius(x, cfg) * cfg.pod.h / cfg.pod.w;
 const leadingAt = (z, cfg) => cfg.wing.root[0] + (cfg.wing.tip[0] - cfg.wing.root[0]) * Math.abs(z) / cfg.wing.half;
 
 // ---------- the airframe and the mount: one merged vertex-coloured geometry ----------
+// #1946: airframe() and displayParts() each return the loose painted geometries of their own sections, so the flying twin
+// can take the airframe alone; mergeFrame / mergePaint put whichever sections a caller wants into one geometry
+const mergeFrame = (parts) => mergeGeometries(parts.map(bare), false);
+const mergePaint = (parts) => mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)), false);
+
 function airframe(cfg) {
   const C = cfg.colours, parts = [], add = (g, hex) => parts.push(painted(g, hex));
   const axis = podAxis(cfg), { x0, x1 } = cfg.pod;
@@ -108,6 +114,12 @@ function airframe(cfg) {
     add(bar([G.main.x, G.wheelY + G.main.r, z], [G.main.x, W.y - W.t / 2, z], 0.06, 0.06), C.mount);
     add(wheel(G.main.x, G.wheelY + G.main.r, z, G.main.r, 0.2), C.tyre);
   }
+  return parts;
+}
+
+// #1946: what only the one on the mount has -- the three posts on their stone piles and the info plaque; the flying twin leaves these out
+function displayParts(cfg) {
+  const C = cfg.colours, parts = [], add = (g, hex) => parts.push(painted(g, hex));
 
   // 7. the display mount: each post sunk into its own pile of white stones, the nose one angled with a V cradle, the wing
   // ones straight with a funnel the wheel sits in
@@ -125,7 +137,7 @@ function airframe(cfg) {
   const PL = cfg.plaque, tilt = PL.tilt * Math.PI / 180, up = [-Math.sin(tilt), Math.cos(tilt)];
   add(bar([PL.x, -M.sink, 0], [PL.x, PL.post, 0], 0.05, 0.04), C.mount);
   add(place(box(0.03, PL.h, PL.w, 0, 0, 0), PL.x + up[0] * PL.h / 2, PL.post + up[1] * PL.h / 2, 0, 0, 0, tilt), C.stone);
-  return mergeGeometries(parts.map(bare), false);
+  return parts;
 }
 
 // ---------- the decals: six tiles on one canvas, every quad merged into one geometry ----------
@@ -236,21 +248,74 @@ function decals(cfg) {
     parts.push(place(quad('n48', 0.25, 0.25), 3.2, axis - 0.35, side * (podRadius(3.2, cfg) + PROUD), 0, turn));
     parts.push(sharkShell(cfg, side));
   }
-  // the plaque's plate: the quad stood up facing the nose (+x), then tilted back with the plate it sits on
+  return parts;
+}
+
+// #1946: the plaque's own plate, the one decal the flying twin leaves behind: the quad stood up facing the nose (+x),
+// then tilted back with the plate it sits on
+function plaqueDecal(cfg) {
   const PL = cfg.plaque, tilt = PL.tilt * Math.PI / 180, up = [-Math.sin(tilt), Math.cos(tilt)], out = [Math.cos(tilt), Math.sin(tilt)], off = 0.015 + PROUD;
   const plate = quad('plaque', PL.w, PL.h * 0.92); plate.rotateY(Math.PI / 2); plate.rotateZ(tilt);
-  parts.push(place(plate, PL.x + up[0] * PL.h / 2 + out[0] * off, PL.post + up[1] * PL.h / 2 + out[1] * off, 0));
-  return mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)), false);
+  return [place(plate, PL.x + up[0] * PL.h / 2 + out[0] * off, PL.post + up[1] * PL.h / 2 + out[1] * off, 0)];
 }
+
+const bodyMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const paintMaterial = () => new THREE.MeshLambertMaterial({ map: drawAtlas(), alphaTest: 0.5, side: THREE.DoubleSide });
 
 // the jet in its own frame: the airframe and its mount in one mesh, every decal in a second -- two draw calls, one texture
 export function buildVenom(cfg = VENOM) {
-  const group = new THREE.Group(), frame = airframe(cfg), art = decals(cfg);
-  const body = new THREE.Mesh(frame, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  const paint = new THREE.Mesh(art, new THREE.MeshLambertMaterial({ map: drawAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }));
+  const group = new THREE.Group(), frame = mergeFrame([...airframe(cfg), ...displayParts(cfg)]), art = mergePaint([...decals(cfg), ...plaqueDecal(cfg)]);
+  const body = new THREE.Mesh(frame, bodyMaterial());
+  const paint = new THREE.Mesh(art, paintMaterial());
   body.castShadow = true;
   for (const m of [body, paint]) { m.userData.role = 'venom'; group.add(m); }
   group.userData.role = 'venom';
   group.userData.tris = tris(frame) + tris(art);
+  return group;
+}
+
+// #1946: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft. The cone's axis is y, so a
+// quarter turn about z points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length.
+const FLAME = { outer: { r: 0.32, len: 2.6, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.18, len: 1.4, colour: 0x6ab8ff, opacity: 0.95 } };
+function jetFlame(cfg) {
+  const group = new THREE.Group();
+  group.name = 'jetflame';
+  group.position.set(cfg.pod.x0, cfg.belly + cfg.pod.h / 2, 0);
+  group.rotation.z = Math.PI / 2;
+  for (const [part, F] of Object.entries(FLAME)) {
+    const g = new THREE.ConeGeometry(F.r, F.len, 12); g.translate(0, F.len / 2, 0);   // the base at the pipe, the tip out along +y (aft once turned)
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: F.colour, transparent: true, opacity: F.opacity, depthWrite: false }));
+    m.name = `jetflame-${part}`;
+    group.add(m);
+  }
+  group.visible = false;
+  return group;
+}
+
+// #1946: the flying twin -- the airframe and its decals without the mount, the stones or the plaque, sunk by JET_LIFT so
+// the main wheels touch the group's origin. Built lazily on the first boarding, so a fresh world is unchanged.
+export function buildVenomJet(cfg = VENOM) {
+  const group = new THREE.Group();
+  group.name = 'venomjet';
+  group.rotation.order = 'YZX';   // heading, then pitch, then roll in the jet's own frame, as the Cub's group (planemesh.js)
+  const frame = new THREE.Group();
+  frame.name = 'venomjet-frame';
+  frame.position.y = -JET_LIFT;
+  const body = new THREE.Mesh(mergeFrame(airframe(cfg)), bodyMaterial());
+  body.name = 'venomjet-body';
+  body.castShadow = true;
+  const paint = new THREE.Mesh(mergePaint(decals(cfg)), paintMaterial());
+  paint.name = 'venomjet-paint';
+  const flame = jetFlame(cfg);
+  const cockpit = new THREE.Group();   // #1946: phase 1's cockpit view is the bare seat view -- nothing drawn in place of the exterior
+  cockpit.name = 'venomjet-cockpit';
+  cockpit.visible = false;
+  frame.add(body, paint, flame);
+  group.add(frame, cockpit);
+  group.userData.role = 'venomjet';
+  group.userData.flame = flame;
+  group.userData.cockpit = cockpit;
+  group.userData.aroundEye = [body, paint];   // what showCockpit (planemesh.js) takes away in the seat view
+  group.userData.tris = tris(body.geometry) + tris(paint.geometry);
   return group;
 }

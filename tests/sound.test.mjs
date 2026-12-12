@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, jetMix, buildJet, applyJet, checkSound, RPM_RATE, ROTOR, PROP, JET_SOUND, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -391,6 +391,54 @@ test('applyProp: the mix drives the wash level and its filter -- #1889', () => {
   applyProp(n, propMix(IN({ plane: true, fly: true, throttle: 0.5 })), 0);
   assert.equal(n.wash.gain.value, PROP.wash);
   assert.equal(n.washFilter.frequency.value, PROP.washCut);
+});
+
+// ---------- #1946: the Venom's jet voice ----------
+const JETIN = (o) => IN({ plane: true, fly: true, jet: true, ...o });
+
+test('jetMix: silent without the jet, and silent when dead -- #1946', () => {
+  const quiet = (mix) => mix.whineGain === 0 && mix.roarGain === 0 && mix.rumbleGain === 0;
+  assert.ok(quiet(jetMix(IN({ plane: true, fly: true, throttle: 1 }))), 'the Cub plays no jet voice');
+  assert.ok(quiet(jetMix(JETIN({ throttle: 1, dead: true }))), 'a dead aircraft is silent');
+  assert.ok(!quiet(jetMix(JETIN({ throttle: 0 }))), 'an idling turbine still whines');
+});
+
+test('jetMix: the throttle lifts the whine and opens the roar -- #1946', () => {
+  const idle = jetMix(JETIN({ throttle: 0 })), full = jetMix(JETIN({ throttle: 1 }));
+  assert.ok(full.whineF > idle.whineF, `whineF ${full.whineF} vs ${idle.whineF}`);
+  assert.ok(full.whineGain > idle.whineGain, 'the whine gets louder');
+  assert.ok(full.roarCut > idle.roarCut, "the roar's filter opens");
+  assert.ok(full.roarGain > idle.roarGain, 'the roar gets louder');
+  assert.deepEqual(jetMix(JETIN({ throttle: 5 })), full, 'the throttle is clamped to 1');
+  assert.deepEqual(jetMix(JETIN({ throttle: -1 })), idle, 'and to 0');
+});
+
+test('jetMix: the afterburner multiplies the roar and lights the rumble -- #1946', () => {
+  const dry = jetMix(JETIN({ throttle: 1 })), burn = jetMix(JETIN({ throttle: 1, boost: true }));
+  assert.equal(burn.roarGain, dry.roarGain * JET_SOUND.burnGain);
+  assert.equal(burn.roarCut, dry.roarCut + JET_SOUND.burnCut);
+  assert.equal(dry.rumbleGain, 0);
+  assert.ok(burn.rumbleGain > 0, 'the rumble lights with the burner');
+  assert.equal(burn.whineF, dry.whineF, 'the turbine itself does not spin up faster');
+});
+
+test('propMix: the jet silences the prop voice -- #1946', () => {
+  assert.equal(propMix(JETIN({ throttle: 1 })).gain, 0);
+  assert.ok(propMix(IN({ plane: true, fly: true, throttle: 1 })).gain > 0, 'the Cub still drones');
+});
+
+test('applyJet: the mix drives the whine, the roar and the rumble -- #1946', () => {
+  const ac = fakeContext(), n = buildJet(ac, ac.createGain());
+  const mix = jetMix(JETIN({ throttle: 1, boost: true }));
+  applyJet(n, mix, 0);
+  assert.equal(n.low.frequency.value, mix.whineF);
+  assert.equal(n.high.frequency.value, mix.whineF);
+  assert.equal(n.whine.gain.value, mix.whineGain);
+  assert.equal(n.roarFilter.frequency.value, mix.roarCut);
+  assert.equal(n.roar.gain.value, mix.roarGain);
+  assert.equal(n.rumble.gain.value, mix.rumbleGain);
+  applyJet(n, jetMix(JETIN({ throttle: 1 })), 0);
+  assert.equal(n.rumble.gain.value, 0, 'letting the burner go puts the rumble out');
 });
 
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
