@@ -1597,6 +1597,66 @@ export function meshLift(pts, tris, h, hAt, step = 3) {
   return up;
 }
 
+// #1943: the worst |hAt - the triangle's own plane| on a lattice at most `step` m apart, fanned from the apex opposite the
+// shortest edge (as in meshLift, so an earcut sliver stays cheap); gives up as soon as it is over tol.
+function drapeDev(pts, h, t, hAt, tol, step) {
+  const lens = [[1, 2], [2, 0], [0, 1]].map(([i, j]) => Math.hypot(pts[t[j]][0] - pts[t[i]][0], pts[t[j]][1] - pts[t[i]][1]));
+  const k = lens.indexOf(Math.min(...lens));
+  const [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]];                     // a: apex, bc: the shortest edge
+  const [A, B, C] = [pts[a], pts[b], pts[c]];
+  const rows = Math.max(1, Math.ceil(Math.max(Math.hypot(B[0] - A[0], B[1] - A[1]), Math.hypot(C[0] - A[0], C[1] - A[1])) / step));
+  let dev = 0;
+  for (let r = 0; r <= rows; r++) {
+    const s = r / rows, cols = r === 0 ? 0 : Math.max(1, Math.ceil(s * lens[k] / step));
+    const bx = A[0] + s * (B[0] - A[0]), bz = A[1] + s * (B[1] - A[1]);
+    const cx = A[0] + s * (C[0] - A[0]), cz = A[1] + s * (C[1] - A[1]);
+    for (let q = 0; q <= cols; q++) {
+      const f = cols ? q / cols : 0, x = bx + f * (cx - bx), z = bz + f * (cz - bz);
+      const plane = (1 - s) * h[a] + s * (1 - f) * h[b] + s * f * h[c];         // the lattice point's barycentric weights
+      dev = Math.max(dev, Math.abs(hAt([x, z]) - plane));
+      if (dev > tol) return dev;
+    }
+  }
+  return dev;
+}
+
+// #1943: split the draped triangles that do not follow hAt: corners on hAt, the worst |hAt - plane| on a lattice <= step m
+// apart (early out past tol). Over tol and longest edge > minEdge: that edge is split at its midpoint, shared by both
+// neighbours, so no T-junction opens a crack. Children are checked again, accepted triangles not. Winding kept.
+export function refineDraped(pts, tris, hAt, tol, minEdge, step) {
+  const P = pts.slice(), h = P.map((p) => hAt(p)), mid = new Map(), done = new Set();
+  const edgeKey = (a, b) => a < b ? a + ',' + b : b + ',' + a;
+  const edgeLen = (a, b) => Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
+  let list = tris.slice();
+  for (let pass = 0; pass < 12; pass++) {
+    const marked = new Set();
+    for (const t of list) {
+      if (done.has(t)) continue;
+      const lens = [edgeLen(t[0], t[1]), edgeLen(t[1], t[2]), edgeLen(t[2], t[0])];
+      const i = lens.indexOf(Math.max(...lens));
+      if (lens[i] <= minEdge || drapeDev(P, h, t, hAt, tol, step) <= tol) { done.add(t); continue; }
+      marked.add(edgeKey(t[i], t[(i + 1) % 3]));
+    }
+    if (!marked.size) break;
+    const next = [], stack = list.slice();
+    while (stack.length) {                                                      // a child may still hold another marked edge
+      const t = stack.pop();
+      let i = -1, longest = 0;
+      for (let k = 0; k < 3; k++) {
+        const l = edgeLen(t[k], t[(k + 1) % 3]);
+        if (l > longest && marked.has(edgeKey(t[k], t[(k + 1) % 3]))) { longest = l; i = k; }
+      }
+      if (i < 0) { next.push(t); continue; }
+      const p = t[i], q = t[(i + 1) % 3], r = t[(i + 2) % 3], key = edgeKey(p, q);
+      let m = mid.get(key);
+      if (m === undefined) { m = P.length; P.push([(P[p][0] + P[q][0]) / 2, (P[p][1] + P[q][1]) / 2]); h.push(hAt(P[m])); mid.set(key, m); }
+      stack.push([p, m, r], [m, q, r]);
+    }
+    list = next;
+  }
+  return { pts: P, tris: list };
+}
+
 // #1200: a flat-roof building on a slope. base = the lowest ground under the ring (the walls start there); the roof stands on the
 // ground under the ring's area centroid + h, because h is measured there (pipeline/building_heights.py). Never lower than base + h.
 export function flatRoofLevels(ring, h, groundAt) {
