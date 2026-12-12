@@ -25,6 +25,22 @@ export function appendSurface(out, part) {
   return out;
 }
 
+/**
+ * Two rows of vertices ([x, y, z] each, the same length) appended to `out` ({ positions, indices } in arrays) as a quad strip.
+ * `flip` turns the winding, so a face looks the way its normal should: with rowA left of rowB along the direction of travel,
+ * `true` faces up (or towards rowB where the rows stand over each other), `false` the other way.
+ */
+export function appendStrip(out, rowA, rowB, flip) {
+  const base = out.positions.length / 3;
+  for (const row of [rowA, rowB]) for (const p of row) out.positions.push(p[0], p[1], p[2]);
+  const n = rowA.length;
+  for (let i = 0; i < n - 1; i++) {
+    const a0 = base + i, a1 = base + i + 1, b0 = base + n + i, b1 = base + n + i + 1;
+    if (flip) out.indices.push(a0, b0, a1, a1, b0, b1);
+    else out.indices.push(a0, a1, b0, a1, b1, b0);
+  }
+}
+
 // The y of the normal of triangle (a, b, c) in xz, doubled: > 0 when it faces up.
 function upness(positions, a, b, c) {
   const [ax, az] = [positions[a * 3], positions[a * 3 + 2]];

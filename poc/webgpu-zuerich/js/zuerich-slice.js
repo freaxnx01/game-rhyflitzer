@@ -34,7 +34,8 @@ export function ringTouches(ring, box) {
   return maxX >= box.x0 && minX <= box.x1 && maxZ >= box.z0 && minZ <= box.z1;
 }
 
-const lerpPoint = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+// Every component of the point, not just x and z: a tunnel axis ([x, z, floor], #1590) keeps its floor height through the cut.
+const lerpPoint = (a, b, t) => a.map((value, k) => value + (b[k] - value) * t);
 
 // The part [t0, t1] of the segment a -> b inside the closed box (Liang-Barsky), or null when it misses the box.
 function segmentInside(a, b, box) {

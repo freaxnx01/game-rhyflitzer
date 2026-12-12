@@ -223,7 +223,9 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'trees']);
+  // #1590: the tunnels stand on the ground the terrain, roads, rail and bridges stages have put down
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);
+  assert.equal(DETAIL_STAGES.indexOf('tunnels'), DETAIL_STAGES.indexOf('bridges') + 1);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
