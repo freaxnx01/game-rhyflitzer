@@ -1,3 +1,3 @@
-// version.js — display mirror of the authoritative git tag vX.Y.Z.
-// Bump this to match the tag at release time (see CHANGELOG.md / release flow).
+// Written by the release workflow at deploy time from the latest `v` tag;
+// never bump by hand.
 window.GAME_VERSION = "0.2.0";

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -167,6 +167,15 @@ function cockpitGlass() {
     new THREE.MeshStandardMaterial({ color: COCKPIT_PAINT.glass, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));
 }
 // #1866: one gauge's needle, its own unlit mesh pivoting on the hub -- at rotation 0 it points to 12 o'clock
+// #1867: the nitro flame, in the car's look (game.js) -- unlit blue, hidden until the boost runs, the apex trailing aft
+function nitroFlame() {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(FLAME.r, FLAME.len, 10), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }));
+  m.rotation.z = Math.PI / 2;   // the cone's axis is y: turned a quarter, its tip points along -x
+  m.position.set(FLAME.x, FLAME.y, FLAME.z);
+  m.name = 'nitroflame';   // #1803: a named mesh is its own path in the world fingerprint, so it adds a key instead of renumbering every unnamed mesh after it
+  m.visible = false;
+  return m;
+}
 function needle(g) {
   const geo = new THREE.BoxGeometry(0.004, 0.06, 0.006);
   geo.translate(0, 0.03, 0);
@@ -185,6 +194,8 @@ export function buildCub() {
   const prop = new THREE.Mesh(propeller(), mat({ color: PAINT.prop }));
   prop.position.set(CUB.propX, HUB_Y, 0);
   for (const m of [frame, glassMesh, metalMesh, tyreMesh, prop]) { m.castShadow = true; g.add(m); }
+  const flame = nitroFlame();   // #1867: hidden at rest, so the Cub still draws five meshes without the boost
+  g.add(flame);
   const inside = new THREE.Group();   // #1676: drawn only in the cockpit view, in place of the exterior
   const needles = Object.fromEntries(COCKPIT.gauges.map(gauge => [gauge.k, needle(gauge)]));   // #1866: one per gauge, turned by tickCockpit
   inside.add(new THREE.Mesh(cockpitCabin(), mat({ vertexColors: true })), cockpitGlass(), ...Object.values(needles));
@@ -192,6 +203,7 @@ export function buildCub() {
   g.add(inside);
   g.rotation.order = 'YZX';   // heading, then pitch, then roll in the plane's own frame
   g.userData.prop = prop;
+  g.userData.flame = flame;
   g.userData.cockpit = inside;
   g.userData.needles = needles;
   g.userData.exterior = [frame, glassMesh, metalMesh, tyreMesh];   // the propeller stays in sight from the seat

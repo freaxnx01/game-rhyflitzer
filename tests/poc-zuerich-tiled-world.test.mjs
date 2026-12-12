@@ -29,8 +29,8 @@ const out = cutWorld({
 const ALL_IDS = [...out.tiles.keys()];
 const REACH = 40;   // m: zuerich-driveworld.js's nearestRoad only looks this far for a road
 
-function tiledWith(ids) {
-  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+function tiledWith(ids, tunnels = []) {
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels });
   for (const id of ids) view.addTile(id, out.tiles.get(id));
   return view;
 }
@@ -220,4 +220,42 @@ test('addTileSteps_buildsInStepsAndJoinsAtTheEnd', () => {
     buildings += near.length;
   }
   assert.ok(buildings > 0, 'the points meet buildings');
+});
+
+// #1590: a tunnel under the loaded tiles -- the car's ground is the tube floor inside the tube's window, the terrain above it,
+// and the tube's walls come with the bridges' ones. The tube is synthetic (a straight 60 m bore 10 m under the ground at a
+// point of the fixture), so the expected heights are the terrain reading minus the bore depth.
+const BORE = 10;   // m the synthetic tube lies under the ground
+
+function synthetic(view, x, z) {
+  const floor = Math.round((view.heightAt(x, z) - BORE) * 100) / 100;
+  return { id: 1, kind: 'road', name: 'Probe', cls: '4m Strasse', gallery: false, w: 7,
+    pts: [[x - 30, z, floor], [x + 30, z, floor]], portals: [true, true], floor };
+}
+
+test('groundAt_insideTunnel_returnsFloor', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const tube = synthetic(plain, x, z);
+  const view = tiledWith(ALL_IDS, [tube]);
+  assert.equal(view.bridges.groundAt(x, z, tube.floor + 1), tube.floor);
+  assert.equal(view.bridges.groundAt(x, z, Infinity), plain.heightAt(x, z), 'setPose still lands on the hill above');
+  assert.equal(view.bridges.groundAt(x, z + 20, tube.floor + 1), plain.heightAt(x, z + 20), 'beside the tube the terrain stays');
+  assert.equal(view.heightAt(x, z), plain.heightAt(x, z), 'the terrain field itself is untouched');
+});
+
+test('wallsNear_insideTunnel_addsTheTubeWalls', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const tube = synthetic(plain, x, z);
+  const view = tiledWith(ALL_IDS, [tube]);
+  const walls = view.bridges.wallsNear(x, z, 10, tube.floor + 1);
+  assert.ok(walls.length >= 2, `${walls.length} rings inside the tube`);
+  assert.deepEqual(view.bridges.wallsNear(x, z, 10, tube.floor + 1), [...plain.bridges.wallsNear(x, z, 10, tube.floor + 1), ...view.tunnels.wallsNear(x, z, 10, tube.floor + 1)]);
+});
+
+test('tunnels_withoutTunnelData_isAnEmptyIndex', () => {
+  const view = tiledWith(['1_1']);
+  assert.equal(view.tunnels.at(0, 0), null);
+  assert.equal(view.tunnels.inTube(0, 0, 0), false);
 });

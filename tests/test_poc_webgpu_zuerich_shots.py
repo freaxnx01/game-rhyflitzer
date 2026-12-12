@@ -2,7 +2,7 @@
 
 GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once (PW_ALLOW_SOFTWARE_GL=1 to run on it
 knowingly). The fps checks and the WebGPU path are hardware-bound and run only with PW_GPU_LOCAL_CHECKS=1 (the local direnv), so the
-CI GPU runners skip them; the teleport test is an expected failure until #1748. Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
+CI GPU runners skip them, as does the Badenerstrasse build budget (#1853); the teleport test is an expected failure until #1748. Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
 WebGL2 number on the GPU browser's Vega 11. #1708: the Limmatquai fps check also runs on the WebGPU path (the routed https origin of
 tests/poc_backends.py), held to the same WebGL2 baseline; a fallback or software adapter fails it at once.
 """
@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 import poc_backends
 from test_poc_webgpu_zuerich import (DATA_DIR, ROOT, jump_pose, local_gpu_checks_only, require_backend, require_webgpu_adapter,
                                      skip_webgpu_without_gpu_browser, tile_index, tile_of)
+from zuerich_fades import MIN_FADE_SECONDS, MIN_MEASURED_SHARE, fade_outcome
 
 READY = "() => window.__poc?.ready === true"
 READY_TIMEOUT = 180000
@@ -244,10 +245,9 @@ def westbound(chain):
     return run if run[-1][0] < run[0][0] else chain[east:]
 
 
-def test_drive_badenerstrasse_streams(gpu_browser):
-    # Badenerstrasse from the east end of its longest chain (Albisriederplatz; streetPath's pieces stop 56 m short of the road to
-    # Stauffacher) west to Altstetten at 6x: the streamer keeps up, the car always stands on a loaded tile
-    page = open_gpu_page(gpu_browser)
+def drive_badenerstrasse(page):
+    """Badenerstrasse from the east end of its longest chain (Albisriederplatz; streetPath's pieces stop 56 m short of the road to
+    Stauffacher) west to Altstetten at 6x: the per-frame samples and the focus tiles of the drive."""
     route = westbound(page.evaluate("(gap) => window.__poc.streetPath('Badenerstrasse', gap)", BADENER_GAP))
     length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:]))
     assert length >= 2500 and route[-1][0] < -4000, (length, route[-1])
@@ -255,10 +255,23 @@ def test_drive_badenerstrasse_streams(gpu_browser):
     tiles = tile_changes(samples)
     print(f"\nDRIVE_BADENER length {length:.0f} m tiles {len(set(tiles))} {tiles} frames {len(samples['ys'])} queued<= {max(samples['queued'])} "
           f"notLoaded {samples['notLoaded']} snaps {samples['snaps']} maxBuildMs {samples['maxBuildMs']}")
+    return samples, tiles
+
+
+def test_drive_badenerstrasse_streams(gpu_browser):
+    # the streamer keeps up on every runner: the car always stands on a loaded tile, the queue stays short
+    samples, tiles = drive_badenerstrasse(open_gpu_page(gpu_browser))
     assert max(samples["queued"]) <= 40, max(samples["queued"])
     assert samples["notLoaded"] == 0, samples["notLoaded"]
     assert len(set(tiles)) >= 6, tiles
     assert findings(samples) == [], findings(samples)
+
+
+@local_gpu_checks_only
+def test_drive_badenerstrasse_build_budget(gpu_browser):
+    # #1853: a wall-clock CPU limit, calibrated on the GPU browser; a slower runner's CPU makes one build step several times longer
+    # (gpu-odroid: 92.5 ms with every streaming check green). GC pauses inside steps are #1748.
+    samples, _ = drive_badenerstrasse(open_gpu_page(gpu_browser))
     assert samples["maxBuildMs"] <= MAX_BUILD_MS, samples["maxBuildMs"]
 
 
@@ -303,24 +316,6 @@ FADE_SAMPLER = """() => {
   };
   requestAnimationFrame(tick);
 }"""
-FIRST_FRAME_FADE = 0.3     # a layer first seen above this has not faded in from 0 in view, unless the frame before it was a stall
-STALL_MS = 250             # a frame gap this long means the page was blocked: the start of the fade may have gone by unsampled
-MIN_FADE_SECONDS = 0.4     # the fade is 0.5 s
-MIN_MEASURED_SHARE = 0.8   # of the new tiles, per layer
-
-
-def fade_outcome(rows, layer):
-    """('measured', seconds) the whole fade took, from the first frame the layer shows (> 0) to the first frame it is 1, ('popped', first value) where it
-    first shows above FIRST_FRAME_FADE after a normal frame, ('skipped', why) where the sampler cannot tell."""
-    k = next((n for n, r in enumerate(rows) if r[layer] > 0), None)
-    full = next((r for r in rows if r[layer] >= 1), None)
-    if k is None or full is None:
-        return "skipped", "never shown" if k is None else "never full"
-    first = rows[k]
-    if first[layer] > FIRST_FRAME_FADE:
-        return ("skipped", f"stall {first[3]:.0f} ms") if first[3] >= STALL_MS else ("popped", first[layer])
-    # the fade is linear in time: the first frame seen already has `first[layer]` of it behind it, so the whole fade took this much longer
-    return "measured", (full[0] - first[0]) / 1000 / (1 - first[layer])
 
 
 def test_no_pop_in_after_a_teleport(gpu_browser):

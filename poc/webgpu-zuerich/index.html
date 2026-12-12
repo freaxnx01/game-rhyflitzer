@@ -55,7 +55,9 @@
   <!-- #1551: the tile index and the far city are read before anything else; the tiles themselves stream in around the car -->
   <link rel="preload" href="./data/index.json" as="fetch" crossorigin />
   <link rel="preload" href="./data/far.json" as="fetch" crossorigin />
-  <script src="../../version.js"></script>
+  <script src="./version.js"></script>
+  <script src="../../i18n.js"></script>
+  <script src="../../release-notes.js"></script>
   <script type="module" src="./js/main.js"></script>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -78,7 +80,7 @@
   <header class="hud hud-top-left">
     <div class="panel">
       <h1>Zürich · Altstadt</h1>
-      <p class="subtitle">three.js · WebGPU · TSL · <span id="hud-fps">60</span> fps</p>
+      <p class="subtitle">three.js · WebGPU · TSL · <span id="hud-fps">60</span> fps · <a id="zh-version" data-gg-release-notes href="./CHANGELOG.md"></a></p>
     </div>
   </header>
 
@@ -149,5 +151,9 @@
     © OpenStreetMap contributors (ODbL) · ©swisstopo · GWR © BFS ·
     Mapillary, CC BY-SA 4.0 · Demo-Code MIT © Mr.doob
   </p>
+
+  <script>
+    document.getElementById('zh-version').textContent = 'v' + window.GAME_VERSION;
+  </script>
 </body>
 </html>
