@@ -236,6 +236,11 @@ const en = {
   tutResultTitle: 'Tutorial done',
   tutResultNext: 'Next: Viewpoints or Cruise',
   tutPause: 'End tutorial',
+  /* #1969 „Zeitreise": the one main-menu item for both time trips */
+  timeTravel: 'Time travel',
+  era1952: '1952',
+  futureShort: 'Future',
+  eraIntro: 'Free driving through Sisseln as it was in 1952. Ctrl+Y or Esc → Main menu brings you back to today.',
   /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
@@ -1318,6 +1323,11 @@ const de = {
   tutResultTitle: 'Tutorial geschafft',
   tutResultNext: 'Weiter: Aussichtspunkte oder Herumfahren',
   tutPause: 'Tutorial beenden',
+  /* #1969 „Zeitreise": der eine Menüpunkt für beide Zeitreisen */
+  timeTravel: 'Zeitreise',
+  era1952: '1952',
+  futureShort: 'Zukunft',
+  eraIntro: 'Freie Fahrt durch Sisseln wie 1952. Ctrl+Y oder Esc → Menü bringt Dich zurück in die Gegenwart.',
   /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
