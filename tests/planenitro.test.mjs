@@ -39,3 +39,28 @@ test('hudTank: while flying the row is not shown, whatever the tanks say; on the
   assert.deepEqual(hudTank(false, p, true, c), { shown: true, level: 0.9, locked: false });
   assert.equal(hudTank(false, p, false, c).shown, false);
 });
+
+test('planeBoost + boostCfg: ten seconds of held N never lets go of the 1.5x thrust (#1948)', () => {
+  let boosted = planeStart({ x: 0, z: 0, th: 0 }, 0, PLANE), plain = boosted;
+  for (let i = 0; i < 10 * 60; i++) {
+    boosted = stepPlane(boosted, FULL, DT, 0, boostCfg(PLANE, planeBoost(true)));
+    plain = stepPlane(plain, FULL, DT, 0, boostCfg(PLANE, planeBoost(false)));
+    if (i % 60 === 59) assert.ok(boosted.v >= plain.v, `second ${(i + 1) / 60}: ${boosted.v} < ${plain.v}`);
+  }
+  assert.ok(boosted.v > plain.v, 'after 10 s the boosted plane is still ahead');
+  assert.equal(boostCfg(PLANE, planeBoost(false)), PLANE, 'letting go is the plain config again');
+});
+
+test('planeBoost: truthy and falsy key states, undefined when the key was never pressed (#1948)', () => {
+  assert.equal(planeBoost(undefined), false);
+  assert.equal(planeBoost(1), true);
+  assert.equal(planeBoost(0), false);
+});
+
+test('hudTank: flying hides the row for any tank state, null, empty or locked; landing brings the car row back (#1948)', () => {
+  const hidden = { shown: false, level: 0, locked: false }, car = { level: 0.25, locked: true };
+  for (const planeTank of [null, undefined, { level: 0, locked: true }, { level: 1, locked: false }])
+    for (const carApplies of [true, false]) assert.deepEqual(hudTank(true, planeTank, carApplies, car), hidden);
+  assert.deepEqual(hudTank(false, null, true, car), { shown: true, level: 0.25, locked: true });
+  assert.deepEqual(hudTank(false, null, false, car), hidden);
+});
