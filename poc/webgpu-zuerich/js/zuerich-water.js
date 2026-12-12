@@ -7,6 +7,7 @@ import { bedDepth } from '../../../underwater.js';
 import { pointInRing } from './zuerich-geom.js';
 
 const TOUCH = 1;          // m: two pieces of one named water whose outlines come this close are one water
+const LEVEL_STEP = 0.75;  // m: touching pieces of one water further apart than this from the group's first piece keep their own level (#1865)
 const SHORE_DEPTH = 0.4;  // m: the bed lies at least this far under the surface, even at the shore (the mesh is coarser than the bank)
 const ROAD_KEEP = 0.5;    // m past a road's half width the ground is left as it is
 
@@ -45,7 +46,13 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-// The pieces of one named water that touch each other, as groups of indices.
+// A piece belongs to the group seeded by `seed` only while it touches the chain and lies within one step of the seed's level.
+const joinsGroup = (items, seed, member, j) =>
+  items[j].body.name === items[seed].body.name
+  && Math.abs(items[j].body.level - items[seed].body.level) <= LEVEL_STEP
+  && outlinesTouch(items[member], items[j]);
+
+// The pieces of one named water that touch each other and lie within one step of the group's first piece, as groups of indices.
 function touchingGroups(items) {
   const groups = [];
   const seen = new Set();
@@ -55,7 +62,7 @@ function touchingGroups(items) {
     seen.add(i);
     for (let k = 0; k < group.length; k++) {
       for (let j = 0; j < items.length; j++) {
-        if (seen.has(j) || items[j].body.name !== items[i].body.name || !outlinesTouch(items[group[k]], items[j])) continue;
+        if (seen.has(j) || !joinsGroup(items, i, group[k], j)) continue;
         seen.add(j);
         group.push(j);
       }
@@ -67,7 +74,9 @@ function touchingGroups(items) {
 
 /**
  * The world cuts a river into 500 m tiles, each with its own level read off the terrain (the Limmat: 6.64 to 7.15 m), so the
- * surface stepped at every tile edge. Touching pieces of one named water get one level, the median of theirs. Returns copies.
+ * surface stepped at every tile edge. Touching pieces of one named water get the median level of their reach: one level per flat
+ * reach, with a step where the river falls more than LEVEL_STEP, as the game draws each chunk at its own level (game.js:1127).
+ * Returns copies.
  */
 export function levelWaterBodies(water) {
   const items = water.map((body) => ({ body, box: boxOf(body.rings) }));

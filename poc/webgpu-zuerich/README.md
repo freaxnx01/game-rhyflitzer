@@ -94,7 +94,10 @@ The terrain over the Limmat and the lake is the water surface itself (swissALTI3
 off it, so without more the ground showed through the water. As in the game, the ground inside each water outline is lowered to a
 bed under the surface (`js/zuerich-water.js`, the game's `bedDepth`: 0.3 m per metre from the shore, at most 6 m, here at least
 0.4 m), except under ground roads and houses that reach into the outline. The world cuts the Limmat into 500 m tiles with levels
-from 6.64 to 7.15 m; touching pieces of one named water share the median level, so the river has no steps. The water outline is a
+from 6.64 to 7.15 m; touching pieces of one named water whose levels lie within 0.75 m of each other share their median level, so
+a flat reach has no steps. Where a river falls more than that (the Limmat below the Letten weir, the Sihl) its surface steps
+there instead of lying metres off its banks: with one median for all 22 Limmat pieces, from the lake to Werdhölzli, the Altstadt
+reach was drawn 2.5 m under the lake it flows out of and the bank poked through the water (#1865). The water outline is a
 wall for the car only while no part of it stands on a deck or a ground road. Area water that OSM maps as piped or covered
 (`tunnel`, `covered=yes`, `location=underground|indoor`; in this frame only the Sihl under the Hauptbahnhof) is left out by the
 pipeline, so the track field over it is neither carved to a river bed nor drawn as a river, and the Sihl north and south of the

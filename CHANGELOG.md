@@ -58,6 +58,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-12 12:39` **Zürich PoC**: the **Limmat** in the Altstadt lies at its real **level** again, the bank no longer pokes through (after the next re-tile).
 - `2026-12-12 10:21` **Zürich PoC**: in the shade of the narrow Niederdorfstrasse the **road** is dark **asphalt** again instead of blue: the sunlit house fronts now throw their warm light back down onto the carriageway, as they do in a real alley.
 - `2026-12-11 22:12` **Zürich PoC**: the **Sihl** runs in its culvert under the **Hauptbahnhof** again instead of flooding the track field — no river band across the tracks, no water pits between the beds (after the next world rebuild).
 - `2026-12-11 22:02` **Zürich PoC**: the **Lindenhofstrasse** bridge in the old town now comes down to the street at its end instead of breaking off **4 m above** it, and so does the deck at the Kalkbreitestrasse.

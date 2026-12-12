@@ -197,10 +197,13 @@ test('tracks that meet have one height where they meet', () => {
 });
 
 // #1589: under the HB field the Sihl runs in a culvert, so the pipeline leaves it out of the water and no drawn track of the
-// fixture crosses water any more. The seat over water is checked on a second slice with that body (OSM w182078377's outline,
-// level 9.12) laid back in by hand: the real track polylines of the field, with a river across them.
+// fixture crosses water any more. The seat over water is checked on a second slice with that body (OSM w182078377's outline)
+// laid back in by hand: the real track polylines of the field, with a river across them.
+// #1865: the stand-in carries the level of the open Sihl piece it touches on the south bank (5.03), not its own 9.12 — that was
+// read off the station deck over the culvert, not off water. Levelling it with the open river (where it got the Sihl's median,
+// 5.515) now stops at the 0.75 m step, so a stand-in at 9.12 would stand 4 m over the water it is meant to be.
 const SIHL_UNDER_HB = {
-  kind: 'water', name: 'Sihl', level: 9.12,
+  kind: 'water', name: 'Sihl', level: 5.03,
   rings: [[[-418.8, -652.9], [-399.2, -645.3], [-389.1, -638.3], [-386.2, -645.3], [-380.0, -657.9], [-370.2, -679.7],
     [-363.3, -696.9], [-318.0, -815.6], [-329.9, -820.3], [-347.7, -830.3], [-366.5, -840.7], [-372.9, -847.5],
     [-376.2, -850.9], [-380.1, -840.6], [-387.1, -822.3], [-423.4, -727.7], [-431.2, -708.2], [-439.5, -689.0],
