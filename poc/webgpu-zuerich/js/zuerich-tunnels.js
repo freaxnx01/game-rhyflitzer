@@ -10,12 +10,14 @@ export const WALL_THICK = 0.6;   // m: the collision wall just outside the carri
 export const MOUTH = 3;          // m the floor reaches out of a portal
 
 const CELL = 32;            // m: cell size of the segment and wall grids
+const CUT_SPAN = 1e6;       // a cell (i, j) of the terrain cut's own index as one number: i * CUT_SPAN + j
 const WALL_CHUNK = 4;       // m: wall pieces are this long, so the piece inside a twin tube can be left out on its own
 const SHARE_STEP = 2;       // m between the samples undergroundShare counts
 const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and still count as inside it
 const PARALLEL = 0.9;       // |cos| between a polyline and a tunnel axis that still counts as running along it
 
 const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
+const cutKey = (x, z) => Math.floor(x / CELL) * CUT_SPAN + Math.floor(z / CELL);
 
 function arcLengths(line) {
   const lengths = [0];
@@ -71,6 +73,27 @@ function segmentGrid(tubes) {
     }
   }
   return grid;
+}
+
+/**
+ * The cells a tube's footprint touches, as the numeric keys cutKey makes: the terrain mesh asks cutsTerrain for every one of a
+ * tile's 40'000 triangles, and nearly all of them lie nowhere near a tunnel. A key missing from this set spares such a triangle
+ * the segment grid's query, which costs a Set and a string key per call.
+ */
+function cutCells(tubes) {
+  const cells = new Set();
+  for (const tube of tubes) {
+    for (let i = 1; i < tube.line.length; i++) {
+      const [ax, az] = tube.line[i - 1];
+      const [bx, bz] = tube.line[i];
+      const from = (lo, hi) => Math.floor((Math.min(lo, hi) - tube.hw) / CELL);
+      const to = (lo, hi) => Math.floor((Math.max(lo, hi) + tube.hw) / CELL);
+      for (let ci = from(ax, bx); ci <= to(ax, bx); ci++) {
+        for (let cj = from(az, bz); cj <= to(az, bz); cj++) cells.add(ci * CUT_SPAN + cj);
+      }
+    }
+  }
+  return cells;
 }
 
 // Where (x, z) lies on an axis segment: `gap` from the axis, `s` along the tunnel, the `floor` and the signed `edge` offset
@@ -186,6 +209,7 @@ function samples(pts, step) {
 export function createTunnelIndex(tunnels = []) {
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepareTube);
   const grid = segmentGrid(tubes);
+  const cut = cutCells(tubes);
   const insideTwin = (x, z, own) => hitsAt(grid, x, z).some(
     (hit) => hit.tube !== own && hit.tunnel.name && hit.tunnel.name === own.tunnel.name);
   const wallGrid = makeGrid(CELL);
@@ -229,7 +253,8 @@ export function createTunnelIndex(tunnels = []) {
     inTube: (x, z, y) => floorAt(x, z, y) !== null,
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
       .filter((wall) => y >= wall.floor - BELOW && y <= wall.floor + CEILING.road).map((wall) => wall.ring),
-    cutsTerrain: (x, z, terrainY) => hitsAt(grid, x, z).some((hit) => terrainY < hit.floor + hit.tube.ceiling + COVER),
+    cutsTerrain: (x, z, terrainY) => cut.has(cutKey(x, z))
+      && hitsAt(grid, x, z).some((hit) => terrainY < hit.floor + hit.tube.ceiling + COVER),
     undergroundShare(pts, kind) {
       const points = samples(pts, SHARE_STEP);
       if (points.length === 0) return 0;
