@@ -6711,7 +6711,7 @@ function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the outsi
   if (v.eye) { const [ex, ey, ez] = TRAIN.mesh.userData.cab; camPos.set(P.x + fx * ex + rx * ez, P.y + ey, P.z + fz * ex + rz * ez); camera.position.copy(camPos); camera.lookAt(P.x + fx * 60 * s + rx * ez, P.y + ey - 0.6, P.z + fz * 60 * s + rz * ez); return; }
   const sway = v.drone ? ((CAM.t += dt), droneSway(CAM.t)) : { side: 0, up: 0 };   // #93: the drone's own clock, so the hover freezes with the pause
   const tg = trainViewTarget({ x: P.x, y: P.y, z: P.z, th: P.th }, v, s, sway);
-  const target = new THREE.Vector3(tg.eye[0], Math.max(tg.eye[1], groundH(tg.eye[0], tg.eye[2], tg.eye[1]) + 1.2), tg.eye[2]);
+  const target = new THREE.Vector3(tg.eye[0], Math.max(tg.eye[1], WV.groundAt(tg.eye[0], tg.eye[2], tg.eye[1]) + 1.2), tg.eye[2]);
   if (jump) camPos.copy(target); else camPos.lerp(target, 1 - Math.exp(-v.rate * dt)); camera.position.copy(camPos);
   const aim = new THREE.Vector3(tg.at[0], tg.at[1], tg.at[2]);
   if (!v.drone) { camera.lookAt(aim); return; }
