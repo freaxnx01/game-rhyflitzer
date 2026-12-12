@@ -5,7 +5,10 @@ export const RPM_RATE = { up: 12000, down: 20000 };   // rpm per second the hear
 export const ROTOR = { rate: 5.5, ratePerKmh: 0.012, gain: 1.2, cutoff: 260, hoverLoad: 0.45, ratePerLoad: 1.5, gainPerLoad: 0.5 };   // #10 helicopter: blade thump (Hz), lowpassed noise. #731: the thump follows the engine load (slop-newyork js/audio-sources.js): 0.45 = hover
 // #1678 propeller: the Super Cub's flat-four drone (Hz) and the blade beat (Hz), both rising with the throttle
 // #1867: while the nitro boost runs, the drone is louder (x boostGain) and higher (+ boostF0 Hz)
-export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02, boostGain: 1.6, boostF0: 12 };
+// #1889: like a real fixed-pitch prop, the climb moves the voice too -- labouring lower and louder uphill, winding up higher
+// with a wind rush downhill. climbDead..climbFull (m/s) is the vertical-speed ramp, vyTau the smoothing of the speed itself.
+export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02, boostGain: 1.6, boostF0: 12,
+  climbDead: 0.5, climbFull: 8, climbPitch: 0.12, climbGain: 0.25, sinkPitch: 0.18, sinkWash: 0.06, washCut: 500, sinkWashCut: 1400, vyTau: 0.4 };
 // #462: the steam loco's whistle, two bright tones through playHorn
 export const WHISTLE = { notes: [622, 740], dur: 1.4, gain: 0.2, band: 1600, wave: 'sawtooth' };
 
@@ -95,6 +98,19 @@ export function propMix(input) {
   const th = clamp(input.throttle ?? 0, 0, 1), boost = !!input.boost;   // #1867: the nitro boost on top of the throttle curve
   return { f0: PROP.f0Idle + PROP.f0PerThrottle * th + (boost ? PROP.boostF0 : 0), beat: PROP.beatIdle + PROP.beatPerThrottle * th,
     gain: (PROP.gainIdle + PROP.gainPerThrottle * th) * (boost ? PROP.boostGain : 1), cutoff: PROP.cutoff };
+}
+
+// #1889: the heard vertical speed, eased toward the plane's own vy over PROP.vyTau so the tone does not jitter frame to frame
+export function smoothVy(prev, vy, dt) {
+  if (!(dt > 0)) return prev;
+  return prev + (vy - prev) * (1 - Math.exp(-dt / PROP.vyTau));
+}
+
+// #1889: what the climb does to the prop voice -- a climb drops the pitch and lifts the level, a sink raises the pitch and opens the wash
+export function climbVoice(vy) {
+  const span = PROP.climbFull - PROP.climbDead;
+  const climb = clamp((vy - PROP.climbDead) / span, 0, 1), sink = clamp((-vy - PROP.climbDead) / span, 0, 1);
+  return { pitch: 1 - PROP.climbPitch * climb + PROP.sinkPitch * sink, gain: 1 + PROP.climbGain * climb, wash: PROP.wash + PROP.sinkWash * sink };
 }
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -305,6 +305,44 @@ test('propMix: the boost raises the level and the pitch, and only for a live pla
   assert.equal(propMix(IN({ fly: true, throttle: 1, boost: true })).gain, 0);                    // the heli has no prop voice
   assert.equal(propMix(IN({ plane: true, fly: true, throttle: 1, boost: true, dead: true })).gain, 0);
   assert.deepEqual(plain, propMix(IN({ plane: true, fly: true, throttle: 1, boost: false })));   // without the boost nothing moves
+});
+
+// #1889: the prop follows the climb -- labouring in a climb, winding up in a sink
+test('climbVoice: level flight and the dead zone sound as today -- #1889', () => {
+  assert.deepEqual(climbVoice(0), { pitch: 1, gain: 1, wash: PROP.wash });
+  assert.deepEqual(climbVoice(0.4), { pitch: 1, gain: 1, wash: PROP.wash });
+  assert.deepEqual(climbVoice(-0.4), { pitch: 1, gain: 1, wash: PROP.wash });
+});
+
+test('climbVoice: a climb drops the tone and lifts the level -- #1889', () => {
+  const full = climbVoice(PROP.climbFull);
+  assert.equal(full.pitch, 1 - PROP.climbPitch);
+  assert.equal(full.gain, 1 + PROP.climbGain);
+  assert.equal(full.wash, PROP.wash);
+  assert.deepEqual(climbVoice(40), full);   // steeper than the reference climb is clamped to the same
+  const half = climbVoice(4);
+  assert.ok(half.pitch < 1 && half.pitch > full.pitch && half.gain > 1 && half.gain < full.gain);
+});
+
+test('climbVoice: a sink raises the tone and brings in the wind rush -- #1889', () => {
+  const full = climbVoice(-PROP.climbFull);
+  assert.equal(full.pitch, 1 + PROP.sinkPitch);
+  assert.equal(full.gain, 1);   // a sinking prop does not get louder, it gets the rush
+  assert.equal(full.wash, PROP.wash + PROP.sinkWash);
+  assert.deepEqual(climbVoice(-40), full);
+  const half = climbVoice(-4);
+  assert.ok(half.pitch > 1 && half.pitch < full.pitch && half.wash > PROP.wash && half.wash < full.wash);
+});
+
+test('smoothVy: the vertical speed eases in over about vyTau -- #1889', () => {
+  const one = smoothVy(0, 10, 0.016);
+  assert.ok(one > 0 && one < 10 && one < 1);   // one frame moves only a little way
+  let v = 0;
+  for (let i = 0; i < 125; i++) v = smoothVy(v, 10, 0.016);   // 2 s of frames
+  assert.ok(Math.abs(v - 10) < 0.1, v);
+  assert.equal(smoothVy(3, 10, 0), 3);        // a stopped clock holds the last value
+  assert.equal(smoothVy(3, 10, -1), 3);
+  assert.ok(smoothVy(0, 10, 100) <= 10);      // a long stall does not overshoot
 });
 
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
