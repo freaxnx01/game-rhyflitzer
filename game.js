@@ -6640,28 +6640,29 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
   camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 5), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
 // #1430: the plane flies with the heli's chase cam. #1629: its own close chase cam (PLANE_CAM), 10 m back and 3 m up.
 // #1676: C cycles PLANE_VIEWS -- chase, near and drone are heli-style chase cams with their own PLANE_CAMS config, the
-// cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the exterior model for the cabin.
+// cockpit sits on the pilot's seat and the side view hangs off the left wing; the cockpit swaps the hull around the eye for the cabin.
 // #1675: s = -1 while B is held -- the chase cam in front of the plane looking back (and the side view from the right), snapped
-// on the frame B changes so it never swings through it
+// on the frame B changes so it never swings through it; #1952: from the seat it turns the eye to the tail
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
   $('planeplate').classList.toggle('cockpit', !!v.eye);   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
-  if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
+  if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
   if (v.k === 'side') { planeSideCamera(dt, s, snap); return; }
   const cfg = PLANE_CAMS[v.k], th = chaseHeading(P.th, s < 0);
   if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
   const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
   camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
-// #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub
-function planeEyeCamera() {
+// #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
+// #1952: s = -1 (B held) looks straight back along the fuselage at the tail
+function planeEyeCamera(s) {
   const g = PLANE.group; g.updateMatrixWorld(true);
   const eye = g.localToWorld(new THREE.Vector3(CUB_EYE.x, CUB_EYE.y, CUB_EYE.z));
   camPos.copy(eye); camera.position.copy(camPos);
   camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
-  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40, CUB_EYE.y, CUB_EYE.z));
+  const at = g.localToWorld(new THREE.Vector3(CUB_EYE.x + 40 * s, CUB_EYE.y, CUB_EYE.z));
   camera.lookAt(at); }
 // #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
 function planeSideCamera(dt, s, snap) {
@@ -8956,6 +8957,7 @@ window.__mm.plane = () => {
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled,
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: PLANE_STAND.x, z: PLANE_STAND.z }, shown, drawCalls: calls, car: PLANE.car,
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    parts: g ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups)
     gauges: g ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too

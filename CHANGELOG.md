@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
+  - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the plane is now whole when you **look around**: the **rear fuselage**, fin and tailplane lie behind the seat, the **wing struts** run down to the fuselage, the wing out to its tip, and <kbd>B</kbd> looks back from the seat.
+
 - `2026-12-12 15:55` Der **Propeller** der Super Cub klingt jetzt wie ein echter: im **Steigflug** wird der Ton tiefer und lauter, im **Sinkflug** höher, mit leisem **Fahrtwind** dazu.
   - en: The Super Cub's **propeller** now sounds like a real one: **climbing**, the tone drops and gets louder; **sinking**, it rises, with a soft **wind rush** on top.
 
