@@ -2,11 +2,14 @@
 // Units m, m/s, rad. Same frame as the car and the heli: x east, z south, th = heading (0 = +x; D makes it grow).
 // Playful, not a simulator: a stall noses down and recovers by itself, the wings level themselves when the keys are let go.
 // Spec: docs/superpowers/specs/2026-12-08-super-cub-flight-design.md
+// #1868: docs/superpowers/specs/2026-12-11-plane-road-landing-design.md -- landing on roads, obstacles that damage
+import { impactStrength } from './impact.js';
+import { impactDamage } from './wreck.js';
 export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4, brake: 5, vRotate: 18, vLiftAuto: 23,
   vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
   rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-  reachCar: 12, reachFoot: 5 };
+  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5 };   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
 export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
@@ -100,6 +103,25 @@ export function onStrip(x, z, cfg = PLANE) {
   return Math.abs(f.cross) <= cfg.landHalfWidth && f.along >= -cfg.overrun && f.along <= f.len + cfg.overrun;
 }
 
+// #1868: every road is a strip too; the wider it is, the more off its direction a touchdown may be
+export const ROAD_LAND = { headBase: 0.05, headPerM: 0.015, headMin: 0.08, headMax: 0.35, reach: 2 };
+export const headTol = (w, cfg = ROAD_LAND) => clamp(cfg.headBase + cfg.headPerM * w, cfg.headMin, cfg.headMax);
+
+// segs: road-grid entries { r: { pts, w, layer }, i } -- the first one the plane's centre is on, aligned within headTol, else null
+export function onRoad(segs, x, z, th, cfg = ROAD_LAND) {
+  for (const sg of segs) {
+    const { r, i } = sg;
+    if (r.layer < 0) continue;   // a tunnel: the plane's ground is what a ray from the sky hits, never a tunnel road
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], len = Math.hypot(bx - ax, bz - az);
+    if (!len) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, along = (x - ax) * ux + (z - az) * uz;
+    if (along < 0 || along > len) continue;
+    if (Math.abs(-(x - ax) * uz + (z - az) * ux) > r.w / 2) continue;
+    if (Math.acos(Math.min(1, Math.abs(Math.cos(th) * ux + Math.sin(th) * uz))) <= headTol(r.w, cfg)) return sg;
+  }
+  return null;
+}
+
 const KEEP_STRIP = 5, KEEP_STAND = 12;
 // trees and props keep off the drawn strip (+5 m) and the stand (12 m); pad is the prop's own radius
 export function inRunwayKeep(x, z, pad = 0) {
@@ -121,15 +143,25 @@ export function touchdown(s, strip, cfg = PLANE) {
   return s.vy < -cfg.softSink ? 'hard' : 'landed';
 }
 
-// inside any non-bridge box footprint (+ hitMargin) and below its top; boxes as the OBB grid's { x, z, hw, hd, c, s, h }
-export function planeHits(boxes, x, z, y, cfg = PLANE) {
+// #1868: a bridge box is its parapet, solid from the deck (y0) up to railTop over it; any other box from the ground to its top
+const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 && y <= o.y0 + cfg.railTop : y < o.h;
+
+// the first box the plane is inside (footprint + hitMargin, and solid at its height), else null;
+// boxes as the OBB grid's { x, z, hw, hd, c, s, h }
+export function planeHitBox(boxes, x, z, y, cfg = PLANE) {
   for (const o of boxes) {
-    if (o.bridge || o.off || y >= o.h) continue;
+    if (o.off || !solidAt(o, y, cfg)) continue;
     const dx = x - o.x, dz = z - o.z, lx = dx * o.c + dz * o.s, lz = -dx * o.s + dz * o.c;
-    if (Math.abs(lx) <= o.hw + cfg.hitMargin && Math.abs(lz) <= o.hd + cfg.hitMargin) return true;
+    if (Math.abs(lx) <= o.hw + cfg.hitMargin && Math.abs(lz) <= o.hd + cfg.hitMargin) return o;
   }
-  return false;
+  return null;
 }
+
+// #1868: what a hit costs -- on the ground any obstacle only damages, in the air the road's own ones do
+// (buses, bridge parapets, lamps and hydrants); flying into anything else is still a crash
+export const hitOutcome = (o, ground) => (ground || o.postauto || o.bridge || o.prop ? 'damage' : 'crash');
+// one hit, by the car's formula (wreck.js), with the plane's speed as the closing speed
+export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg.mass);
 
 // car-only keys that do nothing in the plane (lights, nitro, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
 // B looks back (#1675), C cycles the plane's own camera views (#1676)

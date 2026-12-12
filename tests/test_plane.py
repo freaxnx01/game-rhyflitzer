@@ -273,10 +273,56 @@ def test_c_cycles_the_plane_views_and_the_cockpit_hides_the_exterior(server):
         out, after = plane(page), page.evaluate("() => window.__mm.cam()")
         b.close()
     assert inside["view"] == "cockpit" and inside["cockpit"] is True, inside
-    assert inside["drawCalls"] == 2, inside                     # the cabin and the propeller, no exterior
+    assert inside["drawCalls"] == 7, inside                     # #1866: the cabin, its skylight pane, four needles and the propeller, no exterior
     assert math.hypot(eye["d"][0], eye["d"][2]) < 2 and 0 < eye["d"][1] < 3, eye   # the eye sits in the cabin, not behind the plane
     assert abs(banked[1]) < 0.95, banked                        # the horizon tilts with the bank
     assert out["on"] is False and out["cockpit"] is False, out
     assert after["up"] == [0, 1, 0], after
     assert after["view"] == car_view, after                     # the car kept the view it was parked in
+    assert errors == []
+
+
+@needs_world
+def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
+    """#1866: in the cockpit the cream panel stays in the bottom third, the windshield's top rail sits in the upper half
+    with the skylight above it, the cowl ends just under the horizon, and the four needles follow speed, rpm and heading."""
+    errors = []
+    step = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        for _ in range(2):                     # chase -> near -> cockpit
+            page.keyboard.press("KeyC")
+            page.evaluate(step, 2)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=120, th=HEADING_07, v=25)
+        plane_sim(page, 0.05)              # a few steps so the needles read the pose; level, throttle closed
+        page.evaluate(step, 2)
+        cam = page.evaluate("() => window.__mm.cam()")
+        ndc = page.evaluate("() => window.__mm.cockpitNdc()")
+        g1 = plane(page)["gauges"]
+        plane_pose(page, x=x, z=z, agl=120, th=HEADING_07 + 1.0, v=40)
+        plane_sim(page, 1, ["KeyW"])       # faster, turned a radian, the throttle open
+        page.evaluate(step, 2)
+        g2 = plane(page)["gauges"]
+        page.keyboard.press("KeyC")            # on to the drone view: the near plane goes back out
+        page.evaluate(step, 2)
+        near_out = page.evaluate("() => window.__mm.cam().near")
+        page.keyboard.press("Shift+KeyC")      # back into the cockpit, then out of the plane altogether
+        page.evaluate(step, 2)
+        plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
+        page.keyboard.press("KeyE")
+        page.evaluate(step, 2)
+        near_car = page.evaluate("() => window.__mm.cam().near")
+        b.close()
+    assert cam["near"] == 0.2, cam
+    assert ndc["panelTop"] < -0.35, ndc                         # the panel keeps to the bottom third
+    assert 0.4 < ndc["topRail"] < 0.75, ndc                     # the top rail in the upper half, skylight above it
+    assert -0.35 < ndc["cowlEnd"] < -0.1, ndc                   # the nose ends just under the horizon
+    assert set(g1) == {"airspeed", "altitude", "rpm", "compass"}, g1
+    assert g2["airspeed"] > g1["airspeed"] + 10, (g1, g2)
+    assert g2["compass"] != g1["compass"], (g1, g2)
+    assert g2["rpm"] > g1["rpm"], (g1, g2)
+    assert near_out == 0.5, near_out
+    assert near_car == 0.5, near_car                            # and back in the car it stays out
     assert errors == []
