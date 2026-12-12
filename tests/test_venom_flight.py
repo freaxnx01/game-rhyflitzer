@@ -65,6 +65,9 @@ def sim_with_nitro(page, secs):
     return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['KeyW', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
 
 
+CAM_STEP = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+
+
 def board_at(page, x, z):
     page.evaluate("([x, z]) => window.__mm.place(x, z, Math.PI / 2)", [x, z])
     wait_frames(page, 2)
@@ -83,6 +86,15 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
         boarded = plane(page)
         display = page.evaluate("() => window.__mm.venom()")
+
+        # C cycles the five views; the seat view hides the exterior, so the jet draws nothing of itself
+        views = []
+        for _ in range(5):
+            page.evaluate(CAM_STEP, 2)
+            views.append({k: plane(page)[k] for k in ("view", "cockpit", "drawCalls")})
+            page.keyboard.press("KeyC")
+        page.evaluate(CAM_STEP, 2)
+        back_to_chase = plane(page)["view"]
 
         # W and Space take it off the strip
         off = plane_sim(page, 10, ["KeyW", "Space"])
@@ -116,6 +128,11 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     nose = math.atan2(RUNWAY_A[1] - RUNWAY_B[1], RUNWAY_A[0] - RUNWAY_B[0])
     assert abs(math.atan2(math.sin(boarded["th"] - nose), math.cos(boarded["th"] - nose))) < 1e-6, boarded["th"]
     assert math.hypot(boarded["x"] - RUNWAY_B[0], boarded["z"] - RUNWAY_B[1]) < 40, boarded
+
+    assert [v["view"] for v in views] == ["chase", "near", "cockpit", "drone", "side"], views
+    assert views[2]["cockpit"] and views[2]["drawCalls"] == 0, views[2]
+    assert views[0]["drawCalls"] == 2 and views[3]["drawCalls"] == 2, views
+    assert back_to_chase == "chase", back_to_chase
 
     assert off["ground"] is False, off
     assert fast["v"] > 150, fast
