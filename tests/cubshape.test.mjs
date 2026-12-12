@@ -2,7 +2,7 @@
 // browser-only), so the look is asserted here on the numbers and the triangle soup; planemesh.js only turns them into geometry.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles, FLAME } from '../cubshape.js';
+import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, splitLoft, HULL_SPLIT, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles, FLAME } from '../cubshape.js';
 import { PLANE, CUB } from '../plane.js';
 
 const channels = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -110,6 +110,37 @@ test('COCKPIT_strutsAndWing_frameTheViewWithoutBlockingIt', () => {
   assert.ok(COCKPIT.wing.x0 < COCKPIT.panel.x0, 'the wing reaches back over the cabin, it does not start in front of the panel');
 });
 
+// #1952: a look sideways sees the whole wing -- the straight part out to where the exterior's tapered tip begins
+test('COCKPIT_wing_reachesTheRealSpan', () => {
+  assert.ok(Math.abs(COCKPIT.wing.z1 + WING.tip - CUB.span / 2) < 1e-9, `the root ends ${COCKPIT.wing.z1} out, the tip takes it to the half span`);
+  assert.equal(COCKPIT.wing.x0, WING.x0); assert.equal(COCKPIT.wing.x1, WING.x1);
+  assert.ok(Math.abs(COCKPIT.wing.y1 - COCKPIT.wing.y0 - WING.t) < 1e-9, 'as thick as the real wing');
+});
+
+// #1952: the roof is closed behind the skylight -- a look back and up met the sky between the rear rail and the wing's trailing edge
+test('COCKPIT_roofAft_closesTheRoofBehindTheSkylight', () => {
+  const r = COCKPIT.roofAft, sky = COCKPIT.skylight;
+  assert.equal(r.x1, sky.x0, "from the skylight's rear rail");
+  assert.equal(r.x0, WING.x0, "back to the wing's trailing edge");
+  assert.equal(r.y0, ROOF);
+  assert.ok(r.w / 2 >= COCKPIT.wing.z0, 'wide enough to meet the wing roots on both sides');
+});
+
+// #1952: the rear deck runs from the cabin's back out to the hull's cut, under the eye line all the way, and meets the rear
+// fuselage exactly where it is cut -- so the eye looks along it to the tail, and the tail's own deck stays under the eye too
+test('COCKPIT_rearDeck_runsUnderTheEyeLineOutToTheRearFuselage', () => {
+  const d = COCKPIT.rearDeck, sec = sectionAt(HULL_SPLIT);
+  assert.equal(d.x0, HULL_SPLIT);
+  assert.ok(d.x1 < CUB_EYE.x - 0.5, "the cabin's rear wall is well behind the eye, outside the near plane");
+  assert.equal(d.top[0], sec.y1, 'as high as the hull where they meet'); assert.equal(d.w[0], 2 * sec.hw, 'and as wide');
+  assert.ok(d.top[1] <= 1.42, "the rear wall stops at the sill line, like the side walls");
+  for (const t of d.top) assert.ok(t < CUB_EYE.y, `the deck ${t} stays under the eye ${CUB_EYE.y}`);
+  for (let x = HULL_SPLIT; x >= -4.8; x -= 0.1) assert.ok(sectionAt(x).y1 < CUB_EYE.y, `the rear fuselage's deck at x ${round3(x)} is under the eye line`);
+  assert.ok(Math.max(...FIN.map(p => p[1])) > CUB_EYE.y + 0.5, 'the fin stands well over it');
+  for (const w of COCKPIT.walls) assert.equal(w.x0, d.x1, 'the side walls end where the rear deck begins');
+  assert.equal(COCKPIT.floor.x0, d.x1, 'so does the floor');
+});
+
 // #1866: a low cream panel well under the eye line -- the old one reached to 1.56, 12 cm under the eye, and filled 40% of the picture
 test('COCKPIT_lowPanel_sitsWellUnderTheEye', () => {
   assert.ok(COCKPIT.coaming.y1 <= 1.42, `the glareshield top ${COCKPIT.coaming.y1}`);
@@ -132,8 +163,8 @@ test('COCKPIT_skylight_isOpenOverTheCabin', () => {
   // #1927: seen from 0.76 m the old 6 cm spar was a grey bar across the top of the windshield
   assert.ok(COCKPIT.sparR <= 0.015, `a spar ${COCKPIT.sparR} thick reads as a bar, not a rib`);
   assert.ok(COCKPIT.sparR < COCKPIT.barR, 'thinner than the frame tubes it crosses');
-  for (const part of [COCKPIT.cowl, COCKPIT.floor, ...COCKPIT.walls, COCKPIT.panel, COCKPIT.coaming]) {
-    const top = Math.max(part.y1 ?? -Infinity, part.topBack ?? -Infinity, part.topFront ?? -Infinity);
+  for (const part of [COCKPIT.cowl, COCKPIT.rearDeck, COCKPIT.floor, ...COCKPIT.walls, COCKPIT.panel, COCKPIT.coaming]) {
+    const top = Math.max(part.y1 ?? -Infinity, ...(part.top ?? []));
     assert.ok(top <= ROOF - 0.1, `a cabin part reaches up to ${top}, into the skylight`);
   }
 });
@@ -141,17 +172,41 @@ test('COCKPIT_skylight_isOpenOverTheCabin', () => {
 // #1866: the nose deck stops under the spinner, so the propeller and the landscape stay in sight
 test('COCKPIT_cowl_endsUnderTheSpinner', () => {
   assert.ok(COCKPIT.cowl.x1 <= CUB.propX, `the cowl ends at ${COCKPIT.cowl.x1}, behind the propeller ${CUB.propX}`);
-  assert.ok(COCKPIT.cowl.topFront < 1.28 + 0.17, 'the spinner shows over the cowl');
-  assert.ok(COCKPIT.cowl.topFront < COCKPIT.cowl.topBack, 'the deck slopes down towards the nose');
-  assert.ok(COCKPIT.cowl.wFront < COCKPIT.cowl.wBack, 'and narrows towards the nose');
+  assert.ok(COCKPIT.cowl.top[1] < 1.28 + 0.17, 'the spinner shows over the cowl');
+  assert.ok(COCKPIT.cowl.top[1] < COCKPIT.cowl.top[0], 'the deck slopes down towards the nose');
+  assert.ok(COCKPIT.cowl.w[1] < COCKPIT.cowl.w[0], 'and narrows towards the nose');
 });
 
 test('COCKPIT_fourGauges_onThePanelFace', () => {
   assert.deepEqual(COCKPIT.gauges.map(g => g.k), ['airspeed', 'altitude', 'rpm', 'compass']);
 });
 
-test('COCKPIT_struts_meetTheLiftedWing', () => {
-  for (const [, b] of COCKPIT.struts) assert.ok(Math.abs(b[1] - (CUB.wingY - 0.08 + ROOF_LIFT)) < 1e-9, `the upper end ${b[1]} meets the lifted wing`);
+// #1952: the exterior's own struts show from the seat; the cockpit adds only a stub on each, carried on along the strut's
+// line from its upper end up to the lifted roof
+test('COCKPIT_struts_areStubsFromTheExteriorStrutsUpToTheLiftedWing', () => {
+  const tops = [-1, 1].flatMap(s => wingStruts(s).map(([, b]) => b));
+  COCKPIT.struts.forEach(([a, b], i) => {
+    const [, top] = [-1, 1].flatMap(s => wingStruts(s))[i], [from] = [-1, 1].flatMap(s => wingStruts(s))[i];
+    assert.deepEqual(a, top.map(v => Math.round(v * 1000) / 1000), 'the stub starts where the exterior strut ends');
+    assert.ok(Math.abs(b[1] - (CUB.wingY - 0.08 + ROOF_LIFT)) < 1e-9, `the upper end ${b[1]} meets the lifted wing`);
+    const d = top.map((v, k) => v - from[k]), e = b.map((v, k) => v - a[k]);
+    for (const k of [0, 2]) assert.ok(Math.abs(e[k] / e[1] - d[k] / d[1]) < 0.01, "the stub keeps the strut's slope");
+    assert.ok(Math.abs(b[2]) < COCKPIT.wing.z1, 'the stub ends under the wing root, not past it');
+  });
+  assert.equal(tops.length, 4);
+});
+
+// #1952: the loft cut at the turtle deck -- no triangle straddles the cut, nothing is lost, the tail cap is behind it
+test('splitLoft_atTheHullSplit_cutsBetweenTrianglesAndLosesNothing', () => {
+  const soup = loftFuselage(), { fore, aft } = splitLoft(soup);
+  assert.equal(fore.position.length + aft.position.length, soup.position.length);
+  assert.equal(fore.color.length + aft.color.length, soup.color.length);
+  for (let i = 0; i < aft.position.length; i += 3) assert.ok(aft.position[i] <= HULL_SPLIT + 1e-9, `aft x ${aft.position[i]}`);
+  for (let i = 0; i < fore.position.length; i += 9) assert.ok(Math.max(fore.position[i], fore.position[i + 3], fore.position[i + 6]) > HULL_SPLIT, 'a fore triangle reaches in front of the cut');
+  assert.ok(aft.position.some((v, i) => i % 3 === 0 && v <= -4.8 + 1e-9), 'the tail cap is in the aft part');
+  assert.ok(fore.position.some((v, i) => i % 3 === 0 && v >= 2 - 1e-9), 'the nose cap is in the fore part');
+  assert.ok(aft.position.length > soup.position.length / 8, 'the rear fuselage is a good part of the hull');
+  assert.ok(HULL_SPLIT < CUB_EYE.x, 'the cut is behind the eye');
 });
 
 // #1866: the needle angles, degrees clockwise from 12 o'clock, pure so the scales can be read off without a browser

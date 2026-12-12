@@ -243,9 +243,9 @@ def test_ctrl_y_hides_the_plane_and_it_cannot_be_boarded(server):
 
 
 @needs_world
-def test_c_cycles_the_plane_views_and_the_cockpit_hides_the_exterior(server):
+def test_c_cycles_the_plane_views_and_the_cockpit_hides_the_hull(server):
     """#1676: C steps chase, near, cockpit, drone, side and wraps, Shift+C goes back; the cockpit sits on the pilot's
-    seat with the exterior hidden and banks with the plane, and leaving puts the Cub and a level horizon back."""
+    seat with the hull round the eye hidden and banks with the plane, and leaving puts the Cub and a level horizon back."""
     errors = []
     step = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
     with sync_playwright() as p:
@@ -278,12 +278,52 @@ def test_c_cycles_the_plane_views_and_the_cockpit_hides_the_exterior(server):
         out, after = plane(page), page.evaluate("() => window.__mm.cam()")
         b.close()
     assert inside["view"] == "cockpit" and inside["cockpit"] is True, inside
-    assert inside["drawCalls"] == 7, inside                     # #1866: the cabin, its skylight pane, four needles and the propeller, no exterior
+    assert inside["drawCalls"] == 10, inside                    # #1866: the cabin, its skylight pane, four needles and the propeller; #1952: plus the airframe (its tail group only), the struts and gear, the wheels
     assert math.hypot(eye["d"][0], eye["d"][2]) < 2 and 0 < eye["d"][1] < 3, eye   # the eye sits in the cabin, not behind the plane
     assert abs(banked[1]) < 0.95, banked                        # the horizon tilts with the bank
     assert out["on"] is False and out["cockpit"] is False, out
     assert after["up"] == [0, 1, 0], after
     assert after["view"] == car_view, after                     # the car kept the view it was parked in
+    assert errors == []
+
+
+@needs_world
+def test_the_cockpit_look_around_keeps_the_tail_and_the_struts(server):
+    """#1952: from the seat only the hull round the eye and the greenhouse are hidden -- the rear fuselage with the tail
+    (the airframe's second draw group), the struts and the gear stay, so a look back or sideways sees a whole Cub; B turns
+    the eye to the tail, and leaving the view puts every part back."""
+    errors = []
+    step = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+    looks_back = "() => { const c = window.__mm.cam(), th = window.__mm.plane().th; return c.look[0] * Math.cos(th) + c.look[2] * Math.sin(th); }"
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        whole = plane(page)["parts"]
+        for _ in range(2):                     # chase -> near -> cockpit
+            page.keyboard.press("KeyC")
+            page.evaluate(step, 2)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=120, th=HEADING_07, v=25)
+        page.evaluate(step, 2)
+        seat = plane(page)
+        ahead = page.evaluate(looks_back)
+        page.keyboard.down("KeyB")
+        page.evaluate(step, 2)
+        back, near = page.evaluate(looks_back), page.evaluate("() => window.__mm.cam().near")
+        page.keyboard.up("KeyB")
+        page.evaluate(step, 2)
+        plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
+        page.keyboard.press("KeyE")
+        page.evaluate(step, 2)
+        out = plane(page)["parts"]
+        b.close()
+    assert whole == {"hull": True, "tail": True, "glass": True, "metal": True, "tyres": True, "prop": True}, whole
+    assert seat["cockpit"] is True, seat
+    assert seat["parts"] == {"hull": False, "tail": True, "glass": False, "metal": True, "tyres": True, "prop": True}, seat["parts"]
+    assert ahead > 0.9, ahead
+    assert back < -0.9, back                                    # B: straight back at the tail
+    assert near == 0.2, near                                    # still the cockpit's near plane, nothing of the cabin cut away
+    assert out == whole, out
     assert errors == []
 
 
@@ -380,4 +420,27 @@ def test_n_boosts_the_cub_from_its_own_tank_with_a_flame(server):
     assert cold["boost"] is False and cold["flame"] is False, cold
     assert out["shown"] == out["on"], out                            # out of the plane the row follows the mode again
     assert out["flame"] is False, out
+    assert errors == []
+
+
+@needs_world
+def test_j_in_the_plane_beams_it_into_the_air_over_the_target(server):
+    """#1945: J while flying keeps the plane flying, 150 m over the target, at cruise, facing it."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        parked = plane(page)["car"]
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("münst")
+        page.keyboard.press("Enter")
+        after = plane(page)
+        flown = page.evaluate("() => window.__mm.planeSim(5)")
+        b.close()
+    assert after["on"] is True and after["ground"] is False, after
+    assert 140 <= after["agl"] <= 160, after
+    assert abs(after["v"] - 28) < 1, after
+    assert flown["on"] is True and flown["ground"] is False and flown["stalled"] is False, flown
+    assert flown["agl"] > 100, flown
+    assert after["car"] == parked
     assert errors == []

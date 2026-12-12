@@ -29,7 +29,7 @@ export const TAILPLANE = { root: [-5.05, -3.95], tip: [-4.9, -4.1], halfSpan: 1.
 export const FLAME = { x: 0.95, y: 0.95, z: 0.42, r: 0.16, len: 1.1 };
 
 // the two wing struts of one side as [from, to] in the model frame (s = -1 the left wing, +1 the right): out of the belly,
-// up under the wing. planemesh.js draws them, the cockpit view (COCKPIT.struts) shows their upper ends beside the cabin.
+// up under the wing. planemesh.js draws them; the cockpit view shows them whole and tops them up (COCKPIT.struts).
 export const wingStruts = (s) => [[[0.3, 0.9, s * 0.36], [0.25, CUB.wingY - 0.08, s * 2.9]],
   [[-0.6, 0.9, s * 0.36], [-0.75, CUB.wingY - 0.08, s * 2.9]]];
 
@@ -37,37 +37,51 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 // #1676: the pilot's eye in the model frame -- on the left seat's centre line, a quarter metre over the deck, looking along +x
 export const CUB_EYE = { x: -0.35, y: 1.68, z: 0 };
-const STRUT_SHOWS_FROM = 1.75;   // the struts are drawn from the door frame's height out to the wing; below that they sit behind the hidden hull
-// the segment of a strut over y, as [from, to]
-const strutAbove = ([a, b], y) => { const t = (y - a[1]) / (b[1] - a[1]); return [a.map((v, i) => lerp(v, b[i], t)), b]; };
-const rounded = ([a, b]) => [a.map(v => Math.round(v * 1000) / 1000), b];
 
-// #1866: the cockpit's own roof. The exterior is hidden in this view, so the cabin may sit higher than the real wing's
+// #1952: where the hull is cut for the cockpit view -- the rear fuselage row, the first whose deck (1.66) is under the eye
+// line. In front of it the hull and the wing wrap the eye and are hidden from the seat; behind it the rear fuselage and
+// the tail are the exterior's own parts, drawn as they are, and the cockpit's rear deck (COCKPIT.rearDeck) runs out to meet them.
+export const HULL_SPLIT = -2.5;
+const SPLIT_SECTION = sectionAt(HULL_SPLIT);
+const CABIN_BACK = -1.0;   // where the cabin floor and walls end and the rear deck begins
+
+// #1866: the cockpit's own roof. The hull is hidden in this view, so the cabin may sit higher than the real wing's
 // underside (1.86): lifted by ROOF_LIFT the windshield's top rail is 18° over the eye line instead of 12°, which leaves
-// the sky open where the old wing box lay as a bar across the picture. The struts' upper ends take the same lift.
+// the sky open where the old wing box lay as a bar across the picture. The struts get a stub of the same lift (COCKPIT.struts).
 export const ROOF_LIFT = 0.1;
 export const ROOF = CUB.wingY - WING.t / 2 + ROOF_LIFT;
-// the lift applied to a strut's upper end so it still meets the lifted wing
-const liftTop = ([a, b]) => [a, [b[0], b[1] + ROOF_LIFT, b[2]]];
+// #1952: the last stretch of a strut, carried on along its own line from the exterior's upper end up to the lifted roof,
+// so the strut the exterior draws still meets the wing it props
+const liftStub = ([a, b]) => { const t = ROOF_LIFT / (b[1] - a[1]); return [b, b.map((v, i) => v + (v - a[i]) * t)]; };
+const rounded = (line) => line.map(p => p.map(v => Math.round(v * 1000) / 1000));
 // a z range on side s (-1 left, +1 right), ordered low to high whichever side it is on
 const across = (s, near, far) => ({ z0: Math.min(s * near, s * far), z1: Math.max(s * near, s * far) });
 
 // #1866: the cockpit view's own colours. The panel is cream so the black dials and the yellow frame read apart from it.
 export const COCKPIT_PAINT = { panel: 0xe6d9b4, dark: 0x2b2a26, fabric: 0xcdb97a, rib: 0xb07f0a, spar: 0xb07f0a, dial: 0x15161a, tick: 0xf4f4f0, needle: 0xf4f4f0, north: 0xe0322d, glass: 0x9fc3d6 };   // #1927: rib and spar a deep gold -- opaque against the sun-lit fabric (skylit, planemesh.js), the spar fabric-covered like the ribs
 
-// what the cockpit view draws around the eye (the exterior model is hidden while it is on): the low cream panel with its
-// four gauges and the black glareshield ahead, the yellow nose deck out to the spinner, the cabin floor, its fabric walls
-// and its frame bars, and overhead the skylight with the spars, the wing roots and their ribs. Boxes as x, y ranges with
-// either a width w across the centre line or a z range; bars as [from, to] point pairs.
+// what the cockpit view draws around the eye (the hull, its wing and the greenhouse are hidden while it is on; the rear
+// fuselage, the tail, the struts and the gear stay, #1952): the low cream panel with its four gauges and the black
+// glareshield ahead, the yellow nose deck out to the spinner, the cabin floor, its fabric walls, the yellow rear deck out
+// to the rear fuselage and the frame bars, and overhead the skylight with the spars, the wing with its ribs. Boxes as x, y
+// ranges with either a width w across the centre line or a z range; bars as [from, to] point pairs.
 export const COCKPIT = {
   panel: { x0: 0.75, x1: 0.95, y0: 0.9, y1: 1.38, w: 0.76 },   // the face at x0 looks at the pilot; its top is 15° under the eye line
   coaming: { x0: 0.55, x1: 1.0, y0: 1.38, y1: 1.42, w: 0.8 },   // the glareshield, the highest point of the panel
-  // the nose deck in place of the hidden hull: down and in towards the nose, stopping under the spinner
-  cowl: { x0: 1.0, x1: 2.0, y0: 0.98, topBack: 1.42, topFront: 1.36, wBack: 0.76, wFront: 0.6 },
-  floor: { x0: -1.0, x1: 0.75, y0: 0.88, y1: 0.9, w: 0.76 },
-  walls: [-1, 1].map(s => ({ x0: -1.0, x1: 0.75, y0: 0.9, y1: 1.42, ...across(s, 0.37, 0.39) })),   // the fabric sides, seen when looking around
-  // one root per side, mirrored by planemesh.js: the centre over the cabin stays open, that is the skylight
-  wing: { x0: WING.x0, x1: WING.x1, y0: ROOF, y1: ROOF + WING.t, z0: 0.4, z1: 2.9 },
+  // the nose deck in place of the hidden hull: down and in towards the nose, stopping under the spinner. A deck is a box
+  // whose top and width are given at its x0 end and at its x1 end
+  cowl: { x0: 1.0, x1: 2.0, y0: 0.98, top: [1.42, 1.36], w: [0.76, 0.6] },
+  floor: { x0: CABIN_BACK, x1: 0.75, y0: 0.88, y1: 0.9, w: 0.76 },
+  walls: [-1, 1].map(s => ({ x0: CABIN_BACK, x1: 0.75, y0: 0.9, y1: 1.42, ...across(s, 0.37, 0.39) })),   // the fabric sides, seen when looking around
+  // #1952: the rear deck behind the cabin, in place of the hidden turtle deck: its front face is the cabin's rear wall up to
+  // the sill line, from there it rises to meet the rear fuselage at the cut. The real turtle deck (1.78 at x -1) stands over
+  // the eye line and would wall the tail off; this one stays under it, so the eye looks along the deck to the fin and the
+  // tailplane -- the same licence as the low nose deck and ROOF_LIFT
+  rearDeck: { x0: HULL_SPLIT, x1: CABIN_BACK, y0: 0.86, top: [SPLIT_SECTION.y1, 1.42], w: [2 * SPLIT_SECTION.hw, 0.78] },
+  // one wing per side, mirrored by planemesh.js, with the exterior's tapered tip beyond z1: the centre over the cabin
+  // stays open, that is the skylight; #1952: out to the real span, so a look sideways sees the whole wing, not a stub
+  wing: { x0: WING.x0, x1: WING.x1, y0: ROOF, y1: ROOF + WING.t, z0: 0.4, z1: CUB.span / 2 - WING.tip },
+  roofAft: { x0: WING.x0, x1: -0.7, y0: ROOF, y1: ROOF + WING.t, w: 0.8 },   // #1952: closes the roof between the skylight's rear rail and the wing's trailing edge
   ribs: [-1, 1].flatMap(s => [0.4, 0.7, 1.0, 1.3, 1.6, 1.9].map(z => ({ x0: -1.05, x1: 0.45, y0: ROOF - 0.014, y1: ROOF, z: s * z, w: 0.02 }))),
   spars: [0.35, -0.6].map(x => [[x, ROOF + 0.02, -0.42], [x, ROOF + 0.02, 0.42]]),   // front and rear, on top of the roof, seen through the pane
   sparR: 0.012,   // #1927: at r 0.03 the front spar, 0.76 m from the eye, was a bar as thick as the windshield's top rail twice over
@@ -84,7 +98,7 @@ export const COCKPIT = {
     [[0.5, ROOF, -0.38], [0.5, ROOF, 0.38]],                // the windshield's top rail, across the cabin
     [[-0.7, ROOF, -0.38], [-0.7, ROOF, 0.38]],              // the skylight's rear rail
   ],
-  struts: [-1, 1].flatMap(s => wingStruts(s).map(line => liftTop(rounded(strutAbove(line, STRUT_SHOWS_FROM))))),
+  struts: [-1, 1].flatMap(s => wingStruts(s).map(line => rounded(liftStub(line)))),   // #1952: only the stubs over the exterior's struts
 };
 
 // #1866: the gauge scales -- airspeed in km/h, the altimeter one needle turn per altPerTurn metres, rpm from the throttle
@@ -147,6 +161,19 @@ const cap = (row) => [[row.x, row.y0, row.hw], [row.x, row.y0, -row.hw], [row.x,
 
 // the fuselage as a flat triangle soup { position, color }: straight quads between neighbouring rows on all four sides,
 // the side band between the stripe's lo and hi black and everything else yellow, flat caps at both ends
+// #1952: the loft in two parts at x -- what lies in front of the cut and what lies behind it. Every triangle of the loft
+// lies between two neighbouring rows, so a cut at a row's x runs between triangles, never through one
+export function splitLoft(soup, x = HULL_SPLIT) {
+  const fore = { position: [], color: [] }, aft = { position: [], color: [] };
+  for (let i = 0; i < soup.position.length; i += 9) {
+    const behind = [0, 3, 6].every(k => soup.position[i + k] <= x + 1e-9);
+    const part = behind ? aft : fore;
+    part.position.push(...soup.position.slice(i, i + 9));
+    part.color.push(...soup.color.slice(i, i + 9));
+  }
+  return { fore, aft };
+}
+
 export function loftFuselage() {
   const rows = ROW_X.map((x) => ({ x, ...sectionAt(x), ...stripeAt(x) }));
   const bands = [['y0', 'lo', PAINT.yellow], ['lo', 'hi', PAINT.black], ['hi', 'y1', PAINT.yellow]];

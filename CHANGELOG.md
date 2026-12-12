@@ -11,12 +11,22 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-12 19:54` Die **Beschriftung J-1648** am Venom in Schupfart steht jetzt auf den **Leitwerksträgern**, statt dahinter in der Luft zu schweben.
+  - en: The **J-1648 lettering** on the Venom at Schupfart now sits on the **tail booms** instead of floating in the air behind them.
+
 ### Added
 
+- `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.
+  - en: <kbd>J</kbd> in the **plane** now beams you **into the air** above the target: the Super Cub appears about 150 m over it and flies on at once.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
   - en: Click the **version number** to see **what's new** in the latest versions.
 
 ### Changed
+
+- `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
+  - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the plane is now whole when you **look around**: the **rear fuselage**, fin and tailplane lie behind the seat, the **wing struts** run down to the fuselage, the wing out to its tip, and <kbd>B</kbd> looks back from the seat.
 
 - `2026-12-12 19:16` <kbd>Strg</kbd>+<kbd>H</kbd> blendet jetzt auch die **Ortsnamen** mit **Höhe ü. M.** aus (und wieder ein) – genau wie bei der Kamerafahrt.
   - en: <kbd>Ctrl</kbd>+<kbd>H</kbd> now also hides the **place names** with their **altitude** (and brings them back) – just like during camera-path playback.
