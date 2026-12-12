@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, checkSound, RPM_RATE, ROTOR, PROP, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -372,6 +372,25 @@ test('propMix: the climb composes with the nitro boost -- #1889, #1867', () => {
   const both = propMix(IN({ plane: true, fly: true, throttle: 1, boost: true, planeVy: 8 }));
   assert.equal(both.f0, (plain.f0 + PROP.boostF0) * (1 - PROP.climbPitch));
   assert.equal(both.gain, plain.gain * PROP.boostGain * (1 + PROP.climbGain));
+});
+
+// a BaseAudioContext stand-in: every node records what was set on it, so the graph builders can run without WebAudio
+function fakeContext() {
+  const param = () => ({ value: 0, calls: [], setTargetAtTime(v) { this.value = v; this.calls.push(v); } });
+  const node = (extra) => ({ gain: param(), frequency: param(), detune: param(), Q: param(), connect() { }, disconnect() { }, start() { }, stop() { }, ...extra });
+  return { sampleRate: 48000, currentTime: 0,
+    createGain: () => node({}), createBiquadFilter: () => node({}), createOscillator: () => node({}), createBufferSource: () => node({}),
+    createBuffer: (ch, len) => ({ getChannelData: () => new Float32Array(len) }) };
+}
+
+test('applyProp: the mix drives the wash level and its filter -- #1889', () => {
+  const ac = fakeContext(), n = buildProp(ac, ac.createGain());
+  applyProp(n, propMix(IN({ plane: true, fly: true, throttle: 0.5, planeVy: -8 })), 0);
+  assert.equal(n.wash.gain.value, PROP.wash + PROP.sinkWash);
+  assert.equal(n.washFilter.frequency.value, PROP.sinkWashCut);
+  applyProp(n, propMix(IN({ plane: true, fly: true, throttle: 0.5 })), 0);
+  assert.equal(n.wash.gain.value, PROP.wash);
+  assert.equal(n.washFilter.frequency.value, PROP.washCut);
 });
 
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
