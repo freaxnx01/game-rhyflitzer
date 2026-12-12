@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 19:16` <kbd>Strg</kbd>+<kbd>H</kbd> blendet jetzt auch die **Ortsnamen** mit **Höhe ü. M.** aus (und wieder ein) – genau wie bei der Kamerafahrt.
+  - en: <kbd>Ctrl</kbd>+<kbd>H</kbd> now also hides the **place names** with their **altitude** (and brings them back) – just like during camera-path playback.
+
 - `2026-12-12 15:55` Der **Propeller** der Super Cub klingt jetzt wie ein echter: im **Steigflug** wird der Ton tiefer und lauter, im **Sinkflug** höher, mit leisem **Fahrtwind** dazu.
   - en: The Super Cub's **propeller** now sounds like a real one: **climbing**, the tone drops and gets louder; **sinking**, it rises, with a soft **wind rush** on top.
 
