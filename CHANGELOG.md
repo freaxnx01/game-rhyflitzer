@@ -53,6 +53,7 @@ Every entry carries the date and time it went live, in Swiss local time (Europe/
 
 ### Fixed
 
+- `2026-12-12 10:21` **Zürich PoC**: in the shade of the narrow Niederdorfstrasse the **road** is dark **asphalt** again instead of blue: the sunlit house fronts now throw their warm light back down onto the carriageway, as they do in a real alley.
 - `2026-12-11 22:12` **Zürich PoC**: the **Sihl** runs in its culvert under the **Hauptbahnhof** again instead of flooding the track field — no river band across the tracks, no water pits between the beds (after the next world rebuild).
 - `2026-12-11 22:02` **Zürich PoC**: the **Lindenhofstrasse** bridge in the old town now comes down to the street at its end instead of breaking off **4 m above** it, and so does the deck at the Kalkbreitestrasse.
 - `2026-12-11 01:14` **Zürich PoC**: flying over the track field, the **rails** no longer turn darker in squares ahead of you, and the **shadows** of the houses ahead no longer grow in as you approach: in flight they now reach far out to the haze.

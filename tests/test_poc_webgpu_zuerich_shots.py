@@ -460,3 +460,46 @@ def test_seam_check_fires_when_a_tile_is_missing(gpu_browser):
     sky = sky_pixels(window, bounds)
     print(f"\nSEAM control (tile 8_5 hidden): sky pixels {sky} of {window.width * window.height}")
     assert sky >= 0.05 * window.width * window.height, sky
+
+
+# ---- Niederdorfstrasse road colour (#1577): the canyon-shaded carriageway must not read blue ----
+
+# Two boxes at the start pose of spot key 2 (chase camera, 1920x1080). What each of them stands on was traced by
+# casting its pixel rays against the terrain, the road ribbons and the building footprints of data/tiles:
+#   CARRIAGEWAY: the 5 m Niederdorfstrasse ribbon, 5.5 to 6.6 m ahead of the camera, every pixel of it in the shade
+#                of the street canyon at both times of day. This is the patch the issue is about.
+#   ACROSS:      the far side of the street -- 62% the wall of the houses opposite, the rest the shaded mouth of
+#                Friedrich-Glauser-Gasse. Nothing in it is sunlit either, so it is the reference the carriageway is
+#                held against: the road may not be bluer than the street around it, nor brighter.
+# Re-pick both (and say here what the new ones stand on) if the spot pose or the chase camera ever changes.
+NIEDERDORF_CARRIAGEWAY_BOX = (600, 880, 780, 960)
+NIEDERDORF_ACROSS_BOX = (1250, 560, 1500, 640)
+NIEDERDORF_CARRIAGEWAY_MAX_BR = 1.6   # before the fix: 1.98 golden, 2.11 midday (CI GPU runner, run 48876263889)
+NIEDERDORF_ACROSS_MAX_BR = 1.25       # before the fix: 1.16 golden, 1.28 midday
+
+
+def mean_rgb(image, box):
+    pixels = list(image.crop(box).getdata())
+    return tuple(sum(pixel[channel] for pixel in pixels) / len(pixels) for channel in range(3))
+
+
+def luminance(rgb):
+    red, green, blue = rgb
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@pytest.mark.parametrize("time_id", ["golden", "midday"])
+def test_niederdorfstrasse_road_not_blue_in_shade(gpu_browser, time_id):
+    page = open_gpu_page(gpu_browser)
+    page.evaluate("() => window.__poc.goToSpot('Niederdorfstrasse')")
+    page.evaluate("() => window.__poc.settle()")
+    page.evaluate("(t) => { window.__poc.setTime(t); window.__poc.setWet(false); }", time_id)
+    page.wait_for_timeout(3000)
+    image = screenshot_pixels(page)
+    road = mean_rgb(image, NIEDERDORF_CARRIAGEWAY_BOX)
+    across = mean_rgb(image, NIEDERDORF_ACROSS_BOX)
+    road_br, across_br = road[2] / road[0], across[2] / across[0]
+    print(f"\nNIEDERDORF {time_id}: carriageway {road} b/r {road_br:.2f} across {across} b/r {across_br:.2f}")
+    assert road_br <= NIEDERDORF_CARRIAGEWAY_MAX_BR, (time_id, road, road_br)
+    assert across_br <= NIEDERDORF_ACROSS_MAX_BR, (time_id, across, across_br)
+    assert luminance(road) < luminance(across), (time_id, road, across)
