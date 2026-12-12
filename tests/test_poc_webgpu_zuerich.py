@@ -479,7 +479,9 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
 
 def test_landmark_stands_on_the_frame_ground(poc_page):
     """#1551: the models are built on assets/landmarks/index.json origin.h (399), the frame on meta base 392; the page lifts
-    them by the difference. The Rathaus stands in the Limmat on its quay: its lowest wall foot is the carved river bed there."""
+    them by the difference. The Rathaus stands in the Limmat on its quay: its lowest wall foot lies under the river's surface
+    (405.71 m since #1865 levels the Altstadt Limmat like the lake), and the carved bed under it lies between that foot and
+    the surface (#1938: the bed is a shore shelf, shallower than the real 2.8 m to the foot)."""
     listed = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
     lift = listed["origin"]["h"] - tile_index()["base"]
     open_rendered_page(poc_page)
@@ -489,7 +491,15 @@ def test_landmark_stands_on_the_frame_ground(poc_page):
     for corner in ("min", "max"):
         assert abs(model["bounds"][corner][1] - (listed["landmarks"]["rathaus"]["bounds"][corner][1] + lift)) < 0.05, model["bounds"]
     ground = poc_page.evaluate(f"{LANDMARKS}.groundUnder('rathaus')")
-    assert abs(model["bounds"]["min"][1] - ground["min"]) < 1, (model["bounds"], ground)
+    lo, hi = model["bounds"]["min"], model["bounds"]["max"]
+    footprint = [[lo[0] + (hi[0] - lo[0]) * i / 4, lo[2] + (hi[2] - lo[2]) * j / 4] for i in range(5) for j in range(5)]
+    samples = poc_page.evaluate("(pts) => pts.map(([x, z]) => window.__poc.waterAt(x, z))", footprint)
+    levels = [s["water"] for s in samples if s["water"] is not None]
+    assert levels, samples                                   # the Rathaus stands in the Limmat
+    surface = max(levels)
+    foot = lo[1]
+    assert foot < surface - 1, (foot, surface)               # the wall foot is under the river's surface
+    assert foot <= ground["min"] < surface, (foot, ground, surface)  # the bed lies between the foot and the surface
 
 
 @fresh_page
