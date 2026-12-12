@@ -10,7 +10,7 @@
 
 - Scope: `poc/webgpu-zuerich/` and `tests/`. The game, the tiler and `data/tiles/` stay as they are.
 - **Data:** the only new data is `poc/webgpu-zuerich/data/portals.json`, written in this PR by `node poc/webgpu-zuerich/tools/portals.mjs`. It reads committed files, in seconds. No tiles are regenerated, nothing runs on agent-jobs.
-- Pure modules stay free of three.js and the DOM (fakes through the trailing `lib`).
+- Pure modules: no three.js, no DOM (fakes through `lib`).
 - TDD, failing test first. `node --test tests/<file>` per task, `node --test tests/*.test.mjs` at the end.
 - Browser: one test added to `tests/test_poc_webgpu_zuerich.py` on the GPU browser (`PW_CDP_ENDPOINT`), in the foreground, never SwiftShader. Run only the two tests of Task 7.
 - Changelog: `poc/webgpu-zuerich/CHANGELOG.md`, not the root one. German line, then an indented `- en:` line. Time: `TZ=Europe/Zurich date '+%F %H:%M'`.
@@ -87,5 +87,5 @@
 
 - [ ] Add `test_ulmberg_portal_reads_as_a_dark_opening(poc_page)` on a fresh page (`poc_fresh_page`, as the other screenshot tests): read the Ulmberg west portal from `data/portals.json`; `__poc.setTime('midday')`; `setPose` 25 m in front of the origin, `waitTiles`; `lookFrom` an eye 20 m in front, 2.2 m over the floor, at a point 10 m inside; screenshot. With `__poc.project` find the pixels of the opening's middle (at `face`, 2.5 m over the floor) and of the head wall (at `face`, 0.8 m over the crown). Mean luminance of a 24 px square: opening under 60 and under 0.45 of the wall's; wall under 200.
 - [ ] Push the branch, then run it and `test_car_drives_through_ulmbergtunnel_both_ways` in the foreground, generous timeout.
-- [ ] README: tunnel section (portal classes, `portals.json`) and the tool after the tiler in the build commands. Changelog under `[Unreleased]` / `### Fixed`, for the player: the tunnel mouths are dark arches in a concrete wall let into the hill, the road runs level into them.
+- [ ] README: tunnel section (portal classes, `portals.json`) and the tool after the tiler in the build commands. Changelog, `### Fixed`, for the player: the tunnel mouths are dark arches in a concrete wall let into the hill, the road runs level into them.
 - [ ] `node --test tests/*.test.mjs`, commit, push.
