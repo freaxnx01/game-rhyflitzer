@@ -94,10 +94,12 @@ export function rotorMix(input) {
 
 // #1678: what the prop voice plays for a plane state: droning f0 (Hz), the propeller beat (Hz) and the level, all rising with the throttle
 export function propMix(input) {
-  if (!input.plane || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff };
+  if (!input.plane || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff, wash: PROP.wash, washCut: PROP.washCut };
   const th = clamp(input.throttle ?? 0, 0, 1), boost = !!input.boost;   // #1867: the nitro boost on top of the throttle curve
-  return { f0: PROP.f0Idle + PROP.f0PerThrottle * th + (boost ? PROP.boostF0 : 0), beat: PROP.beatIdle + PROP.beatPerThrottle * th,
-    gain: (PROP.gainIdle + PROP.gainPerThrottle * th) * (boost ? PROP.boostGain : 1), cutoff: PROP.cutoff };
+  const v = climbVoice(input.planeVy ?? 0), sink = (v.wash - PROP.wash) / PROP.sinkWash;   // #1889: the climb bends the throttle curve, it does not replace it
+  return { f0: (PROP.f0Idle + PROP.f0PerThrottle * th + (boost ? PROP.boostF0 : 0)) * v.pitch, beat: PROP.beatIdle + PROP.beatPerThrottle * th,
+    gain: (PROP.gainIdle + PROP.gainPerThrottle * th) * (boost ? PROP.boostGain : 1) * v.gain, cutoff: PROP.cutoff,
+    wash: v.wash, washCut: PROP.washCut + (PROP.sinkWashCut - PROP.washCut) * sink };
 }
 
 // #1889: the heard vertical speed, eased toward the plane's own vy over PROP.vyTau so the tone does not jitter frame to frame

@@ -345,6 +345,35 @@ test('smoothVy: the vertical speed eases in over about vyTau -- #1889', () => {
   assert.ok(smoothVy(0, 10, 100) <= 10);      // a long stall does not overshoot
 });
 
+test('propMix: the climb moves the drone, the sink opens the wash -- #1889', () => {
+  const level = propMix(IN({ plane: true, fly: true, throttle: 0.5 }));
+  const up = propMix(IN({ plane: true, fly: true, throttle: 0.5, planeVy: 8 }));
+  const down = propMix(IN({ plane: true, fly: true, throttle: 0.5, planeVy: -8 }));
+  assert.ok(up.f0 < level.f0 && up.gain > level.gain);
+  assert.ok(down.f0 > level.f0 && down.wash > PROP.wash);
+  assert.equal(level.wash, PROP.wash);
+  assert.equal(level.washCut, PROP.washCut);
+  assert.equal(propMix(IN({ plane: true, fly: true, throttle: 0.5, planeVy: 0 })).washCut, PROP.washCut);
+  assert.equal(down.washCut, PROP.sinkWashCut);
+  assert.equal(up.beat, level.beat);   // the blade beat stays on the throttle alone
+});
+
+test('propMix: without planeVy the plane sounds exactly as before -- #1889', () => {
+  assert.deepEqual(propMix(IN({ plane: true, fly: true, throttle: 0.5 })), propMix(IN({ plane: true, fly: true, throttle: 0.5, planeVy: 0 })));
+  const silent = propMix(IN({ fly: true, throttle: 1, planeVy: -8 }));
+  assert.equal(silent.gain, 0);   // not in the plane: no climb voice either
+  assert.equal(silent.wash, PROP.wash);
+  assert.equal(silent.washCut, PROP.washCut);
+  assert.equal(propMix(IN({ plane: true, fly: true, throttle: 1, planeVy: -8, dead: true })).gain, 0);
+});
+
+test('propMix: the climb composes with the nitro boost -- #1889, #1867', () => {
+  const plain = propMix(IN({ plane: true, fly: true, throttle: 1 }));
+  const both = propMix(IN({ plane: true, fly: true, throttle: 1, boost: true, planeVy: 8 }));
+  assert.equal(both.f0, (plain.f0 + PROP.boostF0) * (1 - PROP.climbPitch));
+  assert.equal(both.gain, plain.gain * PROP.boostGain * (1 + PROP.climbGain));
+});
+
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
   assert.equal(rotorMix(IN({ plane: true, fly: true, kmh: 100, load: 0.9 })).gain, 0);
   assert.ok(rotorMix(IN({ fly: true, kmh: 100 })).gain > 0);
