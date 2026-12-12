@@ -27,10 +27,11 @@ export function terrainLines(hdr, box) {
 /**
  * The drawn terrain over `box`: { positions, indices, xs, zs }. Vertex (i, j) is at xs[i], zs[j] (row-major, x fastest); each
  * cell is two triangles (a, b, d) and (b, c, d) with a = (i, j), b = (i, j + 1), c = (i + 1, j + 1), d = (i + 1, j), as
- * THREE.PlaneGeometry splits them and as heightAt interpolates.
+ * THREE.PlaneGeometry splits them and as heightAt interpolates. `cut` leaves the ground over a tunnel out (see
+ * terrainSurfaceSteps).
  */
-export function terrainSurface(terrain, box) {
-  const steps = terrainSurfaceSteps(terrain, box);
+export function terrainSurface(terrain, box, cut = null) {
+  const steps = terrainSurfaceSteps(terrain, box, cut);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
@@ -40,8 +41,11 @@ export function terrainSurface(terrain, box) {
 /**
  * terrainSurface as a generator that yields between rows once zuerich-step-work.js says a step is full (#1551: the streamer may
  * stop between steps) and returns it: a row's heights count as samples, a row of cells' indices as vertices.
+ * #1590: with a `cut(x, z, y)` the triangles whose centroid it accepts are left out of the index buffer -- that is the hole the
+ * ground has over a tunnel tube and in front of its mouth (zuerich-tunnels.js `cutsTerrain`). The vertices stay as they are, so
+ * the skirt on the box edge and heightAt are untouched.
  */
-export function* terrainSurfaceSteps(terrain, box) {
+export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
   const columns = xs.length;
   const positions = new Float32Array(columns * zs.length * 3);
@@ -61,17 +65,29 @@ export function* terrainSurfaceSteps(terrain, box) {
     for (let i = 0; i < columns - 1; i++) {
       const a = j * columns + i;
       const b = a + columns;
-      indices[next] = a;
-      indices[next + 1] = b;
-      indices[next + 2] = a + 1;
-      indices[next + 3] = b;
-      indices[next + 4] = b + 1;
-      indices[next + 5] = a + 1;
-      next += 6;
+      next = addTriangle(indices, next, positions, cut, a, b, a + 1);
+      next = addTriangle(indices, next, positions, cut, b, b + 1, a + 1);
     }
     if (spend('vertex', 2 * columns)) yield;
   }
-  return { positions, indices, xs, zs };
+  return { positions, indices: next === indices.length ? indices : indices.slice(0, next), xs, zs };
+}
+
+// The triangle (a, b, c) written at `next` unless `cut` drops it, and how far the index buffer is filled afterwards.
+function addTriangle(indices, next, positions, cut, a, b, c) {
+  if (cut && cutsCentroid(positions, cut, a, b, c)) return next;
+  indices[next] = a;
+  indices[next + 1] = b;
+  indices[next + 2] = c;
+  return next + 3;
+}
+
+// Whether `cut` drops the triangle, asked at its centroid (indexed and inlined: this runs for every triangle of a tile).
+function cutsCentroid(positions, cut, a, b, c) {
+  const x = (positions[a * 3] + positions[b * 3] + positions[c * 3]) / 3;
+  const y = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1]) / 3;
+  const z = (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3;
+  return cut(x, z, y);
 }
 
 // #1551: the perimeter of a columns x rows grid as four sides, each walked so the outside of the box is on the same hand

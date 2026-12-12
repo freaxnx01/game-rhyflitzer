@@ -36,8 +36,9 @@ const bridgesOf = (context) => {
  * milliseconds per frame).
  */
 export const STAGES = {
-  *terrain({ tile, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, lib));
+  // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there
+  *terrain({ tile, view, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, (x, z, y) => view.tunnels.cutsTerrain(x, z, y), lib));
   },
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
