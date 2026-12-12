@@ -16,7 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
-import { CUB_EYE, ROOF, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales
+import { CUB_EYE, ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1676: the pilot's eye in the model frame; #1866: the cabin roof and the gauge scales; #1927: the gauge positions
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -6646,6 +6646,7 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  $('planeplate').classList.toggle('cockpit', !!v.eye);   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
@@ -8962,14 +8963,15 @@ function drawnMeshes(o) {
   if (!o.visible) return 0;
   return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
 }
-// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail and the
-// cowl's end as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail, the
+// cowl's end, the glareshield's front edge and the dials' top as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
 window.__mm.cockpitNdc = () => {
   const g = PLANE.group;
   if (!g) return null;
   g.updateMatrixWorld(true);
   const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
-  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36) };
+  const gauge = COCKPIT.gauges[0];
+  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36), shieldFront: ndc(1.0, 1.42), gaugeTop: ndc(gauge.x, gauge.y + gauge.r) };   // #1927: the glareshield's front edge and the dials' top, the band the plate sits in
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));

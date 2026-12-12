@@ -53,7 +53,7 @@ const liftTop = ([a, b]) => [a, [b[0], b[1] + ROOF_LIFT, b[2]]];
 const across = (s, near, far) => ({ z0: Math.min(s * near, s * far), z1: Math.max(s * near, s * far) });
 
 // #1866: the cockpit view's own colours. The panel is cream so the black dials and the yellow frame read apart from it.
-export const COCKPIT_PAINT = { panel: 0xe6d9b4, dark: 0x2b2a26, fabric: 0xcdb97a, rib: 0xd9a90f, dial: 0x15161a, tick: 0xf4f4f0, needle: 0xf4f4f0, north: 0xe0322d, glass: 0x9fc3d6 };
+export const COCKPIT_PAINT = { panel: 0xe6d9b4, dark: 0x2b2a26, fabric: 0xcdb97a, rib: 0xb07f0a, spar: 0xb07f0a, dial: 0x15161a, tick: 0xf4f4f0, needle: 0xf4f4f0, north: 0xe0322d, glass: 0x9fc3d6 };   // #1927: rib and spar a deep gold -- opaque against the sun-lit fabric (skylit, planemesh.js), the spar fabric-covered like the ribs
 
 // what the cockpit view draws around the eye (the exterior model is hidden while it is on): the low cream panel with its
 // four gauges and the black glareshield ahead, the yellow nose deck out to the spinner, the cabin floor, its fabric walls
@@ -69,11 +69,12 @@ export const COCKPIT = {
   // one root per side, mirrored by planemesh.js: the centre over the cabin stays open, that is the skylight
   wing: { x0: WING.x0, x1: WING.x1, y0: ROOF, y1: ROOF + WING.t, z0: 0.4, z1: 2.9 },
   ribs: [-1, 1].flatMap(s => [0.4, 0.7, 1.0, 1.3, 1.6, 1.9].map(z => ({ x0: -1.05, x1: 0.45, y0: ROOF - 0.014, y1: ROOF, z: s * z, w: 0.02 }))),
-  spars: [0.35, -0.6].map(x => [[x, ROOF + 0.04, -0.42], [x, ROOF + 0.04, 0.42]]),   // front and rear, on top of the roof, seen through the pane
+  spars: [0.35, -0.6].map(x => [[x, ROOF + 0.02, -0.42], [x, ROOF + 0.02, 0.42]]),   // front and rear, on top of the roof, seen through the pane
+  sparR: 0.012,   // #1927: at r 0.03 the front spar, 0.76 m from the eye, was a bar as thick as the windshield's top rail twice over
   skylight: { x0: -0.7, x1: 0.5, y: ROOF, w: 0.76 },
   // four live dials on the panel's face, left to right as the pilot reads them; the needles are their own meshes
   gauges: [['airspeed', -0.27], ['altitude', -0.09], ['rpm', 0.09], ['compass', 0.27]].map(([k, z]) => ({ k, x: 0.75, y: 1.22, z, r: 0.07 })),
-  barR: 0.025,
+  barR: 0.025,   // the frame tubes
   bars: [
     ...[-1, 1].flatMap(s => [
       [[1.0, 1.42, s * 0.38], [0.5, ROOF, s * 0.38]],       // the raked windshield post

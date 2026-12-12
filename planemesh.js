@@ -36,6 +36,14 @@ function wheel(x, y, z, r, w) {
   g.rotateX(Math.PI / 2); g.translate(x, y, z);
   return g;
 }
+// #1927: a part seen from below but lit as from above -- every normal points up, so the hemisphere's sky colour and the sun
+// reach it. The wing roots, ribs and spars over the skylight are the Cub's fabric wing with the sun shining through it; lit
+// by the ground colour only they were dark brown corners, and the spar a grey bar.
+function skylit(g) {
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
+}
 const bare = (g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const merged = (parts) => mergeGeometries(parts.map(bare), false);
 
@@ -134,18 +142,19 @@ function gaugeFace(g) {
 // #1676, #1866: what the cockpit view puts around the eye, one vertex-coloured mesh. The hull itself stays hidden in that
 // view (the loft is closed -- cowling and wing would fill the picture), so these shapes are the whole cabin: the low cream
 // panel with its four dials and the black glareshield, the yellow nose deck out to the spinner, the floor and the fabric
-// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight.
+// walls, the yellow frame bars, and overhead the spars, the wing roots and their ribs round the open skylight (#1927: lit
+// from above, see skylit).
 function cockpitCabin() {
-  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR } = COCKPIT;
+  const { panel, coaming, cowl, floor, walls, wing, ribs, spars, gauges, bars, struts, barR, sparR } = COCKPIT;
   return merged([
     painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), COCKPIT_PAINT.panel),
     painted(box(coaming.x0, coaming.x1, coaming.y0, coaming.y1, coaming.w), COCKPIT_PAINT.dark),
     painted(cowling(cowl), PAINT.yellow),
     painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), COCKPIT_PAINT.dark),
     ...walls.map(w => painted(slab(w), COCKPIT_PAINT.fabric)),
-    ...[-1, 1].map(s => painted(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 }), PAINT.yellow)),
-    ...ribs.map(r => painted(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z), COCKPIT_PAINT.rib)),
-    ...spars.map(([a, b]) => painted(bar(a, b, 0.03), PAINT.metal)),
+    ...[-1, 1].map(s => painted(skylit(slab({ ...wing, z0: s * wing.z0, z1: s * wing.z1 })), PAINT.yellow)),
+    ...ribs.map(r => painted(skylit(box(r.x0, r.x1, r.y0, r.y1, r.w).translate(0, 0, r.z)), COCKPIT_PAINT.rib)),
+    ...spars.map(([a, b]) => painted(skylit(bar(a, b, sparR)), COCKPIT_PAINT.spar)),
     ...bars.map(([a, b]) => painted(bar(a, b, barR), PAINT.yellow)),
     ...gauges.flatMap(gaugeFace),
     ...struts.map(([a, b]) => painted(bar(a, b, 0.035), PAINT.metal)),

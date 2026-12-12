@@ -223,8 +223,24 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'trees']);
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);   // #1590: 'tunnels' after 'bridges'
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
+});
+
+// #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
+// Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal.
+test('buildTile_ulmbergtunnel_putsATubeUnderAnOpenedGround', () => {
+  const tunnelWorld = createTiledWorld({
+    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels: readJson('tunnels.json').tunnels
+  });
+  tunnelWorld.addTile('0_2', out.tiles.get('0_2'));
+  const steps = buildTile(tunnelWorld.tile('0_2'), tunnelWorld, stubCache(), ['terrain', 'tunnels'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const names = meshesOf(step.value).map((mesh) => mesh.name);
+  for (const part of ['tunnel-floor', 'tunnel-shell', 'tunnel-portals', 'tunnel-lights']) assert.ok(names.includes(part), part);
+  const triangles = (group) => meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry.index.count / 3;
+  assert.ok(triangles(step.value) < triangles(build('0_2', stubCache(), ['terrain'])), 'the ground stays closed over the portal');
 });
 
 // The streamer runs build steps for a few milliseconds per frame: no step may take long. Work is counted, never timed (#1551

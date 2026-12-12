@@ -129,6 +129,9 @@ test('COCKPIT_skylight_isOpenOverTheCabin', () => {
   for (const rib of COCKPIT.ribs) assert.ok(Math.abs(rib.z) >= COCKPIT.wing.z0, `a rib at z ${rib.z} hangs over the skylight`);
   assert.equal(COCKPIT.spars.length, 2, 'a front and a rear spar');
   for (const [a, b] of COCKPIT.spars) assert.ok(a[1] > ROOF && b[1] > ROOF, 'the spars lie on top of the roof');
+  // #1927: seen from 0.76 m the old 6 cm spar was a grey bar across the top of the windshield
+  assert.ok(COCKPIT.sparR <= 0.015, `a spar ${COCKPIT.sparR} thick reads as a bar, not a rib`);
+  assert.ok(COCKPIT.sparR < COCKPIT.barR, 'thinner than the frame tubes it crosses');
   for (const part of [COCKPIT.cowl, COCKPIT.floor, ...COCKPIT.walls, COCKPIT.panel, COCKPIT.coaming]) {
     const top = Math.max(part.y1 ?? -Infinity, part.topBack ?? -Infinity, part.topFront ?? -Infinity);
     assert.ok(top <= ROOF - 0.1, `a cabin part reaches up to ${top}, into the skylight`);
