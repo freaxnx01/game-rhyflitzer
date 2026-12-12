@@ -549,7 +549,7 @@ def test_flugplatz_schupfart_is_listed_and_jumpable(server):
         b, page = open_page(p, server)
         page.keyboard.press("KeyJ")
         page.click('#jumpchips button[data-g="Schupfart"]')
-        assert rows(page) == [{"n": "Flugplatz Schupfart", "g": "Schupfart"}, {"n": "Random spot", "g": None}]
+        assert rows(page) == [{"n": "Flugplatz Schupfart", "g": "Schupfart"}, {"n": "Venom J-1648", "g": "Schupfart", "modern": True}, {"n": "Random spot", "g": None}]
         page.click('#jumpchips button[data-g="All"]')
         page.keyboard.type("flugplatz")
         page.keyboard.press("Enter")
