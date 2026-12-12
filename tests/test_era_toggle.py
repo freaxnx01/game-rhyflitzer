@@ -732,3 +732,20 @@ def test_1952_hides_buildings_and_landmarks_outside_sisseln(server):
     assert not past["landi"]["on"] and not past["muenster"]["on"], past
     assert past["kapelle"]["on"] and past["bahnhof"]["on"], past
     assert errors == []
+
+
+def test_a_world_without_an_era_hides_the_time_travel_group(server):
+    """#1969: Ehrendingen has neither 1952 nor the future tour, so the whole group goes."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US").new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html?region=ehrendingen")
+        page.wait_for_function(READY, timeout=240000)
+        shown = page.evaluate("""() => Object.fromEntries(['timegroup', 'erabtn', 'futurebtn'].map(id => [id, !document.getElementById(id).hidden]))""")
+        errors = page.errors
+        b.close()
+    assert shown == {"timegroup": False, "erabtn": False, "futurebtn": False}, shown
+    assert errors == []
