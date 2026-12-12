@@ -12,11 +12,12 @@ import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS
 import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
+import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -36,8 +37,9 @@ const bridgesOf = (context) => {
  * milliseconds per frame).
  */
 export const STAGES = {
-  *terrain({ tile, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, lib));
+  // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there
+  *terrain({ tile, view, materials, lib, group }) {
+    group.add(yield* terrainTileSteps(tile, materials, (x, z, y) => view.tunnels.cutsTerrain(x, z, y), lib));
   },
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
@@ -58,6 +60,10 @@ export const STAGES = {
     const { pieces, areas } = bridgesOf(context);
     yield;
     group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+  },
+  // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
+  *tunnels({ tile, view, materials, lib, group }) {
+    group.add(yield* tunnelTileSteps(view.tunnels.tunnels, tile.box, view.heightAt, materials, tile.cell, lib));
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));
