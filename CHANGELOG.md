@@ -22,6 +22,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-13 09:16` Neues Auto **Rhy Boxer**, eine blaue **Rallye-Limousine** auf goldenen Felgen mit hohem **Heckflügel**. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. 3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Boxer**, a blue **rally saloon** on gold wheels with a tall **rear wing**. All-wheel drive that sticks to the road, a boxer engine that rumbles, six gears and 250 km/h. 3D model „2006 Subaru Impreza WRX STI" by iammoney45 (Sketchfab), CC BY 4.0.
+
+- `2026-12-12 23:42` Im Hauptmenü startet **Zeitreise** jetzt beide Reisen: **1952** (freie Fahrt in Sisseln) und **Zukunft**. In 1952 stehen nur noch die Häuser von **Sisseln**; <kbd>Ctrl</kbd>+<kbd>Y</kbd> wechselt weiterhin.
+  - en: **Time travel** in the main menu now starts both trips: **1952** (free driving in Sisseln) and the **Future**. In 1952 only **Sisseln**'s houses stand; <kbd>Ctrl</kbd>+<kbd>Y</kbd> still switches.
+
 - `2026-12-12 22:23` Die **Venom J-1648** fliegt: <kbd>E</kbd> beim Denkmal in Schupfart, mit **Düsenlärm** und **Nachbrenner** auf <kbd>N</kbd>.
   - en: The **Venom J-1648** flies: <kbd>E</kbd> by the display at Schupfart, with a **jet roar** and an **afterburner** on <kbd>N</kbd>.
 

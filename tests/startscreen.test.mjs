@@ -1,7 +1,7 @@
 // #346: pure helpers of the start screen and the Worlds dialog. No DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, startModeFrom, lastModeFrom, modeTextKey, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from '../startscreen.js';
+import { MODES, startModeFrom, lastModeFrom, modeTextKey, timeTravelShown, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from '../startscreen.js';
 
 const key = (code) => ({ code, repeat: false });
 
@@ -130,4 +130,13 @@ test('modeTextKey_Future_HasItsIntro_AndNoCheckpoints', () => {
   assert.equal(modeTextKey('future', {}), 'futureIntro');
   assert.equal(modeTextKey('future', { intro: 'introHochrhein' }), 'futureIntro');
   assert.equal(hasCheckpoints('future'), false);
+});
+
+// #1969: one Time travel item starts both trips -- 1952 is not a start mode, it only explains itself in the slot
+test('modeTextKey: era explains the 1952 trip; timeTravelShown follows the layers', () => {
+  assert.equal(modeTextKey('era', { intro: 'x' }), 'eraIntro');
+  assert.deepEqual(timeTravelShown(true, true), { group: true, era: true, future: true });
+  assert.deepEqual(timeTravelShown(false, true), { group: true, era: false, future: true });
+  assert.deepEqual(timeTravelShown(true, false), { group: true, era: true, future: false });
+  assert.deepEqual(timeTravelShown(false, false), { group: false, era: false, future: false });
 });

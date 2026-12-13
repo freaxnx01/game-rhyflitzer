@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEraKey, eraAvailable, clearExempt, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy } from '../timelayer.js';
+import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy } from '../timelayer.js';
 import { translate } from '../strings.js';
 
 test('isEraKey: Ctrl+Y by letter; a US key on QWERTZ does not count', () => {
@@ -21,6 +21,17 @@ test('clearExempt: drops modern where keep holds and counts them', () => {
   assert.equal(clearExempt(bs, b => b.id === 1), 1);
   assert.equal('modern' in bs[0], false);
   assert.equal(bs[1].modern, true);
+});
+
+// #1969: outside Sisseln nothing stands in 1952 -- the GWR flag is only accurate where the 1952 houses are traced
+test('hideOutsideVillage: flags buildings whose rect centre is outside, counts them', () => {
+  const bs = [{ rect: [1, 1] }, { rect: [9, 9], modern: true }, { rect: [50, 0] }];
+  assert.equal(hideOutsideVillage(bs, (x) => x > 20), 1);
+  assert.equal(bs[0].modern, undefined);
+  assert.equal(bs[2].modern, true);
+  assert.equal(bs[2].eraOut, true);   // the flag came from the boundary, not from the register
+  assert.equal(bs[1].eraOut, undefined);
+  assert.equal(ERA_VILLAGE, 'Sisseln');
 });
 
 test('eraShown: a modern entry hides while the layer is on', () => {

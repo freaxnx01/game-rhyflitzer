@@ -6,6 +6,16 @@ export function clearExempt(buildings, keep) {
   for (const b of buildings) if (b.modern && keep(b)) { delete b.modern; n++; }
   return n;
 }
+// #1969: the one village whose 1952 houses are traced (world.era.houses). Outside it the GWR flag is not accurate, so
+// 1952 shows nothing built there at all: every building outside becomes modern and takes the existing hidden path
+// (mesh in ERA.group, collider off, no plate, off the minimap). eraOut marks that the flag came from the boundary and
+// not from the register, so nothing that reads the building's age (facadeType) mistakes it for a post-1952 house.
+export const ERA_VILLAGE = 'Sisseln';
+export function hideOutsideVillage(buildings, outside) {
+  let n = 0;
+  for (const b of buildings) if (!b.modern && outside(b.rect[0], b.rect[1])) { b.modern = b.eraOut = true; n++; }
+  return n;
+}
 export function eraShown(entry, on) { return !(on && entry.modern); }
 // #1241: the interior of a modern building is gone in 1952, with its shell -- Bodenackerstrasse 6c's stair hall
 export function hallGoneIn(on, building) { return !!(on && building && building.modern); }
