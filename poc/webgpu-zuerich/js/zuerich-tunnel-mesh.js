@@ -10,7 +10,7 @@
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
-import { runPast, floorAlong, placeAlong } from './zuerich-tunnels.js';
+import { runPast, floorAlong, placeAlong, isDeadEnd } from './zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
@@ -28,7 +28,12 @@ export const TUBE = Object.freeze({
   // the wall of an open portal reaches `side` m beside the opening; the flat arch over an opening rises `rate` m per metre of its
   // width, at least `arch` and at most `archMax`
   portal: Object.freeze({ side: 2, arch: 0.6, archMax: 1.4, rate: 0.06 }),
-  voidDepth: 4   // m behind a rail portal the black plane stands
+  voidDepth: 4,  // m behind a rail portal the black plane stands
+  jamb: 0.05,    // m behind a hill portal's face the lining closes the part of an opening no tube stands behind
+  jambStep: 0.05, // m between the lateral offsets the opening is asked at for that
+  jambLap: 0.3,  // m a jamb at the edge of an opening reaches behind the head wall, so no look across the opening slips past it
+  endReach: 1.5, // m beside a dead end its wall is carried on to a tube standing there, in steps of `endStep`
+  endStep: 0.1
 });
 
 const LIGHT_COLOUR = 0xfff0cc;
@@ -58,6 +63,11 @@ function addLiningQuad(out, quad, depths) {
 }
 
 const downward = (quad) => [quad[3], quad[2], quad[1], quad[0]];
+
+// An upright quad over the plan line a -> b, from the heights `feet` up to `tops`, facing (dz, -dx) of that direction. The portal
+// concrete is drawn one-sided, so the line has to be walked the right way round -- a head wall wound the other way is simply not
+// there from the road, and the road looks into the hollow hill behind it.
+const addUpright = (out, a, b, feet, tops) => addQuad(out, at(b, feet[1]), at(a, feet[0]), at(a, tops[0]), at(b, tops[1]));
 
 // Whether a piece whose axis spans (x0, z0) .. (x1, z1) and whose body reaches `pad` m around it belongs to this tile: its
 // footprint against the tile box with TUBE.reach of slack. The slack makes a piece on a tile edge the work of both its tiles,
@@ -107,6 +117,31 @@ function shellRun(tube) {
     ys: ss.map((s) => floorAlong(tube, s)) };
 }
 
+const SKEW_REACH = 0.9;   // the share of the shell's end segment a side may be shortened by to meet the face plane
+
+// The point of the line a -> b (a the shell's end, b the next point inwards) that lies in the plane of the portal's face.
+function onFace(portal, a, b) {
+  const [da, db] = [toLocal(portal, a[0], a[1]).d, toLocal(portal, b[0], b[1]).d];
+  if (db === da) return a;
+  const u = Math.min(SKEW_REACH, (portal.face - da) / (db - da));
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+}
+
+/**
+ * The two lines the shell's side walls stand on, `[left, right]`, a point per point of the run. At a hill portal they end in the
+ * plane of the face: a tube rarely runs square to its portal (twins share one, a ramp joins at an angle), and cut square to its
+ * own axis one side stood out of the head wall into the sun while the other started behind it and left a wedge open to the hill.
+ */
+function shellSides(tube, run) {
+  return [-tube.hw, tube.hw].map((offset) => {
+    const side = offsetPolyline(run.pts, offset);
+    const last = side.length - 1;
+    const [first, final] = [tube.faces[0] ? onFace(tube.faces[0], side[0], side[1]) : side[0],
+      tube.faces[1] ? onFace(tube.faces[1], side[last], side[last - 1]) : side[last]];
+    return side.map((point, k) => (k === 0 ? first : k === last ? final : point));
+  });
+}
+
 // The quads of a ribbon as wide as the tube along `pts` at `ys` + `dy`, one per segment meeting the box, each wound to face up.
 function* ribbonQuads(box, tube, pts, ys, dy) {
   const left = offsetPolyline(pts, -tube.hw);
@@ -122,9 +157,8 @@ function* ribbonQuads(box, tube, pts, ys, dy) {
  * line: a piece whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
  * lines, and a wall between them would stand in the other carriageway.
  */
-function addSideWalls(out, box, tube, run, insideTwin) {
-  for (const sign of [1, -1]) {
-    const side = offsetPolyline(run.pts, sign * tube.hw);
+function addSideWalls(out, box, tube, run, sides, insideTwin) {
+  for (const side of sides) {
     for (let i = 1; i < run.pts.length; i++) {
       const chunks = Math.max(1, Math.ceil((run.ss[i] - run.ss[i - 1]) / TUBE.chunk));
       for (let c = 0; c < chunks; c++) {
@@ -155,23 +189,36 @@ function addLights(out, box, tube) {
   }
 }
 
-/** The wall that closes an end the frame box cut off: a quad across the whole opening at the tip, from the floor to the ceiling. */
-function addEndWall(out, tube, end) {
+// How far beside the axis a dead end's wall reaches on one side: the tube's own half width, or on to the twin standing within
+// TUBE.endReach of it -- a ramp stub ends in the hill a hand's breadth beside the main carriageway, and between its end wall and
+// that tube's side wall one looked through the stub into the inside of the hill.
+function endWallReach(tube, place, sign, insideTwin) {
+  for (let more = TUBE.endStep; more <= TUBE.endReach + 1e-9; more += TUBE.endStep) {
+    const lateral = sign * (tube.hw + more);
+    if (insideTwin(place.x - place.uz * lateral, place.z + place.ux * lateral, tube)) return lateral;
+  }
+  return sign * tube.hw;
+}
+
+/** The wall that closes an end that leads nowhere (isDeadEnd): a quad across the opening at the tip, from the floor to the ceiling. */
+function addEndWall(out, tube, end, insideTwin) {
   const s = end === 0 ? 0 : tube.lengths[tube.lengths.length - 1];
   const place = placeAlong(tube, s);
   const floor = floorAlong(tube, s);
   const side = (lateral) => [place.x - place.uz * lateral, place.z + place.ux * lateral];
+  const [from, to] = [side(endWallReach(tube, place, -1, insideTwin)), side(endWallReach(tube, place, 1, insideTwin))];
   const depth = depthAlong(tube, s);
-  addLiningQuad(out, [at(side(-tube.hw), floor), at(side(tube.hw), floor),
-    at(side(tube.hw), floor + tube.ceiling), at(side(-tube.hw), floor + tube.ceiling)], [depth, depth, depth, depth]);
+  addLiningQuad(out, [at(from, floor), at(to, floor), at(to, floor + tube.ceiling), at(from, floor + tube.ceiling)],
+    [depth, depth, depth, depth]);
 }
 
-// A road tube: the floor ribbon out to its mouths, and the lining of the part the hill covers.
+// A road tube: the floor ribbon out to its mouths, the lining of the part the hill covers and a wall across every dead end.
 function addTube(parts, box, tube, insideTwin) {
   const run = runPast(tube, (end) => tube.daylight[end]);
   for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
   const shell = shellRun(tube);
-  const [left, right] = [offsetPolyline(shell.pts, -tube.hw), offsetPolyline(shell.pts, tube.hw)];
+  const sides = shellSides(tube, shell);
+  const [left, right] = sides;
   for (let i = 1; i < shell.pts.length; i++) {
     if (!segmentMeets(box, tube, shell.pts[i - 1], shell.pts[i])) continue;
     const [y0, y1] = [shell.ys[i - 1] + tube.ceiling, shell.ys[i] + tube.ceiling];
@@ -179,10 +226,10 @@ function addTube(parts, box, tube, insideTwin) {
     addLiningQuad(parts.walls, downward([at(left[i - 1], y0), at(right[i - 1], y0), at(right[i], y1), at(left[i], y1)]),
       [d1, d1, d0, d0]);
   }
-  addSideWalls(parts.walls, box, tube, shell, insideTwin);
+  addSideWalls(parts.walls, box, tube, shell, sides, insideTwin);
   addLights(parts.lights, box, tube);
   for (const end of [0, 1]) {
-    if (tube.tunnel.portals[end] === 'edge' && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end);
+    if (isDeadEnd(tube, end) && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end, insideTwin);
   }
 }
 
@@ -233,7 +280,7 @@ function addHeadWall(out, portal) {
     const [a, b] = [lats[k - 1], lats[k]];
     const [faceA, faceB] = [toWorld(portal, portal.face, a), toWorld(portal, portal.face, b)];
     const [topA, topB] = [topAt(portal, a), topAt(portal, b)];
-    addQuad(out, at(faceA, columnFoot(portal, a, footing)), at(faceB, columnFoot(portal, b, footing)), at(faceB, topB), at(faceA, topA));
+    addUpright(out, faceA, faceB, [columnFoot(portal, a, footing), columnFoot(portal, b, footing)], [topA, topB]);
     const [backA, backB] = [toWorld(portal, portal.face + PORTAL.copingDepth, a), toWorld(portal, portal.face + PORTAL.copingDepth, b)];
     addQuad(out, at(faceA, topA), at(faceB, topB), at(backB, topB), at(backA, topA));
   }
@@ -246,8 +293,9 @@ function addWingWalls(out, portal) {
     const reach = (side === 0 ? -1 : 1) * PORTAL.copingDepth;
     const back = ([x, z]) => [x - uz * reach, z + ux * reach];
     for (let k = 1; k < wing.length; k++) {
-      const [a, b] = [wing[k - 1], wing[k]];
-      addQuad(out, at(a, a[2] - TUBE.skirt), at(b, b[2] - TUBE.skirt), at(b, b[3]), at(a, a[3]));
+      // a wing is baked from the face out to the front; the cutting lies on opposite hands of the two, so one is walked backwards
+      const [a, b] = side === 0 ? [wing[k], wing[k - 1]] : [wing[k - 1], wing[k]];
+      addUpright(out, a, b, [a[2] - TUBE.skirt, b[2] - TUBE.skirt], [a[3], b[3]]);
       addQuad(out, at(a, a[3]), at(b, b[3]), at(back(b), b[3]), at(back(a), a[3]));
     }
   });
@@ -259,7 +307,9 @@ function addSill(out, portal) {
     const [a, b] = [portal.sill[k - 1], portal.sill[k]];
     const [floorA, floorB] = [laneFloorAt(portal, a[0], a[1]), laneFloorAt(portal, b[0], b[1])];
     if (Math.abs(a[2] - floorA) <= LANE_STEP && Math.abs(b[2] - floorB) <= LANE_STEP) continue;
-    addQuad(out, at(a, floorA), at(b, floorB), at(b, b[2]), at(a, a[2]));
+    // ground over the apron: the step is seen from the cutting; an apron standing proud of the ground: from the road in front
+    if (a[2] + b[2] > floorA + floorB) addUpright(out, b, a, [floorB, floorA], [b[2], a[2]]);
+    else addUpright(out, a, b, [a[2], b[2]], [floorA, floorB]);
   }
 }
 
@@ -292,8 +342,11 @@ function addApron(parts, portal) {
     if (k === 1) continue;
     const [below, above] = [nearestEnd(portal, (face[k - 2] + face[k - 1]) / 2).floor, floor];
     if (Math.abs(above - below) <= LANE_STEP) continue;
-    addQuad(parts.portals, at(toWorld(portal, portal.face, face[k - 1]), below), at(toWorld(portal, portal.front, front[k - 1]), below),
-      at(toWorld(portal, portal.front, front[k - 1]), above), at(toWorld(portal, portal.face, face[k - 1]), above));
+    // the lanes run from the smaller lateral offset to the larger: the riser is walked so that it faces whichever lane lies lower
+    const [inner, outer] = [toWorld(portal, portal.face, face[k - 1]), toWorld(portal, portal.front, front[k - 1])];
+    const [from, to] = above > below ? [inner, outer] : [outer, inner];
+    const [foot, top] = [Math.min(below, above), Math.max(below, above)];
+    addUpright(parts.portals, from, to, [foot, foot], [top, top]);
   }
 }
 
@@ -302,9 +355,8 @@ function addClosingWall(out, portal) {
   const lats = wallColumns(portal, TUBE.portal.side);
   for (let k = 1; k < lats.length; k++) {
     const [a, b] = [lats[k - 1], lats[k]];
-    addQuad(out, at(toWorld(portal, 0, a), columnFoot(portal, a, portal.floor)),
-      at(toWorld(portal, 0, b), columnFoot(portal, b, portal.floor)),
-      at(toWorld(portal, 0, b), portal.top), at(toWorld(portal, 0, a), portal.top));
+    addUpright(out, toWorld(portal, 0, a), toWorld(portal, 0, b),
+      [columnFoot(portal, a, portal.floor), columnFoot(portal, b, portal.floor)], [portal.top, portal.top]);
   }
 }
 
@@ -316,12 +368,59 @@ function addVoids(out, portal) {
   }
 }
 
-// What a portal adds: a hill portal its head wall, wings, sill and apron; an open one its closing wall (a rail portal the void
+// The lateral spans of a hill portal's openings that no road tube stands behind, just behind the face, each a step wider where it
+// meets a tube (so that it laps into it) and TUBE.jambLap wider where it meets the edge of the opening.
+function openSpans(portal, index) {
+  const spans = [];
+  const covered = (lat) => {
+    const hit = index.at(...toWorld(portal, portal.face + TUBE.jamb, lat));
+    return hit !== null && hit.tunnel.kind === 'road';
+  };
+  for (const [lo, hi] of portal.openings) {
+    let from = null;
+    for (const lat of latSteps(lo, hi)) {
+      if (!covered(lat)) from ??= lat;
+      else if (from !== null) {
+        spans.push([from === lo ? lo - TUBE.jambLap : from - TUBE.jambStep, lat]);
+        from = null;
+      }
+    }
+    if (from !== null) spans.push([from === lo ? lo - TUBE.jambLap : from - TUBE.jambStep, hi + TUBE.jambLap]);
+  }
+  return spans;
+}
+
+function latSteps(lo, hi) {
+  const count = Math.max(1, Math.ceil((hi - lo) / TUBE.jambStep));
+  return Array.from({ length: count + 1 }, (_, k) => lo + ((hi - lo) * k) / count);
+}
+
+/**
+ * The jambs and the lintel of a hill portal: lining across every part of an opening no tube stands behind. An opening is as wide
+ * as the mouths, but a tube that does not run square to the portal stands narrower at the face, and twins leave a gap where they
+ * part -- and the hill is drawn as a surface, so past the lining one looks into its hollow inside and out the far side.
+ */
+function addJambs(out, portal, index) {
+  const behindFace = (lat) => toWorld(portal, portal.face + TUBE.jamb, lat);
+  const closed = (from, to, foot, top) => addLiningQuad(out,
+    [at(behindFace(from), foot), at(behindFace(to), foot), at(behindFace(to), top), at(behindFace(from), top)], [0, 0, 0, 0]);
+  for (const [from, to] of openSpans(portal, index)) closed(from, to, portal.floor - TUBE.skirt, portal.crown);
+  // the lintel: the arch stands at the crown of the highest carriageway, and a lower one's ceiling ends short of it
+  const ceiling = portal.crown - Math.max(...portal.ends.map((end) => end.floor));
+  const edges = laneEdges(portal, portal.face);
+  for (let k = 1; k < edges.length; k++) {
+    const under = nearestEnd(portal, (edges[k - 1] + edges[k]) / 2).floor + ceiling;
+    if (under < portal.crown - LANE_STEP) closed(edges[k - 1], edges[k], under - TUBE.lift, portal.crown + TUBE.jambLap);
+  }
+}
+
+// What a portal adds: a hill portal its head wall, jambs, wings, sill and apron; an open one its closing wall (a rail portal the void
 // behind it as well); a buried mouth nothing at all -- the hill has closed over it.
-function addPortal(parts, portal) {
+function addPortal(parts, portal, index) {
   if (portal.cls === 'buried') return;
   if (portal.cls === 'hill') {
     addHeadWall(parts.portals, portal);
+    addJambs(parts.walls, portal, index);
     addWingWalls(parts.portals, portal);
     addSill(parts.portals, portal);
     addApron(parts, portal);
@@ -345,7 +444,7 @@ export function* tunnelGeometrySteps(index, box) {
   }
   for (const portal of index.portals) {
     if (!portalMeets(box, portal)) continue;
-    addPortal(parts, portal);
+    addPortal(parts, portal, index);
     if (spend('point', portal.ends.length * 8)) yield;
   }
   return parts;

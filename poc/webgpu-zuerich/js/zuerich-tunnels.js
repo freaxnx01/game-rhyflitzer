@@ -12,6 +12,8 @@ export const COVER = 1.5;        // m of ground over a ceiling below which the t
 export const BELOW = 1.5;        // m under a floor a car still counts as in the tube
 export const WALL_THICK = 0.6;   // m: the collision wall just outside the carriageway
 export const MOUTH = 3;          // m the floor reaches out of a portal
+export const ROAD_SIDE = 4;      // m beside a cutting a road still lies on its floor, under the hill (see roadFloorAt)
+export const ROAD_LEAD = 8;      // m before a cutting a road's edge beside the cutting's width is kept down the same way
 
 const CELL = 32;            // m: cell size of the segment, wall and shape grids
 const SHAPE_PAD = 4;        // m a shape's box is grown by in the grid: the terrain asks at a triangle's centroid, up to that far in
@@ -152,8 +154,8 @@ function endWall(tube, end) {
 }
 
 /**
- * The collision walls of one road tube: both sides in chunks of about WALL_CHUNK, plus an end wall where the frame box cut the
- * tunnel. A chunk whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
+ * The collision walls of one road tube: both sides in chunks of about WALL_CHUNK, plus an end wall where the tube leads nowhere
+ * (isDeadEnd). A chunk whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
  * lines, and a wall between them would stand in the other carriageway.
  */
 function tubeWalls(tube, insideTwin) {
@@ -172,10 +174,17 @@ function tubeWalls(tube, insideTwin) {
     }
   }
   for (const end of [0, 1]) {
-    if (tube.tunnel.portals[end] === 'edge') walls.push(endWall(tube, end));
+    if (isDeadEnd(tube, end)) walls.push(endWall(tube, end));
   }
   return walls;
 }
+
+/**
+ * Whether an end of a tube leads nowhere: the frame box cut the tunnel there ("edge"), or the hill has closed over the mouth (a
+ * buried portal). Such an end is walled up, for the car and for the eye -- the hill is drawn as a surface, so past it lies its
+ * hollow inside.
+ */
+export const isDeadEnd = (tube, end) => tube.tunnel.portals[end] === 'edge' || (tube.tunnel.portals[end] === true && !tube.daylight[end]);
 
 // The ring 0.4 m thick a wing wall of a hill portal stands on, grown away from the cutting it fences.
 function wingWall(portal, wing) {
@@ -189,19 +198,35 @@ function wingWall(portal, wing) {
   return { ring: [[ax, az], [bx, bz], [bx + nx, bz + nz], [ax + nx, az + nz]], floor: portal.floor };
 }
 
+// The end of a portal whose lane a lateral offset belongs to: the nearest one.
+const laneOf = (portal, lat) => portal.ends.reduce((best, end) => (Math.abs(end.lat - lat) < Math.abs(best.lat - lat) ? end : best));
+
+// A hill portal's cutting in its own frame: the depths it runs between and its two flaring sides at a depth, read back from the
+// ring's corners (face left, face right, front right, front left), with the world box of everything roadFloorAt answers for.
+function approachOf(portal) {
+  const [faceLeft, faceRight, frontRight, frontLeft] = portal.ring.map(([x, z]) => toLocal(portal, x, z));
+  const u = (d) => (d - faceLeft.d) / ((frontLeft.d - faceLeft.d) || 1);
+  const sidesAt = (d) => [faceLeft.lat + (frontLeft.lat - faceLeft.lat) * u(d), faceRight.lat + (frontRight.lat - faceRight.lat) * u(d)];
+  const [x0, z0, x1, z1] = ringBox(portal.ring);
+  const pad = ROAD_SIDE + ROAD_LEAD;
+  return { portal, front: frontLeft.d, face: faceLeft.d, sidesAt, box: [x0 - pad, z0 - pad, x1 + pad, z1 + pad] };
+}
+
 /** Every end of `portals` by its tunnel id and end, so a tube can ask what stands at its own ends. */
 const portalsByEnd = (portals) => new Map(portals.flatMap((portal) =>
   portal.ends.map((end) => [`${end.tunnel}/${end.end}`, { portal, end }])));
 
 /**
  * What the hill does to a tube: `shell` the arc range the hill covers (the ceiling and side walls start at a hill portal's face,
- * not at its mouth -- in between the road runs in the open cutting), and `daylight` per end, true where the tube opens to the day.
+ * not at its mouth -- in between the road runs in the open cutting), `daylight` per end, true where the tube opens to the day, and
+ * `faces` per end, the hill portal whose face the shell starts at (null at any other end).
  * An end no portal names stands in the open, so a frame without portal data behaves as it did before #1940.
  */
 function hillRange(tube, byEnd) {
   const total = tube.lengths[tube.lengths.length - 1];
   const shell = [0, total];
   const daylight = [false, false];
+  const faces = [null, null];
   for (const end of [0, 1]) {
     const found = byEnd.get(`${tube.tunnel.id}/${end}`);
     if (!found) {
@@ -209,9 +234,11 @@ function hillRange(tube, byEnd) {
       continue;
     }
     daylight[end] = found.portal.cls !== 'buried';
-    if (found.portal.cls === 'hill') shell[end] = end === 0 ? found.end.s : total - found.end.s;
+    if (found.portal.cls !== 'hill') continue;
+    shell[end] = end === 0 ? found.end.s : total - found.end.s;
+    faces[end] = found.portal;
   }
-  return { shell, daylight };
+  return { shell, daylight, faces };
 }
 
 /** The tube's axis with MOUTH m added beyond every end `openEnd` accepts, and the floor heights to match. */
@@ -302,9 +329,10 @@ export function lineSamples(pts, step) {
  * - `wallsNear(x, z, r, y)` the collision rings of the road tubes and of the portals' wing walls around the point whose window holds `y`
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops(x, z, y) }`
  * - `cuttingFloorAt(x, z)` the lane floor inside a hill portal's cutting, else null
+ * - `roadFloorAt(x, z, terrain)` the ground a road ribbon lies on there: the lane floor in and beside a cutting, else `terrain`
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
- * - `tubes` the prepared tubes with their `shell` and `daylight`, `portals` the baked portals
+ * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
  */
 export function createTunnelIndex(tunnels = [], portals = []) {
   const byEnd = portalsByEnd(portals);
@@ -332,15 +360,33 @@ export function createTunnelIndex(tunnels = [], portals = []) {
     addShapeCells(shapeCells, shape);
   }
   const cuttingBoxes = cuttings.map((portal) => ({ portal, box: ringBox(portal.ring) }));
+  const approaches = cuttings.map((portal) => approachOf(portal));
 
   // The lane a point of a cutting belongs to: the end whose lateral offset is nearest, which is the floor the apron lies at there.
   function cuttingFloorAt(x, z) {
     for (const { portal, box } of cuttingBoxes) {
       if (x < box[0] || x > box[2] || z < box[1] || z > box[3] || !pointInRing(x, z, portal.ring)) continue;
-      const { lat } = toLocal(portal, x, z);
-      return portal.ends.reduce((best, end) => (Math.abs(end.lat - lat) < Math.abs(best.lat - lat) ? end : best)).floor;
+      return laneOf(portal, toLocal(portal, x, z).lat).floor;
     }
     return null;
+  }
+
+  // The ground a road ribbon lies on over `terrain`: the lane floor in a cutting, and beside it (and beside its width for ROAD_LEAD
+  // before it) too where the hill stands higher. The approach road is wider than the cutting, and an edge left up on the hill made
+  // the ribbon climb out of the cutting as a mound of road surface; kept level it runs on under the hill, where the wing wall and
+  // the slope hide it.
+  function roadFloorAt(x, z, terrain) {
+    for (const approach of approaches) {
+      if (x < approach.box[0] || x > approach.box[2] || z < approach.box[1] || z > approach.box[3]) continue;
+      const { d, lat } = toLocal(approach.portal, x, z);
+      if (d < approach.front - ROAD_LEAD || d > approach.face) continue;
+      const [left, right] = approach.sidesAt(Math.max(d, approach.front));
+      if (lat < left - ROAD_SIDE || lat > right + ROAD_SIDE) continue;
+      const floor = laneOf(approach.portal, lat).floor;
+      if (lat < left || lat > right) return Math.min(floor, terrain);
+      return d < approach.front ? terrain : floor;
+    }
+    return terrain;
   }
 
   function at(x, z) {
@@ -384,6 +430,7 @@ export function createTunnelIndex(tunnels = [], portals = []) {
       .filter((wall) => y >= wall.floor - BELOW && y <= wall.floor + CEILING.road).map((wall) => wall.ring),
     shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
     cuttingFloorAt,
+    roadFloorAt,
     undergroundShare(pts, kind) {
       const points = lineSamples(pts, SHARE_STEP);
       if (points.length === 0) return 0;

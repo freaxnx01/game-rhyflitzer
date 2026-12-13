@@ -4,6 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bakePortals, FORMAT } from '../poc/webgpu-zuerich/tools/portals.mjs';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { terrainSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
+import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 
 const committed = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/portals.json', import.meta.url), 'utf8'));
 const baked = bakePortals();
@@ -61,5 +66,44 @@ test('portalsJson_everyHillPortalHasItsCuttingAndWallsBaked', () => {
     assert.equal(portal.wings.length, 2, `portal ${portal.id}`);
     assert.ok(portal.sill.length >= 2 && Array.isArray(portal.top), `portal ${portal.id}`);
     assert.ok(portal.front < portal.face, `portal ${portal.id}: front ${portal.front} is not in front of face ${portal.face}`);
+  }
+});
+
+// The hill over the Ulmbergtunnel stays closed behind both portals: the ground is opened in the cutting in front of the face and
+// nowhere over the covered tube. The drawn terrain of the tile is built the way the page builds it and asked for a triangle over a
+// point in line with each of the portal's ends, 10 m behind the face.
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const frame = JSON.parse(readFileSync(new URL('index.json', DATA), 'utf8'));
+const tunnelIndex = createTunnelIndex(JSON.parse(readFileSync(new URL('tunnels.json', DATA), 'utf8')).tunnels, committed.portals);
+const surfaces = new Map();
+
+function drawnGroundOver(x, z) {
+  const cell = tileOf(x, z, frame.tile);
+  const id = tileId(cell.i, cell.j);
+  if (!surfaces.has(id)) {
+    surfaces.set(id, terrainSurface(parseZth(readFileSync(new URL(`tiles/${id}.zth`, DATA))), tileBox(cell.i, cell.j, frame.tile), tunnelIndex));
+  }
+  const { positions, indices } = surfaces.get(id);
+  const side = (a, b) => (positions[b * 3] - positions[a * 3]) * (z - positions[a * 3 + 2]) - (positions[b * 3 + 2] - positions[a * 3 + 2]) * (x - positions[a * 3]);
+  for (let t = 0; t < indices.length; t += 3) {
+    const signs = [side(indices[t], indices[t + 1]), side(indices[t + 1], indices[t + 2]), side(indices[t + 2], indices[t])];
+    if (signs.every((s) => s >= 0) || signs.every((s) => s <= 0)) return true;
+  }
+  return false;
+}
+
+test('terrain_overTheUlmbergtunnelBehindItsFaces_staysClosed', () => {
+  for (const portal of [holding([64, 0], [66, 1]), holding([64, 1])]) {
+    for (const end of portal.ends) {
+      const [x, z] = toWorld(portal, portal.face + 10, end.lat);
+      assert.ok(drawnGroundOver(x, z), `portal ${portal.id}, end ${end.tunnel}/${end.end}: the hill is open 10 m behind the face`);
+    }
+  }
+});
+
+test('terrain_inTheUlmbergCuttings_isOpen', () => {
+  for (const portal of [holding([64, 0], [66, 1]), holding([64, 1])]) {
+    const [x, z] = toWorld(portal, (portal.face + portal.front) / 2, 0);
+    assert.equal(drawnGroundOver(x, z), false, `portal ${portal.id}: ground left in the cutting`);
   }
 });

@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CEILING, MOUTH, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { PORTAL, buildPortals, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
 
 // A straight tube along x, rising 2 m over its 100 m, with a portal at each end; the box holds all of it.
@@ -140,6 +140,166 @@ test('tunnelGeometry_twinHillPortal_leavesOneOpeningUnderTheArchWithNoPierInIt',
   assert.ok(hi - lo > 12, `the opening is only ${hi - lo} m wide`);
 });
 
+// The triangles of a part with their plan normal (x, z): which way a wall faces. A mesh is drawn one-sided, so a wall wound the
+// wrong way round is simply not there from the road.
+function facings({ positions, indices }) {
+  const out = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => Array.from(positions.slice(indices[t + k] * 3, indices[t + k] * 3 + 3)));
+    const [e, f] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]];
+    out.push({ corners: [a, b, c], normal: [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]] });
+  }
+  return out;
+}
+
+test('tunnelGeometry_twinHillPortal_headWallFacesOutOfTheHill', () => {
+  const [ux, uz] = twinPortal.out;
+  const onFace = facings(twinParts.portals).filter(({ corners }) => corners.every(([x]) => Math.abs(x - twinPortal.face) < 1e-6));
+  assert.ok(onFace.length > 0, 'no wall on the face');
+  for (const { normal, corners } of onFace) {
+    assert.ok(normal[0] * ux + normal[2] * uz > 0, `a head wall triangle at ${corners[0]} faces into the hill`);
+  }
+});
+
+test('tunnelGeometry_twinHillPortal_wingWallsFaceTheCutting', () => {
+  const centre = twinPortal.ring.reduce(([sx, sz], [x, z]) => [sx + x / 4, sz + z / 4], [0, 0]);
+  const onWing = (x, z) => twinPortal.wings.some((wing) => wing.some(([wx, wz]) => Math.abs(wx - x) < 1e-6 && Math.abs(wz - z) < 1e-6));
+  const upright = facings(twinParts.portals)
+    .filter(({ corners, normal }) => Math.abs(normal[1]) < 1e-9 && corners.every(([x, , z]) => onWing(x, z)));
+  assert.ok(upright.length > 0, 'no wing wall');
+  for (const { normal, corners } of upright) {
+    const towards = (centre[0] - corners[0][0]) * normal[0] + (centre[1] - corners[0][2]) * normal[2];
+    assert.ok(towards > 0, `a wing wall triangle at ${corners[0]} faces away from the cutting`);
+  }
+});
+
+test('tunnelGeometry_openPortal_wallFacesOutOfTheTunnel', () => {
+  const index = indexOf([ROAD], HILL);
+  const walls = facings(tunnelGeometry(index, BOX).portals);
+  for (const portal of index.portals) {
+    const here = walls.filter(({ corners }) => corners.every(([x]) => Math.abs(x - portal.origin[0]) < 1e-6));
+    assert.ok(here.length > 0, `no wall at portal ${portal.id}`);
+    for (const { normal } of here) assert.ok(normal[0] * portal.out[0] + normal[2] * portal.out[1] > 0, `portal ${portal.id} faces into its tube`);
+  }
+});
+
+test('tunnelGeometry_twinHillPortal_laneRiserFacesTheLowerLane', () => {
+  // the Ulmbergtunnel's carriageways lie up to a metre apart in height: the step between their lanes is seen from the lower one
+  for (const floors of [[10, 11], [11, 10]]) {
+    const tubes = TWIN.map((tube, k) => ({ ...tube, pts: tube.pts.map(([x, z]) => [x, z, floors[k]]) }));
+    const index = indexOf(tubes, SLOPE);
+    const [portal] = index.portals;
+    const [low, high] = [...portal.ends].sort((a, b) => a.floor - b.floor);
+    const between = toWorld(portal, 0, (low.lat + high.lat) / 2)[1];
+    const steps = facings(tunnelGeometry(index, BOX).portals).filter(({ corners }) => corners.every(([, , z]) => Math.abs(z - between) < 1e-6));
+    assert.equal(steps.length, 2, `floors ${floors}: ${steps.length} riser triangles`);
+    const [, towardsLow] = toWorld(portal, 0, low.lat - high.lat).map((v, k) => v - portal.origin[k]);
+    for (const { normal } of steps) assert.ok(normal[2] * towardsLow > 0, `floors ${floors}: the riser faces the higher lane`);
+  }
+});
+
+test('tunnelGeometry_hillPortal_sillFacesWhereItIsSeenFrom', () => {
+  // ground over the apron at the front of the cutting: the step is seen from the cutting; an apron standing proud: from the road
+  for (const [floor, ground, seenFrom] of [[10, 12, -1], [11, 10, 1]]) {
+    const tubes = TWIN.map((tube) => ({ ...tube, pts: tube.pts.map(([x, z]) => [x, z, floor]) }));
+    const index = indexOf(tubes, (x) => ground + Math.max(0, x));
+    const [portal] = index.portals;
+    assert.equal(portal.cls, 'hill');
+    const sill = facings(tunnelGeometry(index, BOX).portals)
+      .filter(({ corners }) => corners.every(([x]) => Math.abs(x - toWorld(portal, portal.front, 0)[0]) < 1e-6));
+    assert.ok(sill.length > 0, `floor ${floor}, ground ${ground}: no sill`);
+    for (const { normal } of sill) {
+      assert.ok((normal[0] * portal.out[0] + normal[2] * portal.out[1]) * seenFrom > 0, `floor ${floor}, ground ${ground}: the sill faces the wrong way`);
+    }
+  }
+});
+
+// Two carriageways that run together behind their portal: neither runs square to it, as at the Ulmbergtunnel.
+const CONVERGING = [TWIN[0], { ...TWIN[1], pts: [[0, 5.6, 10], [100, -5, 10]] }];
+
+// The lining triangles standing in the plane just behind a hill portal's face, as the lateral spans they cover.
+function jambSpans(parts, portal) {
+  const local = (corner) => toLocal(portal, corner[0], corner[2]);
+  return facings(parts.walls)
+    .filter(({ corners }) => corners.every((corner) => Math.abs(local(corner).d - (portal.face + TUBE.jamb)) < 1e-4))
+    .map(({ corners }) => [Math.min(...corners.map((corner) => local(corner).lat)), Math.max(...corners.map((corner) => local(corner).lat))]);
+}
+
+test('tunnelGeometry_twinHillPortal_parallelTubesFillTheOpeningAndNeedNoJamb', () => {
+  assert.deepEqual(jambSpans(twinParts, twinPortal), []);
+});
+
+test('tunnelGeometry_hillPortal_closesTheOpeningWhereNoTubeStandsBehindIt', () => {
+  // the opening is as wide as the mouths, but tubes that do not run square to the portal stand narrower at the face: beside them
+  // the road looked past the lining into the inside of the hill (a bright sliver at either edge of the Ulmbergtunnel's openings)
+  const index = indexOf(CONVERGING, SLOPE);
+  const [portal] = index.portals;
+  assert.equal(portal.cls, 'hill');
+  assert.equal(portal.openings.length, 1);
+  const spans = jambSpans(tunnelGeometry(index, BOX), portal);
+  const [lo, hi] = portal.openings[0];
+  let open = 0;
+  for (let lat = lo + 0.1; lat < hi - 0.1; lat += 0.1) {
+    if (index.at(...toWorld(portal, portal.face + TUBE.jamb, lat))) continue;
+    open++;
+    assert.ok(spans.some(([from, to]) => lat >= from && lat <= to), `the opening is open to the hill at lat ${lat}`);
+  }
+  assert.ok(open > 0, 'the tubes fill the opening: the test has nothing to show');
+  // a jamb at the edge of the opening laps behind the head wall: flush with the edge, a look across the opening slips past it
+  const [first, last] = [Math.min(...spans.map(([from]) => from)), Math.max(...spans.map(([, to]) => to))];
+  assert.ok(first <= lo - TUBE.jambLap + 1e-4 && last >= hi + TUBE.jambLap - 1e-4, `the jambs reach from ${first} to ${last}, the opening from ${lo} to ${hi}`);
+  assert.ok(TUBE.jambLap >= 0.2 && TUBE.jambLap < PORTAL.pier, `lap ${TUBE.jambLap}`);
+});
+
+test('tunnelGeometry_hillPortal_liningOfASkewTubeStartsInTheFacePlaneOnBothSides', () => {
+  // a tube that does not run square to its portal: cut square to its own axis, one side of the lining stood out of the head wall
+  // into the sun and the other started behind it, leaving a wedge one looked through into the inside of the hill
+  const index = indexOf(CONVERGING, SLOPE);
+  const [portal] = index.portals;
+  assert.equal(portal.cls, 'hill');
+  const { walls } = tunnelGeometry(index, BOX);
+  const local = vertices(walls).map(([x, , z]) => toLocal(portal, x, z));
+  const inFront = local.filter(({ d }) => d < portal.face - 1e-3);
+  assert.deepEqual(inFront, [], 'lining stands out of the head wall');
+  const onFace = local.filter(({ d }) => Math.abs(d - portal.face) < 1e-3).map(({ lat }) => lat).sort((p, q) => p - q);
+  // both tubes' ceilings meet the face plane with both their corners: four points, the two tubes' full widths
+  const [lo, hi] = portal.openings[0];
+  assert.ok(onFace.length >= 4, `${onFace.length} lining points on the face`);
+  assert.ok(onFace[0] < lo + 1 && onFace[onFace.length - 1] > hi - 1, `the lining meets the face from ${onFace[0]} to ${onFace[onFace.length - 1]} only`);
+});
+
+test('tunnelGeometry_hillPortal_lintelClosesTheGapOverALowerCarriageway', () => {
+  // the arch is drawn at the crown of the highest carriageway; a lower one's ceiling ends short of it (Ulmberg east: 1.1 m), and
+  // through that gap one looked up into the inside of the hill
+  const stepped = TWIN.map((tube, k) => ({ ...tube, pts: tube.pts.map(([x, z]) => [x, z, 10 + k]) }));
+  const index = indexOf(stepped, SLOPE);
+  const [portal] = index.portals;
+  const low = portal.ends.find((end) => end.floor === 10);
+  const local = (corner) => toLocal(portal, corner[0], corner[2]);
+  const over = facings(tunnelGeometry(index, BOX).walls)
+    .filter(({ corners }) => corners.every((corner) => Math.abs(local(corner).d - (portal.face + TUBE.jamb)) < 1e-4))
+    .filter(({ corners }) => Math.min(...corners.map((corner) => local(corner).lat)) <= low.lat
+      && Math.max(...corners.map((corner) => local(corner).lat)) >= low.lat);
+  assert.ok(over.length > 0, 'nothing closes the gap over the lower carriageway');
+  const ys = over.flatMap(({ corners }) => corners.map(([, y]) => y));
+  assert.ok(Math.min(...ys) <= 10 + CEILING.road && Math.max(...ys) >= portal.crown, `the lintel spans ${Math.min(...ys)} .. ${Math.max(...ys)}`);
+});
+
+test('tunnelGeometry_deadEndStubBesideATube_endWallReachesTheTubeBesideIt', () => {
+  // the Ulmbergtunnel's ramp stubs end in the hill 0.4 m beside the main carriageway: between the stub's end wall and the main
+  // tube's side wall one looked through the stub into the inside of the hill
+  const gap = 0.4;
+  const stub = { ...TWIN[0], id: 2, pts: [[0, ROAD.w + gap, 10], [12, ROAD.w + gap, 10]], portals: [true, true] };
+  const index = indexOf([TWIN[0], stub], SLOPE);
+  assert.deepEqual(index.portals.map((portal) => portal.cls), ['hill', 'buried']);
+  const across = facings(tunnelGeometry(index, BOX).walls).filter(({ corners }) => corners.every(([x]) => Math.abs(x - 12) < 1e-6));
+  assert.equal(across.length, 2, 'the stub has no end wall');
+  const zs = across.flatMap(({ corners }) => corners.map(([, , z]) => z));
+  assert.ok(Math.min(...zs) <= halfWidth + 0.1 + 1e-6, `the end wall stops at ${Math.min(...zs)}, the tube beside it at ${halfWidth}`);
+  assert.ok(Math.min(...zs) > halfWidth - 0.2, `the end wall stands ${halfWidth - Math.min(...zs)} m into the carriageway beside it`);
+  assert.ok(Math.abs(Math.max(...zs) - (ROAD.w + gap + halfWidth)) < 1e-6, `the far side moved to ${Math.max(...zs)}`);
+});
+
 test('tunnelGeometry_twinHillPortal_wallTopFollowsTheBakedLine', () => {
   for (const [lat, y] of twinPortal.top) {
     const [x, z] = toWorld(twinPortal, twinPortal.face, lat);
@@ -184,12 +344,27 @@ test('tunnelGeometry_twinTube_hasNoSideWallBetweenTheTwoCarriageways', () => {
   for (const outer of [-3.5, 9.1]) assert.ok(standing(outer).length > 0, `no wall at z = ${outer}`);
 });
 
-test('tunnelGeometry_buriedEnd_getsNoWallAtAll', () => {
+test('tunnelGeometry_buriedEnd_getsNoPortalWall', () => {
   const index = indexOf([{ ...ROAD, portals: [true, 'edge'] }], () => 40);
   assert.equal(index.portals[0].cls, 'buried');
   const parts = tunnelGeometry(index, BOX);
-  assert.equal(parts.portals.indices.length, 0, 'a mouth inside the hill got a wall');
+  assert.equal(parts.portals.indices.length, 0, 'a mouth inside the hill got a portal wall');
   assert.ok(parts.walls.indices.length > 0, 'the tube itself is still lined');
+});
+
+test('tunnelGeometry_buriedEnd_isClosedByTheLining', () => {
+  // the hill is drawn as a surface, not as a solid: a tube left open where the hill has swallowed its mouth shows the inside of
+  // the hill and the city beyond it (the Ulmbergtunnel's ramp stubs, seen through the east portal)
+  const level = { ...ROAD, pts: [[0, 0, 10], [100, 0, 10]], portals: [true, true] };
+  const index = indexOf([level], () => 40);
+  assert.deepEqual(index.portals.map((portal) => portal.cls), ['buried', 'buried']);
+  const { walls } = tunnelGeometry(index, BOX);
+  for (const mouth of [0, 100]) {
+    const across = facings(walls).filter(({ corners }) => corners.every(([x]) => Math.abs(x - mouth) < 1e-6));
+    assert.equal(across.length, 2, `the end at x = ${mouth} is open`);
+    const zs = across.flatMap(({ corners }) => corners.map(([, , z]) => z));
+    assert.ok(Math.abs(Math.min(...zs) + halfWidth) < 1e-6 && Math.abs(Math.max(...zs) - halfWidth) < 1e-6, `${Math.min(...zs)} .. ${Math.max(...zs)}`);
+  }
 });
 
 test('tunnelGeometry_liningDepth_isZeroAtTheFaceAndGrowsInwards', () => {

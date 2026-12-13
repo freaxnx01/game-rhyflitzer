@@ -2,7 +2,7 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, CEILING, COVER, BELOW, WALL_THICK, MOUTH } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -192,6 +192,63 @@ test('cuttingFloorAt_outsideTheRing_isNull', () => {
   const [x, z] = toWorld(hillPortal, hillPortal.front - 5, 0);
   assert.equal(hillIdx.cuttingFloorAt(x, z), null);
   assert.equal(hillIdx.cuttingFloorAt(50, 80), null);
+});
+
+// The road ribbons of the approach are wider than the cutting (Tunnelstrasse: two 9 m ribbons 15.6 m apart into a 12.7 m opening).
+// A ribbon edge left on the hill beside the ring made the ribbon climb out of the cutting as a mound of road surface.
+test('roadFloorAt_insideTheRing_isTheLaneFloorWhateverTheTerrain', () => {
+  const end = hillPortal.ends[0];
+  const [x, z] = toWorld(hillPortal, (hillPortal.face + hillPortal.front) / 2, end.lat);
+  assert.equal(hillIdx.roadFloorAt(x, z, 30), end.floor);
+  assert.equal(hillIdx.roadFloorAt(x, z, 2), end.floor);
+});
+
+test('roadFloorAt_besideTheRingUnderTheHill_staysOnTheLaneFloor', () => {
+  const d = hillPortal.face - 1;
+  const edge = hillPortal.openings[0][0] - PORTAL.pier - PORTAL.flare * (hillPortal.face - d);
+  const [x, z] = toWorld(hillPortal, d, edge - ROAD_SIDE + 0.5);
+  assert.equal(hillIdx.cuttingFloorAt(x, z), null);
+  const leftmost = hillPortal.ends.reduce((best, end) => (end.lat < best.lat ? end : best));
+  assert.equal(hillIdx.roadFloorAt(x, z, 25), leftmost.floor);
+});
+
+test('roadFloorAt_besideTheRingWhereTheGroundIsLower_staysOnTheGround', () => {
+  const d = hillPortal.face - 1;
+  const edge = hillPortal.openings[0][0] - PORTAL.pier - PORTAL.flare * (hillPortal.face - d);
+  const [x, z] = toWorld(hillPortal, d, edge - ROAD_SIDE + 0.5);
+  assert.equal(hillIdx.roadFloorAt(x, z, 4), 4);
+});
+
+test('roadFloorAt_awayFromTheCutting_isTheTerrain', () => {
+  const d = hillPortal.face - 1;
+  const edge = hillPortal.openings[0][0] - PORTAL.pier - PORTAL.flare * (hillPortal.face - d);
+  const beside = toWorld(hillPortal, d, edge - ROAD_SIDE - 0.5);
+  const behind = toWorld(hillPortal, hillPortal.face + 1, 0);
+  const before = toWorld(hillPortal, hillPortal.front - 1, 0);
+  for (const [x, z] of [beside, behind, before, [50, 80]]) assert.equal(hillIdx.roadFloorAt(x, z, 25), 25, `at (${x}, ${z})`);
+  assert.equal(idx.roadFloorAt(50, 0, 25), 25);
+});
+
+test('roadFloorAt_beforeTheCuttingBesideItsWidth_staysOnTheLaneFloorUnderTheSlope', () => {
+  // the approach road is wider than the cutting's front too: its outer edge would climb the slope beside the wing wall's end
+  const edge = hillPortal.openings[0][0] - PORTAL.pier - PORTAL.flare * (hillPortal.face - hillPortal.front);
+  const leftmost = hillPortal.ends.reduce((best, end) => (end.lat < best.lat ? end : best));
+  const beside = toWorld(hillPortal, hillPortal.front - ROAD_LEAD + 0.5, edge - 1);
+  assert.equal(hillIdx.roadFloorAt(...beside, 25), leftmost.floor);
+  assert.equal(hillIdx.roadFloorAt(...beside, 4), 4);
+  const inLine = toWorld(hillPortal, hillPortal.front - ROAD_LEAD + 0.5, edge + 1);
+  assert.equal(hillIdx.roadFloorAt(...inLine, 25), 25);
+  const further = toWorld(hillPortal, hillPortal.front - ROAD_LEAD - 0.5, edge - 1);
+  assert.equal(hillIdx.roadFloorAt(...further, 25), 25);
+});
+
+test('wallsNear_buriedEnd_hasEndWall', () => {
+  // a mouth the hill has closed over leads nowhere: without a wall the car drives out of the tube into the inside of the hill
+  const deep = [tube({ pts: [[0, 0, 10], [100, 0, 10]] })];
+  const buried = createTunnelIndex(deep, buildPortals(deep, () => 30));
+  assert.deepEqual(buried.portals.map((portal) => portal.cls), ['buried', 'buried']);
+  const walls = buried.wallsNear(0, 0, 1, 10).filter((ring) => ring.every(([x]) => x >= -1e-9 && x <= WALL_THICK + 1e-9));
+  assert.equal(walls.length, 1);
 });
 
 test('wallsNear_hillPortal_addsTheTwoWingRings', () => {

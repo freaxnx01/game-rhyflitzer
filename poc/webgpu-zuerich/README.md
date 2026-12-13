@@ -128,9 +128,13 @@ east portal one of 23.1 m over four ends. There are three classes:
   most 12 m out), flaring 0.5 m per metre, fenced by two **wing walls** that fall with the ground and closed by a **sill** on
   its front edge. Its floor is the **apron**, one lane per end at that end's own floor (the Ulmberg's east tubes lie a metre
   apart in height), and the approach road, its lamps and the car lie on that floor (`cuttingFloorAt`), so the road runs level
-  into the opening instead of climbing the hill face. 5 of the 20 road portal groups are hill portals.
+  into the opening instead of climbing the hill face. The approach road is wider than the cutting (Tunnelstrasse: two 9 m
+  ribbons into a 12.7 m opening), so a ribbon keeps to the lane floor for 4 m beside the cutting as well, under the hill
+  (`roadFloorAt`): an edge left up on the slope made the ribbon climb out of the cutting as a mound of road surface. 5 of the
+  20 road portal groups are hill portals.
 - **buried** — the ground stands a metre or more over the crown at the mouth already: the hill has closed over it and it gets no
-  wall at all (the Ulmbergtunnel's two ramp pieces inside the hill).
+  portal wall (the Ulmbergtunnel's two ramp pieces inside the hill). The tube is walled up there instead, like an end the frame
+  box cut (`isDeadEnd`), for the eye and for the car.
 - **open** — everything else, and every rail portal: one closing wall per group at the mouth, 2 m beside the openings, up to
   `max(ground, crown) + 0.5`. 13 road groups (galleries, underpasses, the Milchbuck mouths whose TLM floor lies 5.4 m under the
   surface road) and all 28 rail groups.
@@ -140,6 +144,19 @@ terrain triangle that a shape crosses is split along it and the pieces inside ar
 by its centroid, which left a saw-tooth edge. A tube's footprint drops the ground where less than 1.5 m of it would stand over
 the ceiling, and reaches 3 m out of a mouth that stands in the open; a cutting always drops. Only the 33 tiles with a tunnel
 change, by a few hundred vertices each.
+
+**The hill is a surface, not a solid.** The terrain is drawn one-sided, so wherever a look gets past the concrete and the lining
+it passes through the hollow inside of the hill and out the far side — sky and houses where rock should be. Everything a portal
+draws therefore has to be closed towards the road:
+
+- the portal concrete is one-sided too, so every wall is wound to face where it is seen from (`addUpright`): the head wall and a
+  closing wall out of the hill, the wing walls into the cutting, a lane riser towards the lower lane. A head wall wound the other
+  way is simply not there from the road, and the tube then stands as a free black box under a rim of terrain;
+- a tube rarely runs square to its portal, so its lining ends **in the plane of the face** on both sides (`shellSides`) instead of
+  square to its own axis;
+- **jambs** close the parts of an opening no tube stands behind and lap 0.3 m behind the head wall, and a **lintel** closes the
+  gap between the arch (at the crown of the highest carriageway) and a lower carriageway's ceiling (`addJambs`);
+- the wall across a dead end is carried on to a twin standing within 1.5 m of it (`endWallReach`).
 
 The portal concrete is `0x7d7b74`, matte and weathered (`createPortalConcreteMaterial`); the lining is darker still and darkens
 over the first 20 m from the nearest daylight end (a `depth` vertex attribute), and the shell casts shadows, so the floor inside

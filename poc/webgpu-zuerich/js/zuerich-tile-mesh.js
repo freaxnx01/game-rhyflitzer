@@ -48,7 +48,7 @@ export const STAGES = {
     const { tile, view, materials, lib, group } = context;
     const bridges = bridgesOf(context);
     yield;
-    const groundAt = (x, z) => view.tunnels.cuttingFloorAt(x, z) ?? view.heightAt(x, z);
+    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z, view.heightAt(x, z));
     const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, groundAt, bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
