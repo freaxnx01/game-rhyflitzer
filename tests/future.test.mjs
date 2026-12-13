@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, futureShown, BACHEM } from '../future.js';
+import { HOCHRHEIN_COURSES } from '../courses.js';
 import { CABLECAR } from '../cablecar.js';
 
 test('the Hochrhein tour leads to the Südspange first, the Bachem plot second, the cable car last (#581)', () => {
@@ -63,9 +64,13 @@ test('the board stands by the road at the plot', () => {
   assert.ok(near, 'the board belongs to the halls it labels');
 });
 
-test('the tour starts within a short drive of station 1', () => {
+test('the tour starts at the Smile-Kreisel, facing south towards the Südspange (#1750)', () => {
   const { start, stations } = TOUR_DEFS.hochrhein;
-  assert.ok(Math.hypot(start.x - stations[0].x, start.z - stations[0].z) < 400);
+  const smile = HOCHRHEIN_COURSES.flatMap(c => c.cps).find(c => c.n === 'Smile-Kreisel');
+  assert.ok(smile, 'the Smile-Kreisel checkpoint exists');
+  assert.ok(Math.hypot(start.x - smile.x, start.z - smile.z) < 35, start);
+  assert.ok(Math.sin(start.th) > 0.9, start.th);                    // forward points south (z grows southwards)
+  assert.ok(Math.hypot(start.x - stations[0].x, start.z - stations[0].z) < 1000);
 });
 
 test('the checkpoint radius is the tutorial’s, so a station counts on arrival', () => {

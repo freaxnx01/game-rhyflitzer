@@ -4,13 +4,14 @@
 
 export const FUTURE_TOUR = { cpRadius: 8 };   // as the tutorial's TUT.cpRadius: a station counts on arrival
 
-// The tour drives west along the finished Südspange: in at its K295 end, the opening scene on the long straight
-// before the DSM works, then on to the Bachem plot. Positions read off the Südspange's own polyline in
+// The tour starts at the Smile-Kreisel (#1750), drives ≈ 615 m south on the Laufenburgerstrasse to the Südspange's
+// K295 end (1528.2 / 409.2), then west along the finished Südspange: the opening scene on the long straight before
+// the DSM works, then on to the Bachem plot. Positions read off the Südspange's own polyline in
 // data/world_hochrhein.json (way -42001, added by the pipeline for #42; the sign anchors in pipeline/anchors.json
 // mark its ends today: suedspangeBaustelleOst 1513.2/430.2 at the K295, suedspangeFahrverbotOst 518/480 at section 3).
 export const TOUR_DEFS = {
   hochrhein: {
-    start: { x: 1510.8, z: 424.0, th: 2.437 },                                        // on the K295 leg, facing southwest down the road
+    start: { x: 1265.4, z: -121.2, th: 1.246 },                                       // #1750: on the Smile-Kreisel's south exit (Laufenburgerstrasse), facing south towards the Südspange
     stations: [
       { id: 'suedspange', x: 1230.0, z: 573.5, hint: 'tourHintSuedspange' },          // on the straight between the K295 junction and the DSM works
       { id: 'bachem', x: 820.0, z: 503.1, hint: 'tourHintBachem' },                   // on the Südspange's west leg, the Bachem plot to the south
