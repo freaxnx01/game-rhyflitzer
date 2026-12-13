@@ -1,4 +1,4 @@
-"""#1035: patch `use` (school, kindergarten, station, gym, pool, werkhof) onto the public buildings of an existing world file,
+"""#1035, #1068: patch `use` (school, kindergarten, station, gym, pool, werkhof, church, chapel) onto the public buildings of an existing world file,
 from a cached OSM extract, so the delivery mode can prefer them as targets.
 
 Like the street backfill, the world file is not rebuilt; only `use` is added and the rest stays byte-identical.
@@ -34,10 +34,12 @@ NAME_KINDS = (
     (re.compile(r"bahnhof(?!s?platz)", re.I), "station"),
 )
 NOT_BY_NAME_BUILDINGS = ("retail", "commercial")
+WORSHIP_BUILDINGS = {"church": "church", "cathedral": "church", "chapel": "chapel"}
+CHAPEL_NAME = re.compile(r"kapp?elle", re.I)
 
 
-def classify(tags: dict) -> str | None:
-    """The public-building kind of an OSM tag set, or None."""
+def _public_kind(tags: dict) -> str | None:
+    """The kind of an OSM tag set from the tag tables, else from the name."""
     for keys, kinds in TAG_KINDS:
         for key in keys:
             if tags.get(key) in kinds:
@@ -46,6 +48,23 @@ def classify(tags: dict) -> str | None:
     if not name or "parkplatz" in name.lower() or tags.get("building") in NOT_BY_NAME_BUILDINGS:
         return None
     return next((kind for rx, kind in NAME_KINDS if rx.search(name)), None)
+
+
+def _worship_kind(tags: dict) -> str | None:
+    """`church` or `chapel` for a Christian place of worship (#1068); a mosque, a shrine or a wayside cross is neither."""
+    building = tags.get("building")
+    kind = WORSHIP_BUILDINGS.get(building)
+    if not kind and tags.get("amenity") == "place_of_worship" and building != "shrine" \
+            and tags.get("religion", "christian") == "christian":
+        kind = "church"
+    if not kind:
+        return None
+    return "chapel" if CHAPEL_NAME.search(tags.get("name", "")) else kind
+
+
+def classify(tags: dict) -> str | None:
+    """The public-building kind of an OSM tag set, or None. Every established kind wins over the worship rule."""
+    return _public_kind(tags) or _worship_kind(tags)
 
 
 def _site_kind(areas: list, centre: shapely.Point) -> str | None:
