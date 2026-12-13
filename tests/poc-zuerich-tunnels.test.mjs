@@ -2,7 +2,7 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -264,4 +264,41 @@ test('wallsNear_hillPortal_addsTheTwoWingRings', () => {
 test('insideTwin_inTheOtherCarriageway_isTrue', () => {
   assert.equal(hillIdx.insideTwin(50, 5.6, hillIdx.tubes[0]), true);
   assert.equal(hillIdx.insideTwin(50, 0, hillIdx.tubes[0]), false);
+});
+
+// #1984: at the Milchbuck the ramps merge into the main tube under the street. TLM files that as three lines whose ends lie
+// 2.3-2.5 m apart, further than the pipeline's 0.5 m join distance, so every one of them carries `portals: true` and #1940 put a
+// portal wall across the junction. withJoins tells such an end from a twin portal, where both tubes end side by side.
+const MAIN = Object.freeze({ id: 1, kind: 'road', name: 'M', cls: 'Autostrasse', gallery: false, w: 10,
+  pts: [[0, 0, 10], [100, 0, 10]], portals: [true, true] });
+const RAMP = Object.freeze({ id: 2, kind: 'road', name: 'M', cls: 'Einfahrt', gallery: false, w: 7,
+  pts: [[-60, 20, 10], [2, 2.4, 10]], portals: [true, true] });
+
+test('withJoins_rampEndingInsideMainTube_becomesJoin', () => {
+  const [main, ramp] = withJoins([MAIN, RAMP]);
+  assert.deepEqual(ramp.portals, [true, false]);
+  assert.equal(main, MAIN, 'the main tube was copied although nothing of it changed');
+});
+
+test('withJoins_twinTubesEndingSideBySide_stayPortals', () => {
+  const twin = [MAIN, { ...MAIN, id: 2, pts: [[0, 6, 10], [100, 6, 10]] }];
+  assert.deepEqual(withJoins(twin).map((tunnel) => tunnel.portals), [[true, true], [true, true]]);
+});
+
+test('withJoins_railTube_isUntouched', () => {
+  const rail = [{ ...MAIN, kind: 'rail' }, { ...RAMP, kind: 'rail' }];
+  assert.deepEqual(withJoins(rail), rail);
+});
+
+test('withJoins_edgeOrFalseEnd_isUntouched', () => {
+  for (const kept of ['edge', false]) {
+    const [, ramp] = withJoins([MAIN, { ...RAMP, portals: [true, kept] }]);
+    assert.equal(ramp.portals[1], kept);
+  }
+});
+
+test('createTunnelIndex_exposesJoinedTunnels', () => {
+  const joined = createTunnelIndex([MAIN, RAMP]);
+  assert.equal(joined.tunnels[1].portals[1], false);
+  assert.equal(joined.tubes[1].tunnel.portals[1], false, 'the prepared tube still carries the unjoined end');
 });

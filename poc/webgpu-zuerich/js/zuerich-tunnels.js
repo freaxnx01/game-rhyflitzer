@@ -84,6 +84,51 @@ export function placeAlong(tube, s) {
   return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, ux: (bx - ax) / span, uz: (bz - az) / span };
 }
 
+const JOIN_PROBE = 1;   // m past its own edge an end is probed at for another road tube's footprint (see withJoins)
+
+// How far (x, z) lies from a tube's axis polyline.
+function axisGap(tube, x, z) {
+  let best = Infinity;
+  for (let i = 1; i < tube.line.length; i++) {
+    const [ax, az] = tube.line[i - 1];
+    const [bx, bz] = tube.line[i];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const span = ex * ex + ez * ez;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+    best = Math.min(best, Math.hypot(x - (ax + ex * u), z - (az + ez * u)));
+  }
+  return best;
+}
+
+// Whether an end runs into another road tube: the probe point JOIN_PROBE m past the end's own edge lies inside one's footprint.
+// At a twin portal both tubes end side by side, so the probe leaves both footprints and the end stays a portal.
+function runsIntoAnother(tube, end, roads) {
+  const mouth = mouthOf(tube, end);
+  const reach = tube.hw + JOIN_PROBE;
+  const x = mouth.x + mouth.ux * reach;
+  const z = mouth.z + mouth.uz * reach;
+  return roads.some((other) => other !== tube && axisGap(other, x, z) <= other.hw);
+}
+
+/**
+ * `tunnels` with every road end that merges into another road tube turned from a portal into a join (`false`). TLM files the
+ * Milchbuck ramps joining the main tube under the street as three lines whose ends lie 2.3-2.5 m apart -- further than the
+ * pipeline's 0.5 m join distance (pipeline/tunnels_tlm.py), so each of them carries `portals: true` and a portal wall stood
+ * across the junction. The order is kept, an unchanged tunnel is returned as it came in, and a changed one is a shallow copy.
+ */
+export function withJoins(tunnels = []) {
+  const prepared = new Map(tunnels.filter((tunnel) => tunnel.kind === 'road' && tunnel.pts && tunnel.pts.length >= 2)
+    .map((tunnel) => [tunnel, prepareTube(tunnel)]));
+  const roads = [...prepared.values()];
+  return tunnels.map((tunnel) => {
+    const tube = prepared.get(tunnel);
+    if (!tube) return tunnel;
+    const portals = tunnel.portals.map((portal, end) => (portal === true && runsIntoAnother(tube, end, roads) ? false : portal));
+    return portals.some((portal, end) => portal !== tunnel.portals[end]) ? { ...tunnel, portals } : tunnel;
+  });
+}
+
 function segmentGrid(tubes) {
   const grid = makeGrid(CELL);
   for (const tube of tubes) {
@@ -333,8 +378,10 @@ export function lineSamples(pts, step) {
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
  * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
+ * - `tunnels` the tunnels as the index reads them: `withJoins` applied, so an end that merges into another tube is no portal
  */
-export function createTunnelIndex(tunnels = [], portals = []) {
+export function createTunnelIndex(given = [], portals = []) {
+  const tunnels = withJoins(given);
   const byEnd = portalsByEnd(portals);
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepareTube);
   for (const tube of tubes) Object.assign(tube, hillRange(tube, byEnd));
