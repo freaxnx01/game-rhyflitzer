@@ -1600,6 +1600,29 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     assert errors == []
 
 
+REGRESSION_KINDS = ["pierTilt", "waterOverRail", "waterSliver", "landmarkFloat", "landmarkBuried"]
+
+
+@fresh_page
+def test_patrol_reports_no_regression_kinds_on_main(poc_page):
+    """#1941: a patrol over the slice -- between Limmatquai's bridges and the HB track field -- reports none of the defects
+    fixed by hand on 2026-12-12: tilted piers (#1791 / PR#1916) and water over the rails (#1589 / PR#1886). The panel also
+    carries a counter for the other two new kinds (waterSliver, landmarkFloat/Buried), even where the slice stays clean."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&patrol=1&cx=-94.5&cz=-358.8&r=700&warp=8")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
+    assert poc_page.is_visible("#patrol")
+    for kind in REGRESSION_KINDS:
+        assert poc_page.locator(f'.patrol-count[data-kind="{kind}"]').count() == 1, kind
+    poc_page.wait_for_function(f"() => {PATROL}.running === false", timeout=600000, polling=1000)
+    counts = poc_page.evaluate(f"{PATROL}.counts")
+    assert counts["pierTilt"] == 0, counts
+    assert counts["waterOverRail"] == 0, counts
+    assert errors == []
+
+
 @fresh_page
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
