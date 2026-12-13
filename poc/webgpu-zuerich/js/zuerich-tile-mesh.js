@@ -67,7 +67,7 @@ export const STAGES = {
   },
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
-    group.add(yield* tunnelTileSteps(view.tunnels, tile.box, materials, tile.cell, lib));
+    group.add(yield* tunnelTileSteps(view.tunnels, tile.box, materials, tile.cell, view.heightAt, lib));
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));

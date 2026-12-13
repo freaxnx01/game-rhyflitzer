@@ -65,6 +65,17 @@ function segmentAt(tube, s) {
   return { i, u: Math.max(0, Math.min(1, (s - lengths[i - 1]) / span)), span };
 }
 
+/**
+ * The clear height a tube is drawn with where its floor is `floor` and the ground over it `ground`. Where the ground over a road
+ * tube stays (KEEP.road, see tubeShapes), the ceiling hangs SLAB m under it rather than through the street above -- but never
+ * lower than MIN_CLEAR nor higher than the tube's own ceiling. Where the ground is cut away the tube stands in the open at its
+ * full height, and a rail tube, which is not drawn at all, keeps its ceiling.
+ */
+export function ceilingAt(tube, floor, ground) {
+  if (tube.tunnel.kind !== 'road' || ground < floor + KEEP.road) return tube.ceiling;
+  return Math.min(tube.ceiling, Math.max(MIN_CLEAR, ground - floor - SLAB));
+}
+
 /** The floor height at arc length `s` along a tube, between the heights of the two vertices around it. */
 export function floorAlong(tube, s) {
   const { i, u } = segmentAt(tube, s);
