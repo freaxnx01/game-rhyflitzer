@@ -49,6 +49,7 @@ import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
 import { FLYERS } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's
+import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
 import { DS9 } from './ds9.js';   // #620: the station hovers and bobs on the Enterprise's machinery
@@ -4739,7 +4740,7 @@ const drawn = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return f
 window.__mm.lift = () => ({ deck: drawn(LIFT_DECKS[liftStopAt(LEVELS.id) || 'bottom']), phase: LIFT_RIDE.phase, gate: LIFT_RIDE.gate, cabin: LIFT_RIDE.cabin, door: LIFT_RIDE.door, floor: LIFT_RIDE.floor(), level: LEVELS.id, cab: CAB.visible, scroll: CAB_WALL_MAT.map.offset.y, capScroll: CAB_CAP_MAT.map.offset.y, cabAt: [CAB.position.x, CAB.position.z], indicator: $('liftfloor').hidden ? null : $('liftfloor').textContent, found: HIDE ? HIDE.found : null, target: LIFT_RIDE.target, chosen: LIFT_RIDE.chosen });
 // ---------- input ----------
 // HUD state (#20): car hidden (V), turn signal (Comma/Period, #535), odometer total persisted per browser; Gemeinde boundaries (G, #48)
-const HUD = { carHidden: false, bounds: false, borders: false, blinker: null, water: '', waterT: 0, road: '' };
+const HUD = { carHidden: false, bounds: false, borders: false, blinker: null, water: '', waterT: 0, road: '', dial: null };
 // #270: the car lights switch — head + tail together, session only (not persisted). #271 (hazard) and #230 (brake) share this state.
 const LIGHTS = { head: false, hazard: false, braking: false };
 function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a floor (0 = EG) and D the roof; consumed before the walk keys, so D does not sidestep
@@ -6151,7 +6152,7 @@ window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } =
 // drive headless: start at (x, z) on the highest surface there (a bridge deck if any), heading th at speed v, gas held, fixed 1/60 s steps
 window.__mm.heading = () => P.th;
 window.__mm.keysDown = () => Object.keys(keys).filter(k => keys[k]);   // the J dialog must not record a game key (#41)
-window.__mm.hud = () => { const b = bearing(); return { help: !$('help').hidden, compass: `${COMPASS_PTS[Math.round(b / 45) % 8]} ${Math.round(b)}°`, trip: +P.trip.toFixed(3), total: +P.odo.toFixed(3), carVisible: car.visible, bounds: HUD.bounds, shadowVisible: shadowMesh.visible, blinker: HUD.blinker, water: HUD.water, road: HUD.road }; };
+window.__mm.hud = () => { const b = bearing(); return { help: !$('help').hidden, compass: `${COMPASS_PTS[Math.round(b / 45) % 8]} ${Math.round(b)}°`, trip: +P.trip.toFixed(3), total: +P.odo.toFixed(3), carVisible: car.visible, bounds: HUD.bounds, shadowVisible: shadowMesh.visible, blinker: HUD.blinker, water: HUD.water, road: HUD.road, dial: HUD.dial?.max ?? null, labels: [...$('speedolabels').children].map(t => t.textContent), needle: $('needle').getAttribute('transform') }; };
 window.__mm.altitude = () => (REAL ? altitudeAsl(P.y, REAL.hdr.base) : null);   // #539: the metres the HUD shows
 window.__mm.lights = () => ({ ...LIGHTS, ...lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn: Math.floor(performance.now() / 350) % 2 === 0 }) });
 // #463: the local lamp materials of the built car (read-only, for the test) -- these are what applyLamps recolours
@@ -9031,9 +9032,15 @@ function stepPlaneMode(dt) {
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
-// #1948 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the flame shows and whether the HUD row does
-window.__mm.planeNitro = () => ({ on: PLANE.on, level: 0, locked: false, boost: PLANE.boost,
-  flame: !!PLANE.group?.userData.flame.visible, shown: !$('nitrorow').hidden });
+// #1948 / #2015 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the
+// flame shows and whether the HUD row does. plume is the jet's afterburner plume only -- the Cub's flame is a bare
+// mesh with no 'jetflame-*' children, so it reports { glow: false, len: null }.
+window.__mm.planeNitro = () => {
+  const f = PLANE.group?.userData.flame;
+  const outer = f?.getObjectByName?.('jetflame-outer'), glow = f?.getObjectByName?.('jetflame-glow');
+  return { on: PLANE.on, level: 0, locked: false, boost: PLANE.boost, flame: !!f?.visible, shown: !$('nitrorow').hidden,
+    plume: f ? { glow: !!(f.visible && glow), len: outer?.geometry.parameters.height ?? null } : null };
+};
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
 window.__mm.planePose = (o) => {
@@ -10050,7 +10057,16 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); $('needle').setAttribute('transform', `rotate(${-135 + clamp(kmh / 240, 0, 1) * 270} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
+// #2015: the dial the boarded vehicle reads -- the jet's 0-1200, everything else 0-240; the seven label texts are
+// rewritten once per change, the face and bands are shared
+function hudDial() { return PLANE.on && PLANE.kind === 'venom' ? DIALS.jet : DIALS.road; }
+function applyDial(dial) {
+  if (HUD.dial === dial) return;
+  HUD.dial = dial;
+  const texts = $('speedolabels').children;
+  dialLabels(dial).forEach((t, i) => { texts[i].textContent = t; });
+}
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
   if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
