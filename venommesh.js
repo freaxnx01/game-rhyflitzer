@@ -274,9 +274,30 @@ export function buildVenom(cfg = VENOM) {
   return group;
 }
 
-// #1946: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft. The cone's axis is y, so a
-// quarter turn about z points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length.
-const FLAME = { outer: { r: 0.32, len: 2.6, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.18, len: 1.4, colour: 0x6ab8ff, opacity: 0.95 } };
+// #1946 / #2015: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft, plus a glow sprite
+// for the chase/near/drone views where the cones are seen end-on. The cone's axis is y, so a quarter turn about z
+// points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length. The plume runs
+// past the booms' end (x -4.5) and the tailplane (x -4.3) so it shows from the side and the drone; from astern it is
+// end-on, which is what the glow is for.
+const FLAME = { outer: { r: 0.40, len: 5.0, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.22, len: 2.8, colour: 0x6ab8ff, opacity: 0.95 } };
+const GLOW = { size: 2.2, aft: 0.4 };
+
+// a 64x64 radial gradient, built once -- the twin is built once per page, so there is nothing to cache per instance
+let glowTextureCache = null;
+function glowTexture() {
+  if (glowTextureCache) return glowTextureCache;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff1c8');
+  g.addColorStop(0.45, '#ff8a2a');
+  g.addColorStop(1, 'rgba(255,138,42,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  glowTextureCache = new THREE.CanvasTexture(c);
+  return glowTextureCache;
+}
+
 function jetFlame(cfg) {
   const group = new THREE.Group();
   group.name = 'jetflame';
@@ -288,6 +309,12 @@ function jetFlame(cfg) {
     m.name = `jetflame-${part}`;
     group.add(m);
   }
+  group.getObjectByName('jetflame-core').renderOrder = 1;   // the blue core draws after the orange shell from every angle; both are depthWrite: false
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  glow.name = 'jetflame-glow';
+  glow.scale.set(GLOW.size, GLOW.size, 1);
+  glow.position.y = GLOW.aft;   // the group's +y is aft, once turned
+  group.add(glow);
   group.visible = false;
   return group;
 }
