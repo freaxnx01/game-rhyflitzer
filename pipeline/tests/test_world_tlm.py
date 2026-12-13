@@ -108,6 +108,34 @@ def test_split_pieces_along_one_axis_both_match():
     assert "tlm" in w["roads"][0] and "tlm" in w["roads"][1]
 
 
+def test_stacked_parallel_decks_keep_own_height():
+    """#1789: two decks 4 m apart in plan and 8.5 m in height; the piece runs on the lower one but swerves within 1 m of
+    the upper one for 10 m. The profile stays on the lower deck instead of dipping up and back."""
+    piece = [[0.0, 1.0], [30.0, 1.0], [32.0, 3.0], [40.0, 3.0], [42.0, 1.0], [80.0, 1.0]]
+    w = world(roads=[("", piece)])
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (80, 0)]], z=310.0),
+                            feature("road", "Bruecke", [[(0, 4), (80, 4)]], z=318.5)]), BASE)
+    ys = [y for _, y in w["roads"][0]["tlm"]]
+    assert max(ys) - min(ys) < 0.5 and abs(ys[0] - 10.0) < 0.01
+
+
+def test_sloped_axis_keeps_slope():
+    w = world(roads=[("", [[0.0, 0.0], [100.0, 0.0]])])
+    world_tlm.apply(w, doc([sloped("road", "Bruecke", [(0, 0, 310.0), (100, 0, 316.0)])]), BASE)
+    t = w["roads"][0]["tlm"]
+    assert abs(t[0][1] - 10.0) < 0.05 and abs(t[-1][1] - 16.0) < 0.05
+
+
+def test_gap_restarts_chain():
+    """Two collinear axes at different heights with a 12 m gap (wider than 2 * END_SLACK, so the samples in it match
+    neither): each half reads its own axis, no forced blend."""
+    w = world(roads=[("", [[0.0, 0.0], [80.0, 0.0]])])
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (34, 0)]], z=310.0),
+                            feature("road", "Bruecke", [[(46, 0), (80, 0)]], z=315.0)]), BASE)
+    t = dict(w["roads"][0]["tlm"])
+    assert abs(t[20.0] - 10.0) < 0.01 and abs(t[60.0] - 15.0) < 0.01
+
+
 def test_under_point_from_partner():
     deck = feature("rail", "Bruecke", [[(0, 0), (40, 0)]], z=310.0)
     low = feature("road", "Keine", [[(20, -20), (20, 20)]], z=304.0)

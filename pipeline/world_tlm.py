@@ -33,6 +33,8 @@ SAMPLE = 2.0          # m between the samples of a piece
 MATCH_DIST = 8.0      # m: a sample matches an axis this near ...
 MATCH_COS = 0.9       # ... that runs this parallel (|cos|)
 MATCH_SHARE = 0.5     # a piece is matched when this share of its samples match
+JUMP_WEIGHT = 2.0     # cost per metre of height jump between two samples of a piece (#1789, see _match_chain)
+MAX_RISE = 1.0        # m of height per metre along a piece: a steeper step is a deck change, not a slope (_one_deck)
 UNDER_DROP = 2.5      # m: a line this far below the deck axis passes under it
 HERO_DIST = 15.0      # m: a piece this near a hero bridge landmark (index.html:1496-1497) never gets TLM
 JOIN = 0.5            # m: pieces whose ends are this near belong to one chain (world.js bridgeChain)
@@ -146,14 +148,54 @@ def _candidates(piece: LineString, s: float, axes, tree: STRtree):
     return out
 
 
-def _match_sample(piece: LineString, s: float, axes, tree: STRtree, skip=frozenset()):
-    """(axis index, TLM z) of the nearest parallel bridge axis within MATCH_DIST of the sample, or None; axes in
-    `skip` (owned by another piece) are ignored."""
-    cands = [c for c in _candidates(piece, s, axes, tree) if c[1] not in skip]
-    if not cands:
-        return None
-    best = min(cands, key=lambda c: c[0])
-    return best[1], best[2]
+def _best_chain(runs: list) -> list:
+    """The index into each sample's candidate list on the cheapest chain through them (Viterbi): the sum of the
+    candidates' lateral distances plus JUMP_WEIGHT per metre of height jump between consecutive samples. Candidate
+    lists come sorted by axis index, so a tie goes to the lower index and the chain is the same on every run."""
+    costs = [c[0] for c in runs[0]]
+    steps = []
+    for before, here in zip(runs, runs[1:]):
+        step = [min(range(len(before)), key=lambda k: costs[k] + JUMP_WEIGHT * abs(c[2] - before[k][2])) for c in here]
+        costs = [c[0] + costs[k] + JUMP_WEIGHT * abs(c[2] - before[k][2]) for c, k in zip(here, step)]
+        steps.append(step)
+    chain = [min(range(len(costs)), key=lambda k: costs[k])]
+    for step in reversed(steps):
+        chain.append(step[chain[-1]])
+    return chain[::-1]
+
+
+def _match_chain(piece: LineString, samples: list, axes, tree: STRtree, skip=frozenset()) -> list:
+    """(axis index, TLM z) per sample of the piece, or None where the sample matches no axis; axes in `skip` (owned by
+    another piece) are ignored. #1789: the readings are one chain over the whole piece rather than the nearest axis per
+    sample, so a deck running close and parallel to another one (the Brunau ramps, 8.5 m apart in height) keeps its own
+    height instead of dipping onto its neighbour wherever that axis is a little nearer. A sample with no candidate does
+    not break the chain -- a piece that turns off-parallel for a few metres is still one deck -- so the jump is paid
+    between consecutive matched samples."""
+    cands = [sorted((c for c in _candidates(piece, s, axes, tree) if c[1] not in skip), key=lambda c: c[1])
+             for s in samples]
+    matched = [i for i, c in enumerate(cands) if c]
+    if not matched:
+        return [None] * len(samples)
+    out = [None] * len(samples)
+    for i, k in zip(matched, _best_chain([cands[i] for i in matched])):
+        out[i] = (cands[i][k][1], cands[i][k][2])
+    return out
+
+
+def _one_deck(samples: list, chain: list) -> list:
+    """The chain cut down to its longest stretch without a deck change. A piece that starts or ends beside a deck its
+    own axis does not cover (the Brunau ramp 30166658 runs 24 m alongside the layer-3 deck before its own axis begins)
+    has no continuous chain at all: those samples can only read the neighbour. A height step over MAX_RISE per metre is
+    no profile a road deck can have, so the readings beyond it are the neighbour's and are dropped; the game seats that
+    end of the piece on its bank instead (zuerich-bridges.js, world.js tlmProfile)."""
+    runs, run = [], []
+    for i in (i for i, m in enumerate(chain) if m is not None):
+        if run and abs(chain[i][1] - chain[run[-1]][1]) > MAX_RISE * (samples[i] - samples[run[-1]]):
+            runs.append(run)
+            run = []
+        run.append(i)
+    keep = set(max([*runs, run], key=len))
+    return [m if i in keep else None for i, m in enumerate(chain)]
 
 
 def _claims(line: LineString, axes, tree: STRtree) -> dict:
@@ -241,8 +283,8 @@ def apply(world: dict, doc: dict, base: float) -> dict:
         if tree is None or line.length == 0 or id(piece) in hero:
             continue
         samples = _sample_distances(line.length)
-        hits = [(s, _match_sample(line, s, axes, tree, skips[i])) for s in samples]
-        hits = [(s, m) for s, m in hits if m is not None]
+        chain = _one_deck(samples, _match_chain(line, samples, axes, tree, skips[i]))
+        hits = [(s, m) for s, m in zip(samples, chain) if m is not None]
         if len(hits) < MATCH_SHARE * len(samples):
             continue
         piece["tlm"] = [[round(s, 1), round(z - base, 2)] for s, (_, z) in hits]
