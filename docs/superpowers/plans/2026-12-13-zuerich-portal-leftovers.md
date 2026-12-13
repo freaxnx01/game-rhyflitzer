@@ -36,6 +36,8 @@ Spec: `docs/superpowers/specs/2026-12-13-zuerich-portal-leftovers-design.md`. St
 
 ### Task 4: The terrain cut ends at the head wall
 
+**Sequencing:** implement this task only after #1984 is merged. #1984 rewrites the same `drops` rule in `tubeShapes` (`KEEP.road` 4.5 m). Rebase on `main`, re-read `drops`, keep the face rule on top of it; if #1984 already leaves the terrain closed behind portal 38's face, only add the test. Tasks 1-3 do not touch `zuerich-tunnels.js` and can go first.
+
 **Files:** `poc/webgpu-zuerich/js/zuerich-tunnels.js`, `tests/poc-zuerich-tunnels.test.mjs`
 
 - [ ] Failing test: a tube with a `hill` portal whose ground behind the face lies 1.6 m over the ceiling, with a 4 m triangle that dips to 1.4 m; `shapesAt` over that point must not drop it (before the face it still drops).
