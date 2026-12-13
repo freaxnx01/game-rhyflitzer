@@ -163,7 +163,7 @@ function paintFarBoxes(ctx, far, layout) {
   }
 }
 
-function paintMapRoads(ctx, roads, layout) {
+function paintMapRoads(ctx, roads, layout, pxPerMetre = BIG_PX_PER_M) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const road of roads) {
@@ -173,7 +173,7 @@ function paintMapRoads(ctx, roads, layout) {
       if (i === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     }
-    strokeRoad(ctx, Math.max(1, (road.w || 4) * BIG_PX_PER_M * 1.6), (road.w || 4) >= 6);
+    strokeRoad(ctx, Math.max(1, (road.w || 4) * pxPerMetre * 1.6), (road.w || 4) >= 6);
   }
 }
 
@@ -231,6 +231,43 @@ export function createBigMapLayer({ frame, view, far, tunnels = [], makeLayer = 
       paintTunnels(ctx, tunnels, layout, BIG_PX_PER_M);
     }
   };
+}
+
+const SHARP_MARGIN = 100;   // m: roads and far boxes this close to the sharp layer's box are still drawn
+
+const grownBox = (box, by) => ({ x0: box.x0 - by, x1: box.x1 + by, z0: box.z0 - by, z1: box.z1 + by });
+const holds = (box, x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
+
+/** Whether any point of map.json's `road` (flat [x0, z0, x1, z1, ...]) lies in `box`, or its run crosses it. */
+function roadTouches(road, box) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < road.p.length; i += 2) {
+    x0 = Math.min(x0, road.p[i]); x1 = Math.max(x1, road.p[i]);
+    z0 = Math.min(z0, road.p[i + 1]); z1 = Math.max(z1, road.p[i + 1]);
+  }
+  return x0 <= box.x1 && x1 >= box.x0 && z0 <= box.z1 && z1 >= box.z0;
+}
+
+const farIn = (far, box) => ({ near: Object.values(far).flat().filter(([cx, cz]) => holds(box, cx, cz)) });
+
+/**
+ * #1987: the big map's sharp layer: the world `box` painted into `ctx` at w x h px, in the coarse layer's order (water, far
+ * boxes, green, water again, roads, tunnels), with only the roads and far boxes near the box. `green` is map.json's green,
+ * unpacked once by the caller. Returns the layout.
+ */
+export function paintSharpView({ ctx, box, w, h, view, far, map, green, tunnels = [] }) {
+  const layout = { box, w, h };
+  const pxPerMetre = w / (box.x1 - box.x0);
+  const near = grownBox(box, SHARP_MARGIN);
+  const water = view.water.flatMap((body) => body.rings);
+  clearLayer(ctx, w, h);
+  paintWater(ctx, water, layout);
+  paintFarBoxes(ctx, farIn(far, near), layout);
+  [...paintGreenSteps(ctx, green, layout)];
+  paintWater(ctx, water, layout);
+  paintMapRoads(ctx, map.roads.filter((road) => roadTouches(road, near)), layout, pxPerMetre);
+  paintTunnels(ctx, tunnels, layout, pxPerMetre);
+  return layout;
 }
 
 /**

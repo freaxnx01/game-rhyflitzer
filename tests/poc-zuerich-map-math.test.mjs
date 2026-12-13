@@ -369,3 +369,33 @@ test('needsSharpRepaint_zoomedOrPannedOut_isTrue', () => {
   assert.equal(needsSharpRepaint(cache, PAN_START, 2), true);
   assert.equal(needsSharpRepaint(cache, { ...PAN_START, x0: 600, x1: 1600 }, 1.5), true);
 });
+
+// #1987: the sharp view paints only what lies near its box, with roads as wide as the scale says
+import { paintSharpView } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+const widthsCtx = () => {
+  const widths = [];
+  let lineWidth = 1;
+  const noop = () => {};
+  return new Proxy({}, {
+    get: (target, name) => (name === 'widths' ? widths : name === 'stroke' ? () => widths.push(lineWidth) : noop),
+    set: (target, name, value) => { if (name === 'lineWidth') lineWidth = value; return true; }
+  });
+};
+
+test('paintSharpView_roadsFarOutsideTheBox_areNotStroked', () => {
+  const ctx = widthsCtx();
+  const box = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const map = { roads: [{ w: 8, p: [100, 100, 200, 200] }, { w: 8, p: [5000, 5000, 5100, 5100] }] };
+  const layout = paintSharpView({ ctx, box, w: 2000, h: 1600, view: { water: [] }, far: {}, map, green: {}, tunnels: [] });
+  assert.deepEqual(ctx.widths, [8 * 2 * 1.6]);   // one road, 8 m at 2 px/m, the big map's 1.6 widening
+  assert.deepEqual(layout, { box, w: 2000, h: 1600 });
+});
+
+test('paintSharpView_farBoxesOutsideTheBox_areSkipped', () => {
+  const ctx = fakeCtx();
+  const box = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const far = { a: [[500, 400, 10, 10, 0, 0, 5], [9000, 9000, 10, 10, 0, 0, 5]] };
+  paintSharpView({ ctx, box, w: 1000, h: 800, view: { water: [] }, far, map: { roads: [] }, green: {}, tunnels: [] });
+  assert.equal(ctx.calls.fillRect, 1 + 1);   // the ground, then the one far box inside
+});
