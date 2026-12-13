@@ -21,6 +21,7 @@ const SHAPE_SPAN = 1e6;     // a cell (i, j) of the shape index as one number: i
 const NO_SHAPES = Object.freeze([]);
 const WING_THICK = 0.4;     // m: the collision ring of a portal's wing wall
 const WALL_CHUNK = 4;       // m: wall pieces are this long, so the piece inside a twin tube can be left out on its own
+const JOIN_PROBE = 1;       // m past its own edge an end is probed at for the tube it runs into (see withJoins)
 const SHARE_STEP = 2;       // m between the samples undergroundShare counts
 const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and still count as inside it
 const PARALLEL = 0.9;       // |cos| between a polyline and a tunnel axis that still counts as running along it
@@ -82,6 +83,49 @@ export function placeAlong(tube, s) {
   const [ax, az] = tube.line[i - 1];
   const [bx, bz] = tube.line[i];
   return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, ux: (bx - ax) / span, uz: (bz - az) / span };
+}
+
+// The distance from (x, z) to a tube's axis polyline.
+function axisGap(line, x, z) {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1];
+    const ex = line[i][0] - ax;
+    const ez = line[i][1] - az;
+    const span = ex * ex + ez * ez;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+    best = Math.min(best, Math.hypot(x - (ax + ex * u), z - (az + ez * u)));
+  }
+  return best;
+}
+
+// Whether an end runs into another road tube rather than into the open: the point JOIN_PROBE m past the tube's own edge, straight
+// out of the end, lies inside another road tube's footprint. A twin portal leaves both footprints there, a ramp merging into the
+// main tube is still inside it.
+function runsIntoATube(tube, end, roads) {
+  const mouth = mouthOf(tube, end);
+  const reach = tube.hw + JOIN_PROBE;
+  const [x, z] = [mouth.x + mouth.ux * reach, mouth.z + mouth.uz * reach];
+  return roads.some((other) => other !== tube && axisGap(other.line, x, z) <= other.hw);
+}
+
+/**
+ * The tunnels with the ends that are not mouths at all turned into joins (`false`). TLM files the ramps of an underground junction
+ * as pieces that stop a couple of metres beside the tube they merge into, and the pipeline joins two pieces only when they meet
+ * within half a metre (JOIN, pipeline/tunnels_tlm.py) -- so the Milchbuck ramps carried `portals: true` under the street and got a
+ * portal wall with an arch across the merged carriageway (#1984).
+ * The input is not mutated: an unchanged tunnel is returned by identity, a changed one as a shallow copy with new `portals`.
+ */
+export function withJoins(tunnels) {
+  const roads = new Map(tunnels.filter((tunnel) => tunnel.kind === 'road' && tunnel.pts && tunnel.pts.length >= 2)
+    .map((tunnel) => [tunnel, prepareTube(tunnel)]));
+  const tubes = [...roads.values()];
+  return tunnels.map((tunnel) => {
+    const tube = roads.get(tunnel);
+    if (!tube) return tunnel;
+    const portals = tunnel.portals.map((portal, end) => (portal === true && runsIntoATube(tube, end, tubes) ? false : portal));
+    return portals.some((portal, end) => portal !== tunnel.portals[end]) ? { ...tunnel, portals } : tunnel;
+  });
 }
 
 function segmentGrid(tubes) {
@@ -333,8 +377,10 @@ export function lineSamples(pts, step) {
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
  * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
+ * `tunnels` is the given array with its joins recognised (withJoins, #1984), which is what the mesh stage reads back.
  */
-export function createTunnelIndex(tunnels = [], portals = []) {
+export function createTunnelIndex(given = [], portals = []) {
+  const tunnels = withJoins(given);
   const byEnd = portalsByEnd(portals);
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepareTube);
   for (const tube of tubes) Object.assign(tube, hillRange(tube, byEnd));

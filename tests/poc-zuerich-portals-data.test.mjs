@@ -48,10 +48,15 @@ test('portalsJson_theTwoMouthsInsideTheUlmbergHill_areBuriedAndGetNoWall', () =>
   }
 });
 
-test('portalsJson_hasFiveHillTwoBuriedAndThirteenOpenRoadPortals', () => {
+test('portalsJson_hasFiveHillTwoBuriedAndElevenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 5, buried: 2, open: 13 });
+  assert.deepEqual(counts, { hill: 5, buried: 2, open: 11 });
+});
+
+// #1984: the three ends of the Milchbuck junction (59/1, 60/0, 61/0) are joins under the street, not mouths -- no portal names them.
+test('portalsJson_namesNoEndOfTheMilchbuckJunction', () => {
+  for (const end of [[59, 1], [60, 0], [61, 0]]) assert.equal(holding(end), undefined, `${end} still has a portal`);
 });
 
 test('portalsJson_everyRailPortalStandsInTheOpen', () => {
