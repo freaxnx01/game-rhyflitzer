@@ -1,7 +1,8 @@
 // #1789, one-off: re-bake the bridge decks of the committed tiles whose swissTLM3D profile changed, without rebuilding the frame
 // from the OSM extract (which needs the Swiss extract and agent-jobs, and rewrites every tile).
-//   python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out /tmp/tlm.json
-//   node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm /tmp/tlm.json
+//   T=$(mktemp -d)
+//   python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$T/tlm.json"
+//   node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm "$T/tlm.json" [--before-bridges FILE]
 // It reads the tiles back into the inputs resolveBridges takes (the roads of every tile, and the frame's heights assembled from the
 // tiles' own .zth), resolves the bridges twice -- once with the committed profiles, once with the new ones -- and writes only the
 // baked decks that differ between those two runs, plus their tiles' `content` and index.json's byte counts.
@@ -9,11 +10,14 @@
 // Self-check first: the committed run must reproduce every baked deck of the tiles. The tiles' heights are whole centimetres while
 // the tiler resolved the bridges before it quantised the grid, so deck heights may be off by up to HEIGHT_SLACK; the geometry
 // (points, runs, walls, piers) must be identical. A deck the check cannot reproduce is never written: the tool stops instead.
+//
+// --before-bridges names a copy of js/zuerich-bridges.js as the tiles were baked with (kept in js/ for its imports), for a patch
+// that also changes how decks resolve: the committed run and the self-check use that copy, the new run the current module.
 import fs from 'node:fs';
 import path from 'node:path';
 import { heightAt } from '../js/zuerich-geom.js';
 import { parseZth } from '../js/zuerich-zth.js';
-import { resolveBridges, bakePieces } from '../js/zuerich-bridges.js';
+import * as bridges from '../js/zuerich-bridges.js';
 import { contentOf } from '../js/zuerich-tile-cut.js';
 import { tileOf, tileId } from '../js/zuerich-tile-grid.js';
 import { cutPolyline, polylineLength } from '../../../world.js';
@@ -162,7 +166,7 @@ function rehome(from, to, piece, key) {
   to.json.roads.push(road);
 }
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const index = readJson(path.join(args.data, 'index.json'));
   const tiles = readTiles(args.data, index);
@@ -171,12 +175,13 @@ function main() {
   const roads = [...tiles.values()].flatMap((tile) => tile.json.roads);
   const decks = committedDecks(tiles);
 
-  const before = bakePieces(resolveBridges(roads, groundAt)).pieces;
+  const committed = args['before-bridges'] ? await import(path.resolve(args['before-bridges'])) : bridges;
+  const before = committed.bakePieces(committed.resolveBridges(roads, groundAt)).pieces;
   const shaky = selfCheck(before, decks);
   console.log(`self-check: ${before.length - shaky.size} of ${before.length} baked decks reproduced`);
 
   const patched = patchRoads(roads, readJson(args.tlm));
-  const after = bakePieces(resolveBridges(roads, groundAt)).pieces;
+  const after = bridges.bakePieces(bridges.resolveBridges(roads, groundAt)).pieces;
   const changed = changedDecks(before, after);
   const unsafe = changed.filter(({ key }) => shaky.has(key));
   if (unsafe.length) {
@@ -203,9 +208,7 @@ function main() {
   console.log(`decks re-baked: ${changed.map(({ key }) => key).join(', ')}`);
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   console.error(error.message);
   process.exit(1);
-}
+});

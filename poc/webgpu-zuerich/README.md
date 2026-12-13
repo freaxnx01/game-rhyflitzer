@@ -77,26 +77,37 @@ from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPo
 
 **One deck per profile** (#1789, `pipeline/world_tlm.py`). A piece's profile is read off *one* chain of swissTLM3D axes, not off
 the nearest axis per 2 m sample: the chain that minimises each sample's distance to its axis plus `JUMP_WEIGHT` (2.0) per metre of
-height jump between consecutive samples, and of that chain only its longest stretch without a step over `MAX_RISE` (1 m per metre
-along the piece — steeper is no road deck). Without this, decks that run close and parallel at different heights read each other:
-at the A3 junction Brunau the layer-2 and layer-3 ramps lie within 8 m of each other in plan and 8.5 m apart in height, and the
-profiles stepped up to the neighbour and back within 10 to 30 m, so the slabs and parapets cut through each other. The committed
-tiles were patched in place rather than rebuilt from the OSM extract:
+height jump between consecutive samples. Where that chain still steps over `MAX_RISE` (1 m per metre along the piece) it reads two
+decks: if the shorter stretch reads an axis that lies `UNDER_DROP` (2.5 m) or more over or under another candidate at the same
+sample (two decks stacked, not two bridges in a row), that axis is the neighbour's and the chain is solved again without it; of
+what is left, the longest stretch is kept with the stretches that meet it end to end. Without this, decks that run close and
+parallel at different heights read each other: at the A3 junction Brunau the layer-2 and layer-3 ramps lie within 8 m of each
+other in plan and 8.5 m apart in height, and the profiles stepped up to the neighbour and back within 10 to 30 m, so the slabs and
+parapets cut through each other.
+
+A measured road deck end is seated on a bank *above* its measured height only if the blend onto it steps no more than 1 m between
+two drawn samples (`seatFits`, `js/zuerich-bridges.js`); otherwise it keeps its measured height. The ramp 30166658 starts at the
+Galerie Brunau, whose cover is 7.3 m over the deck: it used to climb onto it within 8 m, and now runs into the portal at deck
+height. The committed tiles were patched in place rather than rebuilt from the OSM extract:
 
 ```bash
-python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out /tmp/tlm.json
-node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm /tmp/tlm.json
+T=$(mktemp -d)
+python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$T/tlm.json"
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm "$T/tlm.json"
 ```
 
-`tiles_tlm.py` re-matches the tiles' bridge roads (15 of 825 changed: 30166658, 137477226 and 137477231 at Brunau, plus
-14378428, 39239532, 219038631, 288152480, 358990081, 365613466, 377211840, 377438208, 543888839, 656681144, 703111173 and
-1377868778 — the same defect at the Sihlhochstrasse, the Letten and the Hardbrücke); `rebridge-tiles.mjs` resolves the frame's
-bridges again from the tiles themselves and rewrites the 25 baked decks that change, their 12 tiles and `index.json`. It
-self-checks first: resolving with the committed profiles must reproduce the baked decks of the tiles (812 of 824 come back
-identical in geometry and within a centimetre in height — the tiles carry whole centimetres, the tiler resolved the bridges before
-it quantised the grid — and no deck it fails to reproduce is written). `tests/poc-zuerich-brunau-decks.test.mjs` keeps the
-junction's decks step-free. Their ends at the Galerie Brunau and towards the Uetlibergtunnel portal still stop in the open or
-climb into the gallery's cover: tunnel roads are dropped from the world (#1590).
+`tiles_tlm.py` re-matches the tiles' bridge roads (15 of 825 changed in the first pass: 30166658, 137477226 and 137477231 at
+Brunau, plus 14378428, 39239532, 219038631, 288152480, 358990081, 365613466, 377211840, 377438208, 543888839, 656681144, 703111173
+and 1377868778 — the same defect at the Sihlhochstrasse, the Letten and the Hardbrücke; the stacked-deck re-solve then changed
+30166658, 14378428, 377438208 and 656681144 once more); `rebridge-tiles.mjs` resolves the frame's bridges again from the tiles
+themselves and rewrites the baked decks that change, their tiles and `index.json`. It self-checks first: resolving with the
+committed profiles must reproduce the baked decks of the tiles (812 of 824 come back identical in geometry and within a
+centimetre in height — the tiles carry whole centimetres, the tiler resolved the bridges before it quantised the grid — and no
+deck it fails to reproduce is written). A patch that also changes how decks resolve passes `--before-bridges` with a copy of
+`js/zuerich-bridges.js` as the tiles were baked with (kept in `js/` for its imports): the seat rule above was baked that way.
+`tests/poc-zuerich-brunau-decks.test.mjs` keeps the junction's motorway decks within 1 m between consecutive drawn samples, ends
+included. Their ends at the Galerie Brunau and towards the Uetlibergtunnel portal still stop at the portal in the open: tunnel
+roads are dropped from the world (#1590).
 
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water

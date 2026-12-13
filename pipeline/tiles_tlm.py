@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#1789, one-off: re-match the bridge roads of the committed Zürich PoC tiles against the swissTLM3D extract.
 
-    python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out /tmp/brunau-tlm.json
+    python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$(mktemp -d)/tlm.json"
 
 Reads every tile's bridge roads, runs world_tlm.apply over them as one world (origin and base from the tiles'
 index.json) and writes the roads whose profile the current matcher reads differently than the tiles carry it:

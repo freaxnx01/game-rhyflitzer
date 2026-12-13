@@ -34,7 +34,7 @@ MATCH_DIST = 8.0      # m: a sample matches an axis this near ...
 MATCH_COS = 0.9       # ... that runs this parallel (|cos|)
 MATCH_SHARE = 0.5     # a piece is matched when this share of its samples match
 JUMP_WEIGHT = 2.0     # cost per metre of height jump between two samples of a piece (#1789, see _match_chain)
-MAX_RISE = 1.0        # m of height per metre along a piece: a steeper step is a deck change, not a slope (_one_deck)
+MAX_RISE = 1.0        # m of height per metre along a piece: a steeper step is a deck change, not a slope (_runs, _one_deck)
 UNDER_DROP = 2.5      # m: a line this far below the deck axis passes under it
 HERO_DIST = 15.0      # m: a piece this near a hero bridge landmark (index.html:1496-1497) never gets TLM
 JOIN = 0.5            # m: pieces whose ends are this near belong to one chain (world.js bridgeChain)
@@ -182,20 +182,80 @@ def _match_chain(piece: LineString, samples: list, axes, tree: STRtree, skip=fro
     return out
 
 
-def _one_deck(samples: list, chain: list) -> list:
-    """The chain cut down to its longest stretch without a deck change. A piece that starts or ends beside a deck its
-    own axis does not cover (the Brunau ramp 30166658 runs 24 m alongside the layer-3 deck before its own axis begins)
-    has no continuous chain at all: those samples can only read the neighbour. A height step over MAX_RISE per metre is
-    no profile a road deck can have, so the readings beyond it are the neighbour's and are dropped; the game seats that
-    end of the piece on its bank instead (zuerich-bridges.js, world.js tlmProfile)."""
+def _runs(samples: list, chain: list) -> list:
+    """The chain's matched samples (indices) split wherever the height steps over MAX_RISE per metre along the piece:
+    each run reads one deck."""
     runs, run = [], []
     for i in (i for i, m in enumerate(chain) if m is not None):
         if run and abs(chain[i][1] - chain[run[-1]][1]) > MAX_RISE * (samples[i] - samples[run[-1]]):
             runs.append(run)
             run = []
         run.append(i)
-    keep = set(max([*runs, run], key=len))
-    return [m if i in keep else None for i, m in enumerate(chain)]
+    return [*runs, run] if run else runs
+
+
+def _within(axis: LineString, d: float) -> bool:
+    return 0.0 < d < axis.length
+
+
+def _stacked(piece: LineString, samples: list, run: list, chain: list, axes, tree: STRtree) -> bool:
+    """True when, at a sample of the run, another axis runs parallel UNDER_DROP or more above or below the one the run
+    reads, both beside the sample rather than past an end: the run reads one of two decks stacked over each other.
+    Axes that only meet end to end (collinear bridges at different heights) give no such sample."""
+    for i in run:
+        k, z = chain[i]
+        cands = [c for c in _candidates(piece, samples[i], axes, tree) if _within(axes[c[1]], c[3])]
+        if any(c[1] == k for c in cands) and any(c[1] != k and abs(c[2] - z) >= UNDER_DROP for c in cands):
+            return True
+    return False
+
+
+def _at_end(piece: LineString, s: float, axis: LineString) -> bool:
+    """True when the sample at arc length s lies within END_SLACK of an end of the axis."""
+    d = axis.project(piece.interpolate(s))
+    return d <= END_SLACK or d >= axis.length - END_SLACK
+
+
+def _end_to_end(piece: LineString, samples: list, chain: list, i: int, j: int, axes) -> bool:
+    """True when samples i and j (consecutive matched ones) read two axes that meet end to end there: two bridges in a
+    row at different heights, each read up to its end."""
+    a, b = chain[i][0], chain[j][0]
+    return a != b and _at_end(piece, samples[i], axes[a]) and _at_end(piece, samples[j], axes[b])
+
+
+def _kept_runs(piece: LineString, samples: list, chain: list, runs: list, axes) -> list:
+    """The longest run, and the runs joined to it end to end (_end_to_end) on either side; the others read a deck the
+    piece does not run on (a stray axis near a piece end, or a TLM axis vertex that steps several metres) and go."""
+    at = max(range(len(runs)), key=lambda r: len(runs[r]))
+    lo, hi = at, at
+    while lo > 0 and _end_to_end(piece, samples, chain, runs[lo - 1][-1], runs[lo][0], axes):
+        lo -= 1
+    while hi < len(runs) - 1 and _end_to_end(piece, samples, chain, runs[hi][-1], runs[hi + 1][0], axes):
+        hi += 1
+    return [i for run in runs[lo:hi + 1] for i in run]
+
+
+def _one_deck(piece: LineString, samples: list, axes, tree: STRtree, skip=frozenset()) -> list:
+    """_match_chain cut down to one deck. #1789: a chain whose height steps over MAX_RISE per metre reads more than one
+    deck. Where a shorter run reads a deck stacked over or under another candidate (_stacked) -- the Brunau ramp 30166658
+    runs 46 m right under the layer-3 decks, its OSM line nearer their axes than its own -- those axes are the
+    neighbour's, and the chain is solved again without them, so the piece reads its own axis there. Of what is left, the
+    longest run is kept with the runs that meet it end to end (_kept_runs); the readings of the others are dropped."""
+    skip = set(skip)
+    while True:
+        chain = _match_chain(piece, samples, axes, tree, skip)
+        runs = _runs(samples, chain)
+        if len(runs) < 2:
+            return chain
+        keep = max(runs, key=len)
+        mine = {chain[i][0] for i in keep}
+        foreign = {chain[i][0] for run in runs if run is not keep and _stacked(piece, samples, run, chain, axes, tree)
+                   for i in run} - mine - skip
+        if not foreign:
+            break
+        skip |= foreign
+    kept = set(_kept_runs(piece, samples, chain, runs, axes))
+    return [m if i in kept else None for i, m in enumerate(chain)]
 
 
 def _claims(line: LineString, axes, tree: STRtree) -> dict:
@@ -283,7 +343,7 @@ def apply(world: dict, doc: dict, base: float) -> dict:
         if tree is None or line.length == 0 or id(piece) in hero:
             continue
         samples = _sample_distances(line.length)
-        chain = _one_deck(samples, _match_chain(line, samples, axes, tree, skips[i]))
+        chain = _one_deck(line, samples, axes, tree, skips[i])
         hits = [(s, m) for s, m in zip(samples, chain) if m is not None]
         if len(hits) < MATCH_SHARE * len(samples):
             continue
