@@ -3589,7 +3589,7 @@ const VEHICLES = {
   blaze: BLAZE,   // Rhy Blaze, a red European tanker fire engine look-alike, blue lights and siren on 2, fixed livery (assets/blaze.glb); the compact stands in until it is ready
   tanker: TANKER,   // Rhy Tanker, a Swiss heating-oil tanker truck with a drawbar tank trailer, fixed livery (assets/tanker.glb); the compact stands in until it is ready
   estate: ESTATE,   // Rhy Estate, a 2009–2013 Octavia Combi look-alike without the badge, paintable (assets/estate.glb); the compact stands in until it is ready
-  pony: PONY,   // Rhy Pony, a 1967 Mustang convertible look-alike with the roof down, yellow and paintable (assets/pony.glb); the compact stands in until it is ready
+  pony: PONY,   // Rhy Pony, a 1965 Mustang convertible look-alike with the roof down, yellow and paintable (assets/pony.glb); the compact stands in until it is ready
   boxer: BOXER,   // Rhy Boxer, a 2006 Impreza WRX STI look-alike in the fixed blue-and-gold livery with the tall rear wing (assets/boxer.glb); the compact stands in until it is ready
 };
 let VEH = VEHICLES.compact;   // the active vehicle: physics, collision, cameras, sound and HUD read it; swap with setVehicle

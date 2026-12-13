@@ -1,4 +1,4 @@
-// pony.js — the Rhy Pony vehicle table entry: a 1967 Ford Mustang convertible look-alike (roof down), yellow from the factory,
+// pony.js — the Rhy Pony vehicle table entry: a 1965 Ford Mustang convertible look-alike (roof down), yellow from the factory,
 // paintable, no badge, no lettering. Pure module: no DOM, no three.js, so node --test can import it.
 // The model is a glTF file (assets/pony.glb, tools/prepare-pony.mjs).
 //
