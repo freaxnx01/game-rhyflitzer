@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 09:26` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
+  - en: On a phone you can now fly the **helicopter** (stick to fly and turn, ▲ climb, ▼ sink) and drive the **steam loco** (▲ steam, ▼ brake and reverse).
+
 - `2026-12-12 22:23` Die **Venom J-1648** fliegt: <kbd>E</kbd> beim Denkmal in Schupfart, mit **Düsenlärm** und **Nachbrenner** auf <kbd>N</kbd>.
   - en: The **Venom J-1648** flies: <kbd>E</kbd> by the display at Schupfart, with a **jet roar** and an **afterburner** on <kbd>N</kbd>.
 
