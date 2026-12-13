@@ -133,6 +133,60 @@ function deckBeside(piece, end, decks) {
   return best ? best.y : null;
 }
 
+const BESIDE_COS = 0.9;   // |cos| between a sidewalk and the deck under it: a piece crossing the deck more steeply than that is a footbridge, not a sidewalk
+
+// The unit direction of the polyline's segment `i`.
+function segmentDir(pts, i) {
+  const [ax, az] = pts[i];
+  const [bx, bz] = pts[i + 1];
+  const length = Math.hypot(bx - ax, bz - az) || 1;
+  return [(bx - ax) / length, (bz - az) / length];
+}
+
+/**
+ * The profiled road decks in a grid: `surfaceBeside(point, dir, hw)` is the surface of the one a piece of half width `hw` heading
+ * `dir` runs beside at that point (the nearest within ALONGSIDE_GAP of their edges, running the same way), else null. The point has
+ * to lie beside the deck proper, not off its clamped end, so a sidewalk ending short of the deck does not read its far end.
+ */
+function createBesideIndex(decks) {
+  const grid = makeGrid(32);
+  for (const deck of decks) {
+    for (let i = 1; i < deck.pts.length; i++) {
+      gridAddSegment(grid, deck.pts[i - 1][0], deck.pts[i - 1][1], deck.pts[i][0], deck.pts[i][1], deck.hw, deck);
+    }
+  }
+  return {
+    surfaceBeside(point, dir, hw) {
+      let best = null;
+      for (const deck of gridQuery(grid, point[0], point[1], hw + ALONGSIDE_GAP)) {
+        const near = nearestOnPolyline(deck.pts, point[0], point[1]);
+        if (near.d > deck.hw + hw + ALONGSIDE_GAP || (best && near.d >= best.d)) continue;
+        if (near.t <= deck.runs[0] + 1e-6 || near.t >= deck.runs[1] - 1e-6) continue;
+        const [ux, uz] = segmentDir(deck.pts, near.i);
+        if (Math.abs(ux * dir[0] + uz * dir[1]) < BESIDE_COS) continue;
+        best = { d: near.d, y: bridgeSurfaceAt(deck, near.t) };
+      }
+      return best ? best.y : null;
+    }
+  };
+}
+
+/**
+ * #1790: the samples [[t, y], ...] where an unprofiled sidewalk piece runs beside a profiled road deck -- its surface there. OSM
+ * draws a bridge's sidewalks as footway pieces of their own and swissTLM3D does not measure them, so between its ends such a piece
+ * would run linear: at the Europabrücke 601078970 runs 3.3 to 6.7 m under the carriageway 27292996 for 200 m, its railing reaching
+ * up through the deck. Between these samples and towards its ends it stays linear, as a piece without a profile does.
+ */
+function besideSamples(piece, beside) {
+  const samples = [];
+  for (let t = SAMPLE_STEP; t < piece.core - 1e-6; t += SAMPLE_STEP) {
+    const cut = cutPolyline(piece.line, t);
+    const y = beside.surfaceBeside(cut[cut.length - 1], segmentDir(piece.line, cut.length - 2), piece.hw);
+    if (y !== null) samples.push([t, y]);
+  }
+  return samples;
+}
+
 function jointHeight(piece, end, finished) {
   for (const other of finished) {
     const [a, b] = endsOf(other.line);
@@ -189,12 +243,26 @@ function seatedProfile(piece, start, finish) {
   });
 }
 
-function finishPiece(piece, ends) {
+// The profiled road decks, indexed once: bridgePieces finishes every piece with a profile before any piece without one, so the
+// index is complete the first time an unprofiled sidewalk asks for it.
+function besideIndex(ctx) {
+  if (!ctx.beside) ctx.beside = createBesideIndex(ctx.done.filter((deck) => !deck.foot && deck.tlm));
+  return ctx.beside;
+}
+
+// The profile over the piece itself (before the runs onto the bank are laid in front of and behind it).
+function coreProfile(piece, start, finish, ctx) {
+  if (piece.tlm) return seatedProfile(piece, start, finish);
+  const beside = piece.foot ? besideSamples(piece, besideIndex(ctx)) : [];
+  return [[0, start.y], ...beside, [piece.core, finish.y]];
+}
+
+function finishPiece(piece, ends, ctx) {
   const [start, finish] = ends;
   const r0 = start.run ? start.run.reach : 0;
   const r1 = finish.run ? finish.run.reach : 0;
   const line = [...runPoints(start.run).reverse(), ...piece.line, ...runPoints(finish.run)];
-  const core = piece.tlm ? seatedProfile(piece, start, finish) : [[0, start.y], [piece.core, finish.y]];
+  const core = coreProfile(piece, start, finish, ctx);
   piece.pts = densify(line, SAMPLE_STEP);
   piece.len = polylineLength(line);
   piece.runs = [r0, piece.len - r1];   // the deck proper lies between these arc lengths; before and after, it runs onto the bank
@@ -206,14 +274,15 @@ function finishPiece(piece, ends) {
  * One piece per bridge road, with its densified centre line and its deck height profile [[t, y], ...]. `roads` are all the slice's
  * roads (the ground roads say where a deck end meets its bank). An end joined to another piece keeps its height; an open end is
  * seated on the bank top its road climbs to and runs on to it (the game's seatGenericEnds); a piece without a measured profile
- * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank.
+ * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank, and a sidewalk among them
+ * follows the surface of the deck it runs beside (#1790).
  */
 export function bridgePieces(roads, terrainAt) {
   const pieces = roads.filter((road) => road.bridge && !road.area && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
   const groundRoads = roads.filter((road) => !road.bridge);
-  const ctx = { pieces, groundRoads, terrainAt, done: [] };
+  const ctx = { pieces, groundRoads, terrainAt, done: [], beside: null };
   for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {
-    finishPiece(piece, [endOf(piece, 0, ctx), endOf(piece, 1, ctx)]);
+    finishPiece(piece, [endOf(piece, 0, ctx), endOf(piece, 1, ctx)], ctx);
     ctx.done.push(piece);
   }
   return pieces;

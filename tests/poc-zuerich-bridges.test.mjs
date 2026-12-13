@@ -224,6 +224,22 @@ test('bridgePieces_endAboveNoRoadAtAll_keepsItsHeight', () => {
   assert.equal(profileAlong(piece, 0), 8);
 });
 
+// #1790: OSM draws the Europabrücke sidewalks as footway pieces of their own, without a profile. Linear between its ends, such a
+// piece sinks under the carriageway it belongs to (601078970 runs 3.3 to 6.7 m under 27292996 for 200 m): it follows its surface.
+test('bridgePieces_sidewalkBesideAProfiledDeck_followsItsSurface', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [50, 14], [100, 10]] });
+  const walk = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[0, 4.5], [100, 4.5]] });
+  const [, side] = bridgePieces([deck, walk], flat(5));
+  assert.ok(Math.abs(profileAlong(side, 50) - 14) < 0.3, profileAlong(side, 50));
+});
+
+test('bridgePieces_footbridgeAcrossADeck_doesNotTakeItsHeight', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [100, 10]] });
+  const cross = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[50, -30], [50, 30]] });
+  const [, foot] = bridgePieces([deck, cross], flat(5));
+  assert.ok(Math.abs(profileAlong(foot, 30) - 5) < 0.01, profileAlong(foot, 30));
+});
+
 test('bridgePieces_sidewalkBesideARoadDeck_liesAtTheRoadDeckHeight', () => {
   const deck = road({ tlm: [[0, 9], [40, 9.4]] });
   const walk = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[40.5, 6], [0.5, 6]] };
