@@ -427,7 +427,7 @@ function createTunnelLiningMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0, color: base, side: THREE.DoubleSide });
   mat.colorNode = Fn(() => {
     const inside = smoothstep(0.0, 20.0, attribute('depth', 'float'));
-    return color(base).mul(mix(float(0.6), float(0.1), inside));
+    return color(base).mul(mix(float(0.4), float(0.08), inside));
   })();
   return mat;
 }

@@ -32,7 +32,7 @@ export const TUBE = Object.freeze({
 });
 
 const LIGHT_COLOUR = 0xfff0cc;
-const LIGHT_GLOW = 5;
+const LIGHT_GLOW = 0.6;
 const NO_DAYLIGHT = 99;   // the `depth` of a tube no daylight reaches: its lining is at its darkest everywhere
 const LANE_STEP = 0.05;   // m: lanes whose floors differ by less than this need no riser between them
 
