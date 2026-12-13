@@ -20,6 +20,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 23:47` Bei der **Seilbahn** enden die Seile jetzt auch in der **Talstation** an einem **Stahlrad**, und die Kabinen fahren an beiden Stationen **um die Räder herum**, statt von einem Seil aufs andere zu springen.
+  - en: The **cable car**'s ropes now start on a **steel wheel** in the **valley station** too, and the cabins travel **round the wheels** at both stations instead of jumping from one rope to the other.
 - `2026-12-13 22:38` Der **Rhy Boxer** trägt jetzt eine flache **Lufthutze** auf der Motorhaube statt eines klobigen Kastens.
   - en: The **Rhy Boxer** now wears a low **bonnet scoop** instead of a chunky box.
 - `2026-12-13 13:56` In der **Venom** reicht der **Tacho** jetzt bis 1200 km/h, der **Nachbrenner** auf <kbd>N</kbd> ist eine richtige Flamme mit Glut am Düsenrohr, und die Verfolgerkamera bleibt bei Tempo näher am Jet.
