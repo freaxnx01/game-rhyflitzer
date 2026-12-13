@@ -254,6 +254,11 @@ export function soundPlan(sound, level, rng = Math.random) {
       ev.push(...bell(0, 330, 0.4 * v, 0.7), noiseEv(0, 0.07, 0.35 * v, 'highpass', 2500, 0.7), noiseEv(0.15, 0.6, 0.3 * v, 'bandpass', 2600, 0.6));
       break;
     }
+    case 'tear': {      // #1958: the opening ribbon rips -- a quick run of fabric ticks, then the two halves flap down
+      for (let i = 0; i < 9; i++) ev.push(noiseEv(i * 0.022, 0.03, (0.32 + i * 0.02) * v, 'bandpass', 2400 + rng() * 1600, 3));
+      ev.push(noiseEv(0.2, 0.35, 0.22 * v, 'lowpass', 900, 0.6), noiseEv(0.42, 0.25, 0.12 * v, 'lowpass', 700, 0.6));
+      break;
+    }
     default:
   }
   return ev;
