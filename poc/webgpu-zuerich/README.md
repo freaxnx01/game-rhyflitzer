@@ -75,6 +75,29 @@ road deck. The car's simulation (`js/zuerich-carsim.js`) is shared with a node t
 from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPose({x, z, th})` puts the car anywhere and
 `window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks).
 
+**One deck per profile** (#1789, `pipeline/world_tlm.py`). A piece's profile is read off *one* chain of swissTLM3D axes, not off
+the nearest axis per 2 m sample: the chain that minimises each sample's distance to its axis plus `JUMP_WEIGHT` (2.0) per metre of
+height jump between consecutive samples, and of that chain only its longest stretch without a step over `MAX_RISE` (1 m per metre
+along the piece — steeper is no road deck). Without this, decks that run close and parallel at different heights read each other:
+at the A3 junction Brunau the layer-2 and layer-3 ramps lie within 8 m of each other in plan and 8.5 m apart in height, and the
+profiles stepped up to the neighbour and back within 10 to 30 m, so the slabs and parapets cut through each other. The committed
+tiles were patched in place rather than rebuilt from the OSM extract:
+
+```bash
+python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out /tmp/tlm.json
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm /tmp/tlm.json
+```
+
+`tiles_tlm.py` re-matches the tiles' bridge roads (15 of 825 changed: 30166658, 137477226 and 137477231 at Brunau, plus
+14378428, 39239532, 219038631, 288152480, 358990081, 365613466, 377211840, 377438208, 543888839, 656681144, 703111173 and
+1377868778 — the same defect at the Sihlhochstrasse, the Letten and the Hardbrücke); `rebridge-tiles.mjs` resolves the frame's
+bridges again from the tiles themselves and rewrites the 25 baked decks that change, their 12 tiles and `index.json`. It
+self-checks first: resolving with the committed profiles must reproduce the baked decks of the tiles (812 of 824 come back
+identical in geometry and within a centimetre in height — the tiles carry whole centimetres, the tiler resolved the bridges before
+it quantised the grid — and no deck it fails to reproduce is written). `tests/poc-zuerich-brunau-decks.test.mjs` keeps the
+junction's decks step-free. Their ends at the Galerie Brunau and towards the Uetlibergtunnel portal still stop in the open or
+climb into the gallery's cover: tunnel roads are dropped from the world (#1590).
+
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
 starts and ends on land, is 8 m long or more and reaches 3 m or more into the water is split there, and that stretch (2 m onto
