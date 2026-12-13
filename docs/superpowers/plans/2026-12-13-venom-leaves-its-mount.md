@@ -1,15 +1,17 @@
-# The Venom leaves its mount — Implementation Plan
+# The Venom retracts its gear in flight — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** While the Venom J-1648 flies, its display airframe is gone from the mount (the empty mount stays), the flying
-jet's gear retracts in the air, and the airframe is back on the mount after getting out (#1994, phase 3 of #1946).
+> **Scope cut 2026-12-13:** the display Venom stays on its mount while the jet flies. Do **not** hide its airframe,
+> add material groups to it, or add `showVenomAirframe` / `__mm.venom().airframe`. Only the gear is in scope.
 
-**Architecture:** `venommesh.js` splits the gear out of `airframe()`. The display Venom keeps its two meshes and vertex
-order, and each mesh gets two draw groups (airframe and mount) with a material array, so hiding the airframe is
-`material.visible = false` and the world fingerprint is unchanged. The flying twin gets its own gear mesh inside a
-`venomjet-gearbay` group. A pure `gearDown()` in `jet.js` decides retraction, and `game.js` wires both into
-`syncPlaneP` / `boardPlane` / `endPlane`.
+**Goal:** The flying Venom J-1648 twin retracts its gear in the air and lowers it again for landing (#1994, phase 3 of
+#1946). The display Venom on its mount is unchanged.
+
+**Architecture:** `venommesh.js` splits the gear out of `airframe()` into `gearParts()`. The display Venom merges
+`[...airframe, ...gearParts, ...displayParts]`, the same vertex order as today, so the world fingerprint is unchanged.
+The flying twin gets its own gear mesh inside a `venomjet-gearbay` group. A pure `gearDown()` in `jet.js` decides
+retraction, and `game.js` wires it into `syncPlaneP`.
 
 **Tech Stack:** Vanilla ES modules, three.js, `node --test` for pure code, Playwright (pytest) for browser checks.
 
@@ -19,8 +21,9 @@ order, and each mesh gets two draw groups (airframe and mount) with a material a
 
 - The world fingerprint baselines (`tests/world_fingerprint/*.json`) must stay **unchanged**. Do not re-record them. The
   display Venom keeps exactly 2 child meshes and the same vertex order: `[...airframe, ...gearParts, ...displayParts]`
-  for the body, `[...decals, ...plaqueDecal]` for the paint.
-- `__mm.venom().drawCalls` stays `2` (tests/test_venom.py:45).
+  for the body; the paint mesh is unchanged.
+- The display Venom is not otherwise touched: `__mm.venom().drawCalls` stays `2` (tests/test_venom.py:45), no
+  material groups, no hiding.
 - Gear hysteresis: `GEAR = { up: 15, down: 10 }` (m AGL). The switch is instant (visible on or off), with no animation.
 - The flying twin is still built lazily on the first boarding (`buildVenomJet`, game.js:8931).
 - The Cub is unchanged: no gear group, and `__mm.plane().gear === null`.
@@ -32,13 +35,10 @@ order, and each mesh gets two draw groups (airframe and mount) with a material a
 
 1. **The cockpit view in the air, then back to chase:** the gear must stay hidden while the bay is retracted, and
    `showCockpit(false)` must not bring it back. This is pinned in Task 3 by setting the cockpit view in the air.
-2. **A crash in the jet:** `planeToStand` must bring the gear down, and the display airframe must stay hidden because
-   the mode is still on. This is pinned in Task 3.
-3. **Ctrl+Y or R while flying the jet:** this ends through `endPlane`, and the airframe must be back. This is pinned in
-   Task 3 with R.
-4. **A low pass between 10 and 15 m:** the gear keeps its previous state (hysteresis). This is pinned in Task 1.
-5. **A second boarding after getting out:** the airframe hides again, and the twin's gear starts down. This is pinned
-   in Task 3.
+2. **A crash in the jet:** `planeToStand` must bring the gear down. This is pinned in Task 3.
+3. **A low pass between 10 and 15 m:** the gear keeps its previous state (hysteresis). This is pinned in Task 1.
+4. **A second boarding after getting out:** the twin's gear starts down. This is pinned in Task 3.
+5. **The display Venom's vertices:** unchanged, so no fingerprint re-recording. This is pinned in Task 4.
 
 ---
 
@@ -93,34 +93,26 @@ git add jet.js tests/jet.test.mjs
 git commit -m "feat(plane): gear up/down hysteresis for the Venom (#1994)"
 ```
 
-### Task 2: Split the gear and the mount in venommesh.js
+### Task 2: Split the gear out of the airframe in venommesh.js
 
 **Files:** `venommesh.js`
 
 **Interfaces:**
-- Produces from `buildVenom(cfg)`: the group has still exactly 2 mesh children, and `group.userData.airframe` is an
-  array of the 2 materials drawing group 0 (the airframe including the gear, and the decals). Setting their `visible`
-  hides or shows the airframe and keeps the mount (group 1: `displayParts`, `plaqueDecal`).
+- Produces from `buildVenom(cfg)`: unchanged — 2 mesh children, same vertices in the same order.
 - Produces from `buildVenomJet(cfg)`: `group.userData.gear` is a `THREE.Group` named `venomjet-gearbay` (inside
   `venomjet-frame`) holding one mesh `venomjet-gear`; `userData.aroundEye` is `[body, gear, paint]`.
 
 - [ ] **Step 1: Move section 6 (the gear) out of `airframe(cfg)` into `function gearParts(cfg)`**, which returns the
   painted parts the same way. `airframe()` keeps sections 1–5.
 
-- [ ] **Step 2: Rebuild `buildVenom` with two draw groups per mesh**
-  - body geometry = `mergeFrame([...air, ...gear, ...mount])` with `air = airframe(cfg)`, `gear = gearParts(cfg)`, and
-    `mount = displayParts(cfg)`. Same order, so the same vertices as today.
-  - `geo.clearGroups(); geo.addGroup(0, nAir, 0); geo.addGroup(nAir, Infinity, 1)`, where `nAir` is the vertex count of
-    the merged `[...air, ...gear]`. The geometry is non-indexed after `bare`, so count `attributes.position.count`.
-  - The body mesh gets `[bodyMaterial(), bodyMaterial()]`. The paint mesh does the same over
-    `[...decals(cfg)]` / `[...plaqueDecal(cfg)]`, with two `paintMaterial()`s that share **one** `drawAtlas()` texture
-    (draw the atlas once and pass it in).
-  - `group.userData.airframe = [bodyMaterials[0], paintMaterials[0]]`. `userData.tris` is unchanged.
+- [ ] **Step 2: Keep `buildVenom` byte-identical**: merge the body from `[...airframe(cfg), ...gearParts(cfg),
+  ...displayParts(cfg)]` (the gear sits exactly where it was). Nothing else in `buildVenom` changes.
 
 - [ ] **Step 3: Give the twin its gear bay in `buildVenomJet`**: `venomjet-body` comes from `airframe(cfg)` only. A new
   mesh `venomjet-gear` comes from `mergeFrame(gearParts(cfg))` with the body's material, inside a group
   `venomjet-gearbay` that is added to `frame`. Set `userData.gear = bay` and `userData.aroundEye = [body, gear, paint]`,
-  and add the gear's triangles to `userData.tris`.
+  and add the gear's triangles to `userData.tris`. Leave the #2015 afterburner plume/glow code in this function as it
+  is.
 
 - [ ] **Step 4: Check that the pure tests and the module still load**
 
@@ -131,26 +123,29 @@ Expected: everything passes. venommesh.js is covered by the browser tests in Tas
 
 ```bash
 git add venommesh.js
-git commit -m "feat(plane): split the Venom's gear and mount into their own draw groups (#1994)"
+git commit -m "feat(plane): give the flying Venom its own gear mesh (#1994)"
 ```
 
-### Task 3: Wire it into game.js and pin it in the browser test
+### Task 3: Wire the gear into game.js and pin it in the browser test
 
 **Files:** `game.js`, `tests/test_venom_flight.py`, `CHANGELOG.md`
 
+> game.js and test_venom_flight.py changed in #2015 (PR#2027); the line numbers below are from before that merge.
+> Find the named functions by name.
+
 **Interfaces:**
-- Consumes: `gearDown` (Task 1), `group.userData.airframe` and `group.userData.gear` (Task 2).
-- Produces: `VENOM_S.group`; `function showVenomAirframe(on: boolean): void`; `__mm.venom().airframe: boolean`
-  (`VENOM_S.group.userData.airframe[0].visible`); `__mm.plane().gear: boolean | null` (`g.userData.gear?.visible ?? null`).
+- Consumes: `gearDown` (Task 1), `group.userData.gear` (Task 2).
+- Produces: `__mm.plane().gear: boolean | null` (`g.userData.gear ? g.userData.gear.visible : null`);
+  `__mm.planeCrash()` test hook.
 
 - [ ] **Step 1: Write the failing browser test** in `tests/test_venom_flight.py`, as a new test
-  `test_the_venom_leaves_its_mount_and_folds_its_gear(server)` that uses the existing helpers (`open_page`, `board_at`,
-  `plane`, `plane_pose`, `plane_sim`, `CAM_STEP`):
+  `test_the_venom_folds_its_gear_in_flight(server)` that uses the existing helpers (`open_page`, `board_at`,
+  `plane`, `plane_pose`, `wait_frames`, `CAM_STEP`):
 
 ```python
         before = page.evaluate("() => window.__mm.venom()")
         board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
-        boarded, gone = plane(page), page.evaluate("() => window.__mm.venom()")
+        boarded = plane(page)
         plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
         high = plane(page)
         page.keyboard.press("KeyC"); page.keyboard.press("KeyC")          # chase -> near -> cockpit
@@ -165,52 +160,48 @@ git commit -m "feat(plane): split the Venom's gear and mount into their own draw
         near_ground = plane(page)
         page.evaluate("() => window.__mm.planePose({ x: -1300, z: 4200, agl: 300, v: 100 })")
         page.evaluate("() => window.__mm.planeCrash()")  # hook added in Step 3
-        crashed, during = plane(page), page.evaluate("() => window.__mm.venom()")
+        crashed = plane(page)
         page.keyboard.press("KeyR"); wait_frames(page, 2)
-        after_r = page.evaluate("() => window.__mm.venom()")
         board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
-        again, again_venom = plane(page), page.evaluate("() => window.__mm.venom()")
+        again = plane(page)
+        after = page.evaluate("() => window.__mm.venom()")
     ...
-    assert before["airframe"] is True and before["drawCalls"] == 2, before
+    assert before["drawCalls"] == 2 and before["visible"], before
     assert boarded["kind"] == "venom" and boarded["gear"] is True, boarded
-    assert gone["airframe"] is False and gone["visible"] and gone["solidsOff"] == 0, gone
     assert high["gear"] is False, high
     assert seat["cockpit"] and seat["drawCalls"] == 0, seat
     assert chase_high["view"] == "chase" and chase_high["gear"] is False and chase_high["drawCalls"] == 2, chase_high
     assert low_from_up["gear"] is False, low_from_up        # 12 m: between 10 and 15, it keeps its state
     assert near_ground["gear"] is True, near_ground
     assert crashed["on"] and crashed["ground"] and crashed["gear"] is True, crashed
-    assert during["airframe"] is False, during
-    assert after_r["airframe"] is True, after_r
-    assert again["gear"] is True and again_venom["airframe"] is False, (again, again_venom)
+    assert again["gear"] is True, again
+    assert after["drawCalls"] == 2 and after["visible"], after  # the display Venom stays on its mount
     assert not errors, errors
 ```
 
-  The existing `test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out` changes in two places. Line 134 becomes
-  `views[0]["drawCalls"] == 3 and views[3]["drawCalls"] == 3` (on the ground the gear is down: body, gear, paint).
-  After getting out, it reads `out_venom = page.evaluate("() => window.__mm.venom()")` right after `out` and
-  asserts `out_venom["airframe"] is True`.
+  If `chase_high["drawCalls"]` counts the #2015 afterburner glow/plume meshes, adjust the expected number to
+  "on-ground count minus one" rather than a literal; the point is that the gear mesh is not drawn.
+
+  In the existing `test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out`, the on-ground chase and drone
+  draw-call assertion (`views[0]["drawCalls"] == 2 and views[3]["drawCalls"] == 2` before #2015) goes up by one, because
+  on the ground the gear is its own mesh now. The Cub has no gear group, so `__mm.plane().gear` is `None` there by
+  construction; `tests/test_plane.py` is only run, not changed.
 
 - [ ] **Step 2: Run it and check that it fails**
 
 Run: `python -m pytest tests/test_venom_flight.py -q` (foreground, with a generous timeout)
-Expected: FAIL on the missing `airframe` / `gear` keys.
+Expected: FAIL on the missing `gear` key / `planeCrash` hook.
 
 - [ ] **Step 3: Implement it in `game.js`**
-  - Import `gearDown` from `./jet.js` beside `FLYERS` (game.js:51).
-  - `venomBuild()` (game.js:1977): add `group: g` to `VENOM_S`. `__mm.venom` (game.js:4623): add
-    `airframe: !!VENOM_S.group.userData.airframe[0].visible`. Leave `group` out of the returned object, because it is
-    not serialisable: destructure it away.
-  - `function showVenomAirframe(on)`: if there is no `VENOM_S`, do nothing. Otherwise set `visible = on` on each
-    material in `VENOM_S.group.userData.airframe`.
-  - `boardPlane` (game.js:8927): after `planeToStand()`, call `showVenomAirframe(false)` when `kind === 'venom'`.
-  - `endPlane` (game.js:8943): on the `PLANE.kind !== 'cub'` line, also call `showVenomAirframe(true)`, and update the
-    comment ("#1994: the twin goes, the Venom is back on its mount").
-  - `syncPlaneP` (game.js:8922): after `drawPlane(s)`, set
+  - Import `gearDown` from `./jet.js` beside `FLYERS`.
+  - `syncPlaneP`: after `drawPlane(s)`, set
     `const bay = PLANE.group?.userData.gear; if (bay) bay.visible = gearDown(bay.visible, s.ground, s.y - planeGround(s.x, s.z));`
-  - `__mm.plane()` (game.js:9010): add `gear: g?.userData.gear ? g.userData.gear.visible : null`.
+  - `__mm.plane()`: add `gear: g?.userData.gear ? g.userData.gear.visible : null`.
   - Add the test hook `window.__mm.planeCrash = () => { if (PLANE.on) planeCrash(); }` beside `__mm.planeSim`
     (none exists yet). The test in Step 1 calls it.
+  - On a fresh boarding the bay must start down: `boardPlane` goes through `planeToStand()` → `syncPlaneP` with
+    `ground: true`, which already sets it. Do not add a separate reset.
+  - Do **not** touch `buildVenom`, `venomBuild`, `boardPlane`'s display handling or `endPlane` beyond what the gear needs.
 
 - [ ] **Step 4: Run the tests**
 
@@ -221,15 +212,15 @@ Expected: everything passes.
   `TZ=Europe/Zurich date '+%F %H:%M'`:
 
 ```markdown
-- `<timestamp>` Wer die **Venom** fliegt, nimmt sie vom Sockel: Das Gestell beim Restaurant steht leer, das **Fahrwerk** fährt in der Luft ein, und nach dem Aussteigen steht der Jet wieder auf seinem Sockel.
-  - en: Flying the **Venom** takes her off her mount: the stand by the restaurant is empty, the **gear** retracts in the air, and after getting out the jet is back on its mount.
+- `<timestamp>` Die **Venom** zieht in der Luft ihr **Fahrwerk** ein und fährt es zur Landung wieder aus.
+  - en: The **Venom** retracts her **gear** in the air and lowers it again for landing.
 ```
 
 - [ ] **Step 6: Commit and push**
 
 ```bash
 git add game.js tests/test_venom_flight.py CHANGELOG.md
-git commit -m "feat(plane): the Venom leaves its mount when you fly it (#1994)"
+git commit -m "feat(plane): the Venom retracts its gear in flight (#1994)"
 git push
 ```
 
