@@ -16,7 +16,8 @@
 //
 // #1790: --all instead of --tlm re-bakes every bridge road with the profiles the tiles already carry, so the patch is the change to
 // js/zuerich-bridges.js alone. It needs --before-bridges to find anything: without it both runs are the current module and nothing
-// differs, which is the check that the tool itself changes nothing (`--all --dry-run` on the unchanged module: 0 tiles).
+// differs, which is the check that the tool itself changes nothing (`--all --dry-run` on the unchanged module: 0 tiles). Since it
+// re-bakes every deck, the decks the self-check cannot reproduce are listed rather than refused (see below).
 //   node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --all [--before-bridges FILE] [--dry-run]
 // --dry-run prints what would be written and writes nothing.
 import fs from 'node:fs';
@@ -196,9 +197,14 @@ async function main() {
   const after = bridges.bakePieces(bridges.resolveBridges(roads, groundAt)).pieces;
   const changed = changedDecks(before, after);
   const unsafe = changed.filter(({ key }) => shaky.has(key));
-  if (unsafe.length) {
+  if (unsafe.length && !args.all) {
     throw new Error(`the committed bake is not reproduced for ${unsafe.map(({ key }) => `${key} (${shaky.get(key)})`).join(', ')}`);
   }
+  // --all re-bakes every deck, so the decks the self-check cannot reproduce are always among them: holding one back would leave it
+  // with the walls of the old bake while the rest of the frame has the new ones. They are re-resolved from the tiles' own heights
+  // like every other deck and listed here instead (#1790: 12 of 824, each a run onto the bank that the centimetre-quantised
+  // heights end a metre or so earlier or later).
+  for (const { key } of unsafe) console.log(`re-resolved, not reproduced from the tiles' heights: ${key} (${shaky.get(key)})`);
 
   const touched = new Set();
   const moved = [];
