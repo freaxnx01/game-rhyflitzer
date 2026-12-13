@@ -20,6 +20,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
+  - en: Future mode: the new **Rhine crossings** at Sisseln and Stein now stand in the river as **solid bridges** — from the bank and from the side you see the girder, its underside and the parapets, not just the piers.
 - `2026-12-13 22:43` Die **alten Häuser** (und alle Häuser der **1952-Ansicht**) zeigen keine **halben Fenster** mehr: jedes Stockwerk hat sein ganzes Fenster mit Verputz darüber und darunter, statt eines Fensters, das am Boden oder unter dem Dach abgeschnitten ist.
   - en: The **old houses** (and every house in the **1952 view**) no longer show **half windows**: each storey has its whole window with plaster above and below, instead of one cut off at the ground or under the eaves.
 - `2026-12-13 22:38` Der **Rhy Boxer** trägt jetzt eine flache **Lufthutze** auf der Motorhaube statt eines klobigen Kastens.

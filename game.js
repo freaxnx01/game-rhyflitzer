@@ -122,7 +122,7 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from './camera.js';   // #501
-import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, deckShell, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
 import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
@@ -1928,10 +1928,14 @@ function futureCrossings() {
   for (const c of RHINE_CROSSINGS) {
     const d = crossingDeck(c, env); FUTURE.decks.push(d);
     const hf = (x, z) => pontoonSurfaceAt(d, pontoonLocal(d, x, z)[0]);
-    const line = [d.a, d.b], off = (s) => line.map(([x, z]) => [x - d.uz * s, z + d.ux * s]);
+    const line = [d.a, d.b];
     strip(line, d.hw * 2, 0.06, 'road', asphalt, 8, hf);                      // the carriageway
-    strip(line, d.hw * 2 + 1.4, -1.2, 'stone', concrete, 4, hf);              // the box girder under it
-    for (const s of [-1, 1]) strip(off(s * (d.hw + 0.4)), 0.5, 1.0, 'stone', kerb, 4, hf);   // the two parapets
+    // #1754: the box girder and the two parapets as closed prisms, not flat strips -- so the deck has side faces, an
+    // underside and end caps and reads as a bridge from the bank below and from the side, not just as its piers
+    const sh = deckShell(d, (t) => pontoonSurfaceAt(d, t));
+    const shellUV = (pos) => { const uv = []; for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] * d.ux + pos[i + 2] * d.uz) / 4, pos[i + 1] / 4); return uv; };
+    rawGeo(sh.girder.pos, sh.girder.nrm, shellUV(sh.girder.pos), 0, 0, 0, concrete, 'stone');
+    rawGeo(sh.parapets.pos, sh.parapets.nrm, shellUV(sh.parapets.pos), 0, 0, 0, kerb, 'stone');
     crossingParapets(d);
     for (const t of crossingPiers(d)) {                                       // round piers, down past the river bed
       const px = d.a[0] + d.ux * t, pz = d.a[1] + d.uz * t, top = pontoonSurfaceAt(d, t) - 1.3, bottom = top - 30;
