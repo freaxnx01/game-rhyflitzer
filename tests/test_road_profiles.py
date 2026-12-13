@@ -80,6 +80,7 @@ def test_roads_on_profile_smooth_uncovered_and_no_cracks(server):
                                "covered": r["covered"], "sampled": r["sampled"], "crack": round(r["crack"], 4),
                                "overlap": r["overlap"], "cliff": r["cliff"], "fit": r["fit"]})
     assert r["fit"]["roads"] > 3000 and r["fit"]["cells"] > 0
+    assert r["fit"]["loadMs"] >= r["fit"]["ms"] > 0, r["fit"]       # #1189: loadMs holds buildFit and the other profile steps
     counted = len(r["onProfile"])
     assert counted > 0.9 * (counted + r["overlap"] + r["cliff"]), r   # the exclusions stay a small minority
     assert pct(r["onProfile"], 0.99) <= 0.05, pct(r["onProfile"], 0.99)   # AC 7
@@ -92,7 +93,7 @@ def test_noprofile_is_the_old_drape(server):
     with sync_playwright() as p:
         b, page, errors, _ = load(p, server, "?noprofile=1")
         fit = page.evaluate("() => window.__mm.roadFit()"); b.close()
-    assert errors == [] and fit["cells"] == 0 and fit["noProfile"]     # AC 11 (a world without zp takes this path)
+    assert errors == [] and fit["cells"] == 0 and fit["noProfile"] and fit["loadMs"] == 0     # AC 11; #1189
 
 
 # #1247: #1152 AC 9 across the carriageway, but only where the profile yields (0 < profileW < 1): the band beside a 1 m
@@ -156,6 +157,9 @@ def test_cost_within_budget(server):
         base, new = measure(p, server, "?noprofile=1"), measure(p, server, "")
     print("\n#1152 cost", {"noprofile": base, "profile": new})
     assert new["triangles"] <= 2_000_000
-    # load: relative budget only (the maintainer dropped the +3 s cap, spec amendment d68073f: A10 and the budget table)
-    assert new["load_ms"] <= 1.15 * base["load_ms"]
+    # load (#1189): the profile work timed inside the page against the same page's load -- two separate loads on a shared
+    # CI runner differed by +8 % .. +41 % for the same code, the fit itself stayed ~11 % (spec 2026-12-08-cost-gate-fit-time).
+    # The relative budget is #1152 A10's 15 % (the maintainer dropped the +3 s cap, spec amendment d68073f).
+    rest = new["load_ms"] - new["loadMs"]
+    assert new["loadMs"] <= 0.15 * rest, f"profile work {round(new['loadMs'])} ms > 15 % of the rest of the load {round(rest)} ms"
     assert new["start_ms"] <= 1.15 * base["start_ms"] and new["a3_ms"] <= 1.15 * base["a3_ms"]
