@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 09:16` Neues Auto **Rhy Boxer**, eine blaue **Rallye-Limousine** auf goldenen Felgen mit hohem **Heckflügel**. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. 3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Boxer**, a blue **rally saloon** on gold wheels with a tall **rear wing**. All-wheel drive that sticks to the road, a boxer engine that rumbles, six gears and 250 km/h. 3D model „2006 Subaru Impreza WRX STI" by iammoney45 (Sketchfab), CC BY 4.0.
+
 - `2026-12-12 23:42` Im Hauptmenü startet **Zeitreise** jetzt beide Reisen: **1952** (freie Fahrt in Sisseln) und **Zukunft**. In 1952 stehen nur noch die Häuser von **Sisseln**; <kbd>Ctrl</kbd>+<kbd>Y</kbd> wechselt weiterhin.
   - en: **Time travel** in the main menu now starts both trips: **1952** (free driving in Sisseln) and the **Future**. In 1952 only **Sisseln**'s houses stand; <kbd>Ctrl</kbd>+<kbd>Y</kbd> still switches.
 
@@ -33,6 +36,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: Click the **version number** to see **what's new** in the latest versions.
 
 ### Changed
+
+- `2026-12-13 09:18` Die Tour von **Sisslerfeld morgen** startet jetzt am **Smile-Kreisel** bei Sisseln: auf der Laufenburgerstrasse südwärts und dann auf die **Südspange**.
+  - en: The **Sisslerfeld tomorrow** tour now starts at the **Smile-Kreisel** by Sisseln: south on the Laufenburgerstrasse and onto the **Südspange**.
 
 - `2026-12-12 23:01` In der **Fahrzeugwahl** fallen die leeren grauen **Quadrate** unter «Garage» weg; Du wählst ein Fahrzeug mit den Pfeilen oder über **Alle Fahrzeuge**.
   - en: The empty grey **squares** under "Garage" in **Choose car** are gone; pick a vehicle with the arrows or through **All vehicles**.
