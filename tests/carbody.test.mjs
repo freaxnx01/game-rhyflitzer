@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPACT, FILLET, fillet, crossSection, loftBody, bodyBox, WHEEL_PROFILE, SPOKES, spokeBars, ARCH, archRadius } from '../carbody.js';
+import { COMPACT, DELOREAN, FILLET, fillet, crossSection, loftBody, bodyBox, WHEEL_PROFILE, SPOKES, spokeBars, ARCH, archRadius } from '../carbody.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 
@@ -94,4 +94,40 @@ test('loftBody: glass on the windscreen, the rear window and the doors (#225)', 
   assert.ok(found.windscreen > 0, `windscreen glass ${JSON.stringify(found)}`);
   assert.ok(found.rear > 0, `rear window glass ${JSON.stringify(found)}`);
   assert.ok(found.door > 0, `door glass ${JSON.stringify(found)}`);
+});
+
+test('DELOREAN: stations rise in x, tumblehome, span flags, 4.27 long and 1.14 to the roof', () => {
+  const st = DELOREAN.stations;
+  assert.ok(st.length >= 7);
+  for (let i = 1; i < st.length; i++) assert.ok(st[i].x > st[i - 1].x, `x rises at ${i}`);
+  for (const s of st) { assert.ok(s.floor < s.belt && s.belt < s.roof, `heights at x=${s.x}`); assert.ok(s.wRoof < s.wBelt && s.wBelt <= s.wSill, `tumblehome at x=${s.x}`); }
+  for (let i = 0; i < st.length - 1; i++) assert.ok(typeof st[i].span.top === 'boolean' && typeof st[i].span.side === 'boolean', `span flags at ${i}`);
+  close(st[0].x, -2.14, 1e-9); close(st[st.length - 1].x, 2.13, 1e-9);
+  close(Math.max(...st.map(s => s.roof)), 1.14, 1e-9);
+  assert.ok(Math.max(...st.map(s => s.wSill)) <= 0.95);
+});
+
+test('DELOREAN: a wedge -- the nose is lower than the bonnet, the bonnet lower than the roof', () => {
+  const st = DELOREAN.stations, nose = st[st.length - 1];
+  const bonnet = st.find(s => s.x > 0.5 && s.x < 1.2);
+  assert.ok(nose.roof < 0.70, `nose ${nose.roof}`);
+  assert.ok(bonnet && nose.roof < bonnet.roof && bonnet.roof < 1.0, JSON.stringify(bonnet));
+});
+
+test('loftBody(DELOREAN): watertight, windscreen, rear window and door glass; bodyBox 4.27 x 1.86', () => {
+  const L = loftBody(DELOREAN), P = L.positions, n = P.length / 3;
+  const canon = new Map(), id = new Array(n);
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map(j => P[3 * i + j].toFixed(6)).join(','); if (!canon.has(k)) canon.set(k, i); id[i] = canon.get(k); }
+  const edges = new Map();
+  for (const idx of [L.bodyIndices, L.glassIndices]) for (let i = 0; i < idx.length; i += 3) for (const [a, b] of [[idx[i], idx[i + 1]], [idx[i + 1], idx[i + 2]], [idx[i + 2], idx[i]]]) { const p = id[a], q = id[b], k = p < q ? `${p}-${q}` : `${q}-${p}`; edges.set(k, (edges.get(k) ?? 0) + 1); }
+  for (const [k, c] of edges) assert.equal(c, 2, `edge ${k}`);
+  const found = { windscreen: 0, rear: 0, door: 0 };
+  for (let t = 0; t < L.glassIndices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(i => L.glassIndices[t + i]);
+    const x = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, z = Math.abs(P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
+    if (z >= 0.77) found.door++; else if (x > 0) found.windscreen++; else if (x < -0.8) found.rear++;
+  }
+  assert.ok(found.windscreen > 0 && found.rear > 0 && found.door > 0, JSON.stringify(found));
+  const b = bodyBox(DELOREAN);
+  close(b.l, 4.27, 1e-9); close(b.w, 1.86, 0.02);
 });
