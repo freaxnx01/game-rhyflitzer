@@ -18,6 +18,37 @@ needs_world = pytest.mark.skipif(not (ROOT / "data" / "world_hochrhein.json").ex
 READY = "() => window.__mm && window.__mm.hud && document.querySelector('#worldstatus')?.textContent"
 
 
+def shipped_storey_tiles():
+    """Every PNG of a type listed in FACADE_TILES, door leaves excluded (full-plane, not a storey)."""
+    src = TILES_JS.read_text(encoding="utf-8")
+    block = re.search(r"export const FACADE_TILES = \{(.*?)\n\};", src, re.S).group(1)
+    types = re.findall(r"^\s*(\w+):\s*\{", block, re.M)
+    assert types, "no types parsed from FACADE_TILES"
+    return [p for t in types for p in sorted((ROOT / "textures" / "facades").glob(f"{t}_*.png")) if "_door" not in p.name]
+
+
+def test_shippedStoreyTiles_EdgeRowsPlain_NoCutWindow():
+    """#1962: a window running into the tile edge shows up as half a window at the ground or the eaves."""
+    from PIL import Image
+    import statistics
+    tiles = shipped_storey_tiles()
+    assert tiles
+    for path in tiles:
+        im = Image.open(path).convert("L")
+        w, h = im.size
+        px = im.load()
+        n = round(h * 0.1)
+        for y in list(range(n)) + list(range(h - n, h)):
+            sd = statistics.pstdev([px[x, y] for x in range(w)])
+            assert sd < 8, f"{path.name} row {y}: std {sd:.1f} -- a window runs into the tile edge (#1962)"
+
+
+def test_farmManifest_VPhase_MatchesShippedRoll():
+    entry = next(e for e in json.loads((ROOT / "pipeline" / "facade_tiles.json").read_text(encoding="utf-8"))["tiles"]
+                 if e["type"] == "farm")
+    assert abs(entry["v_phase"] - 80 / 384) < 1e-3
+
+
 def open_page(p, server, manifest=None):
     """The game page, with FACADE_TILES replaced by manifest (None: as shipped, empty) and the tile
     requests answered from tests/fixtures/facades/."""
