@@ -3,6 +3,7 @@
 // into triangles the way heightAt (zuerich-geom.js) interpolates them. The ground on screen is then exactly the ground the
 // buildings, roads and the car are placed on. Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
+import { splitTriangle } from './zuerich-clip.js';
 import { spend } from './zuerich-step-work.js';
 
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
@@ -27,8 +28,7 @@ export function terrainLines(hdr, box) {
 /**
  * The drawn terrain over `box`: { positions, indices, xs, zs }. Vertex (i, j) is at xs[i], zs[j] (row-major, x fastest); each
  * cell is two triangles (a, b, d) and (b, c, d) with a = (i, j), b = (i, j + 1), c = (i + 1, j + 1), d = (i + 1, j), as
- * THREE.PlaneGeometry splits them and as heightAt interpolates. `cut` leaves the ground over a tunnel out (see
- * terrainSurfaceSteps).
+ * THREE.PlaneGeometry splits them and as heightAt interpolates. `cut` opens the ground over a tunnel (see terrainSurfaceSteps).
  */
 export function terrainSurface(terrain, box, cut = null) {
   const steps = terrainSurfaceSteps(terrain, box, cut);
@@ -41,53 +41,108 @@ export function terrainSurface(terrain, box, cut = null) {
 /**
  * terrainSurface as a generator that yields between rows once zuerich-step-work.js says a step is full (#1551: the streamer may
  * stop between steps) and returns it: a row's heights count as samples, a row of cells' indices as vertices.
- * #1590: with a `cut(x, z, y)` the triangles whose centroid it accepts are left out of the index buffer -- that is the hole the
- * ground has over a tunnel tube and in front of its mouth (zuerich-tunnels.js `cutsTerrain`). The vertices stay as they are, so
- * the skirt on the box edge and heightAt are untouched.
+ * #1590/#1940: `cut` is `{ shapesAt(x, z) }` (zuerich-tunnels.js), each shape a convex `ring` and a `drops(x, z, y)`. A triangle
+ * with a shape near its centroid is split along every one of them and the pieces `drops` accepts are left out -- that is the hole
+ * the ground has over a tunnel tube, in front of its mouth and in a portal's cutting, cut exactly along those shapes rather than
+ * by dropping whole 4 m triangles. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
  */
 export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
   const columns = xs.length;
-  const positions = new Float32Array(columns * zs.length * 3);
+  const grid = new Float32Array(columns * zs.length * 3);
   for (let j = 0; j < zs.length; j++) {
     const z = zs[j];
     for (let i = 0; i < columns; i++) {
       const at = (j * columns + i) * 3;
-      positions[at] = xs[i];
-      positions[at + 1] = heightAt(terrain, xs[i], z);
-      positions[at + 2] = z;
+      grid[at] = xs[i];
+      grid[at + 1] = heightAt(terrain, xs[i], z);
+      grid[at + 2] = z;
     }
     if (spend('sample', columns)) yield;
   }
-  const indices = new Uint32Array((columns - 1) * (zs.length - 1) * 6);
-  let next = 0;
+  const mesh = startMesh(grid);
   for (let j = 0; j < zs.length - 1; j++) {
     for (let i = 0; i < columns - 1; i++) {
       const a = j * columns + i;
       const b = a + columns;
-      next = addTriangle(indices, next, positions, cut, a, b, a + 1);
-      next = addTriangle(indices, next, positions, cut, b, b + 1, a + 1);
+      addTriangle(mesh, cut, a, b, a + 1);
+      addTriangle(mesh, cut, b, b + 1, a + 1);
     }
     if (spend('vertex', 2 * columns)) yield;
   }
-  return { positions, indices: next === indices.length ? indices : indices.slice(0, next), xs, zs };
+  return { ...finishMesh(mesh), xs, zs };
 }
 
-// The triangle (a, b, c) written at `next` unless `cut` drops it, and how far the index buffer is filled afterwards.
-function addTriangle(indices, next, positions, cut, a, b, c) {
-  if (cut && cutsCentroid(positions, cut, a, b, c)) return next;
-  indices[next] = a;
-  indices[next + 1] = b;
-  indices[next + 2] = c;
-  return next + 3;
+// The mesh being written: the grid's vertices, the triangles so far, and the vertices the cut added, each kept once per position so
+// two pieces that meet on a cut edge share it and the ground reads as one smooth surface.
+const startMesh = (grid) => ({ grid, indices: [], extra: [], shared: new Map() });
+
+function finishMesh({ grid, indices, extra }) {
+  const positions = new Float32Array(grid.length + extra.length);
+  positions.set(grid);
+  positions.set(extra, grid.length);
+  return { positions, indices: Uint32Array.from(indices) };
 }
 
-// Whether `cut` drops the triangle, asked at its centroid (indexed and inlined: this runs for every triangle of a tile).
-function cutsCentroid(positions, cut, a, b, c) {
-  const x = (positions[a * 3] + positions[b * 3] + positions[c * 3]) / 3;
-  const y = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1]) / 3;
-  const z = (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3;
-  return cut(x, z, y);
+// The index of a point of a split piece: the grid vertex it is, or an appended one (added the first time that position shows up).
+function vertexOf(mesh, point) {
+  const key = `${point[0]} ${point[1]} ${point[2]}`;
+  let found = mesh.shared.get(key);
+  if (found === undefined) {
+    found = (mesh.grid.length + mesh.extra.length) / 3;
+    mesh.extra.push(point[0], point[1], point[2]);
+    mesh.shared.set(key, found);
+  }
+  return found;
+}
+
+// Whether a shape can reach the triangle at all, by their boxes in plan. The shape grid is coarse and pads by a triangle's size,
+// so most of the shapes it answers lie beside the triangle; splitting by one of them would cut the ground along the whole line its
+// edge lies on, for no change to the surface at all.
+function meetsTriangle(ring, corners) {
+  const span = (points, axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
+  const [rx0, rx1] = span(ring, 0);
+  const [rz0, rz1] = span(ring, 1);
+  const [tx0, tx1] = span(corners, 0);
+  const [tz0, tz1] = span(corners, 2);
+  return rx1 >= tx0 && rx0 <= tx1 && rz1 >= tz0 && rz0 <= tz1;
+}
+
+const cornerOf = (mesh, index) => [mesh.grid[index * 3], mesh.grid[index * 3 + 1], mesh.grid[index * 3 + 2]];
+const centroidOf = (triangle) => [0, 1, 2].map((axis) => (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3);
+
+/** The triangle (a, b, c) written whole where no shape is near it, else split along every shape and the dropped pieces left out. */
+function addTriangle(mesh, cut, a, b, c) {
+  const corners = [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
+  const [x, , z] = centroidOf(corners);
+  const shapes = cut ? [...cut.shapesAt(x, z)].filter((shape) => meetsTriangle(shape.ring, corners)) : [];
+  if (shapes.length === 0) {
+    mesh.indices.push(a, b, c);
+    return;
+  }
+  for (const [point, index] of [[corners[0], a], [corners[1], b], [corners[2], c]]) {
+    mesh.shared.set(`${point[0]} ${point[1]} ${point[2]}`, index);
+  }
+  for (const piece of keptPieces(corners, shapes)) {
+    for (const point of piece) mesh.indices.push(vertexOf(mesh, point));
+  }
+}
+
+// The triangle cut by one shape after the other, the pieces a shape drops thrown away and the rest passed on to the next shape.
+function keptPieces(triangle, shapes) {
+  let pieces = [triangle];
+  for (const shape of shapes) {
+    const next = [];
+    for (const piece of pieces) {
+      const { inside, outside } = splitTriangle(piece, shape.ring);
+      next.push(...outside, ...inside.filter((part) => {
+        const [x, y, z] = centroidOf(part);
+        return !shape.drops(x, z, y);
+      }));
+    }
+    pieces = next;
+  }
+  return pieces;
 }
 
 // #1551: the perimeter of a columns x rows grid as four sides, each walked so the outside of the box is on the same hand

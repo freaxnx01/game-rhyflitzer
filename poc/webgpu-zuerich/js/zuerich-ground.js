@@ -154,7 +154,7 @@ export const createTerrainMaterial = () => city.createTerrainMaterial();
  * The terrain of one tile (a TileRecord, zuerich-tiled-world.js): its 4 m heights over its box with skirts `data.skirt` deep,
  * coloured from its own file alone (its buildings and `data.ground`: the paving polylines and the forest, field and park rings
  * that reach past its box, zuerich-tile-cut.js), so its edge matches the neighbour's whatever is loaded. One mesh, material
- * `terrain` (layer detail), stamped with the tile's cell. `cut(x, z, y)` (#1590) leaves the ground over a tunnel out.
+ * `terrain` (layer detail), stamped with the tile's cell. `cut` (#1590/#1940, the tunnel index) opens the ground over a tunnel.
  * A generator that yields between bounded steps and returns the mesh.
  */
 export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib) {

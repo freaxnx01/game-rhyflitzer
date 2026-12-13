@@ -37,15 +37,19 @@ const bridgesOf = (context) => {
  * milliseconds per frame).
  */
 export const STAGES = {
-  // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there
+  // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
+  // cut exactly along the tube footprints and the portals' cuttings
   *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, (x, z, y) => view.tunnels.cutsTerrain(x, z, y), lib));
+    group.add(yield* terrainTileSteps(tile, materials, view.tunnels, lib));
   },
+  // #1940: in the cutting in front of a hill portal the road and its lamps lie on the tunnel floor, not on the hill face the OSM
+  // way runs up because the tunnel part of it was dropped
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
     const bridges = bridgesOf(context);
     yield;
-    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, view.heightAt, bridges, materials, tile.cell, lib);
+    const groundAt = (x, z) => view.tunnels.cuttingFloorAt(x, z) ?? view.heightAt(x, z);
+    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, groundAt, bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
   },
@@ -63,7 +67,7 @@ export const STAGES = {
   },
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
-    group.add(yield* tunnelTileSteps(view.tunnels.tunnels, tile.box, view.heightAt, materials, tile.cell, lib));
+    group.add(yield* tunnelTileSteps(view.tunnels, tile.box, materials, tile.cell, lib));
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));

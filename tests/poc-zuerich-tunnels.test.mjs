@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTunnelIndex, CEILING, COVER, BELOW, WALL_THICK, MOUTH } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const tube = (over = {}) => ({ id: 1, kind: 'road', name: 'A', cls: '4m Strasse', gallery: false, w: 7,
   pts: [[0, 0, 10], [100, 0, 12]], portals: [true, true], ...over });
@@ -81,16 +83,27 @@ test('wallsNear_portalEnd_hasNoEndWall', () => {
   assert.deepEqual(across, []);
 });
 
-test('cutsTerrain_lowCover_true_highCover_false', () => {
-  assert.equal(idx.cutsTerrain(5, 0, 10 + 5.5 + 1), true);
-  assert.equal(idx.cutsTerrain(50, 0, 11 + 5.5 + 2), false);
+// #1940: the ground is cut along the shapes of the tube footprints and the hill portals' cuttings, not by a centroid test any
+// more. A shape covers the point when its ring holds it and its `drops` says the ground there would show inside the tunnel.
+const dropsAt = (index, x, z, y) => [...index.shapesAt(x, z)].some((shape) => pointInRing(x, z, shape.ring) && shape.drops(x, z, y));
+
+test('shapesAt_awayFromEveryTube_isEmpty', () => assert.deepEqual([...idx.shapesAt(50, 200)], []));
+
+test('shapesAt_lowCover_drops_highCover_doesNot', () => {
+  assert.equal(dropsAt(idx, 5, 0, 10 + 5.5 + 1), true);
+  assert.equal(dropsAt(idx, 50, 0, 11 + 5.5 + 2), false);
 });
 
-test('cutsTerrain_besideTheTube_false', () => assert.equal(idx.cutsTerrain(50, 10, 11), false));
+test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 10, 11), false));
 
-test('cutsTerrain_railTubeUsesItsOwnCeiling', () => {
-  assert.equal(railIdx.cutsTerrain(50, 0, 11 + CEILING.rail + COVER - 0.1), true);
-  assert.equal(railIdx.cutsTerrain(50, 0, 11 + CEILING.rail + COVER + 0.1), false);
+test('shapesAt_railTubeUsesItsOwnCeiling', () => {
+  assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER - 0.1), true);
+  assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER + 0.1), false);
+});
+
+test('shapesAt_inFrontOfAnOpenMouth_reachesMouthMetresOut', () => {
+  assert.equal(dropsAt(idx, 100 + MOUTH - 0.5, 0, 12), true);
+  assert.equal(dropsAt(idx, 100 + MOUTH + 0.5, 0, 12), false);
 });
 
 test('undergroundShare_parallelTrack_one_crossingRoad_zero', () => {
@@ -117,6 +130,81 @@ test('createTunnelIndex_withoutTunnels_answersEverythingEmpty', () => {
   assert.equal(empty.at(0, 0), null);
   assert.equal(empty.floorAt(0, 0, 0), null);
   assert.deepEqual(empty.wallsNear(0, 0, 10, 0), []);
-  assert.equal(empty.cutsTerrain(0, 0, 0), false);
+  assert.deepEqual([...empty.shapesAt(0, 0)], []);
+  assert.equal(empty.cuttingFloorAt(0, 0), null);
   assert.equal(empty.undergroundShare([[0, 0], [10, 0]], 'rail'), 0);
+});
+
+// #1940: a twin tube running east into a 1:1 hill that rises from x = 0, both mouths real portals. buildPortals makes one hill
+// portal of the two ends (see tests/poc-zuerich-portals.test.mjs for the numbers), so the index gets a real cutting to answer.
+const HILL = (x) => 10 + Math.max(0, x);
+const twinTubes = [
+  { id: 1, kind: 'road', name: 'U', cls: '4m Strasse', gallery: false, w: 7, pts: [[0, 0, 10], [100, 0, 10]], portals: [true, 'edge'] },
+  { id: 2, kind: 'road', name: 'U', cls: '4m Strasse', gallery: false, w: 7, pts: [[0, 5.6, 11], [100, 5.6, 11]], portals: [true, 'edge'] }
+];
+const twinPortals = buildPortals(twinTubes, HILL);
+const hillIdx = createTunnelIndex(twinTubes, twinPortals);
+const hillPortal = twinPortals[0];
+
+test('createTunnelIndex_withPortals_keepsThemAndPreparesTheTubes', () => {
+  assert.equal(hillIdx.portals.length, 1);
+  assert.equal(hillIdx.portals[0].cls, 'hill');
+  assert.equal(hillIdx.tubes.length, 2);
+});
+
+test('tubes_withoutPortals_haveTheWholeTubeAsTheirShell', () => {
+  const [tube] = idx.tubes;
+  assert.deepEqual(tube.shell, [0, tube.lengths[tube.lengths.length - 1]]);
+  assert.deepEqual(tube.daylight, [true, true]);
+});
+
+test('tubes_atAHillPortal_shellStartsAtTheFaceNotAtTheMouth', () => {
+  const [tube] = hillIdx.tubes;
+  const face = hillPortal.ends.find((end) => end.tunnel === 1 && end.end === 0).s;
+  assert.ok(face > 1, `the face is ${face} m in`);
+  assert.deepEqual(tube.shell, [face, tube.lengths[tube.lengths.length - 1]]);
+  assert.deepEqual(tube.daylight, [true, false]);   // the far end is an "edge" the frame box cut: no daylight there
+});
+
+test('tubes_atABuriedEnd_haveNoDaylightThere', () => {
+  const deep = [{ ...twinTubes[0], portals: [true, 'edge'] }];
+  const [tube] = createTunnelIndex(deep, buildPortals(deep, () => 30)).tubes;
+  assert.deepEqual(tube.daylight, [false, false]);
+});
+
+test('shapesAt_atAHillPortal_holdsTheCuttingRingWhichDropsAtAnyHeight', () => {
+  const [x, z] = toWorld(hillPortal, (hillPortal.face + hillPortal.front) / 2, 0);
+  const cutting = [...hillIdx.shapesAt(x, z)].filter((shape) => shape.ring.length === 4 && shape.drops(x, z, 1000));
+  assert.equal(cutting.length, 1, `${cutting.length} shapes drop the ground whatever its height`);
+  assert.ok(pointInRing(x, z, cutting[0].ring));
+  assert.deepEqual(cutting[0].ring, hillPortal.ring);
+});
+
+test('cuttingFloorAt_insideTheRing_isTheNearestEndsFloor', () => {
+  const middle = (hillPortal.face + hillPortal.front) / 2;
+  for (const end of hillPortal.ends) {
+    const [x, z] = toWorld(hillPortal, middle, end.lat);
+    assert.equal(hillIdx.cuttingFloorAt(x, z), end.floor, `lane of tube ${end.tunnel} at (${x}, ${z})`);
+  }
+});
+
+test('cuttingFloorAt_outsideTheRing_isNull', () => {
+  const [x, z] = toWorld(hillPortal, hillPortal.front - 5, 0);
+  assert.equal(hillIdx.cuttingFloorAt(x, z), null);
+  assert.equal(hillIdx.cuttingFloorAt(50, 80), null);
+});
+
+test('wallsNear_hillPortal_addsTheTwoWingRings', () => {
+  const [x, z] = toWorld(hillPortal, hillPortal.face, hillPortal.openings[0][0] - PORTAL.pier);
+  const rings = hillIdx.wallsNear(x, z, 8, hillPortal.floor + 1);
+  const wings = rings.filter((ring) => hillPortal.wings.some((wing) =>
+    ring.some(([rx, rz]) => Math.abs(rx - wing[0][0]) < 1e-6 && Math.abs(rz - wing[0][1]) < 1e-6)));
+  assert.equal(wings.length, 1, `wing rings near the left wall: ${wings.length}`);
+  const far = toWorld(hillPortal, hillPortal.face, hillPortal.openings[0][1] + PORTAL.pier);
+  assert.ok(hillIdx.wallsNear(far[0], far[1], 8, hillPortal.floor + 1).length > 0, 'no wall at the right wing');
+});
+
+test('insideTwin_inTheOtherCarriageway_isTrue', () => {
+  assert.equal(hillIdx.insideTwin(50, 5.6, hillIdx.tubes[0]), true);
+  assert.equal(hillIdx.insideTwin(50, 0, hillIdx.tubes[0]), false);
 });

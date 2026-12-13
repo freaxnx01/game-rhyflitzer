@@ -94,11 +94,12 @@ function finish(steps) {
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
  * `global` the global JSON (water), `index` the tile index (its frame is the view's box), `tunnels` the frame's tunnels
- * (#1590, data/tunnels.json) -- global like the water, answered by the view's `tunnels` index.
+ * (#1590, data/tunnels.json) and `portals` their baked portals (#1940, data/portals.json) -- global like the water, answered by
+ * the view's `tunnels` index.
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [] }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [] }) {
   const field = createTerrainField(parseZth(coarse), grid);
-  const tunnelIndex = createTunnelIndex(tunnels);
+  const tunnelIndex = createTunnelIndex(tunnels, portals);
   const tiles = new Map();
   const listeners = new Set();
   let waiters = [];
@@ -161,11 +162,12 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
 
   // #1590: inside a road tube the car's ground is the tunnel floor and the tube's walls come with the bridges' ones. A pose with
   // y = Infinity (setPose) is above every tube window, so it still lands on the hill over the tunnel.
+  // #1940: in the cutting in front of a hill portal the ground is the tunnel floor too -- the car drives in level, not up the face.
   const bridges = {
     surfaceAt,
     wallsNear: (x, z, r, y) => [...tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
       ...tunnelIndex.wallsNear(x, z, r, y)],
-    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? surfaceAt(x, z, y) ?? field.heightAt(x, z),
+    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? tunnelIndex.cuttingFloorAt(x, z) ?? surfaceAt(x, z, y) ?? field.heightAt(x, z),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
