@@ -148,7 +148,7 @@ test('lying props (#428): solid for the car, shoved along its direction by its s
 });
 
 test('soundPlan: every recipe has events, gains scale with the level, times stay short', () => {
-  for (const s of ['clatter', 'wood', 'clang', 'lamp', 'glass', 'clink', 'scrape', 'clothes', 'hydrant']) {
+  for (const s of ['clatter', 'wood', 'clang', 'lamp', 'glass', 'clink', 'scrape', 'clothes', 'hydrant', 'tear']) {
     const loud = soundPlan(s, 1, seq(0.5)), soft = soundPlan(s, 0.3, seq(0.5));
     assert.ok(loud.length >= 3, s);
     assert.ok(Math.max(...loud.map(e => e.gain)) <= 1 && Math.max(...loud.map(e => e.t + e.dur)) < 2.5, s);
@@ -162,6 +162,14 @@ test('soundPlan: every recipe has events, gains scale with the level, times stay
   assert.deepEqual(soundPlan('nothing', 1), []);
   assert.ok(hissPlan(9).every(e => e.dur === 9 && e.noise));
   assert.ok(soundLevel(2) < soundLevel(20) && soundLevel(100) === 1);
+});
+
+test('soundPlan tear (#1958): a quick rip, then the halves flap down; not a network knock', () => {
+  const ev = soundPlan('tear', 1, seq(0.5));
+  assert.ok(ev.filter(e => e.noise && e.noise.type === 'bandpass' && e.t < 0.25).length >= 6, 'rip ticks');
+  assert.ok(ev.some(e => e.noise && e.noise.type === 'lowpass' && e.t >= 0.15), 'flap whoosh');
+  assert.ok(Math.max(...ev.map(e => e.t + e.dur)) < 1, 'short');
+  assert.equal(KNOCK_SOUNDS.includes('tear'), false);
 });
 
 test('KNOCK_SOUNDS: the primary knock sounds only, one of each (#1112)', () => {
