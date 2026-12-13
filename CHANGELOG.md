@@ -11,6 +11,11 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
+  - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
+
 ### Fixed
 
 - `2026-12-13 10:16` In der Tour von **Sisslerfeld morgen** erscheint der Stationstext nach der Ankunft nur noch ein paar Sekunden; danach verweist die Zeile wieder auf die **nächste Station**.
