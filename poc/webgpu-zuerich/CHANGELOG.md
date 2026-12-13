@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-13 15:33` Die grosse **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) lässt sich mit gedrückter **linker Maustaste verschieben**, und sie bleibt beim **Zoomen scharf**: Strassen, Wasser und Grün werden in Bildschirmauflösung neu gezeichnet statt vergrössert.
+  - en: Drag the big **map** (<kbd>M</kbd>, <kbd>Tab</kbd>) with the **left mouse button** to move it, and it stays **sharp when zoomed**: roads, water and green are redrawn at screen resolution instead of enlarged.
 - `2026-12-12 21:57` Die **Tunnel** stehen in der **Sprungliste** (<kbd>J</kbd>): das Auto steht **vor dem Portal** und schaut in die Röhre.
   - en: The **tunnels** are in the **jump list** (<kbd>J</kbd>): the car is placed **before the portal**, facing into the tube.
 - `2026-12-12 15:55` Die **Tunnel** der Stadt stehen jetzt gestrichelt auf der **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) — Strassentunnel grau, Bahntunnel dunkel —, und die **Patrouille** meldet eine Strasse oder ein Gleis, das im Tunnel gezeichnet ist.
