@@ -122,7 +122,7 @@ def walk_to(page, x, z):
 
 
 def board(page, c):
-    """Through all three stations by car, out of the car, up to the waiting cabin and E."""
+    """Through all four stations by car, out of the car, up to the waiting cabin and E."""
     tour = page.evaluate(TOUR)
     for k, st in enumerate(tour["stations"]):
         arrive(page, st, k + 1)
@@ -142,8 +142,9 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
         of = page.evaluate("() => ({ of: window.__mm.tour().of, pips: document.querySelector('#pips').children.length })")
         arrive(page, tour["stations"][0], 1)
         arrive(page, tour["stations"][1], 2)
-        arrive(page, tour["stations"][2], 3)
-        at3 = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent,
+        arrive(page, tour["stations"][2], 3)                     # #1752: the Rhine bridge Sisseln
+        arrive(page, tour["stations"][3], 4)
+        at4 = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent,
             result: !document.querySelector('#result').hidden, cable: window.__mm.cablecar() })""")
         page.keyboard.press("KeyZ")
         page.wait_for_function("() => window.__mm.foot().on", timeout=T)
@@ -176,10 +177,10 @@ def test_the_tour_ends_with_a_ride_over_the_rhine(server):
         page.evaluate(FRAME)
         menu_hud = page.evaluate(HUD)
         b.close()
-    assert of == {"of": 3, "pips": 3}, of
-    assert at3["tour"]["station"] == 3 and at3["tour"]["done"] is False and at3["result"] is False, at3   # the checkpoint does not end the tour
-    assert at3["hint"] == HINT_EN, at3
-    assert at3["cable"]["phase"] == "waiting", at3
+    assert of == {"of": 4, "pips": 4}, of
+    assert at4["tour"]["station"] == 4 and at4["tour"]["done"] is False and at4["result"] is False, at4   # the checkpoint does not end the tour
+    assert at4["hint"] == HINT_EN, at4
+    assert at4["cable"]["phase"] == "waiting", at4
     assert far["phase"] == "waiting" and far["boardable"] is False, far    # E 20 m from the cabin boards nothing
     assert near["boardable"] is True and near["prompt"] == "E · Ride the cable car", near
     assert again["phase"] == "riding" and again["t"] >= t1, (t1, again)
