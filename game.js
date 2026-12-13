@@ -171,6 +171,7 @@ import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelec
 import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test
 import { coverMesh } from './depotcover.js';   // #1045: the draped car cover a far slot waits under
 import { createKnock, soundPlan, hissPlan, playPlan } from './knock.js';
+import { ribbonLine, ribbonCrossed, halfAngle, tearLevel } from './ribbontear.js';
 import { yardFor, yardProps, yardStart, inYard, yardEntry, yardTyreStacks } from './crashyard.js';   // #415
 import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriches.js';   // #846: the Straussenfarm Sisseln's ostrich paddock
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
@@ -1068,7 +1069,7 @@ let START = { x: V(1140, 685)[0], z: V(1140, 685)[1], th: Math.PI };
 const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0 };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today
 // #582: the future state -- group = what exists only in „Sisslerfeld morgen" (hidden today), present = what stands only today (the Südspange's site signs)
 // #1686: decks = the planned Rhine crossings' decks (onBridge reads them only while on), presentSolids = the tree trunks they clear
-const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], presentSolids: [], decks: [], ribbon: null, board: null };
+const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], presentSolids: [], decks: [], ribbon: null, tear: null, board: null };
 const snapRoad = (x, z) => { let best = null; for (const r of ROADS) { if (r.bridge || r.cls === 'motorway' || !eraShown(r, ERA.on)) continue; const n = nearestOnPolyline(r.pts, x, z); if (!best || n.d < best.n.d) best = { r, n }; } if (!best || best.n.d > 60) return [x, z]; const { r, n } = best, p = r.pts; let acc = 0; for (let i = 0; i < p.length - 1; i++) { const L2 = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc + L2 >= n.t) { const u = (n.t - acc) / (L2 || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * u, p[i][1] + (p[i + 1][1] - p[i][1]) * u]; } acc += L2; } return [x, z]; };
 if (L && L.anchors.cps.length) {
   CPS = L.anchors.cps.map(c => { const [x, z] = snapRoad(c.x, c.z); return { n: c.n, x, z }; });
@@ -1842,8 +1843,13 @@ function futureOpening(x, z) {
   const a = run.a, nx = -Math.sin(a), nz = Math.cos(a), span = run.w / 2 + 1.6, y0 = futureSurfaceY(x, z);
   const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), cloth = new THREE.MeshLambertMaterial({ color: 0xd42a20, side: THREE.DoubleSide });
   for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.4, 8), steel); p.position.set(x + nx * span * s, y0 + 2.7, z + nz * span * s); FUTURE.group.add(p); }
-  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(span * 2, 0.5, 0.1), new THREE.MeshLambertMaterial({ color: 0xd42a20 }));
-  ribbon.position.set(x, y0 + 1.15, z); ribbon.rotation.y = -(a + Math.PI / 2); FUTURE.group.add(ribbon);
+  const red = new THREE.MeshLambertMaterial({ color: 0xd42a20 }), halves = [];
+  for (const s of [-1, 1]) {   // #1958: one half per post, hinged there; untorn they meet in the middle like the one box before
+    const pivot = new THREE.Group(); pivot.position.set(x + nx * span * s, y0 + 1.15, z + nz * span * s); pivot.rotation.y = -(a + Math.PI / 2);
+    const half = new THREE.Mesh(new THREE.BoxGeometry(span, 0.5, 0.1), red); half.position.x = -s * span / 2; pivot.add(half);
+    pivot.userData.side = s; FUTURE.group.add(pivot); halves.push(pivot);
+  }
+  FUTURE.tear = { line: ribbonLine(x, z, a, span, y0), halves, span, torn: false, t: 0, prev: null };
   const banner = new THREE.MeshLambertMaterial({ map: futureSignTex(2048, 256, (g, w, h) => drawBoardText(g, w, h, tr('ribbonText'), '#f5efe0', '#1f2a22', '#d42a20')), transparent: true });
   for (const back of [false, true]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(span * 2, span / 2), banner); m.position.set(x, y0 + 4.4, z); m.rotation.y = Math.PI / 2 - a + (back ? Math.PI : 0); FUTURE.group.add(m); }
   for (const along of [-26, -13, 13, 26]) for (const s of [-1, 1]) {
@@ -1853,6 +1859,19 @@ function futureOpening(x, z) {
   }
   FUTURE.ribbon = [x, z];
 }
+// #1958: a vehicle driving through tears the ribbon; each half then droops and flaps down at its post.
+// Positive rotation.z lifts local +x; the free end of side s sits at local -s*span, so side * angle drops it.
+function poseRibbon(T) { for (const p of T.halves) p.rotation.z = p.userData.side * halfAngle(T.torn ? T.t : 0, T.span); }
+function stepRibbon(dt) {
+  const T = FUTURE.tear;
+  if (!T) return;
+  const cur = { x: P.x, y: P.y, z: P.z };
+  if (!T.torn && FUTURE.on && !FOOT.on && ribbonCrossed(T.line, T.prev, cur, carRadius())) { T.torn = true; T.t = 0; SFX.knock('tear', tearLevel(Math.hypot(P.vx, P.vz))); }
+  T.prev = cur;
+  if (!T.torn) return;
+  T.t += dt; poseRibbon(T);
+}
+function resetRibbon() { const T = FUTURE.tear; if (!T) return; T.torn = false; T.t = 0; T.prev = null; poseRibbon(T); }
 // the imagined Bachem halls: plain light-grey boxes with a flat roof, no logo (future.js BACHEM says why), solid while the future is on
 function futureHalls(halls) {
   FUTURE_COLLECT = true;
@@ -6256,7 +6275,7 @@ window.__mm.era = () => { const s = ERA.solids[0], ph = ERA.pastSolids.reduce((a
 // #1969: which role meshes a build outside Sisseln fed, for the fingerprint check; and what covers a point today or in 1952
 window.__mm.eraOutRoles = () => [...ERA_OUT_ROLES];
 window.__mm.solidAt = (x, z) => { const hit = OBB.filter(o => solidHolds(o, x, z)); return { any: hit.length > 0, on: hit.some(o => !o.off) }; };
-window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, board: FUTURE.board, era: ERA.on });   // #582
+window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, ribbonTorn: !!FUTURE.tear?.torn, ribbonAxis: FUTURE.tear ? [FUTURE.tear.line.ux, FUTURE.tear.line.uz] : null, board: FUTURE.board, era: ERA.on });   // #582; #1958: the torn ribbon and the road direction through it
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
 window.__mm.futureCrossings = () => ({ on: FUTURE.on, solids: CROSS.solids.length, solidsOn: CROSS.solids.filter(o => !o.off).length, inside: CROSS.solids.some(o => !o.off && solidHolds(o, P.x, P.z)), decks: FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, hw: d.hw, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, rampNear: d.rampNear, rampFar: d.rampFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly })) });   // #1686
 // #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
@@ -6655,6 +6674,7 @@ function stepCar(dt) {
   else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - WV.groundAt(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
   P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (WV.levels.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !WV.bridgeAt(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
   if (KNOCK) { const sl = KNOCK.step(); if (sl) { P.vx *= 1 - sl; P.vz *= 1 - sl; } }   // #415: knocked-over props go first, so their colliders are off for this step
+  stepRibbon(dt);   // #1958
   { const rig = car.userData.trailer; if (rig) swingTrailer(rig, vf, (P.th - th0) / dt, dt); }   // #1103: the truck's yaw over this step turns the trailer
   collide(carRadius());
   netBump();   // #836: a remote car in a shared drive
@@ -7010,7 +7030,7 @@ function markTutorialDone() { try { localStorage.setItem(TUT_KEY, '1'); } catch 
 function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tutorial in the pause menu; no clock, so no abandon question
 // #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
 // Arriving shows the station's hint for a while (#1751), then the drive-to line; after the last one its hint stays until the player boards, then the closing text. Nothing is stored (not played-through).
-function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 }; }
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again
 function stepTour(dt) {
   if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
   if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
@@ -7046,6 +7066,7 @@ $('result').addEventListener('click', (e) => { if (e.target.closest('#tourmenubt
 window.__mm.tour = () => ({ station: TOUR_RUN.i, of: TOUR_DEF ? TOUR_DEF.stations.length : 0, done: R.mode === 'future' && R.state === 'finished', target: R.mode === 'future' && R.target ? { x: R.target.x, z: R.target.z, label: R.target.tutLabel } : null });   // #582: read-only
 window.__mm.tourSetEndIn = (s) => { TOUR_RUN.endIn = s; };   // #582: a headless frame is slow; tests skip the end pause
 window.__mm.tourSetHintIn = (s) => { TOUR_RUN.hintIn = s; };   // #1751: tests skip the hint's time
+window.__mm.tourRestart = () => startRace('future');   // #1958: a fresh tour run, for the test
 function animatePresents(dt) { const now = simNow() / 1000; presentObjs.forEach((o, i) => { if (!o.g.visible) return; o.box.rotation.y += dt * 1.2; o.box.position.y = 1.6 + Math.sin(now * 2 + i) * 0.3; }); }
 function collectPresent(i) { const s = HUNT_RUN.spots[i]; HUNT_RUN.found[i] = true; presentObjs[i].g.visible = false; R.done++; updatePips(); burstConfetti(s.x, s.y, s.z, HUNT_RUN.rng); SFX.present(); const r = nextSurprise(HUNT_RUN.bag, HUNT_RUN.rng); HUNT_RUN.bag = r.bag; applySurprise(r.surprise); toastHtml(tr('presentToast', R.done, HUNT_RUN.spots.length, surpriseLine(r.surprise)), TOAST_S.surprise); if (R.done === HUNT_RUN.spots.length) endHunt(); }
 function surpriseLine(s) { return s.id === 'hop' ? tr('surpriseHop') : s.id === 'turbo' ? tr('surpriseTurbo', s.secs) : s.id === 'moon' ? tr('surpriseMoon', s.secs) : tr('surpriseRepair'); }
