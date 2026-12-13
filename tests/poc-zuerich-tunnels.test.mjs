@@ -2,8 +2,8 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD, MIN_CLEAR, SLAB, KEEP }
-  from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, withJoins, prepareTube, ceilingAt, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD,
+  MIN_CLEAR, SLAB, KEEP } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -132,6 +132,19 @@ test('floorAt_groundKeptOverTheTube_isNotInTheTube', () => {
 test('wallsNear_streetOverAShallowTube_hasNoWalls', () => {
   assert.deepEqual(flatIdx.wallsNear(50, 0, 5, 10 + KEEP.road + 0.1), []);
   assert.ok(flatIdx.wallsNear(50, 0, 5, 11).length > 0, 'no walls inside the tube');
+});
+
+// #1984: where the street stays over a road tube, the tube is drawn with as much clear height as fits under its roof slab.
+test('ceilingAt_roadTube_followsCloseGroundDownToMinClear', () => {
+  const road = prepareTube(tube());
+  assert.equal(ceilingAt(road, 10, 20), CEILING.road);
+  assert.equal(ceilingAt(road, 10, 15.5), 5);
+  assert.equal(ceilingAt(road, 10, 10 + KEEP.road), MIN_CLEAR);
+  assert.equal(ceilingAt(road, 10, 10 + KEEP.road - 0.1), CEILING.road, 'ground that is cut away leaves the tube in the open');
+});
+
+test('ceilingAt_railTube_keepsItsOwnCeiling', () => {
+  assert.equal(ceilingAt(prepareTube(tube({ kind: 'rail' })), 10, 15), CEILING.rail);
 });
 
 test('shapesAt_inFrontOfAnOpenMouth_reachesMouthMetresOut', () => {
