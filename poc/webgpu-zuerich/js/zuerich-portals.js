@@ -1,0 +1,274 @@
+// PoC Zürich (#1940): a tunnel portal -- a group of tunnel ends, not a single end. TLM files a twin tube as two lines 5.7 m
+// apart, so a head wall per end put a pier of each wall into the other carriageway. A portal merges the ends' openings, says
+// whether the hill covers the tube there (`hill`), has swallowed the mouth (`buried`) or is not there at all (`open`), and for a
+// hill portal bakes the face its head wall stands on, the cutting in front of it and the heights its walls reach.
+// Baked into data/portals.json by tools/portals.mjs, not computed at runtime: a tile would sample a neighbour that is not loaded
+// yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
+// zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
+// both only ever call across at call time, so the cycle resolves.
+import { CEILING, prepareTube, mouthOf } from './zuerich-tunnels.js';
+
+export const PORTAL = Object.freeze({
+  pier: 1.2,        // m of head wall beside the outermost opening
+  join: 1,          // m: openings closer than this are one opening
+  faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
+  faceHold: 4,      // m the cover has to hold behind the face
+  faceReach: 16,    // m: a face further in than this means the tube stands in the open
+  buried: 1,        // m of terrain over the crown at the mouth from which there is no portal at all
+  toeReach: 12,     // m in front of the mouth the cutting may start at the earliest
+  toeStep: 0.3,     // m: terrain this close to the floor counts as level
+  flare: 0.5,       // m per m the wing walls open towards the road
+  coping: 0.35,     // m the wall top stands over the terrain
+  copingDepth: 0.4, // m the coping's top face reaches back
+  step: 0.5,        // m between the depths the face and the front are looked for at
+  sample: 2,        // m between the samples across the openings
+  bake: 1           // m between the baked top, wing and sill points
+});
+
+// + 0 turns the -0 a rounded small negative leaves into 0, so the baked JSON never carries a "-0".
+const round2 = (value) => Math.round(value * 100) / 100 + 0;
+const round6 = (value) => Math.round(value * 1e6) / 1e6 + 0;
+const point2 = ([x, z]) => [round2(x), round2(z)];
+const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
+
+/** The world point of the portal frame's (`d`, `lat`): `d` metres into the hill from the mouth line, `lat` across it. */
+export function toWorld(portal, d, lat) {
+  const [ox, oz] = portal.origin;
+  const [ux, uz] = portal.out;
+  return [ox - ux * d - uz * lat, oz - uz * d + ux * lat];
+}
+
+/** The portal frame's { d, lat } of a world point: the inverse of toWorld. */
+export function toLocal(portal, x, z) {
+  const [ox, oz] = portal.origin;
+  const [ux, uz] = portal.out;
+  const dx = x - ox;
+  const dz = z - oz;
+  return { d: -(dx * ux + dz * uz), lat: ux * dz - uz * dx };
+}
+
+// Every end of `tunnels` that is a real portal (not an "edge" the frame box cut, not a joint with the next tunnel).
+function portalMouths(tunnels) {
+  const mouths = [];
+  for (const tunnel of tunnels) {
+    if (!tunnel.pts || tunnel.pts.length < 2) continue;
+    const tube = prepareTube(tunnel);
+    for (const end of [0, 1]) {
+      if (tunnel.portals[end] !== true) continue;
+      mouths.push({ tube, end, ...mouthOf(tube, end) });
+    }
+  }
+  return mouths;
+}
+
+// Whether two mouths belong to the same portal: the same kind, close enough that a wall of each would reach into the other, and
+// facing roughly the same way (a short stub's two mouths are close but point opposite ways).
+function sameGroup(a, b) {
+  if (a.tube.tunnel.kind !== b.tube.tunnel.kind) return false;
+  if (a.ux * b.ux + a.uz * b.uz < 0.8) return false;
+  return Math.hypot(a.x - b.x, a.z - b.z) <= a.tube.hw + b.tube.hw + 2 * PORTAL.pier;
+}
+
+const endOrder = (mouth) => [mouth.tube.tunnel.id, mouth.end];
+const byEnd = (a, b) => endOrder(a)[0] - endOrder(b)[0] || endOrder(a)[1] - endOrder(b)[1];
+
+// The mouths grouped by sameGroup (transitively), each group sorted by its tunnel id and end, the groups by their first end.
+function groupMouths(mouths) {
+  const parent = mouths.map((_, k) => k);
+  const find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  for (let a = 0; a < mouths.length; a++) {
+    for (let b = a + 1; b < mouths.length; b++) {
+      if (sameGroup(mouths[a], mouths[b])) parent[find(a)] = find(b);
+    }
+  }
+  const groups = new Map();
+  mouths.forEach((mouth, k) => {
+    const root = find(k);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(mouth);
+  });
+  return [...groups.values()].map((group) => group.sort(byEnd)).sort((a, b) => byEnd(a[0], b[0]));
+}
+
+// The group's frame: the mean of the mouths and the mean unit direction out of the hill.
+function frameOf(group) {
+  const mean = (pick) => group.reduce((sum, mouth) => sum + pick(mouth), 0) / group.length;
+  const ux = mean((mouth) => mouth.ux);
+  const uz = mean((mouth) => mouth.uz);
+  const length = Math.hypot(ux, uz) || 1;
+  return { origin: [mean((mouth) => mouth.x), mean((mouth) => mouth.z)], out: [ux / length, uz / length] };
+}
+
+// The ends' lateral intervals merged where they overlap or lie closer than PORTAL.join: the openings the head wall leaves out.
+function mergeOpenings(spans) {
+  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+  const out = [sorted[0].slice()];
+  for (const [lo, hi] of sorted.slice(1)) {
+    const last = out[out.length - 1];
+    if (lo - last[1] < PORTAL.join) last[1] = Math.max(last[1], hi);
+    else out.push([lo, hi]);
+  }
+  return out;
+}
+
+/** `count + 1` values from `lo` to `hi`, no more than `step` apart. */
+function spread(lo, hi, step) {
+  const count = Math.max(1, Math.ceil((hi - lo) / step));
+  return Array.from({ length: count + 1 }, (_, k) => lo + ((hi - lo) * k) / count);
+}
+
+// How far into the hill the face may be looked for: faceReach, but never past the shortest tube of the group.
+const faceLimit = (group) => Math.min(PORTAL.faceReach,
+  Math.min(...group.map((mouth) => mouth.tube.lengths[mouth.tube.lengths.length - 1])) - 1);
+
+/**
+ * The depth at which the hill starts covering the tube: the first `d` where the ground is `faceCover` over the crown across every
+ * opening and stays so for `faceHold`, or null where it never does inside `faceLimit`.
+ */
+function faceAt(frame, group, lats, crown, heightAt) {
+  const covered = (d) => lats.every((lat) => heightAt(...toWorld(frame, d, lat)) >= crown + PORTAL.faceCover);
+  const limit = faceLimit(group);
+  for (let d = 0; d <= limit; d += PORTAL.step) {
+    if (!covered(d)) continue;
+    const holds = spread(d, d + PORTAL.faceHold, PORTAL.step).every(covered);
+    if (holds) return round2(d);
+  }
+  return null;
+}
+
+/** Where the cutting starts: a metre in front of the first level ground walking out of the mouth, or the whole `toeReach`. */
+function frontAt(frame, lats, floorTop, heightAt) {
+  for (let d = 0; d >= -PORTAL.toeReach; d -= PORTAL.step) {
+    if (lats.every((lat) => heightAt(...toWorld(frame, d, lat)) <= floorTop + PORTAL.toeStep)) return round2(d - 1);
+  }
+  return -PORTAL.toeReach;
+}
+
+// The arc length from `end` at which the face crosses the tube's axis: the axis vertices are walked until one lies at `face` or
+// deeper and the crossing is interpolated between it and the one before.
+function faceArc(tube, end, frame, face) {
+  const last = tube.line.length - 1;
+  const total = tube.lengths[last];
+  const arcAt = (k) => (end === 0 ? tube.lengths[k] : total - tube.lengths[last - k]);
+  const pointAt = (k) => tube.line[end === 0 ? k : last - k];
+  let before = toLocal(frame, ...pointAt(0)).d;
+  for (let k = 1; k <= last; k++) {
+    const here = toLocal(frame, ...pointAt(k)).d;
+    if (here >= face) {
+      const u = here === before ? 1 : Math.max(0, Math.min(1, (face - before) / (here - before)));
+      return round2(arcAt(k - 1) + (arcAt(k) - arcAt(k - 1)) * u);
+    }
+    before = here;
+  }
+  return round2(total);
+}
+
+// The floor of the lane a lateral offset belongs to: the nearest end's floor, which is what the apron lies at there.
+const laneFloor = (lanes, lat) => lanes.reduce((best, lane) =>
+  Math.abs(lane.lat - lat) < Math.abs(best.lat - lat) ? lane : best).floor;
+
+/**
+ * The head wall's top line at the face: `[lat, y]` every `bake` m or less over the whole wall. The wall follows the ground with a
+ * coping, but never dips under the crown it has to cover -- the ground can fall away again beside the outermost opening.
+ */
+const topLine = (frame, face, from, to, crown, heightAt) => spread(from, to, PORTAL.bake)
+  .map((lat) => [round2(lat), round2(Math.max(heightAt(...toWorld(frame, face, lat)), crown) + PORTAL.coping)]);
+
+// A slanted side of the cutting as `[x, z, floor, top]` every `bake` m or less: the wing wall stands on the apron and follows the
+// ground with the same coping.
+function wingLine(frame, lanes, face, front, latFace, latFront, heightAt) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(face - front, latFace - latFront) / PORTAL.bake));
+  return Array.from({ length: steps + 1 }, (_, k) => {
+    const d = face + ((front - face) * k) / steps;
+    const lat = latFace + ((latFront - latFace) * k) / steps;
+    const [x, z] = toWorld(frame, d, lat);
+    const floor = laneFloor(lanes, lat);
+    return [round2(x), round2(z), round2(floor), round2(Math.max(heightAt(x, z), floor) + PORTAL.coping)];
+  });
+}
+
+// The front edge of the cutting as `[x, z, terrain]`: the riser between the apron and the ground in front of it.
+function sillLine(frame, front, from, to, heightAt) {
+  const steps = Math.max(1, Math.ceil((to - from) / PORTAL.bake));
+  return Array.from({ length: steps + 1 }, (_, k) => {
+    const [x, z] = toWorld(frame, front, from + ((to - from) * k) / steps);
+    return [round2(x), round2(z), round2(heightAt(x, z))];
+  });
+}
+
+// The cutting in front of a hill portal: where it starts, its convex ring and the lines the wing walls and the sill stand on.
+function hillShape(frame, group, lanes, openings, face, heightAt) {
+  const front = frontAt(frame, spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample),
+    Math.max(...group.map((mouth) => mouth.floor)), heightAt);
+  const left = openings[0][0] - PORTAL.pier;
+  const right = openings[openings.length - 1][1] + PORTAL.pier;
+  const flare = PORTAL.flare * (face - front);
+  return {
+    face,
+    front,
+    ring: [toWorld(frame, face, left), toWorld(frame, face, right),
+      toWorld(frame, front, right + flare), toWorld(frame, front, left - flare)].map(point2),
+    wings: [wingLine(frame, lanes, face, front, left, left - flare, heightAt),
+      wingLine(frame, lanes, face, front, right, right + flare, heightAt)],
+    sill: sillLine(frame, front, left - flare, right + flare, heightAt)
+  };
+}
+
+const OPEN_OVER = 0.5;   // m the closing wall of an open portal stands over the hill or the ceiling (TUBE.portal.over)
+
+const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null });
+
+// A rail portal always stands in the open (its tube is not drawn at all); a road portal whose crown the ground has closed over at
+// the mouth is buried, one whose cover starts within faceReach is a hill portal, anything else stands in the open.
+function classOf(kind, buried, face) {
+  if (kind === 'rail') return 'open';
+  if (buried) return 'buried';
+  return face === null ? 'open' : 'hill';
+}
+
+// A hill portal's wall top is a line across the face; an open portal's is the one height its closing wall reaches; a buried mouth
+// gets no wall at all.
+function topOf(frame, cls, face, openings, crown, heightAt) {
+  if (cls === 'buried') return null;
+  if (cls !== 'hill') return round2(Math.max(heightAt(...frame.origin), crown) + OPEN_OVER);
+  return topLine(frame, face, openings[0][0] - PORTAL.pier, openings[openings.length - 1][1] + PORTAL.pier, crown, heightAt);
+}
+
+function portalOf(id, group, heightAt) {
+  const frame = frameOf(group);
+  const kind = group[0].tube.tunnel.kind;
+  const floors = group.map((mouth) => mouth.floor);
+  const crown = Math.max(...floors) + ceilingOf(kind);
+  const lateral = group.map((mouth) => toLocal(frame, mouth.x, mouth.z).lat);
+  const openings = mergeOpenings(lateral.map((lat, k) => [lat - group[k].tube.hw, lat + group[k].tube.hw]));
+  const lats = spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample);
+  const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= crown + PORTAL.buried);
+  const face = kind === 'rail' || buried ? null : faceAt(frame, group, lats, crown, heightAt);
+  const cls = classOf(kind, buried, face);
+  const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
+  const shape = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt) : NO_SHAPE;
+  const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
+    floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));
+  return {
+    id,
+    kind,
+    cls,
+    name: group[0].tube.tunnel.name,
+    origin: point2(frame.origin),
+    out: frame.out.map(round6),
+    floor: round2(Math.min(...floors)),
+    crown: round2(crown),
+    ends,
+    openings: openings.map(point2),
+    ...shape,
+    top: topOf(frame, cls, shape.face, openings, crown, heightAt)
+  };
+}
+
+/**
+ * The portals of `tunnels` (the frame's tunnels.json array) over the terrain `heightAt(x, z)`: one per group of tunnel ends, in a
+ * fixed order, with everything the terrain cut and the meshes need baked in (see the module comment and PORTAL).
+ */
+export function buildPortals(tunnels, heightAt) {
+  return groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt));
+}

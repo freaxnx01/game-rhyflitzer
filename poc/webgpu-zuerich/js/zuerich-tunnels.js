@@ -54,6 +54,19 @@ export function floorAlong(tube, s) {
   return tube.ys[i - 1] + (tube.ys[i] - tube.ys[i - 1]) * u;
 }
 
+/**
+ * The mouth of an end (0 = the first point of the axis, 1 = the last): where it is, the unit direction out of the tunnel, and the
+ * floor there.
+ */
+export function mouthOf(tube, end) {
+  const last = tube.line.length - 1;
+  const tip = end === 0 ? tube.line[0] : tube.line[last];
+  const inner = end === 0 ? tube.line[1] : tube.line[last - 1];
+  const length = Math.hypot(tip[0] - inner[0], tip[1] - inner[1]) || 1;
+  return { x: tip[0], z: tip[1], ux: (tip[0] - inner[0]) / length, uz: (tip[1] - inner[1]) / length,
+    floor: end === 0 ? tube.ys[0] : tube.ys[last] };
+}
+
 /** The point at arc length `s` along a tube, with the unit direction of the segment it lies on. */
 export function placeAlong(tube, s) {
   const { i, u, span } = segmentAt(tube, s);
