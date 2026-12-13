@@ -3501,7 +3501,7 @@ const VEHICLES = {
   // #126: DeLorean look-alike. DMC-12 numbers: 177 km/h = 49 m/s, slow off the line, rear engine (a little less grip), 2.41 m wheelbase, 14"/15" wheels; five-speed box
   // #831: the real model (assets/delorean.glb) is built by buildDelorean once loaded; until then buildDelorean draws the primitives (fallback: itself)
   delorean: { model: 'delorean', type: 'screen', gltf: { id: 'delorean', url: './assets/delorean.glb', fallback: 'delorean' }, scale: 1.0, paint: false, wheels: [[1.2, 0.8], [-1.2, 0.8]], wheelR: 0.32,   // the primitives car's wheels; the model's own wheel nodes sit at x ±1.205, |z| 0.753, radius 0.313 front and 0.346 rear
-    blinkers: [[2.02, 0.5, 0.8], [-2.06, 0.5, 0.8]],   // the primitives car's corner boxes, mirrored to ±z (buildGltfVehicle -> addBlinkers)
+    blinkers: [[2.02, 0.5, 0.8], [-2.06, 0.5, 0.8]],   // the model's corner boxes, mirrored to ±z (buildGltfVehicle -> addBlinkers); #947: the primitives car sets its own on the loft's end caps
     drive: { top: 49, topNitro: 80, accel: 10, accelNitro: 26, brake: 22, reverse: 8, reverseMax: 12, grip: 8, gripHandbrake: 1.6, steerRate: 2.4, airSteer: 0.4 },
     mass: 1.0, engineAt: [-1.5, 0.95, 0], collision: { shape: 'circle', r: 1.2 },
     camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.15, 0.95, -0.38] }, bumper: { eye: [2.15, 0.45, 0] }, drone: { dist: 18, h: 12 } },
@@ -3640,7 +3640,7 @@ function buildCompact(g, v) {
 // ---------- #126: DeLorean look-alike -- brushed steel, wedge nose, louvred rear, gull-wing doors; primitives only, no logo, no lettering ----------
 function buildDelorean(g, v) {
   if (gltfState('delorean') === 'ready') { buildGltfVehicle(g, v); dressGullwing(g); return; }
-  { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [side, z] of [['left', -0.8], ['right', 0.8]]) for (const x of [2.07, -2.08]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, 0.5, z); BLINK[side].add(b); } }
+  { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [side, z] of [['left', -0.8], ['right', 0.8]]) for (const x of [2.075, -2.085]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, 0.5, z); BLINK[side].add(b); } }
   const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
   // #947: the hull is one loft of DELOREAN's stations (carbody.js) -- brushed steel with the windscreen, the door windows and
   // the rear window as its glass group, the wedge nose and the louvred engine deck in the same rounded cross-sections as the compact's.
@@ -3669,12 +3669,13 @@ function buildDelorean(g, v) {
   for (const z of [0.4, -0.4]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 })); f.rotation.z = Math.PI / 2; f.position.set(-2.45, 0.36, z); flames.add(f); }
   buildWheels(g, v);
   // the wedge nose: quad rectangular lamps over a black fascia slit; the wide tail band; mirrors; plate. Everything on the
-  // two faces sits at most 5 mm proud of the loft's end caps at x = 2.13 / -2.14, so the measured length stays 4.27 m (#69).
+  // two faces sits 5 mm proud of the loft's end caps at x = 2.13 / -2.14 -- never flush with them, or the two coplanar faces
+  // z-fight -- and nothing reaches past 2.135 / -2.145, so the measured length stays 4.27 m (#69).
   const hl = new THREE.MeshBasicMaterial({ color: 0xfff6d0 }), tl = new THREE.MeshBasicMaterial({ color: 0xe0322d });
   LOCAL_LAMPS.push({ head: hl, tail: tl });
-  for (const s of [-1, 1]) { for (const z of [0.3, 0.62]) box(0.05, 0.14, 0.3, hl, 2.11, 0.52, s * z); box(0.05, 0.18, 0.7, tl, -2.115, 0.66, s * 0.5); box(0.14, 0.08, 0.14, carMats.steel, 0.85, 0.88, s * 0.93); }
+  for (const s of [-1, 1]) { for (const z of [0.3, 0.62]) box(0.05, 0.14, 0.3, hl, 2.11, 0.52, s * z); box(0.05, 0.18, 0.7, tl, -2.12, 0.66, s * 0.5); box(0.14, 0.08, 0.14, carMats.steel, 0.85, 0.88, s * 0.93); }
   box(0.05, 0.1, 1.2, carMats.dark, 2.11, 0.36, 0);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), new THREE.MeshBasicMaterial({ map: textTex('AG · 1981', 256, 64, '#ffffff', '#111111', '700 44px "Barlow Condensed", sans-serif', '#111111') })); plate.position.set(-2.143, 0.46, 0); plate.rotation.y = -Math.PI / 2; g.add(plate);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), new THREE.MeshBasicMaterial({ map: textTex('AG · 1981', 256, 64, '#ffffff', '#111111', '700 44px "Barlow Condensed", sans-serif', '#111111') })); plate.position.set(-2.145, 0.46, 0); plate.rotation.y = -Math.PI / 2; g.add(plate);
 }
 // #831: the model in the game's brushed steel (the shared, restyled, never-disposed material), and its two door nodes on the
 // hinge wired into the same { side, hinge, panel } drawDoors and __mm.doors read for the primitives car

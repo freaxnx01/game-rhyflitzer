@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { profileSize, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from '../delorean.js';
+import { louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from '../delorean.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 
