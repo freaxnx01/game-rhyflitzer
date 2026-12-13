@@ -109,3 +109,24 @@ export function zoomBoxAt(current, frame, anchor, factor) {
   const z0 = Math.max(frame.z0, Math.min(frame.z1 - height, anchor.z - fz * height));
   return { x0, x1: x0 + width, z0, z1: z0 + height };
 }
+
+/** #1987: a press of the big map that moves less than this many CSS px is a click, not a drag. */
+export const DRAG_THRESHOLD_PX = 4;
+
+/** #1987: whether a press that has moved (dx, dy) CSS px since it went down is a drag. */
+export const isDrag = (dx, dy) => Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX;
+
+/**
+ * #1987: the box `start` moved so the map follows a pointer dragged (dx, dy) CSS px over a map of mapW x mapH CSS px
+ * (dragging right shows what lies further west). Keeps the size and stays inside `frame`.
+ */
+export function panBox(start, frame, dx, dy, mapW, mapH) {
+  const width = start.x1 - start.x0;
+  const height = start.z1 - start.z0;
+  const x0 = Math.max(frame.x0, Math.min(frame.x1 - width, start.x0 - dx / mapW * width));
+  const z0 = Math.max(frame.z0, Math.min(frame.z1 - height, start.z0 - dy / mapH * height));
+  return { x0, x1: x0 + width, z0, z1: z0 + height };
+}
+
+/** #1987: a double-click beams only when neither of its two presses was a drag; `presses` says per press whether it dragged, newest last. */
+export const beamAllowed = (presses) => presses.slice(-2).every((dragged) => !dragged);

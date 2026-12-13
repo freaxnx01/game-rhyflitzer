@@ -281,3 +281,45 @@ test('rollingPaintSteps_withoutTunnels_paintsNoDash', () => {
   [...rollingPaint({ ctx, view, centre: { x: 0, z: 0 } })];
   assert.equal(ctx.log.filter(([name]) => name === 'setLineDash').length, 0);
 });
+
+// #1987: a left-drag pans the big map; a short press stays a click; a double-click after a drag does not beam
+import { DRAG_THRESHOLD_PX, isDrag, panBox, beamAllowed } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+
+test('isDrag_belowTheThreshold_isAClick', () => {
+  assert.equal(DRAG_THRESHOLD_PX, 4);
+  assert.equal(isDrag(3, 0), false);
+  assert.equal(isDrag(2, 2), false);
+  assert.equal(isDrag(0, 4), true);
+  assert.equal(isDrag(-3, -3), true);
+});
+
+const PAN_FRAME = { x0: -4000, x1: 4500, z0: -3000, z1: 3500 };
+const PAN_START = { x0: 0, x1: 1000, z0: 0, z1: 1000 * 6500 / 8500 };
+
+test('panBox_dragRightAndDown_showsWhatLiesWestAndNorth', () => {
+  const box = panBox(PAN_START, PAN_FRAME, 100, 50, 1000, 765);
+  near(box.x0, PAN_START.x0 - 100);   // 100 px of a 1000 px map over 1000 m
+  near(box.z0, PAN_START.z0 - 50 / 765 * (PAN_START.z1 - PAN_START.z0));
+  near(box.x1 - box.x0, PAN_START.x1 - PAN_START.x0);
+  near(box.z1 - box.z0, PAN_START.z1 - PAN_START.z0);
+});
+
+test('panBox_dragPastTheEdge_staysInsideTheFrame', () => {
+  const box = panBox(PAN_START, PAN_FRAME, 100000, -100000, 1000, 765);
+  near(box.x0, PAN_FRAME.x0);
+  near(box.z1, PAN_FRAME.z1);
+  near(box.x1 - box.x0, 1000);
+});
+
+test('panBox_wholeFrame_doesNotMove', () => {
+  assert.deepEqual(panBox(PAN_FRAME, PAN_FRAME, 300, 200, 1000, 765), PAN_FRAME);
+});
+
+test('beamAllowed_onlyWhenNeitherPressOfTheDoubleClickDragged', () => {
+  assert.equal(beamAllowed([]), true);
+  assert.equal(beamAllowed([false]), true);
+  assert.equal(beamAllowed([false, false]), true);
+  assert.equal(beamAllowed([true, false]), false);
+  assert.equal(beamAllowed([false, true]), false);
+  assert.equal(beamAllowed([true, false, false]), true);   // only the last two presses count
+});
