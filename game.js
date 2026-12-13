@@ -4753,6 +4753,13 @@ function openTouchMenu() {
 document.getElementById('tMenu').addEventListener('click', () => { if (document.getElementById('tMenuList').hidden) openTouchMenu(); else closeTouchMenu(); });
 document.getElementById('tMenuList').addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (!b) return; closeTouchMenu(); pressKey(b.dataset.cmd); });
 let touchSig = '';   // #880: the phone controls are rewritten only when what they show changes, not 60 times a second
+// #1091: the ▲ / ▼ buttons mean per context what the key bar names there -- jump on foot, climb / sink in the heli,
+// steam / brake in the loco, and the car's (and the plane's, #1430) gas / brake pair otherwise
+function touchLabels(ctx, onFoot) {
+  if (ctx === 'heli') return { g: 'barClimb', b: 'barSink' };
+  if (ctx === 'train') return { g: 'barSteam', b: 'barBrake' };
+  return { g: onFoot ? 'barJumpUp' : 'accelerate', b: 'brake' };
+}
 function stepTouch(ctx, act) {
   const ride = cableAboard();
   const sig = `${ctx}|${act}|${FOOT.on}|${ride}|${window.GG_LANG}`;
@@ -4760,7 +4767,9 @@ function stepTouch(ctx, act) {
   touchSig = sig;
   $('touch').dataset.ctx = ride ? 'cable' : ctx;   // #1478: aboard the cabin, the ride set -- look by dragging, pause on #pausebtn
   $('tE').hidden = !act; if (act) $('tE').textContent = tr(contextLabel(act));
-  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(FOOT.on ? 'barJumpUp' : 'accelerate'));
+  const label = touchLabels(ride ? 'car' : ctx, FOOT.on);
+  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(label.g));
+  $('tB').setAttribute('aria-label', tr(label.b));
 }
 window.__mm.touch = () => { stepTouch(controlContext(), contextAction()); return { ...touch, ctx: $('touch').dataset.ctx }; };   // steps first, like __mm.keybar: a headless renderer draws under 1 fps
 function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); }
