@@ -16,6 +16,7 @@ export const PAINTS = [
   { id: 'flamingo', hex: '#ff6fa8', nameKey: 'paintFlamingo' }, // #25: absorbed into #7
   { id: 'racing', hex: '#2266dd', nameKey: 'paintRacing' },   // the Rhy Hyper's factory blue
   { id: 'silver', hex: '#c3c7cc', nameKey: 'paintSilver', finish: { metalness: 0.55, roughness: 0.3 } },   // silver metallic, the Rhy Estate's
+  { id: 'birch', hex: '#c9cbc3', nameKey: 'paintBirch', finish: { metalness: 0.5, roughness: 0.3 } },   // silver birch, the Rhy Tourer's
 ];
 
 // the surface a paint gives the body: a paint with its own finish (silver metallic) brings it, every other one keeps the model's

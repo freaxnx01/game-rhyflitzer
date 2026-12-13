@@ -8,11 +8,12 @@ const TRACTOR = { model: 'gltf', drive: { top: 11.1, accel: 6, grip: 30, steerRa
 const BUS = { model: 'gltf', drive: { top: 22, accel: 4, grip: 6, steerRate: 1.1 }, mass: 8 };
 const IDS = ['compact', 'bus'], PAINT_IDS = PAINTS.map(p => p.id);
 
-test('PAINTS: thirteen unique ids and hexes, navy first, purple and pink from #25, one orange, racing blue for the Rhy Hyper, silver metallic last, every hex #rrggbb', () => {
-  assert.equal(PAINTS.length, 13);
-  assert.equal(new Set(PAINT_IDS).size, 13);
-  assert.equal(new Set(PAINTS.map(p => p.hex)).size, 13);
-  assert.equal(PAINTS.at(-1).id, 'silver');
+test('PAINTS: fourteen unique ids and hexes, navy first, purple and pink from #25, one orange, racing blue for the Rhy Hyper, silver metallic and silver birch last, every hex #rrggbb', () => {
+  assert.equal(PAINTS.length, 14);
+  assert.equal(new Set(PAINT_IDS).size, 14);
+  assert.equal(new Set(PAINTS.map(p => p.hex)).size, 14);
+  assert.equal(PAINTS.at(-2).id, 'silver');
+  assert.equal(PAINTS.at(-1).id, 'birch');
   assert.equal(PAINTS[0].id, 'navy'); assert.equal(PAINTS[0].hex, '#1b2d5e');
   assert.equal(PAINTS.find(p => p.id === 'plum')?.hex, '#7b3fa0');
   assert.equal(PAINTS.find(p => p.id === 'flamingo')?.hex, '#ff6fa8');
