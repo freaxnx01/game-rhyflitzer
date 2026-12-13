@@ -120,7 +120,8 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         hints = [arrive(page, tour["stations"][0], 1)]
         toast1 = page.evaluate("() => window.__mm.toast().text")
         hints.append(arrive(page, tour["stations"][1], 2))
-        hints.append(arrive(page, tour["stations"][2], 3))                   # #581: the cable car is the last station
+        hints.append(arrive(page, tour["stations"][2], 3))                   # #1752: the Rhine bridge Sisseln
+        hints.append(arrive(page, tour["stations"][3], 4))                   # #581: the cable car is the last station
         ride(page)                                                            # ... and its arrival ends the tour
         done = page.evaluate("() => window.__mm.tour()")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
@@ -136,12 +137,13 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
-    assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 3, begin
+    assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 4, begin
     assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
-    assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 3 and begin["clock"] == "none", begin
+    assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 4 and begin["clock"] == "none", begin
     assert "Südspange" in hints[0], hints                                    # tourHintSuedspange
     assert "Bachem" in hints[1] and "2030" in hints[1] and "illustration" in hints[1], hints   # tourHintBachem (spec, My calls)
-    assert toast1 == "Station 1/3", toast1
+    assert "road bridge over the Rhine" in hints[2] and "Bad Säckingen" in hints[2] and "approximate" in hints[2], hints   # tourHintSisseln (#1752)
+    assert toast1 == "Station 1/4", toast1
     assert done["done"] is True and done["target"] is None, done
     assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result
     assert "The buildings in this tour are imagined, not official plans." in result["text"], result
@@ -162,12 +164,12 @@ def test_a_station_hint_goes_after_its_time_and_the_drive_to_line_follows(server
         start_tour(page)
         hint = arrive(page, tour["stations"][0], 1)
         page.evaluate("() => window.__mm.tourSetHintIn(0.01)")
-        page.wait_for_function("() => document.getElementById('tuthint').textContent.includes('station 2 of 3')", timeout=T)
+        page.wait_for_function("() => document.getElementById('tuthint').textContent.includes('station 2 of 4')", timeout=T)
         after = page.text_content("#tuthint")
         b.close()
     assert not errors, errors
     assert "Südspange" in hint, hint
-    assert after == "Follow the yellow arrow to station 2 of 3", after
+    assert after == "Follow the yellow arrow to station 2 of 4", after
 
 
 def test_during_the_tour_ctrl_y_stays_today_and_end_tour_restores_the_present(server):
