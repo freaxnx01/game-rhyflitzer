@@ -104,6 +104,51 @@ wall for the car only while no part of it stands on a deck or a ground road. Are
 pipeline, so the track field over it is neither carved to a river bed nor drawn as a river, and the Sihl north and south of the
 station — no longer chained through the culvert — is levelled separately (#1589).
 
+## Tunnels (#1590, #1940)
+
+The road and rail tunnels of swissTLM3D (`data/tunnels.json` TUN1, `pipeline/tunnels_tlm.py`) are the frame's tunnels: an axis
+with the tunnel floor height at every point, a width per road class, and per end whether it is a real portal, an `edge` the frame
+box cut, or a joint with the next tunnel. `js/zuerich-tunnels.js` answers them — the floor under the car inside a road tube, the
+tube's collision walls, the shapes the ground is cut along, and how much of a polyline runs in a tube (the rail rule above).
+A road tube is drawn with a floor ribbon, a lining (ceiling, side walls, light strips every 12 m) and an apron in front of a
+portal (`js/zuerich-tunnel-mesh.js`); a rail tunnel has no tube at all, only its wall and an unlit black plane behind it.
+
+**A portal is a group of tunnel ends, not one end** (#1940, `js/zuerich-portals.js`, baked into `data/portals.json` PRT1).
+TLM files a twin tube as two lines 5.7 m apart, so a head wall per end put a pier of each wall into the other carriageway — the
+Ulmbergtunnel read as a white block on three legs. Mouths of the same kind that lie within `hwA + hwB + 2 · pier` of each other
+and face the same way (directions' dot ≥ 0.8) are one portal: their openings are merged where they overlap or lie closer than
+1 m, and one wall spans them all. The Ulmbergtunnel's west portal is then one opening 12.7 m wide over both carriageways, its
+east portal one of 23.1 m over four ends. There are three classes:
+
+- **hill** — the ground covers the crown by 1.5 m within 16 m of the mouth and stays so for 4 m. That depth is the **face**: the
+  head wall stands there, not at the TLM mouth (at the Ulmberg the ground is 1.3 m over the floor at the mouth and 7.1 m at 4 m
+  in, so a wall at the mouth stood 4.7 m free in front of the slope). Its top follows the ground with a 0.35 m coping, each
+  opening is left as a flat arch, and nothing of the lining is drawn between the mouth and the face. In front of it lies the
+  **cutting**: a convex ring from the face out to the **front** (a metre in front of the first ground level with the floor, at
+  most 12 m out), flaring 0.5 m per metre, fenced by two **wing walls** that fall with the ground and closed by a **sill** on
+  its front edge. Its floor is the **apron**, one lane per end at that end's own floor (the Ulmberg's east tubes lie a metre
+  apart in height), and the approach road, its lamps and the car lie on that floor (`cuttingFloorAt`), so the road runs level
+  into the opening instead of climbing the hill face. 5 of the 20 road portal groups are hill portals.
+- **buried** — the ground stands a metre or more over the crown at the mouth already: the hill has closed over it and it gets no
+  wall at all (the Ulmbergtunnel's two ramp pieces inside the hill).
+- **open** — everything else, and every rail portal: one closing wall per group at the mouth, 2 m beside the openings, up to
+  `max(ground, crown) + 0.5`. 13 road groups (galleries, underpasses, the Milchbuck mouths whose TLM floor lies 5.4 m under the
+  surface road) and all 28 rail groups.
+
+The ground is cut **exactly along** the tube footprints and the cuttings (`js/zuerich-clip.js`, `terrainSurfaceSteps`): a 4 m
+terrain triangle that a shape crosses is split along it and the pieces inside are dropped, instead of dropping the whole triangle
+by its centroid, which left a saw-tooth edge. A tube's footprint drops the ground where less than 1.5 m of it would stand over
+the ceiling, and reaches 3 m out of a mouth that stands in the open; a cutting always drops. Only the 33 tiles with a tunnel
+change, by a few hundred vertices each.
+
+The portal concrete is `0x7d7b74`, matte and weathered (`createPortalConcreteMaterial`); the lining is darker still and darkens
+over the first 20 m from the nearest daylight end (a `depth` vertex attribute), and the shell casts shadows, so the floor inside
+lies in its own shadow rather than being lit through the hill.
+
+**`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
+20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
+`tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -311,6 +356,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/portals.mjs
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).

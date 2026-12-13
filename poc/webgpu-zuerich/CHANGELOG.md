@@ -49,6 +49,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-13 15:58` Ein **Tunnelportal** ist jetzt ein **dunkler Bogen** in einer Betonwand, die im Hang steckt — kein weisser Klotz mehr vor der Böschung. Beim **Ulmbergtunnel** liegt über beiden Fahrbahnen **eine** Öffnung, es steht also kein **Pfeiler** mehr mitten in der Einfahrt, die **Strasse** führt eben in die Röhre statt den Hang hinauf, und **Flügelmauern** fassen den **Einschnitt** davor. Der **Boden** ist genau entlang der Röhre aufgeschnitten, nicht mehr sägezahnig.
+  - en: A **tunnel portal** now reads as a **dark arch** in a concrete wall let into the slope — no more white block standing in front of the hill. At the **Ulmbergtunnel** **one** opening spans both carriageways, so no **pier** stands in the middle of the entrance any more, the **road** runs level into the tube instead of up the hill face, and **wing walls** fence the **cutting** in front of it. The **ground** is cut exactly along the tube, with no saw-tooth edge.
 - `2026-12-12 17:40` Die **Daten der Stadt** sind neu gebaut: die **Sihl** fliesst im **Hauptbahnhof** wirklich in ihrem Kanal, die **Limmat** liegt nur dort auf ihrem Pegel, wo das Gelände flach ist, die **Brücken** sitzen sauber auf den Ufern, und die **Tunnel** sind in den Kacheln.
   - en: The city's **data is rebuilt**: the **Sihl** now runs in its culvert at the **Hauptbahnhof**, the **Limmat** is levelled only where the ground is flat, the **bridges** sit cleanly on the banks, and the **tunnels** are in the tiles.
 - `2026-12-12 12:39` The **Limmat** in the Altstadt lies at its real **level** again, the bank no longer pokes through (after the next re-tile).

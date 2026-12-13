@@ -11,6 +11,7 @@ fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
 set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
 """
+import io
 import json
 import math
 import os
@@ -639,6 +640,77 @@ def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
         assert gap <= 8, f"stopped {gap} m short of the end of the route, {TUNNEL_LEAD} m past the far portal"
         snaps = poc_page.evaluate("() => window.__poc.driveSnaps()")[snaps_before:]
         assert [snap for snap in snaps if snap["reason"] in ("stuck", "lost")] == [], snaps
+    assert errors == []
+
+
+# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as a dark arch
+# in a concrete wall let into the hill -- before the fix, two head walls 11 m wide stood free in front of the slope, each with a
+# pier in the other carriageway, and the whole thing read as a white block.
+PORTAL_PATCH = 24          # px: the side of the square the mean colour is taken over
+PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay under this
+PORTAL_OPENING_SHARE = 0.45   # and under this share of the head wall's
+PORTAL_WALL_LUM = 200      # the head wall's own luminance: concrete in the sun, not white
+PORTAL_EYE = 20            # m in front of the face the camera stands
+PORTAL_EYE_HEIGHT = 2.2    # m over the tunnel floor
+PORTAL_STAND = 25          # m in front of the face the car is put, so the tiles around the portal load
+
+
+def ulmberg_west_portal():
+    """The baked portal of the Ulmbergtunnel's west mouths (tunnel ends 64/0 and 66/1), from data/portals.json."""
+    portals = json.loads((DATA_DIR / "portals.json").read_text(encoding="utf-8"))["portals"]
+    wanted = {(64, 0), (66, 1)}
+    found = [p for p in portals if wanted <= {(e["tunnel"], e["end"]) for e in p["ends"]}]
+    assert len(found) == 1, [p["ends"] for p in portals if p["cls"] == "hill"]
+    assert found[0]["cls"] == "hill", found[0]["cls"]
+    return found[0]
+
+
+def portal_point(portal, depth, lateral, y):
+    """The world point of the portal frame's (depth into the hill, lateral offset) at height `y` -- toWorld in zuerich-portals.js."""
+    (ox, oz), (ux, uz) = portal["origin"], portal["out"]
+    return [ox - ux * depth - uz * lateral, y, oz - uz * depth + ux * lateral]
+
+
+def patch_luminance(page, image, point, what):
+    """The mean luminance of a PORTAL_PATCH square around where the world point falls on the screen."""
+    at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", point)
+    assert at["ahead"], f"{what} at {point} is behind the camera: {at}"
+    left, top = round(at["x"]) - PORTAL_PATCH // 2, round(at["y"]) - PORTAL_PATCH // 2
+    assert 0 <= left and left + PORTAL_PATCH <= image.width, f"{what} is off screen at {at}"
+    assert 0 <= top and top + PORTAL_PATCH <= image.height, f"{what} is off screen at {at}"
+    pixels = list(image.crop((left, top, left + PORTAL_PATCH, top + PORTAL_PATCH)).getdata())
+    red, green, blue = (sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@fresh_page
+def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT): SwiftShader needs minutes per frame at this resolution")
+    from PIL import Image
+
+    errors = watch_console_errors(poc_page)
+    portal = ulmberg_west_portal()
+    floor = max(end["floor"] for end in portal["ends"])
+    open_rendered_page(poc_page)
+    poc_page.evaluate("() => window.__poc.setTime('midday')")
+    stand = portal_point(portal, portal["face"] - PORTAL_STAND, 0, 0)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": stand[0], "z": stand[2], "th": 0})
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    # the camera on the approach road, looking 10 m into the tube: the opening fills the middle of the frame
+    eye = portal_point(portal, portal["face"] - PORTAL_EYE, 0, floor + PORTAL_EYE_HEIGHT)
+    target = portal_point(portal, portal["face"] + 10, 0, floor + PORTAL_EYE_HEIGHT)
+    poc_page.evaluate("([e, t]) => window.__poc.lookFrom({x: e[0], y: e[1], z: e[2]}, {x: t[0], y: t[1], z: t[2]})", [eye, target])
+    poc_page.wait_for_timeout(SETTLE_MS)
+    image = Image.open(io.BytesIO(poc_page.screenshot())).convert("RGB")
+
+    opening = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
+    wall = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
+    poc_page.evaluate("() => window.__poc.lookFrom(null, null)")
+    print(f"\nULMBERG PORTAL: opening {opening:.1f}, head wall {wall:.1f}, share {opening / wall:.2f}")
+    assert opening < PORTAL_OPENING_LUM, f"the opening reads at {opening}, not as a dark arch"
+    assert opening < PORTAL_OPENING_SHARE * wall, f"opening {opening} against head wall {wall}"
+    assert wall < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
     assert errors == []
 
 
