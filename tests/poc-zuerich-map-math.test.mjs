@@ -281,3 +281,121 @@ test('rollingPaintSteps_withoutTunnels_paintsNoDash', () => {
   [...rollingPaint({ ctx, view, centre: { x: 0, z: 0 } })];
   assert.equal(ctx.log.filter(([name]) => name === 'setLineDash').length, 0);
 });
+
+// #1987: a left-drag pans the big map; a short press stays a click; a double-click after a drag does not beam
+import { DRAG_THRESHOLD_PX, isDrag, panBox, beamAllowed } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+
+test('isDrag_belowTheThreshold_isAClick', () => {
+  assert.equal(DRAG_THRESHOLD_PX, 4);
+  assert.equal(isDrag(3, 0), false);
+  assert.equal(isDrag(2, 2), false);
+  assert.equal(isDrag(0, 4), true);
+  assert.equal(isDrag(-3, -3), true);
+});
+
+const PAN_FRAME = { x0: -4000, x1: 4500, z0: -3000, z1: 3500 };
+const PAN_START = { x0: 0, x1: 1000, z0: 0, z1: 1000 * 6500 / 8500 };
+
+test('panBox_dragRightAndDown_showsWhatLiesWestAndNorth', () => {
+  const box = panBox(PAN_START, PAN_FRAME, 100, 50, 1000, 765);
+  near(box.x0, PAN_START.x0 - 100);   // 100 px of a 1000 px map over 1000 m
+  near(box.z0, PAN_START.z0 - 50 / 765 * (PAN_START.z1 - PAN_START.z0));
+  near(box.x1 - box.x0, PAN_START.x1 - PAN_START.x0);
+  near(box.z1 - box.z0, PAN_START.z1 - PAN_START.z0);
+});
+
+test('panBox_dragPastTheEdge_staysInsideTheFrame', () => {
+  const box = panBox(PAN_START, PAN_FRAME, 100000, -100000, 1000, 765);
+  near(box.x0, PAN_FRAME.x0);
+  near(box.z1, PAN_FRAME.z1);
+  near(box.x1 - box.x0, 1000);
+});
+
+test('panBox_wholeFrame_doesNotMove', () => {
+  assert.deepEqual(panBox(PAN_FRAME, PAN_FRAME, 300, 200, 1000, 765), PAN_FRAME);
+});
+
+test('beamAllowed_onlyWhenNeitherPressOfTheDoubleClickDragged', () => {
+  assert.equal(beamAllowed([]), true);
+  assert.equal(beamAllowed([false]), true);
+  assert.equal(beamAllowed([false, false]), true);
+  assert.equal(beamAllowed([true, false]), false);
+  assert.equal(beamAllowed([false, true]), false);
+  assert.equal(beamAllowed([true, false, false]), true);   // only the last two presses count
+});
+
+// #1987: the big map's sharp layer covers the shown part plus a margin, at the map's own pixels per metre
+import { sharpCover, needsSharpRepaint, SHARP_OVERSCAN, SHARP_MAX_PX } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+
+const inside = (inner, outer) => inner.x0 >= outer.x0 - 1e-9 && inner.x1 <= outer.x1 + 1e-9 && inner.z0 >= outer.z0 - 1e-9 && inner.z1 <= outer.z1 + 1e-9;
+
+test('sharpCover_zoomedInMidFrame_growsByTheOverscanOnEachSide', () => {
+  const shown = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const cover = sharpCover(shown, PAN_FRAME, 1);
+  near(cover.x0, -1000 * SHARP_OVERSCAN);
+  near(cover.x1, 1000 + 1000 * SHARP_OVERSCAN);
+  near(cover.z0, -800 * SHARP_OVERSCAN);
+  near(cover.z1, 800 + 800 * SHARP_OVERSCAN);
+});
+
+test('sharpCover_nearTheEdge_staysInsideTheFrame', () => {
+  const shown = { x0: PAN_FRAME.x0, x1: PAN_FRAME.x0 + 1000, z0: PAN_FRAME.z1 - 800, z1: PAN_FRAME.z1 };
+  const cover = sharpCover(shown, PAN_FRAME, 1);
+  assert.ok(inside(cover, PAN_FRAME));
+  assert.ok(inside(shown, cover));
+});
+
+test('sharpCover_manyPixelsPerMetre_isCappedButStillCoversTheShownPart', () => {
+  const shown = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const cover = sharpCover(shown, PAN_FRAME, 3);   // 3000 px for the shown part alone
+  assert.ok((cover.x1 - cover.x0) * 3 <= SHARP_MAX_PX + 1e-6);
+  assert.ok(inside(shown, cover));
+  const huge = sharpCover(shown, PAN_FRAME, 10);   // the shown part alone is wider than the cap
+  assert.deepEqual(huge, shown);
+});
+
+test('needsSharpRepaint_noLayerYet_isTrue', () => {
+  assert.equal(needsSharpRepaint(null, PAN_START, 1), true);
+});
+
+test('needsSharpRepaint_shownInsideAtTheSameScale_isFalse', () => {
+  const cache = { box: { x0: -500, x1: 1500, z0: -500, z1: 1500 }, pxPerMetre: 1.5 };
+  assert.equal(needsSharpRepaint(cache, PAN_START, 1.5), false);
+  assert.equal(needsSharpRepaint(cache, PAN_START, 1.5 * 1.004), false);   // rounding of the layer's size
+});
+
+test('needsSharpRepaint_zoomedOrPannedOut_isTrue', () => {
+  const cache = { box: { x0: -500, x1: 1500, z0: -500, z1: 1500 }, pxPerMetre: 1.5 };
+  assert.equal(needsSharpRepaint(cache, PAN_START, 2), true);
+  assert.equal(needsSharpRepaint(cache, { ...PAN_START, x0: 600, x1: 1600 }, 1.5), true);
+});
+
+// #1987: the sharp view paints only what lies near its box, with roads as wide as the scale says
+import { paintSharpView } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+const widthsCtx = () => {
+  const widths = [];
+  let lineWidth = 1;
+  const noop = () => {};
+  return new Proxy({}, {
+    get: (target, name) => (name === 'widths' ? widths : name === 'stroke' ? () => widths.push(lineWidth) : noop),
+    set: (target, name, value) => { if (name === 'lineWidth') lineWidth = value; return true; }
+  });
+};
+
+test('paintSharpView_roadsFarOutsideTheBox_areNotStroked', () => {
+  const ctx = widthsCtx();
+  const box = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const map = { roads: [{ w: 8, p: [100, 100, 200, 200] }, { w: 8, p: [5000, 5000, 5100, 5100] }] };
+  const layout = paintSharpView({ ctx, box, w: 2000, h: 1600, view: { water: [] }, far: {}, map, green: {}, tunnels: [] });
+  assert.deepEqual(ctx.widths, [8 * 2 * 1.6]);   // one road, 8 m at 2 px/m, the big map's 1.6 widening
+  assert.deepEqual(layout, { box, w: 2000, h: 1600 });
+});
+
+test('paintSharpView_farBoxesOutsideTheBox_areSkipped', () => {
+  const ctx = fakeCtx();
+  const box = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const far = { a: [[500, 400, 10, 10, 0, 0, 5], [9000, 9000, 10, 10, 0, 0, 5]] };
+  paintSharpView({ ctx, box, w: 1000, h: 800, view: { water: [] }, far, map: { roads: [] }, green: {}, tunnels: [] });
+  assert.equal(ctx.calls.fillRect, 1 + 1);   // the ground, then the one far box inside
+});
