@@ -76,6 +76,11 @@ test('JET_CAMS and JET_SIDE: the Cub\'s views, every distance 1.4x', () => {
   assert.equal(JET_SIDE.rate, PLANE_SIDE.rate);
 });
 
+test('JET_CAMS: a smaller camSpeedDist (#2015) than the Cub\'s default keeps the jet in frame at speed', () => {
+  for (const cam of Object.values(JET_CAMS)) close(cam.camSpeedDist, 0.03, 1e-9);
+  for (const cam of Object.values(PLANE_CAMS)) assert.equal(cam.camSpeedDist, undefined, 'the Cub keeps the old default');
+});
+
 test('FLYERS: the Cub row is the Cub\'s own constants, the Venom row is boarded at the display mount', () => {
   assert.deepEqual(Object.keys(FLYERS), ['cub', 'venom']);
   assert.equal(FLYERS.cub.cfg, PLANE);

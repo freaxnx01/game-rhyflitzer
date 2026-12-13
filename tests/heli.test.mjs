@@ -243,6 +243,13 @@ test('heliChaseSnap: a stepped state continues from it without a jump (#762)', (
   close(n.pos.x, c.pos.x, 1e-9); close(n.pos.z, c.pos.z, 1e-9);
 });
 
+test('heliChaseSnap: a per-config camSpeedDist (#2015) pulls back less per m/s than the default', () => {
+  const withTerm = heliChaseSnap(P0, 0, 175, { ...HELI, camDist: 14, camSpeedDist: 0.03 });
+  close(-withTerm.pos.x, 14 * 1.25 + 175 * 0.03, 1e-9, 'with camSpeedDist');
+  const withoutTerm = heliChaseSnap(P0, 0, 175, { ...HELI, camDist: 14 });
+  close(-withoutTerm.pos.x, 14 * 1.25 + 175 * 0.1, 1e-9, 'without camSpeedDist falls back to the old 0.1 formula');
+});
+
 test('heliAltitude: metres above the ground, and above sea level only with a datum -- #99', () => {
   assert.deepEqual(heliAltitude(130.4, 10.2, 284), { agl: 120, asl: 414 });
   assert.deepEqual(heliAltitude(130.4, 10.2, undefined), { agl: 120, asl: null });
