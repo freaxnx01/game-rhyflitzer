@@ -360,3 +360,17 @@ def test_vasa_and_asphalt_have_licence_files_1716():
     assert "scripts/vasa/build.mjs" in vasa, "names the procedural build script"
     asphalt = (ROOT / "textures" / "asphalt_sisseln.LICENSE.md").read_text(encoding="utf-8")
     assert "own" in asphalt and "MIT" in asphalt and "Sisseln" in asphalt
+
+
+def test_boxer_model_is_credited_everywhere():
+    """"2006 Subaru Impreza WRX STI" by iammoney45, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/boxer.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "iammoney45" in t and "CC BY 4.0" in t and "2006 Subaru Impreza WRX STI" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditBoxer") == 2 and 'data-i18n="creditBoxer"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_boxer_model_is_committed_and_small():
+    glb = ROOT / "assets" / "boxer.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
