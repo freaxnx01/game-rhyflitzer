@@ -332,6 +332,8 @@ function wallRing(inner, outer, from, to) {
   return [inner[from], inner[to], outer[to], outer[from]];
 }
 
+const round2 = (value) => Math.round(value * 100) / 100;
+
 function wallSide(piece, sign, roadSurfaceAt) {
   const inner = offsetPolyline(piece.pts, sign * piece.hw);
   const outer = offsetPolyline(piece.pts, sign * (piece.hw + WALL_THICK));
@@ -346,7 +348,9 @@ function wallSide(piece, sign, roadSurfaceAt) {
     const mid = [(inner[chunkStart][0] + inner[i][0]) / 2, (inner[chunkStart][1] + inner[i][1]) / 2];
     const y = bridgeSurfaceAt(piece, (chunkT + t) / 2);
     const onDeck = chunkT >= piece.runs[0] - 1e-6 && t <= piece.runs[1] + 1e-6;
-    if (onDeck && !parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1], y))) walls.push({ ring: wallRing(inner, outer, chunkStart, i), y });
+    if (onDeck && !parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1], y))) {
+      walls.push({ ring: wallRing(inner, outer, chunkStart, i), y, side: sign, t: [round2(chunkT), round2(t)] });
+    }
     chunkStart = i;
     chunkT = t;
   }
@@ -354,9 +358,11 @@ function wallSide(piece, sign, roadSurfaceAt) {
 }
 
 /**
- * The parapet as collision walls, in chunks of about 4 m: { ring, y } with the deck height at the chunk. A chunk where a
- * carriageway meets the deck (the game's parapetBlocksRoad: that road lies within PARAPET_REACH of the deck) is left open.
- * `roadSurfaceAt(x, z, y)` is the height of a carriageway there (for a parapet at height y), or -Infinity.
+ * The parapet as collision walls, in chunks of about 4 m: { ring, y, side, t } with the deck height at the chunk, which side of the
+ * centre line it stands on (1 / -1, as offsetPolyline's sign) and the stretch [from, to] of arc length it covers -- the mesh draws
+ * the parapet over exactly these stretches (#1790). A chunk where a carriageway meets the deck (the game's parapetBlocksRoad: that
+ * road lies within PARAPET_REACH of the deck) is left open. `roadSurfaceAt(x, z, y)` is the height of a carriageway there (for a
+ * parapet at height y), or -Infinity.
  */
 export function parapetWalls(piece, roadSurfaceAt) {
   return [...wallSide(piece, 1, roadSurfaceAt), ...wallSide(piece, -1, roadSurfaceAt)];
@@ -488,9 +494,15 @@ function markCrossings(pieces, roadDecks) {
 }
 
 // Each piece's parapet walls (piece.walls). A parapet is left open where a carriageway meets it: a ground road, or another road
-// deck (a footway crossing the carriageway on the deck, or the next carriageway of a wide bridge).
-function addParapets(pieces, groundRoads, roadDecks) {
-  const openTo = (piece) => (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity);
+// deck (a footway crossing the carriageway on the deck, or the next carriageway of a wide bridge). #1790: a road deck's parapet is
+// also left open towards a sidewalk deck at its height, which OSM draws as a piece of its own overlapping the carriageway -- the
+// parapet stood inside it next to its railing. A sidewalk's own railing is never opened towards a carriageway: it is the edge.
+function addParapets(pieces, groundRoads, roadDecks, footDecks) {
+  const openTo = (piece) => (x, z, y) => Math.max(
+    groundRoads.surfaceAt(x, z),
+    roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity,
+    piece.foot ? -Infinity : footDecks.surfaceAt(x, z, y, piece) ?? -Infinity
+  );
   for (const piece of pieces) piece.walls = parapetWalls(piece, openTo(piece));
 }
 
@@ -512,8 +524,9 @@ function addAreaParapets(areas, groundRoads, roadDecks) {
 export function resolveBridges(roads, terrainAt) {
   const pieces = bridgePieces(roads, terrainAt);
   const roadDecks = createDeckIndex(pieces.filter((piece) => !piece.foot));
+  const footDecks = createDeckIndex(pieces.filter((piece) => piece.foot));
   const groundRoads = createGroundRoadIndex(roads, terrainAt);
-  addParapets(pieces, groundRoads, roadDecks);
+  addParapets(pieces, groundRoads, roadDecks, footDecks);
   const areas = roads.filter((road) => road.area).map(areaDeck);
   addAreaParapets(areas, groundRoads, roadDecks);
   markCrossings(pieces, roadDecks);

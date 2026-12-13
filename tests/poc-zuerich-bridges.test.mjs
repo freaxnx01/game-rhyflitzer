@@ -96,6 +96,28 @@ test('parapetWalls_whereARoadMeetsTheDeck_areDropped', () => {
   assert.ok(walls.length > 0);
 });
 
+// #1790: the road parapet used to stand inside the sidewalk piece beside it, 0.2 to 1.0 m from its axis, next to the sidewalk's
+// own railing -- the "overlapping parapets" of the Europabrücke. The sidewalk's outer railing is the edge instead.
+test('resolveBridges_roadParapetBesideASidewalk_isOpen', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [100, 10]] });
+  const walk = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[0, 5], [100, 5]] });
+  const { pieces } = resolveBridges([deck, walk], flat(5));
+  assert.ok(pieces[0].walls.length > 0);
+  assert.ok(pieces[0].walls.every((w) => w.ring.every((p) => p[1] < 0)), 'none on the +z sidewalk side');
+});
+
+test('parapetWalls_carrySideAndStretch', () => {
+  const [piece] = bridgePieces([road()], flat(5));
+  const walls = parapetWalls(piece, () => -Infinity);
+  assert.ok(walls.length > 0);
+  for (const w of walls) {
+    assert.ok(w.side === 1 || w.side === -1, `side ${w.side}`);
+    assert.ok(w.t[0] < w.t[1] && w.t[1] <= piece.len + 0.01, `t ${w.t}`);
+    assert.ok(w.ring.every((p) => (w.side === 1 ? p[1] > 0 : p[1] < 0)), `side ${w.side} ring ${JSON.stringify(w.ring)}`);
+  }
+  assert.deepEqual(walls.filter((w) => w.side === 1).map((w) => w.t[0]), walls.filter((w) => w.side === -1).map((w) => w.t[0]));
+});
+
 test('pierStations_longBridge_getsInteriorPiers_shortOneNone', () => {
   const [long] = bridgePieces([road({ pts: [[0, 0], [60, 0]], tlm: [[0, 10], [60, 10]] })], flat(5));
   const [short] = bridgePieces([road({ pts: [[0, 0], [12, 0]], tlm: [[0, 10], [12, 10]] })], flat(5));
