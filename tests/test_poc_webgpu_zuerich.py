@@ -1413,6 +1413,44 @@ def test_big_map_zooms_with_the_wheel_and_resets_when_closed(poc_page):
     assert errors == []
 
 
+def test_big_map_pans_by_left_drag_and_is_repainted_sharp(poc_page):
+    """#1987: zoomed in, a left-drag pans the M map, a short press does not, and the map is repainted at screen resolution."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    shown = "() => window.__poc.state().mapShown"
+    whole = poc_page.evaluate(shown)
+    whole_w = whole["x1"] - whole["x0"]
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+    centre = (box[0] + box[2] / 2, box[1] + box[3] / 2)
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(w) => {{ const s = ({shown})(); return s.x1 - s.x0 < w * 0.7; }}", arg=whole_w, timeout=60000)
+    before = poc_page.evaluate(shown)
+
+    poc_page.mouse.down()
+    poc_page.mouse.move(centre[0] + 2, centre[1] + 1)
+    poc_page.mouse.up()
+    assert poc_page.evaluate(shown) == before   # under the threshold: a click, not a drag
+
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.down()
+    poc_page.mouse.move(centre[0] + 120, centre[1] + 60, steps=6)
+    poc_page.mouse.up()
+    after = poc_page.evaluate(shown)
+    assert after["x0"] < before["x0"] and after["z0"] < before["z0"]   # dragged right and down: west and north come in
+    assert abs((after["x1"] - after["x0"]) - (before["x1"] - before["x0"])) < 1e-6
+
+    sharp_fits = """() => {
+      const st = window.__poc.state(), s = st.mapShown, sh = st.mapSharp, c = document.getElementById('map-big');
+      return !!sh && sh.box.x0 <= s.x0 + 1e-6 && sh.box.x1 >= s.x1 - 1e-6 && sh.box.z0 <= s.z0 + 1e-6 && sh.box.z1 >= s.z1 - 1e-6
+        && Math.abs(sh.pxPerMetre - c.width / (s.x1 - s.x0)) < 0.01 * sh.pxPerMetre;
+    }"""
+    poc_page.wait_for_function(sharp_fits, timeout=120000)
+    assert errors == []
+
+
 def test_j_jumps_the_flying_camera_and_leaves_the_car_parked(poc_page):
     """#1781: J while flying moves the flying camera to the chosen entry; the parked car stays where it was."""
     errors = watch_console_errors(poc_page)
