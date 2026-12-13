@@ -54,14 +54,19 @@ This is noise, not real extra cost.
   `loadMs` reaches the test without further change.
 - `tests/test_road_profiles.py`: in `test_cost_within_budget`, replace
   `assert new["load_ms"] <= 1.15 * base["load_ms"]` with
-  `assert new["loadMs"] <= 0.15 * (new["load_ms"] - new["loadMs"])`, with a message
-  carrying both numbers. Leave a comment at the assert pointing at #1189 and this
-  spec. The A/B pair stays: it still feeds the triangle and frame-time gates and the
-  printed total-load comparison, which stays in the output for the record.
-- Known gap, accepted: smaller profile-only work stays outside `loadMs` — the deck
-  twins and dual pairs (`game.js:761`, `771`), `liftBankProfiles`/`matchTwinDecks`
-  (`game.js:871`) and drawing the fitted cells (`game.js:2443`). The draw size of the
-  fit is still gated by the ≤ 2.0 M triangle assert.
+  `assert new["loadMs"] <= 0.15 * (new["load_ms"] - new["loadMs"])` plus the coarse
+  guard on the rest below, each with a message carrying both numbers. Leave a comment
+  at the assert pointing at #1189 and this spec. The A/B pair stays: it carries the
+  coarse guard, still feeds the triangle and frame-time gates, and the printed
+  total-load comparison stays in the output for the record.
+- Smaller profile-only work stays outside `loadMs` — the deck twins and dual pairs
+  (`game.js:761`, `771`), `liftBankProfiles`/`matchTwinDecks` (`game.js:871`) and
+  drawing the fitted cells (`game.js:2443`). Growth there would *raise* the 15 %
+  check's denominator and so loosen it, so the A/B pair also keeps a coarse guard on
+  the rest itself: `rest ≤ 1.5 × base["load_ms"]`. The same code put `rest / base` at
+  ~1.3 at worst in the two red runs above, so 1.5 is above the measured noise and
+  only a real regression reaches it. The draw size of the fit is still gated by the
+  ≤ 2.0 M triangle assert.
 - A unit test (node, `tests/*.test.mjs` pattern) is not possible for top-level
   `game.js` code; the browser test is the check. `noprofile` keeps `loadMs` 0.
 

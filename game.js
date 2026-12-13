@@ -723,7 +723,7 @@ window.__mm.worldGone = WORLD_GONE;
 const CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
 const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
 const FIT_MARGIN = fitMargin(FIT_N), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
-const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0 };
+const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0, loadMs: 0 };   // #1189: loadMs sums the load-time profile steps, ms stays buildFit's own time
 // #1265: the roads a road cut's capped ramp runs on into a tail (the cap applies only there) and their paired carriageways: their fit does not yield to
 // the 1 m patches, the patches take it in full instead (fitCutRoads), so the road stays on its profile from the cut on --
 // beside the Zürcherstrasse cut the mesh lay 1.2 m over it and the yielding road rode it (a kink)
@@ -1023,7 +1023,9 @@ function fitReaches(i, j) {
 }
 // #1152: every profiled road's fit (FIT_ROADS); #1265: before the cuts, whose patches fit the roads in CUT_FIT_ROADS (fitCutRoads)
 function fitRoads() { for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); f.r = r; if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); } }
-if (L && !NO_PROFILE) fitRoads();
+// #1189: what the cost gate's load budget is measured against -- the profile work this page did while loading
+function timedProfileStep(step) { const t0 = performance.now(); step(); FIT_STATS.loadMs += performance.now() - t0; }
+if (L && !NO_PROFILE) timedProfileStep(fitRoads);
 if (L) buildCuts();
 // #1152: every profiled road's fit, in FIT_N patches; cells the 1 m patches own (and the cave) yield
 let YIELD_IDX = null, YIELD_IDX_N = -1;   // the yield table, rebuilt when the cells change (buildFit adds them before any weight is read)
@@ -1050,7 +1052,7 @@ function buildFit() {
   }
   Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
 }
-if (L && !NO_PROFILE) buildFit();
+if (L && !NO_PROFILE) timedProfileStep(buildFit);
 // #1272: a 1 m patch next to a 4 m fit cell takes the fit's straight edge on their shared side. The fit is no longer 0 there
 // (fitCutRoads reaches the patch edge), and between its 4 m nodes it is a straight line while the patch bends every metre:
 // the two edges parted up to 1.9 m beside the A3 at Stein (cracks to the sky)
@@ -1061,7 +1063,7 @@ function sealFitEdges() {
       for (let s = 0; s <= CUT_N; s++) { const u = s / CUT_N, k = di ? (di > 0 ? CUT_N : 0) : s, b = dj ? (dj > 0 ? CUT_N : 0) : s;
         p[b * W + k] = patchH(q, FIT_N, di ? (di > 0 ? 0 : 1) : u, dj ? (dj > 0 ? 0 : 1) : u); } } }
 }
-if (L && !NO_PROFILE) sealFitEdges();
+if (L && !NO_PROFILE) timedProfileStep(sealFitEdges);
 const ROAD_CUT_DECKS = new Set(ROAD_CUTS.filter((c) => c.depth > 0).map((c) => c.deck));   // #1044: the road decks a kept road cut runs under
 const mk = (n, px, py) => ({ n, x: W(px, py)[0], z: W(px, py)[1] });
 let CPS = [{ n: 'Bahnhof Sisseln', x: 1780, z: 560 }, mk('Sisslerfeld', 995, 660), mk('GETEC Park Stein', 738, 330), mk('Stein Dorf', 592, 705), mk('Bahnhof Stein-Säckingen', 447, 920)];
