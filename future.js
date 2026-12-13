@@ -15,6 +15,8 @@ export const TOUR_DEFS = {
     stations: [
       { id: 'suedspange', x: 1230.0, z: 573.5, hint: 'tourHintSuedspange' },          // on the straight between the K295 junction and the DSM works
       { id: 'bachem', x: 820.0, z: 503.1, hint: 'tourHintBachem' },                   // on the Südspange's west leg, the Bachem plot to the south
+      // #1752: on the south approach of the planned Rhine bridge Sisseln (rheinquerung.js CROSSINGS[0]), past its board, the deck ahead
+      { id: 'sisseln', x: 1356.0, z: -226.0, hint: 'tourHintSisseln' },
       // #581: on the field road south of the cable car's valley station (cablecar.js CABLECAR.valley, 41 m north of here);
       // reaching it only shows the hint -- the tour ends when the player's cabin arrives on the German bank
       { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', endsOnArrival: true },

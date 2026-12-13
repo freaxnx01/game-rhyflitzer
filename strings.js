@@ -242,7 +242,7 @@ const en = {
   /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
-  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, imagined production halls on the Bachem plot, and a ride on the cable car over the Rhine that was never built. Three stations, no clock, no score. The buildings are an illustration, not official plans.',
+  futureIntro: 'A guided drive through the Sisslerfeld of tomorrow: the finished Südspange, imagined production halls on the Bachem plot, a stop at the planned Rhine bridge Sisseln, and a ride on the cable car over the Rhine that was never built. Four stations, no clock, no score. The buildings are an illustration, not official plans.',   // #1752: four stations with the Rhine bridge
   ribbonText: 'Südspange open',
   boardText: 'Bachem · production from 2030 · illustration, not a plan',
   cableBoardText: 'Seilbahn Sisslerfeld · studied 2023, dropped 2026 · only in the game',   // #581: the board at the valley station
@@ -255,6 +255,7 @@ const en = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
+  tourHintSisseln: 'A road bridge over the Rhine to Germany is planned here, reserved in the cantonal structure plan. Further west, a crossing between Stein and Bad Säckingen is planned for buses, bikes and pedestrians only. Both positions are approximate.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Get out with ${getOut}, walk to the cabin and press ${board} to ride across the Rhine.`,   // #581, #1682
   tourBoardTouch: 'the button at the cabin',   // #1682: the touch layout names the cabin button, not the E key
   tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
@@ -1334,7 +1335,7 @@ const de = {
   /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
-  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange, erdachte Produktionshallen auf dem Bachem-Areal und eine Fahrt mit der nie gebauten Seilbahn über den Rhein. Drei Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',
+  futureIntro: 'Eine geführte Fahrt durch das Sisslerfeld von morgen: die fertige Südspange, erdachte Produktionshallen auf dem Bachem-Areal, ein Halt bei der geplanten Rheinbrücke Sisseln und eine Fahrt mit der nie gebauten Seilbahn über den Rhein. Vier Stationen, keine Uhr, keine Punkte. Die Gebäude sind eine Illustration und keine offizielle Planung.',   // #1752: vier Stationen mit der Rheinbrücke
   ribbonText: 'Südspange eröffnet',
   boardText: 'Bachem · Produktion ab 2030 · Illustration, keine Planung',
   cableBoardText: 'Seilbahn Sisslerfeld · 2023 geprüft, 2026 verworfen · gibt es nur im Spiel',   // #581
@@ -1347,6 +1348,7 @@ const de = {
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
+  tourHintSisseln: 'Hier ist eine Strassenbrücke über den Rhein nach Deutschland geplant, gesichert im kantonalen Richtplan. Weiter westlich ist zwischen Stein und Bad Säckingen eine Querung nur für Bus, Velo und Fussgänger geplant. Beide Lagen sind geschätzt.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Steig aus mit ${getOut}, geh zur Kabine und drück ${board}, um über den Rhein zu fahren.`,   // #581, #1682
   tourBoardTouch: 'die Taste an der Kabine',   // #1682: das Touch-Layout nennt die Kabine-Taste, nicht die E-Taste
   tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581

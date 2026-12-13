@@ -4,20 +4,22 @@ import assert from 'node:assert/strict';
 import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from '../future.js';
 import { HOCHRHEIN_COURSES } from '../courses.js';
 import { CABLECAR } from '../cablecar.js';
+import { CROSSINGS } from '../rheinquerung.js';
+import { STRINGS } from '../strings.js';
 
-test('the Hochrhein tour leads to the Südspange first, the Bachem plot second, the cable car last (#581)', () => {
+test('the Hochrhein tour leads to the Südspange, Bachem, the Rhine bridge Sisseln, the cable car last (#581, #1752)', () => {
   const def = tourFor({ id: 'hochrhein' });
   assert.equal(def, TOUR_DEFS.hochrhein);
-  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem', 'seilbahn']);
-  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem', 'tourHintSeilbahn']);
+  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem', 'sisseln', 'seilbahn']);
+  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem', 'tourHintSisseln', 'tourHintSeilbahn']);
 });
 
 test('tourDone (#581): the cable-car station does not end the tour, the cabin\'s arrival does', () => {
   const def = tourFor({ id: 'hochrhein' });
   assert.equal(tourDone(def, 1, false), false);
-  assert.equal(tourDone(def, 2, false), false);
-  assert.equal(tourDone(def, 2, true), true);
-  assert.equal(tourDone(def, 1, true), false);   // an arrival before the last station ends nothing
+  assert.equal(tourDone(def, 3, false), false);
+  assert.equal(tourDone(def, 3, true), true);
+  assert.equal(tourDone(def, 2, true), false);   // an arrival before the last station ends nothing
 });
 
 test('tourDone: a tour whose last station has no ride ends on that checkpoint', () => {
@@ -37,10 +39,33 @@ test('tourLegHint (#1751): a station\'s hint shows while its time lasts, then th
 });
 
 test('the cable-car station lies on the road a short walk from the waiting cabin (#581)', () => {
-  const st = TOUR_DEFS.hochrhein.stations[2];
+  const st = TOUR_DEFS.hochrhein.stations.at(-1);
+  assert.equal(st.id, 'seilbahn');
   assert.equal(st.endsOnArrival, true);
   const d = Math.hypot(st.x - CABLECAR.valley.x, st.z - CABLECAR.valley.z);
   assert.ok(d > CABLECAR.board.near && d < 60, d);
+});
+
+test('the Sisseln station stands on the bridge\'s south approach, short of the deck (#1752)', () => {
+  const st = TOUR_DEFS.hochrhein.stations.find(s => s.id === 'sisseln');
+  const c = CROSSINGS.find(c => c.id === 'sisseln');
+  const [[ax, az], [bx, bz]] = c.approaches[0];
+  const dx = bx - ax, dz = bz - az, t = ((st.x - ax) * dx + (st.z - az) * dz) / (dx * dx + dz * dz);
+  assert.ok(t > 0.2 && t < 0.8, t);                                              // on the approach, not on the deck
+  assert.ok(Math.hypot(st.x - ax - dx * t, st.z - az - dz * t) <= c.hw, st);    // on the road surface
+});
+
+test('the Sisseln hint exists in EN and DE and names both crossings (#1752)', () => {
+  for (const lang of ['en', 'de']) {
+    const s = STRINGS[lang].tourHintSisseln;
+    assert.equal(typeof s, 'string', lang);
+    assert.ok(s.includes('Stein') && s.includes('Bad Säckingen'), s);
+  }
+});
+
+test('the tour intro counts the stations it now has (#1752)', () => {
+  assert.match(STRINGS.en.futureIntro, /Four stations/);
+  assert.match(STRINGS.de.futureIntro, /Vier Stationen/);
 });
 
 test('tourFor: a generated world and an unknown region have no tour', () => {
