@@ -57,7 +57,8 @@ B south 15.4 m (terrace), north 4.3 m.
   by a text-key parameter.
 - **About:** `creditFutureMore` (EN + DE) gets one sentence on the crossings and their source.
 - **Tour:** no new station. The tour's last station must stay the cable car (`endsOnArrival`), and both crossings are
-  open for free driving during the tour anyway.
+  open for free driving during the tour anyway. Superseded by #1752 (spec
+  `2026-12-10-future-tour-crossing-station-design.md`): crossing A is now a station before the cable car.
 - **Debug:** `__mm.futureCrossings()` read-out (ids, deck ends, deckH, on); Ctrl+D "Crossings" list gets both decks.
 
 ## Phasing
