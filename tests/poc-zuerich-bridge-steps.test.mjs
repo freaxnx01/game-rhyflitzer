@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bridgeBufferSteps, bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
-import { bridgesFromPieces, bridgePieces, pierStations, pierColumns, PIER_COLUMN } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { bridgesFromPieces, bridgePieces, resolveBridges, pierStations, pierColumns, PIER_COLUMN } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { STEP_WORK, stepTally, resetStepTally, startStep } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 
 const ground = () => 400;
@@ -58,13 +58,36 @@ function normalOf([a, b, c]) {
 }
 
 test('bridgeBuffers_stairStub_hasNoSlabAndNoRailing', () => {
-  const stub = bridgePieces([deckRoad, stairRoad], () => 13.3).find((piece) => piece.road === stairRoad);
+  // resolved, not just pieced: the mesh draws the railing over the stretches where the piece's parapet walls stand (#1790)
+  const stub = resolveBridges([deckRoad, stairRoad], () => 13.3).pieces.find((piece) => piece.road === stairRoad);
   const steep = bridgeBuffers([stub], [], () => 13.3);
   assert.equal(steep.concrete.indices.length, 0, 'a stair stub gets no slab');
   assert.equal(steep.steel.indices.length, 0, 'and no railing');
   const laidFlat = bridgeBuffers([{ ...stub, prof: [[0, 13.3], [stub.len, 13.3]] }], [], () => 13.3);
   assert.ok(laidFlat.concrete.indices.length > 0, 'the same piece laid flat is a footbridge with a slab');
   assert.ok(laidFlat.steel.indices.length > 0, 'and a railing');
+});
+
+// #1790: the drawn parapet follows the collision walls. The walls were already left open where a carriageway meets the deck
+// (parapetWalls), but both sides were drawn over the whole deck -- 160 m of parapet stood in the Europabrücke carriageways.
+test('bridgeBuffers_parapetOnlyWhereWallsStand', () => {
+  const [piece] = bridgePieces([{ n: '', cls: 'secondary', w: 8, bridge: true, pts: [[0, 0], [40, 0]], tlm: [[0, 10], [40, 10]] }], () => 5);
+  piece.walls = [{ side: 1, t: [0, 20], y: 10, ring: [] }, { side: -1, t: [0, 40], y: 10, ring: [] }];
+  const { stone } = bridgeBuffers([piece], [], () => 5);
+  const p = stone.positions;
+  assert.ok(p.length > 0, 'the parapet is drawn');
+  for (let i = 0; i < p.length; i += 3) assert.ok(!(p[i] > 20.5 && p[i + 2] > 3.9), `parapet at x ${p[i]}`);
+  assert.ok(Array.from({ length: p.length / 3 }, (_, k) => k * 3).some((i) => p[i] > 20.5 && p[i + 2] < -3.9), 'the other side is drawn whole');
+});
+
+test('bridgeBuffers_railingOnlyWhereWallsStand', () => {
+  const [piece] = bridgePieces([{ n: '', cls: 'footway', w: 3, bridge: true, pts: [[0, 0], [40, 0]], tlm: [[0, 10], [40, 10]] }], () => 5);
+  piece.walls = [{ side: 1, t: [0, 20], y: 10, ring: [] }, { side: -1, t: [0, 40], y: 10, ring: [] }];
+  const { steel } = bridgeBuffers([piece], [], () => 5);
+  const p = steel.positions;
+  assert.ok(p.length > 0, 'the railing is drawn');
+  for (let i = 0; i < p.length; i += 3) assert.ok(!(p[i] > 20.5 && p[i + 2] > 1.4), `railing at x ${p[i]}`);
+  assert.ok(Array.from({ length: p.length / 3 }, (_, k) => k * 3).some((i) => p[i] > 20.5 && p[i + 2] < -1.4), 'the other side is drawn whole');
 });
 
 test('bridgeBuffers_pier_isClosedUprightColumns', () => {
