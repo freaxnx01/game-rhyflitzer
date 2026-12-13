@@ -402,6 +402,11 @@ function createStructureMaterial(baseColor = 0x8a8f94, roughness = 0.65) {
   return mat;
 }
 
+/** #1588: the dark timber piles a house stands on over water. */
+function createPilesMaterial() {
+  return new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0, color: 0x2e2015 });
+}
+
 /**
  * #1940: the concrete of a tunnel portal -- head wall, wing walls, sills and the wall that closes an open mouth. Darker and
  * matte where the bridges' slab is light and a little metallic, which read as white in the sun; the streaks run down the wall.
@@ -448,6 +453,7 @@ export {
   createFoliageMaterial,
   createLampGlobeMaterial,
   createStructureMaterial,
+  createPilesMaterial,
   createPortalConcreteMaterial,
   createTunnelLiningMaterial
 };

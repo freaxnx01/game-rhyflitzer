@@ -21,6 +21,7 @@ export const KIND_LABELS = {
   roof: 'Dach schwebt',
   buried: 'Gelände an der Fassade',
   water: 'Gelände im Wasser',
+  houseInWater: 'Haus im Wasser',
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
   tunnelRoad: 'Strasse im Tunnel sichtbar',
@@ -40,6 +41,7 @@ export const THRESHOLDS = {
   floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
   buried: 1.5,       // m the drawn ground rises over the ground the facade is drawn from (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
   water: 0.3,        // m the drawn ground stands over the water surface
+  houseInWater: 0.2, // m a wall foot may stand under the water level of the body its centre is in (#1588: piles bury it a little)
   waterShore: 3,     // m inside the outline before a water sample counts (the mesh makes every shore a slope)
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
@@ -89,12 +91,15 @@ export function terrainMesh(terrain) {
 }
 
 /**
- * A building's wall foot against the drawn ground under its footprint (floating), and per wall the drawn ground against where
- * that wall's window rows start (buried: the ground climbs over the windows). `ground` is the terrain, `mesh` the drawn one, `plan`
- * what zuerich-buildings.js draws the house from (zuerich-building-plan.js): its `base`, `eaves` and `walls` [{ from, to, rowStart }]
- * (#1543: the rows start per wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows.
+ * A building's wall foot against the drawn ground under its footprint (floating), per wall the drawn ground against where
+ * that wall's window rows start (buried: the ground climbs over the windows), and (#1588) its wall foot against the water
+ * level of the body its centre stands in, if any (houseInWater: the plinth/pile margin may bury it a little, not drown it).
+ * `ground` is the terrain, `mesh` the drawn one, `plan` what zuerich-buildings.js draws the house from
+ * (zuerich-building-plan.js): its `base`, `eaves`, `foot` and `walls` [{ from, to, rowStart }] (#1543: the rows start per
+ * wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows. `waterLevel` is
+ * `waterLevelAt(view.water, cx, cz)` (zuerich-water.js), or null on land.
  */
-export function checkBuilding(building, { ground, mesh, plan }) {
+export function checkBuilding(building, { ground, mesh, plan, waterLevel = null }) {
   const [cx, cz] = ringCentre(building.ring);
   const base = ground(cx, cz);
   const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
@@ -110,6 +115,10 @@ export function checkBuilding(building, { ground, mesh, plan }) {
   if (buried && buried.value > THRESHOLDS.buried) {
     const text = `Gelände ${m1(buried.value)} m über der Fensterreihe (Traufe ${m1(drawnHeight(building))} m)`;
     found.push({ kind: 'buried', id: building.id, x: buried.x, z: buried.z, value: buried.value, text });
+  }
+  if (typeof waterLevel === 'number' && plan && plan.foot < waterLevel - THRESHOLDS.houseInWater) {
+    const value = waterLevel - plan.foot;
+    found.push({ kind: 'houseInWater', id: building.id, x: cx, z: cz, value, text: `Wandfuss ${m1(value)} m unter dem Wasserspiegel` });
   }
   return found;
 }
@@ -718,7 +727,8 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   };
   for (const building of data.buildings) {
     const [x, z] = ringCentre(building.ring);
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id) }) });
+    const waterLevel = waterLevelAt(view.water, x, z);
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel }) });
     if (count()) yield flush('buildings');
   }
   entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode));
