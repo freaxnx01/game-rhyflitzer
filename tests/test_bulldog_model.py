@@ -1,7 +1,7 @@
 """The Rhy Bulldog's 3D model (assets/bulldog.glb). Slow (Playwright): run in the foreground."""
 from playwright.sync_api import sync_playwright
 
-from test_carselect import open_carsel, open_page, wait_frames
+from test_carselect import open_carsel, open_page, pick_vehicle, wait_frames
 
 STATS_JS = "() => window.__mm.carStats()"
 
@@ -37,7 +37,7 @@ def test_bulldog_picked_in_the_garage_swaps_in_without_paint(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
         open_carsel(page)
-        page.click('#csgarage button[data-id="bulldog"]')
+        pick_vehicle(page, "bulldog")
         page.wait_for_function("() => window.__mm.gltfVehicle('bulldog').state === 'ready' && window.__mm.gltfVehicle('bulldog').wheels === 4", timeout=180000)
         wait_frames(page)
         size = page.evaluate("() => window.__mm.carSize()")

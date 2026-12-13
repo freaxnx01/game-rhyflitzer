@@ -5,7 +5,7 @@ import math
 
 from playwright.sync_api import sync_playwright
 
-from test_carselect import ARGS, MMH_ROUTE, T, wait_frames
+from test_carselect import ARGS, MMH_ROUTE, T, pick_vehicle, wait_frames
 
 DEPOT_JS = "() => window.__mm.depot()"
 DEPOT_X, DEPOT_Z = 400.0, 170.0   # #1301: the quiet meadow site, far from every public road
@@ -139,7 +139,7 @@ def test_a_depot_evicted_vehicle_loads_again_in_choose_car(server):
         evicted = page.evaluate("() => window.__mm.gltfVehicle('hyper').state")
         page.click("#carbtn")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
-        page.click('#csgarage button[data-id="hyper"]')
+        pick_vehicle(page, "hyper")
         page.keyboard.press("Escape")
         page.wait_for_function("() => window.__mm.gltfVehicle('hyper').state === 'ready' && window.__mm.carsel().id === 'hyper'", timeout=T)
         b.close()
