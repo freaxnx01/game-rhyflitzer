@@ -94,7 +94,8 @@ export function heliLoad(v, vy, input, cfg = HELI) {
 // own frame (not in world space, which trails a fast target by about speed / rate and swings on turns); only the height base is eased in
 // world space; the distance grows with a smoothed speed. State c = { ox, oy, oz (camera offset), lx, ly, lz (look offset), base, speed }.
 const chaseGoal = (th, speed, cfg) => {
-  const dist = cfg.camDist * (1 + Math.min(0.25, speed * 0.01)) + speed * 0.1, fx = Math.cos(th), fz = Math.sin(th);
+  // #2015: camSpeedDist -- metres of pull-back per m/s; the jet's 0.03 keeps it in frame at 175 m/s
+  const dist = cfg.camDist * (1 + Math.min(0.25, speed * 0.01)) + speed * (cfg.camSpeedDist ?? 0.1), fx = Math.cos(th), fz = Math.sin(th);
   return { ox: -fx * dist, oy: cfg.camH, oz: -fz * dist, lx: fx * cfg.camAhead, ly: cfg.camUp, lz: fz * cfg.camAhead };
 };
 

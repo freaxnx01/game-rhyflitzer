@@ -30,9 +30,12 @@ const podTop = (x) => podAxisY + podRadius(x) * VENOM.pod.h / VENOM.pod.w;
 const EYE_X = 2.1, EYE_OVER_DECK = 0.2;
 export const JET_EYE = { x: EYE_X, y: podTop(EYE_X) + EYE_OVER_DECK - JET_LIFT, z: 0 };
 
-// the jet is 9.7 m long over the Cub's 6.9 and spans 12.7 over 10.7, so every camera distance is the Cub's x 1.4
+// the jet is 9.7 m long over the Cub's 6.9 and spans 12.7 over 10.7, so every static camera distance is the Cub's x 1.4.
+// camSpeedDist (#2015) is the speed term instead: the Cub's 0.1 x 50 / 175, its top speed over the jet's, so the jet
+// still pulls back only a fair share of the frame at its own much higher speed.
 const CAM_SCALE = 1.4;
-const scaled = (cam) => ({ ...cam, camDist: cam.camDist * CAM_SCALE, camH: cam.camH * CAM_SCALE, camAhead: cam.camAhead * CAM_SCALE, camUp: cam.camUp * CAM_SCALE });
+const CAM_SPEED_DIST = 0.03;
+const scaled = (cam) => ({ ...cam, camDist: cam.camDist * CAM_SCALE, camH: cam.camH * CAM_SCALE, camAhead: cam.camAhead * CAM_SCALE, camUp: cam.camUp * CAM_SCALE, camSpeedDist: CAM_SPEED_DIST });
 export const JET_CAMS = Object.fromEntries(Object.entries(PLANE_CAMS).map(([k, cam]) => [k, scaled(cam)]));
 export const JET_SIDE = { ...PLANE_SIDE, off: PLANE_SIDE.off * CAM_SCALE, up: PLANE_SIDE.up * CAM_SCALE, aimUp: PLANE_SIDE.aimUp * CAM_SCALE };
 

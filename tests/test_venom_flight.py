@@ -5,6 +5,7 @@ Cub's own stand still boards the Cub. Real world file (the airfield is in it), t
 Slow (Playwright): run in the foreground."""
 import json
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -151,4 +152,59 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert cub["on"] and cub["kind"] == "cub", cub
     assert cub_voice["prop"]["gain"] > 0, cub_voice["prop"]
     assert cub_voice["jet"]["whineGain"] == 0 and cub_voice["jet"]["roarGain"] == 0, cub_voice["jet"]
+    assert not errors, errors
+
+
+def needle_angle(transform):
+    """'rotate(<a> 150 150)' -> <a> as a float."""
+    return float(re.match(r"rotate\(([-\d.]+) 150 150\)", transform).group(1))
+
+
+@needs_world
+def test_jet_dial_plume_and_chase_distance(server):
+    """#2015: in the Venom the speedometer reads to 1200 km/h, N held at full throttle shows the afterburner's glow
+    and plume, and the chase camera settles closer than the Cub's x1.4 static distance would put it at jet speed."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+
+        road_labels = page.evaluate("() => window.__mm.hud()")["labels"]
+
+        action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        boarded = plane(page)
+
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=175, throttle=1)
+        wait_frames(page, 2)
+        jet_hud = page.evaluate("() => window.__mm.hud()")
+
+        page.evaluate(CAM_STEP, 600)  # 10 s of chase-camera easing at v 175, PLANE.cam re-seeded by planePose above
+        cam = page.evaluate("() => window.__mm.cam()")
+        chase_d = math.hypot(*cam["d"])
+
+        lit = sim_with_nitro(page, 1)
+        plume = lit["nitro"]["plume"]
+        plane_sim(page, 1, ["KeyW"])  # N released
+        off = page.evaluate("() => window.__mm.planeNitro()")
+
+        stand = boarded["stand"]
+        plane_pose(page, x=stand["x"], z=stand["z"], th=boarded["th"], agl=0, v=0, throttle=0)
+        page.keyboard.press("KeyE")
+        wait_frames(page, 2)
+        out_hud = page.evaluate("() => window.__mm.hud()")
+        b.close()
+
+    assert action == "board", action
+    assert road_labels == ["0", "40", "80", "120", "160", "200", "240"], road_labels
+
+    assert jet_hud["labels"] == ["0", "200", "400", "600", "800", "1000", "1200"], jet_hud["labels"]
+    assert jet_hud["dial"] == 1200, jet_hud["dial"]
+    expected = -135 + 630 / 1200 * 270  # v 175 m/s * 3.6 = 630 km/h
+    assert abs(needle_angle(jet_hud["needle"]) - expected) < 1.5, jet_hud["needle"]
+
+    assert abs(chase_d - 22.75) < 0.6, chase_d
+
+    assert plume == {"glow": True, "len": 5}, plume
+    assert off["flame"] is False and off["plume"]["glow"] is False, off
+
+    assert out_hud["labels"] == road_labels, out_hud["labels"]
+    assert out_hud["dial"] == 240, out_hud["dial"]
     assert not errors, errors
