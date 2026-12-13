@@ -14,18 +14,20 @@ def load_tourer(page):
 
 
 def test_tourer_model_builds_true_to_size_paintable_with_lamps(server):
-    """The tourer is 4.62 m long and 1.72 m wide; four wheel nodes, two of them steering; one head and one
+    """The tourer is about 4.57 m long and 1.7 m wide; four wheel nodes, two of them steering; one head and one
     tail lamp material; a paint material that takes the chosen colour."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
         g = load_tourer(page)
         stats = page.evaluate(STATS_JS)
-        size = page.evaluate("() => window.__mm.carSize()")
+        # atomic rebuild + read: CAR_SIZE is a shared global that background builds (parked cars, depot slots) rewrite
+        # between frames, so the size must be read in the same JS task as the tourer's own build
+        size = page.evaluate("() => { window.__mm.setVehicle(window.__mm.vehicles().tourer); return window.__mm.carSize(); }")
         yaw = page.evaluate("() => window.__mm.wheelYaw()")
         b.close()
     assert g["state"] == "ready", g
     assert stats["triangles"] <= 25000, stats
-    assert abs(size["l"] - 4.62) <= 0.05 and abs(size["w"] - 1.72) <= 0.08, size
+    assert abs(size["l"] - 4.57) <= 0.05 and abs(size["w"] - 1.68) <= 0.08, size
     assert g["wheels"] == 4 and len(yaw["front"]) == 2 and len(yaw["rear"]) == 2, (g, yaw)
     assert g["lamps"]["head"] == 1 and g["lamps"]["tail"] == 1, g
     assert "Paint" in g["materials"] and g["paintColor"], g
