@@ -413,3 +413,10 @@ test('#1700: the look-around help row exists in both languages and index.html ca
   assert.ok(html.includes('data-i18n="keyLookAroundKbd"'), 'index.html has the kbd half of the row');
   assert.ok(html.includes('data-i18n="keyLookAround"'), 'index.html has the span half of the row');
 });
+
+test('#1068: delivery kinds name churches and chapels', () => {
+  assert.equal(translate('en', 'delivKind', 'church'), 'Church');
+  assert.equal(translate('en', 'delivKind', 'chapel'), 'Chapel');
+  assert.equal(translate('de', 'delivKind', 'church'), 'Kirche');
+  assert.equal(translate('de', 'delivKind', 'chapel'), 'Kapelle');
+});
