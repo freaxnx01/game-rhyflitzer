@@ -88,7 +88,7 @@ export function rollingLayer({ span, recentre }) {
   };
 }
 
-/** #1797: the big map zooms in up to this factor over the whole frame (its layer is 0.25 px/m, so the picture is soft past it). */
+/** #1797: the big map zooms in up to this factor over the whole frame. */
 export const MAP_ZOOM_MAX = 8;
 
 /** The zoom factor one wheel event gives: `deltaY` < 0 (wheel up) zooms in. Symmetric, so up then down returns. */
@@ -130,3 +130,33 @@ export function panBox(start, frame, dx, dy, mapW, mapH) {
 
 /** #1987: a double-click beams only when neither of its two presses was a drag; `presses` says per press whether it dragged, newest last. */
 export const beamAllowed = (presses) => presses.slice(-2).every((dragged) => !dragged);
+
+/** #1987: the sharp layer covers the shown part plus this share of its size on each side, so most drags need no repaint. */
+export const SHARP_OVERSCAN = 0.5;
+/** #1987: ...but no more than this many canvas px across (never less than the shown part). */
+export const SHARP_MAX_PX = 4096;
+
+function grownSpan(lo, hi, frameLo, frameHi, pxPerMetre) {
+  const size = hi - lo;
+  const wanted = Math.max(size, Math.min(size * (1 + 2 * SHARP_OVERSCAN), SHARP_MAX_PX / pxPerMetre));
+  const extra = (wanted - size) / 2;
+  return [Math.max(frameLo, lo - extra), Math.min(frameHi, hi + extra)];
+}
+
+/** #1987: the world box the big map's sharp layer paints for `shown` at `pxPerMetre`: shown plus the overscan, inside `frame`. */
+export function sharpCover(shown, frame, pxPerMetre) {
+  const [x0, x1] = grownSpan(shown.x0, shown.x1, frame.x0, frame.x1, pxPerMetre);
+  const [z0, z1] = grownSpan(shown.z0, shown.z1, frame.z0, frame.z1, pxPerMetre);
+  return { x0, x1, z0, z1 };
+}
+
+const SCALE_TOLERANCE = 0.005;   // the layer's size is rounded to whole pixels
+
+/** #1987: whether the sharp layer `cache` ({ box, pxPerMetre } or null) has to be painted again to show `shown` at `pxPerMetre`. */
+export function needsSharpRepaint(cache, shown, pxPerMetre) {
+  if (!cache) return true;
+  if (Math.abs(cache.pxPerMetre - pxPerMetre) > pxPerMetre * SCALE_TOLERANCE) return true;
+  const { box } = cache;
+  const slack = 1e-6;
+  return shown.x0 < box.x0 - slack || shown.x1 > box.x1 + slack || shown.z0 < box.z0 - slack || shown.z1 > box.z1 + slack;
+}

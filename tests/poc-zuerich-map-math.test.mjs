@@ -323,3 +323,49 @@ test('beamAllowed_onlyWhenNeitherPressOfTheDoubleClickDragged', () => {
   assert.equal(beamAllowed([false, true]), false);
   assert.equal(beamAllowed([true, false, false]), true);   // only the last two presses count
 });
+
+// #1987: the big map's sharp layer covers the shown part plus a margin, at the map's own pixels per metre
+import { sharpCover, needsSharpRepaint, SHARP_OVERSCAN, SHARP_MAX_PX } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
+
+const inside = (inner, outer) => inner.x0 >= outer.x0 - 1e-9 && inner.x1 <= outer.x1 + 1e-9 && inner.z0 >= outer.z0 - 1e-9 && inner.z1 <= outer.z1 + 1e-9;
+
+test('sharpCover_zoomedInMidFrame_growsByTheOverscanOnEachSide', () => {
+  const shown = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const cover = sharpCover(shown, PAN_FRAME, 1);
+  near(cover.x0, -1000 * SHARP_OVERSCAN);
+  near(cover.x1, 1000 + 1000 * SHARP_OVERSCAN);
+  near(cover.z0, -800 * SHARP_OVERSCAN);
+  near(cover.z1, 800 + 800 * SHARP_OVERSCAN);
+});
+
+test('sharpCover_nearTheEdge_staysInsideTheFrame', () => {
+  const shown = { x0: PAN_FRAME.x0, x1: PAN_FRAME.x0 + 1000, z0: PAN_FRAME.z1 - 800, z1: PAN_FRAME.z1 };
+  const cover = sharpCover(shown, PAN_FRAME, 1);
+  assert.ok(inside(cover, PAN_FRAME));
+  assert.ok(inside(shown, cover));
+});
+
+test('sharpCover_manyPixelsPerMetre_isCappedButStillCoversTheShownPart', () => {
+  const shown = { x0: 0, x1: 1000, z0: 0, z1: 800 };
+  const cover = sharpCover(shown, PAN_FRAME, 3);   // 3000 px for the shown part alone
+  assert.ok((cover.x1 - cover.x0) * 3 <= SHARP_MAX_PX + 1e-6);
+  assert.ok(inside(shown, cover));
+  const huge = sharpCover(shown, PAN_FRAME, 10);   // the shown part alone is wider than the cap
+  assert.deepEqual(huge, shown);
+});
+
+test('needsSharpRepaint_noLayerYet_isTrue', () => {
+  assert.equal(needsSharpRepaint(null, PAN_START, 1), true);
+});
+
+test('needsSharpRepaint_shownInsideAtTheSameScale_isFalse', () => {
+  const cache = { box: { x0: -500, x1: 1500, z0: -500, z1: 1500 }, pxPerMetre: 1.5 };
+  assert.equal(needsSharpRepaint(cache, PAN_START, 1.5), false);
+  assert.equal(needsSharpRepaint(cache, PAN_START, 1.5 * 1.004), false);   // rounding of the layer's size
+});
+
+test('needsSharpRepaint_zoomedOrPannedOut_isTrue', () => {
+  const cache = { box: { x0: -500, x1: 1500, z0: -500, z1: 1500 }, pxPerMetre: 1.5 };
+  assert.equal(needsSharpRepaint(cache, PAN_START, 2), true);
+  assert.equal(needsSharpRepaint(cache, { ...PAN_START, x0: 600, x1: 1600 }, 1.5), true);
+});
