@@ -198,3 +198,23 @@ def test_during_the_tour_ctrl_y_stays_today_and_end_tour_restores_the_present(se
     assert after["abandon"] is False, after                                  # no clock, so no abandon question
     assert cruise["on"] is False and cruise["era"] is True, cruise           # outside the tour Ctrl+Y works as before
     assert errors == []
+
+
+def test_driving_through_the_opening_ribbon_tears_it_until_the_next_tour(server):
+    """#1958: the red ribbon at station 1 tears when the car drives through and is whole on a new tour."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        start_tour(page)
+        whole = page.evaluate("() => window.__mm.future()")
+        placed = page.evaluate("""() => { const f = window.__mm.future(), [ux, uz] = f.ribbonAxis, [x, z] = f.ribbon;
+            window.__mm.place(x - ux * 12, z - uz * 12, Math.atan2(uz, ux)); return window.__mm.future().ribbonTorn; }""")
+        page.evaluate("() => window.__mm.driveSim(4, ['KeyW'])")
+        torn = page.evaluate("() => window.__mm.future().ribbonTorn")
+        page.evaluate("() => window.__mm.tourRestart()")
+        again = page.evaluate("() => window.__mm.future().ribbonTorn")
+        b.close()
+    assert whole["ribbonTorn"] is False and whole["ribbonAxis"] is not None, whole
+    assert placed is False, "a placement does not tear it"
+    assert torn is True, "driving through tears it"
+    assert again is False, "a new tour shows it whole"
+    assert errors == []
