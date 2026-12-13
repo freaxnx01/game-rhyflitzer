@@ -273,6 +273,15 @@ test('wallsNear_buriedEnd_hasEndWall', () => {
   assert.equal(walls.length, 1);
 });
 
+test('wallsNear_buriedRoadEnd_hasEndWall', () => {
+  // #1984: a mouth under a street that stays is buried too, and a wall closes it -- the Sihlpost tube ends under Kasernenstrasse
+  const covered = [flat()];
+  const index = createTunnelIndex(covered, buildPortals(covered, () => 10 + KEEP.road));
+  assert.deepEqual(index.portals.map((portal) => portal.cls), ['buried', 'buried']);
+  const across = index.wallsNear(100, 0, 2, 10).filter((ring) => ring.some((p) => p[1] > 0) && ring.some((p) => p[1] < 0));
+  assert.equal(across.length, 1, `end walls across the axis: ${across.length}`);
+});
+
 test('wallsNear_hillPortal_addsTheTwoWingRings', () => {
   const [x, z] = toWorld(hillPortal, hillPortal.face, hillPortal.openings[0][0] - PORTAL.pier);
   const rings = hillIdx.wallsNear(x, z, 8, hillPortal.floor + 1);

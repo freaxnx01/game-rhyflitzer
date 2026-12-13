@@ -40,7 +40,7 @@ test('portalsJson_ulmbergEast_isOneHillPortalOverItsFourEnds', () => {
   assert.equal(portal.openings.length, 1, JSON.stringify(portal.openings));
 });
 
-test('portalsJson_theTwoMouthsInsideTheUlmbergHill_areBuriedAndGetNoWall', () => {
+test('portalsJson_theTwoMouthsInsideTheUlmbergHill_areBuriedAndGetNoPortalWall', () => {
   for (const end of [[65, 0], [67, 1]]) {
     const portal = holding(end);
     assert.equal(portal.cls, 'buried', `${end} is ${portal.cls}`);
@@ -48,10 +48,24 @@ test('portalsJson_theTwoMouthsInsideTheUlmbergHill_areBuriedAndGetNoWall', () =>
   }
 });
 
-test('portalsJson_hasFiveHillTwoBuriedAndThirteenOpenRoadPortals', () => {
+// #1984: the three ends meeting under the street at the Milchbuck are joins, not portals, and a road mouth the street stays over
+// is buried -- the tube 56 ends 5.45 m under Kasernenstrasse and is now closed by a wall instead of opening into solid ground.
+test('portalsJson_milchbuckJunction_hasNoPortal', () => {
+  for (const end of [[59, 1], [60, 0], [61, 0]]) {
+    assert.equal(holding(end), undefined, `${end} still carries a portal`);
+  }
+});
+
+test('portalsJson_theCoveredRoadMouths_areExactlyTheThreeDeadEnds', () => {
+  const buried = committed.portals.filter((portal) => portal.kind === 'road' && portal.cls === 'buried')
+    .flatMap((portal) => portal.ends.map((end) => `${end.tunnel}/${end.end}`));
+  assert.deepEqual(buried.sort(), ['56/1', '65/0', '67/1']);
+});
+
+test('portalsJson_hasFiveHillThreeBuriedAndTenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 5, buried: 2, open: 13 });
+  assert.deepEqual(counts, { hill: 5, buried: 3, open: 10 });
 });
 
 test('portalsJson_everyRailPortalStandsInTheOpen', () => {

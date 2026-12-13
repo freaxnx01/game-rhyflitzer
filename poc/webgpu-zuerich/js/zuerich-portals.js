@@ -6,7 +6,7 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { CEILING, prepareTube, mouthOf } from './zuerich-tunnels.js';
+import { CEILING, KEEP, prepareTube, mouthOf } from './zuerich-tunnels.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
@@ -14,7 +14,7 @@ export const PORTAL = Object.freeze({
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
   faceReach: 16,    // m: a face further in than this means the tube stands in the open
-  buried: 1,        // m of terrain over the crown at the mouth from which there is no portal at all
+  buried: 1,        // m of terrain over the crown at a rail mouth from which there is no portal at all
   toeReach: 12,     // m in front of the mouth the cutting may start at the earliest
   toeStep: 0.3,     // m: terrain this close to the floor counts as level
   flare: 0.5,       // m per m the wing walls open towards the road
@@ -218,8 +218,17 @@ const OPEN_OVER = 0.5;   // m the closing wall of an open portal stands over the
 
 const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null });
 
-// A rail portal always stands in the open (its tube is not drawn at all); a road portal whose crown the ground has closed over at
-// the mouth is buried, one whose cover starts within faceReach is a hill portal, anything else stands in the open.
+/**
+ * The height from which the ground at a mouth has swallowed it. #1984: a road mouth is swallowed as soon as the ground over its
+ * floor is one the terrain cut keeps (KEEP.road) -- there is then no hole in front of it to see or to drive through, however
+ * little of that ground stands over the crown. A rail mouth keeps its own rule: its tube is not drawn, so what counts is whether
+ * the crown itself is covered.
+ */
+const swallowedFrom = (kind, floors, crown) =>
+  (kind === 'rail' ? crown + PORTAL.buried : Math.max(...floors) + KEEP.road);
+
+// A rail portal always stands in the open (its tube is not drawn at all); a road portal whose mouth the ground has swallowed is
+// buried, one whose cover starts within faceReach is a hill portal, anything else stands in the open.
 function classOf(kind, buried, face) {
   if (kind === 'rail') return 'open';
   if (buried) return 'buried';
@@ -242,7 +251,7 @@ function portalOf(id, group, heightAt) {
   const lateral = group.map((mouth) => toLocal(frame, mouth.x, mouth.z).lat);
   const openings = mergeOpenings(lateral.map((lat, k) => [lat - group[k].tube.hw, lat + group[k].tube.hw]));
   const lats = spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample);
-  const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= crown + PORTAL.buried);
+  const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= swallowedFrom(kind, floors, crown));
   const face = kind === 'rail' || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const cls = classOf(kind, buried, face);
   const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));

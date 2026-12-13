@@ -3,7 +3,7 @@
 // Synthetic hills, so every expected number can be read off by hand: a 1:1 slope rising from x = 0, tubes running east into it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CEILING } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { CEILING, KEEP } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 
 // The hill: flat at 10 m west of x = 0, rising 1:1 east of it. A tube's floor is 10 m, so its crown is 15.5 m and the ground
@@ -107,6 +107,24 @@ test('buildPortals_mouthUnderSevenMetresOfGround_isBuried', () => {
   assert.equal(portal.cls, 'buried');
   for (const key of ['face', 'front', 'ring', 'wings', 'sill', 'top']) assert.equal(portal[key], null, key);
   assert.deepEqual(portal.ends.map((end) => end.s), [0]);
+});
+
+// #1984: a road mouth is swallowed as soon as the street over it stays (the terrain is cut nowhere, so nothing is to be seen
+// through it) -- the tube 56 under the Sihlpost ends 5.45 m under Kasernenstrasse, where the old crown + 1 m rule left it open
+// and the car drove out of the mouth into solid ground.
+test('portals_roadMouthUnder4_5mOfGround_isBuried', () => {
+  const [buried] = buildPortals([tube(1, 0)], () => 10 + KEEP.road);
+  assert.equal(buried.cls, 'buried');
+  const [open] = buildPortals([tube(1, 0)], () => 10 + KEEP.road - 0.1);
+  assert.equal(open.cls, 'open');
+});
+
+test('portals_railMouth_ruleUnchanged', () => {
+  // a rail mouth under 7.5 m of ground: more than a road mouth needs, less than the rail crown + buried, and open as before
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const [portal] = buildPortals([rail], () => 17.5);
+  assert.equal(portal.cls, 'open');
+  assert.equal(portal.top, 18);
 });
 
 test('buildPortals_tubeOnFlatGround_isOpenAndBakesOneWallTop', () => {
