@@ -20,6 +20,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 15:44` Neues Auto **Rhy Wedge**, ein flacher, kantiger **Keil** ab Werk in Schweizer Rot: ein V12 hinter den Sitzen, 290 km/h, fünf Gänge mit träger Kulissenschaltung, Klappscheinwerfer und das niedrigste Dach im Spiel. Lackierbar in jeder Farbe. 3D-Modell „1989 Lamborghini Countach" von SINNIK (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Wedge**, a flat, angular **wedge** in Swiss red from the factory: a V12 behind the seats, 290 km/h, five gears with a slow gated shifter, pop-up lamps and the lowest roof in the game. Paintable in any colour. 3D model „1989 Lamborghini Countach" by SINNIK (Sketchfab), CC BY 4.0.
 - `2026-12-13 12:36` Die Tour von **Sisslerfeld morgen** hält jetzt vor der Seilbahn an der geplanten **Rheinbrücke Sisseln** und erzählt dort auch von der zweiten Querung zwischen **Stein und Bad Säckingen**.
   - en: The **Sisslerfeld tomorrow** tour now stops at the planned **Rhine bridge Sisseln** before the cable car, and tells you about the second crossing between **Stein and Bad Säckingen**.
 - `2026-12-13 09:16` Neues Auto **Rhy Boxer**, eine blaue **Rallye-Limousine** auf goldenen Felgen mit hohem **Heckflügel**. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. 3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0.
