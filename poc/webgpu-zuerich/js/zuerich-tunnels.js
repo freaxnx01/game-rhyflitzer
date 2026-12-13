@@ -9,6 +9,12 @@ import { toLocal } from './zuerich-portals.js';
 
 export const CEILING = Object.freeze({ road: 5.5, rail: 7 });   // m of clear height in a tube, by kind
 export const COVER = 1.5;        // m of ground over a ceiling below which the terrain is cut away
+export const MIN_CLEAR = 4;      // m: the lowest clear height a road tube is drawn with where the ground presses on it (#1984)
+export const SLAB = 0.5;         // m of roof slab between a road tube's ceiling and the ground over it (#1984)
+// m of ground over a floor from which the ground stays, by kind: a road tube under a street keeps the street and takes a lower
+// ceiling instead -- 4.5 m is a real Swiss road tunnel's clear height plus its slab, and the depth of a cut-and-cover box is 5 to
+// 7 m, so the old `ceiling + COVER` = 7 m opened a slot along every such tube. Rail keeps that rule: a rail tube is not drawn.
+export const KEEP = Object.freeze({ road: MIN_CLEAR + SLAB, rail: CEILING.rail + COVER });
 export const BELOW = 1.5;        // m under a floor a car still counts as in the tube
 export const WALL_THICK = 0.6;   // m: the collision wall just outside the carriageway
 export const MOUTH = 3;          // m the floor reaches out of a portal
@@ -27,6 +33,7 @@ const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and sti
 const PARALLEL = 0.9;       // |cos| between a polyline and a tunnel axis that still counts as running along it
 
 const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
+const keepOf = (kind) => KEEP[kind] ?? KEEP.road;
 const shapeKey = (x, z) => Math.floor(x / CELL) * SHAPE_SPAN + Math.floor(z / CELL);
 
 function arcLengths(line) {
@@ -45,7 +52,7 @@ export function prepareTube(tunnel) {
   const line = tunnel.pts.map(([x, z]) => [x, z]);
   return {
     tunnel, line, ys: tunnel.pts.map((p) => p[2]), lengths: arcLengths(line),
-    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind)
+    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind), keep: keepOf(tunnel.kind)
   };
 }
 
@@ -316,7 +323,7 @@ function floorOnPiece(a, b, ya, yb, x, z) {
 /**
  * The shapes the ground is cut along over one tube: its footprint between the mitred offsets, one segment at a time and split into
  * two triangles so every ring stays convex (zuerich-clip.js needs that). The ground drops where it would show inside the tube --
- * less than COVER over its ceiling, as before -- and the footprint reaches MOUTH m out of a mouth that stands in the open.
+ * less than KEEP[kind] m over its floor -- and the footprint reaches MOUTH m out of a mouth that stands in the open.
  */
 function tubeShapes(tube, daylight, byEnd) {
   const open = (end) => daylight[end] && (byEnd.get(`${tube.tunnel.id}/${end}`)?.portal.cls ?? 'open') === 'open';
@@ -327,7 +334,7 @@ function tubeShapes(tube, daylight, byEnd) {
   for (let i = 1; i < run.pts.length; i++) {
     const [a, b] = [run.pts[i - 1], run.pts[i]];
     const [ya, yb] = [run.ys[i - 1], run.ys[i]];
-    const drops = (x, z, y) => y < floorOnPiece(a, b, ya, yb, x, z) + tube.ceiling + COVER;
+    const drops = (x, z, y) => y < floorOnPiece(a, b, ya, yb, x, z) + tube.keep;
     shapes.push({ ring: [left[i - 1], right[i - 1], right[i]], drops }, { ring: [left[i - 1], right[i], left[i]], drops });
   }
   return shapes;
@@ -368,7 +375,7 @@ export function lineSamples(pts, step) {
 /**
  * The tunnels of the frame as an index:
  * - `at(x, z)` the tube covering the point (nearest axis wins) as `{ tunnel, floor, s, edge }`, else null
- * - `floorAt(x, z, y)` the floor of a road tube whose window (floor - BELOW .. floor + CEILING.road) holds `y`, else null; a rail
+ * - `floorAt(x, z, y)` the floor of a road tube whose window (floor - BELOW .. floor + KEEP.road, the end open) holds `y`, else null; a rail
  *   tube is never ground, and `y = Infinity` (setPose) lands on the terrain above
  * - `wallsNear(x, z, r, y)` the collision rings of the road tubes and of the portals' wing walls around the point whose window holds `y`
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops(x, z, y) }`
@@ -446,7 +453,7 @@ export function createTunnelIndex(given = [], portals = []) {
   function floorAt(x, z, y) {
     let best = null;
     for (const hit of hitsAt(grid, x, z)) {
-      if (hit.tunnel.kind !== 'road' || y < hit.floor - BELOW || y > hit.floor + CEILING.road) continue;
+      if (hit.tunnel.kind !== 'road' || y < hit.floor - BELOW || y >= hit.floor + KEEP.road) continue;
       if (best === null || hit.floor > best) best = hit.floor;
     }
     return best;
@@ -473,7 +480,7 @@ export function createTunnelIndex(given = [], portals = []) {
     floorAt,
     inTube: (x, z, y) => floorAt(x, z, y) !== null,
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
-      .filter((wall) => y >= wall.floor - BELOW && y <= wall.floor + CEILING.road).map((wall) => wall.ring),
+      .filter((wall) => y >= wall.floor - BELOW && y < wall.floor + KEEP.road).map((wall) => wall.ring),
     shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
     cuttingFloorAt,
     roadFloorAt,

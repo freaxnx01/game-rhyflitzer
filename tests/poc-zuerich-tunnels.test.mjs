@@ -2,7 +2,8 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD, MIN_CLEAR, SLAB, KEEP }
+  from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -20,6 +21,9 @@ test('constants_matchTheSpec', () => {
   assert.equal(BELOW, 1.5);
   assert.equal(WALL_THICK, 0.6);
   assert.equal(MOUTH, 3);
+  assert.equal(MIN_CLEAR, 4);
+  assert.equal(SLAB, 0.5);
+  assert.deepEqual(KEEP, { road: 4.5, rail: 8.5 });
 });
 
 test('at_insideFootprint_givesFloorArcLengthAndOffset', () => {
@@ -89,9 +93,11 @@ const dropsAt = (index, x, z, y) => [...index.shapesAt(x, z)].some((shape) => po
 
 test('shapesAt_awayFromEveryTube_isEmpty', () => assert.deepEqual([...idx.shapesAt(50, 200)], []));
 
+// #1984: the ground over a road tube is cut where it lies less than KEEP.road m over the floor, not where it lies less than the
+// 5.5 m ceiling plus COVER -- that trenched every tube running under a street with its 5 to 7 m of cover.
 test('shapesAt_lowCover_drops_highCover_doesNot', () => {
-  assert.equal(dropsAt(idx, 5, 0, 10 + 5.5 + 1), true);
-  assert.equal(dropsAt(idx, 50, 0, 11 + 5.5 + 2), false);
+  assert.equal(dropsAt(idx, 5, 0, 10.1 + KEEP.road - 0.1), true);
+  assert.equal(dropsAt(idx, 50, 0, 11 + KEEP.road + 0.1), false);
 });
 
 test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 10, 11), false));
@@ -99,6 +105,33 @@ test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 
 test('shapesAt_railTubeUsesItsOwnCeiling', () => {
   assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER - 0.1), true);
   assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER + 0.1), false);
+});
+
+// A flat tube of its own, so the one threshold can be read off the floor without interpolating it first.
+const flatIdx = createTunnelIndex([tube({ pts: [[0, 0, 10], [100, 0, 10]] })]);
+const flatRailIdx = createTunnelIndex([tube({ kind: 'rail', name: 'R', cls: 'Normalspur', w: 5, pts: [[0, 0, 10], [100, 0, 10]] })]);
+
+test('shapesAt_roadTube_keepsGroundFromFourAndAHalfMetresOverTheFloor', () => {
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road - 0.01), true);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road), false);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + CEILING.road + COVER - 0.1), false);
+});
+
+test('shapesAt_railTube_keepsTheCeilingPlusCoverRule', () => {
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail - 0.01), true);
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail), false);
+});
+
+// The window has to end exactly where the ground starts being kept: ground that stays is never inside a tube, so the car keeps
+// the street over a shallow tube as its ground and drops only where the hole is drawn.
+test('floorAt_groundKeptOverTheTube_isNotInTheTube', () => {
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road - 0.01), 10);
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road), null);
+});
+
+test('wallsNear_streetOverAShallowTube_hasNoWalls', () => {
+  assert.deepEqual(flatIdx.wallsNear(50, 0, 5, 10 + KEEP.road + 0.1), []);
+  assert.ok(flatIdx.wallsNear(50, 0, 5, 11).length > 0, 'no walls inside the tube');
 });
 
 test('shapesAt_inFrontOfAnOpenMouth_reachesMouthMetresOut', () => {
