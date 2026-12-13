@@ -128,9 +128,9 @@ import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } 
 import { SHADOW, shadowSize, shadowAlpha, groundTilt, sunShift, shadowOpacity, shadowShown } from './shadow.js';
 import { ORIGINAL_LIGHT } from './sunlight.js';   // #1435: the Original light mix that makes the sun shadows visible
 import { BODY_PITCH, bodySlope } from './bodypitch.js';   // #347: a pitch sample past a deck edge (the riverbed off the Holzbruecke) is left out
-import { DELOREAN_BODY, DELOREAN_GLASS, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from './delorean.js';
+import { louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from './delorean.js';
 import { MINI_BODY, MINI_GLASS, CHAIR, SWAY, stepSway } from './mini.js';
-import { COMPACT, loftBody, WHEEL_PROFILE, spokeBars, archRadius, ARCH } from './carbody.js';
+import { COMPACT, DELOREAN, loftBody, WHEEL_PROFILE, spokeBars, archRadius, ARCH } from './carbody.js';
 import { gearAt, engineStep, engineMix, distantMix, rotorMix, propMix, jetMix, smoothVy, checkSound, buildEngine, stopEngine, applyEngine, buildRotor, applyRotor, buildProp, applyProp, buildJet, applyJet, playHorn, startSiren, stepVoice, WHISTLE } from './sound.js';
 import { TRACKS, MENU_TRACK, LIVE, FM, isFm, STATIONS, stationName, stationOrder, nextStation, RADIO_STORE, RADIO_SHOW_S, radioKeyAction, nextTrack, prevTrack, stepPos, stepVolume, trackGain, menuGain, radioOnFrom, shuffleOnFrom, stationFrom, volumeFrom, menuMusicOnFrom, srfVerdict, displayFor, createEarlyMenu } from './radio.js';   // #735, #841, #845
 import { createTyreStacks } from './tyres.js';   // #416: the physics engine itself loads lazily, only once the car comes near the Crash-Platz
@@ -3580,6 +3580,7 @@ const CAR_ENV_MATS = [carMats.body, carMats.steel, carMats.glass, carMats.rim, c
 // #164: panel lines in the loft's uv space (u along the car, v around the ring: right side 0 -> 0.5, left side mirrored).
 // White with dark seams, multiplied into carMats.body.color, so every paint from #7's swatches keeps its shut lines.
 const LOFT = loftBody(COMPACT);
+const DELOREAN_LOFT = loftBody(DELOREAN);   // #947: the DeLorean's hull, built once like the compact's
 const BODY_LINES = makeTex(1024, 512, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); const u = (x) => (x + 2.33) / 4.66 * w, vr = (v) => v * h, vl = (v) => (1 - v) * h; const seam = (x, v0, v1) => { for (const vv of [vr, vl]) g.fillRect(u(x) - 1, Math.min(vv(v0), vv(v1)), 2, Math.abs(vv(v1) - vv(v0))); }; g.fillStyle = 'rgba(0,0,0,0.55)'; seam(0.95, LOFT.v.sill, LOFT.v.belt); seam(-0.05, LOFT.v.sill, LOFT.v.belt); seam(-0.95, LOFT.v.sill, LOFT.v.belt); seam(0.85, LOFT.v.belt, LOFT.v.roof); seam(-1.80, LOFT.v.belt, LOFT.v.roof); for (const vv of [vr, vl]) { g.fillRect(u(0.85), vv(LOFT.v.roof) - 1, u(2.0) - u(0.85), 2); g.fillRect(u(-2.15), vv(LOFT.v.roof) - 1, u(-1.80) - u(-2.15), 2); for (const x of [0.15, -0.85]) g.fillRect(u(x), vv(LOFT.v.belt - 0.012) - 2, u(x + 0.16) - u(x), 4); } g.fillStyle = 'rgba(0,0,0,0.25)'; for (const vv of [vr, vl]) g.fillRect(0, Math.min(vv(0), vv(LOFT.v.sill)), w, Math.abs(vv(LOFT.v.sill) - vv(0))); });
 BODY_LINES.wrapS = BODY_LINES.wrapT = THREE.ClampToEdgeWrapping;
 BODY_LINES.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -3639,28 +3640,41 @@ function buildCompact(g, v) {
 // ---------- #126: DeLorean look-alike -- brushed steel, wedge nose, louvred rear, gull-wing doors; primitives only, no logo, no lettering ----------
 function buildDelorean(g, v) {
   if (gltfState('delorean') === 'ready') { buildGltfVehicle(g, v); dressGullwing(g); return; }
-  { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [side, z] of [['left', -0.8], ['right', 0.8]]) for (const x of [2.02, -2.06]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, 0.5, z); BLINK[side].add(b); } }
-  const shape = (pts) => { const s = new THREE.Shape(); pts.forEach((p, i) => i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])); s.closePath(); return s; };
+  { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [side, z] of [['left', -0.8], ['right', 0.8]]) for (const x of [2.07, -2.08]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, 0.5, z); BLINK[side].add(b); } }
   const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
-  const bodyG = new THREE.ExtrudeGeometry(shape(DELOREAN_BODY), { depth: 1.76, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 }); bodyG.translate(0, 0, -0.88); g.add(new THREE.Mesh(bodyG, carMats.steel));
-  const glassG = new THREE.ExtrudeGeometry(shape(DELOREAN_GLASS), { depth: 1.82, bevelEnabled: false }); glassG.translate(0, 0, -0.91); const glassM = new THREE.Mesh(glassG, carMats.glass); glassM.userData.glass = true; g.add(glassM);
+  // #947: the hull is one loft of DELOREAN's stations (carbody.js) -- brushed steel with the windscreen, the door windows and
+  // the rear window as its glass group, the wedge nose and the louvred engine deck in the same rounded cross-sections as the compact's.
+  const hull = new THREE.BufferGeometry();
+  hull.setAttribute('position', new THREE.Float32BufferAttribute(DELOREAN_LOFT.positions, 3));
+  hull.setAttribute('uv', new THREE.Float32BufferAttribute(DELOREAN_LOFT.uvs, 2));
+  hull.setIndex([...DELOREAN_LOFT.bodyIndices, ...DELOREAN_LOFT.glassIndices]);
+  hull.addGroup(0, DELOREAN_LOFT.bodyIndices.length, 0);
+  hull.addGroup(DELOREAN_LOFT.bodyIndices.length, DELOREAN_LOFT.glassIndices.length, 1);
+  hull.computeVertexNormals();
+  const body = new THREE.Mesh(hull, [carMats.steel, carMats.glass]); body.userData.glass = 1; g.add(body);
+  // the wheel openings: a black arch around each tyre -- without it the loft's sill hides the upper tyre like the slab did
+  const aR = archRadius(v.wheelR), wSide = 0.94;
+  for (const [x] of v.wheels) for (const s of [1, -1]) { const well = new THREE.Mesh(new THREE.CircleGeometry(aR, 20, 0, Math.PI), carMats.dark); well.position.set(x, v.wheelR, s * wSide); well.rotation.y = s < 0 ? Math.PI : 0; const lip = new THREE.Mesh(new THREE.TorusGeometry(aR, ARCH.lip, 6, 14, Math.PI), carMats.dark); lip.position.set(x, v.wheelR, s * wSide); g.add(well, lip); }
   box(4.0, 0.14, 1.9, carMats.dark, 0, 0.29, 0);                                   // black sill band
-  // louvres: the rear window sunshade and the engine cover slats
-  for (const p of louvreSlots(-1.22, 0.955, -0.82, 1.085, 6)) box(0.06, 0.018, 1.5, carMats.dark, p.x, p.y, 0).rotation.z = p.tilt;
-  for (const p of louvreSlots(-1.90, 0.925, -1.30, 0.975, 5)) box(0.06, 0.018, 1.4, carMats.dark, p.x, p.y, 0).rotation.z = p.tilt;
-  // roof spine and the two gull-wing doors: roof half + window pane + lower panel, hinged at the spine (drawDoors rotates the hinge)
-  box(0.9, 0.03, 0.12, carMats.dark, -0.36, 1.10, 0);
+  // louvres: the rear window sunshade and the engine cover slats, riding the loft's roof slopes (narrower than the slab's, so
+  // their ends stay on the steel instead of floating over the rounded shoulder)
+  for (const p of louvreSlots(-1.22, 1.015, -0.82, 1.135, 6)) box(0.06, 0.018, 1.2, carMats.dark, p.x, p.y, 0).rotation.z = p.tilt;
+  for (const p of louvreSlots(-1.90, 0.965, -1.30, 1.005, 5)) box(0.06, 0.018, 1.3, carMats.dark, p.x, p.y, 0).rotation.z = p.tilt;
+  // roof spine and the two gull-wing doors: roof half + window pane + lower panel, hinged at the spine (drawDoors rotates the
+  // hinge). The loft's 1.14 m roof covers the door roof halves when shut; open, the cabin reads as steel, not an interior.
+  box(0.9, 0.03, 0.12, carMats.dark, -0.36, 1.14, 0);
   g.userData.doors = [];
   for (const s of [-1, 1]) { const hinge = new THREE.Group(); hinge.position.set(-0.36, 1.085, 0); const roof = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.80), carMats.steel); roof.position.set(0, 0.02, s * 0.46); const pane = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 0.03), carMats.glass); pane.position.set(0.05, -0.13, s * 0.95); const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.32, 0.04), carMats.steel); panel.position.set(0.05, -0.41, s * 0.95); hinge.add(roof, pane, panel); g.add(hinge); g.userData.doors.push({ side: s, hinge, panel }); }
   // nitro flames (N), rear
   for (const z of [0.4, -0.4]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10), new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 })); f.rotation.z = Math.PI / 2; f.position.set(-2.45, 0.36, z); flames.add(f); }
   buildWheels(g, v);
-  // the flat nose: quad rectangular lamps over a black fascia slit; the wide tail band; mirrors; plate
+  // the wedge nose: quad rectangular lamps over a black fascia slit; the wide tail band; mirrors; plate. Everything on the
+  // two faces sits at most 5 mm proud of the loft's end caps at x = 2.13 / -2.14, so the measured length stays 4.27 m (#69).
   const hl = new THREE.MeshBasicMaterial({ color: 0xfff6d0 }), tl = new THREE.MeshBasicMaterial({ color: 0xe0322d });
   LOCAL_LAMPS.push({ head: hl, tail: tl });
-  for (const s of [-1, 1]) { for (const z of [0.3, 0.62]) box(0.1, 0.14, 0.3, hl, 2.06, 0.52, s * z); box(0.08, 0.18, 0.7, tl, -2.09, 0.66, s * 0.5); box(0.14, 0.08, 0.14, carMats.steel, 0.85, 0.88, s * 0.93); }
-  box(0.05, 0.1, 1.2, carMats.dark, 2.08, 0.36, 0);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), new THREE.MeshBasicMaterial({ map: textTex('AG · 1981', 256, 64, '#ffffff', '#111111', '700 44px "Barlow Condensed", sans-serif', '#111111') })); plate.position.set(-2.11, 0.46, 0); plate.rotation.y = -Math.PI / 2; g.add(plate);
+  for (const s of [-1, 1]) { for (const z of [0.3, 0.62]) box(0.05, 0.14, 0.3, hl, 2.11, 0.52, s * z); box(0.05, 0.18, 0.7, tl, -2.115, 0.66, s * 0.5); box(0.14, 0.08, 0.14, carMats.steel, 0.85, 0.88, s * 0.93); }
+  box(0.05, 0.1, 1.2, carMats.dark, 2.11, 0.36, 0);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), new THREE.MeshBasicMaterial({ map: textTex('AG · 1981', 256, 64, '#ffffff', '#111111', '700 44px "Barlow Condensed", sans-serif', '#111111') })); plate.position.set(-2.143, 0.46, 0); plate.rotation.y = -Math.PI / 2; g.add(plate);
 }
 // #831: the model in the game's brushed steel (the shared, restyled, never-disposed material), and its two door nodes on the
 // hinge wired into the same { side, hinge, panel } drawDoors and __mm.doors read for the primitives car

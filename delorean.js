@@ -1,12 +1,6 @@
-// #126: DeLorean look-alike -- the side profiles and the door animation, pure (no three.js, no DOM).
-// Model metres: x forward, y up. The builder in index.html extrudes the profiles along z and places the louvres.
+// #126: DeLorean look-alike -- the door animation and the louvre placement, pure (no three.js, no DOM).
+// Model metres: x forward, y up. The builder in game.js turns the table into a loft (carbody.js, #947) and places the louvres.
 // Unit-tested with `node --test tests/*.test.mjs`.
-
-// rear bottom -> up the rear -> over the roof -> down the wedge nose -> bottom. x extremes -2.09 / 2.08 and the roof
-// at 1.09 give 4.27 m x 1.14 m with the 0.05 m bevel (DMC-12: 4.27 x 1.14; body 1.85 wide, 1.99 over the mirrors)
-export const DELOREAN_BODY = [[-2.05, 0.30], [-2.09, 0.52], [-2.04, 0.78], [-1.92, 0.90], [-1.25, 0.95], [-0.78, 1.09], [0.05, 1.09], [0.95, 0.85], [1.78, 0.70], [2.04, 0.58], [2.08, 0.42], [2.02, 0.30], [1.6, 0.24], [-1.6, 0.24]];
-// the cabin: rear window slope, flat roof, raked windscreen, belt line
-export const DELOREAN_GLASS = [[-1.22, 0.94], [-0.80, 1.07], [0.02, 1.07], [0.90, 0.84], [0.72, 0.82], [-1.05, 0.90]];
 
 export function profileSize(pts) {
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);

@@ -1,20 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DELOREAN_BODY, DELOREAN_GLASS, profileSize, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from '../delorean.js';
+import { profileSize, louvreSlots, DOOR, doorTarget, stepDoor, doorPanelOffset } from '../delorean.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
-
-test('body profile: 4.17 m between the bumpers and 1.09 m to the roof (4.27 x 1.14 with the 0.05 bevel), nothing below the sill', () => {
-  const s = profileSize(DELOREAN_BODY);
-  close(s.maxX - s.minX, 4.17, 1e-9); close(s.maxY, 1.09, 1e-9); assert.ok(s.minY >= 0.24);
-  assert.ok(DELOREAN_BODY.length >= 12);
-});
-
-test('glass profile: inside the body in x, under the roof, above the belt line', () => {
-  const b = profileSize(DELOREAN_BODY), g = profileSize(DELOREAN_GLASS);
-  assert.ok(g.minX > b.minX && g.maxX < b.maxX);
-  assert.ok(g.maxY < b.maxY && g.minY > 0.8);
-});
 
 test('louvreSlots: n evenly spaced points on the segment, tilted like it', () => {
   const s = louvreSlots(-1.22, 0.955, -0.82, 1.085, 6);
