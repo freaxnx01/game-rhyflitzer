@@ -115,10 +115,6 @@ function addParapets(piece, ys, stone) {
 // The polyline points one railing post offsets (a box extruded between two points: four offset rows of two points).
 const POST_POINTS = 8;
 
-// A railing: a top and a mid bar along each side over the stretches where that side's walls stand, and a post every few metres
-// inside one (#1790: a footway across a carriageway leaves a gap in the walls, and the bars used to run over it). A generator: it yields after each side, and
-// within a side once a step is full (zuerich-step-work.js: a bar counts its offset points, a post POST_POINTS; #1551: a 500 m
-// footbridge's side was one step of up to 18 ms in the GPU browser, its posts each measuring the whole centre line again).
 // The posts inside one drawn part: the deck's own rhythm (every RAIL.posts from the deck's start), so a part keeps the spacing
 // of the whole deck instead of starting over at its own edge.
 function postStations(piece, part) {
@@ -128,6 +124,11 @@ function postStations(piece, part) {
   return stations;
 }
 
+// A railing: a top and a mid bar along each side over the stretches where that side's walls stand, and a post every few metres
+// inside one (#1790: a footway across a carriageway leaves a gap in the walls, and the bars used to run over it). A generator: it
+// yields after each side, and within a side once a step is full (zuerich-step-work.js: a bar counts its offset points, a post
+// POST_POINTS; #1551: a 500 m footbridge's side was one step of up to 18 ms in the GPU browser, its posts each measuring the
+// whole centre line again).
 function* addRailings(piece, ys, steel) {
   const bar = RAIL.bar / 2;
   const lengths = arcLengths(piece.pts);

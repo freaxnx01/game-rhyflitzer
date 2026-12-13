@@ -209,8 +209,7 @@ function endOf(piece, endIndex, ctx) {
   const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt, piece.tlm ? TLM_MAX_LIFT : END_SEAT.maxLift) : null;
   if (seat && seatFits(piece, endIndex, seat.y)) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
   if (known === null) return { y: ctx.terrainAt(...end), run: null };
-  const reach = reachOn(ways, known, ctx.terrainAt);
-  return { y: known, run: reach ?? (roads.length ? descentOn(roads, known, ctx.terrainAt) : null) };
+  return { y: known, run: reachOn(ways, known, ctx.terrainAt) ?? (roads.length ? descentOn(roads, known, ctx.terrainAt) : null) };
 }
 
 // #1789: whether a road deck's measured profile can be bent up onto a seat at height `y` without a drawn step over DECK_STEP in

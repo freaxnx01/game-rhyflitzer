@@ -49,7 +49,7 @@ function parseArgs(argv) {
     else throw new Error(`--${name} needs a value`);
   }
   if (!args.data) throw new Error('--data is required');
-  if (!args.tlm === !args.all) throw new Error('exactly one of --tlm and --all is required');
+  if (Boolean(args.tlm) === Boolean(args.all)) throw new Error('exactly one of --tlm and --all is required');
   return args;
 }
 
