@@ -2,6 +2,7 @@
 run in the foreground."""
 import json
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,19 @@ def gable_path_houses(w):
             and b["id"] not in ROW_IDS]
 
 
+def is_wall_role(role):
+    """a wall role one storey up: the canvas wall, the gable plaster, or a #1399 photo-tile wall (fac_<type>_<n>), never a door"""
+    return role in ("wall", "plaster") or (isinstance(role, str) and bool(re.fullmatch(r"fac_[a-z]+_\d+", role)))
+
+
+def test_is_wall_role_accepts_photo_tile_walls_not_doors():
+    """#1211: a #1399 photo-tile wall (fac_<type>_<n>) is a wall; any door role, or nothing, is not."""
+    for role in ("wall", "plaster", "fac_farm_1", "fac_house_2", "fac_industrial_1"):
+        assert is_wall_role(role), role
+    for role in ("wallDoor", "fac_farm_1Door", "fac_house_1Door", "roof", "grass", "", None):
+        assert not is_wall_role(role), role
+
+
 @needs_world
 def test_each_gable_house_has_one_door_on_the_ground(server):
     w = json.loads(WORLD.read_text(encoding="utf-8"))
@@ -79,7 +93,7 @@ def test_each_gable_house_has_one_door_on_the_ground(server):
             ground_hit = page.evaluate(f"() => window.__mm.wallRoleAt({fx}, {fz}, {tx}, {tz}, {up}, {up1})")
             upper_hit = page.evaluate(f"() => window.__mm.wallRoleAt({fx}, {fz}, {tx}, {tz}, {up + sh}, {up1 + sh})")
             assert ground_hit == "wallDoor", f"{i}: {ground_hit} at the door, not wallDoor"
-            assert upper_hit in ("wall", "plaster"), f"{i}: {upper_hit} one storey up -- a door must never repeat"
+            assert is_wall_role(upper_hit), f"{i}: {upper_hit} one storey up -- a door must never repeat"
         br.close()
 
 
