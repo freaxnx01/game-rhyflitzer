@@ -149,6 +149,7 @@ import { TUMBLER } from './tumbler.js';   // Rhy Tumbler, a glTF car
 import { COUPE } from './coupe.js';   // Rhy Coupé, a glTF car
 import { HYPER } from './hyper.js';   // Rhy Hyper, a glTF car
 import { MCLAREN } from './mclaren.js';   // Rhy Papaya, a glTF car
+import { WEDGE } from './wedge.js';   // Rhy Wedge, a glTF car
 import { BULLDOG } from './bulldog.js';   // Rhy Bulldog, a glTF car
 import { WOBBLER } from './wobbler.js';   // Rhy Wobbler, a glTF three-wheeler that tips over
 import { MIXER } from './mixer.js';   // Rhy Mixer, a glTF concrete mixer truck with a turning drum
@@ -3557,6 +3558,7 @@ const VEHICLES = {
   coupe: COUPE,   // Rhy Coupé, a 2011 1 Series M Coupé look-alike without the badge, paintable (assets/coupe.glb); the compact stands in until it is ready
   hyper: HYPER,   // Rhy Hyper, a 2016 Chiron look-alike without the badge, two-tone, paintable (assets/hyper.glb); the compact stands in until it is ready
   mclaren: MCLAREN,   // Rhy Papaya, a 2013 P1 look-alike without the badge, paintable (assets/mclaren.glb); the compact stands in until it is ready
+  wedge: WEDGE,   // Rhy Wedge, an eighties wedge supercar look-alike without the badge, paintable (assets/wedge.glb); the compact stands in until it is ready
   bulldog: BULLDOG,   // Rhy Bulldog, a 1980s derby sedan with a push bar and its own flame livery (assets/bulldog.glb); the compact stands in until it is ready
   wobbler: WOBBLER,   // Rhy Wobbler, a 1970s three-wheeler van look-alike that tips over in fast corners, paintable (assets/wobbler.glb); the compact stands in until it is ready
   mixer: MIXER,   // Rhy Mixer, a 1970s cab-over concrete mixer look-alike, three axles, the drum turning, fixed livery (assets/mixer.glb); the compact stands in until it is ready
