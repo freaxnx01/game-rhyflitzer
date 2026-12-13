@@ -127,13 +127,24 @@ def test_sloped_axis_keeps_slope():
 
 
 def test_gap_restarts_chain():
-    """Two collinear axes at different heights with a 12 m gap (wider than 2 * END_SLACK, so the samples in it match
-    neither): each half reads its own axis, no forced blend."""
+    """Two collinear axes at different heights with a 6 m gap: each half reads its own axis, no forced blend."""
     w = world(roads=[("", [[0.0, 0.0], [80.0, 0.0]])])
-    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (34, 0)]], z=310.0),
-                            feature("road", "Bruecke", [[(46, 0), (80, 0)]], z=315.0)]), BASE)
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(0, 0), (37, 0)]], z=310.0),
+                            feature("road", "Bruecke", [[(43, 0), (80, 0)]], z=315.0)]), BASE)
     t = dict(w["roads"][0]["tlm"])
     assert abs(t[20.0] - 10.0) < 0.01 and abs(t[60.0] - 15.0) < 0.01
+
+
+def test_stacked_neighbour_beside_the_start_is_not_read():
+    """#1789 (the Brunau ramp 30166658): the piece runs right under a deck 8.5 m above it for its first 60 m, nearer to
+    that axis than to its own, which only begins at x = 20. The chain must not read the upper deck there and step down
+    onto its own axis later: the profile is the lower axis wherever it reads one."""
+    w = world(roads=[("", [[0.0, 1.0], [160.0, 1.0]])])
+    world_tlm.apply(w, doc([feature("road", "Bruecke", [[(20, 5), (160, 5)]], z=310.0),
+                            feature("road", "Bruecke", [[(-40, 0), (60, 0)]], z=318.5)]), BASE)
+    t = w["roads"][0]["tlm"]
+    assert all(abs(y - 10.0) < 0.01 for _, y in t), t
+    assert t[0][0] <= 20.0
 
 
 def test_under_point_from_partner():

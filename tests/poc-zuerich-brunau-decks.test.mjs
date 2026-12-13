@@ -7,8 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const BOX = { x0: -2000, x1: -1500, z0: 2780, z1: 3360 };   // the junction, a little wider than the ramps' spread
-const MAX_STEP = 1.0;        // m of height between two samples 2 m apart; further apart, pro rata
-const SAMPLE = 2;            // m: the spacing the profile is measured at
+const MAX_STEP = 1.0;        // m of height between two consecutive drawn samples, however far apart, ends included
 const MOTORWAY = new Set(['motorway', 'motorway_link']);
 
 const tileIds = () => fs.readdirSync(new URL('../poc/webgpu-zuerich/data/tiles', import.meta.url))
@@ -19,19 +18,15 @@ const readTile = (id) => JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zueri
 const inBox = (pts) => pts.some(([x, z]) => x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1);
 
 /**
- * The steps of a deck's profile that are steeper than MAX_STEP over their stretch: [t, from y, to y]. Measured over the deck
- * between its run edges (before and after them it runs onto its bank) without the blend at each end: a deck end that the terrain
- * covers -- the Galerie Brunau and the Uetlibergtunnel portal, #1590 -- is seated on that cover, so the profile climbs from the
- * measured deck to the portal mouth over those few metres (world.js tlmProfile, min(8, core / 4) m).
+ * The steps of a deck's drawn profile over MAX_STEP between consecutive samples: [t, from y, to y]. The whole deck counts,
+ * its ends included -- a deck that meets a portal or a bank must reach it within MAX_STEP per sample, not jump to it.
  */
-function tooSteep({ prof, runs }) {
-  const blend = Math.min(8, (runs[1] - runs[0]) / 4);
+function tooSteep({ prof }) {
   const steps = [];
   for (let i = 1; i < prof.length; i++) {
-    const [t0, y0] = prof[i - 1];
+    const [, y0] = prof[i - 1];
     const [t1, y1] = prof[i];
-    if (t0 < runs[0] + blend || t1 > runs[1] - blend) continue;
-    if (Math.abs(y1 - y0) > (MAX_STEP * Math.max(t1 - t0, SAMPLE)) / SAMPLE) steps.push([t1, y0, y1]);
+    if (Math.abs(y1 - y0) > MAX_STEP) steps.push([t1, y0, y1]);
   }
   return steps;
 }
