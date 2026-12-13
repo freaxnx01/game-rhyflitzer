@@ -734,11 +734,35 @@ function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 
   // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
   const c = all.some(({ f }) => onRamp(f, x, z)) ? all : all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)); if (!c.length) return 0;
   const own = c.filter(({ f }) => onRamp(f, x, z) && nearestOnPolyline(f.pts, x, z).d <= f.hw + 1);   // the carriageway itself: with FIT_MARGIN (6 m) it took the Zürcherstrasse's edge
-  if (!own.length || inWalledArm(x, z)) return roadFitAt(c, x, z, m, FIT_MARGIN);
+  if (!own.length || inWalledArm(x, z)) return Math.min(roadFitAt(c, x, z, m, FIT_MARGIN), rampTroughCap(c, x, z, m) - m);
   return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m, besideLowerRoads(all, x, z) - m); }
 // the embankment's cap from the other roads near it: each one's profile, flat to 1 m past its edge, then a 1:FIT.bank bank up --
 // the Blumenrainweg runs 8 m beside the A3's west pair, 6 m under it, and the ramp's 4 m fit cells sloped over it
 function besideLowerRoads(cands, x, z) { let y = Infinity; for (const { f } of cands) { if (onRamp(f, x, z)) continue; const n = nearestOnPolyline(f.pts, x, z); if (n.d < f.outer) y = Math.min(y, f.h(n.t) + Math.max(0, n.d - f.hw - 1) / FIT.bank); } return y; }
+// #1141: beside a ramp the embankment stops at the trough of a rail line at grade, as it stops at a lower road's (besideLowerRoads):
+// the bare mesh under the track out to RAIL_TROUGH m from it, then a 1:FIT.bank bank up. Never below the ground it caps -- a trough
+// only withholds fill. The carriageway itself keeps its embankment (it carries the ramp), but only along the road: past its end the
+// foot clamps to that end, and the 5.5 m disc there reached under the deck. The Hauptstrasse's ramps to its bridge over the
+// Laufenburg line at Münchwilen filled that cutting for 40 m, and the track then rode up over the bridge.
+const RAIL_TROUGH = 3.5, RAIL_TROUGH_REACH = 16;
+let TROUGH_GRID = null;
+function rampTroughCap(cands, x, z, m) {
+  if (!RAMPED.size) return Infinity;
+  let ramped = false;
+  for (const { f } of cands) { if (!onRamp(f, x, z)) continue; const n = nearestOnPolyline(f.pts, x, z); if (n.d <= f.hw + 1 && n.t > 0 && n.t < f.len) return Infinity; ramped = true; }
+  return ramped ? Math.max(m, railTroughH(x, z)) : Infinity;
+}
+function railTroughH(x, z) {
+  if (!L) return Infinity;
+  if (!TROUGH_GRID) { TROUGH_GRID = makeGrid(64); for (const pts of L.rail) for (let i = 0; i < pts.length - 1; i++) gridAddSegment(TROUGH_GRID, ...pts[i], ...pts[i + 1], RAIL_TROUGH_REACH, [pts[i], pts[i + 1]]); }
+  let y = Infinity;
+  for (const [[ax, az], [bx, bz]] of gridQuery(TROUGH_GRID, x, z, 1)) {
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, u = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+    const fx = ax + dx * u, fz = az + dz * u, d = Math.hypot(x - fx, z - fz);
+    if (d < RAIL_TROUGH_REACH) y = Math.min(y, meshH(fx, fz) + Math.max(0, d - RAIL_TROUGH) / FIT.bank);
+  }
+  return y;
+}
 // how much a ramped road keeps to its profile at station s: 1 along its ramp, fading to 0 over FIT.ramp m past it -- the ground
 // under it may be cut back by a road beside it (besideLowerRoads), the carriageway is not
 function rampWeight(r, s) { const ends = RAMPED.get(r); if (!ends) return 0; const len = polylineLength(r.pts); return Math.max(...ends.map((atStart) => clamp((DECK_LIFT.ramp + FIT.ramp - (atStart ? s : len - s)) / FIT.ramp, 0, 1))); }
@@ -811,9 +835,11 @@ function yieldBaseH(x, z) {
 // the carriageway's profile 23.6 m there), and pinning the deck to the bank road bent each end down 2-3 m. A deck end standing
 // more than DECK_LIFT.min over its bank roads keeps its measured height (lift); each bank road's profile ramps from it
 // to its own over DECK_LIFT.ramp m, and along that ramp its patches take its fit in full (RAMPED), so the ground under it becomes the embankment.
+// #1141: not only paired decks. A single carriageway over a valley (the Hauptstrasse over the Laufenburg line at Münchwilen: TLM 29.37 m,
+// bank profiles diving to 24.7 m into the rail cutting) had its ends bent down 2-4.6 m the same way.
 const DECK_LIFT = { min: 1, ramp: 40 };
 function liftBankProfiles() {
-  for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || !b.tlmSamples || b.approach || !DECK_TWINS.has(b.r)) continue;
+  for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || !b.tlmSamples || b.approach) continue;
     const p = b.r.pts; b.lift = [0, 1].map((k) => { const end = k ? p[p.length - 1] : p[0], y = b.tlmSamples[k ? b.tlmSamples.length - 1 : 0][1];
       const banks = roadsFrom(end, new Set()).filter(({ r }) => r.zp); if (!banks.length) return false;
       const up = banks.map(({ r, pts }) => ({ r, atStart: pts === r.pts, off: y - roadProfileH(r, pts === r.pts ? 0 : polylineLength(r.pts)) }));
@@ -1040,7 +1066,7 @@ function buildFit() {
     for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) {
       const x = G.x0 + (i + k / FIT_N) * G.dx, z = G.z0 + (j + b / FIT_N) * G.dz, m = meshH(x, z);
       const w = free ? 1 : profileWeight(x, z), d = (w ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0) + (w < 1 ? (1 - w) * fitCutRoads(x, z, m) : 0);   // #1265: at the patch edge (w 0) what the patch took
-      const y = Math.min(m + d, underLiftedDeck(x, z)); p[b * W + k] = y; if (Math.abs(y - m) > FIT.eps) moved = true;   // #1272: never through a lifted deck
+      const y = Math.min(m + d, underLiftedDeck(x, z), rampTroughCap(cands, x, z, m)); p[b * W + k] = y; if (Math.abs(y - m) > FIT.eps) moved = true;   // #1272: never through a lifted deck; #1141: never over a rail line's trough
     }
     if (moved) FIT_CELLS.set(key, p);
   }
