@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliAltitude, heliBob, heliLoad, heliChaseFrom, heliChaseStep, chaseHeading, heliChaseSnap } from '../heli.js';
 
 const IDLE = { fwd: 0, yaw: 0, lift: 0, nitro: 0, side: 0 };
-const NO_TOUCH = { l: 0, r: 0, g: 0, b: 0, h: 0 };
+const NO_TOUCH = { x: 0, y: 0, g: 0, b: 0, h: 0 };   // #1091: the game's touch object -- the stick's x/y, ▲ g, ▼ b, handbrake h
 const run = (s, input, secs, ground = 0, floor = ground + HELI.clearance) => { for (let i = 0; i < secs * 60; i++) s = stepHeli(s, input, 1 / 60, ground, floor); return s; };
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 const at = (y, th = 0) => ({ x: 0, z: 0, y, th, v: 0, vy: 0, pitch: 0, roll: 0, assist: null });
@@ -35,10 +35,18 @@ test('heliInput: W/S and arrows fly, A/D and arrows yaw, Space climbs, Shift sin
   assert.deepEqual(heliInput({ ArrowDown: true, ArrowLeft: true, ShiftRight: true }, NO_TOUCH), { fwd: -1, yaw: -1, lift: -1, nitro: 0, side: 0 });
   assert.deepEqual(heliInput({ ArrowUp: true, ArrowRight: true, ShiftLeft: true }, NO_TOUCH), { fwd: 1, yaw: 1, lift: -1, nitro: 0, side: 0 });
   assert.deepEqual(heliInput({ KeyW: true, KeyS: true, KeyA: true, KeyD: true, Space: true, ShiftLeft: true }, NO_TOUCH), IDLE);
-  assert.deepEqual(heliInput({ KeyW: false }, { ...NO_TOUCH, g: 1, l: 1 }), { fwd: 1, yaw: -1, lift: 0, nitro: 0, side: 0 });
-  assert.deepEqual(heliInput({}, { ...NO_TOUCH, b: 1, r: 1 }), { fwd: -1, yaw: 1, lift: 0, nitro: 0, side: 0 });
+  assert.deepEqual(heliInput({}, { ...NO_TOUCH, y: 1, x: -1 }), { fwd: 1, yaw: -1, lift: 0, nitro: 0, side: 0 });      // #1091: stick up-left flies forward, turns left
+  assert.deepEqual(heliInput({}, { ...NO_TOUCH, y: -0.5, x: 0.4 }), { fwd: -0.5, yaw: 0.4, lift: 0, nitro: 0, side: 0 }); // analog
+  assert.deepEqual(heliInput({}, { ...NO_TOUCH, g: 1 }), { fwd: 0, yaw: 0, lift: 1, nitro: 0, side: 0 });              // ▲ climbs
+  assert.deepEqual(heliInput({}, { ...NO_TOUCH, b: 1 }), { fwd: 0, yaw: 0, lift: -1, nitro: 0, side: 0 });             // ▼ sinks
+  assert.deepEqual(heliInput({ KeyD: true, Space: true }, { ...NO_TOUCH, x: 1, g: 1 }), { fwd: 0, yaw: 1, lift: 1, nitro: 0, side: 0 }); // stick and keys clamp each axis
+  assert.deepEqual(heliInput({}, {}), IDLE);                                                                          // a wreck's NO_INPUT: missing touch fields count as 0
   assert.deepEqual(heliInput({ KeyN: true }, NO_TOUCH), { fwd: 1, yaw: 0, lift: 0, nitro: 1, side: 0 });            // N alone flies forward, like gas
   assert.deepEqual(heliInput({ KeyN: true, KeyS: true }, NO_TOUCH), { fwd: 0, yaw: 0, lift: 0, nitro: 1, side: 0 });
+});
+
+test('heliInput_SmallStickForward_ReachesTopSpeed', () => {   // #1091: stepSpeed reads only the sign of fwd -- any deflection past the dead zone is full thrust
+  close(run(at(50), heliInput({}, { y: 0.3 }), 5).v, HELI.top, 1e-6);
 });
 
 test('heliInput: Q slides left, E slides right, both cancel (#762)', () => {
