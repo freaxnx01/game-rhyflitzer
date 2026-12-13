@@ -18,6 +18,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 22:38` Der **Rhy Boxer** trägt jetzt eine flache **Lufthutze** auf der Motorhaube statt eines klobigen Kastens.
+  - en: The **Rhy Boxer** now wears a low **bonnet scoop** instead of a chunky box.
 - `2026-12-13 13:56` In der **Venom** reicht der **Tacho** jetzt bis 1200 km/h, der **Nachbrenner** auf <kbd>N</kbd> ist eine richtige Flamme mit Glut am Düsenrohr, und die Verfolgerkamera bleibt bei Tempo näher am Jet.
   - en: In the **Venom** the **speedometer** now reads to 1200 km/h, the **afterburner** on <kbd>N</kbd> is a real flame with a glow at the jet pipe, and the chase camera stays closer to the jet at speed.
 - `2026-12-13 10:16` In der Tour von **Sisslerfeld morgen** erscheint der Stationstext nach der Ankunft nur noch ein paar Sekunden; danach verweist die Zeile wieder auf die **nächste Station**.
