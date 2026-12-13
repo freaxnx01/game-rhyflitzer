@@ -1,7 +1,7 @@
 // #582: the future mode „Sisslerfeld morgen" -- its tour data and the show rule. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, futureShown, BACHEM } from '../future.js';
+import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from '../future.js';
 import { HOCHRHEIN_COURSES } from '../courses.js';
 import { CABLECAR } from '../cablecar.js';
 
@@ -24,6 +24,16 @@ test('tourDone: a tour whose last station has no ride ends on that checkpoint', 
   const def = { stations: [{ id: 'a' }, { id: 'b' }] };
   assert.equal(tourDone(def, 0, false), false);
   assert.equal(tourDone(def, 1, false), true);
+});
+
+test('tourLegHint (#1751): a station\'s hint shows while its time lasts, then the drive-to line', () => {
+  assert.equal(FUTURE_TOUR.hintS, 10);
+  assert.equal(tourLegHint(0, 0), -1);              // before the first station: drive to station 1
+  assert.equal(tourLegHint(0, 5), -1);
+  assert.equal(tourLegHint(1, FUTURE_TOUR.hintS), 0); // just arrived at station 1: its hint
+  assert.equal(tourLegHint(2, 0.01), 1);
+  assert.equal(tourLegHint(2, 0), -1);              // time up: drive to station 3
+  assert.equal(tourLegHint(2, -0.5), -1);
 });
 
 test('the cable-car station lies on the road a short walk from the waiting cabin (#581)', () => {
