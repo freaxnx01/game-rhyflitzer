@@ -77,6 +77,21 @@ def test_postauto_wheels_turn_and_the_floor_shows_from_inside(server):
 
 
 @needs_data
+def test_postauto_has_seats(server):
+    """#759: every Postauto clones the cached bus scene, so the seats come with it -- same geometry, not rebuilt per clone."""
+    trip = json.loads(TT.read_text(encoding="utf-8"))["trips"][0]
+    with sync_playwright() as p:
+        b, page, errors = open_at(p, server, hhmm(trip["calls"][1][2] + 60))
+        page.wait_for_function("() => window.__mm.postautoSeats().buses.length > 0", timeout=120000)
+        seats = page.evaluate("() => window.__mm.postautoSeats()")
+        b.close()
+    assert seats["cached"], seats
+    for bus in seats["buses"]:
+        assert bus["has"] and bus["geo"] == seats["cached"], (bus, seats["cached"])
+    assert not errors, errors
+
+
+@needs_data
 def test_player_bounces_off_a_standing_postauto(server):
     # a bus that stands at its first stop for the whole spawn window: not one of 143's trips that enter from the map
     # edge (#767), and not a trip a same-line bus takes over at that stop (#763 Umlauf) -- that bus may stand only

@@ -89,3 +89,26 @@ def test_bus_wheels_are_covered_from_inside_the_cabin(server):
         assert h and h[0]["material"] == "Plain_7", (name, h)   # a cover first, not the tyre
     assert flank and [h["material"] for h in flank if h["d"] < flank[0]["d"] + 0.01] == ["Body"], flank
     assert not errors, errors
+
+
+def test_bus_has_seats_inside(server):
+    """#759: rays down onto a front seat, the driver's seat and a rear seat meet Seat first; the aisle and both door spans
+    meet the floor; the flank still shows only Body; seats fit the triangle budget."""
+    down = [0, -1, 0]
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        g = load_bus(page)
+        ray = lambda f: page.evaluate("([f, d]) => window.__mm.carRay(f, d)", [f, down])
+        seats = {k: ray(f) for k, f in {"front": [2.0, 2.2, 0.97], "driver": [4.9, 2.2, -0.75], "rear": [-4.1, 2.2, -0.51]}.items()}
+        free = {k: ray(f) for k, f in {"aisle": [1.25, 2.2, 0], "front door": [5.05, 2.2, 1.0], "middle door": [-0.85, 2.2, 1.0]}.items()}
+        flank = page.evaluate("() => window.__mm.carRay([0, 0.7, 4], [0, 0, -1])")
+        stats = page.evaluate(STATS_JS)
+        b.close()
+    assert "Seat" in g["materials"] and "SeatFrame" in g["materials"], g
+    for name, h in seats.items():
+        assert h and h[0]["material"] == "Seat", (name, h)
+    for name, h in free.items():
+        assert h and h[0]["material"] == "Plain_7" and h[0]["y"] < 0.5, (name, h)
+    assert flank and [h["material"] for h in flank if h["d"] < flank[0]["d"] + 0.01] == ["Body"], flank
+    assert stats["triangles"] <= 45000, stats
+    assert not errors, errors
