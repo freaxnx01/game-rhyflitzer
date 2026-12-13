@@ -9,7 +9,7 @@ import { districtsOfPoints, districtLabel, parseFilter, mergeFilters, passes } f
 
 export { foldText };
 
-export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen'];
+export const GROUP_ORDER = ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Tunnels', 'Strassen'];
 export const MAX_RESULTS = 50;
 const MAX_RANGE_SPAN = 140;   // a house-number range wider than this keeps only its two ends
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
@@ -110,7 +110,7 @@ const narrowness = (addr) => {
 };
 
 /** `alias` is a second spelling that matches as well (a station without its 'Zürich ' prefix); `points` give its Kreis and Quartier. */
-function makeEntry(group, label, ref, { sub = '', alias = '', points = [], districts = null } = {}) {
+export function makeEntry(group, label, ref, { sub = '', alias = '', points = [], districts = null } = {}) {
   const found = districtsOfPoints(points, districts);
   return {
     group, label, sub, ref, keys: keysOf(label), aliasKeys: alias ? keysOf(alias) : null,

@@ -986,6 +986,28 @@ def test_j_stadelhofen_jumps_to_the_road_point_at_the_station(poc_page):
     assert errors == []
 
 
+def test_j_tunnel_jumps_to_a_point_before_the_portal(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("milchbuck")
+    first = poc_page.locator("#jump-list li").first
+    assert "Tunnels" in first.text_content(), first.text_content()
+    label = first.locator("b").text_content()
+    expected = jump_pose_for(poc_page, label)
+    assert expected["group"] == "Tunnels"
+    poc_page.keyboard.press("Enter")
+    assert poc_page.is_hidden("#jump")
+    poc_page.wait_for_function(
+        "(label) => document.getElementById('spot-label').textContent === label", arg=label, timeout=300000
+    )   # the tiles load first
+    state = poc_page.evaluate("window.__poc.state()")
+    moved = state["position"]
+    assert math.hypot(moved["x"] - expected["pose"]["x"], moved["z"] - expected["pose"]["z"]) < 20, (moved, expected)
+    assert state["inTunnel"] is False
+    assert errors == []
+
+
 def test_j_prime_tower_is_reached_across_the_frame(poc_page):
     errors = watch_console_errors(poc_page)
     open_jump_page(poc_page)

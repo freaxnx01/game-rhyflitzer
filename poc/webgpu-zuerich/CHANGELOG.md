@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-12 21:57` Die **Tunnel** stehen in der **Sprungliste** (<kbd>J</kbd>): das Auto steht **vor dem Portal** und schaut in die Röhre.
+  - en: The **tunnels** are in the **jump list** (<kbd>J</kbd>): the car is placed **before the portal**, facing into the tube.
 - `2026-12-12 15:55` Die **Tunnel** der Stadt stehen jetzt gestrichelt auf der **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) — Strassentunnel grau, Bahntunnel dunkel —, und die **Patrouille** meldet eine Strasse oder ein Gleis, das im Tunnel gezeichnet ist.
   - en: The city's **tunnels** now show **dashed on the map** (<kbd>M</kbd>, <kbd>Tab</kbd>) — road tunnels grey, rail tunnels dark — and the **patrol** reports a road or a track that is drawn inside a tunnel.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
