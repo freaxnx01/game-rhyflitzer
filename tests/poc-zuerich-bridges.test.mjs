@@ -199,6 +199,31 @@ test('bridgePieces_openEndInAQuayDip_isPinnedToTheBankTopAndRunsOnToIt', () => {
   assert.equal(index.surfaceAt(-12, 0), null);
 });
 
+// #1790: the Altstetten station ramp. The OSM bridge way stops 34 m before the swissTLM3D structure does, so its measured end
+// hangs over the service road that goes on from it; neither a seat nor a reach finds that road, which stays below the deck.
+test('bridgePieces_endAboveItsGroundRoad_runsDownToTheTerrain', () => {
+  const deck = road({ pts: [[0, 0], [40, 0]], tlm: [[0, 8], [40, 10]] });
+  const lane = { n: '', cls: 'service', w: 4, pts: [[0, 0], [-60, 0]] };
+  const [piece] = bridgePieces([deck, lane], flat(5));
+  assert.equal(piece.runs[0], 30);                     // 3 m gap at 10 %
+  assert.equal(profileAlong(piece, 0), 5);
+  assert.equal(profileAlong(piece, 30), 8);
+});
+
+test('bridgePieces_endWellAboveItsGroundRoad_keepsItsHeight', () => {
+  const deck = road({ pts: [[0, 0], [40, 0]], tlm: [[0, 11], [40, 12]] });
+  const lane = { n: '', cls: 'service', w: 4, pts: [[0, 0], [-60, 0]] };
+  const [piece] = bridgePieces([deck, lane], flat(5));
+  assert.equal(piece.runs[0], 0);
+  assert.equal(profileAlong(piece, 0), 11);
+});
+
+test('bridgePieces_endAboveNoRoadAtAll_keepsItsHeight', () => {
+  const [piece] = bridgePieces([road({ pts: [[0, 0], [40, 0]], tlm: [[0, 8], [40, 10]] })], flat(5));
+  assert.equal(piece.runs[0], 0);
+  assert.equal(profileAlong(piece, 0), 8);
+});
+
 test('bridgePieces_sidewalkBesideARoadDeck_liesAtTheRoadDeckHeight', () => {
   const deck = road({ tlm: [[0, 9], [40, 9.4]] });
   const walk = { n: '', cls: 'footway', w: 3, bridge: true, pts: [[40.5, 6], [0.5, 6]] };

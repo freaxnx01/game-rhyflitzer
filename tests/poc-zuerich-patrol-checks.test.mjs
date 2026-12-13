@@ -151,12 +151,22 @@ test('waterSamples_keepAwayFromTheShore', () => {
   assert.ok(samples.every((s) => s.shore >= 3), 'a sample on the shore line');
 });
 
-test('checkBridgeEnd_schanzengasse_deckEndStandsOverTheStreet', () => {
+test('checkBridgeEnd_frauenklinikstrasse_deckEndStandsUnderTheStreet', () => {
+  const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
+  const end = ends.find((e) => e.piece.road.id === 1471662457 && e.index === 0);
+  const finding = checkBridgeEnd(end);
+  assert.ok(finding && finding.value < -0.5, JSON.stringify(finding));
+  assert.match(finding.text, /Deck/);
+});
+
+// #1790: the Schanzengasse end used to be this file's case for a deck standing over its street (1.3 m). Its street goes on
+// below it, so the end now runs down to the ground along it (descentOn) and the check finds nothing there.
+test('checkBridgeEnd_schanzengasseRunsDownToItsStreet_isNoStep', () => {
   const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
   const end = ends.find((e) => e.piece.road.id === 125860018 && e.index === 0);
+  assert.ok(end, 'the Schanzengasse deck end meets a street');
   const finding = checkBridgeEnd(end);
-  assert.ok(finding && finding.value > 0.5, JSON.stringify(finding));
-  assert.match(finding.text, /Deck/);
+  assert.equal(finding, null, finding && finding.text);
 });
 
 test('checkBridgeEnd_rudolfBrunBruecke_bothEndsMeetTheirBank', () => {

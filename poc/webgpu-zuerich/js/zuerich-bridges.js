@@ -19,6 +19,9 @@ const PIER_MIN_SPAN = 20;     // m: a shorter bridge needs no pier
 const ALONGSIDE_GAP = 4;      // m between the edges of a sidewalk piece and the road deck it runs beside
 const RUN_MAX = 30;           // m: a deck end runs on onto its bank at most this far (the game's approaches: 60 m)
 const RUN_SLACK = 0.3;        // m: the bank counts as reached this close under the deck height
+const DESCENT_GRADE = 0.10;   // the grade an end hanging over its ground road descends at (#1790; the TLM slope at the Altstetten station ramp is 9.3 %)
+const DESCENT_MAX_DROP = 4.0; // m: an end hanging higher than this over its road keeps its height, a descent would be a ramp of its own
+const DESCENT_MAX = 40;       // m: a descent run reaches at most this far along the road
 const TLM_MAX_LIFT = 4.5;     // m: a measured deck end seats on a bank that climbs this far (the game's END_SEAT.maxLift is 3 m for ends without a measured height)
 const DECK_STEP = 1.0;        // m: a road deck's measured profile bent onto a seat never steps more than this between two drawn samples (#1789)
 
@@ -96,6 +99,25 @@ function reachOn(ways, y, terrainAt) {
   return best;
 }
 
+/**
+ * #1790: where a deck end hanging over the road that goes on from it reaches the ground, descending at DESCENT_GRADE along that
+ * road ({ reach, way, y }), or null. The OSM bridge way sometimes stops before the structure does -- at the Altstetten station the
+ * ramp's measured end stands 3.1 m over the service road that carries the last 34 m -- and neither a seat (the bank does not climb)
+ * nor a reach (it never comes up to the deck) finds that road. An end over DESCENT_MAX_DROP keeps its height: that would be a ramp,
+ * not the end of one.
+ */
+function descentOn(ways, y, terrainAt) {
+  let best = null;
+  for (const way of ways) {
+    const hs = terrainAlong(way, terrainAt, DESCENT_MAX);
+    const gap = y - hs[0];
+    if (gap <= RUN_SLACK || gap > DESCENT_MAX_DROP) continue;
+    const reach = Math.min(Math.ceil(gap / DESCENT_GRADE - 1e-9), DESCENT_MAX);   // 3 / 0.1 is 30.000000000000004
+    if (!best || reach < best.reach) best = { reach, way, y: hs[reach] };
+  }
+  return best;
+}
+
 const isJoint = (piece, end, pieces) => pieces.some((other) => other !== piece && endsOf(other.line).some((e) => sameEnd(e, end)));
 const measuredEnd = (piece, endIndex) => profileY(piece.tlm, endIndex === 0 ? 0 : piece.core);
 
@@ -121,8 +143,8 @@ function jointHeight(piece, end, finished) {
 }
 
 // Where a deck end lies and how it meets the bank: its height `y`, and its `run` on along the bank road ({ reach, way, y at the run's
-// far end }) over the quay dip the terrain has there. An end only another bridge piece meets (no road goes on) is a joint: it keeps
-// its height and has no run, as in the game's fillTlmDecks.
+// far end }) over the quay dip the terrain has there, or (#1790) down to the ground where the road stays under the end. An end only
+// another bridge piece meets (no road goes on) is a joint: it keeps its height and has no run, as in the game's fillTlmDecks.
 function endOf(piece, endIndex, ctx) {
   const end = endIndex === 0 ? piece.line[0] : piece.line[piece.line.length - 1];
   const roads = groundWays(end, ctx.groundRoads);
@@ -133,7 +155,8 @@ function endOf(piece, endIndex, ctx) {
   const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt, piece.tlm ? TLM_MAX_LIFT : END_SEAT.maxLift) : null;
   if (seat && seatFits(piece, endIndex, seat.y)) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
   if (known === null) return { y: ctx.terrainAt(...end), run: null };
-  return { y: known, run: reachOn(ways, known, ctx.terrainAt) };
+  const reach = reachOn(ways, known, ctx.terrainAt);
+  return { y: known, run: reach ?? (roads.length ? descentOn(roads, known, ctx.terrainAt) : null) };
 }
 
 // #1789: whether a road deck's measured profile can be bent up onto a seat at height `y` without a drawn step over DECK_STEP in
