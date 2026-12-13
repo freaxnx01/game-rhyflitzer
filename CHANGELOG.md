@@ -20,8 +20,13 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-12 23:42` Im Hauptmenü startet **Zeitreise** jetzt beide Reisen: **1952** (freie Fahrt in Sisseln) und **Zukunft**. In 1952 stehen nur noch die Häuser von **Sisseln**; <kbd>Ctrl</kbd>+<kbd>Y</kbd> wechselt weiterhin.
   - en: **Time travel** in the main menu now starts both trips: **1952** (free driving in Sisseln) and the **Future**. In 1952 only **Sisseln**'s houses stand; <kbd>Ctrl</kbd>+<kbd>Y</kbd> still switches.
+
+- `2026-12-12 22:23` Die **Venom J-1648** fliegt: <kbd>E</kbd> beim Denkmal in Schupfart, mit **Düsenlärm** und **Nachbrenner** auf <kbd>N</kbd>.
+  - en: The **Venom J-1648** flies: <kbd>E</kbd> by the display at Schupfart, with a **jet roar** and an **afterburner** on <kbd>N</kbd>.
+
 - `2026-12-12 21:00` Die **Venom J-1648** steht jetzt in der **Sprungliste** (<kbd>J</kbd>) unter Schupfart, bei den **Sehenswürdigkeiten** und kommt ab und zu als **Checkpoint** in einer zufälligen Strecke vor. In der 1952-Ansicht fehlt sie, wie der Jet selbst.
   - en: The **Venom J-1648** is now in the **jump list** (<kbd>J</kbd>) under Schupfart, among the **sights**, and now and then turns up as a **checkpoint** on a random course. It is not there in the 1952 view, just like the jet itself.
+
 - `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.
   - en: <kbd>J</kbd> in the **plane** now beams you **into the air** above the target: the Super Cub appears about 150 m over it and flies on at once.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
@@ -29,6 +34,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 23:01` In der **Fahrzeugwahl** fallen die leeren grauen **Quadrate** unter «Garage» weg; Du wählst ein Fahrzeug mit den Pfeilen oder über **Alle Fahrzeuge**.
+  - en: The empty grey **squares** under "Garage" in **Choose car** are gone; pick a vehicle with the arrows or through **All vehicles**.
 - `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
   - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the plane is now whole when you **look around**: the **rear fuselage**, fin and tailplane lie behind the seat, the **wing struts** run down to the fuselage, the wing out to its tip, and <kbd>B</kbd> looks back from the seat.
 
@@ -54,6 +61,7 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-11 01:23` In the **steam loco**, <kbd>C</kbd> now cycles five views: chase, cab, **chase near**, **high behind** and **drone** (<kbd>Shift</kbd>+<kbd>C</kbd> backwards). Holding <kbd>B</kbd> works in all of them.
 - `2026-12-12 13:51` **Zürich PoC**: the **Ulmbergtunnel** can be **driven through**, in both directions — the car follows the real tunnel floor from swissTLM3D instead of the hill above it, and the houses on the Ulmberg no longer stop it down there. Every road and rail tunnel of the city now comes from data, with its **portals** marked.
 - `2026-12-12 13:46` Hold <kbd>N</kbd> in the **Super Cub** for a short **nitro boost**: about 1.5x thrust, a blue **flame** at the exhaust and a louder engine, out of the plane's own **tank** that is full when you board and shows in the HUD. The car's tank stays as you left it.
 - `2026-12-11 22:52` The **Super Cub** now lands and takes off on **every road**: a motorway carriageway is easy, a narrow lane wants its centreline and your nose straight along it. Buses, bridge rails and lamps **damage** the plane like the car instead of ending the flight, and the damage bar shows it while you fly.

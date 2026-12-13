@@ -71,6 +71,17 @@ test('stepPlane: bank-to-turn at g·tan(roll)/v', () => {
   close(s.th, 9.81 * Math.tan(0.5) / 30 * DT, 1e-6);
 });
 
+// #1946: the jet turns as tightly as it would at yawV, so a 175 m/s fighter does not need half the world for a circle
+test('stepPlane: a cfg with yawV clamps the turn speed, a cfg without it turns at true physics', () => {
+  const fast = stepPlane(air({ v: 150, roll: 0.6 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0, { ...PLANE, yawV: 60 });
+  close(fast.th, 9.81 * Math.tan(0.6) / 60 * DT, 1e-9);
+  const cub = stepPlane(air({ v: 150, roll: 0.6 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0);
+  close(cub.th, 9.81 * Math.tan(0.6) / 150 * DT, 1e-9);
+  // below vStall both clamp to vStall, whatever yawV says
+  const slow = stepPlane(air({ v: 5, roll: 0.3 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0, { ...PLANE, yawV: 60 });
+  close(slow.th, 9.81 * Math.tan(0.3) / PLANE.vStall * DT, 1e-9);
+});
+
 test('stepPlane: with no input, roll and pitch ease back towards level and trim', () => {
   const s0 = air({ roll: 0.5, pitch: 0.3 });
   const s = run(s0, { throttle: 0, bank: 0, pitch: 0 }, 1);

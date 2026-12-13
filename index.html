@@ -596,9 +596,6 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 .cs-swatches button[aria-pressed=true]{border:5px solid var(--cream);box-shadow:0 0 0 3px var(--sun),4px 4px 0 var(--ink)}
 .cs-swatches button:disabled{cursor:default;opacity:.4}
 .cs-garage{margin-top:auto;display:flex;flex-direction:column;gap:6px}
-.cs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
-.cs-tiles button{height:44px;cursor:pointer;padding:0;background:#4a515e;border:3px solid #8d96a3}
-.cs-tiles button[aria-pressed=true]{background:var(--sun);border-color:var(--cream)}
 /* #626: the garage gallery takes the turntable's and the info panel's place */
 .cs-more{padding:0;background:none;border:none;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--sun);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 #carsel.cs-gallery-on{background:rgba(10,8,20,.72)}#carsel.cs-gallery-on #csstage,#carsel.cs-gallery-on .cs-info{display:none}
@@ -611,7 +608,7 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 .cs-chips{grid-column:1/-1;position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 8px;background:rgba(10,8,20,.92)}.cs-chips button{min-height:36px;padding:0 12px;font:inherit;font-size:14px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--cream);background:none;border:2px solid #8d96a3;cursor:pointer}.cs-chips b{color:var(--steel-l)}.cs-chips button[aria-pressed=true]{color:var(--ink);background:var(--sun);border-color:var(--sun)}.cs-chips button[aria-pressed=true] b{color:var(--ink)}
 .cs-thumb:focus-visible,.cs-more:focus-visible,.cs-chips button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .cs-foot{margin:0 -24px;padding:16px 24px calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;gap:12px;background:linear-gradient(#66707e,#3a404b 40%,#23272f);border-top:5px solid #9ea7b3}
-.cs-arrow:focus-visible,.cs-swatches button:focus-visible,.cs-tiles button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.cs-arrow:focus-visible,.cs-swatches button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{display:none}   /* the speedo, clock and steering buttons mean nothing while choosing a car */
 @media (max-width:700px){#carsel{padding:12px 16px 0;gap:12px}.cs-body{flex-direction:column;flex:none}#csstage{flex:0 0 38vh;min-height:200px}.cs-info{overflow:visible}.cs-stat{grid-template-columns:minmax(0,1fr) 36px;gap:4px 10px}.cs-stat .cs-label{grid-column:1/-1}.cs-swatches button{height:44px}#carsel .cs-foot{position:sticky;bottom:0;margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}.cs-foot .btn{flex:1;padding:0 10px;font-size:22px}.cs-gallery{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));overflow:visible}.cs-more,.cs-chips button{min-height:44px}.cs-tname{font-size:17px}}
 @media (prefers-reduced-motion:reduce){#arrow,#navarrow,#tl,#gear .plate,#watername,#roadname,#autoline,#prompt,#best,#keybar{transition:none}}
@@ -696,7 +693,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyEnter">on foot, at a glowing door: enter</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyHop">Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyTimetable">at a PostAuto stop's board: the timetable (on foot or in the car)</span>
-      <kbd data-cmd="none">W · N · S · Q · E · H · A · D</kbd><span data-i18n="keyTrain">in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view, R back to the station, A · D turn on the turntable</span>
+      <kbd data-cmd="none">W · N · S · Q · E · H · A · D</kbd><span data-i18n="keyTrain">in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyLeave">inside a building: straight out, in front of the entrance</span>
       <kbd data-cmd="none">0-9 · D</kbd><span data-i18n="keyLift">in the lift: 0-9 pick the floor (0 = ground floor), D the roof</span>
       <kbd data-cmd="KeyU">U</kbd><span data-i18n="keyPontoon">pontoon bridge: build · remove (at the Rhine bank)</span>
@@ -1090,7 +1087,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <div id="csstats" class="cs-stats"></div>
       <div><div class="cs-label cs-split"><span data-i18n="paintLabel">Paint</span><span id="cspaintname"></span></div><div id="cspaints" class="cs-swatches"></div></div>
       <div id="cschairrow" hidden><div class="cs-label" id="cschairlabel"><span data-i18n="chairLabel">Armchair on the roof</span></div><button id="cschair" class="sw" type="button" role="switch" aria-checked="false" aria-labelledby="cschairlabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button></div>
-      <div class="cs-garage"><div class="cs-label cs-split"><span id="csgaragelabel"></span><button id="csgallerybtn" class="cs-more" type="button" data-i18n="galleryShow">All vehicles</button></div><div id="csgarage" class="cs-tiles"></div></div>
+      <div class="cs-garage"><div class="cs-label cs-split"><span id="csgaragelabel"></span><button id="csgallerybtn" class="cs-more" type="button" data-i18n="galleryShow">All vehicles</button></div></div>
     </div>
   </div>
   <div class="cs-foot"><button id="csback" class="btn" type="button" data-i18n="carselBack">‹ Back</button><button id="csrace" class="btn primary" type="button" data-i18n="carselRace">Race! ›</button></div>

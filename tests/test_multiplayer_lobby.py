@@ -113,10 +113,10 @@ def test_two_pages_meet_in_one_lobby(pair):
     guest.wait_for_function("() => window.__mm.net().lobby.cls === 'D'", timeout=T)
     guest.click("#mppick")
     guest.wait_for_function("() => !document.querySelector('#carsel').hidden && window.__mm.carsel().open", timeout=T)
-    offered = guest.evaluate("() => [...document.querySelectorAll('#csgarage button')].map(b => b.dataset.id)")
+    guest.click("#csgallerybtn")   # the gallery prints each tile's class, so the filter is readable
+    offered = guest.evaluate("() => [...document.querySelectorAll('#csgallery .cs-thumb')].map(b => b.dataset.id)")
     total = guest.evaluate("() => Object.keys(window.__mm.vehicles()).length")
     assert 0 < len(offered) < total, (offered, total)
-    guest.click("#csgallerybtn")   # the gallery prints each tile's class, so the filter is readable
     tiles = guest.evaluate("() => [...document.querySelectorAll('#csgallery .cs-thumb .cs-tclass')].map(e => e.textContent)")
     assert len(tiles) == len(offered) and all(t.endswith("Class D") for t in tiles), tiles
     guest.keyboard.press("Escape")   # back out of the gallery, stay in the picker

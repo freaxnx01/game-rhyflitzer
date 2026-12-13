@@ -31,6 +31,21 @@ because the cable car must stay the last station (`endsOnArrival`). Decision in 
 3. **Station on A's deck, over the water.** The player would have to U-turn on a bridge, and the station marker is
    placed at `groundH(x, z)` (`game.js` `stepTour`), which may read the river bed under the deck. Rejected.
 
+## Order and the bus-only crossing (settled 2026-12-13)
+
+The tester was unsure where in the order the crossing belongs; only "cable car last" was fixed. Decision: **after
+Bachem, before the cable car**, because
+- the route then reads as one loop: tour start (#1750: Smile-Kreisel, 1265/-121) -> Südspange straight (≈ 4 km north
+  of it) -> Bachem -> back south to the bridge (≈ 905 m) -> cable car (≈ 321 m). The bridge is the natural stop on the
+  way back to the cable car's valley station;
+- first or second place would put the station within ≈ 140 m of the new start (#1750) or send the player back and
+  forth across the plant area;
+- the hint then follows the Bachem hint (plans for the area) with the infrastructure that serves it.
+
+Crossing B (Stein–Bad Säckingen, `busOnly: true`, `rheinquerung.js:25`) gets **no station of its own**: the car may
+only take it as a forbidden shortcut, and the tour is driven by car. It is named in the bridge's hint, so the player
+learns about it without a detour.
+
 ## Design
 
 - `future.js` `TOUR_DEFS.hochrhein.stations`: insert

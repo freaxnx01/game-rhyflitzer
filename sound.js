@@ -9,6 +9,12 @@ export const ROTOR = { rate: 5.5, ratePerKmh: 0.012, gain: 1.2, cutoff: 260, hov
 // with a wind rush downhill. climbDead..climbFull (m/s) is the vertical-speed ramp, vyTau the smoothing of the speed itself.
 export const PROP = { f0Idle: 70, f0PerThrottle: 40, beatIdle: 18, beatPerThrottle: 16, gainIdle: 0.05, gainPerThrottle: 0.07, cutoff: 900, wash: 0.02, boostGain: 1.6, boostF0: 12,
   climbDead: 0.5, climbFull: 8, climbPitch: 0.12, climbGain: 0.25, sinkPitch: 0.18, sinkWash: 0.06, washCut: 500, sinkWashCut: 1400, vyTau: 0.4 };
+// #1946: the Venom's jet voice -- a turbine whine (two detuned oscillators through a band-pass), a roar (noise through a
+// low-pass) and an afterburner rumble (noise low-passed hard). The whine and the roar follow the throttle with the
+// spool-up lag, the rumble lights within rumbleSpool. The burner multiplies the roar's gain and opens its filter.
+export const JET_SOUND = { whineIdle: 900, whinePerThrottle: 1500, whineGain: 0.015, whineGainPerThrottle: 0.03,
+  roarCut: 350, roarCutPerThrottle: 1100, roarGain: 0.05, roarGainPerThrottle: 0.12, burnGain: 1.8, burnCut: 500,
+  rumbleGain: 0.12, rumbleCut: 140, spool: 1.2, rumbleSpool: 0.15 };
 // #462: the steam loco's whistle, two bright tones through playHorn
 export const WHISTLE = { notes: [622, 740], dur: 1.4, gain: 0.2, band: 1600, wave: 'sawtooth' };
 
@@ -94,12 +100,26 @@ export function rotorMix(input) {
 
 // #1678: what the prop voice plays for a plane state: droning f0 (Hz), the propeller beat (Hz) and the level, all rising with the throttle
 export function propMix(input) {
-  if (!input.plane || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff, wash: PROP.wash, washCut: PROP.washCut };
+  if (!input.plane || input.jet || input.dead) return { f0: PROP.f0Idle, beat: PROP.beatIdle, gain: 0, cutoff: PROP.cutoff, wash: PROP.wash, washCut: PROP.washCut };   // #1946: the Venom has no propeller
   const th = clamp(input.throttle ?? 0, 0, 1), boost = !!input.boost;   // #1867: the nitro boost on top of the throttle curve
   const v = climbVoice(input.planeVy ?? 0), sink = (v.wash - PROP.wash) / PROP.sinkWash;   // #1889: the climb bends the throttle curve, it does not replace it
   return { f0: (PROP.f0Idle + PROP.f0PerThrottle * th + (boost ? PROP.boostF0 : 0)) * v.pitch, beat: PROP.beatIdle + PROP.beatPerThrottle * th,
     gain: (PROP.gainIdle + PROP.gainPerThrottle * th) * (boost ? PROP.boostGain : 1) * v.gain, cutoff: PROP.cutoff,
     wash: v.wash, washCut: PROP.washCut + (PROP.sinkWashCut - PROP.washCut) * sink };
+}
+
+// #1946: what the jet voice plays for a plane state: the turbine's pitch and level, the roar's filter and level, and the
+// afterburner rumble, which is there only while the burner runs
+export function jetMix(input) {
+  if (!input.jet || input.dead) return { whineF: JET_SOUND.whineIdle, whineGain: 0, roarCut: JET_SOUND.roarCut, roarGain: 0, rumbleGain: 0 };
+  const th = clamp(input.throttle ?? 0, 0, 1), burn = !!input.boost;
+  return {
+    whineF: JET_SOUND.whineIdle + JET_SOUND.whinePerThrottle * th,
+    whineGain: JET_SOUND.whineGain + JET_SOUND.whineGainPerThrottle * th,
+    roarCut: JET_SOUND.roarCut + JET_SOUND.roarCutPerThrottle * th + (burn ? JET_SOUND.burnCut : 0),
+    roarGain: (JET_SOUND.roarGain + JET_SOUND.roarGainPerThrottle * th) * (burn ? JET_SOUND.burnGain : 1),
+    rumbleGain: burn ? JET_SOUND.rumbleGain : 0,
+  };
 }
 
 // #1889: the heard vertical speed, eased toward the plane's own vy over PROP.vyTau so the tone does not jitter frame to frame
@@ -192,6 +212,35 @@ export function applyProp(n, mix, t) {
   n.low.frequency.setTargetAtTime(mix.f0, t, 0.25); n.high.frequency.setTargetAtTime(mix.f0 * 2, t, 0.25);
   n.lfo.frequency.setTargetAtTime(mix.beat, t, 0.25); n.f.frequency.setTargetAtTime(mix.cutoff, t, 0.2); n.out.gain.setTargetAtTime(mix.gain, t, 0.3);
   n.wash.gain.setTargetAtTime(mix.wash, t, 0.3); n.washFilter.frequency.setTargetAtTime(mix.washCut, t, 0.3);   // #1889: the wind rush of a dive
+}
+
+// #1946 jet voice: the whine as a sawtooth and a slightly detuned triangle through a narrow band-pass, the roar and the
+// afterburner rumble each as their own looped noise through a low-pass. Three layers, each with its own gain into out.
+export function buildJet(ac, dest) {
+  const out = ac.createGain(); out.gain.value = 1; out.connect(dest);
+  const noise = noiseBuffer(ac, 2);
+  const layer = (filterType, cutoff) => {
+    const source = ac.createBufferSource(); source.buffer = noise; source.loop = true;
+    const filter = ac.createBiquadFilter(); filter.type = filterType; filter.frequency.value = cutoff;
+    const gain = ac.createGain(); gain.gain.value = 0;
+    source.connect(filter); filter.connect(gain); gain.connect(out); source.start();
+    return { filter, gain };
+  };
+  const low = ac.createOscillator(), high = ac.createOscillator();
+  low.type = 'sawtooth'; high.type = 'triangle'; high.detune.value = 9;
+  const band = ac.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = JET_SOUND.whineIdle; band.Q.value = 2;
+  const whine = ac.createGain(); whine.gain.value = 0;
+  low.connect(band); high.connect(band); band.connect(whine); whine.connect(out);
+  low.start(); high.start();
+  const roar = layer('lowpass', JET_SOUND.roarCut), rumble = layer('lowpass', JET_SOUND.rumbleCut);
+  return { low, high, band, whine, roarFilter: roar.filter, roar: roar.gain, rumble: rumble.gain, out };
+}
+
+export function applyJet(n, mix, t) {
+  for (const osc of [n.low, n.high]) osc.frequency.setTargetAtTime(mix.whineF, t, JET_SOUND.spool);
+  n.band.frequency.setTargetAtTime(mix.whineF, t, JET_SOUND.spool); n.whine.gain.setTargetAtTime(mix.whineGain, t, JET_SOUND.spool);
+  n.roarFilter.frequency.setTargetAtTime(mix.roarCut, t, JET_SOUND.spool); n.roar.gain.setTargetAtTime(mix.roarGain, t, JET_SOUND.spool);
+  n.rumble.gain.setTargetAtTime(mix.rumbleGain, t, JET_SOUND.rumbleSpool);   // the burner lights far faster than the turbine spools
 }
 
 // the horn: each note a detuned pair through one bandpass, held at full level for dur (no decay), short attack and release

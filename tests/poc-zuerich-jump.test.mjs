@@ -46,9 +46,9 @@ test('LANDMARKS_everyOneIsABuildingOfTheSliceWithItsAddress', () => {
   ]);
 });
 
-test('buildIndex_withoutStations_hasTheOtherFourGroupsInOrder', () => {
+test('buildIndex_withoutStationsOrTunnels_hasTheOtherThreeGroupsInOrder', () => {
   const groups = [...new Set(index.entries.map((e) => e.group))];
-  assert.deepEqual(groups, GROUP_ORDER.filter((g) => g !== 'Bahnhöfe'));
+  assert.deepEqual(groups, GROUP_ORDER.filter((g) => g !== 'Bahnhöfe' && g !== 'Tunnels'));
   assert.equal(index.entries.filter((e) => e.group === 'Orte').length, 4);
   assert.equal(index.entries.filter((e) => e.group === 'Wahrzeichen').length, LANDMARKS.length);
 });
@@ -175,7 +175,7 @@ const stationIndex = buildIndex(world, stationsFile.stations);
 const station = (name) => stationIndex.entries.find((e) => e.group === 'Bahnhöfe' && e.label === name);
 
 test('GROUP_ORDER_bahnhoefeComeAfterWahrzeichen_noAddresses', () => {
-  assert.deepEqual(GROUP_ORDER, ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Strassen']);
+  assert.deepEqual(GROUP_ORDER, ['Orte', 'Wahrzeichen', 'Bahnhöfe', 'Tunnels', 'Strassen']);
 });
 
 test('buildIndex_stationsMissing_hasNoBahnhoefeGroup', () => {

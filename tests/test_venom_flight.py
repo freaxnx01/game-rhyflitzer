@@ -1,0 +1,154 @@
+"""#1946: the Venom J-1648 flies. E by the display mount at Schupfart boards a flying twin on the strip's east end (the
+display one keeps its mount), W takes it off, full throttle runs past 150 m/s, N lights the afterburner, the jet voice
+plays instead of the Cub's prop, and E stopped on the ground gets back out into the parked car -- after which E by the
+Cub's own stand still boards the Cub. Real world file (the airfield is in it), terrain blocked like test_plane.
+Slow (Playwright): run in the foreground."""
+import json
+import math
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+from test_carselect import ARGS, MMH_ROUTE, wait_frames
+
+WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
+VENOM_AT = (-1020.0, 4700.0)
+CUB_STAND = (-1112.0, 4676.0)
+RUNWAY_A, RUNWAY_B = (-1523.8, 4700.6), (-1014.3, 4556.7)
+needs_world = pytest.mark.skipif(
+    not WORLD.exists() or "flugplatzSchupfart" not in json.loads(WORLD.read_text(encoding="utf-8"))["anchors"]["landmarks"],
+    reason="world without the Schupfart airfield (#47)")
+
+
+def open_page(p, server):
+    """The real world with the airfield in it, autoplay allowed so the SFX voices exist and __mm.audio() reports a mix."""
+    b = p.chromium.launch(args=ARGS + ["--autoplay-policy=no-user-gesture-required"])
+    ctx = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.goto(f"{server}/index.html?advent=0")
+    page.wait_for_function("() => window.__mm && window.__mm.sim && window.__mm.venom && document.querySelector('#worldstatus')?.textContent", timeout=240000)
+    page.click("#startbtn", timeout=180000)
+    page.wait_for_function("() => window.__mm.audio().ctx === 'running'", timeout=60000)
+    wait_frames(page)
+    return b, page, errors
+
+
+def plane(page):
+    return page.evaluate("() => window.__mm.plane()")
+
+
+def plane_sim(page, secs, hold=()):
+    return page.evaluate("([s, h]) => window.__mm.planeSim(s, h)", [secs, list(hold)])
+
+
+def plane_pose(page, **pose):
+    return page.evaluate("(p) => window.__mm.planePose(p)", pose)
+
+
+def audio(page, hold=(), frames=4):
+    """The SFX mix after a few real frames with `hold` pressed -- planeSim does not run the sound loop."""
+    for k in hold:
+        page.keyboard.down(k)
+    wait_frames(page, frames)
+    state = page.evaluate("() => window.__mm.audio()")
+    for k in hold:
+        page.keyboard.up(k)
+    return state
+
+
+def sim_with_nitro(page, secs):
+    """planeSim with W and N held, and the nitro state read in the same JS turn -- planeSim clears the keys when it returns."""
+    return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['KeyW', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
+
+
+CAM_STEP = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
+
+
+def board_at(page, x, z):
+    page.evaluate("([x, z]) => window.__mm.place(x, z, Math.PI / 2)", [x, z])
+    wait_frames(page, 2)
+    action = page.evaluate("() => window.__mm.keybar().action")
+    page.keyboard.press("KeyE")
+    wait_frames(page, 2)
+    return action
+
+
+@needs_world
+def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+
+        # E in the car 12 m off the mount boards the flying twin; the display Venom never leaves its stand
+        action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        boarded = plane(page)
+        display = page.evaluate("() => window.__mm.venom()")
+
+        # C cycles the five views; the seat view hides the exterior, so the jet draws nothing of itself
+        views = []
+        for _ in range(5):
+            page.evaluate(CAM_STEP, 2)
+            views.append({k: plane(page)[k] for k in ("view", "cockpit", "drawCalls")})
+            page.keyboard.press("KeyC")
+        page.evaluate(CAM_STEP, 2)
+        back_to_chase = plane(page)["view"]
+
+        # W and Space take it off the strip
+        off = plane_sim(page, 10, ["KeyW", "Space"])
+
+        # full throttle in level flight runs past 150 m/s
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
+        fast = plane_sim(page, 40, ["KeyW"])
+
+        # the jet voice plays and the prop voice is silent; N multiplies the roar and lights the flame
+        dry = audio(page, ["KeyW"])
+        burn = audio(page, ["KeyW", "KeyN"])
+        lit = sim_with_nitro(page, 1)
+        endured = sim_with_nitro(page, 10)
+
+        # E stopped on its runway stand gets out into the parked car
+        stand = boarded["stand"]
+        plane_pose(page, x=stand["x"], z=stand["z"], th=boarded["th"], agl=0, v=0, throttle=0)
+        page.keyboard.press("KeyE")
+        wait_frames(page, 2)
+        out = plane(page)
+
+        # and the next E by the Cub's own stand still boards the Cub, which drones instead of roaring
+        cub_action = board_at(page, *CUB_STAND)
+        cub = plane(page)
+        cub_voice = audio(page, ["KeyW"])
+        b.close()
+
+    assert action == "board", action
+    assert boarded["on"] and boarded["kind"] == "venom" and boarded["ground"], boarded
+    assert display["visible"] and display["solidsOff"] == 0, display
+    nose = math.atan2(RUNWAY_A[1] - RUNWAY_B[1], RUNWAY_A[0] - RUNWAY_B[0])
+    assert abs(math.atan2(math.sin(boarded["th"] - nose), math.cos(boarded["th"] - nose))) < 1e-6, boarded["th"]
+    assert math.hypot(boarded["x"] - RUNWAY_B[0], boarded["z"] - RUNWAY_B[1]) < 40, boarded
+
+    assert [v["view"] for v in views] == ["chase", "near", "cockpit", "drone", "side"], views
+    assert views[2]["cockpit"] and views[2]["drawCalls"] == 0, views[2]
+    assert views[0]["drawCalls"] == 2 and views[3]["drawCalls"] == 2, views
+    assert back_to_chase == "chase", back_to_chase
+
+    assert off["ground"] is False, off
+    assert fast["v"] > 150, fast
+
+    assert dry["jet"]["whineGain"] + dry["jet"]["roarGain"] > 0, dry["jet"]
+    assert dry["prop"]["gain"] == 0, dry["prop"]
+    assert burn["jet"]["roarGain"] >= 1.5 * dry["jet"]["roarGain"], (burn["jet"], dry["jet"])
+    assert burn["jet"]["rumbleGain"] > 0, burn["jet"]
+    assert lit["nitro"]["boost"] and lit["nitro"]["flame"], lit["nitro"]
+    assert endured["plane"]["on"], endured["plane"]
+    assert endured["nitro"]["boost"] and endured["nitro"]["flame"], endured["nitro"]
+
+    assert out["on"] is False and out["kind"] == "cub", out
+    assert out["groups"]["venom"] is False, out["groups"]
+    assert cub_action == "board", cub_action
+    assert cub["on"] and cub["kind"] == "cub", cub
+    assert cub_voice["prop"]["gain"] > 0, cub_voice["prop"]
+    assert cub_voice["jet"]["whineGain"] == 0 and cub_voice["jet"]["roarGain"] == 0, cub_voice["jet"]
+    assert not errors, errors

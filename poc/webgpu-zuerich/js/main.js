@@ -23,6 +23,7 @@ import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js
 import { createMaps } from './zuerich-map.js';
 import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
 import { frontPose, indexFromJumpData } from './zuerich-jump.js';
+import { tunnelEntries } from './zuerich-jump-tunnels.js';
 import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
@@ -453,6 +454,7 @@ async function initApp() {
   function loadJumpIndex() {
     jumpLoading ??= fetchOk(`${DATA_URL}jump.json`).then((response) => response.json()).then((data) => {
       jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...data });
+      jumpIndex.entries.push(...tunnelEntries(tunnels, jumpIndex.districts));
       return jumpIndex;
     }).catch((error) => {
       jumpLoading = null;

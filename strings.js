@@ -154,6 +154,9 @@ const en = {
   camSide: 'Side',
   camTrainChase: 'behind the train',
   camTrainCab: 'driver\'s cab',
+  camTrainNear: 'chase near',
+  camTrainHigh: 'high behind',
+  camTrainDrone: 'drone',
   cpToast: (number, name) => `Checkpoint ${number}/5<br>${small(name)}`,
   // ---- surprise hunt (#108) ----
   hunt: 'Surprise hunt',
@@ -336,6 +339,9 @@ const en = {
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
   planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  // #1946: the Venom J-1648 on its display mount -- the jet
+  jetPrompt: 'E: fly the Venom',
+  jetIn: 'W opens the throttle, Space lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   planeHard: 'Hard landing!',
@@ -360,7 +366,7 @@ const en = {
   chipEnterable: 'Enterable',
   enterableSoon: 'soon',
   keyEnter: 'on foot, at a glowing door: enter',
-  keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view, R back to the station, A · D turn on the turntable',
+  keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable',
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
@@ -1241,6 +1247,9 @@ const de = {
   camSide: 'Seite',
   camTrainChase: 'hinter dem Zug',
   camTrainCab: 'Führerstand',
+  camTrainNear: 'Verfolger nah',
+  camTrainHigh: 'von hinten oben',
+  camTrainDrone: 'Drohne',
   cpToast: (number, name) => `Checkpoint ${number}/5<br>${small(name)}`,
   // ---- Überraschungsjagd (#108) ----
   hunt: 'Überraschungsjagd',
@@ -1423,6 +1432,9 @@ const de = {
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
   planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
+  jetPrompt: 'E: in die Venom steigen',
+  jetIn: 'W gibt Schub, Leertaste hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   planeHard: 'Harte Landung!',
@@ -1447,7 +1459,7 @@ const de = {
   chipEnterable: 'Begehbar',
   enterableSoon: 'bald',
   keyEnter: 'zu Fuss, an einer leuchtenden Tür: betreten',
-  keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht, R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
+  keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht (Shift: rückwärts), R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
