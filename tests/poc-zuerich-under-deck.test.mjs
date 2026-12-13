@@ -9,6 +9,7 @@ import { TRACK } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
+import { patchTiles } from '../poc/webgpu-zuerich/tools/under-deck-tiles.mjs';
 
 const ring = [[0, 0], [10, 0], [10, 8], [0, 8]];
 const house = { id: 1, h: 12.5, rh: 3.6, roof: 'gable', rect: [5, 4, 10, 8, 0], ring };
@@ -75,6 +76,16 @@ test('checkedInTiles_buildingsUnderBridgeDeck_flatAndMeetTheDeck', () => {
     }
   }
   assert.ok(checked >= 45, `${checked} buildings found with ${MIN_DECK_SAMPLES}+ deck samples`);
+});
+
+test('patchTiles_secondRun_changesNothing', () => {
+  const tiles = new Map(['5_1', '5_2', '6_1'].map((id) => [id, readTile(id)]));
+  patchTiles(tiles);
+  const before = new Map([...tiles].map(([id, tile]) => [id, JSON.stringify(tile.json.buildings)]));
+  const { changed, dropped } = patchTiles(tiles);
+  assert.deepEqual(dropped, []);
+  for (const id of changed) assert.fail(`building ${id} changed again on the second run`);
+  for (const [id, tile] of tiles) assert.equal(JSON.stringify(tile.json.buildings), before.get(id), `tile ${id}`);
 });
 
 test('checkedInTiles_viaduktstrasse25_flatAt13_4', () => {
