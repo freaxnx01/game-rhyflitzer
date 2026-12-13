@@ -3,6 +3,8 @@
 // floor of a portal's cutting, and how much of a polyline runs in one. Pure: no three.js, no DOM, so node --test can load it.
 // #1940: the index also takes the baked portals (data/portals.json, zuerich-portals.js) -- without them every end stands in the open
 // and the whole-slice page behaves as it did.
+// #1984: a road tube running under a street keeps the street over it (KEEP) and is drawn with a lower ceiling (ceilingAt) instead
+// of having a slot cut down to it, and an end that runs into another tube is a join, not a mouth (withJoins).
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
 import { toLocal } from './zuerich-portals.js';
