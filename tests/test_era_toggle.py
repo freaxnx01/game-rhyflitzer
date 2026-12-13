@@ -172,6 +172,56 @@ def test_hidden_buildings_leave_map_plates_and_jumps(server):
     assert page.errors == []
 
 
+BLOCK_RAY = [1860.0, -365.5, 1899.7, -365.5]   # #1961: from west of the Winkelackerstrasse block (OSM 171822637) onto its wall
+SISSELN_EAST = [1872.7, -289.6]                # the playtest spot of #1961: only modern houses within the 60 m label radius
+SISSELN_OLD = [1625.4, -458.6]                 # old houses that still stand in 1952, with modern ones among them
+
+
+def height_ids(page):
+    return [h["id"] for h in page.evaluate("() => window.__mm.debug().heights")]
+
+
+def place_at(page, spot):
+    page.evaluate("([x, z]) => window.__mm.place(x, z)", spot)
+
+
+@needs_world
+def test_1952_hides_the_winkelacker_block_and_the_labels_of_gone_buildings(server):
+    """#1961: a post-war block the GWR register dates before 1919, and the height labels of the houses hidden around it."""
+    modern = {b["id"] for b in json.loads(WORLD.read_text(encoding="utf-8"))["buildings"] if b.get("modern")}
+    role = f"() => window.__mm.wallRoleAt({', '.join(str(v) for v in BLOCK_RAY)})"
+    with sync_playwright() as p:
+        b, page = open_game(p, server, "?debug")
+        role0 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        page.wait_for_function("() => window.__mm.debug().heights.length > 0", timeout=60000)
+        ids0 = height_ids(page)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        role1 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        page.wait_for_function("(ids) => window.__mm.debug().heights.every(h => !ids.includes(h.id))", arg=ids0, timeout=60000)
+        ids1 = height_ids(page)
+        place_at(page, SISSELN_OLD)
+        page.wait_for_function("() => window.__mm.debug().heights.length > 0", timeout=60000)
+        ids_old = height_ids(page)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        place_at(page, SISSELN_EAST)
+        page.wait_for_function("(ids) => ids.every(id => window.__mm.debug().heights.some(h => h.id === id))", arg=ids0, timeout=60000)
+        ids2 = height_ids(page)
+        role2 = page.evaluate(role)
+        b.close()
+    assert 171822637 in modern, "the world file does not flag the Winkelackerstrasse block as modern"
+    assert role0 == "hall" and role2 == "hall", (role0, role2)   # the block stands in today's view, before and after the layer
+    assert role1 is None, role1                                  # and is gone in 1952
+    assert [i for i in ids0 if i in modern], ids0                # today the labels of modern houses show
+    assert [i for i in ids1 if i in modern] == [], ids1          # in 1952 none of them does
+    assert ids_old and [i for i in ids_old if i in modern] == [], ids_old   # the houses still standing keep theirs
+    assert set(ids2) == set(ids0), (ids0, ids2)
+    assert page.errors == []
+
+
 @needs_world
 def test_about_names_the_gwr(server):
     with sync_playwright() as p:
