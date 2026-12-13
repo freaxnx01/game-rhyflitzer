@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 18:51` Neues Auto **Rhy Pony**, ein **gelbes Cabrio** der Sechziger mit offenem Verdeck und Sitzbank: ein gemütlicher V8 vorn, 185 km/h, vier Gänge, Trommelbremsen. Ab Werk sonnengelb, lackierbar in jeder Farbe. 3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Pony**, a **yellow** sixties **convertible** with the roof down and bench seats: a lazy V8 up front, 185 km/h, four gears, drum brakes. Sunflower yellow from the factory, paintable in any colour. 3D model „1965 Ford Mustang Convertible" by kristian123 (Sketchfab), CC BY 4.0.
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
   - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
 
