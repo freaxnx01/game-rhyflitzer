@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { GEMEINDEN, GEMEINDEN_DE, LANDMARK_INFO, GEMEINDEN_EHRENDINGEN, LANDMARK_INFO_EHRENDINGEN, chipRows, foldText, landmarkEntries, filterLandmarks, gemeindenOf, faceToward, rampApproach, rampPosts } from '../landmarks.js';
 import { depotStart } from '../depot.js';   // #1301: the landmark's jump target and depotStart stay one
+import { VENOM } from '../venom.js';
+import { eraShown } from '../timelayer.js';
 
 const ANCHORS = { muenster: { x: -1331, z: -172.7 }, smileKreisel: { x: 1270, z: -148 } };
 const BUILDINGS = [{ id: '171822634', ring: [[0, 0], [10, 0], [10, 20], [0, 20]] }];
@@ -69,7 +71,7 @@ const BUILDINGS_46 = [
 ];
 
 test('LANDMARK_INFO holds the 14 landmarks of #41, the 9 of #46, the LANDI tower of #81, the Südspange of #125, the Bergsee of #94 and the hideout of #102 and the food truck of #103 and Flugplatz Schupfart of #47 and the Rhine wrecks of #215 and the Neues Schulhaus and the Volg of #507 and the vehicle depot of #553 and the Straussenfarm of #846 and the Advent tree of #1422 and the A3 bridge, the Fridolinskapelle and the Rhine bank of #1417', () => {
-  assert.equal(LANDMARK_INFO.length, 51);
+  assert.equal(LANDMARK_INFO.length, 52);
   for (const l of LANDMARK_INFO) {
     assert.ok(GEMEINDEN.includes(l.gemeinde), l.name);
     assert.equal([l.anchor, l.building, l.at].filter(Boolean).length, 1, `${l.name}: exactly one of anchor / building / at`);
@@ -110,6 +112,7 @@ test('#46 entries resolve from their buildings, sort into their Gemeinde and are
   expected.splice(expected.findIndex(([n]) => n === 'Rhein-Wracks') + 1, 0, ['Kirche Bruder Klaus', 'Stein']);
   expected.splice(expected.findIndex(([n]) => n === 'Kirche Bruder Klaus') + 1, 0, ['Reformierte Kirche', 'Stein']);
   expected.splice(expected.findIndex(([n]) => n === 'Reformierte Kirche') + 1, 0, ['Reservoir Hübel', 'Münchwilen']);
+  expected.splice(expected.findIndex(([n]) => n === 'Reservoir Hübel') + 1, 0, ['Venom J-1648', 'Schupfart']);   // #1966: an at entry, listed even without the airfield anchor
   expected.splice(expected.findIndex(([n]) => n === 'Bahnhof Eiken') + 1, 0, ['Südspange Sisslerfeld', 'Eiken']);
   expected.splice(expected.findIndex(([n]) => n === 'Südspange Sisslerfeld') + 1, 0, ['Fahrzeug-Depot', 'Eiken']);   // #553: listed in any world (an at), after its Gemeinde's last entry
   expected.splice(0, 0, ['Dorfzentrum Wallbach', 'Wallbach'], ['Lohnberg', 'Zuzgen'], ['Dorfzentrum Mumpf', 'Mumpf'], ['A3-Brücke Mumpf', 'Mumpf'], ['Dorfzentrum Hellikon', 'Hellikon'], ['Dorfzentrum Obermumpf', 'Obermumpf']);   // #782: the village centres are fixed points, listed in any world; #1417: the A3 bridge too
@@ -159,11 +162,11 @@ test('the Fridolinsbrücke jumps to the Swiss approach, east of the deck end (#7
 test('#81 LANDI-Turm resolves from its anchor, sits last in Eiken and is found by "landi"', () => {
   const anchors = { dsmChimney: { x: 1065.2, z: 345.1 }, stationSisseln: { x: 1854.2, z: 685.8 }, landiTurm: { x: 1832.7, z: 627.7 } };
   const e = landmarkEntries(LANDMARK_INFO, anchors, [{ id: '199241726', ring: [[2600, 900], [2610, 900], [2610, 910], [2600, 910]] }]);
-  assert.deepEqual(e.map(x => x.n), ['Dorfzentrum Wallbach', 'Lohnberg', 'Dorfzentrum Mumpf', 'A3-Brücke Mumpf', 'Dorfzentrum Hellikon', 'Dorfzentrum Obermumpf', 'Bergsee', 'Rhein-Wracks', 'Reformierte Kirche', 'Reservoir Hübel', 'DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Fahrzeug-Depot', 'Straussenfarm Sisseln', 'Rhein-Ufer Sisseln', 'Dorfzentrum Oeschgen', 'Dorfzentrum Frick', 'Dorfzentrum Murg', 'Bahnhof Murg (Baden)', 'Rothaus']);   // #782: the village centres list between the anchored landmarks; #1417: the A3 bridge and the Rhine bank are ats too
+  assert.deepEqual(e.map(x => x.n), ['Dorfzentrum Wallbach', 'Lohnberg', 'Dorfzentrum Mumpf', 'A3-Brücke Mumpf', 'Dorfzentrum Hellikon', 'Dorfzentrum Obermumpf', 'Bergsee', 'Rhein-Wracks', 'Reformierte Kirche', 'Reservoir Hübel', 'Venom J-1648', 'DSM-Kamin', 'Bahnhof Sisseln', 'Bahnhof Eiken', 'LANDI-Turm', 'Südspange Sisslerfeld', 'Fahrzeug-Depot', 'Straussenfarm Sisseln', 'Rhein-Ufer Sisseln', 'Dorfzentrum Oeschgen', 'Dorfzentrum Frick', 'Dorfzentrum Murg', 'Bahnhof Murg (Baden)', 'Rothaus']);   // #782: the village centres list between the anchored landmarks; #1417: the A3 bridge and the Rhine bank are ats too; #1966: the Venom is an at too
   assert.deepEqual(e.find(x => x.n === 'LANDI-Turm'), { n: 'LANDI-Turm', g: 'Eiken', x: 1832.7, z: 627.7 });
   assert.deepEqual(filterLandmarks(e, 'landi', null).map(x => x.n), ['LANDI-Turm']);
   assert.deepEqual(filterLandmarks(e, 'LANDI', 'Eiken').map(x => x.n), ['LANDI-Turm']);
-  assert.deepEqual(landmarkEntries(LANDMARK_INFO, { dsmChimney: anchors.dsmChimney }, []).map(x => x.n), ['Dorfzentrum Wallbach', 'Lohnberg', 'Dorfzentrum Mumpf', 'A3-Brücke Mumpf', 'Dorfzentrum Hellikon', 'Dorfzentrum Obermumpf', 'Bergsee', 'Rhein-Wracks', 'Reformierte Kirche', 'Reservoir Hübel', 'DSM-Kamin', 'Südspange Sisslerfeld', 'Fahrzeug-Depot', 'Straussenfarm Sisseln', 'Rhein-Ufer Sisseln', 'Dorfzentrum Oeschgen', 'Dorfzentrum Frick', 'Dorfzentrum Murg', 'Bahnhof Murg (Baden)', 'Rothaus']);   // anchor missing: skipped
+  assert.deepEqual(landmarkEntries(LANDMARK_INFO, { dsmChimney: anchors.dsmChimney }, []).map(x => x.n), ['Dorfzentrum Wallbach', 'Lohnberg', 'Dorfzentrum Mumpf', 'A3-Brücke Mumpf', 'Dorfzentrum Hellikon', 'Dorfzentrum Obermumpf', 'Bergsee', 'Rhein-Wracks', 'Reformierte Kirche', 'Reservoir Hübel', 'Venom J-1648', 'DSM-Kamin', 'Südspange Sisslerfeld', 'Fahrzeug-Depot', 'Straussenfarm Sisseln', 'Rhein-Ufer Sisseln', 'Dorfzentrum Oeschgen', 'Dorfzentrum Frick', 'Dorfzentrum Murg', 'Bahnhof Murg (Baden)', 'Rothaus']);   // anchor missing: skipped
 });
 
 test('#103 Güggeli-Foodtruck resolves from its anchor, sits last in Eiken and is found by "gugg", "food" and "GÜGGELI"', () => {
@@ -317,6 +320,21 @@ test('#47: Flugplatz Schupfart sits in its own Gemeinde, between Münchwilen and
   assert.deepEqual(e.find(x => x.n === 'Flugplatz Schupfart'), { n: 'Flugplatz Schupfart', g: 'Schupfart', x: -1219.4, z: 4633.6, j: [-1117.3, 4684.8], look: [-1117.4, 4656.8], draw: [-1014.6, 4716.9] });   // #1629: J parks 7 m behind and 7.5 m left of the stand, looking 20 m ahead of the plane
   assert.deepEqual(gemeindenOf(e, GEMEINDEN), ['Wallbach', 'Zuzgen', 'Mumpf', 'Hellikon', 'Obermumpf', 'Bad Säckingen', 'Stein', 'Münchwilen', 'Schupfart', 'Eiken', 'Sisseln', 'Oeschgen', 'Frick', 'Murg']);   // #715: the Reformierte Kirche lists Stein in any world; #782: the village centres list their Gemeinden; #846: the Straussenfarm lists Sisseln (an at)
   assert.deepEqual(filterLandmarks(e, 'flugplatz', null).map(x => x.n), ['Flugplatz Schupfart']);
+});
+
+test('#1966: the Venom J-1648 is a Schupfart landmark right after the airfield, pinned to the jet and gone in 1952', () => {
+  const info = LANDMARK_INFO.find(l => l.name === 'Venom J-1648');
+  assert.deepEqual(info, { name: 'Venom J-1648', gemeinde: 'Schupfart', at: [-1020, 4700], jump: [-1014.6, 4716.9], look: [-1020, 4700], modern: true });
+  assert.deepEqual(info.at, [...VENOM.at]);   // the entry cannot drift from the jet
+  assert.deepEqual(info.look, [...VENOM.at]);
+  const e = landmarkEntries(LANDMARK_INFO, { flugplatzSchupfart: { x: -1219.4, z: 4633.6 } }, []);
+  const names = e.filter(x => x.g === 'Schupfart').map(x => x.n);
+  assert.deepEqual(names, ['Flugplatz Schupfart', 'Venom J-1648']);
+  const v = e.find(x => x.n === 'Venom J-1648');
+  assert.deepEqual(v, { n: 'Venom J-1648', g: 'Schupfart', x: -1020, z: 4700, modern: true, j: [-1014.6, 4716.9], look: [-1020, 4700] });
+  assert.equal(eraShown(v, true), false);
+  assert.equal(eraShown(v, false), true);
+  assert.deepEqual(filterLandmarks(e, 'venom', null).map(x => x.n), ['Venom J-1648']);
 });
 
 test('#782: every village has its entries, west to east, stations included', () => {

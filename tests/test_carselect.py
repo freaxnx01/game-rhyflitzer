@@ -62,6 +62,20 @@ def open_carsel(page):
     page.wait_for_function("() => !document.querySelector('#carsel').hidden && window.__mm.carsel().open", timeout=T)
 
 
+def pick_vehicle(page, vid, timeout=T):
+    """Pick a vehicle from the All vehicles gallery (#1971: the blank garage tiles are gone).
+    Opens the gallery unless it is already open, selects the 'all' chip, clicks the tile for `vid`,
+    and waits until the gallery has closed with the selection screen still open.
+    Callers wait for the id themselves: a vehicle whose model failed falls back to another one."""
+    if page.evaluate("() => document.querySelector('#csgallery').hidden"):
+        page.click("#csgallerybtn", timeout=timeout)
+        page.wait_for_function("() => !document.querySelector('#csgallery').hidden", timeout=timeout)
+    page.click('#csgallery button[data-type="all"]', timeout=timeout)
+    page.wait_for_function("() => window.__mm.carGallery().type === 'all'", timeout=timeout)
+    page.click(f'#csgallery button[data-id="{vid}"]', timeout=timeout)
+    page.wait_for_function("() => window.__mm.carsel().open && document.querySelector('#csgallery').hidden", timeout=timeout)
+
+
 def lit_counts(page):
     return page.evaluate("() => [...document.querySelectorAll('#csstats .cs-stat')].map(s => ({ lit: s.querySelectorAll('.cs-cells i.lit, .cs-cells i.tip').length, score: +s.querySelector('.cs-score').textContent }))")
 
@@ -84,7 +98,7 @@ def test_choose_car_opens_the_screen_with_the_hatchback(server):
             desc: document.querySelector('#csdesc').textContent,
             paintName: document.querySelector('#cspaintname').textContent,
             swatches: [...document.querySelectorAll('#cspaints button')].map(b => b.getAttribute('aria-pressed')),
-            tiles: [...document.querySelectorAll('#csgarage button')].map(b => b.getAttribute('aria-pressed')),
+            selected: window.__mm.carsel().id,
             garage: document.querySelector('#csgaragelabel').textContent,
             back: document.querySelector('#csback').textContent, race: document.querySelector('#csrace').textContent })""")
         bars = lit_counts(page)
@@ -92,12 +106,25 @@ def test_choose_car_opens_the_screen_with_the_hatchback(server):
     assert shown["overlayHidden"] is True and shown["role"] == "dialog" and shown["modal"] == "true"
     assert shown["title"] == "Choose car" and shown["mode"] == "Time trial · Hochrhein" and shown["count"] == "Car 1 of 21"
     assert shown["name"] == "Hatchback" and shown["cls"] == "Compact hatchback · Class A" and shown["desc"].startswith("A proper little")
-    assert shown["paintName"] == "Swiss red" and shown["swatches"] == ["false"] * 3 + ["true"] + ["false"] * 9 and shown["tiles"] == ["true"] + ["false"] * 20
+    assert shown["paintName"] == "Swiss red" and shown["swatches"] == ["false"] * 3 + ["true"] + ["false"] * 9 and shown["selected"] == "hatchback"
     assert shown["garage"] == "Garage · 21 vehicles" and shown["back"] == "‹ Back" and shown["race"] == "Race! ›"
     assert bars == [{"lit": 9, "score": 9}, {"lit": 9, "score": 9}, {"lit": 9, "score": 9}, {"lit": 4, "score": 4}]
     assert got["open"] is True and got["id"] == "hatchback" and got["paint"] == "swiss" and got["focus"] == "csrace"      # #830: the factory red, as any first pick of the hatchback
     assert got["carVisible"] is True and got["bodyColor"] == "e0322d" and got["paintable"] is True
     assert errors == []
+
+
+def test_garage_has_no_blank_tiles(server):
+    """#1971: the blank garage tiles are gone; the row keeps 'Garage · N vehicles' and the All vehicles button."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        open_carsel(page)
+        wait_for_the_start_car(page)
+        assert page.evaluate("() => document.querySelector('#csgarage') === null")
+        assert page.evaluate("() => document.querySelector('#csgaragelabel').textContent") == "Garage · 21 vehicles"
+        assert page.is_visible("#csgallerybtn")
+        assert errors == []
+        b.close()
 
 
 def test_turntable_spins_and_esc_goes_back(server):
@@ -177,23 +204,21 @@ def test_third_vehicle_and_race(server):
         page.click("#csprev")
         page.wait_for_function("() => window.__mm.carsel().id === 'slow'", timeout=T)
         shown = page.evaluate("""() => ({ count: document.querySelector('#cscount').textContent, name: document.querySelector('#csname').textContent,
-            cls: document.querySelector('#csclass').textContent, tiles: [...document.querySelectorAll('#csgarage button')].map(b => b.getAttribute('aria-pressed')),
+            cls: document.querySelector('#csclass').textContent, selected: window.__mm.carsel().id,
             garage: document.querySelector('#csgaragelabel').textContent, top: window.__mm.vehicle().drive.top })""")
         bars = lit_counts(page)
         page.click("#csnext")                                       # wraps back to the start car
         page.wait_for_function("() => window.__mm.carsel().id === 'hatchback'", timeout=T)
-        page.click("#csgarage button[data-id=slow]")                # a tile selects too, and keeps the focus
+        pick_vehicle(page, "slow")                                # a gallery pick selects too
         page.wait_for_function("() => window.__mm.carsel().id === 'slow'", timeout=T)
-        tile_focus = page.evaluate("() => document.activeElement?.dataset?.id")
         page.click("#csrace")
         page.wait_for_function("() => document.querySelector('#carsel').hidden && document.querySelector('#overlay').hidden", timeout=T)
         raced = page.evaluate("() => ({ open: window.__mm.carsel().open, top: window.__mm.vehicle().drive.top, stored: localStorage.getItem('mm.car'), mode: window.__mm.blitz().mode })")
         b.close()
     assert count1 == "Car 1 of 22"
-    assert shown["count"] == "Car 22 of 22" and shown["name"] == "slow" and shown["cls"] == "Class C" and shown["tiles"] == ["false"] * 21 + ["true"]   # #493: no type name, but the class is computed from its drive values
+    assert shown["count"] == "Car 22 of 22" and shown["name"] == "slow" and shown["cls"] == "Class C" and shown["selected"] == "slow"   # #493: no type name, but the class is computed from its drive values
     assert shown["garage"] == "Garage · 22 vehicles" and shown["top"] == 30
     assert bars[0] == {"lit": 4, "score": 4} and bars[3] == {"lit": 7, "score": 7}, bars
-    assert tile_focus == "slow"
     assert raced["open"] is False and raced["top"] == 30 and raced["mode"] == "trial" and json.loads(raced["stored"]) == {"id": "slow", "paint": "navy"}
     assert errors == []
 
@@ -414,7 +439,7 @@ def test_chair_persists_and_lifts_the_cockpit_eye(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server, before=no_glb)   # no stored init script: the reload must see what the page itself saved
         open_carsel(page)
-        page.click('#csgarage button[data-id="mini"]')
+        pick_vehicle(page, "mini")
         page.wait_for_function("() => window.__mm.carsel().id === 'mini'", timeout=T)
         page.wait_for_function("() => window.__mm.vehicle().model === 'mini'", timeout=T)   # built once the model arrives or fails, never before
         off = chair_state(page)
@@ -451,11 +476,11 @@ def test_chair_survives_switching_cars(server):
         open_carsel(page)
         page.click("#cschair")
         page.wait_for_function("() => window.__mm.chair().on === true", timeout=T)
-        page.click('#csgarage button[data-id="delorean"]')
+        pick_vehicle(page, "delorean")
         page.wait_for_function("() => window.__mm.carsel().id === 'delorean'", timeout=T)
         other_chair = page.evaluate(CHAIR_JS)
         other_eye = page.evaluate("() => window.__mm.vehicle().camera.cockpit.eye")
-        page.click('#csgarage button[data-id="mini"]')
+        pick_vehicle(page, "mini")
         page.wait_for_function("() => window.__mm.carsel().id === 'mini'", timeout=T)
         page.wait_for_function("() => window.__mm.vehicle().model === 'mini'", timeout=T)   # built once the model arrives or fails, never before
         back = page.evaluate(CHAIR_JS)

@@ -20,6 +20,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-12 22:23` Die **Venom J-1648** fliegt: <kbd>E</kbd> beim Denkmal in Schupfart, mit **Düsenlärm** und **Nachbrenner** auf <kbd>N</kbd>.
   - en: The **Venom J-1648** flies: <kbd>E</kbd> by the display at Schupfart, with a **jet roar** and an **afterburner** on <kbd>N</kbd>.
+
+- `2026-12-12 21:00` Die **Venom J-1648** steht jetzt in der **Sprungliste** (<kbd>J</kbd>) unter Schupfart, bei den **Sehenswürdigkeiten** und kommt ab und zu als **Checkpoint** in einer zufälligen Strecke vor. In der 1952-Ansicht fehlt sie, wie der Jet selbst.
+  - en: The **Venom J-1648** is now in the **jump list** (<kbd>J</kbd>) under Schupfart, among the **sights**, and now and then turns up as a **checkpoint** on a random course. It is not there in the 1952 view, just like the jet itself.
+
 - `2026-12-12 19:50` Mit <kbd>J</kbd> im **Flugzeug** springst Du jetzt **in die Luft** über das Ziel: die Super Cub erscheint rund 150 m darüber und fliegt gleich weiter.
   - en: <kbd>J</kbd> in the **plane** now beams you **into the air** above the target: the Super Cub appears about 150 m over it and flies on at once.
 - `2026-12-12 14:20` Ein Klick auf die **Versionsnummer** zeigt die **Neuigkeiten** der letzten Versionen.
@@ -27,6 +31,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-12 23:01` In der **Fahrzeugwahl** fallen die leeren grauen **Quadrate** unter «Garage» weg; Du wählst ein Fahrzeug mit den Pfeilen oder über **Alle Fahrzeuge**.
+  - en: The empty grey **squares** under "Garage" in **Choose car** are gone; pick a vehicle with the arrows or through **All vehicles**.
 - `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
   - en: In the **Super Cub cockpit** (<kbd>C</kbd>) the plane is now whole when you **look around**: the **rear fuselage**, fin and tailplane lie behind the seat, the **wing struts** run down to the fuselage, the wing out to its tip, and <kbd>B</kbd> looks back from the seat.
 
@@ -204,6 +210,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-11-28 17:09` Die **Hochrhein**-Karte **lädt rund 3 Sekunden schneller**: Das Gelände unter Unterführungen und Bahndämmen wird nicht mehr doppelt berechnet. Es sieht genau gleich aus wie vorher.
 - `2026-11-27 12:18` **Nitro** wirkt jetzt auch **unter Wasser** voll, und Du siehst dort Deine eigenen Flammen, so wie Deine Mitspieler sie schon sahen.
 - `2026-11-27 11:26` Im **Mehrspieler** ist das **Namensschild** über einem anderen Auto aus der Nähe kleiner und durchsichtiger, damit man das Auto darunter noch sieht.
+- `2026-11-27 10:47` Die Meldung beim Wechsel ins Jahr **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) verrät jetzt auch den **Schwarzweiss**-Look: <kbd>Ctrl</kbd>+<kbd>B</kbd>.
+  - en: The notice when switching to **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) now also mentions the **black and white** look: <kbd>Ctrl</kbd>+<kbd>B</kbd>.
 - `2026-11-26 15:34` Im **1952**-Modus (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist die **Südspange** samt Radweg und Baustellenschildern verschwunden; nur ihr **Einschnitt** bleibt.
 - `2026-11-25 22:09` Gebäude mit **Flachdach** am **Hang** stecken nicht mehr halb im Boden: Die **Schule Sisseln** steht jetzt ganz da, und wo ein Gebäude doch unter dem Boden liegt, gibt es keine **unsichtbare Wand** mehr.
 - `2026-11-25 09:46` **Bahnbrücken** und **Unterführungen** haben jetzt ihre echte Höhe aus **swissTLM3D**: Die Brücken liegen höher, die Strasse darunter taucht nicht mehr künstlich ab, zum Beispiel in **Stein** und am **Königsweg**.
