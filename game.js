@@ -5741,7 +5741,7 @@ function finishTurn() {
 }
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
-  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys, touch), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
   for (const ev of r.events) {
     if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);

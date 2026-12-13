@@ -75,6 +75,14 @@ test('trainInput_WAndS_ThrottleAndBrake', () => {
   assert.deepEqual(trainInput({ KeyW: true }), { throttle: 1, brake: 0, nitro: 0 });   // #499: trainInput grew a nitro field
   assert.deepEqual(trainInput({ ArrowDown: true }), { throttle: 0, brake: 1, nitro: 0 });
   assert.deepEqual(trainInput({}), { throttle: 0, brake: 0, nitro: 0 });
+  assert.deepEqual(trainInput({}, { g: 1 }), { throttle: 1, brake: 0, nitro: 0 });      // #1091: ▲ steams
+  assert.deepEqual(trainInput({}, { b: 1 }), { throttle: 0, brake: 1, nitro: 0 });      // #1091: ▼ brakes
+  assert.deepEqual(trainInput({}, {}), { throttle: 0, brake: 0, nitro: 0 });            // a wreck's NO_INPUT: missing touch fields count as 0
+  assert.deepEqual(trainInput({}, { x: 1, y: 1, h: 1 }), { throttle: 0, brake: 0, nitro: 0 });   // the stick and H do nothing in the loco
+});
+
+test('trainInput_TouchBrakeAtRest_Reverses', () => {   // #1091: ▼ held at rest reverses, like S -- the same speedStep rules
+  assert.ok(speedStep(0, trainInput({}, { b: 1 }), 1) < 0);
 });
 
 test('speedStep_Throttle_AcceleratesToTop', () => {
