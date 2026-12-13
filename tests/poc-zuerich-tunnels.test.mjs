@@ -2,7 +2,8 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, withJoins, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD, MIN_CLEAR, SLAB, KEEP }
+  from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -11,6 +12,10 @@ const tube = (over = {}) => ({ id: 1, kind: 'road', name: 'A', cls: '4m Strasse'
 
 const idx = createTunnelIndex([tube()]);
 const railIdx = createTunnelIndex([tube({ kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 })]);
+// the same two with a level floor at 10 m, so a height over the floor is the same number everywhere along them
+const flat = (over = {}) => tube({ pts: [[0, 0, 10], [100, 0, 10]], ...over });
+const flatIdx = createTunnelIndex([flat()]);
+const flatRailIdx = createTunnelIndex([flat({ kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 })]);
 
 const ringCentre = (ring) => [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
 
@@ -20,6 +25,10 @@ test('constants_matchTheSpec', () => {
   assert.equal(BELOW, 1.5);
   assert.equal(WALL_THICK, 0.6);
   assert.equal(MOUTH, 3);
+  // #1984: a road tube under a street keeps the street over it from MIN_CLEAR + SLAB m over its floor
+  assert.equal(MIN_CLEAR, 4);
+  assert.equal(SLAB, 0.5);
+  assert.deepEqual(KEEP, { road: 4.5, rail: CEILING.rail + COVER });
 });
 
 test('at_insideFootprint_givesFloorArcLengthAndOffset', () => {
@@ -89,16 +98,29 @@ const dropsAt = (index, x, z, y) => [...index.shapesAt(x, z)].some((shape) => po
 
 test('shapesAt_awayFromEveryTube_isEmpty', () => assert.deepEqual([...idx.shapesAt(50, 200)], []));
 
-test('shapesAt_lowCover_drops_highCover_doesNot', () => {
-  assert.equal(dropsAt(idx, 5, 0, 10 + 5.5 + 1), true);
-  assert.equal(dropsAt(idx, 50, 0, 11 + 5.5 + 2), false);
+// #1984: a road tube keeps the ground over it from KEEP.road m over its floor, not from its ceiling + COVER: with 5 to 7 m from
+// floor to street every tube under a street was trenched open along its whole length.
+test('shapesAt_roadTube_keepsGroundFrom4_5m', () => {
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road - 0.01), true);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road), false);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + CEILING.road + COVER - 0.1), false);
 });
 
 test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 10, 11), false));
 
-test('shapesAt_railTubeUsesItsOwnCeiling', () => {
-  assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER - 0.1), true);
-  assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER + 0.1), false);
+test('shapesAt_railTube_unchanged', () => {
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail - 0.01), true);
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail), false);
+});
+
+test('floorAt_groundAt4_5mOverFloor_isNotInTube', () => {
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road), 10);
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road + 0.01), null);
+});
+
+test('wallsNear_streetOverShallowTube_noWalls', () => {
+  assert.deepEqual(flatIdx.wallsNear(50, 0, 5, 10 + KEEP.road + 0.1), []);
+  assert.ok(flatIdx.wallsNear(50, 0, 5, 11).length > 0, 'the walls inside the tube are gone too');
 });
 
 test('shapesAt_inFrontOfAnOpenMouth_reachesMouthMetresOut', () => {
