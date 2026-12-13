@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
+  - en: The **patrol** now reports **street lamps that stand on the road**.
 - `2026-12-13 15:33` Die grosse **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) lässt sich mit gedrückter **linker Maustaste verschieben**, und sie bleibt beim **Zoomen scharf**: Strassen, Wasser und Grün werden in Bildschirmauflösung neu gezeichnet statt vergrössert.
   - en: Drag the big **map** (<kbd>M</kbd>, <kbd>Tab</kbd>) with the **left mouse button** to move it, and it stays **sharp when zoomed**: roads, water and green are redrawn at screen resolution instead of enlarged.
 - `2026-12-13 15:47` Die **Patrouille** meldet jetzt auch **schiefe Brückenpfeiler**, **Wasser über Gleisen**, **Wasserflächen auf trockenem Boden** und **Landmarks**, die schweben oder im Gelände stecken.
