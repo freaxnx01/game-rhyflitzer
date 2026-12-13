@@ -105,3 +105,18 @@ def test_player_bounces_off_a_standing_postauto(server):
         lateral = (car[0] - bus["x"]) * nx + (car[2] - bus["z"]) * nz
         assert lateral < -1.2   # stopped on its own side of the bus
         b.close()
+
+
+@needs_data
+def test_postauto_has_seats(server):
+    """#759: a Postauto clones the cached bus scene, so its interior seats are the very same geometry -- no per-clone build."""
+    trip = json.loads(TT.read_text(encoding="utf-8"))["trips"][0]
+    with sync_playwright() as p:
+        b, page, errors = open_at(p, server, hhmm(trip["calls"][1][2] + 60))
+        page.wait_for_function("() => window.__mm.postauto().seats && window.__mm.postauto().seats.buses.length > 0", timeout=120000)
+        seats = page.evaluate("() => window.__mm.postauto().seats")
+        assert seats["cached"], seats
+        for bus in seats["buses"]:
+            assert bus["geometry"] == seats["cached"], (bus, seats["cached"])
+        assert not errors, errors
+        b.close()

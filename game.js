@@ -167,6 +167,7 @@ import { loadLines, loadProgress, numberLocale } from './loading.js';   // the l
 // where the nitro flames sit behind a glTF vehicle
 import { TIP_UP, stepTip, tipped, tipLift, lateralAccel, tipSounds } from './tipover.js';
 import { BUS, BUS_COLOURS, BUS_HORN, capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from './bus.js';   // #473: capsule collision for long vehicles
+import { BUS_SEATS, seatBoxes, boxGeometry } from './busseats.js';   // #759: the bus's interior seats, laid out as data
 import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelect, raceBlocked, spinPlan, floorPlan, floorFaces } from './gltfvehicle.js';
 import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test
 import { coverMesh } from './depotcover.js';   // #1045: the draped car cover a far slot waits under
@@ -3529,7 +3530,7 @@ const VEHICLES = {
   // little damage in a crash); 6.08 m wheelbase, 2.7 m front overhang; the whole length collides (capsule, see collide);
   // rear diesel, left-hand drive, a deep G major horn chord (bus.js)
   // #478: the real model (assets/bus.glb) is built by buildBus once loaded; until then buildBus draws the primitives (fallback: itself)
-  bus: { model: 'bus', type: 'utility', gltf: { id: 'bus', url: './assets/bus.glb', fallback: 'bus', floor: { material: 'Plain_7', maxY: 0.4, arches: [{ x: 3.36, y: 0.5, z: 1.12, r: 0.9, zMax: 1.24 }, { x: -2.66, y: 0.5, z: 0.92, r: 0.9, zMax: 1.24 }] } }, scale: 1.0, paint: false, wheels: [[3.4, 1.05], [-2.68, 1.05]], wheelR: 0.5,   // #758: arches -- the wheel arches (Plain_7 too) face the wheel, so from the cabin the wheels showed through; they get the same copy. #709: floor -- the underbody (Plain_7, down at y 0.24) faces down only, so from inside the road showed through; its copy faces up. Plain_7 also lines walls and roof: drawn from both sides it hid the yellow (#723); the primitives bus's wheels; the model's own wheel nodes sit at x 3.36 / -2.66, |z| 1.12 / 0.92
+  bus: { model: 'bus', type: 'utility', gltf: { id: 'bus', url: './assets/bus.glb', fallback: 'bus', floor: { material: 'Plain_7', maxY: 0.4, arches: [{ x: 3.36, y: 0.5, z: 1.12, r: 0.9, zMax: 1.24 }, { x: -2.66, y: 0.5, z: 0.92, r: 0.9, zMax: 1.24 }] }, seats: BUS_SEATS }, scale: 1.0, paint: false, wheels: [[3.4, 1.05], [-2.68, 1.05]], wheelR: 0.5,   // #759: seats -- the driver's seat and 25 passenger seats, added to the cached scene (addSeats). #758: arches -- the wheel arches (Plain_7 too) face the wheel, so from the cabin the wheels showed through; they get the same copy. #709: floor -- the underbody (Plain_7, down at y 0.24) faces down only, so from inside the road showed through; its copy faces up. Plain_7 also lines walls and roof: drawn from both sides it hid the yellow (#723); the primitives bus's wheels; the model's own wheel nodes sit at x 3.36 / -2.66, |z| 1.12 / 0.92
     blinkers: [[6.15, 0.62, 1.16], [-5.92, 1.2, 1.16]],   // flush with the nose and the tail (the boxes are 0.12 m deep)
     drive: { top: 27.8, topNitro: 34, accel: 4, accelNitro: 8, brake: 10, reverse: 3, reverseMax: 5, grip: 6, gripHandbrake: 1.5, steerRate: 1.1, airSteer: 0.2 },
     mass: 8, engineAt: [-5.6, 1.4, 0], collision: { shape: 'capsule', r: 1.3, hl: 4.8 },
@@ -3773,12 +3774,25 @@ const gltfState = (id) => GLTF_CARS[id]?.state ?? 'idle';
 const gltfEntry = (id) => (GLTF_CARS[id] ??= { state: 'idle', scene: null, mats: null, tris: 0, promise: null });
 // once per file: materials sorted by role (paint, glass, lamps), glass see-through, every standard material lit by the car sky map, geometry marked shared
 function prepareGltfScene(e, root, def) {
+  if (def.gltf.seats) addSeats(root, def.gltf.seats);   // #759: before the traverse, so the seats count towards e.tris and join sharedGeo, CAR_ENV_MATS and eviction like any other part
   const mats = new Set(); e.tris = 0;
   root.traverse(o => { if (!o.isMesh) return; const m = o.material, g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals(); e.tris += (g.index ? g.index.count : g.attributes.position.count) / 3; o.userData.sharedGeo = true; mats.add(m); if (m.userData.glass) { m.transparent = true; m.depthWrite = false; o.userData.glass = true; } if (m.userData.overGlass) { m.transparent = true; o.renderOrder = 1; } });   // #478: a display behind tinted glass is drawn after it (the glass writes no depth)
   const floor = floorPlan(def, [...mats].map(m => m.name)); e.floorFaces = floor ? addFloorFromAbove(root, floor) : 0;   // #709: the bus floor seen from inside (back-face culled in the file)
   e.mats = { all: [...mats], paint: [...mats].find(m => m.userData.paint) ?? null, head: [...mats].filter(m => lampRole(m.userData) === 'head'), tail: [...mats].filter(m => lampRole(m.userData) === 'tail'), scan: [...mats].filter(m => Number.isInteger(m.userData.scan)).sort((a, b) => a.userData.scan - b.userData.scan), beacon: [...mats].filter(m => Number.isInteger(m.userData.beacon)).sort((a, b) => a.userData.beacon - b.userData.beacon) };   // scan: the Rhy Knight's scanner segments, left to right; beacon: the Rhy Blaze's blue lights, left and right
   for (const m of mats) if (m.isMeshStandardMaterial) { CAR_ENV_MATS.push(m); SHARED_CAR_MATS.add(m); }
   buildCarEnv(STYLES[styleKey]);
+}
+// #759: the bus interior -- seats added once to the cached scene, so the player's bus and every Postauto clone share them.
+// One mesh per material: the dark fabric of the cushions and backs, and the grey pedestals under them.
+const SEAT_PARTS = [['seat', 'Seat', 0x2b3a55, 0.9], ['frame', 'SeatFrame', 0x8a8f96, 0.5]];
+function addSeats(root, layout) {
+  const boxes = seatBoxes(layout);
+  for (const [part, name, color, roughness] of SEAT_PARTS) {
+    const { position, normal, index } = boxGeometry(boxes.filter((b) => b.part === part)), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3)); geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ name, color, metalness: 0, roughness }));
+    mesh.name = `seats_${part}`; root.add(mesh);
+  }
 }
 // #709: a copy of the floor's down-facing faces, drawn from behind, so it shows from above; returns how many faces it holds
 function addFloorFromAbove(root, floor) {
@@ -6155,6 +6169,8 @@ window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n =
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
 window.__mm.postauto = () => ({ ready: POSTAUTO.ready, clock: postautoClock(), model: gltfState('bus'), follow: POSTAUTO.follow,   // #500: read-only, for the test; #707: the followed bus key and the panel's DOM state
   floor: gltfState('bus') === 'ready' ? { faces: GLTF_CARS.bus.floorFaces, shellSide: GLTF_CARS.bus.mats.all.find((m) => m.name === 'Plain_7')?.side ?? null } : null,   // #709: the floor copy; the shell stays THREE.FrontSide = 0 (#723)
+  seats: gltfState('bus') === 'ready' ? { cached: GLTF_CARS.bus.scene.getObjectByName('seats_seat')?.geometry.uuid ?? null,   // #759: every clone shows the cached scene's own seat geometry -- nothing is built per bus
+    buses: [...POSTAUTO.meshes].map(([key, g]) => ({ key, geometry: g.getObjectByName('seats_seat')?.geometry.uuid ?? null })) } : null,
   voices: SFX.state().busVoices,
   panel: { rows: document.querySelectorAll('#debugparows button').length, clock: $('debugpaclock').textContent },
   buses: POSTAUTO.buses.filter((b) => b.phase !== 'done').map((b) => { const p = busPose(b.route, b.s); return { key: b.key, line: b.trip.line, to: b.trip.to, route: b.route.id, phase: b.phase, k: b.k, s: b.s, v: b.v, x: p.x, z: p.z, th: p.th, y: b.y, leg: b.leg ?? 0, legs: b.legs?.length ?? 1, blinker: busBlinker(b, postautoClock()), led: POSTAUTO.meshes.get(b.key)?.userData.led ?? null, wheelSpin: POSTAUTO.meshes.get(b.key)?.userData.spin ?? null }; }) });

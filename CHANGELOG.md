@@ -18,6 +18,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 10:54` Der **Bus** und jedes **Postauto** haben jetzt **Sitze** drin: ein Fahrersitz und Reihen von Fahrgastsitzen, zu sehen durch die Seitenfenster und die Frontscheibe.
+  - en: The **bus** and every **Postauto** now have **seats** inside: a driver's seat and rows of passenger seats, seen through the side windows and the windscreen.
 - `2026-12-13 09:16` Neues Auto **Rhy Boxer**, eine blaue **Rallye-Limousine** auf goldenen Felgen mit hohem **Heckflügel**. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. 3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Boxer**, a blue **rally saloon** on gold wheels with a tall **rear wing**. All-wheel drive that sticks to the road, a boxer engine that rumbles, six gears and 250 km/h. 3D model „2006 Subaru Impreza WRX STI" by iammoney45 (Sketchfab), CC BY 4.0.
 - `2026-12-12 22:23` Die **Venom J-1648** fliegt: <kbd>E</kbd> beim Denkmal in Schupfart, mit **Düsenlärm** und **Nachbrenner** auf <kbd>N</kbd>.
