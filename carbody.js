@@ -20,6 +20,22 @@ export const COMPACT = {
   ],
 };
 
+// #947: the DeLorean's body -- the same loft as the compact's, eight stations from the tail cap to the wedge nose:
+// tail cap, engine deck (the slat cover), rear window under its louvres, roof, windscreen, flat bonnet, wedge, nose cap.
+// 2.14 + 2.13 = 4.27 m long, the roof at 1.14; the glass spans name the windscreen, the rear window and the door windows.
+export const DELOREAN = {
+  stations: [
+    { x: -2.14, floor: 0.30, belt: 0.70, roof: 0.80, wSill: 0.86, wBelt: 0.86, wRoof: 0.74, span: { top: false, side: false } },   // tail cap
+    { x: -1.95, floor: 0.22, belt: 0.86, roof: 0.95, wSill: 0.93, wBelt: 0.92, wRoof: 0.80, span: { top: false, side: false } },  // engine deck (the slats sit on it)
+    { x: -1.25, floor: 0.22, belt: 0.90, roof: 1.00, wSill: 0.93, wBelt: 0.92, wRoof: 0.74, span: { top: true, side: false } },    // rear window under the louvres, steel sail panels
+    { x: -0.78, floor: 0.22, belt: 0.92, roof: 1.14, wSill: 0.93, wBelt: 0.91, wRoof: 0.62, span: { top: false, side: true } },    // roof, door windows
+    { x: 0.05, floor: 0.22, belt: 0.90, roof: 1.14, wSill: 0.93, wBelt: 0.91, wRoof: 0.62, span: { top: true, side: true } },      // windscreen, door windows
+    { x: 0.95, floor: 0.22, belt: 0.86, roof: 0.90, wSill: 0.93, wBelt: 0.91, wRoof: 0.80, span: { top: false, side: false } },    // flat bonnet
+    { x: 1.78, floor: 0.24, belt: 0.70, roof: 0.75, wSill: 0.90, wBelt: 0.88, wRoof: 0.78, span: { top: false, side: false } },     // wedge
+    { x: 2.13, floor: 0.30, belt: 0.52, roof: 0.63, wSill: 0.82, wBelt: 0.80, wRoof: 0.70 },                                        // nose cap
+  ],
+};
+
 // corner radii (floor edge, shoulder, roof edge) and the arc subdivision
 export const FILLET = { floor: 0.08, shoulder: 0.06, roof: 0.10, n: 4 };
 
