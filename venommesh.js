@@ -338,8 +338,8 @@ export function buildVenomJet(cfg = VENOM) {
   body.name = 'venomjet-body';
   body.castShadow = true;
   // #1994: the gear in its own mesh, inside a bay group game.js toggles with gearDown() -- kept out of aroundEye
-  // (below) on purpose: showCockpit runs every camera frame regardless of the view, so a mesh it restores there would
-  // fight the altitude-driven toggle and the gear would never stay retracted outside the cockpit view.
+  // (below) on purpose: showCockpit runs every camera frame regardless of the view, and a mesh it restores there
+  // would fight the altitude-driven toggle outside the cockpit. game.js's planeCamera reconciles the two instead.
   const gear = new THREE.Mesh(mergeFrame(gearParts(cfg)), body.material);
   gear.name = 'venomjet-gear';
   gear.castShadow = true;

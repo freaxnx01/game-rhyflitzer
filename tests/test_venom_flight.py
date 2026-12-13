@@ -132,7 +132,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
 
     assert [v["view"] for v in views] == ["chase", "near", "cockpit", "drone", "side"], views
     assert views[2]["cockpit"] and views[2]["drawCalls"] == 0, views[2]
-    assert views[0]["drawCalls"] == 2 and views[3]["drawCalls"] == 2, views
+    assert views[0]["drawCalls"] == 3 and views[3]["drawCalls"] == 3, views  # #1994: +1 for the gear, down on the stand
     assert back_to_chase == "chase", back_to_chase
 
     assert off["ground"] is False, off
@@ -152,6 +152,52 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert cub["on"] and cub["kind"] == "cub", cub
     assert cub_voice["prop"]["gain"] > 0, cub_voice["prop"]
     assert cub_voice["jet"]["whineGain"] == 0 and cub_voice["jet"]["roarGain"] == 0, cub_voice["jet"]
+    assert not errors, errors
+
+
+@needs_world
+def test_the_venom_folds_its_gear_in_flight(server):
+    """#1994: the flying twin's gear is down on the stand, retracts above 15 m AGL, keeps its state between 10 and
+    15 m, extends again below 10 m, stays hidden in the cockpit view and comes back down after a crash or a reboarding.
+    The display Venom on its mount never leaves it and keeps its own two draw calls throughout."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+
+        before = page.evaluate("() => window.__mm.venom()")
+        board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        boarded = plane(page)
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
+        high = plane(page)
+        page.keyboard.press("KeyC"); page.keyboard.press("KeyC")          # chase -> near -> cockpit
+        page.evaluate(CAM_STEP, 2)
+        seat = plane(page)
+        for _ in range(3): page.keyboard.press("KeyC")                     # -> drone -> side -> chase
+        page.evaluate(CAM_STEP, 2)
+        chase_high = plane(page)
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=12, v=60, vy=-2)
+        low_from_up = plane(page)
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=5, v=60, vy=-2)
+        near_ground = plane(page)
+        page.evaluate("() => window.__mm.planePose({ x: -1300, z: 4200, agl: 300, v: 100 })")
+        page.evaluate("() => window.__mm.planeCrash()")
+        crashed = plane(page)
+        page.keyboard.press("KeyR"); wait_frames(page, 2)
+        page.keyboard.press("KeyE"); wait_frames(page, 2)          # out of the crashed jet, still parked by its stand
+        board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        again = plane(page)
+        after = page.evaluate("() => window.__mm.venom()")
+        b.close()
+
+    assert before["drawCalls"] == 2 and before["visible"], before
+    assert boarded["kind"] == "venom" and boarded["gear"] is True, boarded
+    assert high["gear"] is False, high
+    assert seat["cockpit"] and seat["drawCalls"] == 0, seat
+    assert chase_high["view"] == "chase" and chase_high["gear"] is False and chase_high["drawCalls"] == 2, chase_high
+    assert low_from_up["gear"] is False, low_from_up        # 12 m: between 10 and 15, it keeps its state
+    assert near_ground["gear"] is True, near_ground
+    assert crashed["on"] and crashed["ground"] and crashed["gear"] is True, crashed
+    assert again["gear"] is True, again
+    assert after["drawCalls"] == 2 and after["visible"], after  # the display Venom stays on its mount
     assert not errors, errors
 
 
