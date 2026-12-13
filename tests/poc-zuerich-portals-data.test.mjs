@@ -48,10 +48,16 @@ test('portalsJson_theTwoMouthsInsideTheUlmbergHill_areBuriedAndGetNoWall', () =>
   }
 });
 
-test('portalsJson_hasFiveHillTwoBuriedAndElevenOpenRoadPortals', () => {
+// #1984: a road end with KEEP.road m of ground on it ends under the street, not in the open -- 56/1 at the Sihlquai, where the
+// car drove out of the mouth into solid ground, joins the two Ulmberg ramp ends inside the hill.
+test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
+  assert.equal(holding([56, 1]).cls, 'buried');
+});
+
+test('portalsJson_hasFiveHillThreeBuriedAndTenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 5, buried: 2, open: 11 });
+  assert.deepEqual(counts, { hill: 5, buried: 3, open: 10 });
 });
 
 // #1984: the three ends of the Milchbuck junction (59/1, 60/0, 61/0) are joins under the street, not mouths -- no portal names them.
