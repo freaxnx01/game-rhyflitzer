@@ -159,13 +159,25 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
 def test_the_venom_folds_its_gear_in_flight(server):
     """#1994: the flying twin's gear is down on the stand, retracts above 15 m AGL, keeps its state between 10 and
     15 m, extends again below 10 m, stays hidden in the cockpit view and comes back down after a crash or a reboarding.
-    The display Venom on its mount never leaves it and keeps its own two draw calls throughout."""
+    A cockpit-view round trip while inside the 10-15 m band must not corrupt that memory either. The display Venom
+    on its mount never leaves it and keeps its own two draw calls throughout."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
 
         before = page.evaluate("() => window.__mm.venom()")
         board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
         boarded = plane(page)
+        # #1994 regression: climbing out at 12 m (within the 10-15 m band, gear still down) and looking at the
+        # cockpit must not erase the hysteresis memory -- back in chase the gear has to still read down, since
+        # altitude never crossed the 15 m up-threshold
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=12, v=60, vy=5)
+        climbing = plane(page)
+        page.keyboard.press("KeyC"); page.keyboard.press("KeyC")          # chase -> near -> cockpit
+        page.evaluate(CAM_STEP, 2)
+        seat_climbing = plane(page)
+        for _ in range(3): page.keyboard.press("KeyC")                    # -> drone -> side -> chase
+        page.evaluate(CAM_STEP, 2)
+        chase_climbing = plane(page)
         plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
         high = plane(page)
         page.keyboard.press("KeyC"); page.keyboard.press("KeyC")          # chase -> near -> cockpit
@@ -190,6 +202,9 @@ def test_the_venom_folds_its_gear_in_flight(server):
 
     assert before["drawCalls"] == 2 and before["visible"], before
     assert boarded["kind"] == "venom" and boarded["gear"] is True, boarded
+    assert climbing["gear"] is True, climbing
+    assert seat_climbing["cockpit"] and seat_climbing["gear"] is False, seat_climbing
+    assert chase_climbing["view"] == "chase" and chase_climbing["gear"] is True, chase_climbing
     assert high["gear"] is False, high
     assert seat["cockpit"] and seat["drawCalls"] == 0, seat
     assert chase_high["view"] == "chase" and chase_high["gear"] is False and chase_high["drawCalls"] == 2, chase_high
