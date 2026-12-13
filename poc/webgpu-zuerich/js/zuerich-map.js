@@ -2,7 +2,7 @@
 // layer (1200 m of roads, buildings and water around the car, painted from the loaded tiles and painted again once the car is
 // 300 m off its centre); the big map is one layer of the whole frame, painted once from map.json (fetched when first needed),
 // the global water and the far boxes. North is up (see zuerich-map-math.js).
-import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, rollingLayer, zoomBoxAt, wheelZoomFactor } from './zuerich-map-math.js';
+import { worldToMap, miniView, blitRect, arrowPoints, mapLayout, canvasToWorld, rollingLayer, zoomBoxAt, wheelZoomFactor, isDrag, panBox, beamAllowed, sharpCover, needsSharpRepaint } from './zuerich-map-math.js';
 import { GREEN_TONES, unpackGreen } from './zuerich-map-green.js';
 
 const ROLLING_SPAN = 1200;      // m the minimap's rolling layer covers, at 1 px per metre
@@ -286,6 +286,10 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   let lastPaint = -Infinity;
   world.onChange(() => { rollingDirty = true; });
   let bigPaint = null;
+  let mapData = null;       // #1987: map.json once it arrived, with its green unpacked once
+  let sharp = null;         // #1987: the sharp layer: { layer, ctx, layout, box, pxPerMetre }
+  let sharpTimer = 0;
+  const SHARP_SETTLE_MS = 120;   // the sharp layer is painted this long after the last wheel or drag move
   const miniCtx = mini.getContext('2d');
   const bigCtx = big.getContext('2d');
   let mode = 'mini';
@@ -324,7 +328,47 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     if (bigPaint) return;
     bigPaint = createBigMapLayer({ frame, view, far, tunnels });
     bigPaint.paintStatic();
-    fetchMap().then((map) => bigPaint.addRoads(map), (error) => console.warn('map.json did not load, the big map has no roads', error));
+    fetchMap().then((map) => {
+      bigPaint.addRoads(map);
+      mapData = { map, green: unpackGreen(map.green) };
+      if (mode === 'big' || full) drawBig(lastCar);
+    }, (error) => console.warn('map.json did not load, the big map has no roads', error));
+  }
+
+  // #1987: the big map's sharp layer, painted for the shown part (plus a margin) at the map's own pixels per metre
+  function paintSharp(pxPerMetre) {
+    const box = sharpCover(shown, frame, pxPerMetre);
+    const w = Math.max(1, Math.round((box.x1 - box.x0) * pxPerMetre));
+    const h = Math.max(1, Math.round((box.z1 - box.z0) * pxPerMetre));
+    const target = sharp ?? newLayer(w, h);
+    target.layer.width = w;
+    target.layer.height = h;
+    const layout = paintSharpView({ ctx: target.ctx, box, w, h, view, far, map: mapData.map, green: mapData.green, tunnels });
+    sharp = { layer: target.layer, ctx: target.ctx, layout, box, pxPerMetre: w / (box.x1 - box.x0) };
+  }
+
+  const bigOpen = () => mode === 'big' || full;
+  const bigPxPerMetre = () => {
+    const placed = currentLayout();
+    return Math.round(placed.mapW * Math.min(window.devicePixelRatio || 1, 2)) / (shown.x1 - shown.x0);
+  };
+
+  function paintSharpNow() {
+    sharpTimer = 0;
+    if (!mapData || !bigOpen()) return;
+    paintSharp(bigPxPerMetre());
+    drawBig(lastCar);
+  }
+
+  // a wheel or drag move: the sharp layer waits until the map has been still for SHARP_SETTLE_MS
+  function restartSharpTimer() {
+    clearTimeout(sharpTimer);
+    sharpTimer = setTimeout(paintSharpNow, SHARP_SETTLE_MS);
+  }
+
+  // drawBig fell back to the coarse layer: a repaint is coming, unless one is already pending
+  function ensureSharpTimer() {
+    if (!sharpTimer) sharpTimer = setTimeout(paintSharpNow, SHARP_SETTLE_MS);
   }
 
   function drawMini(car) {
@@ -376,8 +420,11 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     big.classList.toggle('full', full);
     bigCtx.fillStyle = COLORS.ground;
     bigCtx.fillRect(0, 0, big.width, big.height);
-    const src = blitRect(shown, bigPaint.layout);
-    bigCtx.drawImage(bigPaint.layer, src.sx, src.sy, src.sw, src.sh, ox, oy, mapW, mapH);
+    const sharpFits = mapData && !needsSharpRepaint(sharp, shown, mapW / (shown.x1 - shown.x0));
+    const source = sharpFits ? sharp : bigPaint;   // #1987: the coarse layer only until the sharp one is painted
+    const src = blitRect(shown, source.layout);
+    bigCtx.drawImage(source.layer, src.sx, src.sy, src.sw, src.sh, ox, oy, mapW, mapH);
+    if (mapData && !sharpFits) ensureSharpTimer();
     const mapped = { box: shown, w: mapW, h: mapH };
     bigCtx.save();   // zoomed in, spots and the arrow outside the shown part stay out of the margin
     bigCtx.beginPath();
@@ -396,7 +443,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     bigCtx.textAlign = 'center';
     bigCtx.fillText('N', ox + mapW / 2, oy + mapH * 0.04);
     bigCtx.font = `${Math.round(mapH * 0.02)}px system-ui, sans-serif`;
-    bigCtx.fillText('Mausrad: zoomen · Doppelklick: hinbeamen', ox + mapW / 2, oy + mapH - mapH * 0.015);
+    bigCtx.fillText('Mausrad: zoomen · Ziehen: verschieben · Doppelklick: hinbeamen', ox + mapW / 2, oy + mapH - mapH * 0.015);
   }
 
   // the click's offset in the canvas's own CSS pixels (inside its border)
@@ -406,6 +453,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   };
 
   big.addEventListener('dblclick', (event) => {
+    if (!beamAllowed(presses)) return;   // #1987: a double-click right after a drag does not beam
     const at = offsetIn(big, event);
     const point = canvasToWorld(at.x, at.y, currentLayout(), { box: shown });
     if (point) onBeam(point);
@@ -418,8 +466,42 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     const anchor = canvasToWorld(at.x, at.y, currentLayout(), { box: shown });
     if (!anchor) return;
     shown = zoomBoxAt(shown, frame, anchor, wheelZoomFactor(event.deltaY));
+    restartSharpTimer();
     drawBig(lastCar);
   }, { passive: false });
+
+  // #1987: a left-drag pans the big map; a press that moves less than DRAG_THRESHOLD_PX stays a click
+  let press = null;          // { id, x, y, start, dragging }
+  const presses = [];        // whether each press dragged, newest last (a double-click looks at the last two)
+
+  big.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, start: shown, dragging: false };
+    big.setPointerCapture(event.pointerId);
+  });
+
+  big.addEventListener('pointermove', (event) => {
+    if (!press || event.pointerId !== press.id) return;
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    if (!press.dragging && !isDrag(dx, dy)) return;
+    press.dragging = true;
+    big.classList.add('dragging');
+    const placed = currentLayout();
+    shown = panBox(press.start, frame, dx, dy, placed.mapW, placed.mapH);
+    restartSharpTimer();
+    drawBig(lastCar);
+  });
+
+  function endPress(event) {
+    if (!press || event.pointerId !== press.id) return;
+    presses.push(press.dragging);
+    if (presses.length > 2) presses.shift();
+    big.classList.remove('dragging');
+    press = null;
+  }
+  big.addEventListener('pointerup', endPress);
+  big.addEventListener('pointercancel', endPress);
 
   mini.addEventListener('dblclick', (event) => {
     const at = offsetIn(mini, event);
@@ -430,7 +512,11 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
   function showOverlay() {
     const open = mode === 'big' || full;
     big.parentElement.classList.toggle('open', open);
-    if (!open) shown = frame;   // #1797: the next time it opens it shows the whole frame again
+    if (!open) {
+      shown = frame;   // #1797: the next time it opens it shows the whole frame again
+      clearTimeout(sharpTimer);
+      sharpTimer = 0;
+    }
     if (open) drawBig(lastCar);   // sized and painted at once, not at the next (on a slow renderer much later) frame
   }
 
@@ -455,6 +541,10 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     /** #1797: the world box the big map shows now (the frame when not zoomed). */
     get shown() {
       return shown;
+    },
+    /** #1987: the sharp layer's world box and pixels per metre, or null before it was first painted. */
+    get sharp() {
+      return sharp && { box: sharp.box, pxPerMetre: sharp.pxPerMetre };
     },
     /** car: { x, z, th } */
     draw(car) {

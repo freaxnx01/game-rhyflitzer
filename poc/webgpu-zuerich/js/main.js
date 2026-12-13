@@ -947,6 +947,7 @@ async function initApp() {
         map: maps.mode,
         mapFull: maps.full,
         mapShown: maps.shown,
+        mapSharp: maps.sharp,
         audio: sound.state,
         engineMuted: sound.muted,
         debug: debug.on,
