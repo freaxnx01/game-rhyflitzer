@@ -1672,6 +1672,35 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     assert errors == []
 
 
+REGRESSION_KINDS = ["pierTilt", "waterOverRail", "waterSliver", "landmarkFloat", "landmarkBuried"]
+
+
+@fresh_page
+def test_patrol_reports_no_regression_kinds_on_main(poc_page):
+    """#1941: two short patrols, one at the Münsterbrücke and one on the HB track field, report none of the defects
+    fixed by hand on 2026-12-12: tilted piers (#1791 / PR#1916) and water over the rails (#1589 / PR#1886). The panel also
+    carries a counter for the other two new kinds (waterSliver, landmarkFloat/Buried), even where the slice stays clean."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    # two short patrols one after the other, not one 35 km patrol over the whole slice (~20 min on the GPU browser, over the
+    # 10 min wait on a CI runner): the track field and the Limmatquai bridges lie 700 m apart. The findings add up across runs.
+    bridge = next(r for r in baked_roads() if r["id"] == 147692714)   # Münsterbrücke
+    ((ax, az), (bx, bz)) = (bridge["pts"][0], bridge["pts"][-1])
+    for cx, cz in [(-600, -810), ((ax + bx) / 2, (az + bz) / 2)]:   # the HB track field, the Münsterbrücke
+        poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": cx, "cz": cz, "r": 150})
+        poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
+        assert poc_page.is_visible("#patrol")
+        for kind in REGRESSION_KINDS:
+            assert poc_page.locator(f'.patrol-count[data-kind="{kind}"]').count() == 1, kind
+        poc_page.wait_for_function(f"() => {PATROL}.running === false", timeout=300000, polling=1000)
+    counts = poc_page.evaluate(f"{PATROL}.counts")
+    assert counts["pierTilt"] == 0, counts
+    assert counts["waterOverRail"] == 0, counts
+    assert errors == []
+
+
 @fresh_page
 def test_poc_shots(poc_page, tmp_path):
     """Look screenshots: 4 times of day dry and wet, and photo vs procedural on Limmatquai. GPU browser only; the PNGs
@@ -1764,3 +1793,4 @@ def test_fullscreen_button_maximises_the_page_and_back(poc_page):
     poc_page.wait_for_function("document.fullscreenElement === null", timeout=5000)
     poc_page.wait_for_function("document.getElementById('fs-toggle').getAttribute('aria-pressed') === 'false'", timeout=5000)
     assert errors == []
+

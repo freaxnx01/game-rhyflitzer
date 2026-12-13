@@ -126,7 +126,8 @@ function addPost(piece, d, lateral, steel, lengths) {
 
 // #1791: one pier column (pierColumns), a closed upright box from the slab underside down to the bed: six faces, each with its
 // own four vertices (as the extruded faces have), so the edges stay sharp and the shared normals do not round the column off.
-function addColumn(column, top, bottom, concrete) {
+// #1941: the corners it draws are also pushed to `piers` (the patrol's checkPier reads these, not the input pierColumns).
+function addColumn(column, top, bottom, concrete, piers, pieceId) {
   const half = column.side / 2;
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, lateral]) => [
     column.x + (column.ux * along - column.uz * lateral) * half,
@@ -139,15 +140,16 @@ function addColumn(column, top, bottom, concrete) {
   }
   addQuad(...[...corners].reverse().map((p) => at(p, top)), concrete);
   addQuad(...corners.map((p) => at(p, bottom)), concrete);
+  piers.push({ pieceId, top: corners.map((p) => at(p, top)), bottom: corners.map((p) => at(p, bottom)) });
 }
 
-function addPiers(piece, groundAt, concrete) {
+function addPiers(piece, groundAt, concrete, piers) {
   for (const t of pierStations(piece)) {
     const here = pointAlong(piece, t);
     const slabBottom = profileAlong(piece, t) - SLAB.road;
     const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
-    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete);
+    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete, piers, piece.road?.id);
   }
 }
 
@@ -242,7 +244,7 @@ function addDeckArea(area, groundAt, buffers, lib) {
  * (area.parapets). A generator: it yields after every deck area and within every piece (#1551: the streamer's steps).
  */
 export function* bridgeBufferSteps(pieces, areas, groundAt, lib = threeLib) {
-  const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers() };
+  const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers(), piers: [] };
   for (const area of areas) {
     addDeckArea(area, groundAt, buffers, lib);
     yield;
@@ -265,7 +267,7 @@ function* addPiece(piece, groundAt, buffers) {
   if (piece.foot) yield* addRailings(piece, ys, buffers.steel);
   else addParapets(piece, ys, buffers.stone);
   yield;
-  addPiers(piece, groundAt, buffers.concrete);
+  addPiers(piece, groundAt, buffers.concrete, buffers.piers);
 }
 
 export const bridgeBuffers = (pieces, areas, groundAt, lib = threeLib) => finish(bridgeBufferSteps(pieces, areas, groundAt, lib));
