@@ -162,4 +162,8 @@ def test_cost_within_budget(server):
     # The relative budget is #1152 A10's 15 % (the maintainer dropped the +3 s cap, spec amendment d68073f).
     rest = new["load_ms"] - new["loadMs"]
     assert new["loadMs"] <= 0.15 * rest, f"profile work {round(new['loadMs'])} ms > 15 % of the rest of the load {round(rest)} ms"
+    # ...and that rest against the noprofile load, because a regression in profile work loadMs does not time (buildCuts, the
+    # deck twins, drawing the fitted cells -- the spec's known gap) grows rest and so *loosens* the budget above. Coarse on
+    # purpose: in the two red runs the same code put rest / base at ~1.3 at worst, so this fails on a real regression only.
+    assert rest <= 1.5 * base["load_ms"], f"the load outside the timed profile work {round(rest)} ms vs noprofile {round(base['load_ms'])} ms"
     assert new["start_ms"] <= 1.15 * base["start_ms"] and new["a3_ms"] <= 1.15 * base["a3_ms"]
