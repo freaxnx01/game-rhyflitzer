@@ -31,6 +31,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-13 09:18` Die Tour von **Sisslerfeld morgen** startet jetzt am **Smile-Kreisel** bei Sisseln: auf der Laufenburgerstrasse südwärts und dann auf die **Südspange**.
+  - en: The **Sisslerfeld tomorrow** tour now starts at the **Smile-Kreisel** by Sisseln: south on the Laufenburgerstrasse and onto the **Südspange**.
+
 - `2026-12-12 23:01` In der **Fahrzeugwahl** fallen die leeren grauen **Quadrate** unter «Garage» weg; Du wählst ein Fahrzeug mit den Pfeilen oder über **Alle Fahrzeuge**.
   - en: The empty grey **squares** under "Garage" in **Choose car** are gone; pick a vehicle with the arrows or through **All vehicles**.
 - `2026-12-12 19:37` Im **Super-Cub-Cockpit** (<kbd>C</kbd>) ist das Flugzeug beim **Umschauen** jetzt ganz: hinter dem Sitz liegen **Heckrumpf**, Seitenleitwerk und Höhenleitwerk, die **Flügelstreben** reichen bis zum Rumpf, der Flügel bis zur Spitze, und <kbd>B</kbd> schaut vom Sitz aus nach hinten.
