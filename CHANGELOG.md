@@ -20,6 +20,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-13 12:36` Die Tour von **Sisslerfeld morgen** hält jetzt vor der Seilbahn an der geplanten **Rheinbrücke Sisseln** und erzählt dort auch von der zweiten Querung zwischen **Stein und Bad Säckingen**.
+  - en: The **Sisslerfeld tomorrow** tour now stops at the planned **Rhine bridge Sisseln** before the cable car, and tells you about the second crossing between **Stein and Bad Säckingen**.
 - `2026-12-13 09:16` Neues Auto **Rhy Boxer**, eine blaue **Rallye-Limousine** auf goldenen Felgen mit hohem **Heckflügel**. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. 3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Boxer**, a blue **rally saloon** on gold wheels with a tall **rear wing**. All-wheel drive that sticks to the road, a boxer engine that rumbles, six gears and 250 km/h. 3D model „2006 Subaru Impreza WRX STI" by iammoney45 (Sketchfab), CC BY 4.0.
 
