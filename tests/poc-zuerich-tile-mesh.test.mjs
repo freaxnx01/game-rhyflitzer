@@ -11,7 +11,8 @@ import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH, forestTreeShape, TREE_WALL_GAP } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
 import { TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
-import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
@@ -21,6 +22,7 @@ import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/z
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
+const fixtureTerrain = parseMmh(read('terrain.mmh'));
 const out = cutWorld({
   world: readJson('world.json'), terrain: parseMmh(read('terrain.mmh')), gwr: readJson('gwr.json'), parks: readJson('parks.json'),
   stations: readJson('stations.json'), districts: readJson('districts.json'), places: [],
@@ -228,10 +230,13 @@ test('buildTile_yieldsPerStage', () => {
 });
 
 // #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
-// Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal.
+// Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal. #1940: the portal walls come from the baked portals, which
+// tools/portals.mjs writes from the tiles; here they are built over the fixture's own terrain.
 test('buildTile_ulmbergtunnel_putsATubeUnderAnOpenedGround', () => {
+  const tunnels = readJson('tunnels.json').tunnels;
   const tunnelWorld = createTiledWorld({
-    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels: readJson('tunnels.json').tunnels
+    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels,
+    portals: buildPortals(tunnels, (x, z) => heightAt(fixtureTerrain, x, z))
   });
   tunnelWorld.addTile('0_2', out.tiles.get('0_2'));
   const steps = buildTile(tunnelWorld.tile('0_2'), tunnelWorld, stubCache(), ['terrain', 'tunnels'], fakeLib);
@@ -239,9 +244,24 @@ test('buildTile_ulmbergtunnel_putsATubeUnderAnOpenedGround', () => {
   while (!step.done) step = steps.next();
   const names = meshesOf(step.value).map((mesh) => mesh.name);
   for (const part of ['tunnel-floor', 'tunnel-shell', 'tunnel-portals', 'tunnel-lights']) assert.ok(names.includes(part), part);
-  const triangles = (group) => meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry.index.count / 3;
-  assert.ok(triangles(step.value) < triangles(build('0_2', stubCache(), ['terrain'])), 'the ground stays closed over the portal');
+  // the exact cut adds vertices where it crosses a 4 m triangle, so the hole shows in the ground's area, not in its triangle count
+  assert.ok(groundArea(step.value) < groundArea(build('0_2', stubCache(), ['terrain'])) - 100,
+    'the ground stays closed over the portal');
 });
+
+// The m2 of the tile's terrain mesh in plan, read off its own positions and index (the fake geometry's arrays).
+function groundArea(group) {
+  const geometry = meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry;
+  const positions = geometry.attributes.position.array;
+  const indices = geometry.index.array;
+  let sum = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    sum += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2])
+      - (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2;
+  }
+  return sum;
+}
 
 // The streamer runs build steps for a few milliseconds per frame: no step may take long. Work is counted, never timed (#1551
 // Task 20b: a wall-clock assert failed at 4.89 ms under load, and node does not see the browser's share): in every step the work

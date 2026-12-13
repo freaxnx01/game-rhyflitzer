@@ -17,7 +17,9 @@ export const STEP_WORK = Object.freeze({
   railPoint: 24,     // track points whose rails are laid out (four offset polylines and sixteen rows each: cold code took ~0.3 ms a point)
   tree: 40,          // trees placed (a park tree counts 3: ground normal, three matrices), or a share of the setup
   sleeper: 5000,     // sleepers placed and composed into an instance matrix
-  edge: 12000        // ring edges tested (point in ring)
+  edge: 12000,       // ring edges tested (point in ring)
+  clipTest: 4000,    // terrain triangles tested against one cut shape (#1940, zuerich-terrain.js)
+  clipSplit: 50      // terrain triangles actually split along a cut shape: an order of magnitude dearer than the test
 });
 
 // The share of a step's budget used since the last full step (0..1, summed over the kinds).

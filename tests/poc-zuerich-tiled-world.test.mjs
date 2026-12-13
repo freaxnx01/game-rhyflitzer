@@ -15,6 +15,7 @@ import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { buildPortals, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -29,8 +30,8 @@ const out = cutWorld({
 const ALL_IDS = [...out.tiles.keys()];
 const REACH = 40;   // m: zuerich-driveworld.js's nearestRoad only looks this far for a road
 
-function tiledWith(ids, tunnels = []) {
-  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels });
+function tiledWith(ids, tunnels = [], portals = []) {
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels, portals });
   for (const id of ids) view.addTile(id, out.tiles.get(id));
   return view;
 }
@@ -252,6 +253,21 @@ test('wallsNear_insideTunnel_addsTheTubeWalls', () => {
   const walls = view.bridges.wallsNear(x, z, 10, tube.floor + 1);
   assert.ok(walls.length >= 2, `${walls.length} rings inside the tube`);
   assert.deepEqual(view.bridges.wallsNear(x, z, 10, tube.floor + 1), [...plain.bridges.wallsNear(x, z, 10, tube.floor + 1), ...view.tunnels.wallsNear(x, z, 10, tube.floor + 1)]);
+});
+
+// #1940: in the cutting in front of a hill portal the car's ground is the tunnel floor, so it drives in level instead of up the face
+test('groundAt_inAPortalCutting_returnsTheLaneFloor', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const tube = synthetic(plain, x, z);
+  // a 1:1 hill rising east of the tube's west mouth, so that mouth is a hill portal with a cutting in front of it
+  const hill = (hx) => tube.floor + Math.max(0, hx - (x - 30));
+  const portal = buildPortals([tube], hill).find((found) => found.cls === 'hill');
+  assert.ok(portal, 'the probe tube got no hill portal');
+  const view = tiledWith(ALL_IDS, [tube], [portal]);
+  const [cx, cz] = toWorld(portal, portal.front / 2, 0);   // in the cutting, in front of the mouth
+  assert.equal(view.bridges.groundAt(cx, cz, tube.floor + 1), portal.ends[0].floor);
+  assert.notEqual(plain.bridges.groundAt(cx, cz, tube.floor + 1), portal.ends[0].floor, 'the terrain there is not the floor already');
 });
 
 test('tunnels_withoutTunnelData_isAnEmptyIndex', () => {

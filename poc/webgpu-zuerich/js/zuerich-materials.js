@@ -402,6 +402,36 @@ function createStructureMaterial(baseColor = 0x8a8f94, roughness = 0.65) {
   return mat;
 }
 
+/**
+ * #1940: the concrete of a tunnel portal -- head wall, wing walls, sills and the wall that closes an open mouth. Darker and
+ * matte where the bridges' slab is light and a little metallic, which read as white in the sun; the streaks run down the wall.
+ */
+function createPortalConcreteMaterial() {
+  const base = 0x7d7b74;
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0, color: base });
+  mat.colorNode = Fn(() => {
+    const weather = noise2D(positionWorld.xz.mul(0.6).add(positionWorld.y.mul(0.3)));
+    const streaks = noise2D(vec2(positionWorld.x.add(positionWorld.z).mul(1.7), positionWorld.y.mul(0.12)));
+    return color(base).mul(mix(float(0.82), float(1.06), weather)).mul(mix(float(0.86), float(1.0), streaks));
+  })();
+  return mat;
+}
+
+/**
+ * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
+ * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
+ * than a lit box. `depth` is the metres from the nearest end that is open to daylight (99 where the tube has none).
+ */
+function createTunnelLiningMaterial() {
+  const base = 0x55534e;
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0, color: base, side: THREE.DoubleSide });
+  mat.colorNode = Fn(() => {
+    const inside = smoothstep(0.0, 20.0, attribute('depth', 'float'));
+    return color(base).mul(mix(float(0.4), float(0.08), inside));
+  })();
+  return mat;
+}
+
 export {
   cityUniforms,
   hash2D,
@@ -417,5 +447,7 @@ export {
   createTerrainMaterial,
   createFoliageMaterial,
   createLampGlobeMaterial,
-  createStructureMaterial
+  createStructureMaterial,
+  createPortalConcreteMaterial,
+  createTunnelLiningMaterial
 };
