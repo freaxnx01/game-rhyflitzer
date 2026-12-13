@@ -94,6 +94,8 @@
   "test_plattform_stair.py": 26.07,
   "test_poc_webgpu.py": 19.98,
   "test_poc_webgpu_shots.py": 45.5,
+  "test_poc_webgpu_zuerich.py": 8.9,
+  "test_poc_webgpu_zuerich_shots.py": 85.4,
   "test_pontoon.py": 25.99,
   "test_postauto.py": 34.28,
   "test_postauto_143.py": 33.14,
