@@ -54,6 +54,30 @@ function splitByEdge(polygon, a, b) {
 const fan = (polygon) => Array.from({ length: Math.max(0, polygon.length - 2) }, (_, k) => [polygon[0], polygon[k + 1], polygon[k + 2]])
   .filter((triangle) => Math.abs(sideOf([triangle[0][0], triangle[0][2]], [triangle[1][0], triangle[1][2]], triangle[2])) / 2 > SLIVER);
 
+// Whether the two convex loops are kept apart by the line through one edge of `edges`: the separating-axis test, one half of it.
+function apartAlong(edges, here, there) {
+  for (let k = 0; k < edges.length; k++) {
+    const a = edges[k];
+    const b = edges[(k + 1) % edges.length];
+    const [nx, nz] = [-(b[1] - a[1]), b[0] - a[0]];
+    const span = (loop) => loop.reduce(([lo, hi], p) => {
+      const value = p[0] * nx + p[1] * nz;
+      return [Math.min(lo, value), Math.max(hi, value)];
+    }, [Infinity, -Infinity]);
+    const [hereLo, hereHi] = span(here);
+    const [thereLo, thereHi] = span(there);
+    if (hereHi <= thereLo + EPS || thereHi <= hereLo + EPS) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the two convex loops ([[x, z], ...]) overlap at all; touching along an edge or a corner does not count. The terrain asks
+ * it before splitting: a shape that only shares a cell with a triangle would otherwise cut it along the whole line its edge lies
+ * on, for no change to the surface -- which, over a tunnel running diagonally through a tile, is thousands of vertices.
+ */
+export const loopsOverlap = (one, other) => !apartAlong(one, one, other) && !apartAlong(other, one, other);
+
 /**
  * `triangle` ([[x, y, z] x 3]) split by the convex `ring` ([[x, z], ...], either winding): { inside, outside }, lists of triangles
  * that together tile the triangle. The triangle is cut by one ring edge after the other; what falls outside an edge is finished and

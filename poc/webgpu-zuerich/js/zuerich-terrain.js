@@ -3,8 +3,8 @@
 // into triangles the way heightAt (zuerich-geom.js) interpolates them. The ground on screen is then exactly the ground the
 // buildings, roads and the car are placed on. Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
-import { splitTriangle } from './zuerich-clip.js';
-import { spend } from './zuerich-step-work.js';
+import { splitTriangle, loopsOverlap } from './zuerich-clip.js';
+import { spend, spendPair } from './zuerich-step-work.js';
 
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
 function linesAlong(origin, step, count, lo, hi) {
@@ -67,6 +67,13 @@ export function* terrainSurfaceSteps(terrain, box, cut = null) {
       const b = a + columns;
       addTriangle(mesh, cut, a, b, a + 1);
       addTriangle(mesh, cut, b, b + 1, a + 1);
+      // the cut is the dear part and it falls on a handful of cells, so its work is reported per cell rather than per row
+      if (mesh.tests + mesh.splits > 0) {
+        const full = spendPair('clipTest', mesh.tests, 'clipSplit', mesh.splits);
+        mesh.tests = 0;
+        mesh.splits = 0;
+        if (full) yield;
+      }
     }
     if (spend('vertex', 2 * columns)) yield;
   }
@@ -75,7 +82,7 @@ export function* terrainSurfaceSteps(terrain, box, cut = null) {
 
 // The mesh being written: the grid's vertices, the triangles so far, and the vertices the cut added, each kept once per position so
 // two pieces that meet on a cut edge share it and the ground reads as one smooth surface.
-const startMesh = (grid) => ({ grid, indices: [], extra: [], shared: new Map() });
+const startMesh = (grid) => ({ grid, indices: [], extra: [], shared: new Map(), tests: 0, splits: 0 });
 
 function finishMesh({ grid, indices, extra }) {
   const positions = new Float32Array(grid.length + extra.length);
@@ -96,26 +103,24 @@ function vertexOf(mesh, point) {
   return found;
 }
 
-// Whether a shape can reach the triangle at all, by their boxes in plan. The shape grid is coarse and pads by a triangle's size,
-// so most of the shapes it answers lie beside the triangle; splitting by one of them would cut the ground along the whole line its
-// edge lies on, for no change to the surface at all.
-function meetsTriangle(ring, corners) {
-  const span = (points, axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
-  const [rx0, rx1] = span(ring, 0);
-  const [rz0, rz1] = span(ring, 1);
-  const [tx0, tx1] = span(corners, 0);
-  const [tz0, tz1] = span(corners, 2);
-  return rx1 >= tx0 && rx0 <= tx1 && rz1 >= tz0 && rz0 <= tz1;
-}
-
 const cornerOf = (mesh, index) => [mesh.grid[index * 3], mesh.grid[index * 3 + 1], mesh.grid[index * 3 + 2]];
 const centroidOf = (triangle) => [0, 1, 2].map((axis) => (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3);
 
-/** The triangle (a, b, c) written whole where no shape is near it, else split along every shape and the dropped pieces left out. */
+/**
+ * The triangle (a, b, c) written whole where no shape is near it, else split along every shape and the dropped pieces left out.
+ * The whole-triangle path is indexed and allocates nothing: it runs for every one of a tile's 40'000 triangles, and all but a few
+ * hundred of them lie nowhere near a tunnel.
+ */
 function addTriangle(mesh, cut, a, b, c) {
-  const corners = [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
-  const [x, , z] = centroidOf(corners);
-  const shapes = cut ? [...cut.shapesAt(x, z)].filter((shape) => meetsTriangle(shape.ring, corners)) : [];
+  const x = (mesh.grid[a * 3] + mesh.grid[b * 3] + mesh.grid[c * 3]) / 3;
+  const z = (mesh.grid[a * 3 + 2] + mesh.grid[b * 3 + 2] + mesh.grid[c * 3 + 2]) / 3;
+  const near = cut === null ? NO_SHAPES : cut.shapesAt(x, z);
+  const corners = near.length === 0 ? null : [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
+  const plan = corners === null ? null : corners.map(([cx, , cz]) => [cx, cz]);
+  const shapes = plan === null ? NO_SHAPES
+    : near.filter((shape) => mayDrop(shape, corners) && loopsOverlap(shape.ring, plan));
+  mesh.tests += near.length;
+  mesh.splits += shapes.length;
   if (shapes.length === 0) {
     mesh.indices.push(a, b, c);
     return;
@@ -127,6 +132,15 @@ function addTriangle(mesh, cut, a, b, c) {
     for (const point of piece) mesh.indices.push(vertexOf(mesh, point));
   }
 }
+
+const NO_SHAPES = Object.freeze([]);
+
+/**
+ * Whether the shape could drop any part of the triangle, asked at its corners and its middle. A tube's `drops` compares the ground
+ * with the tube's ceiling, both of which run flat over a triangle, so these four say it; the deep tunnels under the city would
+ * otherwise have their whole length split for a surface that does not change by a millimetre.
+ */
+const mayDrop = (shape, corners) => [...corners, centroidOf(corners)].some(([x, y, z]) => shape.drops(x, z, y));
 
 // The triangle cut by one shape after the other, the pieces a shape drops thrown away and the rest passed on to the next shape.
 function keptPieces(triangle, shapes) {

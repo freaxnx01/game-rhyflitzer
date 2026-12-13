@@ -15,6 +15,8 @@ export const MOUTH = 3;          // m the floor reaches out of a portal
 
 const CELL = 32;            // m: cell size of the segment, wall and shape grids
 const SHAPE_PAD = 4;        // m a shape's box is grown by in the grid: the terrain asks at a triangle's centroid, up to that far in
+const SHAPE_SPAN = 1e6;     // a cell (i, j) of the shape index as one number: i * SHAPE_SPAN + j
+const NO_SHAPES = Object.freeze([]);
 const WING_THICK = 0.4;     // m: the collision ring of a portal's wing wall
 const WALL_CHUNK = 4;       // m: wall pieces are this long, so the piece inside a twin tube can be left out on its own
 const SHARE_STEP = 2;       // m between the samples undergroundShare counts
@@ -22,6 +24,7 @@ const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and sti
 const PARALLEL = 0.9;       // |cos| between a polyline and a tunnel axis that still counts as running along it
 
 const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
+const shapeKey = (x, z) => Math.floor(x / CELL) * SHAPE_SPAN + Math.floor(z / CELL);
 
 function arcLengths(line) {
   const lengths = [0];
@@ -259,6 +262,19 @@ function tubeShapes(tube, daylight, byEnd) {
   return shapes;
 }
 
+// The shape filed under every cell its box, grown by SHAPE_PAD, touches: the terrain asks at a triangle's centroid, and the
+// triangle reaches up to that far around it.
+function addShapeCells(cells, shape) {
+  const [x0, z0, x1, z1] = ringBox(shape.ring);
+  for (let i = Math.floor((x0 - SHAPE_PAD) / CELL); i <= Math.floor((x1 + SHAPE_PAD) / CELL); i++) {
+    for (let j = Math.floor((z0 - SHAPE_PAD) / CELL); j <= Math.floor((z1 + SHAPE_PAD) / CELL); j++) {
+      const here = cells.get(i * SHAPE_SPAN + j);
+      if (here) here.push(shape);
+      else cells.set(i * SHAPE_SPAN + j, [shape]);
+    }
+  }
+}
+
 /** A sample { x, z, ux, uz } every `step` m along the polyline, with the direction of the piece it lies on. */
 export function lineSamples(pts, step) {
   const lengths = arcLengths(pts);
@@ -308,17 +324,19 @@ export function createTunnelIndex(tunnels = [], portals = []) {
       gridAdd(wallGrid, ...ringBox(wall.ring), wall);
     }
   }
-  const shapeGrid = makeGrid(CELL);
+  // The shapes by cell, in a Map of its own rather than world.js's grid: the terrain mesh asks shapesAt for every one of a tile's
+  // 40'000 triangles and nearly all of them lie nowhere near a tunnel, so the answer has to be one lookup and no allocation.
+  const shapeCells = new Map();
   for (const shape of [...tubes.flatMap((tube) => tubeShapes(tube, tube.daylight, byEnd)),
     ...cuttings.map((portal) => ({ ring: portal.ring, drops: () => true }))]) {
-    const [x0, z0, x1, z1] = ringBox(shape.ring);
-    gridAdd(shapeGrid, x0 - SHAPE_PAD, z0 - SHAPE_PAD, x1 + SHAPE_PAD, z1 + SHAPE_PAD, shape);
+    addShapeCells(shapeCells, shape);
   }
+  const cuttingBoxes = cuttings.map((portal) => ({ portal, box: ringBox(portal.ring) }));
 
   // The lane a point of a cutting belongs to: the end whose lateral offset is nearest, which is the floor the apron lies at there.
   function cuttingFloorAt(x, z) {
-    for (const portal of cuttings) {
-      if (!pointInRing(x, z, portal.ring)) continue;
+    for (const { portal, box } of cuttingBoxes) {
+      if (x < box[0] || x > box[2] || z < box[1] || z > box[3] || !pointInRing(x, z, portal.ring)) continue;
       const { lat } = toLocal(portal, x, z);
       return portal.ends.reduce((best, end) => (Math.abs(end.lat - lat) < Math.abs(best.lat - lat) ? end : best)).floor;
     }
@@ -364,7 +382,7 @@ export function createTunnelIndex(tunnels = [], portals = []) {
     inTube: (x, z, y) => floorAt(x, z, y) !== null,
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
       .filter((wall) => y >= wall.floor - BELOW && y <= wall.floor + CEILING.road).map((wall) => wall.ring),
-    shapesAt: (x, z) => [...gridQuery(shapeGrid, x, z, 0)],
+    shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
     cuttingFloorAt,
     undergroundShare(pts, kind) {
       const points = lineSamples(pts, SHARE_STEP);
