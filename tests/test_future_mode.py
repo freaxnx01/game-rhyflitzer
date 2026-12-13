@@ -154,6 +154,22 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert errors == []
 
 
+def test_a_station_hint_goes_after_its_time_and_the_drive_to_line_follows(server):
+    # #1751: the station text shows on arrival, not all the way to the next station
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        tour = page.evaluate(TOUR)
+        start_tour(page)
+        hint = arrive(page, tour["stations"][0], 1)
+        page.evaluate("() => window.__mm.tourSetHintIn(0.01)")
+        page.wait_for_function("() => document.getElementById('tuthint').textContent.includes('station 2 of 3')", timeout=T)
+        after = page.text_content("#tuthint")
+        b.close()
+    assert not errors, errors
+    assert "Südspange" in hint, hint
+    assert after == "Follow the yellow arrow to station 2 of 3", after
+
+
 def test_during_the_tour_ctrl_y_stays_today_and_end_tour_restores_the_present(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, "?mode=future", locale="de-CH")

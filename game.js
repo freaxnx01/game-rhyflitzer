@@ -7,7 +7,7 @@ import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid,
 import { debugFromQuery, debugPosition, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
-import { FUTURE_TOUR, tourFor, tourDone, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone
+import { FUTURE_TOUR, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
@@ -6813,7 +6813,7 @@ const TOUR_DEF = tourFor(REGION), FUTURE_ON = !!TOUR_DEF && VIEWPOINTS.length > 
 const TUT_COARSE = matchMedia('(pointer:coarse)').matches;
 const tutorialDoneStored = () => { try { return tutorialDoneFrom(localStorage.getItem(TUT_KEY)); } catch (e) { return true; } };   // storage blocked: never nag
 let TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 };
-let TOUR_RUN = { i: 0, endIn: 0 };   // #582: the stations reached so far; here, before the first pip render can read it
+let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows
 function startTutorialRun() { TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 }; LAST_JUMP = null; tutMark.visible = false; $('tuthint').textContent = ''; }
 // #530: in 1952 the Plattform (its subject, the DSM chimney) is not offered; the run is over when every offered viewpoint is shot
 const viewOffered = () => offeredCount(VIEWPOINTS, ERA.on), viewShotOffered = () => VIEWPOINTS.filter((v, i) => VIEW_RUN.shot[i] && eraShown(v, ERA.on)).length, viewSkip = () => offeredMask(VIEWPOINTS, VIEW_RUN.shot, ERA.on);
@@ -6994,21 +6994,24 @@ function showTutorialResult() { TUT_RUN.endIn = 0; if (R.state !== 'finished' ||
 function markTutorialDone() { try { localStorage.setItem(TUT_KEY, '1'); } catch (e) { } START_MODE = startModeFrom(location.search, RACELESS, VIEWPOINTS.length > 0, true); $('tutorialbtn').classList.remove('first'); }
 function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tutorial in the pause menu; no clock, so no abandon question
 // #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
-// Arriving shows the station's hint; after the last one its hint stays a moment, then the closing text. Nothing is stored (not played-through).
-function startTourRun() { TOUR_RUN = { i: 0, endIn: 0 }; }
+// Arriving shows the station's hint for a while (#1751), then the drive-to line; after the last one its hint stays until the player boards, then the closing text. Nothing is stored (not played-through).
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 }; }
 function stepTour(dt) {
   if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
   if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
+  TOUR_RUN.hintIn = Math.max(0, TOUR_RUN.hintIn - dt);   // #1751: sim time, so it pauses with the game
   const n = TOUR_DEF.stations.length;
   if (TOUR_RUN.i >= n) { stepTourRide(n); return; }   // #581: every station reached -- the last one waits for the cable car's arrival
   const st = TOUR_DEF.stations[TOUR_RUN.i];
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.endsOnArrival) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #581: the cable-car station counts on foot too
   R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
-  renderTourHint(TOUR_RUN.i ? stationHint(TOUR_DEF.stations[TOUR_RUN.i - 1]) : tr('tourDriveTo', 1, n));   // each frame, so a language switch follows; written only on a change
+  const hint = tourLegHint(TOUR_RUN.i, TOUR_RUN.hintIn);   // #1751: the station's hint for FUTURE_TOUR.hintS, then where to next
+  renderTourHint(hint >= 0 ? stationHint(TOUR_DEF.stations[hint]) : tr('tourDriveTo', TOUR_RUN.i + 1, n));   // each frame, so a language switch follows; written only on a change
   tutMark.visible = true; tutMark.position.set(st.x, WV.groundAt(st.x, st.z), st.z);
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
+  TOUR_RUN.hintIn = FUTURE_TOUR.hintS;   // #1751: the station's own hint plays for a while
   renderTourHint(stationHint(st));
   if (tourDone(TOUR_DEF, TOUR_RUN.i - 1, false)) finishTour();   // #581: not the cable-car station -- its ride's arrival ends the tour
 }
@@ -7027,6 +7030,7 @@ function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span 
 $('result').addEventListener('click', (e) => { if (e.target.closest('#tourmenubtn')) toMainMenu(); });   // #582: the closing text's button; toMainMenu -> resetMode switches the future off
 window.__mm.tour = () => ({ station: TOUR_RUN.i, of: TOUR_DEF ? TOUR_DEF.stations.length : 0, done: R.mode === 'future' && R.state === 'finished', target: R.mode === 'future' && R.target ? { x: R.target.x, z: R.target.z, label: R.target.tutLabel } : null });   // #582: read-only
 window.__mm.tourSetEndIn = (s) => { TOUR_RUN.endIn = s; };   // #582: a headless frame is slow; tests skip the end pause
+window.__mm.tourSetHintIn = (s) => { TOUR_RUN.hintIn = s; };   // #1751: tests skip the hint's time
 function animatePresents(dt) { const now = simNow() / 1000; presentObjs.forEach((o, i) => { if (!o.g.visible) return; o.box.rotation.y += dt * 1.2; o.box.position.y = 1.6 + Math.sin(now * 2 + i) * 0.3; }); }
 function collectPresent(i) { const s = HUNT_RUN.spots[i]; HUNT_RUN.found[i] = true; presentObjs[i].g.visible = false; R.done++; updatePips(); burstConfetti(s.x, s.y, s.z, HUNT_RUN.rng); SFX.present(); const r = nextSurprise(HUNT_RUN.bag, HUNT_RUN.rng); HUNT_RUN.bag = r.bag; applySurprise(r.surprise); toastHtml(tr('presentToast', R.done, HUNT_RUN.spots.length, surpriseLine(r.surprise)), TOAST_S.surprise); if (R.done === HUNT_RUN.spots.length) endHunt(); }
 function surpriseLine(s) { return s.id === 'hop' ? tr('surpriseHop') : s.id === 'turbo' ? tr('surpriseTurbo', s.secs) : s.id === 'moon' ? tr('surpriseMoon', s.secs) : tr('surpriseRepair'); }

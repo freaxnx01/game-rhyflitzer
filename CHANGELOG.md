@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 10:16` In der Tour von **Sisslerfeld morgen** erscheint der StationsText nach der Ankunft nur noch ein paar Sekunden; danach verweist die Zeile wieder auf die **nächste Station**.
+  - en: In the **Sisslerfeld tomorrow** tour a station's text now shows for only a few seconds after arrival; after that the line points to the **next station** again.
 - `2026-12-12 19:54` Die **Beschriftung J-1648** am Venom in Schupfart steht jetzt auf den **Leitwerksträgern**, statt dahinter in der Luft zu schweben.
   - en: The **J-1648 lettering** on the Venom at Schupfart now sits on the **tail booms** instead of floating in the air behind them.
 
