@@ -162,6 +162,7 @@ import { BLAZE } from './blaze.js';   // Rhy Blaze, a glTF fire engine with blue
 import { TANKER } from './tanker.js';   // Rhy Tanker, a glTF heating-oil tanker with a drawbar trailer
 import { trailerStep } from './trailer.js';   // the drawbar trailer's swing (#1103)
 import { ESTATE } from './estate.js';   // Rhy Estate, a glTF family estate of about 2011
+import { PONY } from './pony.js';   // Rhy Pony, a glTF sixties convertible
 import { BOXER } from './boxer.js';   // Rhy Boxer, a glTF rally saloon with the tall rear wing
 import { SIREN, hasSiren, toggleSiren, sirenNote, beaconLevels, beaconGlow } from './siren.js';
 import { EXHAUST, exhaustSpots } from './exhaust.js';
@@ -3588,6 +3589,7 @@ const VEHICLES = {
   blaze: BLAZE,   // Rhy Blaze, a red European tanker fire engine look-alike, blue lights and siren on 2, fixed livery (assets/blaze.glb); the compact stands in until it is ready
   tanker: TANKER,   // Rhy Tanker, a Swiss heating-oil tanker truck with a drawbar tank trailer, fixed livery (assets/tanker.glb); the compact stands in until it is ready
   estate: ESTATE,   // Rhy Estate, a 2009–2013 Octavia Combi look-alike without the badge, paintable (assets/estate.glb); the compact stands in until it is ready
+  pony: PONY,   // Rhy Pony, a 1967 Mustang convertible look-alike with the roof down, yellow and paintable (assets/pony.glb); the compact stands in until it is ready
   boxer: BOXER,   // Rhy Boxer, a 2006 Impreza WRX STI look-alike in the fixed blue-and-gold livery with the tall rear wing (assets/boxer.glb); the compact stands in until it is ready
 };
 let VEH = VEHICLES.compact;   // the active vehicle: physics, collision, cameras, sound and HUD read it; swap with setVehicle

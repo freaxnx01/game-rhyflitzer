@@ -296,6 +296,20 @@ def test_estate_model_is_committed_and_small():
     assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
 
 
+def test_pony_model_is_credited_everywhere():
+    """#863: "1965 Ford Mustang Convertible" by kristian123, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/pony.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "kristian123" in t and "CC BY 4.0" in t and "1965 Ford Mustang Convertible" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditPony") == 2 and 'data-i18n="creditPony"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_pony_model_is_committed_and_small():
+    glb = ROOT / "assets" / "pony.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
+
+
 def test_ds9_and_defiant_models_are_credited_everywhere():
     """#620: "Deep Space Nine - Star Trek" by rossrobotics and "U.S.S. Defiant" by Feltman_Langer, both CC BY 4.0 (Sketchfab) --
     README, CHANGELOG, CREDITS.md, the licence notes beside the files, and the F1 help (both languages)."""
