@@ -1608,6 +1608,10 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     assert math.hypot(moved["x"] - start["start"]["x"], moved["z"] - start["start"]["z"]) > 10, (moved, start)   # left the route's first node
     poc_page.wait_for_function(
         f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
+    # pause first: a running patrol keeps adding findings between reading the list and counting its rows
+    poc_page.locator("#patrol [data-act=pause]").click()
+    poc_page.wait_for_function(   # the list is drawn on the next frame
+        f"() => document.querySelectorAll('#patrol .patrol-list li').length === {PATROL}.findings.length", timeout=30000, polling=200)
     findings = poc_page.evaluate(f"{PATROL}.findings")
     assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
