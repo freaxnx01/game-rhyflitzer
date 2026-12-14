@@ -36,6 +36,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-14 22:16` Die beiden **A3-Brücken** über die **Rütistrasse** in Stein liegen wieder auf ihrer echten Höhe statt bis zu 0.8 m zu hoch.
+  - en: The two **A3 bridges** over the **Rütistrasse** in Stein sit at their real height again instead of up to 0.8 m too high.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
