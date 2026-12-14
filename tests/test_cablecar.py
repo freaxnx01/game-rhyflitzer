@@ -407,3 +407,17 @@ def test_the_ropes_end_on_a_wheel_in_the_top_station(server):          # #1684
     assert abs(s["x"] - c["top"]["x"]) < 0.01 and abs(s["z"] - c["top"]["z"]) < 0.01, s   # on the line, at the top support
     assert abs(s["y"] - c["top"]["y"]) < 0.01, s                                         # at the rope's height
     assert errors == []
+
+
+def test_the_ropes_start_on_a_wheel_in_the_valley_station(server):      # #1730
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, terrain=True)
+        c = page.evaluate(CABLECAR)
+        start_cruise(page)
+        page.evaluate("() => window.__mm.setFuture(true)")
+        s = page.evaluate("() => window.__mm.cablecar().valleySheave")
+        b.close()
+    assert s is not None, "no wheel in the valley station"
+    assert abs(s["x"] - c["valley"]["x"]) < 0.01 and abs(s["z"] - c["valley"]["z"]) < 0.01, s
+    assert abs(s["y"] - c["valley"]["y"]) < 0.01, s
+    assert errors == []
