@@ -55,6 +55,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-15 00:01` Auf der **Bahnbrücke über die Tunnelstrasse** liegen keine **blauen Splitter** mehr zwischen den Gleisen, und der **Tunnelboden** und die Strassen bei **trocken** haben keine spiegelnden **Pfützen** mehr.
+  - en: No more **blue slivers** between the tracks of the **rail bridge over Tunnelstrasse**, and the **tunnel floor** and the roads set to **dry** no longer show mirror-like **puddles**.
 - `2026-12-14 17:25` Beim **Ulmbergtunnel West** steht links am Einschnitt keine **Böschung mit Strassenbelag** mehr vor der Flügelmauer, und zwischen den beiden Röhren zeigt die **Decke** keinen **Himmelsstreifen** mehr, dort wo sie innen auseinanderlaufen.
   - en: At **Ulmberg West** no more **road-textured bank** stands in front of the wing wall where the cutting flares out, and between the twin tubes the **ceiling** no longer shows a **sky stripe** where they diverge on the inside.
 - `2026-12-14 17:25` Der **Fussweg-Tunnel** neben dem Ulmbergtunnel steht an **beiden Enden** nicht mehr als **freier dunkler Kasten** im Gelände, beim Westportal über den Gleisen und beim Ostportal im Einschnitt: Beide Mündungen sitzen jetzt als Portal mit Stirnwand und Einschnitt im Hügel.

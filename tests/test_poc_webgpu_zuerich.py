@@ -572,6 +572,19 @@ def test_look_keys_switch_time_and_wetness(poc_page):
     assert errors == []
 
 
+def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
+    # #1983: "trocken" caps the preset's wetness at Mittag's own 0.08 (no puddles); Shift+R still makes it 0.9
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["time"] == "golden" and state["wet"] is False and state["roadWetness"] == 0.08
+    poc_page.keyboard.press("Shift+KeyR")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
+    poc_page.keyboard.press("Shift+KeyR")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+    assert errors == []
+
+
 @pytest.mark.parametrize("key", ["KeyW", "Space"])
 def test_drive_keys_move_the_car(poc_page, key):
     # Wait for the car to arrive, not for a stretch of wall time: the loop clamps dt to 0.05 s and SwiftShader draws
