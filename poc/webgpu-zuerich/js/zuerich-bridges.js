@@ -20,6 +20,7 @@ const ALONGSIDE_GAP = 4;      // m between the edges of a sidewalk piece and the
 const RUN_MAX = 30;           // m: a deck end runs on onto its bank at most this far (the game's approaches: 60 m)
 const RUN_SLACK = 0.3;        // m: the bank counts as reached this close under the deck height
 const TLM_MAX_LIFT = 4.5;     // m: a measured deck end seats on a bank that climbs this far (the game's END_SEAT.maxLift is 3 m for ends without a measured height)
+const DECK_STEP = 1.0;        // m: a road deck's measured profile bent onto a seat never steps more than this between two drawn samples (#1789)
 
 export const isFootbridge = (road) => FOOT_CLASSES.has(road.cls);
 
@@ -130,9 +131,23 @@ function endOf(piece, endIndex, ctx) {
   if (joint) return { y: known ?? ctx.terrainAt(...end), run: null };
   const ways = roads.length ? roads : [axisWay(piece.line, endIndex)];
   const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt, piece.tlm ? TLM_MAX_LIFT : END_SEAT.maxLift) : null;
-  if (seat) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
+  if (seat && seatFits(piece, endIndex, seat.y)) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
   if (known === null) return { y: ctx.terrainAt(...end), run: null };
   return { y: known, run: reachOn(ways, known, ctx.terrainAt) };
+}
+
+// #1789: whether a road deck's measured profile can be bent up onto a seat at height `y` without a drawn step over DECK_STEP in
+// the blend. A deck end that meets a tunnel or gallery portal has the portal's cover for its bank (the Galerie Brunau: 7.3 m over
+// the measured deck); seated there, the blend would climb it like a wall. Such an end keeps its measured height instead and runs
+// into the portal. A seat below the deck (the bank the deck comes down to) is left as it was.
+function seatFits(piece, endIndex, y) {
+  if (!piece.tlm || piece.foot || y <= measuredEnd(piece, endIndex)) return true;
+  const seated = { y, pinned: true };
+  const open = { y: 0, pinned: false };
+  const prof = seatedProfile(piece, endIndex === 0 ? seated : open, endIndex === 0 ? open : seated);
+  const blend = Math.min(8, piece.core / 4);
+  const inBlend = ([t0, t1]) => (endIndex === 0 ? t1 <= blend : t0 >= piece.core - blend);
+  return prof.every(([t, h], k) => k === 0 || !inBlend([prof[k - 1][0], t]) || Math.abs(h - prof[k - 1][1]) <= DECK_STEP);
 }
 
 // The run onto the bank: the way on from the end, cut at its reach, without the end itself.

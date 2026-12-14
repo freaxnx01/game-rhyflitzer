@@ -1,0 +1,214 @@
+// #1789, one-off: re-bake the bridge decks of the committed tiles whose swissTLM3D profile changed, without rebuilding the frame
+// from the OSM extract (which needs the Swiss extract and agent-jobs, and rewrites every tile).
+//   T=$(mktemp -d)
+//   python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$T/tlm.json"
+//   node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm "$T/tlm.json" [--before-bridges FILE]
+// It reads the tiles back into the inputs resolveBridges takes (the roads of every tile, and the frame's heights assembled from the
+// tiles' own .zth), resolves the bridges twice -- once with the committed profiles, once with the new ones -- and writes only the
+// baked decks that differ between those two runs, plus their tiles' `content` and index.json's byte counts.
+//
+// Self-check first: the committed run must reproduce every baked deck of the tiles. The tiles' heights are whole centimetres while
+// the tiler resolved the bridges before it quantised the grid, so deck heights may be off by up to HEIGHT_SLACK; the geometry
+// (points, runs, walls, piers) must be identical. A deck the check cannot reproduce is never written: the tool stops instead.
+//
+// --before-bridges names a copy of js/zuerich-bridges.js as the tiles were baked with (kept in js/ for its imports), for a patch
+// that also changes how decks resolve: the committed run and the self-check use that copy, the new run the current module.
+import fs from 'node:fs';
+import path from 'node:path';
+import { heightAt } from '../js/zuerich-geom.js';
+import { parseZth } from '../js/zuerich-zth.js';
+import * as bridges from '../js/zuerich-bridges.js';
+import { contentOf } from '../js/zuerich-tile-cut.js';
+import { tileOf, tileId } from '../js/zuerich-tile-grid.js';
+import { cutPolyline, polylineLength } from '../../../world.js';
+
+const HEIGHT_SLACK = 0.01;   // m: the tiles carry whole centimetres, the committed bake was resolved on the raw grid
+const GEOMETRY = ['start', 'foot', 'crossing', 'hw', 'pts', 'len', 'runs', 'piers'];
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const deckKey = (piece) => `${piece.road.id}@${piece.start[0]},${piece.start[1]}`;
+const roadKey = (road) => `${road.origId ?? road.id}@${Math.round(road.pts[0][0] * 10) / 10},${Math.round(road.pts[0][1] * 10) / 10}`;
+
+function parseArgs(argv) {
+  const args = {};
+  for (let k = 0; k < argv.length; k += 2) {
+    if (!argv[k].startsWith('--') || k + 1 >= argv.length) throw new Error(`unexpected argument ${argv[k]}`);
+    args[argv[k].slice(2)] = argv[k + 1];
+  }
+  for (const name of ['data', 'tlm']) if (!args[name]) throw new Error(`--${name} is required`);
+  return args;
+}
+
+// ---------------------------------------------------------------- the tiles as resolveBridges' inputs
+
+/** The frame's heights as one grid, every tile's own .zth laid into it (the tiles share their edge lines). */
+function readTerrain(dir, index) {
+  const { tile: grid, step } = index;
+  const w = (grid.cols * grid.size) / step + 1;
+  const h = (grid.rows * grid.size) / step + 1;
+  const data = new Float32Array(w * h);
+  for (const id of Object.keys(index.tiles)) {
+    const { hdr, data: heights } = parseZth(fs.readFileSync(path.join(dir, 'tiles', `${id}.zth`)));
+    const i0 = (hdr.x0 - grid.x0) / step;
+    const j0 = (hdr.z0 - grid.z0) / step;
+    for (let j = 0; j < hdr.h; j++) data.set(heights.subarray(j * hdr.w, (j + 1) * hdr.w), (j0 + j) * w + i0);
+  }
+  return { hdr: { w, h, step, x0: grid.x0, z0: grid.z0 }, data };
+}
+
+function readTiles(dir, index) {
+  const tiles = new Map();
+  for (const id of Object.keys(index.tiles)) {
+    tiles.set(id, { id, json: readJson(path.join(dir, 'tiles', `${id}.json`)), zth: fs.statSync(path.join(dir, 'tiles', `${id}.zth`)).size });
+  }
+  return tiles;
+}
+
+/** Where each baked deck of the tiles sits: key -> { tile, at } (its index in that tile's `bridges.pieces`). */
+function committedDecks(tiles) {
+  const decks = new Map();
+  for (const tile of tiles.values()) tile.json.bridges.pieces.forEach((piece, at) => decks.set(deckKey(piece), { tile, at }));
+  return decks;
+}
+
+// ---------------------------------------------------------------- the self-check
+
+function profileFits(fresh, committed) {
+  return fresh.length === committed.length
+    && fresh.every(([t, y], k) => t === committed[k][0] && Math.abs(y - committed[k][1]) <= HEIGHT_SLACK);
+}
+
+function wallsFit(fresh, committed) {
+  return fresh.length === committed.length
+    && fresh.every((wall, k) => same(wall.ring, committed[k].ring) && Math.abs(wall.y - committed[k].y) <= HEIGHT_SLACK);
+}
+
+/** What a freshly resolved deck has that the committed one has not; [] when the committed bake is reproduced. */
+function differences(fresh, committed) {
+  const fields = GEOMETRY.filter((field) => !same(fresh[field], committed[field]));
+  if (!profileFits(fresh.prof, committed.prof)) fields.push('prof');
+  if (!wallsFit(fresh.walls, committed.walls)) fields.push('walls');
+  return fields;
+}
+
+/** The decks the committed run does not reproduce: key -> the fields that differ. */
+function selfCheck(fresh, decks) {
+  const shaky = new Map();
+  for (const piece of fresh) {
+    const found = decks.get(deckKey(piece));
+    if (!found) throw new Error(`no baked deck in the tiles for road ${deckKey(piece)}`);
+    const fields = differences(piece, found.tile.json.bridges.pieces[found.at]);
+    if (fields.length) shaky.set(deckKey(piece), fields);
+  }
+  if (fresh.length !== decks.size) throw new Error(`${fresh.length} decks resolved, ${decks.size} baked in the tiles`);
+  return shaky;
+}
+
+// ---------------------------------------------------------------- the patch
+
+function patchRoads(roads, patch) {
+  const used = new Set();
+  for (const road of roads) {
+    const profile = road.bridge ? patch[roadKey(road)] : null;
+    if (!profile) continue;
+    used.add(roadKey(road));
+    road.tlm = profile.tlm;
+    if (profile.tlmUnder?.length) road.tlmUnder = profile.tlmUnder;
+    else delete road.tlmUnder;
+  }
+  const missing = Object.keys(patch).filter((key) => !used.has(key));
+  if (missing.length) throw new Error(`no bridge road in the tiles for ${missing.join(', ')}`);
+  return used;
+}
+
+/** The decks whose bake the new profiles change: [{ key, piece }]. */
+function changedDecks(before, after) {
+  const was = new Map(before.map((piece) => [deckKey(piece), piece]));
+  return after.filter((piece) => !same(piece, was.get(deckKey(piece)))).map((piece) => ({ key: deckKey(piece), piece }));
+}
+
+const midpoint = (pts) => cutPolyline(pts, polylineLength(pts) / 2).at(-1);
+
+/** The tile a deck is homed in, as the cut homes it (zuerich-tile-cut.js homeBridges: by the midpoint of its line). */
+function homeOf(piece, grid) {
+  const home = tileOf(...midpoint(piece.pts), grid);
+  if (!home) throw new Error(`deck ${deckKey(piece)} is homed outside the grid`);
+  return tileId(home.i, home.j);
+}
+
+// ---------------------------------------------------------------- writing
+
+function writeTiles(dir, index, tiles, touched) {
+  for (const id of [...touched].sort()) {
+    const tile = tiles.get(id);
+    tile.json.content = contentOf({ ...tile.json, bridgePieces: tile.json.bridges.pieces });
+    const text = JSON.stringify(tile.json);
+    fs.writeFileSync(path.join(dir, 'tiles', `${id}.json`), text);
+    index.tiles[id].bytes = new TextEncoder().encode(text).length + tile.zth;
+    index.tiles[id].roads = tile.json.roads.length;
+    index.tiles[id].content = tile.json.content;
+  }
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+}
+
+/**
+ * A re-baked deck whose midpoint has moved into the neighbouring tile goes there whole, with its road copy, as the cut homes them
+ * (homeBridges / homeBridgeRoads). It is appended there rather than placed in the cut's own order; a full rebuild of the frame
+ * writes the lists in its order again.
+ */
+function rehome(from, to, piece, key) {
+  const road = from.json.roads.find((candidate) => candidate.bridge && roadKey(candidate) === key);
+  if (!road) throw new Error(`no road copy of deck ${key} in tile ${from.id}`);
+  from.json.bridges.pieces = from.json.bridges.pieces.filter((other) => other !== piece);
+  from.json.roads = from.json.roads.filter((other) => other !== road);
+  to.json.bridges.pieces.push(piece);
+  to.json.roads.push(road);
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const index = readJson(path.join(args.data, 'index.json'));
+  const tiles = readTiles(args.data, index);
+  const terrain = readTerrain(args.data, index);
+  const groundAt = (x, z) => heightAt(terrain, x, z);
+  const roads = [...tiles.values()].flatMap((tile) => tile.json.roads);
+  const decks = committedDecks(tiles);
+
+  const committed = args['before-bridges'] ? await import(path.resolve(args['before-bridges'])) : bridges;
+  const before = committed.bakePieces(committed.resolveBridges(roads, groundAt)).pieces;
+  const shaky = selfCheck(before, decks);
+  console.log(`self-check: ${before.length - shaky.size} of ${before.length} baked decks reproduced`);
+
+  const patched = patchRoads(roads, readJson(args.tlm));
+  const after = bridges.bakePieces(bridges.resolveBridges(roads, groundAt)).pieces;
+  const changed = changedDecks(before, after);
+  const unsafe = changed.filter(({ key }) => shaky.has(key));
+  if (unsafe.length) {
+    throw new Error(`the committed bake is not reproduced for ${unsafe.map(({ key }) => `${key} (${shaky.get(key)})`).join(', ')}`);
+  }
+
+  const touched = new Set();
+  const moved = [];
+  for (const { key, piece } of changed) {
+    const { tile, at } = decks.get(key);
+    tile.json.bridges.pieces[at] = piece;
+    touched.add(tile.id);
+    const home = homeOf(piece, index.tile);
+    if (home !== tile.id) moved.push({ key, piece, from: tile, to: tiles.get(home) });
+  }
+  for (const { key, piece, from, to } of moved) {
+    rehome(from, to, piece, key);
+    touched.add(to.id);
+    console.log(`deck ${key} moves from tile ${from.id} to ${to.id} (its midpoint did)`);
+  }
+  for (const tile of tiles.values()) if (tile.json.roads.some((road) => patched.has(roadKey(road)))) touched.add(tile.id);
+  writeTiles(args.data, index, tiles, touched);
+  console.log(`${patched.size} profiles patched, ${changed.length} decks re-baked, ${touched.size} tiles written: ${[...touched].sort().join(' ')}`);
+  console.log(`decks re-baked: ${changed.map(({ key }) => key).join(', ')}`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});
