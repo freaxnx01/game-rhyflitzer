@@ -6,7 +6,7 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { CEILING, prepareTube, mouthOf } from './zuerich-tunnels.js';
+import { CEILING, KEEP, prepareTube, mouthOf } from './zuerich-tunnels.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
@@ -218,6 +218,11 @@ const OPEN_OVER = 0.5;   // m the closing wall of an open portal stands over the
 
 const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null });
 
+// The height from which the ground over a mouth has closed it: a road tube keeps the ground over it from KEEP.road m over its
+// floor up (#1984), so a mouth with that much on it ends under the street rather than in the open; a rail tube's ground is cut to
+// its crown plus COVER, so there its own crown is still what decides.
+const buriedFrom = (kind, floor, crown) => (kind === 'rail' ? crown + PORTAL.buried : floor + KEEP.road);
+
 // A rail portal always stands in the open (its tube is not drawn at all); a road portal whose crown the ground has closed over at
 // the mouth is buried, one whose cover starts within faceReach is a hill portal, anything else stands in the open.
 function classOf(kind, buried, face) {
@@ -242,10 +247,10 @@ function portalOf(id, group, heightAt) {
   const lateral = group.map((mouth) => toLocal(frame, mouth.x, mouth.z).lat);
   const openings = mergeOpenings(lateral.map((lat, k) => [lat - group[k].tube.hw, lat + group[k].tube.hw]));
   const lats = spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample);
-  const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= crown + PORTAL.buried);
+  const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
+  const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= buriedFrom(kind, laneFloor(lanes, lat), crown));
   const face = kind === 'rail' || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const cls = classOf(kind, buried, face);
-  const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
   const shape = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt) : NO_SHAPE;
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
     floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));

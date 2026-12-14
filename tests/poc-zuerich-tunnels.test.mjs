@@ -2,7 +2,8 @@
 // tube, and how much of a polyline runs underground. Straight tubes of 100 m, so every expected number can be read off by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTunnelIndex, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { createTunnelIndex, withJoins, prepareTube, ceilingAt, CEILING, COVER, BELOW, WALL_THICK, MOUTH, ROAD_SIDE, ROAD_LEAD,
+  MIN_CLEAR, SLAB, KEEP } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildPortals, PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
@@ -20,6 +21,9 @@ test('constants_matchTheSpec', () => {
   assert.equal(BELOW, 1.5);
   assert.equal(WALL_THICK, 0.6);
   assert.equal(MOUTH, 3);
+  assert.equal(MIN_CLEAR, 4);
+  assert.equal(SLAB, 0.5);
+  assert.deepEqual(KEEP, { road: 4.5, rail: 8.5 });
 });
 
 test('at_insideFootprint_givesFloorArcLengthAndOffset', () => {
@@ -89,9 +93,11 @@ const dropsAt = (index, x, z, y) => [...index.shapesAt(x, z)].some((shape) => po
 
 test('shapesAt_awayFromEveryTube_isEmpty', () => assert.deepEqual([...idx.shapesAt(50, 200)], []));
 
+// #1984: the ground over a road tube is cut where it lies less than KEEP.road m over the floor, not where it lies less than the
+// 5.5 m ceiling plus COVER -- that trenched every tube running under a street with its 5 to 7 m of cover.
 test('shapesAt_lowCover_drops_highCover_doesNot', () => {
-  assert.equal(dropsAt(idx, 5, 0, 10 + 5.5 + 1), true);
-  assert.equal(dropsAt(idx, 50, 0, 11 + 5.5 + 2), false);
+  assert.equal(dropsAt(idx, 5, 0, 10.1 + KEEP.road - 0.1), true);
+  assert.equal(dropsAt(idx, 50, 0, 11 + KEEP.road + 0.1), false);
 });
 
 test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 10, 11), false));
@@ -99,6 +105,46 @@ test('shapesAt_besideTheTube_dropsNothing', () => assert.equal(dropsAt(idx, 50, 
 test('shapesAt_railTubeUsesItsOwnCeiling', () => {
   assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER - 0.1), true);
   assert.equal(dropsAt(railIdx, 50, 0, 11 + CEILING.rail + COVER + 0.1), false);
+});
+
+// A flat tube of its own, so the one threshold can be read off the floor without interpolating it first.
+const flatIdx = createTunnelIndex([tube({ pts: [[0, 0, 10], [100, 0, 10]] })]);
+const flatRailIdx = createTunnelIndex([tube({ kind: 'rail', name: 'R', cls: 'Normalspur', w: 5, pts: [[0, 0, 10], [100, 0, 10]] })]);
+
+test('shapesAt_roadTube_keepsGroundFromFourAndAHalfMetresOverTheFloor', () => {
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road - 0.01), true);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + KEEP.road), false);
+  assert.equal(dropsAt(flatIdx, 50, 0, 10 + CEILING.road + COVER - 0.1), false);
+});
+
+test('shapesAt_railTube_keepsTheCeilingPlusCoverRule', () => {
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail - 0.01), true);
+  assert.equal(dropsAt(flatRailIdx, 50, 0, 10 + KEEP.rail), false);
+});
+
+// The window has to end exactly where the ground starts being kept: ground that stays is never inside a tube, so the car keeps
+// the street over a shallow tube as its ground and drops only where the hole is drawn.
+test('floorAt_groundKeptOverTheTube_isNotInTheTube', () => {
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road - 0.01), 10);
+  assert.equal(flatIdx.floorAt(50, 0, 10 + KEEP.road), null);
+});
+
+test('wallsNear_streetOverAShallowTube_hasNoWalls', () => {
+  assert.deepEqual(flatIdx.wallsNear(50, 0, 5, 10 + KEEP.road + 0.1), []);
+  assert.ok(flatIdx.wallsNear(50, 0, 5, 11).length > 0, 'no walls inside the tube');
+});
+
+// #1984: where the street stays over a road tube, the tube is drawn with as much clear height as fits under its roof slab.
+test('ceilingAt_roadTube_followsCloseGroundDownToMinClear', () => {
+  const road = prepareTube(tube());
+  assert.equal(ceilingAt(road, 10, 20), CEILING.road);
+  assert.equal(ceilingAt(road, 10, 15.5), 5);
+  assert.equal(ceilingAt(road, 10, 10 + KEEP.road), MIN_CLEAR);
+  assert.equal(ceilingAt(road, 10, 10 + KEEP.road - 0.1), CEILING.road, 'ground that is cut away leaves the tube in the open');
+});
+
+test('ceilingAt_railTube_keepsItsOwnCeiling', () => {
+  assert.equal(ceilingAt(prepareTube(tube({ kind: 'rail' })), 10, 15), CEILING.rail);
 });
 
 test('shapesAt_inFrontOfAnOpenMouth_reachesMouthMetresOut', () => {
@@ -264,4 +310,40 @@ test('wallsNear_hillPortal_addsTheTwoWingRings', () => {
 test('insideTwin_inTheOtherCarriageway_isTrue', () => {
   assert.equal(hillIdx.insideTwin(50, 5.6, hillIdx.tubes[0]), true);
   assert.equal(hillIdx.insideTwin(50, 0, hillIdx.tubes[0]), false);
+});
+
+// #1984: TLM files the ramps of the Milchbuck junction as pieces ending 2.4 m beside the main tube, and the pipeline joins two
+// pieces only when they meet within half a metre -- so three ends under the street carry `portals: true` and got a portal wall
+// across the merged carriageway. An end whose probe point lies inside another road tube is a join, not a mouth.
+const MAIN = { id: 1, kind: 'road', name: 'M', cls: '4m Strasse', gallery: false, w: 10, pts: [[0, 0, 10], [100, 0, 10]], portals: [true, true] };
+const RAMP = { id: 2, kind: 'road', name: 'M', cls: '4m Strasse', gallery: false, w: 7, pts: [[-60, 20, 10], [2, 2.4, 10]], portals: [true, true] };
+
+test('withJoins_rampEndingInsideMainTube_becomesJoin', () => {
+  const [main, ramp] = withJoins([MAIN, RAMP]);
+  assert.deepEqual(ramp.portals, [true, false]);
+  assert.equal(main, MAIN, 'the main tube is returned unchanged, by identity');
+});
+
+test('withJoins_twinTubesEndingSideBySide_stayPortals', () => {
+  const twins = [{ ...MAIN, w: 7 }, { ...MAIN, id: 2, w: 7, pts: [[0, 6, 10], [100, 6, 10]] }];
+  assert.deepEqual(withJoins(twins).map((tunnel) => tunnel.portals), [[true, true], [true, true]]);
+  assert.deepEqual(withJoins(twins), twins);
+});
+
+test('withJoins_railTube_isUntouched', () => {
+  const rails = [{ ...MAIN, kind: 'rail' }, { ...RAMP, kind: 'rail' }];
+  assert.deepEqual(withJoins(rails), rails);
+});
+
+test('withJoins_edgeOrFalseEnd_isUntouched', () => {
+  for (const value of ['edge', false]) {
+    const [, ramp] = withJoins([MAIN, { ...RAMP, portals: [true, value] }]);
+    assert.deepEqual(ramp.portals, [true, value]);
+  }
+});
+
+test('createTunnelIndex_exposesJoinedTunnels', () => {
+  const joined = createTunnelIndex([MAIN, RAMP]);
+  assert.equal(joined.tunnels[1].portals[1], false);
+  assert.equal(joined.tubes[1].tunnel.portals[1], false, 'the prepared tube carries the joined end too');
 });

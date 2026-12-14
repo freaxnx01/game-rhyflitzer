@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPortals } from '../js/zuerich-portals.js';
+import { withJoins } from '../js/zuerich-tunnels.js';
 import { tileHeightAt } from '../js/zuerich-portal-heights.js';
 
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -24,7 +25,8 @@ export function bakePortals(data = DATA) {
     const file = join(data, 'tiles', `${id}.zth`);
     return existsSync(file) ? readFileSync(file) : null;
   };
-  return { format: FORMAT, portals: buildPortals(tunnels, tileHeightAt(index, readTile)) };
+  // #1984: the joins the index recognises are not mouths, so they get no portal either
+  return { format: FORMAT, portals: buildPortals(withJoins(tunnels), tileHeightAt(index, readTile)) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

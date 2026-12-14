@@ -20,6 +20,8 @@ and the wire contract [`docs/relay-protocol.md`](docs/relay-protocol.md) (#1198)
 `index.html` is markup, the importmap and one `<script type="module" src="./game.js">`. The game code that used to
 be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game code there, not in `index.html`.
 
+- A vehicle PR sets `since: 'YYYY-MM-DD'` (its merge date) next to `type:` in its own module; a new start mode adds its date to `NEW_MODES` in `newlabel.js`; the NEW label shows for 30 days (#2051).
+
 - An `index.html:N` reference in a comment, spec or plan written before the split, with `N` > K, means
   `game.js:(N - K)`, K = 1102 (index.html as of de447cdd). Old references are not rewritten.
 - `git blame -C game.js` follows the lines back into `index.html`.

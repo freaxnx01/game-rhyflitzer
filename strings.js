@@ -822,6 +822,7 @@ const en = {
   paintCharcoal: 'Charcoal',
   garageLabel: (n) => `Garage · ${n} ${n === 1 ? 'vehicle' : 'vehicles'}`,
   galleryShow: 'All vehicles',
+  newLabel: 'NEW',
   powerClass: (c) => `Class ${c}`,   // #493: computed from top speed and acceleration
   galleryTypes: 'Vehicle type',
   type_all: 'All', type_everyday: 'Everyday', type_sport: 'Sport', type_utility: 'Utility', type_screen: 'Film & TV',
@@ -1933,6 +1934,7 @@ const de = {
   paintCharcoal: 'Anthrazit',
   garageLabel: (n) => `Garage · ${n} ${n === 1 ? 'Fahrzeug' : 'Fahrzeuge'}`,
   galleryShow: 'Alle Fahrzeuge',
+  newLabel: 'NEU',
   powerClass: (c) => `Klasse ${c}`,
   galleryTypes: 'Fahrzeugtyp',
   type_all: 'Alle', type_everyday: 'Alltag', type_sport: 'Sport', type_utility: 'Nutzfahrzeuge', type_screen: 'Film & TV',
