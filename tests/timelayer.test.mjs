@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut } from '../timelayer.js';
+import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from '../timelayer.js';
 import { translate } from '../strings.js';
 
 test('isEraKey: Ctrl+Y by letter; a US key on QWERTZ does not count', () => {
@@ -112,4 +112,16 @@ test('eraCarOut_PickedAnotherCarIn1952_KeepsThePick', () => {
 
 test('eraCarOut_NothingRemembered_ChangesNothing', () => {
   assert.equal(eraCarOut(ERA_CAR, null), null);
+});
+
+test('eraCarLost_TheEntesModelFailed_GivesTheRememberedCarBack', () => {
+  assert.deepEqual(eraCarLost(ERA_CAR, { id: 'beetle', paint: 'swiss' }), { id: 'beetle', paint: 'swiss' });
+});
+
+test('eraCarLost_AnotherCarsModelFailed_LeavesTheFallbackAlone', () => {
+  assert.equal(eraCarLost('modelt', { id: 'beetle', paint: 'swiss' }), null);
+});
+
+test('eraCarLost_NothingRemembered_LeavesTheFallbackAlone', () => {
+  assert.equal(eraCarLost(ERA_CAR, null), null);
 });

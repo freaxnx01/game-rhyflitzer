@@ -109,6 +109,49 @@ def test_ctrl_y_before_the_model_loads_still_ends_in_the_ente(server):
 
 
 @needs_world
+def test_a_failed_duck_glb_keeps_the_players_own_car(server):
+    """duck.glb is answered 404 (a flaky fetch): Ctrl+Y must leave the player in their own car, not in the generic
+    fallback -- from the fallback, leaving 1952 would never give the beetle back."""
+    with sync_playwright() as p:
+        b, page = open_game(p, server, before=lambda pg: pg.route("**/duck.glb", lambda r: r.fulfill(status=404, body="")))
+        wait_built(page, "beetle")
+        page.wait_for_function("() => window.__mm.gltfVehicle('duck').state === 'failed'", timeout=T)
+        era_toggle(page, True)
+        wait_frames(page, 3)
+        e1 = page.evaluate(ERA_CAR)
+        era_toggle(page, False)
+        wait_frames(page, 3)
+        e2 = page.evaluate(ERA_CAR)
+        b.close()
+    assert e1["id"] == "beetle" and e1["paint"] == "swiss" and e1["before"] is None, e1   # #1968: nothing remembered, nothing to give back
+    assert e1["built"] == "beetle", e1
+    assert e2["id"] == "beetle" and e2["paint"] == "swiss" and e2["before"] is None, e2
+    assert page.errors == []
+
+
+@needs_world
+def test_duck_glb_failing_in_1952_gives_the_car_back_at_once(server):
+    """duck.glb is held back, Ctrl+Y runs while it is in flight, then the fetch fails: the player goes back to their own
+    car rather than being stranded in the fallback compact."""
+    held = []
+    with sync_playwright() as p:
+        b, page = open_game(p, server, before=lambda pg: pg.route("**/duck.glb", lambda r: held.append(r)))
+        wait_built(page, "beetle")
+        era_toggle(page, True)
+        loading = page.evaluate(ERA_CAR)
+        while not held:
+            page.wait_for_timeout(50)
+        held[0].abort()
+        page.wait_for_function("() => window.__mm.eraCar().id === 'beetle'", timeout=T)
+        wait_frames(page, 3)
+        e = page.evaluate(ERA_CAR)
+        b.close()
+    assert loading["id"] == "duck" and loading["before"] == {"id": "beetle", "paint": "swiss"}, loading
+    assert e["id"] == "beetle" and e["paint"] == "swiss" and e["before"] is None, e
+    assert page.errors == []
+
+
+@needs_world
 def test_tutorial_start_gives_the_car_back(server):
     """#1149: starting the tutorial switches 1952 off through toggleEra -- so it gives the car back too."""
     with sync_playwright() as p:

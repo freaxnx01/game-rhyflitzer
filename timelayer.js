@@ -35,3 +35,6 @@ export function eraLockedBy(mode, state) {
 export const ERA_CAR = 'duck';
 export function eraCarIn(current) { return current.id === ERA_CAR ? null : { pick: ERA_CAR, remember: { ...current } }; }
 export function eraCarOut(currentId, remembered) { return remembered && currentId === ERA_CAR ? { ...remembered } : null; }
+// the Ente's file not arriving (a flaky fetch) must not cost the player their car: the generic fallback would leave 1952
+// holding a car eraCarOut no longer recognises, so leaving gives nothing back. Their own remembered car comes back instead.
+export function eraCarLost(failedId, remembered) { return remembered && failedId === ERA_CAR ? { ...remembered } : null; }
