@@ -1,0 +1,20 @@
+{
+  "id": "sisseln-plattform",
+  "title": { "de": "Vom Bahnhof Sisseln zur Plattform", "en": "From Bahnhof Sisseln to the Plattform" },
+  "steps": [
+    { "type": "start", "at": "Bahnhof Sisseln", "camera": "chase" },
+    { "type": "wait", "secs": 2 },
+    { "type": "record", "on": true },
+    { "type": "driveTo", "to": "Plattform Sisslerfeld" },
+    { "type": "camera", "view": "drone" },
+    { "type": "wait", "secs": 2 },
+    { "type": "exit" },
+    { "type": "hover", "agl": 2 },
+    { "type": "walkTo", "x": 314.3, "z": 423.9 },
+    { "type": "hover", "agl": 6 },
+    { "type": "lookAround", "deg": 360, "secs": 14 },
+    { "type": "hover", "agl": 0 },
+    { "type": "wait", "secs": 1.5 },
+    { "type": "record", "on": false }
+  ]
+}

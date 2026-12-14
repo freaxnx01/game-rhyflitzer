@@ -85,3 +85,9 @@ test('studioNext_enter_walksToCarThenEnters', () => { let r = into([S0, { type: 
   let o = studioNext(r, F({ car: { x: 10, z: 0 } }), 0.05); assert.ok(o.foot.fwd > 0); assert.deepEqual(o.actions, []);
   o = studioNext(o.run, F({ x: 8, car: { x: 10, z: 0 } }), 0.05); assert.deepEqual(o.actions, [{ type: 'enter' }]);
   o = studioNext(o.run, W(), 0.05); assert.equal(o.run.phase, 'done'); });
+
+// --- Task 5: the shipped scenes ---
+import { readFileSync } from 'node:fs';
+
+test('exampleScene_parsesAndIsListed', () => { const idx = JSON.parse(readFileSync(new URL('../scenes/index.json', import.meta.url)));
+  for (const e of idx) { const r = parseScript(readFileSync(new URL(`../scenes/${e.file}`, import.meta.url), 'utf8'), CTX); assert.equal(r.ok, true, r.errors?.join('\n')); assert.equal(r.script.id, e.id); } });
