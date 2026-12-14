@@ -37,3 +37,26 @@ test('resolvePlaces_unknown_errorNamesStep', () => { const s = parseScript(ok([{
 test('resolvePlaces_doesNotMutateInput', () => { const s = parseScript(ok([{ type: 'start', at: 'Bahnhof Sisseln' }]), CTX).script; resolvePlaces(s, E); assert.equal(s.steps[0].x, undefined); });
 test('studioKeyAction_rules', () => { assert.equal(studioKeyAction('Escape'), 'abort'); assert.equal(studioKeyAction('KeyC'), 'pass'); assert.equal(studioKeyAction('KeyB'), 'pass');
   for (const k of ['KeyW', 'Space', 'KeyO', 'KeyJ', 'KeyZ', 'KeyF', 'Backquote', 'KeyP']) assert.equal(studioKeyAction(k), 'swallow'); });
+
+// --- Task 3: the step machine, car-side steps ---
+import { newRun, studioNext, HOLD } from '../studio.js';
+
+const W = (o = {}) => ({ inCar: true, onFoot: false, hover: false, speed: 0, x: 0, z: 0, th: 0, agl: 0, auto: { on: false, last: null }, car: null, reach: 2.5, ...o });
+const run = (steps, record = true) => newRun(parseScript(ok(steps), CTX).script, { record });
+test('studioNext_start_emitsPlaceThenAdvances', () => { let r = run([{ ...S0, camera: 'drone' }]); let o = studioNext(r, W(), 1 / 60);
+  assert.deepEqual(o.actions.map(a => a.type), ['place']); assert.equal(o.actions[0].camera, 'drone'); o = studioNext(o.run, W(), 1 / 60); assert.equal(o.run.phase, 'done'); });
+test('studioNext_wait_holdsBrakeUntilSecs', () => { let r = run([S0, { type: 'wait', secs: 1 }]); r = studioNext(r, W(), 0.1).run; r = studioNext(r, W(), 0.1).run;
+  let o; for (let k = 0; k < 9; k++) { o = studioNext(r, W(), 0.1); r = o.run; assert.deepEqual(o.car, HOLD); } assert.equal(r.i, 1); o = studioNext(r, W(), 0.11); assert.equal(o.run.phase, 'done'); });
+test('studioNext_record_droppedInPreview', () => { let r = studioNext(run([S0, { type: 'record', on: true }], false), W(), 0.1).run; r = studioNext(r, W(), 0.1).run; assert.deepEqual(studioNext(r, W(), 0.1).actions, []); });
+test('studioNext_driveTo_arrivedDone', () => { let r = studioNext(run([S0, { type: 'driveTo', x: 5, z: 5 }]), W(), 0.1).run; r = studioNext(r, W(), 0.1).run;
+  let o = studioNext(r, W(), 0.1); assert.equal(o.actions[0].type, 'auto'); assert.equal(o.car, null);
+  o = studioNext(o.run, W({ auto: { on: true, last: null } }), 0.1); assert.equal(o.run.i, 1);
+  o = studioNext(o.run, W({ auto: { on: false, last: 'arrived' } }), 0.1); assert.equal(o.run.phase, 'done'); });
+test('studioNext_driveTo_stuckError', () => { let r = studioNext(run([S0, { type: 'driveTo', x: 5, z: 5 }]), W(), 0.1).run; r = studioNext(r, W(), 0.1).run; r = studioNext(r, W(), 0.1).run;
+  const o = studioNext(r, W({ auto: { on: false, last: 'stuck' } }), 0.1); assert.equal(o.run.phase, 'error'); assert.match(o.run.error, /driveTo stuck/); });
+test('studioNext_timeout_error', () => { let r = studioNext(run([S0, { type: 'driveTo', x: 5, z: 5, timeout: 1 }]), W(), 0.1).run; r = studioNext(r, W(), 0.1).run;
+  for (let k = 0; k < 12; k++) r = studioNext(r, W({ auto: { on: true, last: null } }), 0.1).run; assert.equal(r.phase, 'error'); assert.match(r.error, /driveTo timeout/); });
+test('studioNext_exit_waitsForStop', () => { let r = studioNext(run([S0, { type: 'exit' }]), W(), 0.1).run; r = studioNext(r, W(), 0.1).run;
+  let o = studioNext(r, W({ speed: 3 }), 0.1); assert.deepEqual(o.actions, []); assert.deepEqual(o.car, HOLD);
+  o = studioNext(o.run, W({ speed: 0.2 }), 0.1); assert.deepEqual(o.actions, [{ type: 'exit' }]);
+  o = studioNext(o.run, W({ inCar: false, onFoot: true }), 0.1); assert.equal(o.run.phase, 'done'); });

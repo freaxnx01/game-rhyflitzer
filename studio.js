@@ -81,6 +81,86 @@ const FIELD_KINDS = {
   vehicle: (value, context) => (context.vehicles.includes(value) ? null : `vehicle must be one of ${list(context.vehicles)}`),
 };
 
+// the car inputs a step that is not driveTo returns: the brake is held, so the car does not creep (#2074)
+export const HOLD = { gas: 0, brake: 1, steer: 0, blinker: null };
+// the foot inputs a step without its own movement returns -- footInput's shape, everything at rest
+export const FOOT_IDLE = { fwd: 0, side: 0, turn: 0, lift: 0, nitro: 0 };
+
+const EXIT_SPEED = 0.5;   // m/s: the brake is held until the car stands this still, then getOut
+const RESEND = 1;         // seconds between two tries of an action the game may refuse (getOut / getIn)
+
+// a fresh playback state for a parsed and resolved script. `record` false is the Preview: record steps are dropped.
+export function newRun(script, { record }) {
+  return { steps: script.steps, i: 0, t: 0, total: 0, record: !!record, phase: 'run', error: null, log: [], my: {} };
+}
+
+// the seconds a step may take before the scene gives up on it
+export function stepTimeout(step) {
+  if ('timeout' in step) return step.timeout;
+  const limit = STEPS[step.type].timeout;
+  return typeof limit === 'function' ? limit(step) : limit;
+}
+
+// one frame of playback: the new run state, the actions game.js carries out, and this frame's inputs
+// (car `{gas, brake, steer, blinker}` or null, foot `{fwd, side, turn, lift, nitro}` or null).
+export function studioNext(run, world, dt) {
+  if (run.phase !== 'run') return { run, actions: [], car: null, foot: null };
+  const step = run.steps[run.i], actions = [], my = { ...run.my };
+  const out = RUNNERS[step.type]({ step, world, my, t: run.t, dt, actions, record: run.record });
+  const car = 'car' in out ? out.car : world.inCar ? HOLD : null;
+  const foot = 'foot' in out ? out.foot : world.onFoot || world.hover ? FOOT_IDLE : null;
+  return { run: advance(run, step, out, my, dt), actions, car, foot };
+}
+
+// done beats the timeout, so a step that finishes on its last frame still counts as finished
+function advance(run, step, out, my, dt) {
+  const t = run.t + dt, total = run.total + dt;
+  if (out.error) return ended(run, step, { ...run, my, t, total }, 'error', out.error);
+  if (out.done) {
+    const i = run.i + 1;
+    return { ...run, my: {}, i, t: 0, total, phase: i >= run.steps.length ? 'done' : 'run', log: [...run.log, { i: run.i, type: step.type, t, end: 'done' }] };
+  }
+  const limit = stepTimeout(step);
+  if (limit !== null && run.t > limit) return ended(run, step, { ...run, my, t, total }, 'error', 'timeout');
+  return { ...run, my, t, total };
+}
+
+function ended(run, step, state, phase, reason) {
+  return { ...state, phase, error: `${step.type} ${reason}`, log: [...run.log, { i: run.i, type: step.type, t: state.t, end: phase }] };
+}
+
+// RUNNERS[type]({ step, world, my, t, dt, actions, record }) → { done?, error?, car?, foot? }; `t` is the time the
+// step has had before this frame, so a step's entry actions go out once, on its first frame (`t === 0`).
+const RUNNERS = {
+  start: ({ step, t, actions }) => {
+    if (t === 0) actions.push({ type: 'place', x: step.x, z: step.z, th: step.th, vehicle: step.vehicle, camera: step.camera, n: step.n, at: step.at });
+    return { done: t > 0 };   // one frame after placing, so the world has settled before the next step
+  },
+  driveTo: ({ step, world, t, actions }) => {
+    if (t === 0) {
+      actions.push({ type: 'auto', n: step.n || null, x: step.x, z: step.z });
+      return { car: null };
+    }
+    if (world.auto.on) return { car: null };   // the autopilot keeps the wheel
+    return world.auto.last === 'arrived' ? { done: true, car: null } : { error: world.auto.last || 'off', car: null };
+  },
+  camera: ({ step, t, actions }) => {
+    if (t === 0) actions.push({ type: 'camera', view: step.view });
+    return { done: true };
+  },
+  wait: ({ step, t, dt }) => ({ done: t + dt >= step.secs }),
+  record: ({ step, t, actions, record }) => {
+    if (t === 0 && record) actions.push({ type: 'record', on: step.on });
+    return { done: true };
+  },
+  exit: ({ world, my, t, actions }) => {
+    if (!world.inCar) return { done: true };
+    if (world.speed >= EXIT_SPEED) return {};   // the brake is held until the car stands
+    if (my.sent === undefined || t - my.sent >= RESEND) { my.sent = t; actions.push({ type: 'exit' }); }   // getOut can refuse: no room
+    return {};
+  },
+};
+
 // a script is an object or the JSON text of one
 function asObject(input) {
   if (typeof input !== 'string') return typeof input === 'object' && input !== null && !Array.isArray(input) ? { value: input } : { error: 'must be an object' };
