@@ -36,6 +36,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-14 19:10` Das **Gras** wächst nicht mehr über den **Strassenrand**, wo eine Strasse in einen **geglätteten** Abschnitt übergeht (Rohrmatt und weitere Stellen).
+  - en: **Grass** no longer grows over the edge of the **road** where it runs into a **smoothed** stretch (Rohrmatt and other places).
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
