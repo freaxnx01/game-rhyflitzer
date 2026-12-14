@@ -553,6 +553,7 @@ def test_choose_car_after_a_rollover_shows_an_upright_car_with_all_its_wheels(se
     """#625: a Wobbler on its side (and wrecked, its wheels off) is frozen by the pause; Change vehicle must not show it that way."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
+        wait_for_the_start_car(page)      # #830: the start car's own swap must have landed, or it replaces the Wobbler on Start and nothing tips over
         page.evaluate("async () => { await window.__mm.loadVehicle('wobbler'); window.__mm.setVehicle(window.__mm.vehicles().wobbler); }")
         wait_frames(page)
         page.click("#startbtn", timeout=T)

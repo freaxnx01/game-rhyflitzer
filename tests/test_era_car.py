@@ -117,13 +117,15 @@ def test_tutorial_start_gives_the_car_back(server):
         era_toggle(page, True)
         wait_built(page, "duck")
         page.keyboard.press("Escape")
-        page.click("#pausemenu")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        page.evaluate("() => document.querySelector('#pausemenu').click()")   # the #game-nav footer overlaps the last pause button
         page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=T)
         page.click("#tutorialbtn")
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
         wait_built(page, "beetle")
         e = page.evaluate(ERA_CAR)
+        era_on = page.evaluate("() => window.__mm.era().on")
         b.close()
-    assert not page.evaluate("() => window.__mm.era().on")
+    assert not era_on
     assert e["id"] == "beetle" and e["paint"] == "swiss" and e["before"] is None, e
     assert page.errors == []
