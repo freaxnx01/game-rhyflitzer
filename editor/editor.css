@@ -62,3 +62,15 @@ body{min-height:100vh;display:flex;flex-direction:column}
 #tinput:focus-visible{outline:3px solid var(--sun)}
 #tlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}#tlist li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
 #tlist button{flex:none;min-width:44px;min-height:44px}
+/* #1340: the "My house" block on the done card */
+.myhouse{display:flex;flex-direction:column;gap:6px}.myhouse h3{margin:0;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
+#mhrows{display:flex;flex-direction:column;gap:6px}
+.mhrow{display:flex;align-items:center;gap:8px;min-height:44px;font-size:17px;font-weight:700}
+.mhrow span{flex:1;min-width:0}
+.mhrow input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--sun)}
+.mhrow input[type=color]{width:52px;height:36px;flex:none;padding:0;background:var(--ink);border:3px solid #4a515e;cursor:pointer}
+.mhfile{display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:700;color:var(--steel-l)}
+#mhphoto{font:inherit;font-size:15px;color:var(--cream)}
+#mhcanvas{max-width:100%;height:auto;cursor:crosshair;border:3px solid #4a515e;align-self:flex-start}
+/* #1340: while the building outlines are up, the frame overlay must not swallow the clicks on them */
+#frame.picking .body,#frame.picking .h{pointer-events:none}

@@ -29,6 +29,11 @@ const en = {
   targetsTitle: 'Jump targets', targetsHint: 'Addresses you can jump to with J in the game. The share and drive links carry them, so whoever opens the link sees these addresses.',
   targetAdd: 'Add', targetRemove: (label) => `Remove ${label}`, targetInvalid: 'Enter a street and a house number, for example Bahnhofstrasse 12.',
   targetsFull: 'At most 10 targets.', targetsPlaceholder: 'Street and number',
+  myHouse: 'My house', myHouseHint: 'Pick your house on the map and give it your colours. They travel in the link, not to the server.',
+  myHousePick: 'Pick my house', myHouseClick: 'Click your house on the map.', myHouseSelected: 'Building selected',
+  myHouseNone: 'This world has no buildings to pick.',
+  mhFacade: 'Facade', mhShutters: 'Shutters', mhFrames: 'Window frames', mhGarage: 'Garage door',
+  mhPhoto: 'Pick a colour from a photo (stays on this device)', mhClear: 'Clear',
 };
 const de = {
   title: 'Region-Editor', tagline: 'Zieh einen Rahmen irgendwo in der Schweiz auf — in zwei Minuten fährst Du dort.',
@@ -60,6 +65,11 @@ const de = {
   targetsTitle: 'Sprungziele', targetsHint: 'Adressen, zu denen Du im Spiel mit J springen kannst. Der Teilen- und der Losfahren-Link enthalten sie, wer den Link öffnet, sieht also diese Adressen.',
   targetAdd: 'Hinzufügen', targetRemove: (label) => `${label} entfernen`, targetInvalid: 'Gib eine Strasse und eine Hausnummer ein, zum Beispiel Bahnhofstrasse 12.',
   targetsFull: 'Höchstens 10 Ziele.', targetsPlaceholder: 'Strasse und Nummer',
+  myHouse: 'Mein Haus', myHouseHint: 'Wähle Dein Haus auf der Karte und gib ihm Deine Farben. Sie reisen im Link mit, nicht zum Server.',
+  myHousePick: 'Mein Haus wählen', myHouseClick: 'Klicke auf der Karte auf Dein Haus.', myHouseSelected: 'Gebäude gewählt',
+  myHouseNone: 'Diese Welt hat keine Gebäude zum Wählen.',
+  mhFacade: 'Fassade', mhShutters: 'Fensterläden', mhFrames: 'Fensterrahmen', mhGarage: 'Garagentor',
+  mhPhoto: 'Farbe aus einem Foto wählen (bleibt auf diesem Gerät)', mhClear: 'Zurücksetzen',
 };
 
 export const STRINGS = { en, de };
