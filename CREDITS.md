@@ -1,6 +1,7 @@
 # Credits
 
 - Siegfried map and SWISSIMAGE HIST 1946 © swisstopo (https://www.swisstopo.admin.ch), tracing reference only for `era.houses`, no imagery is shipped
+- SWISSIMAGE © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: in editor-generated worlds the ground near buildings (streamed from wmts.geo.admin.ch at play time, not shipped) and their roof colours (sampled at build time)
 - swissBUILDINGS3D 3.0 © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht — landmark models in `assets/landmarks/` (Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein, Reformierte Kirche Stein); the Holzbrücke is a Blender scale cage, not shipped from this data
 - swissBOUNDARIES3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: Swiss border and Gemeinde names in the region editor
 - swissTLM3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: bridge and underpass heights

@@ -50,7 +50,7 @@ Terms for **AG** (service page): *Verfügbarkeit: Frei erhältlich · Open Data:
 cd pipeline && python fields_ch.py fetch --out cache/lwb/hochrhein.geojson
 ```
 
-Attribution in the game: "Landwirtschaftliche Nutzungsflächen © Kanton Aargau, geodienste.ch" (About tab, CREDITS.md, the world file's `sources` line). SWISSIMAGE is the swisstopo colour reference; ortho ground is planned per #1338, never as a raw texture here.
+Attribution in the game: "Landwirtschaftliche Nutzungsflächen © Kanton Aargau, geodienste.ch" (About tab, CREDITS.md, the world file's `sources` line). SWISSIMAGE is the swisstopo colour reference; never as a raw texture here. Exception (#1338): in editor-generated worlds SWISSIMAGE *is* the ground texture near buildings (zoom-27 WMTS tiles, streamed by the browser at play time, nothing shipped in the world zip) and the source of their roof colours (2 m GeoTIFF, sampled once per build by `pipeline/roof_ortho.py`).
 
 ## Switzerland: building ages (GWR, BFS)
 

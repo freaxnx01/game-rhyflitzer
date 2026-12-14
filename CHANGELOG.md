@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 21:08` In einer **selbst generierten Welt** zeigt der Boden rund um die Häuser jetzt das echte **Luftbild** — Einfahrt, Rasen, Kies, Pool, Gartenweg liegen dort, wo sie wirklich sind — und die **Dächer** bekommen ihre **echte Farbe**. Luftbild und Dachfarben: SWISSIMAGE © swisstopo.
+  - en: In a **world you generated yourself** the ground around the houses now shows the real **aerial photo** — driveway, lawn, gravel, pool and garden paths sit where they really are — and the **roofs** take their **real colour**. Imagery and roof colours: SWISSIMAGE © swisstopo.
 - `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
   - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
 - `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.

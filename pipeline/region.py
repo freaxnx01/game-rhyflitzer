@@ -20,6 +20,7 @@ import osm_cut
 import osm_read
 import places
 import race
+import roof_ortho
 import terrain
 import world_boundaries
 import world_buildings
@@ -29,7 +30,7 @@ PIPELINE_VERSION = "2"
 PAD = 1000.0                       # m of OSM around the frame (roads and woods at the edge, Gemeinde lines)
 STEP = 4.0                         # m terrain grid
 TILE_CACHE_BYTES = 2_000_000_000   # per tile cache (TILE_CACHES), kept after a build, oldest deleted first
-TILE_CACHES = ("swissalti3d", "swisssurface3d")
+TILE_CACHES = ("swissalti3d", "swisssurface3d", "swissimage")   # #1338: the orthophoto tiles of the roof colours join the two height models
 ODBL = ("Contains information from OpenStreetMap (c) OpenStreetMap contributors, made available under the "
         "Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/")
 
@@ -133,6 +134,7 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: f
                             cache if dsm else None, clip_box=box, data=data, boundary_items=boundary_items,
                             near_classes=world_buildings.NEAR_GENERATED, profile_cache=cache)
     world["sources"] += ["Terrain: swissALTI3D © swisstopo"] + (["Building heights: swissSURFACE3D © swisstopo"] if dsm else [])
+    roof_ortho.apply(world, fr, rect, cache)   # #1338: a roof without an OSM colour takes the orthophoto's
     world["stations"], station_stats = world_stations.build(data.named_nodes, data.ways, data.areas, world["buildings"],
                                                             shapely.box(*box))
     if world["stations"]:

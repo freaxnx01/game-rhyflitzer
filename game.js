@@ -6,6 +6,7 @@ import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
+import { orthoOrigin, yardTiles, streamPlan, tileUrl, tileGrid } from './ortho.js';   // #1338: the SWISSIMAGE yards of a generated world
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
@@ -10475,6 +10476,90 @@ function testhubRegister(hub) {
 if (window.ggTesthub) testhubRegister(window.ggTesthub);
 else addEventListener('gg-testhub-ready', () => testhubRegister(window.ggTesthub), { once: true });
 
+// ---------- #1338: the SWISSIMAGE yards -- the real aerial photo on the ground around a generated world's houses ----------
+// Generated worlds only, and never in winter: the imagery is a summer flight, so green lawns in the dull winter ground
+// (#1302) would read as a bug. The tiles are streamed from swisstopo's WMTS at play time and never shipped in the world
+// zip, so an uploaded or offline world simply keeps today's grass -- a tile that does not answer is marked failed and
+// never asked for again (no retry storm against a host that is not there).
+const ORTHO_LIFT = 0.01;        // m over the terrain, as the fields use (the depth offset settles the rest)
+const ORTHO_TICK = 0.5;         // s between two stream plans; a mesh is built at most one per frame, see stepOrtho
+const ORTHO_ORIGIN = GEN && SEASON !== 'winter' ? orthoOrigin(WORLD) : null;
+const ORTHO_YARD = ORTHO_ORIGIN ? yardTiles(ORTHO_ORIGIN, WORLD.buildings) : new Map();
+const ORTHO_STATE = new Map();  // tile key -> 'loading' | 'ready' | 'failed'
+const ORTHO_MESH = new Map();   // tile key -> the drape mesh of a ready tile (a tile with nothing to draw has none)
+const ORTHO_ARRIVED = [];       // [key, texture] waiting for their mesh; one is built per frame
+const ORTHO_GROUP = new THREE.Group();
+let ORTHO_CLOCK = 0;
+if (ORTHO_ORIGIN) scene.add(ORTHO_GROUP);
+const ORTHO_LOADER = new THREE.TextureLoader(); ORTHO_LOADER.setCrossOrigin('anonymous');   // wmts.geo.admin.ch answers Access-Control-Allow-Origin: *
+
+// One tile as a mesh draped over the terrain: 16 x 16 cells, the photo across it, and a vertex alpha that fades the
+// photo out between 12 m and 25 m from the nearest house. meshLift keeps every triangle over the folds between its
+// vertices, as the fields do. null when no vertex of this tile is near a house at all (a corner of the padded yard box).
+function orthoMesh(key, tex) {
+  const tile = ORTHO_YARD.get(key);
+  if (!tile) return null;
+  const { pts, uv, tris, w } = tileGrid(ORTHO_ORIGIN, tile.col, tile.row, tile.rings);
+  if (!w.some((v) => v > 0)) return null;
+  const h = pts.map(([x, z]) => WV.heightAt(x, z) + ORTHO_LIFT), up = meshLift(pts, tris, h, ([x, z]) => WV.heightAt(x, z));
+  const pos = new Float32Array(tris.length * 9), uvs = new Float32Array(tris.length * 6), col4 = new Float32Array(tris.length * 12);
+  let k = 0;
+  for (const tri of tris) for (const i of tri) {
+    pos.set([pts[i][0], h[i] + up[i], pts[i][1]], k * 3);
+    uvs.set([uv[i * 2], uv[i * 2 + 1]], k * 2);
+    col4.set([1, 1, 1, w[i]], k * 4);
+    k++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(col4, 4));
+  g.computeVertexNormals();
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const off = depthOffsetFor('ortho');
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off }));
+  mesh.receiveShadow = true; mesh.raycast = () => {}; mesh.userData.noRay = true;   // never the ground a car, a camera ray or a prop stands on
+  return mesh;
+}
+
+function orthoDrop(key) {
+  const mesh = ORTHO_MESH.get(key);
+  if (mesh) { ORTHO_GROUP.remove(mesh); mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose(); ORTHO_MESH.delete(key); }
+  const queued = ORTHO_ARRIVED.findIndex(([k]) => k === key);
+  if (queued >= 0) { ORTHO_ARRIVED[queued][1].dispose(); ORTHO_ARRIVED.splice(queued, 1); }
+  ORTHO_STATE.delete(key);
+}
+
+function orthoFetch(key) {
+  const tile = ORTHO_YARD.get(key);
+  ORTHO_STATE.set(key, 'loading');
+  ORTHO_LOADER.load(tileUrl(tile.col, tile.row),
+    (tex) => { if (ORTHO_STATE.get(key) !== 'loading') { tex.dispose(); return; } ORTHO_STATE.set(key, 'ready'); ORTHO_ARRIVED.push([key, tex]); },
+    undefined,
+    () => { if (ORTHO_STATE.get(key) === 'loading') ORTHO_STATE.set(key, 'failed'); });   // unreachable or outside Switzerland: the grass stays, silently
+}
+
+// One tile mesh per frame at most (a 16 x 16 drape with its lift costs a few ms), the stream plan every ORTHO_TICK.
+function stepOrtho(dt) {
+  if (!ORTHO_ORIGIN) return;
+  const arrived = ORTHO_ARRIVED.shift();
+  if (arrived) {
+    const [key, tex] = arrived, mesh = orthoMesh(key, tex);
+    if (mesh) { ORTHO_MESH.set(key, mesh); ORTHO_GROUP.add(mesh); compileLooks(mesh); } else tex.dispose();
+  }
+  ORTHO_CLOCK += dt;
+  if (ORTHO_CLOCK < ORTHO_TICK) return;
+  ORTHO_CLOCK = 0;
+  const plan = streamPlan(ORTHO_STATE, ORTHO_YARD, ORTHO_ORIGIN, camera.position.x, camera.position.z);
+  for (const key of plan.drop) orthoDrop(key);
+  for (const key of plan.load) orthoFetch(key);
+}
+window.__mm.ortho = () => {
+  let live = 0, loading = 0, failed = 0;
+  for (const state of ORTHO_STATE.values()) { if (state === 'ready') live++; else if (state === 'loading') loading++; else failed++; }
+  return { on: !!ORTHO_ORIGIN, yard: ORTHO_YARD.size, live, loading, failed, meshes: ORTHO_MESH.size };
+};
+
 // ---------- loop ----------
 await loadStage('paint');
 applyStyle('original'); resize();
@@ -10535,7 +10620,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); stepOrtho(dt);   /* #1338 */ window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
