@@ -229,7 +229,7 @@ async function loadStage(stage, counts = {}) {
 function logStageDone() { if (LOAD_LOG.stage) console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${Math.round(performance.now() - LOAD_LOG.t)} ms.`); }
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
-function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); }
+function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
@@ -7183,6 +7183,21 @@ function modeText(mode) {
 }
 function showModeText(mode) { $('ovtext').textContent = modeText(mode); }
 function revertModeText() { showModeText(focusedMode() ?? SHOWN.mode); }
+// #2070: the slot keeps the height of its tallest text, so hovering the buttons moves nothing
+function reserveSlotHeight() {
+  const text = $('ovtext'), slot = text.parentElement;
+  if ($('overlay').hidden || !slot.clientWidth) return;
+  const probe = text.cloneNode(false);
+  probe.removeAttribute('id'); probe.removeAttribute('aria-live');
+  probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${text.clientWidth}px`;
+  slot.appendChild(probe);
+  try {
+    const texts = Object.keys(MODE_BTN).filter(id => !$(id).hidden).map(id => modeText(MODE_BTN[id])).concat(tr('deliveryIntro'));
+    let tallest = 0;
+    for (const t of texts) { probe.textContent = t; tallest = Math.max(tallest, probe.getBoundingClientRect().height); }
+    text.style.minHeight = `${Math.ceil(tallest)}px`;
+  } finally { probe.remove(); }
+}
 // the overlay doubles as the start and the result screen, so its texts depend on the race state
 function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('cruise'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('tutorial'); $('erabtn').textContent = tr('era1952'); $('futurebtn').textContent = tr('futureShort'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
 // #107: the shift's total, how many of the five arrived, and the best shift so far
@@ -7204,7 +7219,7 @@ function renderAlbum() {
   $('result').append(box);
 }
 // the tags, the edition plate and the sticker name the loaded world, so they follow the language and the chosen car
-function renderStartScreen() { $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.generated ? null : REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : 'stickerHochrhein'; $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; }
+function renderStartScreen() { $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.generated ? null : REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : 'stickerHochrhein'; $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); }
 const firstModeButton = () => Object.keys(MODE_BTN).map($).find(b => !b.hidden);   // RACELESS hides two of the four, never all
 const startModeButton = () => { const id = Object.keys(MODE_BTN).find(k => MODE_BTN[k] === START_MODE); return id && !$(id).hidden ? $(id) : firstModeButton(); };
 // #1071: on a short phone screen the menu is taller than the viewport and the sticky bar covers the text slot. At scrollTop 0
@@ -7213,6 +7228,7 @@ function scrollMenuToEnd() { const o = $('overlay'); if (!o.hidden) o.scrollTop 
 new MutationObserver(scrollMenuToEnd).observe($('overlay'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 new ResizeObserver(scrollMenuToEnd).observe(document.querySelector('#overlay .start'));   // late text and the loading box change its height; the bar stays pinned either way
 addEventListener('resize', scrollMenuToEnd);
+addEventListener('resize', reserveSlotHeight);
 function focusStart() { (WORLD_GONE ? $('worldbtn') : startModeButton()).focus(); }   // #551: the preselected mode's button; the error state has no mode to start
 if (RACELESS) for (const id of ['startbtn', 'blitzbtn']) $(id).hidden = true;
 if (!VIEWPOINTS.length) $('viewbtn').hidden = true;   // #508: only a world with viewpoints offers the hunt
