@@ -118,6 +118,7 @@ def test_pause_menu_opens_the_studio_dialog(server):
         page.keyboard.press("Escape")
         page.click("#pausestudio")
         page.wait_for_selector("#studiolist input", timeout=30000)
+        page.locator("#studiopreview").click(trial=True, timeout=15000)   # really over the canvas and clickable, not just in the DOM
         opened = page.evaluate("() => ({ studio: document.getElementById('studio').hidden, pause: document.getElementById('pause').hidden, scenes: document.querySelectorAll('#studiolist input').length })")
         page.keyboard.press("Escape")
         closed = page.evaluate("() => ({ studio: document.getElementById('studio').hidden, pause: document.getElementById('pause').hidden })")
