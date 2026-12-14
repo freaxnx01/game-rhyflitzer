@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy } from '../timelayer.js';
+import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, roadGoneAt, eraRoads, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from '../timelayer.js';
 import { translate } from '../strings.js';
 
 test('isEraKey: Ctrl+Y by letter; a US key on QWERTZ does not count', () => {
@@ -84,4 +84,44 @@ test('eraLockedBy: a finished tutorial and every other mode leave it free', () =
 test('eraNoTutorial is translated in en and de', () => {
   assert.equal(translate('en', 'eraNoTutorial'), 'Not during the tutorial');
   assert.equal(translate('de', 'eraNoTutorial'), 'Nicht während des Tutorials');
+});
+
+// #1968: the car the 1952 mode switches to, and the car it gives back
+test('eraCarIn_AnotherCar_PicksTheEnteAndRemembersTheCar', () => {
+  assert.deepEqual(eraCarIn({ id: 'beetle', paint: 'swiss' }), { pick: 'duck', remember: { id: 'beetle', paint: 'swiss' } });
+});
+
+test('eraCarIn_AlreadyTheEnte_ChangesNothing', () => {
+  assert.equal(eraCarIn({ id: ERA_CAR, paint: 'sunflower' }), null);
+});
+
+test('eraCarIn_DoesNotShareTheCallersObject', () => {
+  const current = { id: 'beetle', paint: 'swiss' };
+  const result = eraCarIn(current);
+  current.paint = 'navy';
+  assert.equal(result.remember.paint, 'swiss');
+});
+
+test('eraCarOut_StillTheEnte_GivesTheRememberedCarBack', () => {
+  assert.deepEqual(eraCarOut(ERA_CAR, { id: 'beetle', paint: 'swiss' }), { id: 'beetle', paint: 'swiss' });
+});
+
+test('eraCarOut_PickedAnotherCarIn1952_KeepsThePick', () => {
+  assert.equal(eraCarOut('modelt', { id: 'beetle', paint: 'swiss' }), null);
+});
+
+test('eraCarOut_NothingRemembered_ChangesNothing', () => {
+  assert.equal(eraCarOut(ERA_CAR, null), null);
+});
+
+test('eraCarLost_TheEntesModelFailed_GivesTheRememberedCarBack', () => {
+  assert.deepEqual(eraCarLost(ERA_CAR, { id: 'beetle', paint: 'swiss' }), { id: 'beetle', paint: 'swiss' });
+});
+
+test('eraCarLost_AnotherCarsModelFailed_LeavesTheFallbackAlone', () => {
+  assert.equal(eraCarLost('modelt', { id: 'beetle', paint: 'swiss' }), null);
+});
+
+test('eraCarLost_NothingRemembered_LeavesTheFallbackAlone', () => {
+  assert.equal(eraCarLost(ERA_CAR, null), null);
 });

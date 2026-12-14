@@ -6,7 +6,7 @@ import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
-import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy } from './timelayer.js';   // #530; #1241: hallGoneIn
+import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint
 import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
@@ -144,6 +144,7 @@ import { UW, pierBase, bedDepth, submerged, underwaterCamY, bedSamples, shuffled
 import { LAMP, lampState } from './lights.js';
 import { HATCHBACK, wheelPlan } from './hatchback.js';   // #236: the first glTF car
 import { MODEL_T } from './modelt.js';   // #521: Tin Lizzie, a glTF car
+import { DUCK } from './duck.js';   // #1968: Ente, a glTF car
 import { RALLY } from './rally.js';   // Rhy Rally, a glTF car
 import { BEETLE } from './beetle.js';   // Ladybug, a glTF car
 import { NEW_BEETLE } from './newbeetle.js';   // Rhy Bubble, a glTF car
@@ -229,7 +230,7 @@ async function loadStage(stage, counts = {}) {
 function logStageDone() { if (LOAD_LOG.stage) console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${Math.round(performance.now() - LOAD_LOG.t)} ms.`); }
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
-function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); }
+function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
@@ -1071,7 +1072,7 @@ let CPS = [{ n: 'Bahnhof Sisseln', x: 1780, z: 560 }, mk('Sisslerfeld', 995, 660
 let FINISH = mk('Münsterplatz Bad Säckingen', 452, 464);
 let START = { x: V(1140, 685)[0], z: V(1140, 685)[1], th: Math.PI };
 // OSM world: race points come from the anchors, snapped onto the nearest drivable (non-motorway, non-bridge) road within 60 m
-const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0 };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today
+const ERA = { on: false, group: new THREE.Group(), solids: [], mesh: {}, past: new THREE.Group(), pastMesh: {}, pastSolids: [], lots: 0, carBefore: null };   // #530: past = what exists only in 1952 (the field strips and the traced houses), hidden today; #1968: carBefore = the car the player drove before 1952
 // #582: the future state -- group = what exists only in „Sisslerfeld morgen" (hidden today), present = what stands only today (the Südspange's site signs)
 // #1686: decks = the planned Rhine crossings' decks (onBridge reads them only while on), presentSolids = the tree trunks they clear
 const FUTURE = { on: false, group: new THREE.Group(), solids: [], mesh: {}, present: [], presentSolids: [], decks: [], ribbon: null, tear: null, board: null };
@@ -3650,6 +3651,7 @@ const VEHICLES = {
       horn: BUS_HORN,
       crash: { weight: 2, thump: 45, noise: 1000, gain: 1 } } },   // a slow, deep diesel: low revs, dark filter, long shifts; a heavy, dull crash
   modelt: MODEL_T,   // #521: Tin Lizzie, a Ford Model T look-alike (assets/modelt.glb); the compact stands in until it is ready
+  duck: DUCK,   // #1968: Ente, a Citroën 2CV look-alike without the chevron, paintable, the car the 1952 mode switches to (assets/duck.glb); the compact stands in until it is ready
   rally: RALLY,   // Rhy Rally, a 2013 i20 WRC look-alike in our own livery (assets/rally.glb); the compact stands in until it is ready
   beetle: BEETLE,   // Ladybug, a drag-strip VW Beetle look-alike (assets/beetle.glb); the compact stands in until it is ready
   newbeetle: NEW_BEETLE,   // Rhy Bubble, a 1998 New Beetle look-alike, paintable (assets/newbeetle.glb); the compact stands in until it is ready
@@ -6672,6 +6674,8 @@ window.__mm.loadVehicle = (id) => loadVehicleModel(id);   // #236: resolves true
 window.__mm.setPaint = (id) => applyPaint(id);   // gallery shots (scripts/shots.py): a motif's own paint
 window.__mm.gltfVehicle = (id = 'hatchback') => { const e = GLTF_CARS[id]; return { state: e?.state ?? 'idle', tris: Math.round(e?.tris ?? 0), materials: (e?.mats?.all ?? []).map(m => m.name), wheels: car.userData.wheels?.length ?? 0, paintColor: e?.mats?.paint ? '#' + e.mats.paint.color.getHexString() : null, lamps: { head: e?.mats?.head.length ?? 0, tail: e?.mats?.tail.length ?? 0, headLevel: e?.mats?.head[0]?.emissiveIntensity ?? null, tailLevel: e?.mats?.tail[0]?.emissiveIntensity ?? null } }; };
 window.__mm.vehicle = () => structuredClone(VEH);
+// #1968: the 1952 car switch (read-only, for the test): the pick, the car actually built, what 1952 remembered, and what is stored
+window.__mm.eraCar = () => ({ id: CHOICE.id, paint: CHOICE.paint, before: ERA.carBefore && { ...ERA.carBefore }, built: car.userData.gltfId ?? null, stored: (() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })() });
 window.__mm.carSize = () => ({ ...CAR_SIZE });   // #69: body box in world metres, measured at build time (measureCar)
 // #163: read-only, for the test. size = the quad in world metres, rot = [roll, yaw, pitch] (order YZX), shift = the sun offset,
 // ground = the sampled ground under the car, edge = the world height of the quad's left and right edge midpoints (where it really lies)
@@ -7208,6 +7212,21 @@ function modeText(mode) {
 }
 function showModeText(mode) { $('ovtext').textContent = modeText(mode); }
 function revertModeText() { showModeText(focusedMode() ?? SHOWN.mode); }
+// #2070: the slot keeps the height of its tallest text, so hovering the buttons moves nothing
+function reserveSlotHeight() {
+  const text = $('ovtext'), slot = text.parentElement;
+  if ($('overlay').hidden || !slot.clientWidth) return;
+  const probe = text.cloneNode(false);
+  probe.removeAttribute('id'); probe.removeAttribute('aria-live');
+  probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${text.clientWidth}px`;
+  slot.appendChild(probe);
+  try {
+    const texts = Object.keys(MODE_BTN).filter(id => !$(id).hidden).map(id => modeText(MODE_BTN[id])).concat(tr('deliveryIntro'));
+    let tallest = 0;
+    for (const t of texts) { probe.textContent = t; tallest = Math.max(tallest, probe.getBoundingClientRect().height); }
+    text.style.minHeight = `${Math.ceil(tallest)}px`;
+  } finally { probe.remove(); }
+}
 // the overlay doubles as the start and the result screen, so its texts depend on the race state
 function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('cruise'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('tutorial'); $('erabtn').textContent = tr('era1952'); $('futurebtn').textContent = tr('futureShort'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
 // #107: the shift's total, how many of the five arrived, and the best shift so far
@@ -7229,7 +7248,7 @@ function renderAlbum() {
   $('result').append(box);
 }
 // the tags, the edition plate and the sticker name the loaded world, so they follow the language and the chosen car
-function renderStartScreen() { $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.generated ? null : REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : 'stickerHochrhein'; $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; }
+function renderStartScreen() { $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.generated ? null : REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : 'stickerHochrhein'; $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); }
 const firstModeButton = () => Object.keys(MODE_BTN).map($).find(b => !b.hidden);   // RACELESS hides two of the four, never all
 const startModeButton = () => { const id = Object.keys(MODE_BTN).find(k => MODE_BTN[k] === START_MODE); return id && !$(id).hidden ? $(id) : firstModeButton(); };
 // #1071: on a short phone screen the menu is taller than the viewport and the sticky bar covers the text slot. At scrollTop 0
@@ -7238,6 +7257,7 @@ function scrollMenuToEnd() { const o = $('overlay'); if (!o.hidden) o.scrollTop 
 new MutationObserver(scrollMenuToEnd).observe($('overlay'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 new ResizeObserver(scrollMenuToEnd).observe(document.querySelector('#overlay .start'));   // late text and the loading box change its height; the bar stays pinned either way
 addEventListener('resize', scrollMenuToEnd);
+addEventListener('resize', reserveSlotHeight);
 function focusStart() { (WORLD_GONE ? $('worldbtn') : startModeButton()).focus(); }   // #551: the preselected mode's button; the error state has no mode to start
 if (RACELESS) for (const id of ['startbtn', 'blitzbtn']) $(id).hidden = true;
 if (!VIEWPOINTS.length) $('viewbtn').hidden = true;   // #508: only a world with viewpoints offers the hunt
@@ -7513,20 +7533,30 @@ function restoreVehicleSwap() { const { id, paint, chair } = CARSEL.swap; if (id
   leaveVehicleSwap(); }
 function cancelVehicleSwap() { restoreVehicleSwap(); $('pause').hidden = false; $('pausevehicle').focus(); }
 function applyVehicleSwap() { if (CARSEL.swap.id !== CHOICE.id) R.swapped = true; leaveVehicleSwap(); closePause(); }
-function selectVehicle(id) {
+// #1968: the pick itself, without saveChoice() -- the 1952 switch drives a car it must not store as the player's choice
+function pickVehicle(id) {
   if (!Object.hasOwn(VEHICLES, id)) return;
   const def = VEHICLES[id], previous = VEHICLES[CHOICE.id]; CHOICE.id = id;
   if (def.gltf) wantVehicleModel(id);
   if (def.gltf && gltfState(id) === 'failed') { vehicleFailed(id); return; }
   if (buildsOnSelect(def, gltfState(id))) setVehicle(def);   // a glTF car that is not ready yet leaves the stage car as it is
-  applyPaint(paintOnSelect(def, CHOICE.paint, CHOICE.paintChosen, 'navy', previous)); saveChoice(); renderCarSelKeepFocus(); renderStartScreen();   // #346: the start screen's car tag follows the pick
+  applyPaint(paintOnSelect(def, CHOICE.paint, CHOICE.paintChosen, 'navy', previous)); renderCarSelKeepFocus(); renderStartScreen();   // #346: the start screen's car tag follows the pick
   netSessionPick();   // #835: during a shared drive the others follow the change
 }
+// the player's own pick: stored, so the next visit starts in it. CHOICE.id differs when the id was unknown or the model failed and fell back -- then the stored choice stays as it was (the next visit tries again)
+function selectVehicle(id) { pickVehicle(id); if (CHOICE.id === id) saveChoice(); }
 // #236: the glTF car's file is fetched once, on the first pick; the swap waits for a safe moment, a failure falls back (the stored choice is kept: the next visit tries again)
 function wantVehicleModel(id) { if (WANTED.has(id)) return; WANTED.add(id); loadVehicleModel(id).then(ok => (ok ? vehicleLoaded : vehicleFailed)(id)); }
 function swapInVehicle(id) { const def = VEHICLES[id]; PENDING_SWAP = null; setVehicle(def); applyPaint(paintOnSelect(def, CHOICE.paint, CHOICE.paintChosen)); renderCarSelKeepFocus(); renderStartScreen(); }
-function vehicleLoaded(id) { renderModeButtons(); if (CHOICE.id !== id || car.userData.gltfId === id) { if (CARSEL.on) renderCarSel(); return; } if (R.state === 'ready' || CARSEL.on) swapInVehicle(id); else PENDING_SWAP = id; }
-function vehicleFailed(id) { if (CHOICE.id !== id) return; CHOICE.id = VEHICLES[id].gltf.fallback; setVehicle(VEHICLES[CHOICE.id]); const name = vehicleText(tr, id, 'name'); toast(tr('vehicleLoadFailed', name), TOAST_S.event); renderCarSelKeepFocus(); renderStartScreen(); renderModeButtons(); }
+function vehicleLoaded(id) { renderModeButtons(); if (CHOICE.id !== id || car.userData.gltfId === id) { if (CARSEL.on) renderCarSel(); return; } if (R.state === 'ready' || CARSEL.on || (ERA.on && id === ERA_CAR)) swapInVehicle(id); else PENDING_SWAP = id; }   // #1968: the 1952 car arriving mid-drive swaps in at once, as the pause menu's own swap does -- waiting for the next reset would leave the player in today's car in 1952
+function vehicleFailed(id) {
+  if (CHOICE.id !== id) return;
+  const back = eraCarLost(id, ERA.carBefore);   // #1968: the Ente's file never arrived -- the player's own car comes back, not the generic fallback
+  if (back) ERA.carBefore = null;
+  CHOICE.id = back ? back.id : VEHICLES[id].gltf.fallback; setVehicle(VEHICLES[CHOICE.id]);
+  if (back) applyPaint(back.paint);   // a glTF car's paint material is new with every build
+  const name = vehicleText(tr, id, 'name'); toast(tr('vehicleLoadFailed', name), TOAST_S.event); renderCarSelKeepFocus(); renderStartScreen(); renderModeButtons();
+}
 function applyPendingSwap() { if (PENDING_SWAP && CHOICE.id === PENDING_SWAP && gltfState(PENDING_SWAP) === 'ready') swapInVehicle(PENDING_SWAP); PENDING_SWAP = null; }
 function stepVehicle(step) { const ids = pickableIds(); selectVehicle(ids[cycle(Math.max(0, ids.indexOf(CHOICE.id)), ids.length, step)]); }
 function carselKey(e) { const act = carselKeyAction(e); if (act === 'back') { e.preventDefault(); if (CAR_GALLERY.on) closeGallery(); else closeCarSel(); } else if (act === 'spin') { e.preventDefault(); CARSEL.dir = e.code === 'ArrowLeft' ? -1 : 1; } }   // 'pass': native Tab / Enter / Space; 'ignore': no game key while choosing, browser default kept
@@ -7597,6 +7627,7 @@ window.__mm.carGallery = () => ({ open: CAR_GALLERY.on, type: CAR_GALLERY.type, 
 window.__mm.carsel = () => { const ids = vehicleIds(); return { open: CARSEL.on, id: CHOICE.id, index: ids.indexOf(CHOICE.id), count: ids.length, paint: CHOICE.paint, paintable: paintable(VEH), bars: statBars(VEH), bodyColor: carMats.body.color.getHexString(), angle: CARSEL.spin.angle, focus: document.activeElement?.id || '', carVisible: car.visible }; };
 window.__mm.chair = () => ({ on: chairOn(), visible: car.userData.chair ? car.userData.chair.visible : false, eye: VEH.camera.chair ? VEH.camera.chair.eye.map(c => c * VEH.scale) : null });   // #463: the armchair state (read-only, for the test)
 if (VEHICLES[CHOICE.id].gltf) wantVehicleModel(CHOICE.id);   // #236: the page started with the fallback car; the glTF car swaps in when its file arrives
+if (eraAvailable(WORLD)) wantVehicleModel(ERA_CAR);   // #1968: where 1952 exists, Ctrl+Y swaps the Ente in at once -- its file is fetched before the first toggle
 window.__mm.registerVehicle = (id, def) => { checkVehicle(def); VEHICLES[id] = structuredClone(def); if (CARSEL.on) renderCarSel(); };   // test hook: a further table entry (tractor / bus: #6)
 // ---------- #834 multiplayer part 1: connect and the lobby ----------
 // The pure parts live elsewhere: netcodec.js validates the codes and every inbound message, netrace.js holds the lobby
@@ -9979,7 +10010,30 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer
   if (R.mode === 'view') { renderModeLine(); updatePips(); }   // #530: the Plattform leaves / rejoins the hunt
   paintMapShade(); MAPBASE.ver++;   // the minimap drops the hidden buildings and roads
+  switchEraCar();   // #1968: 1952 is driven in the Ente
   toast(tr(ERA.on ? (moved ? 'eraRoadGone' : 'eraOn') : 'eraOff'));
+}
+// #1968: the car 1952 is driven in. It lives here, so every way into and out of the layer (Ctrl+Y, the Time travel menu,
+// the tutorial and delivery switch-offs) switches the car too.
+function switchEraCar() {
+  if (ERA.on) {
+    const swap = eraCarIn({ id: CHOICE.id, paint: CHOICE.paint });
+    if (!swap) return;
+    ERA.carBefore = swap.remember;
+    driveEraCar(swap.pick, VEHICLES[swap.pick].defaultPaint);
+    return;
+  }
+  const back = eraCarOut(CHOICE.id, ERA.carBefore);
+  ERA.carBefore = null;
+  if (back) driveEraCar(back.id, back.paint);
+}
+// the switch's own pick: never stored (pickVehicle), the paint forced past paintOnSelect, and swapped in at once when the
+// model is already there -- waiting for the next resetCar() would leave the player in the other car for the whole drive
+function driveEraCar(id, paint) {
+  pickVehicle(id);
+  if (CHOICE.id !== id) return;   // the model failed: vehicleFailed has already put a car there (the remembered one for the Ente), and its paint belongs to that car
+  applyPaint(paint);
+  if (gltfState(id) === 'ready' && car.userData.gltfId !== id) swapInVehicle(id);
 }
 // #582: the one switch for everything future -- the site signs go, the future layer appears, its solids come alive. Never on together with 1952.
 function setFuture(on) {

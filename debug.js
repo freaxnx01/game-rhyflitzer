@@ -25,10 +25,17 @@ export function debugPosition(origin, x, z) {
   return { x, z, ...lv, ...lv95ToWgs84(lv.E, lv.N) };
 }
 
-// data values, not the drawn height: eaves h, +ridge rh when measured, source ('osm' = OSM tag, levels or type default)
+// #1970: the GWR build year of a Swiss building -- a year, an oldest-newest range, or the build period text
+export function yearText(b) {
+  if (typeof b.gy === 'number') return typeof b.gyMax === 'number' ? `${b.gy}-${b.gyMax}` : `${b.gy}`;
+  return b.gp || '';
+}
+// data values, not the drawn height: eaves h, +ridge rh when measured, source ('osm' = OSM tag, levels or type
+// default), then the GWR build year when the register knows one (#1970)
 export function heightText(b) {
   const ridge = typeof b.rh === 'number' ? ` +${b.rh.toFixed(1)}` : '';
-  return `${b.h.toFixed(1)} m${ridge} ${b.hsrc || 'osm'}`;
+  const year = yearText(b);
+  return `${b.h.toFixed(1)} m${ridge} ${b.hsrc || 'osm'}${year ? ` · ${year}` : ''}`;
 }
 export function heightLabels(buildings) {
   return buildings.map(b => ({ t: heightText(b), x: b.rect[0], z: b.rect[1], top: roofTop(b), id: b.id }));
