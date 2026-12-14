@@ -32,6 +32,7 @@ def test_my_house_is_coloured_and_no_other_draw_moves(server, world_host):
     assert plain["found"] is False and plain["id"] is None
     assert mine["found"] is True and mine["id"] == HID and mine["fc"] == "#e8d8b0"
     assert {"ownWall", "ownDoor"} <= set(mine["roles"]) and mine["garage"] in ("placed", "skipped")
+    assert "wall" not in mine["roles"] and "wallDoor" not in mine["roles"]   # no part of it draws with the neighbours' facade any more
     assert mine["seedAfter"] == plain["seedAfter"]   # not one rr()/rnd() draw moved: every other building keeps its colours
 
 

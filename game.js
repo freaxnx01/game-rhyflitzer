@@ -1161,7 +1161,8 @@ function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); if (MY_DRAW) MY
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
-const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
+const GABLE_END_WALL = { role: 'plaster', uv: null, attic: 'wall' };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
+const OWN_GABLE_END = { role: 'plaster', uv: null, attic: 'ownWall' };   // #1340: the same end, but the attic window carries the own house's frame and shutters
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
   const hw = w / 2 + over, hd = d / 2 + over, y0 = h0 - 0.05, y1 = h0 + rh; const pos = [], uv = [], nrm = [];
   const q = (a, b, c, d2, n) => { for (const v of [a, b, c, a, c, d2]) { pos.push(...v); nrm.push(...n); } const L = w / 2, Sl = Math.hypot(hd, rh); uv.push(0, 0, L, 0, L, Sl, 0, 0, L, Sl, 0, Sl); };
@@ -1172,13 +1173,14 @@ function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_E
     const tri = (a, b, c, n) => { gp.push(...a, ...b, ...c); gn.push(...n, ...n, ...n); gu.push(...endUV); };
     tri([hw2, h0, hd2], [hw2, h0, -hd2], [hw2, h0 + rh, 0], [1, 0, 0]); tri([-hw2, h0, -hd2], [-hw2, h0, hd2], [-hw2, h0 + rh, 0], [-1, 0, 0]); rawGeo(gp, gn, gu, rot, x, z, wallC, end.role);
     // #901: one whole attic window per end when it fits under both slopes with a margin; the window frame of TEX.facade
-    if (end === GABLE_END_WALL) {
+    // (end.attic names the role it draws with -- #1340's own house paints its own; an end without one has no attic window)
+    if (end.attic) {
       const gw = gableWindow(d, rh);
       if (gw) for (const sx of [1, -1]) {
         const g = new THREE.PlaneGeometry(gw.w, gw.h), u = g.attributes.uv;
         for (let i = 0; i < u.count; i++) u.setXY(i, 34 / 256 + u.getX(i) * 76 / 256, 1 - 152 / 192 + u.getY(i) * 108 / 192);
         g.rotateY(sx * Math.PI / 2); g.translate(sx * (hw2 + FACADE.door.off), h0 + gw.y + gw.h / 2, 0);
-        g.rotateY(-rot); g.translate(x, 0, z); colorize(g, wallC); push('wall', g);
+        g.rotateY(-rot); g.translate(x, 0, z); colorize(g, wallC); push(end.attic, g);
       }
     }
 }
@@ -1589,7 +1591,7 @@ function osmBuildingDraw(b) {
     else gableHouseWalls(b, base, h, wc);
     const rise = typeof b.rh === 'number' ? b.rh : Math.min(w, d) * 0.4;   // #1316: a tagged roof rise
     if (b.roof === 'hipped' && !row) hipped(w, d, base + h, rise, cx, cz, rot, rc);   // #1316: no gable ends, no attic window
-    else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : GABLE_END_WALL);
+    else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : b.own ? OWN_GABLE_END : GABLE_END_WALL);
     pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true });   // #1200: bldg: a buried building part cannot block
     contactStrip([[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([lx, lz]) => [cx + lx * Math.cos(rot) - lz * Math.sin(rot), cz + lx * Math.sin(rot) + lz * Math.cos(rot)])); return;   // #1366: the strip around the rect the walls stand on
   }
