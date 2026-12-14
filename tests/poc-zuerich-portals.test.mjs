@@ -19,7 +19,9 @@ const tube = (id, z, over = {}) => ({ id, kind: 'road', name: 'A', cls: '4m Stra
 const CROWN = 10 + CEILING.road;
 
 test('PORTAL_matchesTheSpec', () => {
-  assert.deepEqual(PORTAL, { pier: 1.2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 16, buried: 1,
+  // #2043: faceReach raised 16 -> 45 so the footpath tube whose cover only starts further in (portal 32 at d = 39.5, portal 33
+  // at d = 41, beside the Ulmberg portals) gets hill portals at both ends, instead of standing in the open as a free lining box
+  assert.deepEqual(PORTAL, { pier: 1.2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 45, buried: 1,
     toeReach: 12, toeStep: 0.3, flare: 0.5, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
 });
 
@@ -45,6 +47,28 @@ test('buildPortals_singleTubeIntoASlope_isAHillPortalWithItsFaceWhereTheCoverHol
 test('buildPortals_hillPortal_frontIsAMetreInFrontOfTheFirstLevelSample', () => {
   const [portal] = buildPortals([tube(1, 0)], SLOPE);
   assert.equal(portal.front, -1);   // the ground is level with the floor at d = 0 already
+});
+
+// #2043: the cutting flares out by PORTAL.flare m per metre towards the front, so its ring is wider there than the openings --
+// frontAt has to look at the flared width, not just across the openings, or a bank just outside the openings is missed (the
+// Ulmberg West bank: 1.57 m of ground over the apron at the left front corner).
+test('buildPortals_bankOutsideTheOpeningsAtTheFront_pushesTheFrontPastIt', () => {
+  // flat at 10 m within the openings everywhere; outside them (lat 3.5 .. 10, reached only by the flare) a 1 m bank stands from
+  // the mouth to 3 m in front of it, so the old lats-across-the-openings-only test would see a flat front right at the mouth
+  const heightAt = (x, z) => SLOPE(x) + (Math.abs(z) > 3.5 && Math.abs(z) <= 10 && x > -3 && x <= 0 ? 1 : 0);
+  const [portal] = buildPortals([tube(1, 0)], heightAt);
+  assert.equal(portal.cls, 'hill');
+  assert.equal(portal.front, -4, `front ${portal.front} does not clear the bank outside the openings`);
+});
+
+// #2043: a slope whose cover only reaches crown + faceCover well past the old faceReach (16 m) still gives a hill portal, not
+// an open one -- a footpath tube standing over such ground otherwise keeps its full lining as a free-floating box (Ulmberg
+// East, portal 33, where the cover only starts around d = 40).
+test('buildPortals_slopeThatOnlyCoversAtThirtyMetres_isAHillPortalWithItsFaceThere', () => {
+  const heightAt = (x) => 10 + Math.max(0, x - 23);
+  const [portal] = buildPortals([tube(1, 0)], heightAt);
+  assert.equal(portal.cls, 'hill');
+  assert.equal(portal.face, 30);
 });
 
 test('buildPortals_hillPortalWithNoLevelGroundInFront_frontIsTheWholeToeReach', () => {

@@ -2,13 +2,14 @@
 // under the portals, so the file has to be rebuilt with it -- this test is what turns red when that is forgotten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { bakePortals, FORMAT } from '../poc/webgpu-zuerich/tools/portals.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { terrainSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { tileHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-heights.js';
 
 const committed = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/portals.json', import.meta.url), 'utf8'));
 const baked = bakePortals();
@@ -29,7 +30,8 @@ test('portalsJson_ulmbergWest_isOneHillPortalWithOneOpeningOverBothCarriageways'
   // the two TLM lines are 5.66 m apart and 7 m wide: one opening of about 12.7 m, no pier between the carriageways
   assert.ok(width(portal.openings[0]) > 12.4 && width(portal.openings[0]) < 13, `opening ${width(portal.openings[0])} m wide`);
   assert.ok(portal.face >= 4 && portal.face <= 7, `face at ${portal.face}`);
-  assert.ok(portal.front >= -5 && portal.front <= -1, `front at ${portal.front}`);
+  // #2043: the ground outside the openings (the left wing's bank) only clears the flared ring at the whole toeReach
+  assert.ok(portal.front >= -PORTAL.toeReach && portal.front <= -1, `front at ${portal.front}`);
   assert.equal(portal.ends.length, 2);
 });
 
@@ -54,10 +56,54 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
   assert.equal(holding([56, 1]).cls, 'buried');
 });
 
-test('portalsJson_hasFiveHillThreeBuriedAndTenOpenRoadPortals', () => {
+// #2043: faceReach 16 -> 45 turns both ends of the footpath tube 55 into hill portals (cover from d = 39.5 at 55/0 and d = 41 at
+// 55/1); the next open road portal's cover (54/1) only starts around d = 61, so nothing else flips.
+test('portalsJson_hasSevenHillThreeBuriedAndEightOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 5, buried: 3, open: 10 });
+  assert.deepEqual(counts, { hill: 7, buried: 3, open: 8 });
+});
+
+// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (32 west, 33 east) sit in the hill; the ends that are open
+// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 44 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
+// starts within faceReach.
+test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
+  for (const end of [[55, 0], [55, 1]]) assert.equal(holding(end).cls, 'hill', `footpath end ${end} is ${holding(end).cls}`);
+  const open = [[[9, 0], [10, 0]], [[68, 0]], [[53, 0]], [[53, 1]], [[54, 0]], [[54, 1]], [[56, 0]], [[57, 0], [58, 1]],
+    [[68, 1], [69, 0]]];
+  for (const ends of open) assert.equal(holding(...ends).cls, 'open', `${JSON.stringify(ends)} is ${holding(...ends).cls}`);
+  assert.equal(holding([9, 0], [10, 0]).id, 7);
+  assert.equal(holding([68, 0]).id, 44);
+});
+
+// Whether the ground over `portal`'s openings covers its crown (faceCover) and holds for faceHold, starting at some depth no
+// more than 20 m in -- the same rule faceAt bakes the face from, just capped short of the raised faceReach (45 m).
+function coversWithinTwentyMetres(portal) {
+  const [lo, hi] = [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
+  const covered = (d) => {
+    for (let lat = lo; lat <= hi + 1e-9; lat += PORTAL.sample) {
+      // NaN (outside the loaded tiles) is not covered, the same way faceAt's `>=` fails it -- a `<` inverted to skip would
+      // wrongly default a missing sample to "covered"
+      if (!(groundAt(...toWorld(portal, d, lat)) >= portal.crown + PORTAL.faceCover)) return false;
+    }
+    return true;
+  };
+  for (let d = 0; d <= 20 - PORTAL.faceHold; d += PORTAL.step) {
+    let holds = true;
+    for (let hold = d; hold <= d + PORTAL.faceHold + 1e-9; hold += PORTAL.step) {
+      if (!covered(hold)) { holds = false; break; }
+    }
+    if (holds) return true;
+  }
+  return false;
+}
+
+// A portal left `open` stands there on purpose: its cover never holds within the first 20 m of its tube either. One that
+// secretly does would be the same free-floating lining box the footpath tube (55) was before this fix.
+test('portalsJson_openRoadPortal_coverNeverHoldsWithinTheFirstTwentyMetres', () => {
+  for (const portal of committed.portals.filter((p) => p.kind === 'road' && p.cls === 'open')) {
+    assert.equal(coversWithinTwentyMetres(portal), false, `portal ${portal.id}: the cover holds within 20 m but it is classed open`);
+  }
 });
 
 // #1984: the three ends of the Milchbuck junction (59/1, 60/0, 61/0) are joins under the street, not mouths -- no portal names them.
@@ -80,11 +126,31 @@ test('portalsJson_everyHillPortalHasItsCuttingAndWallsBaked', () => {
   }
 });
 
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const frame = JSON.parse(readFileSync(new URL('index.json', DATA), 'utf8'));
+const groundAt = tileHeightAt(frame, (id) => {
+  const file = new URL(`tiles/${id}.zth`, DATA);
+  return existsSync(file) ? readFileSync(file) : null;
+});
+
+// #2043: the cutting flares out towards the front, so it is wider there than the openings -- frontAt has to stop where the
+// ground is level across that full width, or a bank just outside the openings (Ulmberg West's left wing) is left standing on
+// the apron.
+test('portalsJson_hillPortal_frontRingCornersAreLevelWithTheApron', () => {
+  for (const portal of committed.portals.filter((p) => p.cls === 'hill')) {
+    const floorTop = Math.max(...portal.ends.map((end) => end.floor));
+    const [, , frontRight, frontLeft] = portal.ring;
+    for (const [x, z] of [frontLeft, frontRight]) {
+      const ground = groundAt(x, z);
+      assert.ok(ground <= floorTop + PORTAL.toeStep + 1e-6 || portal.front === -PORTAL.toeReach,
+        `portal ${portal.id}: ground ${ground} over the apron+toeStep at front corner (${x}, ${z}), front ${portal.front}`);
+    }
+  }
+});
+
 // The hill over the Ulmbergtunnel stays closed behind both portals: the ground is opened in the cutting in front of the face and
 // nowhere over the covered tube. The drawn terrain of the tile is built the way the page builds it and asked for a triangle over a
 // point in line with each of the portal's ends, 10 m behind the face.
-const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
-const frame = JSON.parse(readFileSync(new URL('index.json', DATA), 'utf8'));
 const tunnelIndex = createTunnelIndex(JSON.parse(readFileSync(new URL('tunnels.json', DATA), 'utf8')).tunnels, committed.portals);
 const surfaces = new Map();
 
@@ -116,5 +182,17 @@ test('terrain_inTheUlmbergCuttings_isOpen', () => {
   for (const portal of [holding([64, 0], [66, 1]), holding([64, 1])]) {
     const [x, z] = toWorld(portal, (portal.face + portal.front) / 2, 0);
     assert.equal(drawnGroundOver(x, z), false, `portal ${portal.id}: ground left in the cutting`);
+  }
+});
+
+// #2043 (Task 4): the Milchbuck portal's own measured cover (6.7 to over 11 m over the tube, per the #2059 review) is well
+// clear of #1984's KEEP.road rule (4.5 m) on its own -- the hill behind its head wall was never open, no face-specific rule
+// needed. This is the regression test for that.
+test('terrain_behindTheMilchbuckPortalsFace_staysClosed', () => {
+  const portal = holding([60, 1]);
+  assert.equal(portal.cls, 'hill');
+  for (const end of portal.ends) {
+    const [x, z] = toWorld(portal, portal.face + 10, end.lat);
+    assert.ok(drawnGroundOver(x, z), `portal ${portal.id}, end ${end.tunnel}/${end.end}: the hill is open 10 m behind the face`);
   }
 });

@@ -55,6 +55,10 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-14 17:25` Beim **Ulmbergtunnel West** steht links am Einschnitt keine **Böschung mit Strassenbelag** mehr vor der Flügelmauer, und zwischen den beiden Röhren zeigt die **Decke** keinen **Himmelsstreifen** mehr, dort wo sie innen auseinanderlaufen.
+  - en: At **Ulmberg West** no more **road-textured bank** stands in front of the wing wall where the cutting flares out, and between the twin tubes the **ceiling** no longer shows a **sky stripe** where they diverge on the inside.
+- `2026-12-14 17:25` Der **Fussweg-Tunnel** neben dem Ulmbergtunnel steht an **beiden Enden** nicht mehr als **freier dunkler Kasten** im Gelände, beim Westportal über den Gleisen und beim Ostportal im Einschnitt: Beide Mündungen sitzen jetzt als Portal mit Stirnwand und Einschnitt im Hügel.
+  - en: The **footpath tube** beside the Ulmberg tunnel no longer stands as a **free-floating dark box** at **either end**, over the tracks at the west portal and in the cutting at the east portal: both mouths now sit in the hill as a portal with a head wall and a cutting.
 - `2026-12-14 00:15` Die **Rampe am Bahnhof Altstetten** reicht bis auf den Boden, auf der **Europabrücke** stehen keine **Brüstungsstücke** mehr auf der Fahrbahn, und die **Gehwege** der Brücke liegen auf der Höhe ihrer Fahrbahn statt metertief darunter.
   - en: The **Altstetten station ramp** reaches the ground; no more **parapet pieces** in the **Europabrücke** carriageway, and the bridge's **sidewalks** lie at their carriageway's height instead of metres below it.
 - `2026-12-13 23:53` Die Bögen von **Im Viadukt** in Kreis 5 sind jetzt ein **flacher Viadukt** unter der Bahn: keine Giebeldächer mehr, durch die die Gleise fahren.

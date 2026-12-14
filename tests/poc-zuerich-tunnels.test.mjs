@@ -226,6 +226,20 @@ test('shapesAt_atAHillPortal_holdsTheCuttingRingWhichDropsAtAnyHeight', () => {
   assert.deepEqual(cutting[0].ring, hillPortal.ring);
 });
 
+// #2043 (Task 4, Milchbuck/portal 38): #1984's own KEEP.road rule (floor + 4.5 m) already keeps the ground behind a hill
+// portal's face wherever it stands well over the tube -- Milchbuck's cover is 6.7 to over 11 m over it. This is the
+// regression test for that: ground 1.6 m over the ceiling, dipping to 1.4 m over it in a 4 m patch, is still 2.4 m clear of
+// KEEP.road and must not be dropped just behind the face; the open cutting in front of the face still drops at any height.
+test('shapesAt_groundWellOverTheCeilingBehindTheFace_isNotDroppedByTheKeepRuleEither', () => {
+  const end = hillPortal.ends.find((e) => e.tunnel === 1 && e.end === 0);
+  const [x, z] = toWorld(hillPortal, hillPortal.face + 10, end.lat);
+  const dip = end.floor + CEILING.road + 1.4;
+  assert.ok(dip > end.floor + KEEP.road, `dip ${dip} is not even clear of KEEP.road (${end.floor + KEEP.road})`);
+  assert.equal(dropsAt(hillIdx, x, z, dip), false, 'the ground just behind the face is dropped despite clearing KEEP.road');
+  const [xCut, zCut] = toWorld(hillPortal, (hillPortal.face + hillPortal.front) / 2, end.lat);
+  assert.equal(dropsAt(hillIdx, xCut, zCut, 1000), true, 'the open cutting in front of the face stopped dropping the ground');
+});
+
 test('cuttingFloorAt_insideTheRing_isTheNearestEndsFloor', () => {
   const middle = (hillPortal.face + hillPortal.front) / 2;
   for (const end of hillPortal.ends) {
