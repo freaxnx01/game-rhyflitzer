@@ -272,6 +272,22 @@ export function embankAt(deck, x, z) {
     past = Math.max(0, vx * ox + vz * oz); lat = Math.abs(vx * oz - vz * ox); }
   return bridgeSurfaceAt(deck, n.t) - (inside ? EMBANK.lip * Math.min(1, n.t, deck.len - n.t) : 0) - Math.max(0, lat - deck.hw) * EMBANK.fall - Math.max(0, past - EMBANK.run) * EMBANK.fall;
 }
+// #1420: where the TLM rail embankment raised the ground (raise > 0) a road fit may lift it, never lower it
+export function keepEmbank(fitted, ground, raise) { return raise > 0 ? Math.max(fitted, ground) : fitted; }
+// #1420: the height an approach rail ties into a TLM rail deck end at: the end surface for EMBANK.run past it, then
+// falling at EMBANK.fall; it depends only on the distance along the end's axis, so both edges of a ribbon get the same
+// value. -Infinity over the deck, beyond RAIL_TIE.lat beside the axis or RAIL_TIE.past along it.
+export const RAIL_TIE = { lat: 5, past: 16 };
+export function railTieIn(decks, x, z) {
+  let best = -Infinity;
+  for (const d of decks) for (const k of [0, 1]) {
+    const p = d.pts, e = k ? p[p.length - 1] : p[0], q = k ? p[p.length - 2] : p[1], l = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
+    const ox = (e[0] - q[0]) / l, oz = (e[1] - q[1]) / l, vx = x - e[0], vz = z - e[1], past = vx * ox + vz * oz, lat = Math.abs(vx * oz - vz * ox);
+    if (past < 0 || past > RAIL_TIE.past || lat > RAIL_TIE.lat) continue;
+    best = Math.max(best, bridgeSurfaceAt(d, k ? d.len : 0) - Math.max(0, past - EMBANK.run) * EMBANK.fall);
+  }
+  return best;
+}
 export function tlmProfile(samples, len, y0, y1) {
   const raw = samples.map(([t, y]) => [t, y]).filter(([t]) => t > 0 && t < len).sort((a, b) => a[0] - b[0]);
   if (!raw.length) return [[0, y0], [len, y1]];

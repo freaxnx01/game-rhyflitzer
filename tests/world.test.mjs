@@ -2101,3 +2101,26 @@ test('snapSeamEdge keeps the coarse nodes and interpolates between them (#1243)'
   const input = [0, 5, 1, 7, 4]; snapSeamEdge(input, 4);
   assert.deepEqual(input, [0, 5, 1, 7, 4]);
 });
+
+import { railTieIn, keepEmbank, EMBANK } from '../world.js';
+test('keepEmbank_RaisedPoint_FitCannotLowerIt (#1420)', () => {
+  assert.equal(keepEmbank(29.07, 33.98, 1.2), 33.98);
+  assert.equal(keepEmbank(34.5, 33.98, 1.2), 34.5);
+});
+test('keepEmbank_NotRaised_FitWins (#1420)', () => {
+  assert.equal(keepEmbank(29.07, 33.98, 0), 29.07);
+});
+test('railTieIn_PastDeckEnd_DeckSurfaceThenFall (#1420)', () => {
+  const deck = { pts: [[0, 0], [30, 0]], len: 30, hw: 2.75, prof: [[0, 34], [30, 33.7]] };
+  assert.equal(railTieIn([deck], -3, 0), 34);             // within EMBANK.run past the start
+  assert.equal(railTieIn([deck], -3, 2.5), 34);           // a ribbon edge: same as its centre line, no tilt
+  assert.ok(Math.abs(railTieIn([deck], -8, 0) - (34 - 2 * EMBANK.fall)) < 1e-9);
+  assert.equal(railTieIn([deck], 33, 0), 33.7);           // the other end
+});
+test('railTieIn_AwayFromEnds_NegativeInfinity (#1420)', () => {
+  const deck = { pts: [[0, 0], [30, 0]], len: 30, hw: 2.75, prof: [[0, 34], [30, 33.7]] };
+  assert.equal(railTieIn([deck], 15, 0), -Infinity);      // over the deck: the deck rail draws there
+  assert.equal(railTieIn([deck], -3, 9), -Infinity);      // beside the track, beyond the reach
+  assert.equal(railTieIn([deck], -40, 0), -Infinity);     // far past the end
+  assert.equal(railTieIn([], -3, 0), -Infinity);
+});
