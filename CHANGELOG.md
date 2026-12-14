@@ -22,6 +22,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 23:35` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist am Ostrand von Sisseln auch der **Block an der Winkelackerstrasse** verschwunden, und die **Höhen-Beschriftungen** der abgerissenen Häuser schweben nicht mehr in der Luft.
+  - en: In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **block at the Winkelackerstrasse** at the east end of Sisseln is gone too, and the **height labels** of the houses that are not there no longer float in the air.
 - `2026-12-13 23:47` Bei der **Seilbahn** enden die Seile jetzt auch in der **Talstation** an einem **Stahlrad**, und die Kabinen fahren an beiden Stationen **um die Räder herum**, statt von einem Seil aufs andere zu springen.
   - en: The **cable car**'s ropes now start on a **steel wheel** in the **valley station** too, and the cabins travel **round the wheels** at both stations instead of jumping from one rope to the other.
 - `2026-12-13 22:43` Die **alten Häuser** (und alle Häuser der **1952-Ansicht**) zeigen keine **halben Fenster** mehr: jedes Stockwerk hat sein ganzes Fenster mit Verputz darüber und darunter, statt eines Fensters, das am Boden oder unter dem Dach abgeschnitten ist.

@@ -172,6 +172,62 @@ def test_hidden_buildings_leave_map_plates_and_jumps(server):
     assert page.errors == []
 
 
+BLOCK_RAY = [1860.0, -365.5, 1899.7, -365.5]   # #1961: from west of the Winkelackerstrasse block (OSM 171822637) onto its wall
+SISSELN_EAST = [1872.7, -289.6]                # the playtest spot of #1961: only modern houses within the 60 m label radius
+SISSELN_OLD = [1625.4, -458.6]                 # old houses that still stand in 1952, with modern ones among them
+LABELS_T = 300000                              # the labels follow the car on a debugTick every 250 ms -- a headless renderer
+                                               # stalls for most of a minute while it re-uploads the meshes after a toggle
+
+
+def labels_near(buildings, spot):
+    """the buildings whose height label the game picks at `spot`: the rect centre within the 60 m label radius (pickLabels)."""
+    return {b["id"] for b in buildings if math.hypot(b["rect"][0] - spot[0], b["rect"][1] - spot[1]) <= 60}
+
+
+def place_at(page, spot):
+    page.evaluate("([x, z]) => window.__mm.place(x, z)", spot)
+
+
+def wait_for_labels(page, expected):
+    """block until the shown height labels are exactly `expected` -- a timeout here is the failed assertion."""
+    page.wait_for_function("(ids) => { const shown = window.__mm.debug().heights.map(l => l.id);"
+                           " return shown.length === ids.length && shown.every(id => ids.includes(id)); }",
+                           arg=sorted(expected), timeout=LABELS_T)
+
+
+@needs_world
+def test_1952_hides_the_winkelacker_block_and_the_labels_of_gone_buildings(server):
+    """#1961: a post-war block the GWR register dates before 1919, and the height labels of the houses hidden around it."""
+    buildings = json.loads(WORLD.read_text(encoding="utf-8"))["buildings"]
+    modern = {b["id"] for b in buildings if b.get("modern")}
+    east, old = labels_near(buildings, SISSELN_EAST), labels_near(buildings, SISSELN_OLD)
+    assert 171822637 in modern, "the world file does not flag the Winkelackerstrasse block as modern"
+    assert east and east <= modern, sorted(east - modern)   # at the playtest spot every house within the radius is gone in 1952
+    assert old - modern, "the second spot has no old houses: the labels that must stay would be untested"
+    role = f"() => window.__mm.wallRoleAt({', '.join(str(v) for v in BLOCK_RAY)})"
+    with sync_playwright() as p:
+        b, page = open_game(p, server, "?debug")
+        role0 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, east)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        role1 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, set())            # every label went with its house
+        place_at(page, SISSELN_OLD)
+        wait_for_labels(page, old - modern)     # the houses still standing keep theirs
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, east)             # and in today's view they are all back
+        role2 = page.evaluate(role)
+        b.close()
+    assert role0 == "hall" and role2 == "hall", (role0, role2)   # the block stands today, before and after the layer
+    assert role1 is None, role1                                  # and is gone in 1952
+    assert page.errors == []
+
+
 @needs_world
 def test_about_names_the_gwr(server):
     with sync_playwright() as p:

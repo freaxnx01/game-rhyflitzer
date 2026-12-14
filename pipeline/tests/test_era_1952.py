@@ -75,6 +75,25 @@ def test_german_side_untouched():
     assert E.classify([near_border], [], swiss) == {1: "de"}
 
 
+def test_override_makes_an_old_building_modern(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {1: "test"})
+    assert classify([house(1, 0, 0), house(2, 20, 0)], [pt(5, 5, None, 8011), pt(25, 5, None, 8011)]) == {1: "modern", 2: "old"}
+
+
+def test_override_leaves_a_german_building_alone(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {1: "test"})
+    assert classify([house(1, 5000, 5000)], []) == {1: "de"}
+
+
+def test_override_of_an_unknown_id_is_ignored(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {999: "test"})
+    assert classify([house(1, 0, 0)], [pt(5, 5, 1900)]) == {1: "old"}
+
+
+def test_winkelackerstrasse_block_is_overridden():
+    assert 171822637 in E.MODERN_OVERRIDES
+
+
 ORIGIN = {"lat": 47.5506, "lon": 7.9671}
 FRAME = Frame(ORIGIN["lat"], ORIGIN["lon"])
 OUTLINE_LV95 = box(FRAME.e0 - 1000, FRAME.n0 - 1000, FRAME.e0 + 1000, FRAME.n0 + 1000)
