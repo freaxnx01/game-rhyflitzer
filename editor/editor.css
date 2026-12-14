@@ -62,3 +62,14 @@ body{min-height:100vh;display:flex;flex-direction:column}
 #tinput:focus-visible{outline:3px solid var(--sun)}
 #tlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}#tlist li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
 #tlist button{flex:none;min-width:44px;min-height:44px}
+/* #1340: the my-house card on the done card. While the building outlines are on the map the frame overlay lets
+   clicks through, so a click reaches the polygon under it. */
+.myhouse{display:flex;flex-direction:column;gap:6px;border-top:3px solid #4a515e;padding-top:8px}
+.myhouse h3{margin:0;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
+.mhrow{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700}
+.mhrow input[type=checkbox]{flex:none;width:22px;height:22px;accent-color:var(--sun)}
+.mhrow input[type=color]{flex:none;width:48px;height:32px;padding:0;border:3px solid #4a515e;background:var(--ink);cursor:pointer}
+.mhname{margin:0;font-size:19px;font-weight:800;color:var(--sun)}
+.mhphotobtn{cursor:pointer;justify-content:flex-start;text-transform:none;letter-spacing:0;font-style:normal}
+#mhcanvas{width:100%;max-width:480px;height:auto;border:3px solid #4a515e;background:var(--ink);cursor:crosshair;align-self:flex-start}
+#frame.mhpick .body,#frame.mhpick .h{pointer-events:none}

@@ -1,5 +1,5 @@
 // #169: the region editor page. State machine edit → submitting → queued/building → done | failed; renders with textContent only.
-import { DEFAULT_RECT, parseBbox, formatBbox, sizeKm, centre, lv95ToWgs, wgsToLv95, corners, rectInside, rectAround } from './geo.js';
+import { DEFAULT_RECT, parseBbox, formatBbox, sizeKm, centre, lv95ToWgs, wgsToLv95, corners, rectInside, rectAround, ringToLatLngs } from './geo.js';
 import { WMTS_URL, WMTS_ATTRIBUTION, STEPS, previewUrl, identifyUrl, gemeindeName, parsePreview,
   jobsUrl, jobUrl, fileUrl, metaUrl, shareUrl, driveUrl, parseJob, JobFormatError, parseMeta, errorKey, failKey, pollDelay } from './api.js';
 import { translate, formatKm } from './strings.js';
@@ -9,12 +9,14 @@ import { solveHuman, HumanCheckError } from './human.js';
 import { frameData, track, trackPageview, createPreviewReporter } from './analytics.js';
 import { packWorldZip } from '../worlds.js';   // #167
 import { parseTarget, sameTarget, MAX_TARGETS } from '../jumptargets.js';   // #1313
+import { MY_PARTS, averageColour } from '../myhouse.js';   // #1340
 
 const $ = (id) => document.getElementById(id);
 const t = (key, ...args) => translate(window.GG_LANG, key, ...args);
 const CH_BOUNDS = [[45.6, 5.7], [47.95, 10.6]], OUTLINE_URL = '../pipeline/ch_outline.geojson';
 
-const S = { state: 'loading', rect: parseBbox(location.search) || DEFAULT_RECT, fromUrl: !!parseBbox(location.search), outline: null, inside: null, name: undefined, race: null, exists: false, gemeinden: [], job: null, dlFailed: false, errKey: null, targets: [], targetErr: null };
+const S = { state: 'loading', rect: parseBbox(location.search) || DEFAULT_RECT, fromUrl: !!parseBbox(location.search), outline: null, inside: null, name: undefined, race: null, exists: false, gemeinden: [], job: null, dlFailed: false, errKey: null, targets: [], targetErr: null,
+  house: null, mh: { world: null, layer: null, entries: [], sel: null, active: 'facade', msgKey: null } };   // #1340: the picked house and the picker's map state
 const reporter = createPreviewReporter();
 
 // ---- map ----
@@ -89,10 +91,100 @@ function renderProgress() {
   });
 }
 
+// ---- my house (#1340): pick one building of the built world on the map and give it up to four colours. The choice
+// rides in the Drive and Share links as my= and is never sent to the build service or Umami; a photo for the
+// eyedropper is drawn into the canvas and never leaves the device ----
+const mhEl = (part) => document.getElementById('mh-' + part);
+const mhName = (b) => [b.st, b.addr].filter(Boolean).join(' ') || t('myHouseSelected');
+function mhMsg(key) { S.mh.msgKey = key; setText('mhmsg', key ? t(key) : ''); }
+
+async function mhLoad() {   // fetches world.json again (the build is done, so it exists) and draws every building outline
+  const id = S.job && S.job.id;
+  if (!id || S.mh.layer) return;
+  try {
+    const r = await fetch(fileUrl(id, 'world.json'));
+    if (!r.ok) throw new Error(String(r.status));
+    const world = await r.json(); S.mh.world = world;
+    const list = Array.isArray(world.buildings) ? world.buildings.filter((b) => b && Array.isArray(b.ring) && b.ring.length >= 3) : [];
+    if (!world.origin || !list.length) return mhMsg('myHouseNone');
+    const renderer = L.canvas();
+    S.mh.layer = L.featureGroup().addTo(map);   // a FeatureGroup: its getBounds zooms the map onto the outlines
+    S.mh.entries = list.map((b) => {
+      const poly = L.polygon(ringToLatLngs(b.ring, world.origin), { renderer, weight: 1, color: '#ffc61a', fillColor: '#ffc61a', fillOpacity: 0.12 })
+        .addTo(S.mh.layer).on('click', () => mhSelect(b, poly));
+      return { b, poly };
+    });
+    map.fitBounds(S.mh.layer.getBounds().pad(1), { maxZoom: 18, animate: false });   // onto the buildings, not the whole 2 km frame; without the animation, so a click right after lands where it looks
+    $('frame').classList.add('mhpick');   // the frame overlay lets the clicks through to the polygons
+    mhMsg('myHouseClick');
+  } catch (e) { console.warn('world.json not readable', e); mhMsg('myHouseNone'); }
+}
+
+function mhSelect(b, poly) {
+  if (S.mh.sel) S.mh.sel.poly.setStyle({ weight: 1, color: '#ffc61a', fillOpacity: 0.12 });
+  S.mh.sel = { b, poly };
+  poly.setStyle({ weight: 2, color: '#7fe0a0', fillOpacity: 0.25 });
+  if (!S.house || S.house.id !== String(b.id)) {   // a new pick starts fresh; the same one keeps its colours
+    S.house = { id: String(b.id), colours: { facade: null, shutters: null, frames: null, garage: null } };
+    mhEl('facade').value = /^#[0-9a-f]{6}$/i.test(String(b.fc || '')) ? b.fc : '#efe4cf';   // its own OSM colour, if it has one (#1316)
+    for (const part of MY_PARTS) mhEl(part + '-on').checked = false;
+  }
+  setText('mhname', mhName(b));
+  mhMsg('myHouseSelected');
+  render();
+}
+
+function mhUpdate() {   // only the checked rows count
+  if (!S.house) return;
+  for (const part of MY_PARTS) S.house.colours[part] = mhEl(part + '-on').checked ? mhEl(part).value : null;
+  render();
+}
+
+async function mhPhoto(e) {   // the photo is drawn into the canvas, scaled to at most 480 px, and never uploaded or stored
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';   // so the same photo can be picked again
+  if (!file) return;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 480 / bmp.width), w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const c = $('mhcanvas'); c.width = w; c.height = h; c.hidden = false;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+  } catch (err) { console.warn('photo not readable', err); }
+}
+
+function mhCanvasClick(e) {   // the eyedropper: the 5 x 5 px mean around the click fills the row last focused
+  const c = e.currentTarget;
+  if (c.hidden || !c.width) return;
+  const r = c.getBoundingClientRect();
+  const x = Math.round(((e.clientX - r.left) / r.width) * c.width), y = Math.round(((e.clientY - r.top) / r.height) * c.height);
+  const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const colour = averageColour(data, c.width, c.height, x, y), part = S.mh.active;
+  mhEl(part).value = colour; mhEl(part + '-on').checked = true;
+  mhUpdate();
+}
+
+function mhClear() {   // drops the selection; the outlines stay on the map for another pick
+  if (S.mh.sel) { S.mh.sel.poly.setStyle({ weight: 1, color: '#ffc61a', fillOpacity: 0.12 }); S.mh.sel = null; }
+  S.house = null;
+  for (const part of MY_PARTS) mhEl(part + '-on').checked = false;
+  setText('mhname', ''); mhMsg(null);
+  render();
+}
+
+function mhReset() {   // back to edit (also on a failed re-build): the layer and the choice go
+  if (S.mh.layer) map.removeLayer(S.mh.layer);
+  $('frame').classList.remove('mhpick');
+  $('mhcanvas').width = 0; $('mhcanvas').hidden = true;
+  S.house = null; S.mh = { world: null, layer: null, entries: [], sel: null, active: 'facade', msgKey: null };
+}
+
 function renderResult() {
   const job = S.job; if (!job) return;
   setText('rname', S.name || t('nameNone'));
-  $('drivebtn').href = driveUrl(job.id, S.targets); $('sharein').value = shareUrl(job.id, S.targets);
+  $('drivebtn').href = driveUrl(job.id, S.targets, S.house); $('sharein').value = shareUrl(job.id, S.targets, S.house);
+  setText('mhname', S.mh.sel ? mhName(S.mh.sel.b) : '');   // #1340: re-rendered here, so the language switch reaches it
+  setText('mhmsg', S.mh.msgKey ? t(S.mh.msgKey) : '');
   show('rwarn', S.race === false);
   show('dlmsg', S.dlFailed); if (S.dlFailed) setText('dlmsg', t('dlError'));
 }
@@ -237,12 +329,22 @@ async function downloadWorld(e) {   // #168 has no zip route: fetch the three fi
 const facts = (extra) => ({ ...frameData(S.rect, S.gemeinden), ...extra });
 const raceWord = () => (S.race === true ? 'yes' : S.race === false ? 'no' : 'unknown');
 function fail(key) { track('editor-build-failed', facts({ reason: key })); S.state = 'failed'; S.errKey = key; stopPolling(); render(); }
-function backToEdit() { S.state = 'edit'; S.job = null; S.errKey = null; S.dlFailed = false; S.startedAt = 0; stopPolling(); show('lost', false); commit(S.rect); }
+function backToEdit() { S.state = 'edit'; S.job = null; S.errKey = null; S.dlFailed = false; S.startedAt = 0; mhReset(); stopPolling(); show('lost', false); commit(S.rect); }
 
 $('buildbtn').addEventListener('click', build);
 $('tadd').addEventListener('click', () => { addTarget($('tinput').value); if (!S.targetErr) $('tinput').value = ''; });
 $('tinput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('tadd').click(); } });
 $('newbtn').addEventListener('click', backToEdit); $('changebtn').addEventListener('click', backToEdit);
+// #1340: the my-house card
+$('mhload').addEventListener('click', mhLoad);
+$('mhclear').addEventListener('click', mhClear);
+$('mhphoto').addEventListener('change', mhPhoto);
+$('mhcanvas').addEventListener('click', mhCanvasClick);
+for (const part of MY_PARTS) {
+  $('mh-' + part + '-on').addEventListener('change', mhUpdate);
+  $('mh-' + part).addEventListener('input', mhUpdate);
+  $('mh-' + part).addEventListener('focus', () => { S.mh.active = part; });   // the eyedropper's target: the row last focused
+}
 $('dlbtn').addEventListener('click', downloadWorld);
 $('dlbtn').addEventListener('keydown', (e) => { if (e.key === ' ') e.preventDefault(); });   // no page scroll; a button acts on keyup
 $('dlbtn').addEventListener('keyup', (e) => { if (e.key === ' ') e.currentTarget.click(); });
@@ -256,4 +358,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && (S
 window.addEventListener('gg-langchange', () => { applyStaticStrings(); frame.relabel(); render(); });
 applyStaticStrings(); render(); loadOutline(); trackPageview();
 window.__ed = { rect: () => S.rect.slice(), state: () => S.state, setRect: (r) => commit(r), commit, map, centre: () => centre(S.rect),
-  preview: () => ({ name: S.name, race: S.race, exists: S.exists }), job: () => S.job };
+  preview: () => ({ name: S.name, race: S.race, exists: S.exists }), job: () => S.job,
+  myHouse: () => S.house && { id: S.house.id, colours: { ...S.house.colours } },   // #1340, for the tests
+  mhPoint: (bid) => {   // #1340: the on-screen centre of one building outline in page coordinates, or null while it is not loaded
+    const e = S.mh.entries.find((x) => String(x.b.id) === String(bid));
+    if (!e) return null;
+    const p = map.latLngToContainerPoint(e.poly.getBounds().getCenter()), r = map.getContainer().getBoundingClientRect();
+    return { x: r.left + p.x, y: r.top + p.y };
+  } };
