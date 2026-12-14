@@ -10474,6 +10474,7 @@ function studioWorld() {
     onFoot: FOOT.on,
     hover: FOOT.on && FOOT.hover,
     speed: Math.hypot(P.vx, P.vz),
+    vf: P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th),   // signed: a backwards roll must not be "braked" into reverse (holdInput)
     x: P.x, z: P.z, th: P.th,
     agl: FOOT.on ? P.y - footFloorAt(P.x, P.z, P.y) : 0,
     auto: { on: AUTOP.on, last: AUTOP.last },

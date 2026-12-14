@@ -4,6 +4,7 @@
 // `node --test tests/studio.test.mjs`.
 
 import { WALKER } from './foot.js';
+import { menuHoldInput } from './pause.js';
 
 // the step types a script may use, in the order of the design's table (#2080 adds fly/train, #2081 camera cuts)
 export const STEP_TYPES = ['start', 'driveTo', 'camera', 'wait', 'lookAround', 'exit', 'enter', 'walkTo', 'hover', 'record'];
@@ -83,8 +84,16 @@ const FIELD_KINDS = {
   vehicle: (value, context) => (context.vehicles.includes(value) ? null : `vehicle must be one of ${list(context.vehicles)}`),
 };
 
-// the car inputs a step that is not driveTo returns: the brake is held, so the car does not creep (#2074)
-export const HOLD = { gas: 0, brake: 1, steer: 0, blinker: null };
+// the car inputs that hold a standing car still: no pedal at all (#2074)
+export const HOLD = { gas: 0, brake: 0, steer: 0, blinker: null };
+// What a step that is not driveTo feeds the car, from its forward speed. The brake alone is wrong: under walking
+// pace stepCar reads it as reverse, so a car that has just arrived accelerates backwards to its reverse top speed
+// (seen in the example scene: 14 m/s away from the Plattform). menuHoldInput is the pause menu's rule for exactly
+// that (#1391) -- brake while rolling forward, gas while rolling backwards, nothing at rest.
+export function holdInput(vf) {
+  const hold = menuHoldInput(vf || 0);
+  return { ...HOLD, gas: hold.gas, brake: hold.brake };
+}
 // the foot inputs a step without its own movement returns -- footInput's shape, everything at rest
 export const FOOT_IDLE = { fwd: 0, side: 0, turn: 0, lift: 0, nitro: 0 };
 
@@ -123,7 +132,7 @@ export function studioNext(run, world, dt) {
   if (run.phase !== 'run') return { run, actions: [], car: null, foot: null };
   const step = run.steps[run.i], actions = [], my = { ...run.my };
   const out = RUNNERS[step.type]({ step, world, my, t: run.t, dt, actions, record: run.record });
-  const car = 'car' in out ? out.car : world.inCar ? HOLD : null;
+  const car = 'car' in out ? out.car : world.inCar ? holdInput(world.vf) : null;
   const foot = 'foot' in out ? out.foot : world.onFoot || world.hover ? FOOT_IDLE : null;
   return { run: advance(run, step, out, my, dt), actions, car, foot };
 }

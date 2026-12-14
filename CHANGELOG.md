@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 21:56` Neu im Pausenmenü: das **Videostudio**. Es spielt eine vorbereitete **Szene** von selbst ab (fahren mit dem Autopiloten, aussteigen, schweben, umschauen) und **nimmt sie mit Ton auf**. Mit <kbd>C</kbd> und <kbd>B</kbd> wechselst Du dabei die Kamera, <kbd>Esc</kbd> bricht ab. Erste Szene: vom Bahnhof Sisseln zur Plattform Sisslerfeld.
+  - en: New in the pause menu: the **video studio**. It plays a prepared **scene** by itself (driving on autopilot, getting out, hovering, looking around) and **records it with sound**. <kbd>C</kbd> and <kbd>B</kbd> still switch the camera, <kbd>Esc</kbd> stops it. First scene: from Bahnhof Sisseln to the Plattform Sisslerfeld.
 - `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
   - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
 - `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.
