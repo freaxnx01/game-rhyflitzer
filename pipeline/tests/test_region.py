@@ -30,6 +30,12 @@ def no_race(mp):
     mp.setattr(region.race, "build", lambda *a: None)
 
 
+@pytest.fixture(autouse=True)
+def no_tile_download(monkeypatch):
+    """#1338: no test in this file reaches data.geo.admin.ch -- the road profiles and the roof colours both ask for tiles."""
+    monkeypatch.setattr(region.terrain, "swiss_tiles", lambda *a, **k: [])
+
+
 def build_synth(tmp_path_factory, name, with_race: bool):
     tmp = tmp_path_factory.mktemp(name)
     mp = pytest.MonkeyPatch()
@@ -202,6 +208,22 @@ def test_one_boundary_read_and_both_tile_caches_pruned(tmp_path, monkeypatch):
                        cache=tmp_path / "cache", dsm=False, tile_cache_bytes=150)
     assert len(reads) == 1                                                    # osm.build_world reuses the lines
     assert [len(list((tmp_path / "cache" / n).glob("*.tif"))) for n in ("swissalti3d", "swisssurface3d")] == [1, 1]
+
+
+def test_build_world_calls_roof_ortho_with_the_frame(tmp_path, monkeypatch):
+    """#1338: the roof colours are sampled once per build, over the snapped frame, from the shared tile cache."""
+    monkeypatch.setattr(region.terrain, "sample", lambda b, o, s, c, d: flat_terrain(b, o, s, 0.0, c, d))
+    no_race(monkeypatch)
+    calls = []
+    monkeypatch.setattr(region.roof_ortho, "apply", lambda w, fr, rect, cache: calls.append((fr.e0, rect, cache)) or 0)
+    region.build_world(synth_osm.RECT, tmp_path / "out", pbf=synth_osm.write(tmp_path / "synth.osm"),
+                       cache=tmp_path / "cache", dsm=False)
+    assert len(calls) == 1
+    assert calls[0][1] == F.snap(*synth_osm.RECT) and calls[0][2] == tmp_path / "cache"
+
+
+def test_swissimage_cache_is_pruned():
+    assert "swissimage" in region.TILE_CACHES
 
 
 def test_region_build_world_uses_near_generated_for_buildings(tmp_path, monkeypatch):
