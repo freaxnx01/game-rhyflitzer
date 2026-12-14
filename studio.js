@@ -30,6 +30,37 @@ export const STEPS = {
 
 const CONTEXT_LABEL = { car: 'the car', foot: 'on foot', hover: 'hovering' };
 
+// the keys that stay live while a scene plays: C cycles the view, B looks back (#2074). Neither is in route.js's
+// TAKE_OVER_KEYS, so the autopilot keeps the wheel.
+export const STUDIO_LIVE_KEYS = ['KeyC', 'KeyB'];
+
+// → 'abort' (Esc) | 'pass' (the normal key chain runs) | 'swallow' (no key may take over or open a dialog)
+export function studioKeyAction(code) {
+  if (code === 'Escape') return 'abort';
+  return STUDIO_LIVE_KEYS.includes(code) ? 'pass' : 'swallow';
+}
+
+// Place names (`at`, `to`) are looked up exactly in the jump list before playback starts, so a name that the
+// current era does not have (a modern landmark in 1952) fails with the step named. Entries are
+// [{ n, x, z, j? }]; `j` is the spot you are put down at, which is where we drive to as well.
+export function resolvePlaces(script, entries, driveEntries = entries) {
+  const errors = [];
+  const steps = script.steps.map((step, i) => {
+    const nameField = STEPS[step.type].place;
+    if (!nameField || !(nameField in step)) return { ...step };
+    const name = step[nameField];
+    const found = (nameField === 'to' ? driveEntries : entries).find((entry) => entry.n === name);
+    if (!found) {
+      errors.push(`step ${i} (${step.type}): no place "${name}"`);
+      return { ...step };
+    }
+    const [x, z] = found.j || [found.x, found.z];
+    return { ...step, x, z, n: found.n };
+  });
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, script: { ...script, steps } };
+}
+
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const inRange = (value, lo, hi) => isNumber(value) && value >= lo && value <= hi;
 const list = (values) => values.join(', ');

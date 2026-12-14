@@ -26,3 +26,14 @@ const BAD = [   // [steps or whole script, error regex]
 test('parseScript_invalid_namedError', () => { for (const [x, re] of BAD) { const r = parseScript(Array.isArray(x) ? ok(x) : x, CTX); assert.equal(r.ok, false); assert.ok(r.errors.some((e) => re.test(e)), `${re} in ${r.errors}`); } });
 test('parseScript_tooManySteps_error', () => assert.equal(parseScript(ok([S0, ...Array(200).fill({ type: 'wait', secs: 0 })]), CTX).ok, false));
 test('STEP_TYPES_listsTen', () => assert.equal(STEP_TYPES.length, 10));
+
+// --- Task 2: place names and the key rule ---
+import { resolvePlaces, studioKeyAction } from '../studio.js';
+
+const E = [{ n: 'Bahnhof Sisseln', x: 1940.5, z: 539 }, { n: 'Plattform Sisslerfeld', x: 304.8, z: 427.1, j: [330, 418.6] }];
+test('resolvePlaces_names_filled', () => { const s = parseScript(ok([{ type: 'start', at: 'Bahnhof Sisseln' }, { type: 'driveTo', to: 'Plattform Sisslerfeld' }]), CTX).script, r = resolvePlaces(s, E);
+  assert.equal(r.ok, true); assert.deepEqual([r.script.steps[0].x, r.script.steps[0].z], [1940.5, 539]); assert.deepEqual([r.script.steps[1].x, r.script.steps[1].z], [330, 418.6]); });
+test('resolvePlaces_unknown_errorNamesStep', () => { const s = parseScript(ok([{ type: 'start', at: 'Nowhere' }]), CTX).script; assert.match(resolvePlaces(s, E).errors[0], /step 0 \(start\): no place "Nowhere"/); });
+test('resolvePlaces_doesNotMutateInput', () => { const s = parseScript(ok([{ type: 'start', at: 'Bahnhof Sisseln' }]), CTX).script; resolvePlaces(s, E); assert.equal(s.steps[0].x, undefined); });
+test('studioKeyAction_rules', () => { assert.equal(studioKeyAction('Escape'), 'abort'); assert.equal(studioKeyAction('KeyC'), 'pass'); assert.equal(studioKeyAction('KeyB'), 'pass');
+  for (const k of ['KeyW', 'Space', 'KeyO', 'KeyJ', 'KeyZ', 'KeyF', 'Backquote', 'KeyP']) assert.equal(studioKeyAction(k), 'swallow'); });
