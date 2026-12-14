@@ -3997,14 +3997,14 @@ const carRadius = () => VEH.collision.r * VEH.scale;   // the centre circle; the
 // A circle vehicle is exactly one centre circle at offset 0, so its collide() arithmetic is unchanged.
 let VEH_OFFSETS = [0];
 const carCircles = () => capsuleCircles(P.x, P.z, P.th, VEH_OFFSETS);
-// #7: the player's vehicle and paint (localStorage mm.car; ?vehicle=<id> wins for this load, #126), restored before the first frame
-let CHOICE = initialChoice((() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })(), location.search, vehicleIds(), PAINTS.map(p => p.id));   // #463: let -- the chair toggle rebinds it (withChair drops the flag when off)
-markNewSeen('v', CHOICE.id);   // #2051: the car picked at load counts as seen, so returning players are not told their own car is new
-function saveChoice() { try { localStorage.setItem('mm.car', JSON.stringify(CHOICE)); } catch (e) { } }
 // #2051: which new vehicles and modes the player has already picked/started (mm.newSeen; null = storage blocked: nobody is nagged).
 const NEWSEEN = { s: (() => { try { return seenFrom(localStorage.getItem(SEEN_KEY)); } catch (e) { return null; } })() };
 function markNewSeen(kind, id) { if (!NEWSEEN.s) return; NEWSEEN.s = markSeen(NEWSEEN.s, kind, id); try { localStorage.setItem(SEEN_KEY, JSON.stringify(NEWSEEN.s)); } catch (e) { } }
 const showsNew = (kind, id, since) => isNew(since, NEWSEEN.s, kind, id, dayKey(new Date()));
+// #7: the player's vehicle and paint (localStorage mm.car; ?vehicle=<id> wins for this load, #126), restored before the first frame
+let CHOICE = initialChoice((() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })(), location.search, vehicleIds(), PAINTS.map(p => p.id));   // #463: let -- the chair toggle rebinds it (withChair drops the flag when off)
+markNewSeen('v', CHOICE.id);   // #2051: the car picked at load counts as seen, so returning players are not told their own car is new
+function saveChoice() { try { localStorage.setItem('mm.car', JSON.stringify(CHOICE)); } catch (e) { } }
 // #463: the armchair on the roof -- on exactly when the choice asks for it on a car that declares the option
 const chairOn = () => CHOICE.chair === true && chairable(VEH);
 function applyChair() { if (car.userData.chair) car.userData.chair.visible = chairOn(); }
