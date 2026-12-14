@@ -2002,7 +2002,7 @@ const de = {
   veh_estate_desc: 'Der Familienkombi von etwa 2011: ein Diesel, der gemütlich nagelt, Platz für die ganze Familie samt Hund, 207 km/h auf der Autobahn. Ab Werk silbermetallic oder in jeder Farbe, die Du willst. Bushaltestellen? Da fährt er glatt vorbei.',
   veh_tourer_name: 'Rhy Tourer',
   veh_tourer_class: 'Gran Turismo',
-  veh_tourer_desc: 'Der Gran Turismo von 1964: ein glatter Reihensechser unter langer Motorhaube, fünf Gänge und 233 km/h, Nussbaum am Armaturenbrett. Ab Werk silberbirke oder in jeder Farbe, die Du willst. Rechtslenker.',
+  veh_tourer_desc: 'Der Gran Turismo von 1964: ein glatter Reihensechser unter langer Motorhaube, fünf Gänge und 233 km/h, Nussbaum am Armaturenbrett. Ab Werk in Silberbirke oder in jeder Farbe, die Du willst. Rechtslenker.',
   veh_pony_name: 'Rhy Pony',
   veh_pony_class: 'Cabriolet',
   veh_pony_desc: 'Ein gelbes Cabrio der Sechziger mit offenem Verdeck: ein gemütlicher V8 vorn, Sitzbank, Wind in den Haaren. 185 km/h, vier Gänge, Trommelbremsen, die einen ruhigen Fuss wollen. Ab Werk sonnengelb oder in jeder Farbe, die Du willst.',
