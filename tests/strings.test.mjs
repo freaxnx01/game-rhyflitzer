@@ -166,6 +166,13 @@ test('car selection texts exist in both languages (#7)', () => {
   for (const k of ['carselTitle', 'carselPrev', 'carselNext', 'carselRotate', 'statTop', 'statAccel', 'statHandling', 'statMass', 'paintLabel', 'paintFixed', 'paintNavy', 'paintSunflower', 'paintSignal', 'paintSwiss', 'paintFlamingo', 'paintPlum', 'paintRhine', 'paintIce', 'paintMeadow', 'paintCream', 'paintCharcoal', 'carselBack', 'veh_compact_desc']) assert.notEqual(translate('de', k), k, k);
 });
 
+test('the Rhy Cat names itself unbranded, its model is credited in both languages (#867)', () => {
+  assert.equal(translate('en', 'veh_etype_name'), 'Rhy Cat');
+  assert.equal(translate('de', 'veh_etype_name'), 'Rhy Katz');
+  for (const k of ['veh_etype_class', 'veh_etype_desc']) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k, `${l} ${k}`);
+  for (const l of ['en', 'de']) assert.match(translate(l, 'creditEtype'), /1962 Jaguar XKE Coupe.*tonielpro520.*CC BY 4\.0/);
+});
+
 test('hideout strings exist in both languages (#102)', () => {
   assert.match(translate('en', 'hideoutFound'), /Hideout found/);
   assert.match(translate('de', 'hideoutFound'), /Versteck gefunden/);

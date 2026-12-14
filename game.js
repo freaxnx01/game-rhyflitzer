@@ -169,6 +169,7 @@ import { ESTATE } from './estate.js';   // Rhy Estate, a glTF family estate of a
 import { TOURER } from './tourer.js';   // Rhy Tourer, a glTF grand tourer of 1964
 import { PONY } from './pony.js';   // Rhy Pony, a glTF sixties convertible
 import { BOXER } from './boxer.js';   // Rhy Boxer, a glTF rally saloon with the tall rear wing
+import { ETYPE } from './etype.js';   // Rhy Cat, a glTF sixties British sports coupé with the long bonnet
 import { SIREN, hasSiren, toggleSiren, sirenNote, beaconLevels, beaconGlow } from './siren.js';
 import { EXHAUST, exhaustSpots } from './exhaust.js';
 import { loadLines, loadProgress, numberLocale } from './loading.js';   // the loading screen's stages; #695: loadLines fills About's Beim Laden tab
@@ -3674,6 +3675,7 @@ const VEHICLES = {
   tourer: TOURER,   // Rhy Tourer, a 1964 grand tourer look-alike without the badge, lettering or plate, right-hand drive, paintable (assets/tourer.glb); the compact stands in until it is ready
   pony: PONY,   // Rhy Pony, a 1965 Mustang convertible look-alike with the roof down, yellow and paintable (assets/pony.glb); the compact stands in until it is ready
   boxer: BOXER,   // Rhy Boxer, a 2006 Impreza WRX STI look-alike in the fixed blue-and-gold livery with the tall rear wing (assets/boxer.glb); the compact stands in until it is ready
+  etype: ETYPE,   // Rhy Cat, a 1960s British sports coupé look-alike with the long bonnet, without the badge or lettering, paintable (assets/etype.glb); the compact stands in until it is ready
 };
 let VEH = VEHICLES.compact;   // the active vehicle: physics, collision, cameras, sound and HUD read it; swap with setVehicle
 function vehicleIds() { return selectableIds(Object.keys(VEHICLES)); }   // #830: what the player can pick; the compact only stands in
