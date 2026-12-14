@@ -4,7 +4,7 @@
 // The portals come from buildPortals over a synthetic hill, the same way the tool bakes data/portals.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CEILING, MOUTH, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { CEILING, MOUTH, SLAB, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
 
@@ -12,9 +12,9 @@ import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-me
 const ROAD = Object.freeze({ id: 1, kind: 'road', name: 'A', cls: '4m Strasse', w: 7, pts: [[0, 0, 10], [100, 0, 12]], portals: [true, true] });
 const RAIL = Object.freeze({ ...ROAD, kind: 'rail', name: 'B', cls: 'Normalspur', w: 5 });
 const BOX = Object.freeze({ x0: -50, z0: -50, x1: 150, z1: 50 });
-// Terrain over the tube's ceiling but not a metre over its crown: the mouths stand in the open (there is no cover to speak of) and
-// the wall has to reach over the hill rather than over the ceiling.
-const HILL = () => 16;
+// Terrain over the tube's floor but less than KEEP.road m over it: the ground is cut away along the whole tube, so it stands in
+// the open with its full ceiling and both mouths are open portals (#1984).
+const HILL = () => 14;
 const floorAt = (x) => 10 + 0.02 * Math.min(Math.max(x, 0), 100);
 const halfWidth = ROAD.w / 2;
 
@@ -28,7 +28,7 @@ const SLOPE = (x) => 10 + Math.max(0, x);
 
 const indexOf = (tunnels, heightAt = null) =>
   createTunnelIndex(tunnels, heightAt === null ? [] : buildPortals(tunnels, heightAt));
-const partsOf = (tunnels, heightAt) => tunnelGeometry(indexOf(tunnels, heightAt), BOX);
+const partsOf = (tunnels, heightAt) => tunnelGeometry(indexOf(tunnels, heightAt), BOX, heightAt);
 
 const vertices = ({ positions }) => Array.from({ length: positions.length / 3 }, (_, k) => positions.slice(k * 3, k * 3 + 3));
 
@@ -76,7 +76,7 @@ test('tunnelGeometry_openPortal_wallStandsOverTheMouthAndLeavesTheTubeOpen', () 
     const wall = centroids(portals).filter(([x]) => Math.abs(x - mouth) < 1e-6);
     assert.ok(wall.length > 0, `no wall at the mouth x = ${mouth}`);
     const top = Math.max(...vertices(portals).filter(([x]) => Math.abs(x - mouth) < 1e-6).map(([, y]) => y));
-    // the terrain over the mouth is higher than the ceiling here, so the hill is what the wall has to reach over
+    // the ground over the mouth is cut away down to the tube here, so the ceiling is what the wall has to reach over
     assert.ok(Math.abs(top - portal.top) < 1e-6 && portal.top > HILL(), `top ${top}, baked ${portal.top}`);
     // the opening is the tube's width: under the arch's springing line nothing stands between the carriageway's edges
     const low = wall.filter(([, y]) => y < portal.crown - TUBE.portal.arch);
@@ -379,4 +379,31 @@ test('tunnelGeometry_liningDepth_isZeroAtTheFaceAndGrowsInwards', () => {
 test('tunnelGeometry_tubeWithNoDaylight_hasTheDarkestLiningEverywhere', () => {
   const { walls } = partsOf([{ ...ROAD, portals: ['edge', 'edge'] }], HILL);
   assert.deepEqual([...new Set(walls.depth)], [99]);
+});
+
+// #1984: a road tube under a street keeps the street over it, so its shell has to stay under the ground -- the clear height drops
+// to what fits under the roof slab, and the shell is sampled every TUBE.sample m so a dip between two axis vertices is not stepped
+// over. A flat 40 m tube, which has exactly two axis vertices of its own.
+const SHALLOW = Object.freeze({ ...ROAD, pts: [[0, 0, 10], [40, 0, 10]] });
+const shellOf = (parts) => [...vertices(parts.walls), ...vertices(parts.lights), ...vertices(parts.floor)];
+
+test('tunnelGeometry_groundFiveMetresOverTheFloor_drawsTheShellUnderIt', () => {
+  const parts = partsOf([SHALLOW], () => 15);
+  assert.ok(parts.lights.indices.length > 0 && parts.walls.indices.length > 0, 'nothing was drawn at all');
+  const highest = Math.max(...shellOf(parts).map(([, y]) => y));
+  assert.ok(Math.abs(highest - (15 - SLAB)) < 1e-6, `the shell reaches ${highest}, not ${15 - SLAB}`);
+});
+
+test('tunnelGeometry_groundDippingBetweenTwoAxisVertices_keepsTheShellUnderIt', () => {
+  const dip = (x) => (Math.abs(x - 20) <= 2 ? 15 : 16);
+  const parts = partsOf([SHALLOW], dip);
+  for (const [x, y] of shellOf(parts)) assert.ok(y <= dip(x) - SLAB + 1e-6, `the shell stands at ${y} over ground ${dip(x)} at x = ${x}`);
+  const inTheDip = vertices(parts.walls).filter(([x, y]) => Math.abs(x - 20) <= 2 && Math.abs(y - (15 - SLAB)) < 1e-6);
+  assert.ok(inTheDip.length > 0, 'the shell is not sampled inside the dip at all');
+});
+
+test('tunnelGeometry_deepGround_keepsTheFullCeiling', () => {
+  const tops = vertices(partsOf([ROAD], () => 60).walls).filter(([, y]) => y > 15);
+  assert.ok(tops.length > 0, 'no ceiling was drawn');
+  for (const [x, y] of tops) assert.ok(Math.abs(y - (floorAt(x) + CEILING.road)) < 1e-6, `the ceiling at x = ${x} is ${y}`);
 });

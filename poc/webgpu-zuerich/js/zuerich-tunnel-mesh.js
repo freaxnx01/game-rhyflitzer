@@ -10,7 +10,7 @@
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
-import { runPast, floorAlong, placeAlong, isDeadEnd } from './zuerich-tunnels.js';
+import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt } from './zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
@@ -21,6 +21,7 @@ export const TUBE = Object.freeze({
   reach: 2,      // m past the tile box a piece still belongs to the tile
   lift: 0.02,    // m the floor ribbon lies over the tunnel floor, as a road ribbon lies over a bridge's slab
   chunk: 4,      // m: a side wall is built in pieces this long, so the one inside a twin tube can be left out on its own
+  sample: 4,     // m: the widest step the shell's ceiling follows the ground over it in (#1984), the terrain's own 4 m step
   skirt: 0.3,    // m a wall reaches under the floor, so no gap shows where the apron meets it
   step: 1,       // m: the widest column of a head wall
   // a light strip under the ceiling: as long and as wide as this, every `spacing` m, hanging `drop` m under the ceiling
@@ -108,13 +109,27 @@ function depthAlong(tube, s) {
   return reaches.length === 0 ? NO_DAYLIGHT : Math.min(...reaches);
 }
 
-// The part of a tube's axis the hill covers: the arc lengths of its own vertices between shell[0] and shell[1], with those two
-// ends themselves, and the points and floors there.
-function shellRun(tube) {
+// The arc lengths the shell is drawn at: shell[0], shell[1] and the tube's own vertices between them, with intermediate samples so
+// that no two are more than TUBE.sample apart. The ceiling follows the ground over it and runs straight between two samples, so a
+// street dipping between two TLM vertices (they stand up to 40 m apart) would otherwise be stepped over.
+function shellLengths(tube) {
   const [from, to] = tube.shell;
-  const ss = [from, ...tube.lengths.filter((s) => s > from && s < to), to];
-  return { ss, pts: ss.map((s) => { const place = placeAlong(tube, s); return [place.x, place.z]; }),
-    ys: ss.map((s) => floorAlong(tube, s)) };
+  const own = [from, ...tube.lengths.filter((s) => s > from && s < to), to];
+  const ss = [own[0]];
+  for (let k = 1; k < own.length; k++) {
+    const steps = Math.max(1, Math.ceil((own[k] - own[k - 1]) / TUBE.sample));
+    for (let step = 1; step <= steps; step++) ss.push(own[k - 1] + ((own[k] - own[k - 1]) * step) / steps);
+  }
+  return ss;
+}
+
+// The part of a tube's axis the hill covers: the arc lengths the shell is drawn at, and the points, floors and ceiling heights
+// there -- `tops` is where the lining's ceiling and its side walls reach, which under a street is less than the full ceiling.
+function shellRun(tube, heightAt) {
+  const ss = shellLengths(tube);
+  const pts = ss.map((s) => { const place = placeAlong(tube, s); return [place.x, place.z]; });
+  const ys = ss.map((s) => floorAlong(tube, s));
+  return { ss, pts, ys, tops: ys.map((y, k) => y + ceilingAt(tube, y, heightAt(pts[k][0], pts[k][1]))) };
 }
 
 const SKEW_REACH = 0.9;   // the share of the shell's end segment a side may be shortened by to meet the face plane
@@ -164,25 +179,30 @@ function addSideWalls(out, box, tube, run, sides, insideTwin) {
       for (let c = 0; c < chunks; c++) {
         const along = (u) => ({
           p: [side[i - 1][0] + (side[i][0] - side[i - 1][0]) * u, side[i - 1][1] + (side[i][1] - side[i - 1][1]) * u],
-          y: run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * u, s: run.ss[i - 1] + (run.ss[i] - run.ss[i - 1]) * u
+          y: run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * u, s: run.ss[i - 1] + (run.ss[i] - run.ss[i - 1]) * u,
+          top: run.tops[i - 1] + (run.tops[i] - run.tops[i - 1]) * u
         });
         const [a, b, mid] = [along(c / chunks), along((c + 1) / chunks), along((c + 0.5) / chunks)];
         if (insideTwin(mid.p[0], mid.p[1], tube) || !segmentMeets(box, tube, a.p, b.p)) continue;
-        addLiningQuad(out, [at(a.p, a.y), at(b.p, b.y), at(b.p, b.y + tube.ceiling), at(a.p, a.y + tube.ceiling)],
+        addLiningQuad(out, [at(a.p, a.y), at(b.p, b.y), at(b.p, b.top), at(a.p, a.top)],
           [depthAlong(tube, a.s), depthAlong(tube, b.s), depthAlong(tube, b.s), depthAlong(tube, a.s)]);
       }
     }
   }
 }
 
-// A light strip every TUBE.light.spacing m of the covered part, hanging under the ceiling and facing down.
-function addLights(out, box, tube) {
+// A light strip every TUBE.light.spacing m of the covered part, hanging under the ceiling and facing down. A strip is flat and as
+// long as the shell's sample step, so the ceiling is asked along its whole length and it hangs under the lowest of those: one that
+// followed only its own middle would stick out of a street that dips over one of its ends.
+function addLights(out, box, tube, heightAt) {
   const { spacing, length, width, drop } = TUBE.light;
   for (let s = tube.shell[0]; s <= tube.shell[1]; s += spacing) {
     const place = placeAlong(tube, s);
     if (!pointMeets(box, tube, place.x, place.z)) continue;
-    const y = floorAlong(tube, s) + tube.ceiling - drop;
     const corner = (along, lateral) => [place.x + place.ux * along - place.uz * lateral, place.z + place.uz * along + place.ux * lateral];
+    const floor = floorAlong(tube, s);
+    const clear = Math.min(...[-length / 2, 0, length / 2].map((along) => ceilingAt(tube, floor, heightAt(...corner(along, 0)))));
+    const y = floor + clear - drop;
     const quad = [at(corner(-length / 2, -width / 2), y), at(corner(-length / 2, width / 2), y),
       at(corner(length / 2, width / 2), y), at(corner(length / 2, -width / 2), y)];
     addQuad(out, ...downward(quad));
@@ -201,35 +221,35 @@ function endWallReach(tube, place, sign, insideTwin) {
 }
 
 /** The wall that closes an end that leads nowhere (isDeadEnd): a quad across the opening at the tip, from the floor to the ceiling. */
-function addEndWall(out, tube, end, insideTwin) {
+function addEndWall(out, tube, end, insideTwin, heightAt) {
   const s = end === 0 ? 0 : tube.lengths[tube.lengths.length - 1];
   const place = placeAlong(tube, s);
   const floor = floorAlong(tube, s);
   const side = (lateral) => [place.x - place.uz * lateral, place.z + place.ux * lateral];
   const [from, to] = [side(endWallReach(tube, place, -1, insideTwin)), side(endWallReach(tube, place, 1, insideTwin))];
   const depth = depthAlong(tube, s);
-  addLiningQuad(out, [at(from, floor), at(to, floor), at(to, floor + tube.ceiling), at(from, floor + tube.ceiling)],
-    [depth, depth, depth, depth]);
+  const top = floor + ceilingAt(tube, floor, heightAt(place.x, place.z));
+  addLiningQuad(out, [at(from, floor), at(to, floor), at(to, top), at(from, top)], [depth, depth, depth, depth]);
 }
 
 // A road tube: the floor ribbon out to its mouths, the lining of the part the hill covers and a wall across every dead end.
-function addTube(parts, box, tube, insideTwin) {
+function addTube(parts, box, tube, insideTwin, heightAt) {
   const run = runPast(tube, (end) => tube.daylight[end]);
   for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
-  const shell = shellRun(tube);
+  const shell = shellRun(tube, heightAt);
   const sides = shellSides(tube, shell);
   const [left, right] = sides;
   for (let i = 1; i < shell.pts.length; i++) {
     if (!segmentMeets(box, tube, shell.pts[i - 1], shell.pts[i])) continue;
-    const [y0, y1] = [shell.ys[i - 1] + tube.ceiling, shell.ys[i] + tube.ceiling];
+    const [y0, y1] = [shell.tops[i - 1], shell.tops[i]];
     const [d0, d1] = [depthAlong(tube, shell.ss[i - 1]), depthAlong(tube, shell.ss[i])];
     addLiningQuad(parts.walls, downward([at(left[i - 1], y0), at(right[i - 1], y0), at(right[i], y1), at(left[i], y1)]),
       [d1, d1, d0, d0]);
   }
   addSideWalls(parts.walls, box, tube, shell, sides, insideTwin);
-  addLights(parts.lights, box, tube);
+  addLights(parts.lights, box, tube, heightAt);
   for (const end of [0, 1]) {
-    if (isDeadEnd(tube, end) && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end, insideTwin);
+    if (isDeadEnd(tube, end) && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end, insideTwin, heightAt);
   }
 }
 
@@ -430,16 +450,21 @@ function addPortal(parts, portal, index) {
   if (portal.kind === 'rail') addVoids(parts.voids, portal);
 }
 
+// The ground of a frame nobody asked about: far out of every tube's reach, so each keeps its full ceiling (the pure geometry tests
+// that are not about the ground leave `heightAt` out).
+const NO_GROUND = () => Infinity;
+
 /**
  * The surfaces of the tunnels of `index` (zuerich-tunnels.js) that meet `box` (+ TUBE.reach): { floor, apron, walls, lights,
  * portals, voids }, each { positions, indices }; `walls` also carries `depth`, one value per vertex (see the lining material).
+ * `heightAt(x, z)` is the ground the shell has to stay under where the street is kept over a shallow tube (#1984).
  * A generator that yields between bounded steps (#1551: the streamer may stop between them) and returns them.
  */
-export function* tunnelGeometrySteps(index, box) {
+export function* tunnelGeometrySteps(index, box, heightAt = NO_GROUND) {
   const parts = newParts();
   for (const tube of index.tubes) {
     if (tube.tunnel.kind !== 'road' || !tubeMeets(box, tube)) continue;
-    addTube(parts, box, tube, index.insideTwin);
+    addTube(parts, box, tube, index.insideTwin, heightAt);
     if (spend('point', tube.line.length)) yield;
   }
   for (const portal of index.portals) {
@@ -450,7 +475,7 @@ export function* tunnelGeometrySteps(index, box) {
   return parts;
 }
 
-export const tunnelGeometry = (index, box) => finish(tunnelGeometrySteps(index, box));
+export const tunnelGeometry = (index, box, heightAt) => finish(tunnelGeometrySteps(index, box, heightAt));
 
 // A light strip: dark concrete by itself, always glowing -- a tunnel is night at every time of day.
 function createLightMaterial(lib) {
@@ -485,9 +510,9 @@ const attributesOf = (part) => (part.depth ? { depth: [Float32Array.from(part.de
  * emissive and the rail voids unlit black. `cell` stamps every geometry for the tile fade. A generator that yields between bounded
  * steps and returns the group.
  */
-export function* tunnelTileSteps(index, box, materials, cell, lib = threeLib) {
+export function* tunnelTileSteps(index, box, heightAt, materials, cell, lib = threeLib) {
   startStep();
-  const parts = yield* tunnelGeometrySteps(index, box);
+  const parts = yield* tunnelGeometrySteps(index, box, heightAt);
   const group = new lib.THREE.Group();
   group.name = 'tunnels';
   for (const { name, part, material, casts } of PARTS) {
