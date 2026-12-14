@@ -110,8 +110,8 @@ const WING = {   // metres, the new frame: the trunk lip tops at 1.32, the roof 
   strutR: ['Body', [-1.96, 1.24, 0.40], [-1.86, 1.40, 0.52]],
   plateL: ['Black', [-2.05, 1.34, -0.69], [-1.77, 1.49, -0.63]],   // the black end plates, a touch over the roof
   plateR: ['Black', [-2.05, 1.34, 0.63], [-1.77, 1.49, 0.69]],
-  scoop: ['Body', [0.95, 0.88, -0.28], [1.50, 1.13, 0.28]],   // the bonnet scoop on the flat hood (its top is 0.96)
-  mouth: ['Black', [0.90, 0.90, -0.24], [0.98, 1.08, 0.24]],   // the dark opening, a hand's width proud of the scoop's nose
+  scoop: ['Body', [1.00, 0.90, -0.25], [1.45, 1.02, 0.25]],   // the bonnet scoop on the flat hood (its top is 0.96): a low slab, 6 cm proud
+  mouth: ['Black', [0.98, 0.94, -0.21], [1.02, 1.005, 0.21]],   // the dark opening across the scoop's nose
 };
 for (const [name, [role, min, max]] of Object.entries(WING)) {
   all.push({ part: name, prim: boxPrim(min, max), role, wheel: false });

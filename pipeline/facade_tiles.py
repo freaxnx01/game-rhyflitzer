@@ -9,7 +9,8 @@ Raw photos stay outside the repo (--photos points at them); only the tiles are c
 
 Manifest entry: type, variant, photo (file name in --photos), quad (TL, TR, BR, BL px of one window
 module, one storey high), optional layout ("storey", default, or "bay" for an industrial hall's wall
-bay from ground to eaves) and door_quad (TL, TR, BR, BL of the door leaf, frame included).
+bay from ground to eaves), door_quad (TL, TR, BR, BL of the door leaf, frame included) and v_phase
+(share of the module height rolled upward after the seam fade, so the window sits mid-tile; #1962).
 
 Tile sizes (#1368 spec): storey module 128x192 (@2x 256x384), doubled to 256x192 (@2x 512x384);
 bay 256x256 (@2x 512x512); door leaf 96x200 (@2x 192x400), full-plane UV, not made seamless.
@@ -81,6 +82,13 @@ def _fade(t, share, axis):
     return t
 
 
+def phase(tile, share):
+    """The tile rolled up by share of its height. A seamless tile is periodic, so a roll only moves the
+    seam -- it adds none. Used to put the window module's plaster band on the tile edge (#1962)."""
+    t = np.asarray(tile)
+    return np.roll(t, -round(share * t.shape[0]), axis=0)
+
+
 def make_tiles(entry, photos):
     """One manifest entry's tiles: file name -> PIL image. All sizes per the spec above."""
     from PIL import Image
@@ -92,7 +100,7 @@ def make_tiles(entry, photos):
             out[_png_name(entry, suffix)] = _image(seamless(rectify(img, entry["quad"], w, h)))
     else:
         for suffix, (w, h) in STOREY.items():
-            module = seamless(rectify(img, entry["quad"], w, h))
+            module = phase(seamless(rectify(img, entry["quad"], w, h)), entry.get("v_phase", 0))
             out[_png_name(entry, suffix)] = _image(np.concatenate([module, module], axis=1))
     if entry.get("door_quad") is not None:
         for suffix, (w, h) in DOOR.items():

@@ -3,11 +3,14 @@
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
-import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
+import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { lineSamples } from './zuerich-tunnels.js';
-import { createKeepIndex } from './zuerich-water.js';
+import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
+import { capSurface } from './zuerich-surface.js';
+import { threeLib } from './zuerich-tile-fade.js';
+import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
@@ -21,10 +24,16 @@ export const KIND_LABELS = {
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
   tunnelRoad: 'Strasse im Tunnel sichtbar',
+  lamp: 'Laterne auf der Strasse',
   fall: 'Auto stürzt',
   sunk: 'Auto im Gelände',
   sinking: 'Auto versinkt',
-  stuck: 'Auto steckt fest'
+  stuck: 'Auto steckt fest',
+  pierTilt: 'Pfeiler schief',
+  waterOverRail: 'Wasser über Gleis',
+  waterSliver: 'Wasser auf trockenem Boden',
+  landmarkFloat: 'Landmark schwebt',
+  landmarkBuried: 'Landmark im Gelände'
 };
 
 export const THRESHOLDS = {
@@ -35,10 +44,16 @@ export const THRESHOLDS = {
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
   tunnelRoad: 10,    // m from a portal a drawn line may still run in a tube (#1590: the mouth, where the ribbon belongs)
+  lamp: 0.3,         // m a lamp foot may stand inside a road ribbon (post foot radius 0.13 m, zuerich-roads.js, #1870)
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
-  sinking: 0.25      // m the drawn ground stands over a corner of the car's body
+  sinking: 0.25,     // m the drawn ground stands over a corner of the car's body
+  pierTilt: 0.3,     // m a pier's top ring may stand sideways of its bottom ring (#1791 / PR#1916, #1941)
+  pierSide: 2.5,     // m the widest side a plan square column may have (a wider one is a slab, #1791 / PR#1916, #1941)
+  waterOverRail: 0.05, // m the water level may stand over a ground track's seat (#1589 / PR#1886, #1941)
+  landmarkFloat: 0.5,  // m a landmark's foot may stand over the lowest drawn ground under it (PR#1938, #1941)
+  landmarkBuried: 15   // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
 };
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
@@ -119,6 +134,30 @@ function worstBuriedWall(plan, mesh) {
   return worst;
 }
 
+/**
+ * PR#1938: a landmark model (`{ id, bounds: { min, max }, ground: { min, max }, inWater }` -- the house rules applied to the
+ * model after a re-tile) floating over the drawn ground it replaces, or sitting in it. `ground` is groundUnder(id) (main.js): the
+ * range of the terrain along the outlines of the buildings the model replaces. `inWater` is the water exception: a foot legitimately
+ * stands under the surface on a quay (the Rathaus), so the deep-burial rule is skipped there; the float and top-clearance rules
+ * still apply.
+ */
+export function checkLandmark({ id, bounds, ground, inWater }) {
+  const x = (bounds.min[0] + bounds.max[0]) / 2;
+  const z = (bounds.min[2] + bounds.max[2]) / 2;
+  const found = [];
+  if (bounds.min[1] > ground.min + THRESHOLDS.landmarkFloat) {
+    const value = bounds.min[1] - ground.min;
+    found.push({ kind: 'landmarkFloat', id: `landmark:${id}`, x, z, value, text: `Landmark ${m1(value)} m über dem Gelände` });
+  }
+  const underTop = ground.max + THRESHOLDS.landmarkBuried - bounds.max[1];
+  const underDepth = !inWater ? ground.min - 20 - bounds.min[1] : -Infinity;
+  const buried = Math.max(underTop, underDepth);
+  if (buried > 0) {
+    found.push({ kind: 'landmarkBuried', id: `landmark:${id}`, x, z, value: buried, text: `Landmark ${m1(buried)} m im Gelände` });
+  }
+  return found;
+}
+
 function shoreGap(ring, x, z) {
   let best = Infinity;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -182,6 +221,35 @@ export function checkWaterPoint(sample, mesh) {
   return { kind: 'water', id: cellId(sample.x, sample.z), x: sample.x, z: sample.z, value: rise, text: `Gelände ${m1(rise)} m über dem Wasser` };
 }
 
+/** The triangle centroids of a surface ({ positions, indices }) that fall outside `ring`: [[x, z], ...]. */
+export function triangleCentroidsOutside(ring, positions, indices) {
+  const outside = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
+    const x = (positions[a * 3] + positions[b * 3] + positions[c * 3]) / 3;
+    const z = (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3;
+    if (!pointInRing(x, z, ring)) outside.push([x, z]);
+  }
+  return outside;
+}
+
+/**
+ * #1940: a drawn water cap (capSurface(ring), the flat triangulation zuerich-ground.js's waterMesh draws) with a triangle whose
+ * centroid lies outside its own ring -- a blue sliver on dry ground. On healthy data (one ring, flatly triangulated) this never
+ * happens; the check guards a bad triangulation. `lib` is three's (or a fake, as the other builders take -- zuerich-bridge-mesh.js).
+ */
+export function checkWaterTriangles(body, lib = threeLib) {
+  if (!lib) return null;   // no three.js to triangulate with (node without a fake lib): nothing to measure against
+  for (const ring of body.rings) {
+    const { positions, indices } = capSurface(ring, () => body.level, lib);
+    const [first] = triangleCentroidsOutside(ring, positions, indices);
+    if (!first) continue;
+    const [x, z] = first;
+    return { kind: 'waterSliver', id: `sliver:${cellId(x, z)}`, x, z, value: 0, text: 'Wasserfläche ausserhalb des Ufers' };
+  }
+  return null;
+}
+
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= JOINT_GAP;
 
 function endPoint(piece, index) {
@@ -232,6 +300,36 @@ export function checkBridgeEnd(end) {
   return { kind: 'bridgeStep', id: `${end.piece.road.id}:${end.index}`, x: end.x, z: end.z, value: step, text };
 }
 
+// A ring's centre and the lengths of its sides, in the xz plane (ring: [[x, y, z], ...], same y within one ring).
+function ringPlan(ring) {
+  const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length;
+  const cz = ring.reduce((a, p) => a + p[2], 0) / ring.length;
+  const sides = ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    return Math.hypot(q[0] - p[0], q[2] - p[2]);
+  });
+  return { x: cx, z: cz, sides };
+}
+
+/**
+ * #1941: a pier (the real corners addColumn drew, `{ top, bottom }`, each a ring of 4 vertices) that is not an upright square
+ * column: its top ring stands sideways of its bottom ring by more than THRESHOLDS.pierTilt, or either ring has a plan side
+ * over THRESHOLDS.pierSide or over the column's own height -- the pre-#1791 pier drawn as one wide, tilted slab.
+ */
+export function checkPier(pier) {
+  const top = ringPlan(pier.top);
+  const bottom = ringPlan(pier.bottom);
+  const height = pier.top[0][1] - pier.bottom[0][1];
+  const tilt = Math.hypot(top.x - bottom.x, top.z - bottom.z);
+  const maxSide = Math.max(...top.sides, ...bottom.sides);
+  let value = null;
+  if (tilt > THRESHOLDS.pierTilt) value = tilt;
+  else if (maxSide > THRESHOLDS.pierSide || maxSide > height) value = maxSide;
+  if (value === null) return null;
+  const id = `pier:${Math.round(bottom.x)},${Math.round(bottom.z)}`;
+  return { kind: 'pierTilt', id, x: bottom.x, z: bottom.z, value, text: `Pfeiler ${m1(value)} m schief` };
+}
+
 // The largest gap between one edge of a ribbon (vertex heights from the terrain, straight between) and the drawn ground.
 function edgeGap(positions, offset, ground, mesh) {
   let worst = { gap: 0, x: positions[offset], z: positions[offset + 2] };
@@ -269,6 +367,42 @@ export function checkRoad(road, { ground, mesh }) {
     kind: 'road', id: road.id, x: worst.x, z: worst.z, value: worst.gap,
     text: `${name}Strasse ${m1(worst.gap)} m ${worst.gap > 0 ? 'über' : 'unter'} dem Gelände`
   };
+}
+
+// m from (x, z) to the nearest point of the polyline `pts` ([x, z] pairs).
+function distanceToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const [bx, bz] = pts[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+/**
+ * #1870: a lamp post (`spot`, zuerich-geom.js lampSpots) standing on the drawn ribbon of any of `roads` -- not only the road
+ * it was placed for (most hits are a lamp beside road A landing on road B at a junction). Bridges and UNDRIVABLE classes
+ * (footway, steps, path, cycleway) are not roads here; the width is the same rule roadRibbon draws with, so the distance to
+ * the centre line is the ribbon test without building the ribbon. The road whose ribbon reaches deepest wins.
+ */
+export function checkLamp(spot, roads) {
+  let worst = null;
+  for (const road of roads) {
+    if (road.bridge || UNDRIVABLE.has(road.cls)) continue;
+    const half = Math.max(road.w || 4, 2.5) / 2;
+    const depth = half - distanceToPolyline(spot.x, spot.z, road.pts);
+    if (!worst || depth > worst.depth) worst = { depth, road };
+  }
+  if (!worst || worst.depth <= THRESHOLDS.lamp) return null;
+  const { depth, road } = worst;
+  const name = road.n ? ` (${road.n})` : '';
+  const id = `lamp:${spot.x.toFixed(1)},${spot.z.toFixed(1)}`;
+  return { kind: 'lamp', id, x: spot.x, z: spot.z, value: depth, text: `Laterne ${m1(depth)} m auf der Fahrbahn${name}` };
 }
 
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
@@ -311,6 +445,26 @@ export function checkTunnelRoad(pts, tunnels, mouths = []) {
     return { kind: 'tunnelRoad', id: cellId(x, z), x, z, value: share, text: `${name}: Strasse oder Gleis im Tunnel gezeichnet${behind}` };
   }
   return null;
+}
+
+/**
+ * #1941: a ground track (`kind === 'ground'`, `{ pts, ys, raised, hidden, index }`, zuerich-rail.js) that a water body draws
+ * over -- #1589 / PR#1886 drew the HB track field under the Limmat's level. `raised` samples (a slab over water is meant) and
+ * `hidden` ones (inside a house) are skipped. One finding per track, at its worst (highest over the seat) sample.
+ */
+export function checkWaterOverRail(track, water) {
+  let worst = null;
+  for (let i = 0; i < track.pts.length; i++) {
+    if (track.raised[i] || track.hidden[i]) continue;
+    const [x, z] = track.pts[i];
+    const level = waterLevelAt(water, x, z);
+    if (level === null) continue;
+    const value = level - track.ys[i];
+    if (value > THRESHOLDS.waterOverRail && (!worst || value > worst.value)) worst = { x, z, value };
+  }
+  if (!worst) return null;
+  const id = `rail:${track.index}:${cellId(worst.x, worst.z)}`;
+  return { kind: 'waterOverRail', id, x: worst.x, z: worst.z, value: worst.value, text: `Wasser ${m1(worst.value)} m über dem Gleis` };
 }
 
 /**
@@ -494,6 +648,25 @@ export function houseEntries(houses, facadeMode = () => 'procedural') {
 
 const insideBox = (box, x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
 
+// The centre of a water body's bounding box, over all its rings (checkWaterTriangles homes on the body whose centre falls
+// in the tile, as a bridge piece homes on the middle of its line, halfway below).
+function waterBodyCentre(body) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const ring of body.rings) {
+    for (const [x, z] of ring) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+  }
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+}
+
+// The horizontal centre of a pier's bottom ring (checkPier reports there too).
+function pierCentre(pier) {
+  const x = pier.bottom.reduce((a, p) => a + p[0], 0) / pier.bottom.length;
+  const z = pier.bottom.reduce((a, p) => a + p[2], 0) / pier.bottom.length;
+  return { x, z };
+}
+
 // The point half way along a polyline (zuerich-tile-cut.js homes a deck by it).
 function halfway(pts) {
   const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
@@ -553,10 +726,21 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   yield flush('houses');
   const samples = yield* waterStage(waterSampleSteps(view.water, createKeepIndex(data.roads, data.buildings), box, perStep));
   for (const sample of samples) entries.push({ x: sample.x, z: sample.z, check: () => [checkWaterPoint(sample, ground)] });
+  // #1941 / #1940: each water body is homed, once, on the tile whose box holds its centre -- as a bridge piece is homed by halfway
+  for (const body of view.water) {
+    const centre = waterBodyCentre(body);
+    if (!insideBox(box, centre.x, centre.z)) continue;
+    entries.push({ x: centre.x, z: centre.z, check: () => [checkWaterTriangles(body)] });
+  }
   const pieces = view.bridges.pieces.filter((piece) => insideBox(box, ...halfway(piece.pts)));
   const nearby = view.roadsNear((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, Math.hypot(box.x1 - box.x0, box.z1 - box.z0) / 2 + 60);
   work += pieces.length;
   for (const end of bridgeEnds(pieces, nearby, ground)) entries.push({ x: end.x, z: end.z, check: () => [checkBridgeEnd(end)] });
+  // #1941: the piers the mesh actually draws for this tile's pieces (#1791 / PR#1916)
+  for (const pier of bridgeBuffers(pieces, [], ground).piers) {
+    const { x, z } = pierCentre(pier);
+    entries.push({ x, z, check: () => [checkPier(pier)] });
+  }
   yield flush('bridges');
   const mouths = portalPoints(view.tunnels?.tunnels ?? []);
   const checkedRoads = new Set();
@@ -573,10 +757,16 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // #1590: the tile's tracks against the tunnels as well -- a track the tiler cut before the tunnels were known
   for (const track of (data.rail?.tracks ?? []).filter((piece) => piece.kind === 'ground')) {
     const [x, z] = halfway(track.pts);
-    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths)] });
+    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water)] });
     if (count()) yield flush('rail');
   }
   yield flush('rail');
+  // #1870: the tile's lamp posts against every drivable ground road near them, not only the one they were placed for
+  for (const spot of lampSpots(lampRoads(data.roads, view.bridges), LAMP_SPACING)) {
+    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))] });
+    if (count()) yield flush('lamps');
+  }
+  yield flush('lamps');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));
 }
 

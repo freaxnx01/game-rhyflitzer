@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, lampRoads, lampSpots, LAMP_SPACING } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -15,8 +15,9 @@ import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
-  carChecksApply
+  carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
@@ -150,12 +151,22 @@ test('waterSamples_keepAwayFromTheShore', () => {
   assert.ok(samples.every((s) => s.shore >= 3), 'a sample on the shore line');
 });
 
-test('checkBridgeEnd_schanzengasse_deckEndStandsOverTheStreet', () => {
+test('checkBridgeEnd_frauenklinikstrasse_deckEndStandsUnderTheStreet', () => {
+  const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
+  const end = ends.find((e) => e.piece.road.id === 1471662457 && e.index === 0);
+  const finding = checkBridgeEnd(end);
+  assert.ok(finding && finding.value < -0.5, JSON.stringify(finding));
+  assert.match(finding.text, /Deck/);
+});
+
+// #1790: the Schanzengasse end used to be this file's case for a deck standing over its street (1.3 m). Its street goes on
+// below it, so the end now runs down to the ground along it (descentOn) and the check finds nothing there.
+test('checkBridgeEnd_schanzengasseRunsDownToItsStreet_isNoStep', () => {
   const ends = bridgeEnds(bridges.pieces, slice.roads, ground);
   const end = ends.find((e) => e.piece.road.id === 125860018 && e.index === 0);
+  assert.ok(end, 'the Schanzengasse deck end meets a street');
   const finding = checkBridgeEnd(end);
-  assert.ok(finding && finding.value > 0.5, JSON.stringify(finding));
-  assert.match(finding.text, /Deck/);
+  assert.equal(finding, null, finding && finding.text);
 });
 
 test('checkBridgeEnd_rudolfBrunBruecke_bothEndsMeetTheirBank', () => {
@@ -410,20 +421,32 @@ test('scanEntries_entriesBelongToTheirTile', () => {
     const { box, data } = tile;
     const entries = scanEntriesForTile(tile, tiled, []);
     // Ground roads are cut at the box, buildings and water samples lie in it; only what the tiler homes whole may stick out:
-    // the vertices of the tile's bridge roads, the ends of the decks homed here (by the middle of their line), and the middle
-    // of a track (#1590), whose cut piece reaches past the box by the ballast bed's reach so the neighbours' beds join.
+    // the vertices of the tile's bridge roads, the ends of the decks homed here (by the middle of their line), the middle
+    // of a track (#1590), whose cut piece reaches past the box by the ballast bed's reach so the neighbours' beds join, and
+    // #1870: a lamp beside a bridge road stands on the deck's own (uncut) polyline (lampRoads's deck swap, zuerich-geom.js),
+    // which can run well past this tile's box when the bridge is only partly in it -- the same substitution the live page
+    // draws lamps with, not a defect of the scan.
     const allowed = new Set();
     for (const road of data.roads.filter((r) => r.bridge)) for (const [x, z] of road.pts) allowed.add(key(x, z));
+    for (const spot of lampSpots(lampRoads(data.roads, tiled.bridges), LAMP_SPACING)) allowed.add(key(spot.x, spot.z));
     for (const track of data.rail.tracks) {
       const mid = [(track.pts[0][0] + track.pts.at(-1)[0]) / 2, (track.pts[0][1] + track.pts.at(-1)[1]) / 2];
       assert.ok(inside(box, mid[0], mid[1]) || Math.min(...[mid[0] - box.x0, box.x1 - mid[0], mid[1] - box.z0, box.z1 - mid[1]]) >= -TRACK.bedHalf,
         `${id}: track middle at ${mid} is more than the bed's reach outside the box`);
       allowed.add(key(...mid));
     }
+    const homedPieces = [];
     for (const piece of tiled.bridges.pieces) {
       const mid = piece.pts.reduce((m, p) => [m[0] + p[0] / piece.pts.length, m[1] + p[1] / piece.pts.length], [0, 0]);
       if (!inside(box, mid[0], mid[1])) continue;
       for (const [x, z] of [piece.pts[0], piece.pts.at(-1)]) allowed.add(key(x, z));
+      homedPieces.push(piece);
+    }
+    // #1941: a pier can sit anywhere along its piece's span, not only at a piece.pts vertex
+    for (const pier of bridgeBuffers(homedPieces, [], tiled.heightAt).piers) {
+      const x = pier.bottom.reduce((a, p) => a + p[0], 0) / pier.bottom.length;
+      const z = pier.bottom.reduce((a, p) => a + p[2], 0) / pier.bottom.length;
+      allowed.add(key(x, z));
     }
     for (const entry of entries) {
       if (inside(box, entry.x, entry.z)) continue;
@@ -529,4 +552,315 @@ test('scanEntries_tileRoadsAndTracks_askForTunnelRoad', () => {
   for (const entry of entries) entry.check();
   assert.ok(asked.length > 0, 'the tile\'s roads and tracks are measured against the tunnels');
   assert.ok(tile.data.rail.tracks.length > 0, 'the tile has tracks');
+});
+
+// #1870: the lamps stage of scanEntriesSteps -- one entry per spot of the tile's own lampSpots, alongside the old entries.
+test('scanEntries_lampsStage_addsOneEntryPerLampSpot', () => {
+  const tiled = tiledWorld(['1_1']);
+  const tile = tiled.tile('1_1');
+  const entries = scanEntriesForTile(tile, tiled, []);
+  const spots = lampSpots(lampRoads(tile.data.roads, tiled.bridges), LAMP_SPACING);
+  assert.ok(spots.length > 0, 'the tile has lamp spots');
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const lampKeys = new Set(spots.map((s) => key(s.x, s.z)));
+  const lampEntries = entries.filter((e) => lampKeys.has(key(e.x, e.z)));
+  assert.equal(lampEntries.length, spots.length, 'one entry per lamp spot, next to the pre-existing entries');
+});
+
+// A minimal view (heightAt, detailAt, bridges, roadsNear, tunnels) for a hand-made tile, outside the real fixture.
+const handMadeView = (roads) => ({
+  heightAt: () => 0,
+  detailAt: () => 0,
+  water: [],
+  bridges: { pieceFor: () => null, areaFor: () => null, pieces: [] },
+  roadsNear: () => roads,
+  tunnels: null
+});
+
+test('scanEntries_lampsStage_crossingRoadOnAHandMadeTile_givesTheExpectedFinding', () => {
+  const own = { id: 101, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]] };
+  const crossing = { id: 102, cls: 'secondary', w: 8, pts: [[30, -50], [30, 50]] };
+  const roads = [own, crossing];
+  const tile = { box: { x0: -10, x1: 110, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, handMadeView(roads), []);
+  const findings = entries.flatMap((entry) => entry.check()).filter(Boolean);
+  const lamp = findings.find((f) => f.kind === 'lamp');
+  assert.ok(lamp, JSON.stringify(findings));
+  assert.ok(Math.abs(lamp.value - 4) < 1e-9, lamp.value);
+  assert.equal(findings.filter((f) => f.kind === 'lamp').length, 1, 'only the lamp over the crossing road is flagged');
+});
+
+test('scanEntries_lampsStage_tileWithOnlyABridgeRoad_givesNoLampFinding', () => {
+  const bridgeRoad = { id: 103, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]], bridge: true };
+  const roads = [bridgeRoad];
+  const tile = { box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, handMadeView(roads), []);
+  const lampFindings = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'lamp');
+  assert.deepEqual(lampFindings, []);
+});
+
+// #1941: piers drawn tilted or as a wide slab (#1791 / PR#1916, the Hardbrücke) -- a pier straight from addColumn's own corners.
+const pierColumn = ({ x = 0, z = 0, top = 6, bottom = 0, side = 1.4 }) => {
+  const half = side / 2;
+  const corners = [[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]];
+  return { pieceId: 1, top: corners.map(([cx, cz]) => [cx, top, cz]), bottom: corners.map(([cx, cz]) => [cx, bottom, cz]) };
+};
+
+test('checkPier_uprightColumn_isClean', () => {
+  assert.equal(checkPier(pierColumn({})), null);
+});
+
+test('checkPier_topShiftedOverTheBottom_isTilted', () => {
+  const pier = pierColumn({});
+  pier.top = pier.top.map(([x, y, z]) => [x + 0.6, y, z]);
+  const finding = checkPier(pier);
+  assert.ok(finding && Math.abs(finding.value - 0.6) < 1e-9, JSON.stringify(finding));
+  assert.equal(finding.kind, 'pierTilt');
+  assert.equal(finding.id, 'pier:0,0');
+  assert.match(finding.text, /schief/);
+});
+
+test('checkPier_wideSlabLikeThePreFixWall_isFlaggedEvenUpright', () => {
+  // #1791: the pre-fix pier was one 1.2 x 9 m wall across the deck, not square columns -- no tilt, but far from a column
+  const top = [[-0.6, 6, -4.5], [0.6, 6, -4.5], [0.6, 6, 4.5], [-0.6, 6, 4.5]];
+  const bottom = top.map(([x, , z]) => [x, 0, z]);
+  const finding = checkPier({ pieceId: 1, top, bottom });
+  assert.ok(finding && finding.value > 8, JSON.stringify(finding));
+  assert.equal(finding.kind, 'pierTilt');
+});
+
+test('checkPier_realQuaibrueckePiece_everyEmittedPierIsClean', () => {
+  const piece = bridges.pieces.find((p) => p.road.id === 27361247);
+  assert.ok(piece, 'the Quaibrücke piece is in the fixture');
+  const { piers } = bridgeBuffers([piece], [], ground);
+  assert.ok(piers.length > 0, 'the piece has emitted piers');
+  assert.deepEqual(piers.map(checkPier).filter(Boolean), []);
+});
+
+test('thresholds_pier_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.pierTilt, 0.3);
+  assert.equal(THRESHOLDS.pierSide, 2.5);
+  assert.equal(KIND_LABELS.pierTilt, 'Pfeiler schief');
+});
+
+// #1941: water drawn over the HB track field (#1589 / PR#1886)
+const ringAbove = (level) => [{ rings: [[[-10, -10], [10, -10], [10, 10], [-10, 10]]], level }];
+const groundTrack = (over = {}) => ({
+  index: 0, pts: [[0, 0], [5, 0]], ys: [5, 5], raised: [false, false], hidden: [false, false], ...over
+});
+
+test('checkWaterOverRail_waterLevelOverTheSeat_fires', () => {
+  const finding = checkWaterOverRail(groundTrack(), ringAbove(6));
+  assert.ok(finding && Math.abs(finding.value - 1) < 1e-9, JSON.stringify(finding));
+  assert.equal(finding.kind, 'waterOverRail');
+  assert.equal(finding.id, 'rail:0:0,0');
+  assert.match(finding.text, /über dem Gleis/);
+});
+
+test('checkWaterOverRail_raisedSample_isSilent', () => {
+  assert.equal(checkWaterOverRail(groundTrack({ raised: [true, true] }), ringAbove(6)), null);
+});
+
+test('checkWaterOverRail_hiddenSample_isSilent', () => {
+  assert.equal(checkWaterOverRail(groundTrack({ hidden: [true, true] }), ringAbove(6)), null);
+});
+
+test('checkWaterOverRail_levelBelowTheSeat_isSilent', () => {
+  assert.equal(checkWaterOverRail(groundTrack({ ys: [10, 10] }), ringAbove(6)), null);
+});
+
+test('checkWaterOverRail_trackOutsideEveryRing_isSilent', () => {
+  assert.equal(checkWaterOverRail(groundTrack({ pts: [[100, 100], [105, 100]] }), ringAbove(6)), null);
+});
+
+test('checkWaterOverRail_everyGroundTrackInTheFixture_isClean', () => {
+  // #1886: the whole HB track field was once under the Limmat's level
+  const tiled = tiledWorld(ALL_FIXTURE_IDS);
+  const found = [];
+  for (const id of ALL_FIXTURE_IDS) {
+    for (const track of (tiled.tile(id).data.rail?.tracks ?? []).filter((t) => t.kind === 'ground')) {
+      const finding = checkWaterOverRail(track, tiled.water);
+      if (finding) found.push(finding);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('checkWaterOverRail_handMadeRingOverARealTrack_fires', () => {
+  const tiled = tiledWorld(ALL_FIXTURE_IDS);
+  let hit = null;
+  for (const id of ALL_FIXTURE_IDS) {
+    for (const track of (tiled.tile(id).data.rail?.tracks ?? []).filter((t) => t.kind === 'ground')) {
+      const i = track.raised.findIndex((raised, k) => !raised && !track.hidden[k]);
+      if (i !== -1) { hit = { track, i }; break; }
+    }
+    if (hit) break;
+  }
+  assert.ok(hit, 'a ground track with an unraised, unhidden sample exists in the fixture');
+  const [x, z] = hit.track.pts[hit.i];
+  const ring = [[x - 10, z - 10], [x + 10, z - 10], [x + 10, z + 10], [x - 10, z + 10]];
+  const level = hit.track.ys[hit.i] + 1;
+  const finding = checkWaterOverRail(hit.track, [...tiled.water, { rings: [ring], level }]);
+  assert.ok(finding && Math.abs(finding.value - 1) < 1e-6, JSON.stringify(finding));
+});
+
+test('thresholds_waterOverRail_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.waterOverRail, 0.05);
+  assert.equal(KIND_LABELS.waterOverRail, 'Wasser über Gleis');
+});
+
+// #1941: water triangles outside their own ring (#1940, blue slivers on dry ground near the Ulmbergtunnel)
+test('triangleCentroidsOutside_handMadeTriangleList_findsOnlyTheOneOutside', () => {
+  const ring = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
+  // positions: 0,1,2 make a triangle inside the ring; 3,4,5 make one near (50, 48.3), well outside it
+  const positions = [-5, 0, -5, 5, 0, -5, 0, 0, 5, 45, 0, 45, 55, 0, 45, 50, 0, 55];
+  const indices = [0, 1, 2, 3, 4, 5];
+  const outside = triangleCentroidsOutside(ring, positions, indices);
+  assert.equal(outside.length, 1);
+  assert.ok(Math.abs(outside[0][0] - 50) < 1e-9 && Math.abs(outside[0][1] - 145 / 3) < 1e-9, JSON.stringify(outside));
+});
+
+// A fan triangulation (as other node tests fake three's earcut, tests/poc-zuerich-tile-mesh.test.mjs) is a correct triangulation
+// of a convex ring, which is all checkWaterTriangles_convexRing_isClean needs.
+class FakeVector2 { constructor(x, y) { this.x = x; this.y = y; } }
+const fanLib = { THREE: { Vector2: FakeVector2, ShapeUtils: { triangulateShape: (contour) => contour.slice(2).map((_, k) => [0, k + 1, k + 2]) } } };
+
+test('checkWaterTriangles_convexRing_isClean', () => {
+  const body = { rings: [[[-10, -10], [10, -10], [10, 10], [-10, 10]]], level: 6 };
+  assert.equal(checkWaterTriangles(body, fanLib), null);
+});
+
+test('checkWaterTriangles_concaveRing_fanFakeCutsOutsideTheNotch_isCaught', () => {
+  // a "C" shape (a square with a notch cut from the top middle, legs at x<3 and x>7): fanned from vertex 0 the same way the
+  // other node tests fake three's earcut, one triangle spans straight across the notch and its centroid lands outside it
+  const notched = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 3], [3, 3], [3, 10], [0, 10]];
+  const finding = checkWaterTriangles({ rings: [notched], level: 6 }, fanLib);
+  assert.ok(finding, 'the fan triangulation reaching into the notch is caught');
+  assert.equal(finding.kind, 'waterSliver');
+  assert.match(finding.text, /ausserhalb des Ufers/);
+});
+
+// #1941: landmark models floating over the drawn ground or sitting in it, after a re-tile (PR#1938, the Rathaus)
+const GROUND = { min: 400, max: 420 };
+const bounds = (footY, topY) => ({ min: [0, footY, 0], max: [1, topY, 1] });
+
+test('checkLandmark_normalChurch_footUnderGround_topWellOverTheWalls_isClean', () => {
+  assert.deepEqual(checkLandmark({ id: 1, bounds: bounds(GROUND.min - 3, GROUND.max + 25), ground: GROUND, inWater: false }), []);
+});
+
+test('checkLandmark_footOverGround_floats', () => {
+  const found = checkLandmark({ id: 1, bounds: bounds(GROUND.min + 2, GROUND.max + 25), ground: GROUND, inWater: false });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].kind, 'landmarkFloat');
+  assert.ok(Math.abs(found[0].value - 2) < 1e-9, JSON.stringify(found));
+  assert.equal(found[0].id, 'landmark:1');
+  assert.match(found[0].text, /über dem Gelände/);
+});
+
+test('checkLandmark_topOnlyTenMetresOverTheWalls_isBuried', () => {
+  const found = checkLandmark({ id: 1, bounds: bounds(GROUND.min - 3, GROUND.max + 10), ground: GROUND, inWater: false });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].kind, 'landmarkBuried');
+  assert.ok(Math.abs(found[0].value - 5) < 1e-9, JSON.stringify(found));
+  assert.match(found[0].text, /im Gelände/);
+});
+
+test('checkLandmark_rathaus_inWater_footUnderTheSurface_isClean', () => {
+  // the quay: ground.min lies between the foot and the water surface -- a legitimate case, not a defect
+  const found = checkLandmark({ id: 2, bounds: bounds(GROUND.min - 2.8, GROUND.max + 25), ground: GROUND, inWater: true });
+  assert.deepEqual(found, []);
+});
+
+test('checkLandmark_rathausCase_notInWater_isBuried', () => {
+  // the same deep foot, without the water exception: now a defect
+  const found = checkLandmark({ id: 2, bounds: bounds(GROUND.min - 25, GROUND.max + 25), ground: GROUND, inWater: false });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].kind, 'landmarkBuried');
+  assert.ok(Math.abs(found[0].value - 5) < 1e-9, JSON.stringify(found));
+});
+
+test('thresholds_landmark_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.landmarkFloat, 0.5);
+  assert.equal(THRESHOLDS.landmarkBuried, 15);
+  assert.equal(KIND_LABELS.landmarkFloat, 'Landmark schwebt');
+  assert.equal(KIND_LABELS.landmarkBuried, 'Landmark im Gelände');
+});
+
+// #1870: a lamp post (zuerich-geom.js lampSpots) standing on a road's drawn ribbon -- not only the road it was placed for.
+const straightRoad = (over = {}) => ({ id: 1, cls: 'residential', w: 7, pts: [[0, 0], [100, 0]], ...over });
+
+test('checkLamp_ownOffset_justOutsideA7mRoad_isClean', () => {
+  // lampSpots' own offset for this road: (7 || 5) / 2 + 1.2 = 4.7 m, just outside the drawn half-width of 3.5 m
+  assert.equal(checkLamp({ x: 50, z: 4.7 }, [straightRoad()]), null);
+});
+
+test('checkLamp_sameLamp_aSecondRoadCrossesThere_isFlagged', () => {
+  const crossing = { id: 2, cls: 'secondary', w: 8, pts: [[50, -50], [50, 50]] };
+  const finding = checkLamp({ x: 50, z: 4.7 }, [straightRoad(), crossing]);
+  assert.ok(finding, 'the crossing road catches the lamp its own road missed');
+  assert.equal(finding.kind, 'lamp');
+  assert.ok(Math.abs(finding.value - 4) < 1e-9, finding.value);
+  assert.match(finding.text, /auf der Fahrbahn/);
+});
+
+test('checkLamp_onAFootwayOnly_isClean', () => {
+  const footway = { id: 3, cls: 'footway', w: 4, pts: [[0, 0], [100, 0]] };
+  assert.equal(checkLamp({ x: 50, z: 0 }, [footway]), null);
+});
+
+test('checkLamp_pedestrianStreet_doesCount', () => {
+  const pedestrian = { id: 4, cls: 'pedestrian', w: 6, pts: [[0, 0], [100, 0]] };
+  const finding = checkLamp({ x: 50, z: 0 }, [pedestrian]);
+  assert.ok(finding && Math.abs(finding.value - 3) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_justInsideTheThreshold_isClean_justOverIsFlagged', () => {
+  const road = straightRoad({ w: 6 });   // half-width 3 m
+  assert.equal(checkLamp({ x: 50, z: 2.8 }, [road]), null);   // 0.2 m inside: at the threshold
+  const finding = checkLamp({ x: 50, z: 2.5 }, [road]);       // 0.5 m inside
+  assert.ok(finding && Math.abs(finding.value - 0.5) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_roadWithNoWidth_usesFourMetres', () => {
+  const road = straightRoad({ w: undefined });   // half-width 4 / 2 = 2 m
+  const finding = checkLamp({ x: 50, z: 1.5 }, [road]);
+  assert.ok(finding && Math.abs(finding.value - 0.5) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_twoOverlappingRoads_theDeeperOneIsReported', () => {
+  const shallow = { id: 5, cls: 'residential', w: 6, pts: [[0, 0], [100, 0]] };     // half 3 m, 2 m away: depth 1 m
+  const deep = { id: 6, cls: 'residential', w: 10, pts: [[0, 1], [100, 1]] };       // half 5 m, 1 m away: depth 4 m
+  const finding = checkLamp({ x: 50, z: 2 }, [shallow, deep]);
+  assert.ok(finding && Math.abs(finding.value - 4) < 1e-9, JSON.stringify(finding));
+  assert.equal(finding.id, 'lamp:50.0,2.0');
+});
+
+test('checkLamp_bridgeRoad_isIgnored', () => {
+  const bridge = { id: 7, cls: 'secondary', w: 8, pts: [[0, 0], [100, 0]], bridge: true };
+  assert.equal(checkLamp({ x: 50, z: 0 }, [bridge]), null);
+});
+
+test('checkLamp_namedRoad_textNamesIt', () => {
+  const road = straightRoad({ n: 'Teststrasse' });
+  const finding = checkLamp({ x: 50, z: 0 }, [road]);
+  assert.match(finding.text, /\(Teststrasse\)/);
+});
+
+test('checkLamp_noRoadsNear_isClean', () => {
+  assert.equal(checkLamp({ x: 50, z: 0 }, []), null);
+});
+
+test('thresholds_lamp_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.lamp, 0.3);
+  assert.equal(KIND_LABELS.lamp, 'Laterne auf der Strasse');
+  assert.deepEqual(Object.keys(KIND_LABELS).slice(Object.keys(KIND_LABELS).indexOf('tunnelRoad'), Object.keys(KIND_LABELS).indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
+});
+
+test('checkLamp_fixtureSlice_hundredsOfLampsStandOnARoad_idsAreUnique', () => {
+  // #1870 spec: 747 lamps measured over this fixture at the 0.3 m threshold
+  const view = viewFromSlice(slice, terrain, bridges);
+  const spots = lampSpots(lampRoads(slice.roads, bridges), LAMP_SPACING);
+  const findings = spots.map((spot) => checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))).filter(Boolean);
+  assert.ok(findings.length > 500, findings.length);
+  assert.equal(new Set(findings.map((f) => f.id)).size, findings.length, 'every lamp id is unique');
 });

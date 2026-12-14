@@ -34,6 +34,12 @@ export function heightLabels(buildings) {
   return buildings.map(b => ({ t: heightText(b), x: b.rect[0], z: b.rect[1], top: roofTop(b), id: b.id }));
 }
 
+// #1961: while the 1952 layer is on, a hidden building must not leave its height label floating in the air
+export function eraLabels(items, modernIds, eraOn) {
+  if (!eraOn) return items;
+  return items.filter(it => !modernIds.has(it.id));
+}
+
 export function positionLines(pos, y, bearing) {
   const head = `x ${pos.x.toFixed(1)}  z ${pos.z.toFixed(1)}  y ${y.toFixed(1)}  ${Math.round(bearing)}°`;
   if (pos.E === null) return [head, 'LV95 —'];

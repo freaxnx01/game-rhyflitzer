@@ -13,13 +13,25 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
+  - en: At the **Sisseln** village entrance and exit two **LCD info boards** by the Hauptstrasse now greet you, with the date and time and notes from the Gemeinde.
 - `2026-12-13 23:33` Die **Venom** zieht in der Luft ihr **Fahrwerk** ein und fährt es zur Landung wieder aus.
   - en: The **Venom** retracts her **gear** in the air and lowers it again for landing.
+- `2026-12-13 18:51` Neues Auto **Rhy Pony**, ein **gelbes Cabrio** der Sechziger mit offenem Verdeck und Sitzbank: ein gemütlicher V8 vorn, 185 km/h, vier Gänge, Trommelbremsen. Ab Werk sonnengelb, lackierbar in jeder Farbe. 3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Pony**, a **yellow** sixties **convertible** with the roof down and bench seats: a lazy V8 up front, 185 km/h, four gears, drum brakes. Sunflower yellow from the factory, paintable in any colour. 3D model „1965 Ford Mustang Convertible" by kristian123 (Sketchfab), CC BY 4.0.
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
   - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
 
 ### Fixed
 
+- `2026-12-13 23:35` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist am Ostrand von Sisseln auch der **Block an der Winkelackerstrasse** verschwunden, und die **Höhen-Beschriftungen** der abgerissenen Häuser schweben nicht mehr in der Luft.
+  - en: In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **block at the Winkelackerstrasse** at the east end of Sisseln is gone too, and the **height labels** of the houses that are not there no longer float in the air.
+- `2026-12-13 23:47` Bei der **Seilbahn** enden die Seile jetzt auch in der **Talstation** an einem **Stahlrad**, und die Kabinen fahren an beiden Stationen **um die Räder herum**, statt von einem Seil aufs andere zu springen.
+  - en: The **cable car**'s ropes now start on a **steel wheel** in the **valley station** too, and the cabins travel **round the wheels** at both stations instead of jumping from one rope to the other.
+- `2026-12-13 22:43` Die **alten Häuser** (und alle Häuser der **1952-Ansicht**) zeigen keine **halben Fenster** mehr: jedes Stockwerk hat sein ganzes Fenster mit Verputz darüber und darunter, statt eines Fensters, das am Boden oder unter dem Dach abgeschnitten ist.
+  - en: The **old houses** (and every house in the **1952 view**) no longer show **half windows**: each storey has its whole window with plaster above and below, instead of one cut off at the ground or under the eaves.
+- `2026-12-13 22:38` Der **Rhy Boxer** trägt jetzt eine flache **Lufthutze** auf der Motorhaube statt eines klobigen Kastens.
+  - en: The **Rhy Boxer** now wears a low **bonnet scoop** instead of a chunky box.
 - `2026-12-13 13:56` In der **Venom** reicht der **Tacho** jetzt bis 1200 km/h, der **Nachbrenner** auf <kbd>N</kbd> ist eine richtige Flamme mit Glut am Düsenrohr, und die Verfolgerkamera bleibt bei Tempo näher am Jet.
   - en: In the **Venom** the **speedometer** now reads to 1200 km/h, the **afterburner** on <kbd>N</kbd> is a real flame with a glow at the jet pipe, and the chase camera stays closer to the jet at speed.
 - `2026-12-13 10:16` In der Tour von **Sisslerfeld morgen** erscheint der Stationstext nach der Ankunft nur noch ein paar Sekunden; danach verweist die Zeile wieder auf die **nächste Station**.

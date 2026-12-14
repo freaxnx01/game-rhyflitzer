@@ -530,9 +530,33 @@ async function initApp() {
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
+  // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
+  // below) and the patrol's checkLandmark.
+  function groundUnderLandmark(id) {
+    const ids = new Set(landmarkReplaces[id] ?? []);
+    const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
+    const heights = rings.flatMap((ring) => ring.map(([x, z]) => view.heightAt(x, z)));
+    return heights.length ? { min: Math.min(...heights), max: Math.max(...heights) } : null;
+  }
+  // #1941: loaded landmark models as checkLandmark wants them: ground (groundUnderLandmark) and inWater (any of a 5 x 5
+  // footprint grid over a water surface, as tests/test_poc_webgpu_zuerich.py samples the Rathaus's quay).
+  function landmarksForPatrol() {
+    const out = [];
+    for (const [id, model] of Object.entries(landmarks.state())) {
+      if (model.status !== 'loaded' || !model.bounds) continue;
+      const ground = groundUnderLandmark(id);
+      if (!ground) continue;
+      const { min: lo, max: hi } = model.bounds;
+      const inWater = [0, 1, 2, 3, 4].some((i) => [0, 1, 2, 3, 4].some((j) => waterLevelAt(
+        view.water, lo[0] + (hi[0] - lo[0]) * (i / 4), lo[2] + (hi[2] - lo[2]) * (j / 4)
+      ) !== null));
+      out.push({ id, bounds: model.bounds, ground, inWater });
+    }
+    return out;
+  }
   const patrol = createPatrol({
     view, world, load: distances.load, grid, failedIds: () => streamer.stats().failed, budgetMs: () => buildBudget.budgetMs(), car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
-    houses: () => totals().houses, facadeMode: () => look.facade,
+    houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt)
   });
@@ -809,12 +833,7 @@ async function initApp() {
           .map(([id, parts]) => [id, [...new Set(parts.map((part) => part.of))].filter((buildingId) => drawn.has(buildingId))])
           .filter(([, ids]) => ids.length > 0));
       },
-      groundUnder: (id) => {
-        const ids = new Set(landmarkReplaces[id] ?? []);
-        const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
-        const heights = rings.flatMap((ring) => ring.map(([x, z]) => view.heightAt(x, z)));
-        return heights.length ? { min: Math.min(...heights), max: Math.max(...heights) } : null;
-      }
+      groundUnder: groundUnderLandmark
     },
     /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
     shownWalls: () => [...buildingGroups()].flatMap(meshesIn).filter((mesh) => {

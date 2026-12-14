@@ -79,36 +79,70 @@ function addSlab(piece, ys, concrete, groundAt) {
   }
 }
 
+// #1790: the stretches of arc length one side's collision walls cover, touching chunks merged. The parapet is drawn over exactly
+// these: parapetWalls leaves a chunk out where a carriageway meets the deck, and a parapet drawn across it stood in that road.
+// The walls' `t` is rounded to a centimetre, so a stretch is read back with that much slack (a wall chunk is about 4 m long).
+const WALL_T_SLACK = 0.02;
+
+function wallStretches(piece, side) {
+  const spans = (piece.walls || []).filter((wall) => wall.side === side).map((wall) => [...wall.t]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [from, to] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && from <= last[1] + WALL_T_SLACK) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
+// One side's drawn parts: the centre line over each of that side's wall stretches, in order.
+function wallParts(piece, ys, side) {
+  return wallStretches(piece, side)
+    .map(([from, to]) => ({ from, to, ...stretch(piece, ys, from - WALL_T_SLACK, to + WALL_T_SLACK) }))
+    .filter((part) => part.pts.length >= 2);
+}
+
 function addParapets(piece, ys, stone) {
-  const deck = stretch(piece, ys, ...piece.runs);
-  if (deck.pts.length < 2) return;
   for (const side of [1, -1]) {
     const from = side * piece.hw;
     const to = side * (piece.hw + PARAPET.thick);
-    extrude(deck.pts, deck.ys, Math.min(from, to), Math.max(from, to), -SURFACE_SINK, PARAPET.height, stone);
+    for (const part of wallParts(piece, ys, side)) {
+      extrude(part.pts, part.ys, Math.min(from, to), Math.max(from, to), -SURFACE_SINK, PARAPET.height, stone);
+    }
   }
 }
 
 // The polyline points one railing post offsets (a box extruded between two points: four offset rows of two points).
 const POST_POINTS = 8;
 
-// A railing: a top and a mid bar along each side, and a post every few metres. A generator: it yields after each side, and
-// within a side once a step is full (zuerich-step-work.js: a bar counts its offset points, a post POST_POINTS; #1551: a 500 m
-// footbridge's side was one step of up to 18 ms in the GPU browser, its posts each measuring the whole centre line again).
+// The posts inside one drawn part: the deck's own rhythm (every RAIL.posts from the deck's start), so a part keeps the spacing
+// of the whole deck instead of starting over at its own edge.
+function postStations(piece, part) {
+  const first = piece.runs[0] + Math.ceil((part.from - piece.runs[0]) / RAIL.posts - 1e-6) * RAIL.posts;
+  const stations = [];
+  for (let d = first; d <= part.to + 1e-6; d += RAIL.posts) stations.push(d);
+  return stations;
+}
+
+// A railing: a top and a mid bar along each side over the stretches where that side's walls stand, and a post every few metres
+// inside one (#1790: a footway across a carriageway leaves a gap in the walls, and the bars used to run over it). A generator: it
+// yields after each side, and within a side once a step is full (zuerich-step-work.js: a bar counts its offset points, a post
+// POST_POINTS; #1551: a 500 m footbridge's side was one step of up to 18 ms in the GPU browser, its posts each measuring the
+// whole centre line again).
 function* addRailings(piece, ys, steel) {
-  const deck = stretch(piece, ys, ...piece.runs);
-  if (deck.pts.length < 2) return;
   const bar = RAIL.bar / 2;
   const lengths = arcLengths(piece.pts);
   for (const side of [1, -1]) {
     const lateral = side * piece.hw;
-    for (const height of [RAIL.top, RAIL.mid]) {
-      extrude(deck.pts, deck.ys, lateral - bar, lateral + bar, height - bar, height + bar, steel);
-      if (spend('point', 4 * deck.pts.length)) yield;
-    }
-    for (let d = piece.runs[0]; d <= piece.runs[1] + 1e-6; d += RAIL.posts) {
-      addPost(piece, d, lateral, steel, lengths);
-      if (spend('point', POST_POINTS)) yield;
+    for (const part of wallParts(piece, ys, side)) {
+      for (const height of [RAIL.top, RAIL.mid]) {
+        extrude(part.pts, part.ys, lateral - bar, lateral + bar, height - bar, height + bar, steel);
+        if (spend('point', 4 * part.pts.length)) yield;
+      }
+      for (const d of postStations(piece, part)) {
+        addPost(piece, d, lateral, steel, lengths);
+        if (spend('point', POST_POINTS)) yield;
+      }
     }
     yield;
   }
@@ -126,7 +160,8 @@ function addPost(piece, d, lateral, steel, lengths) {
 
 // #1791: one pier column (pierColumns), a closed upright box from the slab underside down to the bed: six faces, each with its
 // own four vertices (as the extruded faces have), so the edges stay sharp and the shared normals do not round the column off.
-function addColumn(column, top, bottom, concrete) {
+// #1941: the corners it draws are also pushed to `piers` (the patrol's checkPier reads these, not the input pierColumns).
+function addColumn(column, top, bottom, concrete, piers, pieceId) {
   const half = column.side / 2;
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, lateral]) => [
     column.x + (column.ux * along - column.uz * lateral) * half,
@@ -139,15 +174,16 @@ function addColumn(column, top, bottom, concrete) {
   }
   addQuad(...[...corners].reverse().map((p) => at(p, top)), concrete);
   addQuad(...corners.map((p) => at(p, bottom)), concrete);
+  piers.push({ pieceId, top: corners.map((p) => at(p, top)), bottom: corners.map((p) => at(p, bottom)) });
 }
 
-function addPiers(piece, groundAt, concrete) {
+function addPiers(piece, groundAt, concrete, piers) {
   for (const t of pierStations(piece)) {
     const here = pointAlong(piece, t);
     const slabBottom = profileAlong(piece, t) - SLAB.road;
     const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
-    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete);
+    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete, piers, piece.road?.id);
   }
 }
 
@@ -242,7 +278,7 @@ function addDeckArea(area, groundAt, buffers, lib) {
  * (area.parapets). A generator: it yields after every deck area and within every piece (#1551: the streamer's steps).
  */
 export function* bridgeBufferSteps(pieces, areas, groundAt, lib = threeLib) {
-  const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers() };
+  const buffers = { concrete: newBuffers(), stone: newBuffers(), steel: newBuffers(), piers: [] };
   for (const area of areas) {
     addDeckArea(area, groundAt, buffers, lib);
     yield;
@@ -265,7 +301,7 @@ function* addPiece(piece, groundAt, buffers) {
   if (piece.foot) yield* addRailings(piece, ys, buffers.steel);
   else addParapets(piece, ys, buffers.stone);
   yield;
-  addPiers(piece, groundAt, buffers.concrete);
+  addPiers(piece, groundAt, buffers.concrete, buffers.piers);
 }
 
 export const bridgeBuffers = (pieces, areas, groundAt, lib = threeLib) => finish(bridgeBufferSteps(pieces, areas, groundAt, lib));

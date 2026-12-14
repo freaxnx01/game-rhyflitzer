@@ -257,7 +257,7 @@ function boundsOf(lines, pad = 0, bounds = { x0: Infinity, x1: -Infinity, z0: In
 const modelPoint = (model) => (Number.isFinite(model.x) && Number.isFinite(model.z) ? [model.x, model.z] : ringCentre(model.ring));
 
 /** The tile box grown by everything homed in it (a building or a bridge can stick out of its tile), outward to 0.1 m. */
-function contentOf(tile) {
+export function contentOf(tile) {
   const b = { ...tile.box };
   boundsOf(tile.buildings.map((building) => building.ring), 0, b);
   boundsOf(tile.roads.map((road) => road.pts), 0, b);
