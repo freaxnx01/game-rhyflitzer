@@ -104,9 +104,15 @@ function airframe(cfg) {
   }
   const TP = cfg.tailplane;
   add(box(TP.chord, TP.t, TP.span, TP.x, TP.y, 0), C.body);
+  return parts;
+}
 
-  // 6. the gear: the nose wheel in its cradle, the main wheels in the funnels of the wing posts
-  const G = cfg.gear;
+// #1994: the gear -- the nose wheel in its cradle, the main wheels in the funnels of the wing posts. Split out of
+// airframe() so the flying twin can toggle it on its own, retracting in flight; the display Venom merges it back in,
+// in the same place it always was.
+function gearParts(cfg) {
+  const C = cfg.colours, parts = [], add = (g, hex) => parts.push(painted(g, hex));
+  const axis = podAxis(cfg), G = cfg.gear, W = cfg.wing;
   add(bar([G.nose.x, G.wheelY + G.nose.r, 0], [G.nose.x, axis - podHalfH(G.nose.x, cfg) + 0.1, 0], 0.05, 0.05), C.mount);
   add(wheel(G.nose.x, G.wheelY + G.nose.r, 0, G.nose.r, 0.16), C.tyre);
   for (const side of [-1, 1]) {
@@ -264,7 +270,7 @@ const paintMaterial = () => new THREE.MeshLambertMaterial({ map: drawAtlas(), al
 
 // the jet in its own frame: the airframe and its mount in one mesh, every decal in a second -- two draw calls, one texture
 export function buildVenom(cfg = VENOM) {
-  const group = new THREE.Group(), frame = mergeFrame([...airframe(cfg), ...displayParts(cfg)]), art = mergePaint([...decals(cfg), ...plaqueDecal(cfg)]);
+  const group = new THREE.Group(), frame = mergeFrame([...airframe(cfg), ...gearParts(cfg), ...displayParts(cfg)]), art = mergePaint([...decals(cfg), ...plaqueDecal(cfg)]);
   const body = new THREE.Mesh(frame, bodyMaterial());
   const paint = new THREE.Mesh(art, paintMaterial());
   body.castShadow = true;
@@ -331,18 +337,28 @@ export function buildVenomJet(cfg = VENOM) {
   const body = new THREE.Mesh(mergeFrame(airframe(cfg)), bodyMaterial());
   body.name = 'venomjet-body';
   body.castShadow = true;
+  // #1994: the gear in its own mesh, inside a bay group game.js toggles with gearDown() -- kept out of aroundEye
+  // (below) on purpose: showCockpit runs every camera frame regardless of the view, and a mesh it restores there
+  // would fight the altitude-driven toggle outside the cockpit. game.js's planeCamera reconciles the two instead.
+  const gear = new THREE.Mesh(mergeFrame(gearParts(cfg)), body.material);
+  gear.name = 'venomjet-gear';
+  gear.castShadow = true;
+  const bay = new THREE.Group();
+  bay.name = 'venomjet-gearbay';
+  bay.add(gear);
   const paint = new THREE.Mesh(mergePaint(decals(cfg)), paintMaterial());
   paint.name = 'venomjet-paint';
   const flame = jetFlame(cfg);
   const cockpit = new THREE.Group();   // #1946: phase 1's cockpit view is the bare seat view -- nothing drawn in place of the exterior
   cockpit.name = 'venomjet-cockpit';
   cockpit.visible = false;
-  frame.add(body, paint, flame);
+  frame.add(body, bay, paint, flame);
   group.add(frame, cockpit);
   group.userData.role = 'venomjet';
   group.userData.flame = flame;
   group.userData.cockpit = cockpit;
+  group.userData.gear = bay;   // #1994: game.js toggles bay.visible with gearDown()
   group.userData.aroundEye = [body, paint];   // what showCockpit (planemesh.js) takes away in the seat view
-  group.userData.tris = tris(body.geometry) + tris(paint.geometry);
+  group.userData.tris = tris(body.geometry) + tris(gear.geometry) + tris(paint.geometry);
   return group;
 }

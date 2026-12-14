@@ -48,7 +48,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { FLYERS } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's
+import { FLYERS, gearDown } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
@@ -123,7 +123,7 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from './camera.js';   // #501
-import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingClearsRect, crossingDeck, crossingCorridor, deckShell, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
 import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
@@ -1099,11 +1099,15 @@ const eraOut = (x, z) => outsideRing(ERA_AREA, x, z);
 const ERA_OUT_ROLES = new Set(); let ERA_OUT = false;
 function eraBuild(x, z, build) { ERA_COLLECT = ERA_OUT = eraOut(x, z); build(); ERA_COLLECT = ERA_OUT = false; }
 const partsFuture = {}; let FUTURE_COLLECT = false;   // #582: the same for a building that stands only in the future state
+// #1754: the mirror of that -- a building a planned Rhine crossing clears stands today and is gone while the future
+// state is on, exactly as the trees in its lane are (#1686). Hidden in 1952 too: every such building is a modern one.
+const partsPresent = {}; let PRESENT_COLLECT = false;
+const PRESENT = { group: new THREE.Group(), mesh: {} };
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); ((FUTURE_COLLECT ? partsFuture : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer
+function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); ((FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -1260,7 +1264,7 @@ function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(
 // ---------- placement bookkeeping ----------
 const OBB = [];
 function addOBB(x, z, w, d, rot, h) { pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h }); }
-function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one
+function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } if (PRESENT_COLLECT) { o.present = true; FUTURE.presentSolids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one; #1754: a cleared one stands now and goes off with the future
 // solid for the car, the helicopter floor and the camera, but not a building: not in OBB, so not on the minimap (#131 trees)
 function addSolid(o) { const e = o.hw + o.hd; gridAdd(OBB_GRID, o.x - e, o.z - e, o.x + e, o.z + e, o); }
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
@@ -1273,7 +1277,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {} };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub)
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -1922,6 +1926,9 @@ const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossing
 const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
 // the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
 const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
+// #1754: and a building whose footprint the lane touches goes the same way -- #1738 put a 33 x 26 m building straight
+// across crossing B's approach, which walled the new road off: the car could not reach the deck at all
+const crossingClears = (b) => !!L && !!b.rect && RHINE_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
 // a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
 const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {
@@ -1931,10 +1938,14 @@ function futureCrossings() {
   for (const c of RHINE_CROSSINGS) {
     const d = crossingDeck(c, env); FUTURE.decks.push(d);
     const hf = (x, z) => pontoonSurfaceAt(d, pontoonLocal(d, x, z)[0]);
-    const line = [d.a, d.b], off = (s) => line.map(([x, z]) => [x - d.uz * s, z + d.ux * s]);
+    const line = [d.a, d.b];
     strip(line, d.hw * 2, 0.06, 'road', asphalt, 8, hf);                      // the carriageway
-    strip(line, d.hw * 2 + 1.4, -1.2, 'stone', concrete, 4, hf);              // the box girder under it
-    for (const s of [-1, 1]) strip(off(s * (d.hw + 0.4)), 0.5, 1.0, 'stone', kerb, 4, hf);   // the two parapets
+    // #1754: the box girder and the two parapets as closed prisms, not flat strips -- so the deck has side faces, an
+    // underside and end caps and reads as a bridge from the bank below and from the side, not just as its piers
+    const sh = deckShell(d, (t) => pontoonSurfaceAt(d, t));
+    const shellUV = (pos) => { const uv = []; for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] * d.ux + pos[i + 2] * d.uz) / 4, pos[i + 1] / 4); return uv; };
+    rawGeo(sh.girder.pos, sh.girder.nrm, shellUV(sh.girder.pos), 0, 0, 0, concrete, 'stone');
+    rawGeo(sh.parapets.pos, sh.parapets.nrm, shellUV(sh.parapets.pos), 0, 0, 0, kerb, 'stone');
     crossingParapets(d);
     for (const t of crossingPiers(d)) {                                       // round piers, down past the river bed
       const px = d.a[0] + d.ux * t, pz = d.a[1] + d.uz * t, top = pontoonSurfaceAt(d, t) - 1.3, bottom = top - 30;
@@ -3004,7 +3015,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
   for (const c of CH_LM) if (c.rect) { const [x, z, w, d, rot] = c.rect; eraBuild(x, z, () => pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(terrainH(x, z) + 3, c.top) })); }   // #1969: outside Sisseln the rect goes off in 1952, like its model
-  if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); osmBuilding(b); ERA_COLLECT = ERA_OUT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged
+  if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world
@@ -3374,8 +3385,9 @@ for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m);
 for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
 for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
 for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); FUTURE.group.add(m); FUTURE.mesh[role] = m; freeCpuCopy(m); delete partsFuture[role]; }   // #582: what exists only in the future state
-ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group);
-const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's
+for (const role in partsPresent) { const m = roleMesh(role, partsPresent[role]); PRESENT.group.add(m); PRESENT.mesh[role] = m; freeCpuCopy(m); delete partsPresent[role]; }   // #1754: what a planned crossing clears -- shown exactly while both time layers are off
+ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group, PRESENT.group);
+const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : []), ...(PRESENT.group.visible ? Object.values(PRESENT.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
   const on = INT.modern ? ERA.group : scene;   // #1241: the permanent meshes of a modern building go with its shell into the time layer
   INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; on.add(INT.housing);
@@ -4041,7 +4053,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -6793,6 +6805,14 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  // #1994: showCockpit runs every camera frame and would otherwise fight gearDown() -- forcing the gear's bay back into
+  // showCockpit's generic aroundEye restore would leave it stuck visible outside the cockpit view, so it is kept out of
+  // aroundEye and reconciled here instead: hidden from the seat whatever the altitude, altitude-driven everywhere else.
+  // PLANE.gear (syncPlaneP) is the hysteresis memory; this only ever reads it for display, never recomputes it here --
+  // doing the gearDown() math against bay.visible itself would let this eye-driven override feed back into the next
+  // physics tick's "was it down" input and erase the memory the moment the cockpit view is picked mid-hysteresis-band.
+  const bay = PLANE.group?.userData.gear;
+  if (bay) bay.visible = v.eye ? false : PLANE.gear;
   $('planeplate').classList.toggle('cockpit', !!v.eye && PLANE.kind === 'cub');   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials; #1946: the jet draws no dials to clear
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
@@ -9054,7 +9074,8 @@ function jetNear() {
   if (FOOT.on) return d <= cfg.reachFoot;
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
-function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s); }
+function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
+  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 function planeToStand() { const { stand, cfg } = flyer(); PLANE.st = planeStart(stand, planeGround(stand.x, stand.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
@@ -9137,6 +9158,7 @@ window.__mm.planeNitro = () => {
     plume: f ? { glow: !!(f.visible && glow), len: outer?.geometry.parameters.height ?? null } : null };
 };
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
+window.__mm.planeCrash = () => { if (PLANE.on) planeCrash(); };   // #1994 test hook: force the crash-to-stand path a real collision would take
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
 window.__mm.planePose = (o) => {
   if (!PLANE.on) return null;
@@ -9154,6 +9176,7 @@ window.__mm.plane = () => {
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
     groups: Object.fromEntries(Object.entries(PLANE.groups).map(([k, g]) => [k, g.visible])),   // #1946: which flyer's own group is in sight -- the twin is hidden while the Cub is parked
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    gear: g?.userData.gear ? g.userData.gear.visible : null,   // #1994: the Venom's own gear -- true down, false retracted, null on the gearless Cub
     parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
     gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
 };
@@ -9950,7 +9973,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   endPlane();   // #1430: the plane is not there in 1952 -- back into the parked car first
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
-  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
+  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; PRESENT.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952; #1754: a building a crossing clears is a modern one, so it goes in 1952 with the rest of its layer
   let moved = false, placed = false;
   if (!FLY.on && WV.levels.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
@@ -9991,7 +10014,7 @@ function setFuture(on) {
   FUTURE.on = want; FUTURE.group.visible = want;
   for (const o of FUTURE.solids) o.off = !want;
   for (const g of FUTURE.present) g.visible = !want;
-  PRESENT_TREES.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today
+  PRESENT_TREES.group.visible = !want; PRESENT.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today; #1754: and the buildings in their lane
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
