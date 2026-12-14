@@ -18,6 +18,7 @@ import { parseParks, parksInBox } from './zuerich-parks.js';
 import { GREEN_TONES, greenAreas } from './zuerich-map-green.js';
 import { clipPolyline, clipRing, ringTouches } from './zuerich-slice.js';
 import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
+import { underDeckAll } from './zuerich-under-deck.js';
 import { derivedSelection, streetPiecesOf } from './zuerich-building-plan.js';
 import { parseFacadeParams } from './zuerich-facade-params.js';
 import { facadeSource } from './zuerich-facade-rules.js';
@@ -372,7 +373,7 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
   checkGrid(inputs.terrain, grid);
   checkDirectory(world, landmarks, places);
 
-  const buildings = list(world.buildings);
+  let buildings = list(world.buildings);
   const terrain = copyTerrain(inputs.terrain);
   const groundAt = (x, z) => heightAt(terrain, x, z);
   const tiles = makeTiles(grid);
@@ -388,6 +389,8 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
   // 3. the rail, seated on the carved grid, then cut (#1590: the tracks in a TLM tunnel are left out)
   const rail = prepareRail(world, { water }, terrain, tunnels);
   homeRail(rail, cutRail(rail, grid), grid, tiles);
+  // 3b. buildings under a rail deck (#1788)
+  buildings = underDeckAll(buildings, rail.tracks, groundAt).buildings;
   // 4. the far city and the buildings' homes
   const far = {};
   for (const tile of tiles.values()) far[tile.id] = [];
