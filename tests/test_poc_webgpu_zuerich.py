@@ -1608,6 +1608,10 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     assert math.hypot(moved["x"] - start["start"]["x"], moved["z"] - start["start"]["z"]) > 10, (moved, start)   # left the route's first node
     poc_page.wait_for_function(
         f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
+    # pause first: a running patrol keeps adding findings between reading the list and counting its rows
+    poc_page.locator("#patrol [data-act=pause]").click()
+    poc_page.wait_for_function(   # the list is drawn on the next frame
+        f"() => document.querySelectorAll('#patrol .patrol-list li').length === {PATROL}.findings.length", timeout=30000, polling=200)
     findings = poc_page.evaluate(f"{PATROL}.findings")
     assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
@@ -1698,6 +1702,26 @@ def test_patrol_reports_no_regression_kinds_on_main(poc_page):
     counts = poc_page.evaluate(f"{PATROL}.counts")
     assert counts["pierTilt"] == 0, counts
     assert counts["waterOverRail"] == 0, counts
+    assert errors == []
+
+
+@fresh_page
+def test_patrol_has_lamp_counter(poc_page):
+    """#1870: the patrol panel carries a counter for lamps standing on the road. (-600, -75) r 150, within the tiles
+    `rt=1000` loads around the start pose, measures 16 of the fixture's 748 lamp findings, so a short patrol hits one."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -600, "cz": -75, "r": 150})
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
+    assert poc_page.is_visible("#patrol")
+    counter = poc_page.locator('.patrol-count[data-kind="lamp"]')
+    assert counter.count() == 1
+    assert "Laterne auf der Strasse" in counter.inner_text()
+    poc_page.wait_for_function(f"() => {PATROL}.running === false", timeout=300000, polling=1000)
+    counts = poc_page.evaluate(f"{PATROL}.counts")
+    assert counts["lamp"] > 0, counts
     assert errors == []
 
 

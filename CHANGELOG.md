@@ -17,6 +17,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: New car **Tin Snail**, a grey fifties **economy car** with a **canvas roof**: a chugging two-cylinder up front, 65 km/h, four gears, and suspension that leans into every bend. Grey from the factory, paintable in any colour. 3D model „Citroen 2cv" by 3DDomino (Sketchfab), CC BY 4.0.
 - `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
   - en: At the **Sisseln** village entrance and exit two **LCD info boards** by the Hauptstrasse now greet you, with the date and time and notes from the Gemeinde.
+- `2026-12-13 23:20` Neues Auto **Rhy Tourer**, ein **Gran Turismo von 1964** ab Werk in **Silberbirke**: ein glatter Reihensechser unter langer Motorhaube, 233 km/h, fünf Gänge, Nussbaum am Armaturenbrett — und Rechtslenker. Lackierbar in jeder Farbe. 3D-Modell „Aston Martin DB5" von AngryBearr (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Tourer**, a **1964 grand tourer** in **silver birch** from the factory: a smooth straight six under a long bonnet, 233 km/h, five gears, walnut on the dash — and right-hand drive. Paintable in any colour. 3D model „Aston Martin DB5" by AngryBearr (Sketchfab), CC BY 4.0.
 - `2026-12-13 18:51` Neues Auto **Rhy Pony**, ein **gelbes Cabrio** der Sechziger mit offenem Verdeck und Sitzbank: ein gemütlicher V8 vorn, 185 km/h, vier Gänge, Trommelbremsen. Ab Werk sonnengelb, lackierbar in jeder Farbe. 3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Pony**, a **yellow** sixties **convertible** with the roof down and bench seats: a lazy V8 up front, 185 km/h, four gears, drum brakes. Sunflower yellow from the factory, paintable in any colour. 3D model „1965 Ford Mustang Convertible" by kristian123 (Sketchfab), CC BY 4.0.
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
@@ -24,6 +26,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-13 23:35` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist am Ostrand von Sisseln auch der **Block an der Winkelackerstrasse** verschwunden, und die **Höhen-Beschriftungen** der abgerissenen Häuser schweben nicht mehr in der Luft.
+  - en: In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **block at the Winkelackerstrasse** at the east end of Sisseln is gone too, and the **height labels** of the houses that are not there no longer float in the air.
+- `2026-12-13 23:47` Bei der **Seilbahn** enden die Seile jetzt auch in der **Talstation** an einem **Stahlrad**, und die Kabinen fahren an beiden Stationen **um die Räder herum**, statt von einem Seil aufs andere zu springen.
+  - en: The **cable car**'s ropes now start on a **steel wheel** in the **valley station** too, and the cabins travel **round the wheels** at both stations instead of jumping from one rope to the other.
 - `2026-12-13 22:43` Die **alten Häuser** (und alle Häuser der **1952-Ansicht**) zeigen keine **halben Fenster** mehr: jedes Stockwerk hat sein ganzes Fenster mit Verputz darüber und darunter, statt eines Fensters, das am Boden oder unter dem Dach abgeschnitten ist.
   - en: The **old houses** (and every house in the **1952 view**) no longer show **half windows**: each storey has its whole window with plaster above and below, instead of one cut off at the ground or under the eaves.
 - `2026-12-13 22:38` Der **Rhy Boxer** trägt jetzt eine flache **Lufthutze** auf der Motorhaube statt eines klobigen Kastens.

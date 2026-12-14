@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
+  - en: The **patrol** now reports **street lamps that stand on the road**.
 - `2026-12-13 15:33` Die grosse **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) lässt sich mit gedrückter **linker Maustaste verschieben**, und sie bleibt beim **Zoomen scharf**: Strassen, Wasser und Grün werden in Bildschirmauflösung neu gezeichnet statt vergrössert.
   - en: Drag the big **map** (<kbd>M</kbd>, <kbd>Tab</kbd>) with the **left mouse button** to move it, and it stays **sharp when zoomed**: roads, water and green are redrawn at screen resolution instead of enlarged.
 - `2026-12-13 15:47` Die **Patrouille** meldet jetzt auch **schiefe Brückenpfeiler**, **Wasser über Gleisen**, **Wasserflächen auf trockenem Boden** und **Landmarks**, die schweben oder im Gelände stecken.
@@ -53,6 +55,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-14 00:15` Die **Rampe am Bahnhof Altstetten** reicht bis auf den Boden, auf der **Europabrücke** stehen keine **Brüstungsstücke** mehr auf der Fahrbahn, und die **Gehwege** der Brücke liegen auf der Höhe ihrer Fahrbahn statt metertief darunter.
+  - en: The **Altstetten station ramp** reaches the ground; no more **parapet pieces** in the **Europabrücke** carriageway, and the bridge's **sidewalks** lie at their carriageway's height instead of metres below it.
 - `2026-12-13 19:20` Die **Stirnwand** eines Tunnelportals steht jetzt wirklich im Hang: Vorher war sie von der Strasse aus unsichtbar, man sah unter einem Rand aus Gelände in den **hohlen Hügel** und die Röhre stand als schwarzer Kasten da. Die **Öffnung** ist rundum geschlossen (kein heller Spalt mehr neben oder über der Röhre), die **Rampenstummel** im Ulmberg enden an einer Wand, und die Strasse bildet im **Einschnitt** keine Hügel mehr.
   - en: A tunnel portal's **head wall** now really stands in the hillside: before, it could not be seen from the road, one looked under a rim of terrain into the **hollow hill**, and the tube stood there as a black box. The **opening** is closed all round (no bright gap beside or above the tube), the **ramp stubs** inside the Ulmberg end at a wall, and the road no longer piles up into mounds in the **cutting**.
 - `2026-12-13 15:58` Ein **Tunnelportal** ist jetzt ein **dunkler Bogen** in einer Betonwand, die im Hang steckt — kein weisser Klotz mehr vor der Böschung. Beim **Ulmbergtunnel** liegt über beiden Fahrbahnen **eine** Öffnung, es steht also kein **Pfeiler** mehr mitten in der Einfahrt, die **Strasse** führt eben in die Röhre statt den Hang hinauf, und **Flügelmauern** fassen den **Einschnitt** davor. Der **Boden** ist genau entlang der Röhre aufgeschnitten, nicht mehr sägezahnig.

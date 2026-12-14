@@ -13,6 +13,13 @@
 //
 // --before-bridges names a copy of js/zuerich-bridges.js as the tiles were baked with (kept in js/ for its imports), for a patch
 // that also changes how decks resolve: the committed run and the self-check use that copy, the new run the current module.
+//
+// #1790: --all instead of --tlm re-bakes every bridge road with the profiles the tiles already carry, so the patch is the change to
+// js/zuerich-bridges.js alone. It needs --before-bridges to find anything: without it both runs are the current module and nothing
+// differs, which is the check that the tool itself changes nothing (`--all --dry-run` on the unchanged module: 0 tiles). Since it
+// re-bakes every deck, the decks the self-check cannot reproduce are listed rather than refused (see below).
+//   node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --all [--before-bridges FILE] [--dry-run]
+// --dry-run prints what would be written and writes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { heightAt } from '../js/zuerich-geom.js';
@@ -30,13 +37,19 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const deckKey = (piece) => `${piece.road.id}@${piece.start[0]},${piece.start[1]}`;
 const roadKey = (road) => `${road.origId ?? road.id}@${Math.round(road.pts[0][0] * 10) / 10},${Math.round(road.pts[0][1] * 10) / 10}`;
 
+const FLAGS = ['all', 'dry-run'];
+
 function parseArgs(argv) {
   const args = {};
-  for (let k = 0; k < argv.length; k += 2) {
-    if (!argv[k].startsWith('--') || k + 1 >= argv.length) throw new Error(`unexpected argument ${argv[k]}`);
-    args[argv[k].slice(2)] = argv[k + 1];
+  for (let k = 0; k < argv.length; k++) {
+    const name = argv[k].startsWith('--') ? argv[k].slice(2) : null;
+    if (!name) throw new Error(`unexpected argument ${argv[k]}`);
+    if (FLAGS.includes(name)) args[name] = true;
+    else if (k + 1 < argv.length) args[name] = argv[++k];
+    else throw new Error(`--${name} needs a value`);
   }
-  for (const name of ['data', 'tlm']) if (!args[name]) throw new Error(`--${name} is required`);
+  if (!args.data) throw new Error('--data is required');
+  if (Boolean(args.tlm) === Boolean(args.all)) throw new Error('exactly one of --tlm and --all is required');
   return args;
 }
 
@@ -180,13 +193,18 @@ async function main() {
   const shaky = selfCheck(before, decks);
   console.log(`self-check: ${before.length - shaky.size} of ${before.length} baked decks reproduced`);
 
-  const patched = patchRoads(roads, readJson(args.tlm));
+  const patched = args.all ? new Set() : patchRoads(roads, readJson(args.tlm));
   const after = bridges.bakePieces(bridges.resolveBridges(roads, groundAt)).pieces;
   const changed = changedDecks(before, after);
   const unsafe = changed.filter(({ key }) => shaky.has(key));
-  if (unsafe.length) {
+  if (unsafe.length && !args.all) {
     throw new Error(`the committed bake is not reproduced for ${unsafe.map(({ key }) => `${key} (${shaky.get(key)})`).join(', ')}`);
   }
+  // --all re-bakes every deck, so the decks the self-check cannot reproduce are always among them: holding one back would leave it
+  // with the walls of the old bake while the rest of the frame has the new ones. They are re-resolved from the tiles' own heights
+  // like every other deck and listed here instead (#1790: 12 of 824, each a run onto the bank that the centimetre-quantised
+  // heights end a metre or so earlier or later).
+  for (const { key } of unsafe) console.log(`re-resolved, not reproduced from the tiles' heights: ${key} (${shaky.get(key)})`);
 
   const touched = new Set();
   const moved = [];
@@ -203,6 +221,10 @@ async function main() {
     console.log(`deck ${key} moves from tile ${from.id} to ${to.id} (its midpoint did)`);
   }
   for (const tile of tiles.values()) if (tile.json.roads.some((road) => patched.has(roadKey(road)))) touched.add(tile.id);
+  if (args['dry-run']) {
+    console.log(`changed ${touched.size} tiles, ${changed.length} pieces: ${changed.map(({ key }) => key).join(', ')}`);
+    return;
+  }
   writeTiles(args.data, index, tiles, touched);
   console.log(`${patched.size} profiles patched, ${changed.length} decks re-baked, ${touched.size} tiles written: ${[...touched].sort().join(' ')}`);
   console.log(`decks re-baked: ${changed.map(({ key }) => key).join(', ')}`);
