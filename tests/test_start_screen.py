@@ -1,5 +1,6 @@
 """#346: the Sunset Steel start screen and the Worlds dialog. One file, fast: no race is driven except via finishNow.
 Slow (Playwright): run in the foreground."""
+import pytest
 from playwright.sync_api import sync_playwright
 
 from conftest import start_ready
@@ -11,9 +12,9 @@ BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn",
 SECONDARY = ["worldbtn", "stylebtn2", "aboutbtn", "settingsbtn", "musicbtn", "reloadbtn"]   # #735 Music, #842 Settings between About and Music, #1076 Reload (hidden on the website)
 
 
-def boot(p, server, viewport=(1280, 720), touch=False, query=""):
+def boot(p, server, viewport=(1280, 720), touch=False, query="", locale="en-US"):
     b = p.chromium.launch(args=ARGS)
-    ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=touch, locale="en-US")
+    ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=touch, locale=locale)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -223,3 +224,28 @@ def test_youtube_link_sits_in_the_bar_without_making_the_phone_bar_taller(server
     assert phone["secH"] <= 88, phone                     # two rows, as before the link
     assert phone["textBottom"] <= phone["barTop"] + 1, phone
     assert errors == [] and errors2 == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+@pytest.mark.parametrize("viewport", [(1280, 720), (390, 844)])
+def test_hover_text_slot_keeps_its_height(server, locale, viewport):
+    """#2070: the hover/focus text above the bar used to switch height per button, so the bar jumped up and down as you
+    moved across it. The slot now reserves the height of its tallest text (current language, current slot width), so
+    hovering or focusing any bar button leaves #ovtext's height and the bar's top edge unchanged."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=viewport, locale=locale)
+        heights, bar_tops = [], []
+        for btn_id in BAR:
+            if page.is_hidden(f"#{btn_id}"):
+                continue
+            page.hover(f"#{btn_id}")
+            got = page.evaluate("""() => ({
+                h: document.getElementById('ovtext').getBoundingClientRect().height,
+                barTop: document.querySelector('#overlay .bar').getBoundingClientRect().top
+            })""")
+            heights.append(got["h"])
+            bar_tops.append(got["barTop"])
+        b.close()
+    assert max(heights) - min(heights) < 0.5, heights
+    assert max(bar_tops) - min(bar_tops) < 1, bar_tops
+    assert errors == []
