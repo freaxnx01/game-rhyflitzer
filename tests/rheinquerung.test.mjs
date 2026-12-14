@@ -1,7 +1,7 @@
 // #1686: the two planned Rhine crossings of the future mode -- pure data and deck maths, no DOM, no three.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, deckShell, pierStations, shellStations } from '../rheinquerung.js';
+import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, deckShell, pierStations, shellStations } from '../rheinquerung.js';
 import { pontoonHit, pontoonSurfaceAt } from '../pontoon.js';
 
 // a synthetic Rhine: the south bank (z > -400) at 5 m, the north bank at 11 m, the water at 5.5 m
@@ -179,4 +179,73 @@ test('deckShell_ShortDeckRampsMeet_NoDegenerateTriangles', () => {
   const d = { ...shellDeck, len: 12, b: [12, 0], rampNear: 6, rampFar: 6 };
   const h = (t) => 6 + Math.min(t, 12 - t);
   for (const part of Object.values(deckShell(d, h))) tris(part.pos).forEach(([A, B, C]) => assert.ok(Math.hypot(...cross(sub(B, A), sub(C, A))) > 1e-9));
+});
+
+// #1754: a building standing in a planned crossing's lane is cleared for it, exactly as a tree is (#1686). #1738 put
+// every building of Stein and the Bad Säckingen Kernstadt into the world, several of them right on the Stein
+// crossing's approach -- they walled the new road off, so the car could not reach the deck at all.
+const steinCrossing = CROSSINGS[1];
+const rectAt = (x, z, w = 10, d = 8, rot = 0) => [x, z, w, d, rot];
+
+test('crossingClearsRect_FootprintOnTheApproach_IsCleared', () => {
+  // the spot the scripted drive starts from, on the Stein approach
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-844.1, -334)));
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-880, -650)));            // over the deck itself
+});
+
+test('crossingClearsRect_FootprintFarFromEveryLane_Stands', () => {
+  assert.ok(!crossingClearsRect(steinCrossing, rectAt(-700, -334)));
+  assert.ok(!crossingClearsRect(CROSSINGS[0], rectAt(1500, -500)));
+});
+
+test('crossingClearsRect_CornerReachesTheLane_WholeFootprintIsCleared', () => {
+  // the centre sits clear of the lane, one corner of a long building reaches into it
+  const centreClear = rectAt(-820, -334, 2, 2);
+  assert.ok(!crossingClearsRect(steinCrossing, centreClear), 'a small far footprint stands');
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-820, -334, 60, 6)), 'a long one reaching the lane goes');
+});
+
+test('crossingClearsRect_RotatedFootprint_TurnsWithItsAngle', () => {
+  // 60 m long and 35 m east of the lane: end-on it stays clear, broadside its near end reaches into the lane
+  assert.ok(!crossingClearsRect(steinCrossing, rectAt(-809, -334, 6, 60, 0)));
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-809, -334, 6, 60, Math.PI / 2)));
+});
+
+// the building #1738 put across crossing B's approach -- the one the scripted drive could not get past
+test('crossingClearsRect_TheBuildingAcrossCrossingBsApproach_IsCleared', () => {
+  assert.ok(crossingClearsRect(steinCrossing, [-842.69, -345.87, 33.15, 25.79, -1.569]));
+});
+
+// #1754: the vertex check in CROSSINGS_againstWorld_... misses a building big enough to swallow the lane. All four
+// corners of the 33 x 26 m building at the Stein approach sit more than 8 m from the chain while the lane runs straight
+// through its middle, which is how #1738 could wall the new road off without the guard noticing. So: a building the
+// chain really crosses is allowed, but only if the crossing clears it -- otherwise the car meets a wall.
+const sideOf = (a, b, p) => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+const segCross = (p, q, r, s) => sideOf(p, q, r) !== sideOf(p, q, s) && sideOf(r, s, p) !== sideOf(r, s, q);
+const inRing = (ring, x, z) => {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+};
+const chainCrossesRing = (chain, ring) => {
+  for (const line of chain) for (let i = 0; i < line.length - 1; i++) {
+    if (inRing(ring, ...line[i]) || inRing(ring, ...line[i + 1])) return true;
+    for (let k = 0; k < ring.length; k++) if (segCross(line[i], line[i + 1], ring[k], ring[(k + 1) % ring.length])) return true;
+  }
+  return false;
+};
+
+test('CROSSINGS_againstWorld_everyBuildingTheChainCrossesIsCleared', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const w = JSON.parse(await readFile(new URL('../data/world_hochrhein.json', import.meta.url)));
+  for (const c of CROSSINGS) {
+    const chain = chainOf(c);
+    for (const b of w.buildings) {
+      if (!chainCrossesRing(chain, b.ring)) continue;
+      assert.ok(crossingClearsRect(c, b.rect), `${c.id}: the chain crosses building ${b.id}, which it does not clear`);
+    }
+  }
 });

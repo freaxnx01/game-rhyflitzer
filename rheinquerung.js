@@ -60,6 +60,19 @@ export function crossingCorridor(c, x, z, pad = 0) {
   return false;
 }
 
+// #1754: a building whose footprint the lane touches is cleared for the crossing, exactly as a tree is. #1738 put every
+// building of Stein and the Bad Säckingen Kernstadt into the world, a row of them straight across crossing B's approach,
+// which walled the new road off: the car could not reach the deck. rect = [x, z, w, d, rot], as a world building's.
+// Sampled at the footprint's centre, corners and edge midpoints, so a long building reaching the lane with one end goes too.
+const RECT_SAMPLES = [[0, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, -0.5], [0, 0.5], [-0.5, 0], [0.5, 0]];
+export function crossingClearsRect(c, rect, pad = CROSSING_CFG.treeClear) {
+  const [x, z, w, d, rot] = rect, cs = Math.cos(rot), sn = Math.sin(rot);
+  return RECT_SAMPLES.some(([u, v]) => {
+    const ox = u * w, oz = v * d;
+    return crossingCorridor(c, x + ox * cs - oz * sn, z + ox * sn + oz * cs, pad);
+  });
+}
+
 // the board beside the south approach, boardAt = [metres along the approach, metres out to its right]: rot is the
 // heading its long side runs at, so the face (futureBoard turns it by PI/2 - rot) looks back across the approach
 export function crossingBoard(c) {
