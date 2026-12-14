@@ -561,13 +561,16 @@ function createLightMaterial(lib) {
 const createVoidMaterial = (lib) => new lib.THREE.MeshBasicNodeMaterial({ color: 0x000000, side: lib.THREE.DoubleSide });
 
 const roadSurface = (materials) => materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
+// #1983: the floor inside a tube is sheltered from the rain, unlike the apron in front of a hill portal's cutting -- its own
+// material, fixed at zero wetness, so Shift+R and "trocken" never put a puddle on it.
+const tunnelFloor = (materials) => materials.get('tunnel/floor', 'detail', () => city.createTunnelFloorMaterial());
 const portalConcrete = (materials) => materials.get('tunnel/concrete', 'detail', () => city.createPortalConcreteMaterial());
 
 // One mesh per part that has any geometry, in the order they are drawn; `casts` marks the parts that stand in the sun -- the shell
 // among them, so the floor inside a tube lies in its own shadow instead of being lit through the hill.
-const PARTS = Object.freeze([
+export const PARTS = Object.freeze([
   { name: 'tunnel-apron', part: 'apron', material: roadSurface },
-  { name: 'tunnel-floor', part: 'floor', material: roadSurface },
+  { name: 'tunnel-floor', part: 'floor', material: tunnelFloor },
   { name: 'tunnel-shell', part: 'walls', casts: true,
     material: (materials) => materials.get('tunnel/lining', 'detail', () => city.createTunnelLiningMaterial()) },
   { name: 'tunnel-portals', part: 'portals', material: portalConcrete, casts: true },
