@@ -159,6 +159,26 @@ export const DECK_OFFSET = 0.3;
 export function bridgeDeckOffset(b, t) { const a = b.fade0 === false || b.seat0 ? Infinity : t, e = b.fade1 === false || b.seat1 ? Infinity : b.len - t; return DECK_OFFSET * Math.max(0, Math.min(1, Math.min(a, e) / 5)); }
 export function bridgeSurfaceAt(b, t) { return b.prof ? profileY(b.prof, t) : bridgeDeckAt(b, t) + bridgeDeckOffset(b, t); }
 
+// #1332: the cross-slope an approach (abutment) piece takes from the road beside it: stations `step` m apart, the edge
+// sampled `beside` m outside it, and an edge never dropped more than maxDrop (a road at another level -- under the
+// bridge, below a bank-edge parapet -- must not drag the deck down toward it).
+export const APPROACH_TILT = { step: 1, beside: 0.5, maxDrop: 1.0 };
+// how far an approach edge drops toward the road beside it: only down, never up, and only within maxDrop
+export function edgeDrop(flat, road) { return road < flat && flat - road <= APPROACH_TILT.maxDrop ? road - flat : 0; }
+// the tilt's offset at arc length t, side metres across (surfH's side convention; the l array is the side = -hw edge):
+// linear between the per-station edge drops, then across as a plane between the two edges; 0 without b.cross
+export function crossOffsetAt(b, t, side) {
+  const c = b.cross; if (!c) return 0;
+  const n = c.l.length, f = Math.max(0, Math.min(t / c.step, n - 1));
+  const i = Math.min(Math.floor(f), n - 2), u = f - i, at = (arr) => n === 1 ? arr[0] : arr[i] + (arr[i + 1] - arr[i]) * u;
+  const lo = at(c.l), ro = at(c.r), w = (Math.max(-b.hw, Math.min(side, b.hw)) / b.hw + 1) / 2;
+  return lo + (ro - lo) * w;
+}
+// the surface of an approach piece: the flat bridge surface plus its cross-slope, where one was measured
+export function approachSurfaceAt(b, t, side) { return bridgeSurfaceAt(b, t) + crossOffsetAt(b, t, side); }
+// #1332: the signed offset of (x, z) against segment i of pts, surfH's side convention (positive = right of travel)
+export function sideOnPolyline(pts, i, x, z) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az; return ((x - ax) * -dz + (z - az) * dx) / (Math.hypot(dx, dz) || 1); }
+
 // #76: railway bridges over roads. The road dips into a cut so the deck's underside (surface - deck) clears it by `clear` m;
 // the cut ramps out along the road at `grade`, never deeper than `maxDepth`. #119: `wall` m thick stone walls retain the
 // ground beside it instead of grass banks, their face `margin` m out from the road edge.
