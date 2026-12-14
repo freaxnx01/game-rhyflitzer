@@ -40,6 +40,14 @@ export function terrainGrid(sdf) {
   const nx = Math.ceil((sdf.w - 1) * sdf.step / MESH_CELL), nz = Math.ceil((sdf.h - 1) * sdf.step / MESH_CELL);
   return { GW: nx * MESH_CELL, GD: nz * MESH_CELL, nx, nz, x0: sdf.x0, z0: sdf.z0, dx: MESH_CELL, dz: MESH_CELL, h: null };
 }
+// #1270: (x, z) as fractional grid coordinates, or null outside the grid. A point within GRID_EDGE_EPS m outside a
+// border counts as on it: a Float32 vertex on the border can land half a millimetre outside.
+export const GRID_EDGE_EPS = 1e-3;
+export function gridFrac(G, x, z, eps = GRID_EDGE_EPS) {
+  const fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
+  if (fx < -eps / G.dx || fz < -eps / G.dz || fx > G.nx + eps / G.dx || fz > G.nz + eps / G.dz) return null;
+  return { fx: Math.min(Math.max(fx, 0), G.nx), fz: Math.min(Math.max(fz, 0), G.nz) };
+}
 
 function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 export function waterIndex(water) {

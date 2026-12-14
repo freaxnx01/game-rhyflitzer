@@ -5,7 +5,7 @@ import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
 import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
-import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
+import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, gridFrac } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
 
 test('grid finds segments near a point only', () => {
@@ -1415,6 +1415,27 @@ test('terrainGrid: exact 16 m cells from the north-west corner, so extending the
 test('terrainGrid without a world keeps the hand layout mesh', async () => {
   const { terrainGrid } = await import('../world.js');
   assert.deepEqual(terrainGrid(null), { GW: 6400, GD: 3800, nx: 400, nz: 240, x0: -3200, z0: -1840, dx: 16, dz: 3800 / 240, h: null });
+});
+
+// #1270: the OSM world's grid
+const EDGE_G = { x0: -4688.660478663165, z0: -2349.79941922077, dx: 16, dz: 16, nx: 592, nz: 497 };
+const X1 = EDGE_G.x0 + 16 * 592, Z1 = EDGE_G.z0 + 16 * 497;
+
+test('gridFrac puts a point half a millimetre outside the west border on it', () => {
+  assert.deepEqual(gridFrac(EDGE_G, EDGE_G.x0 - 0.0005, 425.9).fx, 0);
+});
+test('gridFrac clamps a point just past the east, north and south borders', () => {
+  assert.equal(gridFrac(EDGE_G, X1 + 0.0005, 0).fx, 592);
+  assert.equal(gridFrac(EDGE_G, 0, EDGE_G.z0 - 0.0005).fz, 0);
+  assert.equal(gridFrac(EDGE_G, 0, Z1 + 0.0005).fz, 497);
+});
+test('gridFrac returns null for a point clearly outside', () => {
+  assert.equal(gridFrac(EDGE_G, EDGE_G.x0 - 0.01, 0), null);
+  assert.equal(gridFrac(EDGE_G, 0, Z1 + 0.01), null);
+});
+test('gridFrac leaves an inside point unchanged', () => {
+  const f = gridFrac(EDGE_G, EDGE_G.x0 + 40, EDGE_G.z0 + 8);
+  assert.ok(Math.abs(f.fx - 2.5) < 1e-9 && Math.abs(f.fz - 0.5) < 1e-9);
 });
 
 test('forestTrees: the committed Hochrhein world keeps its fill above 10000 under the budget cap (#272)', async () => {

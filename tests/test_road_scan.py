@@ -49,6 +49,22 @@ def test_index_heights_match_the_raycaster(page, roles):
             assert abs(top - ray) < 0.001, (pt, top, ray)
 
 
+# #1270 group A: the fit patches on the grid's west edge (x0 = -4688.66)
+EDGE_SPOTS = [[-4688.6, 425.9], [-4686.0, 258.0], [-4687.8, -728.4], [-4688.3, -784.0], [-4688.1, -1219.7]]
+
+
+def test_grid_border_vertex_reads_the_patch(page):
+    """A Float32 patch vertex on the border lands a hair outside the grid; it must read the patch, not baseH."""
+    x0 = page.evaluate("() => window.__mm.gridX0")
+    for _, z in EDGE_SPOTS:
+        out, inside = page.evaluate("([x0, z]) => [window.__mm.terrainAt(x0 - 0.0005, z), window.__mm.terrainAt(x0 + 0.0005, z)]", [x0, z])
+        assert abs(out - inside) < 0.01, (z, out, inside)
+    for pt in EDGE_SPOTS:
+        hits = page.evaluate("([x, z]) => window.__mm.rayHits(x, z)", pt)
+        green, road = highest_ray(hits, GREEN), highest_ray(hits, ROAD)
+        assert green is None or road is None or green - road <= 0.01, (pt, green, road)
+
+
 def diff_known(spots, known, r=NEAR):
     close = lambda a, b: ((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** 0.5 <= r
     return [s for s in spots if not any(close(s, k) for k in known)], [k for k in known if not any(close(s, k) for s in spots)]

@@ -2,7 +2,7 @@
    layout, the 16 m terrain mesh drawn over them and the 1 m cut / 4 m fit patches laid into that mesh.
    Pure: no three.js, no DOM. game.js's world build fills the patch registries this returns; every height a game
    system asks for comes out of here through WV. */
-import { terrainGrid, patchH } from './world.js';
+import { terrainGrid, gridFrac, patchH } from './world.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -41,21 +41,21 @@ export function createTerrain({ sdf, real, hasLayout, handFallback, riverDist, s
   // #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
   const FIT_N = 4, FIT_CELLS = new Map();
   function terrainH(x, z) {
-    const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
-    if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-      const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
-      if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
-      const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // #1152: the fit beside a profiled road
+    const G = TGRID, f = gridFrac(G, x, z);   // #1270: a vertex on a grid border (Float32) lands a hair outside and still reads the patch
+    if ((CUT_CELLS.size || FIT_CELLS.size) && f) {
+      const i = Math.min(Math.floor(f.fx), G.nx - 1), j = Math.min(Math.floor(f.fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
+      if (p) return patchH(p, CUT_N, f.fx - i, f.fz - j, CUT_FLIPS.get(key));
+      const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, f.fx - i, f.fz - j);   // #1152: the fit beside a profiled road
     }
     return meshH(x, z);
   }
   // #1247: the ground before the #1152 fit -- a 1 m patch (CUT_CELLS) or the mesh: the m buildFit fits from. A yield ramp's
   // road blends to this, not to terrainH: blended with the fitted ground G = m + w·Δ it lies w·(G − y) under it on a crest
   function unfittedH(x, z) {
-    const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
-    if (CUT_CELLS.size && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-      const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_BASE.get(key) ?? CUT_CELLS.get(key);
-      if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
+    const G = TGRID, f = gridFrac(G, x, z);
+    if (CUT_CELLS.size && f) {
+      const i = Math.min(Math.floor(f.fx), G.nx - 1), j = Math.min(Math.floor(f.fz), G.nz - 1), key = i + ',' + j, p = CUT_BASE.get(key) ?? CUT_CELLS.get(key);
+      if (p) return patchH(p, CUT_N, f.fx - i, f.fz - j, CUT_FLIPS.get(key));
     }
     return meshH(x, z);
   }
