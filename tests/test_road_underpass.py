@@ -143,6 +143,25 @@ def test_deck_seats_stay(server):
     assert not bad, bad
 
 
+KAISTENBERG_TWINS, STEIN_TWINS, RUTI_TWINS = (4985554, 4985555), (49207824, 49207826), (51687867, 51688069)
+
+
+@needs_world
+def test_only_twin_pairs_apart_are_levelled(server):
+    """#1363: #1328 levels an unmeasured twin pair only where its decks stand apart (first-pass end gap > 0.3 m);
+    the Rütistrasse pair met within 0.21 m and keeps its measured seats."""
+    tw = run(server, lambda page: page.evaluate("() => window.__mm.deckTwins()"))
+    pairs = {tuple(sorted((t["a"], t["b"]))): t for t in tw}
+    print({k: (t["levelled"], t["gap"]) for k, t in pairs.items()})
+    for key in (KAISTENBERG_TWINS, STEIN_TWINS, RUTI_TWINS):
+        g = pairs[key]["gap"]
+        assert g is not None and len(g) == 2 and all(math.isfinite(v) for v in g), (key, g)
+    assert pairs[KAISTENBERG_TWINS]["levelled"] and max(pairs[KAISTENBERG_TWINS]["gap"]) > 1.0, pairs[KAISTENBERG_TWINS]
+    assert pairs[STEIN_TWINS]["levelled"] and max(pairs[STEIN_TWINS]["gap"]) > 0.3, pairs[STEIN_TWINS]
+    assert not pairs[RUTI_TWINS]["levelled"] and max(pairs[RUTI_TWINS]["gap"]) <= 0.3, pairs[RUTI_TWINS]
+    assert pairs[RUTI_TWINS]["matched"] == [], pairs[RUTI_TWINS]   # no bank road ramped for it
+
+
 @needs_world
 def test_rutistrasse_stays_level_under_the_a3(server):
     profile = [[ruti_at(z), z] for z in range(1060, 1141)]
