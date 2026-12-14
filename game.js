@@ -48,7 +48,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { FLYERS } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's
+import { FLYERS, gearDown } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
@@ -1272,7 +1272,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {} };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub)
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -6789,6 +6789,14 @@ function flyCamera(dt, s, snap) { const th = chaseHeading(P.th, s < 0);
 function planeCamera(dt, s, snap) {
   const v = PLANE_VIEWS[PLANE.view];
   showCockpit(PLANE.group, !!v.eye);
+  // #1994: showCockpit runs every camera frame and would otherwise fight gearDown() -- forcing the gear's bay back into
+  // showCockpit's generic aroundEye restore would leave it stuck visible outside the cockpit view, so it is kept out of
+  // aroundEye and reconciled here instead: hidden from the seat whatever the altitude, altitude-driven everywhere else.
+  // PLANE.gear (syncPlaneP) is the hysteresis memory; this only ever reads it for display, never recomputes it here --
+  // doing the gearDown() math against bay.visible itself would let this eye-driven override feed back into the next
+  // physics tick's "was it down" input and erase the memory the moment the cockpit view is picked mid-hysteresis-band.
+  const bay = PLANE.group?.userData.gear;
+  if (bay) bay.visible = v.eye ? false : PLANE.gear;
   $('planeplate').classList.toggle('cockpit', !!v.eye && PLANE.kind === 'cub');   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials; #1946: the jet draws no dials to clear
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
@@ -9039,7 +9047,8 @@ function jetNear() {
   if (FOOT.on) return d <= cfg.reachFoot;
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
-function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s); }
+function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
+  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 function planeToStand() { const { stand, cfg } = flyer(); PLANE.st = planeStart(stand, planeGround(stand.x, stand.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
@@ -9122,6 +9131,7 @@ window.__mm.planeNitro = () => {
     plume: f ? { glow: !!(f.visible && glow), len: outer?.geometry.parameters.height ?? null } : null };
 };
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
+window.__mm.planeCrash = () => { if (PLANE.on) planeCrash(); };   // #1994 test hook: force the crash-to-stand path a real collision would take
 // put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
 window.__mm.planePose = (o) => {
   if (!PLANE.on) return null;
@@ -9139,6 +9149,7 @@ window.__mm.plane = () => {
     agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
     groups: Object.fromEntries(Object.entries(PLANE.groups).map(([k, g]) => [k, g.visible])),   // #1946: which flyer's own group is in sight -- the twin is hidden while the Cub is parked
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
+    gear: g?.userData.gear ? g.userData.gear.visible : null,   // #1994: the Venom's own gear -- true down, false retracted, null on the gearless Cub
     parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
     gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
 };

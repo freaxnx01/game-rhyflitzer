@@ -2,7 +2,7 @@
 // canopy, the scaled cameras and the flyer table. Pure, so `node --test tests/jet.test.mjs` runs it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JET, JET_LIFT, JET_STAND, JET_EYE, JET_CAMS, JET_SIDE, FLYERS, standOnRunway } from '../jet.js';
+import { JET, JET_LIFT, JET_STAND, JET_EYE, JET_CAMS, JET_SIDE, FLYERS, standOnRunway, GEAR, gearDown } from '../jet.js';
 import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane, touchdown } from '../plane.js';
 import { CUB_EYE } from '../cubshape.js';
 import { VENOM } from '../venom.js';
@@ -96,3 +96,21 @@ test('FLYERS: the Cub row is the Cub\'s own constants, the Venom row is boarded 
   assert.equal(FLYERS.venom.eye, JET_EYE);
   assert.deepEqual(FLYERS.venom.board, { x: VENOM.at[0], z: VENOM.at[1] });
 });
+
+test('gearDown_OnTheGround_AlwaysDown', () => {
+  assert.equal(gearDown(false, true, 0), true);
+  assert.equal(gearDown(true, true, 0), true);
+});
+test('gearDown_ClimbingOut_RetractsAboveUp', () => {
+  assert.equal(gearDown(true, false, GEAR.up), true, 'still down at exactly 15 m');
+  assert.equal(gearDown(true, false, GEAR.up + 0.1), false);
+});
+test('gearDown_Descending_ExtendsBelowDown', () => {
+  assert.equal(gearDown(false, false, GEAR.down), false, 'still up at exactly 10 m');
+  assert.equal(gearDown(false, false, GEAR.down - 0.1), true);
+});
+test('gearDown_BetweenDownAndUp_KeepsItsState', () => {
+  assert.equal(gearDown(true, false, 12), true);
+  assert.equal(gearDown(false, false, 12), false);
+});
+test('GEAR_Hysteresis_15Up10Down', () => { assert.deepEqual(GEAR, { up: 15, down: 10 }); });

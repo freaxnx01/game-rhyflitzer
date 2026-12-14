@@ -15,6 +15,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
   - en: At the **Sisseln** village entrance and exit two **LCD info boards** by the Hauptstrasse now greet you, with the date and time and notes from the Gemeinde.
+- `2026-12-13 23:33` Die **Venom** zieht in der Luft ihr **Fahrwerk** ein und fährt es zur Landung wieder aus.
+  - en: The **Venom** retracts her **gear** in the air and lowers it again for landing.
 - `2026-12-13 23:20` Neues Auto **Rhy Tourer**, ein **Gran Turismo von 1964** ab Werk in **Silberbirke**: ein glatter Reihensechser unter langer Motorhaube, 233 km/h, fünf Gänge, Nussbaum am Armaturenbrett — und Rechtslenker. Lackierbar in jeder Farbe. 3D-Modell „Aston Martin DB5" von AngryBearr (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Tourer**, a **1964 grand tourer** in **silver birch** from the factory: a smooth straight six under a long bonnet, 233 km/h, five gears, walnut on the dash — and right-hand drive. Paintable in any colour. 3D model „Aston Martin DB5" by AngryBearr (Sketchfab), CC BY 4.0.
 - `2026-12-13 18:51` Neues Auto **Rhy Pony**, ein **gelbes Cabrio** der Sechziger mit offenem Verdeck und Sitzbank: ein gemütlicher V8 vorn, 185 km/h, vier Gänge, Trommelbremsen. Ab Werk sonnengelb, lackierbar in jeder Farbe. 3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0.

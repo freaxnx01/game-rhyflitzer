@@ -39,6 +39,14 @@ const scaled = (cam) => ({ ...cam, camDist: cam.camDist * CAM_SCALE, camH: cam.c
 export const JET_CAMS = Object.fromEntries(Object.entries(PLANE_CAMS).map(([k, cam]) => [k, scaled(cam)]));
 export const JET_SIDE = { ...PLANE_SIDE, off: PLANE_SIDE.off * CAM_SCALE, up: PLANE_SIDE.up * CAM_SCALE, aimUp: PLANE_SIDE.aimUp * CAM_SCALE };
 
+// #1994: the flying twin's gear -- up above 15 m AGL, down below 10 m, holding its state in between (hysteresis, so a
+// low pass under 15 m does not flicker the gear). On the ground it is always down.
+export const GEAR = { up: 15, down: 10 };
+export function gearDown(wasDown, ground, agl, cfg = GEAR) {
+  if (ground) return true;
+  return wasDown ? agl <= cfg.up : agl < cfg.down;
+}
+
 // what PLANE.kind picks: the flight config, the stand a fresh aircraft starts on, the camera configs, the side view and
 // the pilot's eye. `board` is where E boards it from -- the Cub has none, it is boarded at its own stand.
 export const FLYERS = {
