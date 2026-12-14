@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 14:23` Im **Debug-Modus** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) zeigt das Höhenlabel der Schweizer Gebäude jetzt das **Baujahr** aus dem Gebäuderegister, z.B. `12.3 m dsm · 1967` oder `· vor 1919`.
+  - en: In **debug mode** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) the height label of Swiss buildings now shows the **build year** from the federal building register, e.g. `12.3 m dsm · 1967` or `· vor 1919`.
 - `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
   - en: At the **Sisseln** village entrance and exit two **LCD info boards** by the Hauptstrasse now greet you, with the date and time and notes from the Gemeinde.
 - `2026-12-13 23:33` Die **Venom** zieht in der Luft ihr **Fahrwerk** ein und fährt es zur Landung wieder aus.
