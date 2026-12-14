@@ -13,7 +13,7 @@ export const PORTAL = Object.freeze({
   join: 1,          // m: openings closer than this are one opening
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
-  faceReach: 40,    // m: a face further in than this means the tube stands in the open
+  faceReach: 45,    // m: a face further in than this means the tube stands in the open
   buried: 1,        // m of terrain over the crown at the mouth from which there is no portal at all
   toeReach: 12,     // m in front of the mouth the cutting may start at the earliest
   toeStep: 0.3,     // m: terrain this close to the floor counts as level

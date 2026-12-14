@@ -56,16 +56,28 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
   assert.equal(holding([56, 1]).cls, 'buried');
 });
 
-// #2043: faceReach 16 -> 40 turns the footpath tube (55) whose cover only starts around d = 39.5 into a hill portal too, one
-// more than before and one less open; no other portal's cover reaches that far within the raised limit.
-test('portalsJson_hasSixHillThreeBuriedAndNineOpenRoadPortals', () => {
+// #2043: faceReach 16 -> 45 turns both ends of the footpath tube 55 into hill portals (cover from d = 39.5 at 55/0 and d = 41 at
+// 55/1); the next open road portal's cover (54/1) only starts around d = 61, so nothing else flips.
+test('portalsJson_hasSevenHillThreeBuriedAndEightOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 6, buried: 3, open: 9 });
+  assert.deepEqual(counts, { hill: 7, buried: 3, open: 8 });
+});
+
+// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (32 west, 33 east) sit in the hill; the ends that are open
+// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 44 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
+// starts within faceReach.
+test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
+  for (const end of [[55, 0], [55, 1]]) assert.equal(holding(end).cls, 'hill', `footpath end ${end} is ${holding(end).cls}`);
+  const open = [[[9, 0], [10, 0]], [[68, 0]], [[53, 0]], [[53, 1]], [[54, 0]], [[54, 1]], [[56, 0]], [[57, 0], [58, 1]],
+    [[68, 1], [69, 0]]];
+  for (const ends of open) assert.equal(holding(...ends).cls, 'open', `${JSON.stringify(ends)} is ${holding(...ends).cls}`);
+  assert.equal(holding([9, 0], [10, 0]).id, 7);
+  assert.equal(holding([68, 0]).id, 44);
 });
 
 // Whether the ground over `portal`'s openings covers its crown (faceCover) and holds for faceHold, starting at some depth no
-// more than 20 m in -- the same rule faceAt bakes the face from, just capped short of the raised faceReach (40 m).
+// more than 20 m in -- the same rule faceAt bakes the face from, just capped short of the raised faceReach (45 m).
 function coversWithinTwentyMetres(portal) {
   const [lo, hi] = [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
   const covered = (d) => {

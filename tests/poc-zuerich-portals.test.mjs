@@ -19,9 +19,9 @@ const tube = (id, z, over = {}) => ({ id, kind: 'road', name: 'A', cls: '4m Stra
 const CROWN = 10 + CEILING.road;
 
 test('PORTAL_matchesTheSpec', () => {
-  // #2043: faceReach raised 16 -> 40 so a footpath tube whose cover only starts further in (Ulmberg East, portal 33, around
-  // d = 40) becomes a hill portal too, instead of standing in the open as a free-floating lining box
-  assert.deepEqual(PORTAL, { pier: 1.2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 40, buried: 1,
+  // #2043: faceReach raised 16 -> 45 so the footpath tube whose cover only starts further in (portal 32 at d = 39.5, portal 33
+  // at d = 41, beside the Ulmberg portals) gets hill portals at both ends, instead of standing in the open as a free lining box
+  assert.deepEqual(PORTAL, { pier: 1.2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 45, buried: 1,
     toeReach: 12, toeStep: 0.3, flare: 0.5, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
 });
 
