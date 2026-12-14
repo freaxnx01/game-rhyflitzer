@@ -805,14 +805,14 @@ function railEmbankH(x, z) {
 }
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
-// #1265: what a yielding road blends to: the drawn ground (a 1 m patch or the 4 m fit, fitCutRoads included), else the mesh with fitCutRoads -- the ground
+// #1265: what a yielding road blends to: the drawn ground (a 1 m patch, or the 4 m fit only where fitCutRoads reaches it, #1274/#1290), else the mesh with fitCutRoads -- the ground
 // the fit cells start from at weight 0
 function yieldBaseH(x, z) {
   const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
   if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
     const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
     if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
-    const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // the drawn 4 m fit: fitCutRoads read exactly stood up to 0.3 m under its lattice in a cut (Hintere Dorfstrasse, Kaisten)
+    const q = FIT_CELLS.get(key); if (q && fitCutRoads(x, z, meshH(x, z))) return patchH(q, FIT_N, fx - i, fz - j);   // #1274: only where fitCutRoads reaches (a cut, a ramp) -- the drawn 4 m fit there: fitCutRoads read exactly stood up to 0.3 m under its lattice (Hintere Dorfstrasse); elsewhere the yield goes to the ground before the fit (#1247), else grass stood up to 0.56 m over 38 roads map-wide
   }
   const m = meshH(x, z); return m + fitCutRoads(x, z, m);
 }
