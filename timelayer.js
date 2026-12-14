@@ -30,3 +30,8 @@ export function eraLockedBy(mode, state) {
   if (mode !== 'tutorial') return null;
   return state === 'armed' || state === 'racing' ? 'tutorial' : null;
 }
+// #1968: the 1952 mode drives a period car. Entering remembers the car in use and picks the Ente; leaving gives that car
+// back, but only while the player is still in the Ente -- a car they picked in 1952 themselves stays.
+export const ERA_CAR = 'duck';
+export function eraCarIn(current) { return current.id === ERA_CAR ? null : { pick: ERA_CAR, remember: { ...current } }; }
+export function eraCarOut(currentId, remembered) { return remembered && currentId === ERA_CAR ? { ...remembered } : null; }
