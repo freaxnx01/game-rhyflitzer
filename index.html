@@ -601,6 +601,9 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #carsel.cs-gallery-on{background:rgba(10,8,20,.72)}#carsel.cs-gallery-on #csstage,#carsel.cs-gallery-on .cs-info{display:none}
 .cs-gallery{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-content:start;gap:12px;padding:4px 8px 4px 4px}.cs-gallery[hidden]{display:none}
 .cs-thumb{display:flex;flex-direction:column;gap:2px;padding:0 0 8px;cursor:pointer;text-align:left;font:inherit;color:var(--cream);background:linear-gradient(#3a404b,#23272f);border:4px solid;border-color:#8d96a3 var(--ink) var(--ink) #8d96a3;box-shadow:4px 4px 0 var(--ink)}
+.cs-thumb{position:relative}   /* #2051: the NEW badge sits in the tile's top right corner */
+.cs-new{position:absolute;top:6px;right:6px;padding:1px 6px;font-size:12px;font-weight:700;letter-spacing:1px;color:var(--ink);background:var(--sun);border:2px solid var(--ink)}
+.btn[data-new]::after{content:attr(data-new);margin-left:6px;padding:0 4px;font-size:.6em;font-weight:700;vertical-align:middle;color:var(--ink);background:var(--sun)}
 .cs-thumb img{display:block;width:100%;height:auto;aspect-ratio:16/10;background:#4a515e}.cs-thumb.failed img{opacity:.35}
 .cs-tname{padding:4px 10px 0;font-size:20px;font-weight:800;font-style:italic;text-transform:uppercase;line-height:1.05;color:var(--sun)}
 .cs-tclass{padding:0 10px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--steel-l)}
