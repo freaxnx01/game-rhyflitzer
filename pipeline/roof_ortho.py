@@ -91,6 +91,8 @@ def roof_colour(ring_lv95, mos: Mosaic) -> str | None:
 def apply(world: dict, frame, rect, cache: Path) -> int:
     """Set `rc` on every ringed building without one, from the SWISSIMAGE median; returns how many."""
     todo = [b for b in world.get("buildings", []) if b.get("ring") and not b.get("rc")]
+    if not todo:
+        return 0                                    # nothing to colour: no SWISSIMAGE download at all
     log(f"roof colours: sampling SWISSIMAGE for {len(todo)} of {len(world.get('buildings', []))} buildings")
     try:
         mos = mosaic(fetch_tiles(frame_mod.lonlat_bbox(rect), cache), rect)

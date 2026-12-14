@@ -30,6 +30,12 @@ def no_race(mp):
     mp.setattr(region.race, "build", lambda *a: None)
 
 
+@pytest.fixture(autouse=True)
+def no_swiss_tiles(monkeypatch):
+    """#1338: no test in this file reaches the network -- the SWISSIMAGE roof colours download through it."""
+    monkeypatch.setattr(region.terrain, "swiss_tiles", lambda *a, **k: [])
+
+
 def build_synth(tmp_path_factory, name, with_race: bool):
     tmp = tmp_path_factory.mktemp(name)
     mp = pytest.MonkeyPatch()
@@ -285,3 +291,21 @@ def test_osm_world_cli_keeps_every_building(monkeypatch, flag):
 def test_pipeline_version_is_2():
     """#1620: the 30 m rule was dropped, so every frame gets a new world id."""
     assert region.PIPELINE_VERSION == "2"
+
+
+def test_build_world_calls_roof_ortho_with_the_frame(tmp_path, monkeypatch):
+    """#1338: the SWISSIMAGE roof colours are sampled once per build, with the frame, the rect and the cache."""
+    monkeypatch.setattr(region.terrain, "sample", lambda b, o, s, c, d: flat_terrain(b, o, s, 0.0, c, d))
+    no_race(monkeypatch)
+    calls = []
+    monkeypatch.setattr(region.roof_ortho, "apply", lambda w, fr, rect, cache: calls.append((fr.e0, rect, cache)) or 0)
+    region.build_world(synth_osm.RECT, tmp_path / "out", pbf=synth_osm.write(tmp_path / "synth.osm"),
+                       cache=tmp_path / "cache", dsm=False)
+    assert len(calls) == 1
+    assert calls[0][0] == region.geo.Frame(*F.origin(region.frame_mod.snap(*synth_osm.RECT))).e0
+    assert calls[0][1] == region.frame_mod.snap(*synth_osm.RECT) and calls[0][2] == tmp_path / "cache"
+
+
+def test_swissimage_cache_is_pruned():
+    """#1338: the SWISSIMAGE tiles live in their own cache directory, pruned like the other tile caches."""
+    assert "swissimage" in region.TILE_CACHES
