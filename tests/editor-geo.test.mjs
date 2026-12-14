@@ -2,7 +2,7 @@
 // move/resize, ?bbox=, rectangle inside the Switzerland outline. Pure module, node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRID, MIN_SIDE, MAX_SIDE, DEFAULT_RECT, HANDLE_MIN_PX, handlesFit, centreRectAt, rectAround, wgsToLv95, lv95ToWgs, snapRect, clampRect, moveRect, resizeRect, sizeKm, centre, corners, parseBbox, formatBbox, rectInside, fixedCornerAfterResize } from '../editor/geo.js';
+import { GRID, MIN_SIDE, MAX_SIDE, DEFAULT_RECT, HANDLE_MIN_PX, handlesFit, centreRectAt, rectAround, wgsToLv95, lv95ToWgs, snapRect, clampRect, moveRect, resizeRect, sizeKm, centre, corners, parseBbox, formatBbox, rectInside, fixedCornerAfterResize, ringToLatLngs } from '../editor/geo.js';
 
 const EHR = [2667000, 1259750, 2669000, 1261750];   // 2 x 2 km around Ehrendingen, LV95 (the #166 test frame)
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
@@ -102,4 +102,10 @@ test('rectAround keeps the size, centres on the point, sits on the grid', () => 
   assert.deepEqual(rectAround([2641072.5, 1266924.5], [2667000, 1259750, 2669000, 1261750]), [2640000, 1266000, 2642000, 1268000]);
   const r = rectAround([2641072, 1266924], [0, 0, 4000, 3000]); assert.deepEqual([r[2] - r[0], r[3] - r[1]], [4000, 3000]);
   assert.ok(r.every((v) => v % GRID === 0));
+});
+
+test('ringToLatLngs_gameCoords_matchLv95ToWgs (#1340)', () => {
+  const origin = { E: 2660000, N: 1260000 };
+  assert.deepEqual(ringToLatLngs([[10, -20]], origin), [lv95ToWgs(2660010, 1260020)]);
+  assert.deepEqual(ringToLatLngs([], origin), []);
 });
