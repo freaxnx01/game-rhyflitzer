@@ -31,9 +31,17 @@ def open_page(p, server, block_world=False, query="", **page_opts):
     return b, page
 
 
+def year_text(b):
+    """#1970: the GWR build year of a Swiss building, mirroring debug.js yearText."""
+    if isinstance(b.get("gy"), int):
+        return f"{b['gy']}-{b['gyMax']}" if isinstance(b.get("gyMax"), int) else str(b["gy"])
+    return b.get("gp") or ""
+
+
 def height_text(b):
     ridge = f" +{b['rh']:.1f}" if isinstance(b.get("rh"), (int, float)) else ""
-    return f"{b['h']:.1f} m{ridge} {b.get('hsrc') or 'osm'}"
+    year = year_text(b)
+    return f"{b['h']:.1f} m{ridge} {b.get('hsrc') or 'osm'}" + (f" · {year}" if year else "")
 
 
 def snap_chase_camera(page):
