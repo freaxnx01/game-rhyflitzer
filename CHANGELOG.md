@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 21:44` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
+  - en: In the **region editor** you can now click **your own house** on the map once the world is built and give it your colours: **facade**, **shutters**, **window frames** and **garage door**, the colour optionally picked from a **photo** with the eyedropper. The colours travel in the link and stay on your device otherwise — the photo never leaves it.
 - `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
   - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
 - `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.

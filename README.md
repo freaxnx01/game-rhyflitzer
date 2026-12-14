@@ -111,6 +111,10 @@ Das Spiel und der Region-Editor (`editor/`) zählen Besuche mit **Umami**, selbs
 
 The game and the region editor (`editor/`) count visits with **Umami**, self-hosted on a server in **Germany** (`stats.freaxnx01.ch`). No cookies are set and no personal data is stored. In the **game** it counts: the chosen vehicle and changes of it, the started game mode and its end (time rounded to 5 seconds), how you get around (car, on foot, helicopter, steam loco, hideout, building), which Hübel rings and rooms you visit (each once per page load, never a position), jump targets (a destination that is a street address with a house number is counted only as „address“), the language, for a world built in the editor the names of its Gemeinden (never the world id), plus region, device type and referrer (campaign tags `utm_*`). In the **editor**: the names of the frame's Gemeinden, its size and the position of its centre rounded to about 5 km, never the exact coordinates and never the world id. Neither the game nor the editor sends the address with its query part (`?world=`, `?bbox=`). The IP address is not stored, only used briefly to determine country and region. Browsers with „Do Not Track“ are not counted. If the script is blocked, everything runs unchanged.
 
+**Mein Haus (#1340).** Die Farben, die Du im Editor für Dein eigenes Haus wählst (Fassade, Fensterläden, Fensterrahmen, Garagentor), stehen nur im Link (`my=`) und in der Erinnerung Deines Geräts (`localStorage mm.my.<Welt-ID>`) — sie gehen nie an den Bauservice und nie an Umami. Das Foto für die Pipette wird nur lokal in ein Canvas gezeichnet und nie hochgeladen oder gespeichert.
+
+**My house (#1340).** The colours you pick in the editor for your own house (facade, shutters, window frames, garage door) live only in the link (`my=`) and in this device's memory (`localStorage mm.my.<world id>`) — they never reach the build service and never Umami. The photo for the eyedropper is drawn into a canvas locally and is never uploaded or stored.
+
 ## License
 
 - **Code**: [MIT](LICENSE.md)
