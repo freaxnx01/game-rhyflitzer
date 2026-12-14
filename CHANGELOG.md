@@ -36,6 +36,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-14 20:40` In **Mumpf** klettert der **Fischingerbach** nicht mehr den **Eisenbahndamm** unter der A3-Brücke hinauf, und die **Sissle** bei Sisseln fliesst unter ihrer Eisenbahnbrücke durch statt über einen Hügel.
+  - en: In **Mumpf** the Fischingerbach no longer climbs the **railway embankment** under the A3 bridge, and the **Sissle** at Sisseln flows under its railway bridge instead of over a hump.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
