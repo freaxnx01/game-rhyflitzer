@@ -7,6 +7,7 @@
 // nearly as quick as the Rhy Hyper, with the least grip of the three sport cars, tail-happy.
 export const WEDGE = {
   type: 'sport',   // #493: the gallery's type chip
+  since: '2026-12-13',   // #2051: the NEW label shows until 30 days after this date
   model: 'gltf', gltf: { id: 'wedge', url: './assets/wedge.glb', fallback: 'compact' }, scale: 1.0, paint: true, defaultPaint: 'swiss',
   wheels: [[1.25, 0.793], [-1.25, 0.795]], wheelR: 0.286,   // the model's own wheel nodes: x ±1.25, |z| 0.792/0.794 front, 0.795 rear, r 0.286
   drive: { top: 80.6, topNitro: 102, accel: 18.5, accelNitro: 36, brake: 28, reverse: 8, reverseMax: 14, grip: 8.75, gripHandbrake: 1.1, steerRate: 2.5, airSteer: 0.4 },

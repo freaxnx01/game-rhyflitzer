@@ -6,6 +6,7 @@
 // 1.2 t; 2.69 m wheelbase; drum brakes and bias-ply tyres: less brake and grip than the Estate, a little tail-happy; left-hand drive.
 export const PONY = {
   type: 'sport',   // #493: the gallery's type chip
+  since: '2026-12-13',   // #2051: the NEW label shows until 30 days after this date
   model: 'gltf', gltf: { id: 'pony', url: './assets/pony.glb', fallback: 'compact' }, scale: 1.0, paint: true, defaultPaint: 'sunflower',
   wheels: [[1.351, 0.602], [-1.351, 0.602]], wheelR: 0.306,   // the model's own wheel nodes: x ±1.351, |z| 0.602, r 0.306
   drive: { top: 51.4, topNitro: 75, accel: 13, accelNitro: 28, brake: 18, reverse: 7, reverseMax: 11, grip: 8, gripHandbrake: 1.5, steerRate: 2.4, airSteer: 0.4 },

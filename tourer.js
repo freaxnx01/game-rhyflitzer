@@ -6,6 +6,7 @@
 // 1.465 t; a long, calm GT that carries its speed rather than darting about; 2.54 m wheelbase; right-hand drive.
 export const TOURER = {
   type: 'sport',   // #493: the gallery's type chip
+  since: '2026-12-14',   // #2051: the NEW label shows until 30 days after this date (merge date of 3116a2c)
   model: 'gltf', gltf: { id: 'tourer', url: './assets/tourer.glb', fallback: 'compact' }, scale: 1.0, paint: true, defaultPaint: 'birch',
   wheels: [[1.27, 0.712], [-1.27, 0.712]], wheelR: 0.35,   // the model's own wheel nodes: x ±1.27, |z| 0.712, r 0.35
   drive: { top: 64.7, topNitro: 90, accel: 15, accelNitro: 32, brake: 25, reverse: 8, reverseMax: 13, grip: 9, gripHandbrake: 1.4, steerRate: 2.6, airSteer: 0.4 },
