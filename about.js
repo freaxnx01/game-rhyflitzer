@@ -18,6 +18,7 @@ export const ABOUT_LINKS = Object.freeze({
   buildings: 'https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta',   // #1723
   boundaries: 'https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d',   // #1723
   pixelkarte: 'https://www.swisstopo.admin.ch/en/national-map-swissmapraster',   // #1723
+  swissimage: 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10',   // #1338: the aerial photo on the ground and the roof colours of a generated world
   geofabrik: 'https://download.geofabrik.de/europe/switzerland.html',   // #1723
   srf3: 'https://www.srf.ch/radio-srf-3',   // #1723
   argovia: 'https://www.argovia.ch/',   // #1723

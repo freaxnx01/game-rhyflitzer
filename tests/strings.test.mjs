@@ -250,6 +250,12 @@ test('aboutAgis names the canton and the attribution duty in both languages (#50
   assert.match(STRINGS.de.aboutAgis, /Kanton Aargau/); assert.match(STRINGS.de.aboutAgis, /Quellenangabe/);
 });
 
+test('aboutSwissimage credits swisstopo for the generated worlds in both languages (#1338)', () => {
+  for (const lang of ['en', 'de']) assert.match(STRINGS[lang].aboutSwissimage, /SWISSIMAGE © swisstopo/, lang);
+  assert.match(STRINGS.en.aboutSwissimage, /generated worlds/);
+  assert.match(STRINGS.de.aboutSwissimage, /generierten Welten/);
+});
+
 test('tutorial texts exist in both languages, name the input and address the player as Du (#534)', () => {
   assert.equal(translate('en', 'tutStepDrive', 'WASD'), 'Drive off with WASD: speed up to 20 km/h and steer a little');
   assert.equal(translate('de', 'tutStepDrive', 'WASD'), 'Fahr los mit WASD: gib Gas bis 20 km/h und lenk ein wenig');
