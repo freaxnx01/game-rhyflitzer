@@ -83,6 +83,11 @@ export function parseBbox(search) {
   return r;
 }
 
+// #1340: a world.json building ring (game coordinates: x = E - origin.E, z = origin.N - N) as Leaflet [lat, lng] pairs
+export function ringToLatLngs(ring, origin) {
+  return (ring || []).map(([x, z]) => lv95ToWgs(origin.E + x, origin.N - z));
+}
+
 // --- rectangle inside the outline (GeoJSON Feature, Polygon or MultiPolygon, LV95 coordinates) ---
 
 function polygons(geojson) {
