@@ -184,24 +184,28 @@ def test_car_slides_along_holzbruecke_rails(server):
 
 @pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
 def test_nitro_and_jump_menu(server):
-    """N = nitro (unlimited, faster than gas alone); J opens the landmark list, search + Enter jumps the car onto a road there (#41)."""
+    """N = nitro (from a full tank, faster than gas alone; #657 limits it); J opens the landmark list, search + Enter jumps the car onto a road there (#41)."""
     with sync_playwright() as p:
         br = p.chromium.launch(args=ARGS); page = br.new_page(viewport={"width": 640, "height": 360})
         page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
-        page.goto(f"{server}/index.html")
+        page.goto(f"{server}/index.html?patime=02:30")   # #1705: no Postauto runs 00:37-04:59, so no bus collider depends on the CI clock
         page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=180000)
         page.wait_for_function("() => !document.querySelector('#startbtn')?.disabled", timeout=180000)   # #1745: enabled once the start car's glTF loaded
         page.click("#startbtn")
-        x, z, th = page.evaluate("() => { const c = window.__mm.car(); return [c.x, c.z, window.__mm.heading()]; }")
-        gas = page.evaluate(f"() => window.__mm.sim({x}, {z}, {th}, 0, 4)")["speed"]
-        nitro = page.evaluate(f"() => window.__mm.sim({x}, {z}, {th}, 0, 4, ['KeyW', 'KeyN'])")["speed"]
+        m = page.evaluate("""() => { const mm = window.__mm, c = mm.car(), th = mm.heading();
+            mm.setNitroLevel(1); const gas = mm.sim(c.x, c.z, th, 0, 4).speed;
+            mm.setNitroLevel(1); const tank = mm.nitroTank(), dmg = mm.damage();
+            const nitro = mm.sim(c.x, c.z, th, 0, 4, ['KeyW', 'KeyN']);
+            return { gas, nitro: nitro.speed, end: [nitro.x, nitro.z], tank, wrecked: dmg.wrecked, dmg: dmg.dmg }; }""")   # #1705: one synchronous call, so no live frame runs between the two runs
         page.keyboard.press("KeyJ")
         places = page.evaluate("() => [...document.querySelectorAll('#jump li')].map(li => li.textContent)")
         page.keyboard.type("Bahnhof Sisseln")
         page.keyboard.press("Enter")
         after = page.evaluate("() => ({ car: window.__mm.car(), open: !document.querySelector('#jump').hidden, road: window.__mm.roadDist() })")
         br.close()
-    assert nitro > gas * 1.3, (gas, nitro)
+    assert m["tank"]["level"] == 1 and not m["tank"]["locked"], m   # #1705: the nitro run starts on a full tank
+    assert not m["wrecked"], m
+    assert m["nitro"] > m["gas"] * 1.3, m
     assert any("Bad Säckingen" in t for t in places) and any("Bahnhof Stein-Säckingen" in t for t in places)
     assert not after["open"]
     assert after["road"] < 0                                          # on the driving surface
