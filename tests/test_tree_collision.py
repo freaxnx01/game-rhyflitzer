@@ -22,12 +22,13 @@ ISOLATED_JS = """(n) => {
   return out;
 }"""
 
-# first tree with 25 m of open ground to its west: pushAt finds nothing on the approach line
+# first tree with 25 m of open, step-free ground to its west: pushAt finds nothing on the approach line and the ground
+# never steps 0.5 m (#1223: a cliff lip lets the car fly over the crown)
 APPROACH_JS = """(rc) => {
   for (const [x, z, h] of window.__TREES) {
-    const rt = window.__mm.treeTrunkR(h); let clear = true;
-    for (let px = x - 25; px <= x - rc - rt - 0.3 && clear; px += 1) { const d = window.__mm.pushAt(px, z); clear = Math.hypot(d.dx, d.dz) < 0.01; }
-    if (clear) return [x, z, h, rt];
+    const rt = window.__mm.treeTrunkR(h); let clear = true; let ground = window.__mm.probe(x - 25, z).terrain;
+    for (let px = x - 25; px <= x - rc - rt - 0.3 && clear; px += 1) { const d = window.__mm.pushAt(px, z), g = window.__mm.probe(px, z).terrain; clear = Math.hypot(d.dx, d.dz) < 0.01 && Math.abs(g - ground) < 0.5; ground = g; }
+    if (clear && Math.abs(window.__mm.probe(x, z).terrain - ground) < 0.5) return [x, z, h, rt];
   }
   return null;
 }"""
@@ -64,6 +65,27 @@ def open_world(p, server):
 
 def car_radius(page):
     return page.evaluate("() => { const v = window.__mm.vehicle(); return v.collision.r * v.scale; }")
+
+
+# #1223: a tree on a cliff lip (ground drops 20 m at the trunk) is skipped; the next tree on flat ground is picked
+CLIFF_STUB_JS = """() => {
+  window.__TREES = [[0, 0, 7], [100, 0, 7]];
+  window.__mm = {
+    treeTrunkR: (h) => 0.06 * h,
+    pushAt: () => ({ dx: 0, dz: 0 }),
+    probe: (x) => ({ terrain: x >= 0 && x < 50 ? 80 : 100 }),
+  };
+}"""
+
+
+def test_approachProbe_treeBehindACliff_isSkipped():
+    """#1223: the approach probe never picks a tree the car would fly over: the ground may not step 0.5 m or more."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS); page = b.new_page()
+        page.evaluate(CLIFF_STUB_JS)
+        tree = page.evaluate(APPROACH_JS, 1.3)
+        b.close()
+    assert tree is not None and tree[0] == 100, tree
 
 
 @needs_world
