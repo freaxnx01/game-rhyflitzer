@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NEW_DAYS, NEW_MODES, seenFrom, markSeen, isNew, dayKey, validSince } from '../newlabel.js';
+import { BOXER } from '../boxer.js';
+import { WEDGE } from '../wedge.js';
+import { PONY } from '../pony.js';
 const none = seenFrom(null);
 
 test('isNew_UnseenAndWithin30Days_IsTrue', () => {
@@ -32,4 +35,10 @@ test('NEW_MODES_AllValid_AndDayKeyIsLocalDate', () => {
   assert.equal(NEW_DAYS, 30);
   for (const since of Object.values(NEW_MODES)) assert.equal(validSince(since), true);
   assert.equal(dayKey(new Date(2026, 11, 3)), '2026-12-03');
+});
+test('Vehicles_BoxerWedgePony_CarrySince2026_12_13', () => {
+  for (const v of [BOXER, WEDGE, PONY]) {
+    assert.equal(v.since, '2026-12-13');
+    assert.equal(validSince(v.since), true);
+  }
 });

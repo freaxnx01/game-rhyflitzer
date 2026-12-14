@@ -9,6 +9,7 @@
 // flicks. The engine note is the boxer rumble: strong half orders, a dark idle filter, a lower horn than the i20's.
 export const BOXER = {
   type: 'sport',   // #493: the gallery's type chip
+  since: '2026-12-13',   // #2051: the NEW label shows until 30 days after this date
   model: 'gltf', gltf: { id: 'boxer', url: './assets/boxer.glb', fallback: 'compact' }, scale: 1.0, paint: false,
   wheels: [[1.262, 0.721], [-1.263, 0.721]], wheelR: 0.338,   // the model's own wheel nodes: x 1.262 / -1.263, |z| 0.721, r 0.338
   drive: { top: 69.4, topNitro: 95, accel: 17, accelNitro: 36, brake: 25, reverse: 8, reverseMax: 14, grip: 11, gripHandbrake: 1.8, steerRate: 2.7, airSteer: 0.4 },
