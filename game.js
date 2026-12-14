@@ -816,6 +816,22 @@ function yieldBaseH(x, z) {
   }
   const m = meshH(x, z); return m + fitCutRoads(x, z, m);
 }
+// #1270: the ground's own vertices in a box -- the 1 m cut and 4 m fit patches' lattice points; a coarse cell has none
+function groundNodes(x0, z0, x1, z1) {
+  const G = TGRID, out = [];
+  const i0 = Math.max(0, Math.floor((x0 - G.x0) / G.dx)), i1 = Math.min(G.nx - 1, Math.floor((x1 - G.x0) / G.dx));
+  const j0 = Math.max(0, Math.floor((z0 - G.z0) / G.dz)), j1 = Math.min(G.nz - 1, Math.floor((z1 - G.z0) / G.dz));
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const key = i + ',' + j, n = CUT_CELLS.has(key) ? CUT_N : FIT_CELLS.has(key) ? FIT_N : 0;
+    if (!n) continue;
+    const bx = G.x0 + i * G.dx, bz = G.z0 + j * G.dz, sx = G.dx / n, sz = G.dz / n;
+    for (let b = 0; b <= n; b++) for (let k = 0; k <= n; k++) {
+      const x = bx + k * sx, z = bz + b * sz;
+      if (x >= x0 && x <= x1 && z >= z0 && z <= z1) out.push([x, z]);
+    }
+  }
+  return out;
+}
 // #1272: swissTLM3D measures a paired road deck (DECK_TWINS) above the road profile that leaves it (the A3 over the Zürcherstrasse: deck end 25.7 m,
 // the carriageway's profile 23.6 m there), and pinning the deck to the bank road bent each end down 2-3 m. A deck end standing
 // more than DECK_LIFT.min over its bank roads keeps its measured height (lift); each bank road's profile ramps from it
@@ -1208,7 +1224,7 @@ function ribbonGeo(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip 
   // edge heights; on terrain, #290: lift both ends of a quad by the most the ground rises over its drawn triangles anywhere
   // across and along it (a fold between the edges, or the quad's own twist), so the strip stays on top
   const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
-  if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
+  if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist, groundNodes); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }   // #1270: with the ground's own patch vertices
   let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
   const pos = [], uv = [], nrm = []; for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.userData.surf = { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }; if (lim) g.userData.drawn = { l: left, r: right, hl, hr }; return g;

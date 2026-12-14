@@ -65,6 +65,20 @@ def test_grid_border_vertex_reads_the_patch(page):
         assert green is None or road is None or green - road <= 0.01, (pt, green, road)
 
 
+# #1270 group B: profiled roads over 1 m patches where profileWeight is 0 (Bahndammstrasse; A3 carriageway near Stein)
+FINE_SPOTS = [[-867.0776, 1236.3292], [-4015.5577, 490.8682]]
+
+
+def test_strip_stays_over_fine_ground_bumps(page):
+    """A 1 m patch bump between the lift's sample points must lift the road strip with it."""
+    for x, z in FINE_SPOTS:
+        for dx in (-0.5, -0.25, 0, 0.25, 0.5):
+            for dz in (-0.5, -0.25, 0, 0.25, 0.5):
+                hits = page.evaluate("([x, z]) => window.__mm.rayHits(x, z)", [x + dx, z + dz])
+                green, road = highest_ray(hits, GREEN), highest_ray(hits, ROAD)
+                assert green is None or road is None or green - road <= 0.01, ((x + dx, z + dz), green, road)
+
+
 def diff_known(spots, known, r=NEAR):
     close = lambda a, b: ((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** 0.5 <= r
     return [s for s in spots if not any(close(s, k) for k in known)], [k for k in known if not any(close(s, k) for s in spots)]

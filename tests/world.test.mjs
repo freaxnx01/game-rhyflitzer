@@ -1638,6 +1638,27 @@ test('ribbonLift leaves a strip on a plane alone', () => {
   assert.ok(Math.max(...up) < 1e-9, `up ${[...up]}`);
 });
 
+// #1270: a 5 cm bump narrower than every sample point (pre-scan at x 4/3, 8/3; lattice at whole x, z every 0.5)
+const bump = ([x, z]) => Math.max(0, 0.05 - Math.hypot(x - 1.3, z - 0.7));
+
+test('ribbonLift without nodes misses a bump between its sample points', () => {
+  const up = ribbonLift(QL, QR, [0, 0], [0, 0], bump);
+  assert.equal(up[0], 0);
+});
+test('ribbonLift lifts a strip over a ground vertex inside the quad', () => {
+  const up = ribbonLift(QL, QR, [0, 0], [0, 0], bump, 0.5, 1, null, () => [[1.3, 0.7]]);
+  assert.ok(up[0] >= 0.05 - 1e-9 && up[1] >= 0.05 - 1e-9, `up ${[...up]}`);
+});
+test('ribbonLift ignores a ground vertex outside the quad', () => {
+  const far = ([x, z]) => Math.max(0, 0.05 - Math.hypot(x - 10, z));
+  const up = ribbonLift(QL, QR, [0, 0], [0, 0], far, 0.5, 1, null, () => [[10, 0]]);
+  assert.equal(up[0], 0);
+});
+test('ribbonLift asks nodes for the quad\'s bounding box', () => {
+  const boxes = []; ribbonLift(QL, QR, [0, 0], [0, 0], () => 0, 0.5, 1, null, (...b) => { boxes.push(b); return []; });
+  assert.deepEqual(boxes, [[0, -2, 4, 2]]);
+});
+
 // #290: a strip one 4 m segment long along +x, hw 2, twisted: corners A (left 0) 0, B (right 0) 1, C (right 1) 0, D (left 1) 1
 const TWIST = { pts: [[0, 0], [4, 0]], hw: 2, hl: [0, 1], hr: [1, 0] };
 

@@ -1486,8 +1486,10 @@ export function trisHeightAt(tris, x, z) {
 // The region has ~140 000 quads, and reading the ground costs most of the time: where the ground is planar under a
 // quad the drawn triangles lie in that same plane and the lattice finds nothing anywhere, so six points inside the quad go
 // first and the lattice only runs where they show the ground bending over the strip at all (PROBE, 0.1 mm).
+// #1270: nodes(x0, z0, x1, z1), when given, returns the ground's own vertices in the quad's bounding box; the ones inside
+// the quad's drawn triangles join the six pre-scan points, so a 1 m patch bump between the lattice's samples is caught too.
 const PROBE = 1e-4;
-export function ribbonLift(left, right, hl, hr, hAt, across = 0.5, along = 1, dist = null) {
+export function ribbonLift(left, right, hl, hr, hAt, across = 0.5, along = 1, dist = null, nodes = null) {
   const n = left.length, up = new Float64Array(n), tris = new Float64Array(18), at = [0, 0];
   for (let i = 0; i < n - 1; i++) {
     const axl = left[i][0], azl = left[i][1], axr = right[i][0], azr = right[i][1], dxl = left[i + 1][0], dzl = left[i + 1][1], cxr = right[i + 1][0], czr = right[i + 1][1];
@@ -1506,6 +1508,17 @@ export function ribbonLift(left, right, hl, hr, hAt, across = 0.5, along = 1, di
       return e;
     };
     let e = scan(4, 3, true);
+    if (nodes) {
+      // the ground's own vertices inside the quad; a node's station is read from its place along the quad's centre line
+      const mx0 = (axl + axr) / 2, mz0 = (azl + azr) / 2, ex = (dxl + cxr) / 2 - mx0, ez = (dzl + czr) / 2 - mz0, L2 = ex * ex + ez * ez;
+      for (const [x, z] of nodes(Math.min(axl, axr, dxl, cxr), Math.min(azl, azr, dzl, czr), Math.max(axl, axr, dxl, cxr), Math.max(azl, azr, dzl, czr))) {
+        const drawn = trisHeightAt(tris, x, z);
+        if (drawn === -Infinity) continue;
+        at[0] = x; at[1] = z;
+        const v = L2 ? Math.max(0, Math.min(1, ((x - mx0) * ex + (z - mz0) * ez) / L2)) : 0;
+        e = Math.max(e, hAt(at, dist ? dist[i] + (dist[i + 1] - dist[i]) * v : undefined) - drawn);
+      }
+    }
     if (e > PROBE) e = Math.max(e, scan(Math.max(1, Math.ceil(wide / across)), Math.max(1, Math.ceil(long / along)), false));
     up[i] = Math.max(up[i], e); up[i + 1] = Math.max(up[i + 1], e);
   }
