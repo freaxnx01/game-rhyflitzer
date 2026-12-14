@@ -64,7 +64,7 @@ test('§ records from the pause menu (stopping a running one), but not from behi
 });
 
 test('nextFocus wraps both ways and starts at the first button from anywhere else', () => {
-  assert.deepEqual(PAUSE_BUTTONS, ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pauserestart', 'pausemenu']);   // #509: About after Change vehicle; #842: Settings after About; #535: the key bar toggle after About; #773: the style switch after Change vehicle; #801: Timetable after Style
+  assert.deepEqual(PAUSE_BUTTONS, ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausestudio', 'pauserestart', 'pausemenu']);   // #2074: the video studio after Settings; #509: About after Change vehicle; #842: Settings after About; #535: the key bar toggle after About; #773: the style switch after Change vehicle; #801: Timetable after Style
   assert.equal(nextFocus(PAUSE_BUTTONS, 'pauseresume', 1), 'pausevehicle');
   assert.equal(nextFocus(PAUSE_BUTTONS, 'pausemenu', 1), 'pauseresume');
   assert.equal(nextFocus(PAUSE_BUTTONS, 'pauseresume', -1), 'pausemenu');
@@ -123,7 +123,7 @@ test('Ctrl+D is the debug key in the pause menu and the abandon question too; a 
 });
 
 test('pauseButtonsFor_Cruise_HasNoRestart', () => {
-  assert.deepEqual(pauseButtonsFor('cruise'), ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausemenu']);
+  assert.deepEqual(pauseButtonsFor('cruise'), ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausestudio', 'pausemenu']);
 });
 
 test('pauseButtonsFor_RaceModes_AreTheFullMenu', () => {
@@ -142,7 +142,7 @@ test('pauseButtonsFor_FutureTour_EndsTheTourInsteadOfRestartOrMainMenu', () => {
 
 test('withLobbyButton_WithMainMenu_InsertsChangeModeBeforeIt', () => {
   assert.deepEqual(withLobbyButton(pauseButtonsFor('cruise')),
-    ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pauselobby', 'pausemenu']);
+    ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausestudio', 'pauselobby', 'pausemenu']);
   const race = withLobbyButton(PAUSE_BUTTONS);
   assert.equal(race[race.indexOf('pausemenu') - 1], 'pauselobby');
 });
