@@ -13,7 +13,7 @@ export const PORTAL = Object.freeze({
   join: 1,          // m: openings closer than this are one opening
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
-  faceReach: 16,    // m: a face further in than this means the tube stands in the open
+  faceReach: 40,    // m: a face further in than this means the tube stands in the open
   buried: 1,        // m of terrain over the crown at the mouth from which there is no portal at all
   toeReach: 12,     // m in front of the mouth the cutting may start at the earliest
   toeStep: 0.3,     // m: terrain this close to the floor counts as level
@@ -136,9 +136,15 @@ function faceAt(frame, group, lats, crown, heightAt) {
   return null;
 }
 
-/** Where the cutting starts: a metre in front of the first level ground walking out of the mouth, or the whole `toeReach`. */
-function frontAt(frame, lats, floorTop, heightAt) {
+/**
+ * Where the cutting starts: a metre in front of the first depth at which the ground is level across the ring's full width there,
+ * walking out of the mouth, or the whole `toeReach`. The ring flares out by `flare` m per metre away from the face, so the width
+ * tested grows with it -- a bank standing only outside `left`/`right` (the openings' piers) would otherwise be missed.
+ */
+function frontAt(frame, face, left, right, floorTop, heightAt) {
   for (let d = 0; d >= -PORTAL.toeReach; d -= PORTAL.step) {
+    const flare = PORTAL.flare * (face - d);
+    const lats = spread(left - flare, right + flare, PORTAL.sample);
     if (lats.every((lat) => heightAt(...toWorld(frame, d, lat)) <= floorTop + PORTAL.toeStep)) return round2(d - 1);
   }
   return -PORTAL.toeReach;
@@ -198,10 +204,9 @@ function sillLine(frame, front, from, to, heightAt) {
 
 // The cutting in front of a hill portal: where it starts, its convex ring and the lines the wing walls and the sill stand on.
 function hillShape(frame, group, lanes, openings, face, heightAt) {
-  const front = frontAt(frame, spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample),
-    Math.max(...group.map((mouth) => mouth.floor)), heightAt);
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
+  const front = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), heightAt);
   const flare = PORTAL.flare * (face - front);
   return {
     face,

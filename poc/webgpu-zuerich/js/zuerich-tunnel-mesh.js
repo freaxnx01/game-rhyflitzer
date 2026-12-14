@@ -255,6 +255,72 @@ function addTube(parts, box, tube, insideTwin, heightAt) {
 
 const placeEnd = (tube, end) => (end === 0 ? tube.line[0] : tube.line[tube.line.length - 1]);
 
+// The point of `tube`'s axis nearest (x, z): its position and the arc length it falls at.
+function footOnAxis(tube, x, z) {
+  let best = null;
+  for (let i = 1; i < tube.line.length; i++) {
+    const [ax, az] = tube.line[i - 1];
+    const [bx, bz] = tube.line[i];
+    const ex = bx - ax, ez = bz - az;
+    const span = ex * ex + ez * ez || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+    const [fx, fz] = [ax + ex * u, az + ez * u];
+    const dist = Math.hypot(x - fx, z - fz);
+    if (!best || dist < best.dist) best = { dist, x: fx, z: fz, s: tube.lengths[i - 1] + u * (tube.lengths[i] - tube.lengths[i - 1]) };
+  }
+  return best;
+}
+
+/**
+ * The ceiling quads bridging the gap between twin tubes `a` and `b` where their axes stand further apart than the sum of their
+ * half widths: each tube's own ceiling (addTube) reaches only its own `hw` around its own axis, so once they pull apart a strip
+ * between the two is left without one -- the terrain over it is single-sided and culled seen from below, so the sky shows
+ * through it (the Ulmbergtunnel, where the twins run 7 m apart from about 22 m in). Walked along `a`'s own shell samples; a
+ * sample whose foot on `b` falls outside `b`'s own shell is left alone, since `b` draws no ceiling there either.
+ */
+function addTwinCeilingGap(out, box, a, b, heightAt) {
+  const shellA = shellRun(a, heightAt);
+  let prev = null;
+  for (let i = 0; i < shellA.pts.length; i++) {
+    const [x, z] = shellA.pts[i];
+    const foot = footOnAxis(b, x, z);
+    const open = foot.dist - a.hw - b.hw > 0 && foot.s >= b.shell[0] && foot.s <= b.shell[1] && pointMeets(box, a, x, z);
+    if (!open) {
+      prev = null;
+      continue;
+    }
+    const away = foot.dist || 1;
+    const [nx, nz] = [(x - foot.x) / away, (z - foot.z) / away];
+    const edgeA = [x - nx * a.hw, z - nz * a.hw];
+    const edgeB = [foot.x + nx * b.hw, foot.z + nz * b.hw];
+    const floorB = floorAlong(b, foot.s);
+    const here = { edgeA, edgeB, topA: shellA.tops[i], topB: floorB + ceilingAt(b, floorB, heightAt(foot.x, foot.z)),
+      depth: depthAlong(a, shellA.ss[i]) };
+    if (prev) {
+      addLiningQuad(out, downward([at(prev.edgeA, prev.topA), at(prev.edgeB, prev.topB), at(here.edgeB, here.topB), at(here.edgeA, here.topA)]),
+        [here.depth, here.depth, prev.depth, prev.depth]);
+    }
+    prev = here;
+  }
+}
+
+// The unordered pairs among `tubes` that share a TLM name: TLM's own convention for a twin tube's two carriageways, the only
+// case two tubes' ceilings ever need bridging (the rule `insideTwin` already uses to drop a wall between them).
+function* twinPairs(tubes) {
+  const byName = new Map();
+  for (const tube of tubes) {
+    if (!tube.tunnel.name) continue;
+    const group = byName.get(tube.tunnel.name);
+    if (group) group.push(tube);
+    else byName.set(tube.tunnel.name, [tube]);
+  }
+  for (const group of byName.values()) {
+    for (let a = 0; a < group.length; a++) {
+      for (let b = a + 1; b < group.length; b++) yield [group[a], group[b]];
+    }
+  }
+}
+
 /** The head wall's top at a lateral offset, between the two baked samples around it. */
 function topAt(portal, lat) {
   const line = portal.top;
@@ -462,10 +528,17 @@ const NO_GROUND = () => Infinity;
  */
 export function* tunnelGeometrySteps(index, box, heightAt = NO_GROUND) {
   const parts = newParts();
+  const roadTubes = [];
   for (const tube of index.tubes) {
     if (tube.tunnel.kind !== 'road' || !tubeMeets(box, tube)) continue;
     addTube(parts, box, tube, index.insideTwin, heightAt);
+    roadTubes.push(tube);
     if (spend('point', tube.line.length)) yield;
+  }
+  for (const [a, b] of twinPairs(roadTubes)) {
+    addTwinCeilingGap(parts.walls, box, a, b, heightAt);
+    addTwinCeilingGap(parts.walls, box, b, a, heightAt);
+    if (spend('point', a.line.length)) yield;
   }
   for (const portal of index.portals) {
     if (!portalMeets(box, portal)) continue;

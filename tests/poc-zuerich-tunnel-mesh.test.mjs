@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { CEILING, MOUTH, SLAB, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 // A straight tube along x, rising 2 m over its 100 m, with a portal at each end; the box holds all of it.
 const ROAD = Object.freeze({ id: 1, kind: 'road', name: 'A', cls: '4m Strasse', w: 7, pts: [[0, 0, 10], [100, 0, 12]], portals: [true, true] });
@@ -406,4 +407,41 @@ test('tunnelGeometry_deepGround_keepsTheFullCeiling', () => {
   const tops = vertices(partsOf([ROAD], () => 60).walls).filter(([, y]) => y > 15);
   assert.ok(tops.length > 0, 'no ceiling was drawn');
   for (const [x, y] of tops) assert.ok(Math.abs(y - (floorAt(x) + CEILING.road)) < 1e-6, `the ceiling at x = ${x} is ${y}`);
+});
+
+// #2043: a twin tube's two carriageways start 5.66 m apart (one merged opening) and diverge deeper in. Each tube's own ceiling
+// quad reaches only its own hw around its own axis, so once the axes pull apart by more than hwA + hwB a strip between the two
+// ceilings is left uncovered -- the ground above it is single-sided terrain, culled when seen from below, so the sky shows
+// through (the Ulmbergtunnel, where tunnels 64 and 66 pass 7 m apart around 22 m in).
+const TWIN_DIVERGE = [
+  { ...ROAD, id: 1, name: 'U', pts: [[0, 0, 10], [100, 0, 10]], portals: [true, 'edge'] },
+  { ...ROAD, id: 2, name: 'U', pts: [[0, 5.66, 10], [100, 9, 10]], portals: [true, 'edge'] }
+];
+const divergeIndex = indexOf(TWIN_DIVERGE, SLOPE);
+const divergeParts = tunnelGeometry(divergeIndex, BOX);
+
+// A downward-facing triangle of `walls` whose plan footprint holds (x, z): the ceiling that would hide the sky there.
+function ceilingCovers(parts, x, z) {
+  return facings(parts.walls).some(({ corners, normal }) => normal[1] < -1e-9
+    && pointInRing(x, z, corners.map(([cx, , cz]) => [cx, cz])));
+}
+
+test('tunnelGeometry_divergingTwinTubes_ceilingBridgesTheGapOnceTheAxesPullApart', () => {
+  assert.equal(divergeIndex.portals.length, 1);
+  const [tubeA, tubeB] = divergeIndex.tubes;
+  let checked = 0;
+  for (let x = tubeA.shell[0] + 5; x <= 90; x += 5) {
+    const zB = 5.66 + (9 - 5.66) * (x / 100);
+    const gap = zB - 3.5 - tubeA.hw;
+    if (gap <= 0) continue;
+    checked++;
+    const mid = zB / 2;
+    assert.ok(ceilingCovers(divergeParts, x, mid), `no ceiling over the gap at x = ${x}, z = ${mid}`);
+  }
+  assert.ok(checked > 0, 'the axes never pull apart within the sampled range: the test has nothing to show');
+});
+
+test('tunnelGeometry_divergingTwinTubes_eachTubesOwnCeilingStaysUntouched', () => {
+  const [tubeA] = divergeIndex.tubes;
+  assert.ok(ceilingCovers(divergeParts, 50, 0), 'tube A lost its own ceiling over its own axis');
 });
