@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, lampRoads, lampSpots, LAMP_SPACING } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -15,7 +15,7 @@ import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
-  carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark
+  carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
@@ -421,10 +421,14 @@ test('scanEntries_entriesBelongToTheirTile', () => {
     const { box, data } = tile;
     const entries = scanEntriesForTile(tile, tiled, []);
     // Ground roads are cut at the box, buildings and water samples lie in it; only what the tiler homes whole may stick out:
-    // the vertices of the tile's bridge roads, the ends of the decks homed here (by the middle of their line), and the middle
-    // of a track (#1590), whose cut piece reaches past the box by the ballast bed's reach so the neighbours' beds join.
+    // the vertices of the tile's bridge roads, the ends of the decks homed here (by the middle of their line), the middle
+    // of a track (#1590), whose cut piece reaches past the box by the ballast bed's reach so the neighbours' beds join, and
+    // #1870: a lamp beside a bridge road stands on the deck's own (uncut) polyline (lampRoads's deck swap, zuerich-geom.js),
+    // which can run well past this tile's box when the bridge is only partly in it -- the same substitution the live page
+    // draws lamps with, not a defect of the scan.
     const allowed = new Set();
     for (const road of data.roads.filter((r) => r.bridge)) for (const [x, z] of road.pts) allowed.add(key(x, z));
+    for (const spot of lampSpots(lampRoads(data.roads, tiled.bridges), LAMP_SPACING)) allowed.add(key(spot.x, spot.z));
     for (const track of data.rail.tracks) {
       const mid = [(track.pts[0][0] + track.pts.at(-1)[0]) / 2, (track.pts[0][1] + track.pts.at(-1)[1]) / 2];
       assert.ok(inside(box, mid[0], mid[1]) || Math.min(...[mid[0] - box.x0, box.x1 - mid[0], mid[1] - box.z0, box.z1 - mid[1]]) >= -TRACK.bedHalf,
@@ -548,6 +552,51 @@ test('scanEntries_tileRoadsAndTracks_askForTunnelRoad', () => {
   for (const entry of entries) entry.check();
   assert.ok(asked.length > 0, 'the tile\'s roads and tracks are measured against the tunnels');
   assert.ok(tile.data.rail.tracks.length > 0, 'the tile has tracks');
+});
+
+// #1870: the lamps stage of scanEntriesSteps -- one entry per spot of the tile's own lampSpots, alongside the old entries.
+test('scanEntries_lampsStage_addsOneEntryPerLampSpot', () => {
+  const tiled = tiledWorld(['1_1']);
+  const tile = tiled.tile('1_1');
+  const entries = scanEntriesForTile(tile, tiled, []);
+  const spots = lampSpots(lampRoads(tile.data.roads, tiled.bridges), LAMP_SPACING);
+  assert.ok(spots.length > 0, 'the tile has lamp spots');
+  const key = (x, z) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const lampKeys = new Set(spots.map((s) => key(s.x, s.z)));
+  const lampEntries = entries.filter((e) => lampKeys.has(key(e.x, e.z)));
+  assert.equal(lampEntries.length, spots.length, 'one entry per lamp spot, next to the pre-existing entries');
+});
+
+// A minimal view (heightAt, detailAt, bridges, roadsNear, tunnels) for a hand-made tile, outside the real fixture.
+const handMadeView = (roads) => ({
+  heightAt: () => 0,
+  detailAt: () => 0,
+  water: [],
+  bridges: { pieceFor: () => null, areaFor: () => null, pieces: [] },
+  roadsNear: () => roads,
+  tunnels: null
+});
+
+test('scanEntries_lampsStage_crossingRoadOnAHandMadeTile_givesTheExpectedFinding', () => {
+  const own = { id: 101, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]] };
+  const crossing = { id: 102, cls: 'secondary', w: 8, pts: [[30, -50], [30, 50]] };
+  const roads = [own, crossing];
+  const tile = { box: { x0: -10, x1: 110, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, handMadeView(roads), []);
+  const findings = entries.flatMap((entry) => entry.check()).filter(Boolean);
+  const lamp = findings.find((f) => f.kind === 'lamp');
+  assert.ok(lamp, JSON.stringify(findings));
+  assert.ok(Math.abs(lamp.value - 4) < 1e-9, lamp.value);
+  assert.equal(findings.filter((f) => f.kind === 'lamp').length, 1, 'only the lamp over the crossing road is flagged');
+});
+
+test('scanEntries_lampsStage_tileWithOnlyABridgeRoad_givesNoLampFinding', () => {
+  const bridgeRoad = { id: 103, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]], bridge: true };
+  const roads = [bridgeRoad];
+  const tile = { box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, handMadeView(roads), []);
+  const lampFindings = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'lamp');
+  assert.deepEqual(lampFindings, []);
 });
 
 // #1941: piers drawn tilted or as a wide slab (#1791 / PR#1916, the Hardbrücke) -- a pier straight from addColumn's own corners.
@@ -735,4 +784,83 @@ test('thresholds_landmark_namesTheIssue', () => {
   assert.equal(THRESHOLDS.landmarkBuried, 15);
   assert.equal(KIND_LABELS.landmarkFloat, 'Landmark schwebt');
   assert.equal(KIND_LABELS.landmarkBuried, 'Landmark im Gelände');
+});
+
+// #1870: a lamp post (zuerich-geom.js lampSpots) standing on a road's drawn ribbon -- not only the road it was placed for.
+const straightRoad = (over = {}) => ({ id: 1, cls: 'residential', w: 7, pts: [[0, 0], [100, 0]], ...over });
+
+test('checkLamp_ownOffset_justOutsideA7mRoad_isClean', () => {
+  // lampSpots' own offset for this road: (7 || 5) / 2 + 1.2 = 4.7 m, just outside the drawn half-width of 3.5 m
+  assert.equal(checkLamp({ x: 50, z: 4.7 }, [straightRoad()]), null);
+});
+
+test('checkLamp_sameLamp_aSecondRoadCrossesThere_isFlagged', () => {
+  const crossing = { id: 2, cls: 'secondary', w: 8, pts: [[50, -50], [50, 50]] };
+  const finding = checkLamp({ x: 50, z: 4.7 }, [straightRoad(), crossing]);
+  assert.ok(finding, 'the crossing road catches the lamp its own road missed');
+  assert.equal(finding.kind, 'lamp');
+  assert.ok(Math.abs(finding.value - 4) < 1e-9, finding.value);
+  assert.match(finding.text, /auf der Fahrbahn/);
+});
+
+test('checkLamp_onAFootwayOnly_isClean', () => {
+  const footway = { id: 3, cls: 'footway', w: 4, pts: [[0, 0], [100, 0]] };
+  assert.equal(checkLamp({ x: 50, z: 0 }, [footway]), null);
+});
+
+test('checkLamp_pedestrianStreet_doesCount', () => {
+  const pedestrian = { id: 4, cls: 'pedestrian', w: 6, pts: [[0, 0], [100, 0]] };
+  const finding = checkLamp({ x: 50, z: 0 }, [pedestrian]);
+  assert.ok(finding && Math.abs(finding.value - 3) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_justInsideTheThreshold_isClean_justOverIsFlagged', () => {
+  const road = straightRoad({ w: 6 });   // half-width 3 m
+  assert.equal(checkLamp({ x: 50, z: 2.8 }, [road]), null);   // 0.2 m inside: at the threshold
+  const finding = checkLamp({ x: 50, z: 2.5 }, [road]);       // 0.5 m inside
+  assert.ok(finding && Math.abs(finding.value - 0.5) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_roadWithNoWidth_usesFourMetres', () => {
+  const road = straightRoad({ w: undefined });   // half-width 4 / 2 = 2 m
+  const finding = checkLamp({ x: 50, z: 1.5 }, [road]);
+  assert.ok(finding && Math.abs(finding.value - 0.5) < 1e-9, JSON.stringify(finding));
+});
+
+test('checkLamp_twoOverlappingRoads_theDeeperOneIsReported', () => {
+  const shallow = { id: 5, cls: 'residential', w: 6, pts: [[0, 0], [100, 0]] };     // half 3 m, 2 m away: depth 1 m
+  const deep = { id: 6, cls: 'residential', w: 10, pts: [[0, 1], [100, 1]] };       // half 5 m, 1 m away: depth 4 m
+  const finding = checkLamp({ x: 50, z: 2 }, [shallow, deep]);
+  assert.ok(finding && Math.abs(finding.value - 4) < 1e-9, JSON.stringify(finding));
+  assert.equal(finding.id, 'lamp:50.0,2.0');
+});
+
+test('checkLamp_bridgeRoad_isIgnored', () => {
+  const bridge = { id: 7, cls: 'secondary', w: 8, pts: [[0, 0], [100, 0]], bridge: true };
+  assert.equal(checkLamp({ x: 50, z: 0 }, [bridge]), null);
+});
+
+test('checkLamp_namedRoad_textNamesIt', () => {
+  const road = straightRoad({ n: 'Teststrasse' });
+  const finding = checkLamp({ x: 50, z: 0 }, [road]);
+  assert.match(finding.text, /\(Teststrasse\)/);
+});
+
+test('checkLamp_noRoadsNear_isClean', () => {
+  assert.equal(checkLamp({ x: 50, z: 0 }, []), null);
+});
+
+test('thresholds_lamp_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.lamp, 0.3);
+  assert.equal(KIND_LABELS.lamp, 'Laterne auf der Strasse');
+  assert.deepEqual(Object.keys(KIND_LABELS).slice(Object.keys(KIND_LABELS).indexOf('tunnelRoad'), Object.keys(KIND_LABELS).indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
+});
+
+test('checkLamp_fixtureSlice_hundredsOfLampsStandOnARoad_idsAreUnique', () => {
+  // #1870 spec: 747 lamps measured over this fixture at the 0.3 m threshold
+  const view = viewFromSlice(slice, terrain, bridges);
+  const spots = lampSpots(lampRoads(slice.roads, bridges), LAMP_SPACING);
+  const findings = spots.map((spot) => checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))).filter(Boolean);
+  assert.ok(findings.length > 500, findings.length);
+  assert.equal(new Set(findings.map((f) => f.id)).size, findings.length, 'every lamp id is unique');
 });

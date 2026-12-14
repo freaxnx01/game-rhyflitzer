@@ -3,7 +3,7 @@
 // the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
-import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
+import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
@@ -13,7 +13,6 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
 const ROAD_LIFT = 0.06;
-const LAMP_SPACING = 30;
 const LAMP_HEIGHT = 7.2;
 const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.
@@ -112,16 +111,6 @@ function buildLampPosts(spots, groundAt, materials, cell, lib) {
   group.name = 'lamps';
   group.add(posts, heads);
   return group;
-}
-
-// Lamps on a bridge stand on its parapet line, on the deck; the pseudo road is as wide as the lamp offset puts them there.
-const LAMP_OFFSET_ROOM = 2 * 1.2;
-
-function lampRoads(roads, bridges) {
-  return roads.filter((road) => !bridges.areaFor(road)).map((road) => {
-    const piece = bridges.pieceFor(road);
-    return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
-  });
 }
 
 /**
