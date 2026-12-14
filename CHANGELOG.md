@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.
+  - en: New car **Tin Snail**, a grey fifties **economy car** with a **canvas roof**: a chugging two-cylinder up front, 65 km/h, four gears, and suspension that leans into every bend. Grey from the factory, paintable in any colour. 3D model „Citroen 2cv" by 3DDomino (Sketchfab), CC BY 4.0.
 - `2026-12-13 18:51` Neues Auto **Rhy Pony**, ein **gelbes Cabrio** der Sechziger mit offenem Verdeck und Sitzbank: ein gemütlicher V8 vorn, 185 km/h, vier Gänge, Trommelbremsen. Ab Werk sonnengelb, lackierbar in jeder Farbe. 3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Pony**, a **yellow** sixties **convertible** with the roof down and bench seats: a lazy V8 up front, 185 km/h, four gears, drum brakes. Sunflower yellow from the factory, paintable in any colour. 3D model „1965 Ford Mustang Convertible" by kristian123 (Sketchfab), CC BY 4.0.
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
