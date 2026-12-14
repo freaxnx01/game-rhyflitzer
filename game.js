@@ -10557,7 +10557,7 @@ function stepOrtho(dt) {
 window.__mm.ortho = () => {
   let live = 0, loading = 0, failed = 0;
   for (const state of ORTHO_STATE.values()) { if (state === 'ready') live++; else if (state === 'loading') loading++; else failed++; }
-  return { on: !!ORTHO_ORIGIN, yard: ORTHO_YARD.size, live, loading, failed };
+  return { on: !!ORTHO_ORIGIN, yard: ORTHO_YARD.size, live, loading, failed, meshes: ORTHO_MESH.size };
 };
 
 // ---------- loop ----------

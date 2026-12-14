@@ -61,10 +61,14 @@ def make_zip(path, d, *, skip=(), extra=None, replace=None):
     return path
 
 
-def boot(p, server, host, wid=None, extra="", size=(480, 270)):
+def boot(p, server, host, wid=None, extra="", size=(480, 270), routes=()):
+    """routes (#1338): extra (pattern, handler) pairs, registered before the page navigates -- the orthophoto tiles
+    start streaming with the first frame, so a test that must not reach wmts.geo.admin.ch cannot route after the goto."""
     b = p.chromium.launch(args=ARGS)
     page = b.new_page(viewport={"width": size[0], "height": size[1]})
     page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+    for pattern, handler in routes:
+        page.route(pattern, handler)
     q = f"?worldhost={host}" + (f"&world={wid}" if wid else "") + extra
     page.goto(f"{server}/index.html{q}")
     page.wait_for_function("() => window.__mm && window.__mm.sim", timeout=T)
