@@ -3,7 +3,7 @@
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
-import { heightAt, pointInRing, roadRibbon } from './zuerich-geom.js';
+import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { lineSamples } from './zuerich-tunnels.js';
@@ -24,6 +24,7 @@ export const KIND_LABELS = {
   bridgeStep: 'Brückenstufe',
   road: 'Strasse vs. Gelände',
   tunnelRoad: 'Strasse im Tunnel sichtbar',
+  lamp: 'Laterne auf der Strasse',
   fall: 'Auto stürzt',
   sunk: 'Auto im Gelände',
   sinking: 'Auto versinkt',
@@ -43,6 +44,7 @@ export const THRESHOLDS = {
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
   tunnelRoad: 10,    // m from a portal a drawn line may still run in a tube (#1590: the mouth, where the ribbon belongs)
+  lamp: 0.3,         // m a lamp foot may stand inside a road ribbon (post foot radius 0.13 m, zuerich-roads.js, #1870)
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
@@ -365,6 +367,42 @@ export function checkRoad(road, { ground, mesh }) {
     kind: 'road', id: road.id, x: worst.x, z: worst.z, value: worst.gap,
     text: `${name}Strasse ${m1(worst.gap)} m ${worst.gap > 0 ? 'über' : 'unter'} dem Gelände`
   };
+}
+
+// m from (x, z) to the nearest point of the polyline `pts` ([x, z] pairs).
+function distanceToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const [bx, bz] = pts[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+/**
+ * #1870: a lamp post (`spot`, zuerich-geom.js lampSpots) standing on the drawn ribbon of any of `roads` -- not only the road
+ * it was placed for (most hits are a lamp beside road A landing on road B at a junction). Bridges and UNDRIVABLE classes
+ * (footway, steps, path, cycleway) are not roads here; the width is the same rule roadRibbon draws with, so the distance to
+ * the centre line is the ribbon test without building the ribbon. The road whose ribbon reaches deepest wins.
+ */
+export function checkLamp(spot, roads) {
+  let worst = null;
+  for (const road of roads) {
+    if (road.bridge || UNDRIVABLE.has(road.cls)) continue;
+    const half = Math.max(road.w || 4, 2.5) / 2;
+    const depth = half - distanceToPolyline(spot.x, spot.z, road.pts);
+    if (!worst || depth > worst.depth) worst = { depth, road };
+  }
+  if (!worst || worst.depth <= THRESHOLDS.lamp) return null;
+  const { depth, road } = worst;
+  const name = road.n ? ` (${road.n})` : '';
+  const id = `lamp:${spot.x.toFixed(1)},${spot.z.toFixed(1)}`;
+  return { kind: 'lamp', id, x: spot.x, z: spot.z, value: depth, text: `Laterne ${m1(depth)} m auf der Fahrbahn${name}` };
 }
 
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
@@ -723,6 +761,12 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     if (count()) yield flush('rail');
   }
   yield flush('rail');
+  // #1870: the tile's lamp posts against every drivable ground road near them, not only the one they were placed for
+  for (const spot of lampSpots(lampRoads(data.roads, view.bridges), LAMP_SPACING)) {
+    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))] });
+    if (count()) yield flush('lamps');
+  }
+  yield flush('lamps');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));
 }
 

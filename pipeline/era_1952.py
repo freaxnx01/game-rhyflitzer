@@ -5,6 +5,7 @@ A building is "old" if a point inside its footprint (+ MATCH_PAD) has year <= cu
 It is "modern" if it has points and none is old and none is ambiguous (period 8013 without a year). The rest is
 undecided: industrial and unmatched sheds are modern; any other stays only if it has decided neighbours within
 NEIGHBOUR_R and all of them are old. Buildings with the centroid outside the CH outline are "de" and never flagged.
+MODERN_OVERRIDES names the Swiss buildings the register gets wrong, and makes them modern whatever it says.
 
 Writes `building["modern"] = True` and `world["era"] = {"year": 1952}` (right after `sources`); idempotent.
 
@@ -29,6 +30,10 @@ OLD_PERIODS = (8011, 8012)  # before 1919, 1919-1945
 AMBIGUOUS_PERIOD = 8013  # 1946-1960, straddles the cutoff
 SOURCE_LINE = "Building ages: GWR © BFS"
 HERE = Path(__file__).parent
+# #1961: OSM id -> why the register is wrong about it. Swiss buildings only; an id that is not in the world is ignored.
+MODERN_OVERRIDES = {
+    171822637: "Winkelackerstrasse 2-8, GWR period 8011 on all four entrances, but a 12 m flat-roofed block is post-war",
+}
 
 
 def _point_verdict(year, period, cutoff):
@@ -101,6 +106,9 @@ def classify(buildings, gwr_xz, swiss, cutoff=1952):
         result[buildings[i]["id"]] = _undecided_verdict(buildings[i], footprints[i], i in matched, neighbours)
     for i, v in decided.items():
         result[buildings[i]["id"]] = v
+    for i in swiss_idx:   # #1961: the override has the last word, over the register and over the neighbour rule
+        if buildings[i]["id"] in MODERN_OVERRIDES:
+            result[buildings[i]["id"]] = "modern"
     return result
 
 

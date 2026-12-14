@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
+import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -39,6 +39,15 @@ test('heightLabels: one per building at the rect centre, roof-top height, id kep
   const B = [{ id: 7, h: 20, rh: 1.5, hsrc: 'dsm', roof: 'flat', rect: [10, 20, 60, 22, 0] }, { id: 8, h: 6, roof: 'gable', rect: [1, 2, 12, 8, 0] }];
   assert.deepEqual(heightLabels(B), [{ t: '20.0 m +1.5 dsm', x: 10, z: 20, top: 21.5, id: 7 }, { t: '6.0 m osm', x: 1, z: 2, top: 6 + 0.4 * 8, id: 8 }]);
   assert.deepEqual(heightLabels([]), []);
+});
+
+test('eraLabels: in 1952 the labels of modern buildings drop out, today all stay', () => {
+  const items = [{ id: 1, t: 'a' }, { id: 2, t: 'b' }, { id: 3, t: 'c' }];
+  const modern = new Set([2, 3]);
+  assert.deepEqual(eraLabels(items, modern, true), [{ id: 1, t: 'a' }]);
+  assert.equal(eraLabels(items, modern, false), items);
+  assert.deepEqual(eraLabels(items, new Set(), true), items);
+  assert.deepEqual(eraLabels([], modern, true), []);
 });
 
 test('positionLines: game x/z/y and heading, then LV95 and WGS84; LV95 — without an origin', () => {

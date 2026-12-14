@@ -64,16 +64,93 @@ interpolated by arc length with the game's `bridgeSurfaceAt`), not on the terrai
 bridges (`js/zuerich-bridges.js`, node-tested). The terrain is never raised for a bridge. A deck end that a bank road goes on
 from is seated as the game seats it (`seatEnd`): on the bank top that road climbs to within 12 m, the measured profile bent to it
 over the last 8 m, and the deck runs on along the road to there, over the dip the terrain has at the quay wall. Where no bank top
-is found the deck runs on at its own height until the bank comes within 0.3 m of it (at most 30 m). An end only another piece
+is found the deck runs on at its own height until the bank comes within 0.3 m of it (at most 30 m), and where that road stays
+under the end it runs down to the ground along it (#1790, below). An end only another piece
 meets keeps its height. A piece without a profile takes the height of the piece it joins, else of the road deck it lies beside
 (OSM draws a bridge's sidewalks as pieces of their own), else of its bank. Each piece gets a deck slab (1 m, 0.3 m for footways;
 on the runs onto the bank it reaches down into the ground), parapets or, on footbridges, railings, and piers down to the bed on
 spans over 20 m (`js/zuerich-bridge-mesh.js`, three merged meshes). A footway across a road deck (a zebra) gets no railing. The
 car's ground is the deck (`bridgeAccepts`: only from 1.5 m under the surface up, so a road under a bridge keeps the terrain), and
-the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game) or another
-road deck. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
+the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game), another
+road deck, or (for a carriageway's parapet) a sidewalk deck at its height. The drawn parapets and railings stand over exactly the
+stretches where those walls stand (each wall carries its `side` and its stretch `t`), so a parapet is never drawn across an
+opening. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
 from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPose({x, z, th})` puts the car anywhere and
 `window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks).
+
+**One deck per profile** (#1789, `pipeline/world_tlm.py`). A piece's profile is read off *one* chain of swissTLM3D axes, not off
+the nearest axis per 2 m sample: the chain that minimises each sample's distance to its axis plus `JUMP_WEIGHT` (2.0) per metre of
+height jump between consecutive samples. Where that chain still steps over `MAX_RISE` (1 m per metre along the piece) it reads two
+decks: if the shorter stretch reads an axis that lies `UNDER_DROP` (2.5 m) or more over or under another candidate at the same
+sample (two decks stacked, not two bridges in a row), that axis is the neighbour's and the chain is solved again without it; of
+what is left, the longest stretch is kept with the stretches that meet it end to end. Without this, decks that run close and
+parallel at different heights read each other: at the A3 junction Brunau the layer-2 and layer-3 ramps lie within 8 m of each
+other in plan and 8.5 m apart in height, and the profiles stepped up to the neighbour and back within 10 to 30 m, so the slabs and
+parapets cut through each other.
+
+A measured road deck end is seated on a bank *above* its measured height only if the blend onto it steps no more than 1 m between
+two drawn samples (`seatFits`, `js/zuerich-bridges.js`); otherwise it keeps its measured height. The ramp 30166658 starts at the
+Galerie Brunau, whose cover is 7.3 m over the deck: it used to climb onto it within 8 m, and now runs into the portal at deck
+height. The committed tiles were patched in place rather than rebuilt from the OSM extract:
+
+```bash
+T=$(mktemp -d)
+python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$T/tlm.json"
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm "$T/tlm.json"
+```
+
+`tiles_tlm.py` re-matches the tiles' bridge roads (15 of 825 changed in the first pass: 30166658, 137477226 and 137477231 at
+Brunau, plus 14378428, 39239532, 219038631, 288152480, 358990081, 365613466, 377211840, 377438208, 543888839, 656681144, 703111173
+and 1377868778 — the same defect at the Sihlhochstrasse, the Letten and the Hardbrücke; the stacked-deck re-solve then changed
+30166658, 14378428, 377438208 and 656681144 once more); `rebridge-tiles.mjs` resolves the frame's bridges again from the tiles
+themselves and rewrites the baked decks that change, their tiles and `index.json`. It self-checks first: resolving with the
+committed profiles must reproduce the baked decks of the tiles (812 of 824 come back identical in geometry and within a
+centimetre in height — the tiles carry whole centimetres, the tiler resolved the bridges before it quantised the grid — and with
+`--tlm` no deck it fails to reproduce is written). A patch that also changes how decks resolve passes `--before-bridges` with a copy of
+`js/zuerich-bridges.js` as the tiles were baked with (kept in `js/` for its imports): the seat rule above was baked that way.
+`tests/poc-zuerich-brunau-decks.test.mjs` keeps the junction's motorway decks within 1 m between consecutive drawn samples, ends
+included. Their ends at the Galerie Brunau and towards the Uetlibergtunnel portal still stop at the portal in the open: tunnel
+roads are dropped from the world (#1590).
+
+**The Altstetten ramp and the Europabrücke decks** (#1790). Three more rules in `js/zuerich-bridges.js`, from a tester's shots of
+the station Altstetten (a ramp ending in the air) and the Europabrücke (barrier pieces in the carriageway, doubled parapets):
+
+- **A deck end runs down to its road.** An OSM bridge way sometimes stops before the structure does — at Altstetten the ramp
+  1284235041 ends 34 m before the swissTLM3D axis does, its measured end 3.1 m over the service road that carries the rest —
+  so neither the seat (the bank does not climb) nor the reach (it never comes up to the deck) finds that road. Such an end runs
+  on along it at `DESCENT_GRADE` (10 %, the TLM slope there is 9.3 %) down to the terrain, `ceil(gap / grade)` metres, at most
+  `DESCENT_MAX` (40 m), for a gap of 0.3 to `DESCENT_MAX_DROP` (4.0 m). Frame-wide that takes the ends hanging more than a metre
+  over their road from 19 down to 10: the 9 that gained a run hung 1.1 to 3.8 m (among them the Europabrücke north ramps 30442422
+  and 157976727). **The remaining 10 hang 4.3 to 11.2 m** and keep their height — that would be a ramp of its own, not the end of
+  one: four around (-1640, -860), both ends of 14502407 at (-1490, -2170), and (-1720, -705), (-2578, -1474), (-1687, 2815),
+  (-1495, 3669).
+- **A sidewalk follows its carriageway.** OSM draws a bridge's sidewalks as footway pieces of their own and swissTLM3D does not
+  measure them, so run linear between their ends they sink under the deck they belong to: 601078970 lay 3.3 to 6.7 m under the
+  Europabrücke carriageway 27292996 for 200 m, its railing reaching up through the deck. An unprofiled footway piece now takes,
+  every 4 m, the surface of the profiled road deck it runs beside (within `ALONGSIDE_GAP` of their edges, `|cos| >= BESIDE_COS`
+  = 0.9, beside the deck proper and not off its clamped end), so a footbridge *across* a deck keeps its own line.
+- **A carriageway's parapet opens towards its sidewalk.** Those sidewalk pieces overlap the carriageway (4.3 to 4.5 m from its
+  axis, sidewalk hw 1.5), so the road parapet stood inside the sidewalk next to the sidewalk's own railing. It is left open
+  there as it always was towards a ground road; the sidewalk's outer railing is the edge, and the car may drive from the
+  carriageway onto the sidewalk deck.
+
+The tiles were re-baked in place again, this time with the profiles they already carry (`--all`, so the change to
+`js/zuerich-bridges.js` is the whole patch) and a copy of the module the tiles were baked with:
+
+```bash
+git show main:poc/webgpu-zuerich/js/zuerich-bridges.js > poc/webgpu-zuerich/js/zuerich-bridges-before.js
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --all \
+  --before-bridges poc/webgpu-zuerich/js/zuerich-bridges-before.js [--dry-run]
+rm poc/webgpu-zuerich/js/zuerich-bridges-before.js
+```
+
+805 of 824 decks in 120 tiles changed (every wall gains `side` and `t`). `--dry-run` writes nothing, and on the unchanged module
+`--all` reports 0 changed tiles — the tool's own check that it moves nothing by itself. Since `--all` re-bakes every deck, the 12
+decks the self-check cannot reproduce from the tiles' centimetre-quantised heights (each a run onto the bank that ends a metre or
+so earlier or later) are listed and written rather than refused: held back, they would keep the walls of the old bake and so lose
+their drawn parapet altogether. `tests/poc-zuerich-altstetten-decks.test.mjs` measures the committed tiles — the three ends within
+0.3 m of the terrain, no wall and no drawn parapet 1 m or more inside another road deck at its height in the Europabrücke box,
+the two sidewalks within 0.5 m of their carriageway.
 
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
