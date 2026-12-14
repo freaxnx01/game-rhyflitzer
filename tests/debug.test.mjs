@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
+import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -33,6 +33,19 @@ test('heightText: eaves, measured ridge, source; osm when unmeasured', () => {
   assert.equal(heightText({ h: 22.8, rh: 1.2, hsrc: 'dsm' }), '22.8 m +1.2 dsm');
   assert.equal(heightText({ h: 5, rh: 0, hsrc: 'dsm' }), '5.0 m +0.0 dsm');
   assert.equal(heightText({ h: 12 }), '12.0 m osm');
+});
+
+test('yearText: GWR year, year range, period text, empty without data', () => {
+  assert.equal(yearText({ gy: 1967 }), '1967');
+  assert.equal(yearText({ gy: 1905, gyMax: 1967 }), '1905-1967');
+  assert.equal(yearText({ gp: 'vor 1919' }), 'vor 1919');
+  assert.equal(yearText({ h: 5 }), '');
+});
+
+test('heightText: GWR year appended after the source', () => {
+  assert.equal(heightText({ h: 12.3, rh: 4.1, hsrc: 'dsm', gy: 1967 }), '12.3 m +4.1 dsm · 1967');
+  assert.equal(heightText({ h: 9, gp: 'vor 1919' }), '9.0 m osm · vor 1919');
+  assert.equal(heightText({ h: 6, gy: 1905, gyMax: 1967 }), '6.0 m osm · 1905-1967');
 });
 
 test('heightLabels: one per building at the rect centre, roof-top height, id kept', () => {
