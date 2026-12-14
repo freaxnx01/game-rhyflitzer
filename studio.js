@@ -3,6 +3,8 @@
 // clock -- step time comes from the frame's dt, so it also runs under __mm.stepped. Unit-tested with
 // `node --test tests/studio.test.mjs`.
 
+import { WALKER } from './foot.js';
+
 // the step types a script may use, in the order of the design's table (#2080 adds fly/train, #2081 camera cuts)
 export const STEP_TYPES = ['start', 'driveTo', 'camera', 'wait', 'lookAround', 'exit', 'enter', 'walkTo', 'hover', 'record'];
 
@@ -87,7 +89,21 @@ export const HOLD = { gas: 0, brake: 1, steer: 0, blinker: null };
 export const FOOT_IDLE = { fwd: 0, side: 0, turn: 0, lift: 0, nitro: 0 };
 
 const EXIT_SPEED = 0.5;   // m/s: the brake is held until the car stands this still, then getOut
-const RESEND = 1;         // seconds between two tries of an action the game may refuse (getOut / getIn)
+const RESEND = 1;         // seconds between two tries of an action the game may refuse (getOut / getIn / hover)
+const WALK_RADIUS = 1.5;  // m: walkTo's default arrive radius
+const WALK_SLOW = 3;      // m: the pace eases down over the last metres
+const WALK_MIN_FWD = 0.2; // the slowest walk, so the last metre still closes
+const WALK_CONE = Math.PI / 3;   // over 60° off the target the walker turns on the spot
+const WALK_TURN_GAIN = 2;        // rad⁻¹: how hard a heading error pulls the turn
+const ENTER_MARGIN = 0.3; // m inside the walker's reach, so getIn is not refused on the edge
+const HOVER_EPS = 0.1;    // m: this close to the wanted height the hover step is done
+const HOVER_EASE = 1.5;   // m: the climb rate eases off inside this gap
+const HOVER_MIN_LIFT = 0.15;     // the slowest climb, so it always arrives
+const LAND_EPS = 0.05;    // m above the ground: low enough to switch the hover off
+
+const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+const wrapAngle = (a) => { const w = (a + Math.PI) % (2 * Math.PI); return w <= 0 ? w + Math.PI : w - Math.PI; };
+const distanceTo = (world, x, z) => Math.hypot(x - world.x, z - world.z);
 
 // a fresh playback state for a parsed and resolved script. `record` false is the Preview: record steps are dropped.
 export function newRun(script, { record }) {
@@ -159,7 +175,62 @@ const RUNNERS = {
     if (my.sent === undefined || t - my.sent >= RESEND) { my.sent = t; actions.push({ type: 'exit' }); }   // getOut can refuse: no room
     return {};
   },
+  enter: ({ world, my, t, actions }) => {
+    if (world.inCar) return { done: true };
+    if (!world.car) return { error: 'no car' };
+    const foot = walkInput(world, world.car.x, world.car.z);
+    if (distanceTo(world, world.car.x, world.car.z) > world.reach - ENTER_MARGIN) return { foot };
+    if (my.sent === undefined || t - my.sent >= RESEND) { my.sent = t; actions.push({ type: 'enter' }); }   // getIn can refuse: still out of reach
+    return { foot: FOOT_IDLE };
+  },
+  walkTo: ({ step, world }) => {
+    const radius = step.r === undefined ? WALK_RADIUS : step.r;
+    if (distanceTo(world, step.x, step.z) <= radius) return { done: true, foot: FOOT_IDLE };
+    return { foot: walkInput(world, step.x, step.z) };
+  },
+  hover: ({ step, world, my, t, actions }) => (step.agl > 0 ? hoverUp(step, world, my, t, actions) : hoverDown(world, my, t, actions)),
+  lookAround: ({ step, world, t, dt }) => ({
+    done: t + dt >= step.secs,
+    foot: { ...FOOT_IDLE, turn: clamp(lookRate(step.deg, step.secs, t) / WALKER.turnRate, -1, 1) },
+  }),
 };
+
+// rises or sinks to `agl` metres above the ground and eases off near it, with a floor under the rate so it arrives
+function hoverUp(step, world, my, t, actions) {
+  const err = step.agl - world.agl;
+  if (Math.abs(err) <= HOVER_EPS) return { done: true, foot: FOOT_IDLE };
+  if (!world.hover) sendOnce(my, t, actions, { type: 'hover', on: true });
+  const rate = Math.max(HOVER_MIN_LIFT, Math.min(1, Math.abs(err) / HOVER_EASE));
+  return { foot: { ...FOOT_IDLE, lift: Math.sign(err) * rate } };
+}
+
+// `agl` 0 means back down: sink to the ground, then switch the hover off
+function hoverDown(world, my, t, actions) {
+  if (!world.hover) return { done: true, foot: FOOT_IDLE };
+  if (world.agl > LAND_EPS) return { foot: { ...FOOT_IDLE, lift: -1 } };
+  sendOnce(my, t, actions, { type: 'hover', on: false });
+  return { foot: FOOT_IDLE };
+}
+
+function sendOnce(my, t, actions, action) {
+  if (my.sent !== undefined && t - my.sent < RESEND) return;
+  my.sent = t;
+  actions.push(action);
+}
+
+// turns towards the target and walks; the pace eases down over the last metres, and a big heading error turns on the spot
+function walkInput(world, x, z) {
+  const err = wrapAngle(Math.atan2(z - world.z, x - world.x) - world.th);
+  const fwd = Math.abs(err) < WALK_CONE ? clamp(distanceTo(world, x, z) / WALK_SLOW, WALK_MIN_FWD, 1) : 0;
+  return { ...FOOT_IDLE, fwd, turn: clamp(WALK_TURN_GAIN * err, -1, 1) };
+}
+
+// the yaw rate of a lookAround at second `t`: a sine over the whole turn, so it starts slowly and stops slowly.
+// Its integral over [0, secs] is exactly `deg` in radians.
+export function lookRate(deg, secs, t) {
+  if (t < 0 || t > secs) return 0;
+  return ((deg * Math.PI) / 180) * (Math.PI / (2 * secs)) * Math.sin((Math.PI * t) / secs);
+}
 
 // a script is an object or the JSON text of one
 function asObject(input) {

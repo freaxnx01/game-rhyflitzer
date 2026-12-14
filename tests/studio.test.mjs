@@ -60,3 +60,28 @@ test('studioNext_exit_waitsForStop', () => { let r = studioNext(run([S0, { type:
   let o = studioNext(r, W({ speed: 3 }), 0.1); assert.deepEqual(o.actions, []); assert.deepEqual(o.car, HOLD);
   o = studioNext(o.run, W({ speed: 0.2 }), 0.1); assert.deepEqual(o.actions, [{ type: 'exit' }]);
   o = studioNext(o.run, W({ inCar: false, onFoot: true }), 0.1); assert.equal(o.run.phase, 'done'); });
+
+// --- Task 4: the step machine, foot-side steps ---
+import { lookRate } from '../studio.js';
+
+const F = (o = {}) => W({ inCar: false, onFoot: true, ...o });
+const into = (steps, k, w = F()) => { let r = run(steps), n = 0; while (r.i < k && n++ < 50) r = studioNext(r, r.i === 0 ? W() : w, 0.05).run; return r; };   // advance to step k
+test('studioNext_walkTo_steersAndArrives', () => { let r = into([S0, { type: 'exit' }, { type: 'walkTo', x: 10, z: 0 }], 2);
+  let o = studioNext(r, F({ x: 0, z: 0, th: 0 }), 0.05); assert.ok(o.foot.fwd > 0.5); assert.ok(Math.abs(o.foot.turn) < 0.01);
+  o = studioNext(o.run, F({ x: 0, z: 0, th: Math.PI / 2 }), 0.05); assert.equal(o.foot.fwd, 0); assert.ok(o.foot.turn < 0);
+  o = studioNext(o.run, F({ x: 9, z: 0 }), 0.05); assert.equal(o.run.phase, 'done'); });
+test('studioNext_hoverUp_easesAndStops', () => { let r = into([S0, { type: 'exit' }, { type: 'hover', agl: 6 }], 2);
+  let o = studioNext(r, F({ agl: 0 }), 0.05); assert.deepEqual(o.actions, [{ type: 'hover', on: true }]);
+  o = studioNext(o.run, F({ hover: true, agl: 1 }), 0.05); assert.equal(o.foot.lift, 1);
+  o = studioNext(o.run, F({ hover: true, agl: 5.8 }), 0.05); assert.ok(o.foot.lift >= 0.15 && o.foot.lift < 0.2);
+  o = studioNext(o.run, F({ hover: true, agl: 5.95 }), 0.05); assert.equal(o.run.phase, 'done'); });
+test('studioNext_hoverZero_landsThenOff', () => { let r = into([S0, { type: 'exit' }, { type: 'hover', agl: 3 }, { type: 'hover', agl: 0 }], 3, F({ hover: true, agl: 3 }));
+  let o = studioNext(r, F({ hover: true, agl: 3 }), 0.05); assert.equal(o.foot.lift, -1);
+  o = studioNext(o.run, F({ hover: true, agl: 0 }), 0.05); assert.deepEqual(o.actions, [{ type: 'hover', on: false }]);
+  o = studioNext(o.run, F({ hover: false, agl: 0 }), 0.05); assert.equal(o.run.phase, 'done'); });
+test('lookRate_easedAndIntegratesToDeg', () => { assert.equal(lookRate(360, 10, 0), 0); assert.ok(lookRate(360, 10, 5) > lookRate(360, 10, 1));
+  let sum = 0; for (let t = 0; t < 10; t += 0.001) sum += lookRate(360, 10, t) * 0.001; assert.ok(Math.abs(sum - 2 * Math.PI) < 0.01); });
+test('studioNext_enter_walksToCarThenEnters', () => { let r = into([S0, { type: 'exit' }, { type: 'enter' }], 2);
+  let o = studioNext(r, F({ car: { x: 10, z: 0 } }), 0.05); assert.ok(o.foot.fwd > 0); assert.deepEqual(o.actions, []);
+  o = studioNext(o.run, F({ x: 8, car: { x: 10, z: 0 } }), 0.05); assert.deepEqual(o.actions, [{ type: 'enter' }]);
+  o = studioNext(o.run, W(), 0.05); assert.equal(o.run.phase, 'done'); });
