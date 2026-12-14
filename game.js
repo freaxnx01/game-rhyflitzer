@@ -626,11 +626,22 @@ function buildStoneChain() {
 // to another bridge piece has no continuing road and keeps its height. The broad-phase grid gets the fill run past a lifted end.
 // `surf` is the surface the bank top is read from: the bare terrain while the world is still being laid out, the ground the car
 // actually drives on (roadTopH) once the road ribbons exist -- seating a metre below those leaves the bank climbing past the end.
+// #1363: endSeat is that read on its own (null when no road leaves the end); endTop is the end's interior surface, the quantity
+// shareTwinEnds fits -- what fillBridgeHeights and seatGenericEnds leave the deck line to work out as b.h + DECK_OFFSET.
+const endSeat = (b, k, surf = terrainH) => {
+  const p = b.r.pts, roads = roadsFrom(k ? p[p.length - 1] : p[0], new Set());
+  return roads.length ? roads.map(({ pts }) => seatEnd(sampleH(cutPolyline(pts, END_SEAT.reach), 1, surf))).reduce((a, s) => s.h < a.h ? s : a) : null;
+};
+// a seated end's bank top, an unseated one's own surface (a deck end that is not seated fades down to its deck line, so the ends' own
+// surfaces would mix 0 and 0.3 m), and the bare surface under a road-less end: the fill run's height
+const endTop = (b, k, surf = terrainH) => {
+  const p = b.r.pts, end = k ? p[p.length - 1] : p[0], seat = endSeat(b, k, surf);
+  return seat ? (seat.reach > 0 ? seat.h : seat.h + DECK_OFFSET) : surf(end[0], end[1]) + DECK_OFFSET;
+};
 function seatGenericEnds(surf = terrainH) {
   for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || b.approach || b.tlm) continue;   // #1196: a TLM deck keeps the heights fillTlmDecks gave it
     for (const k of [0, 1]) { const p = b.r.pts, end = k ? p[p.length - 1] : p[0], prev = k ? p[p.length - 2] : p[1];
-      const roads = roadsFrom(end, new Set()); if (!roads.length) continue;
-      const seat = roads.map(({ pts }) => seatEnd(sampleH(cutPolyline(pts, END_SEAT.reach), 1, surf))).reduce((a, s) => s.h < a.h ? s : a);
+      const seat = endSeat(b, k, surf); if (!seat) continue;
       b['seat' + k] = seat.reach > 0; b['reach' + k] = seat.reach;
       b['h' + k] = seat.h - (b['seat' + k] ? DECK_OFFSET : 0);   // the deck line; bridgeSurfaceAt puts the driven surface back on the bank top
       if (seat.reach > b.hw) { const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1, ux = (end[0] - prev[0]) / d, uz = (end[1] - prev[1]) / d;
@@ -640,9 +651,10 @@ function seatGenericEnds(surf = terrainH) {
 // #1328: after the bank roads are matched (matchTwinDecks) the two decks of an unmeasured twin pair still stand up to 0.3 m apart: each seat reads the
 // bank surface under its own end, and the decks' ends lie metres apart along the carriageway, so one plan point sits at different stations of the two
 // linear profiles. The four end surfaces are fitted by one line over the distance along the first deck's axis, and both decks take it.
+// #1363: only a pair matchTwinDecks levelled is fitted -- a pair left standing as it was (end gap <= TWIN_SEAT_GAP) keeps the seats its bank roads give it.
 function shareTwinEnds() {
   const done = new Set(), end = (b, k) => k ? b.r.pts[b.r.pts.length - 1] : b.r.pts[0], top = (b, k) => b['h' + k] + DECK_OFFSET;   // the interior surface: a deck end that is not seated fades down to its deck line, so the ends' own surfaces would mix 0 and 0.3 m
-  for (const [d, os] of DECK_TWINS) for (const o of os) { if (d.tlm || !o.bridge || o.tlm || done.has(o)) continue;
+  for (const [d, os] of DECK_TWINS) for (const o of os) { if (d.tlm || !o.bridge || o.tlm || done.has(o) || !(LEVELLED_TWINS.has(d) || LEVELLED_TWINS.has(o))) continue;
     const a = OSM_BRIDGES.find((b) => b.r === d), c = OSM_BRIDGES.find((b) => b.r === o); if (!a || !c) continue;
     const [a0, a1] = [end(a, 0), end(a, 1)], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]); if (!len) continue;
     const u = (p) => ((p[0] - a0[0]) * (a1[0] - a0[0]) + (p[1] - a0[1]) * (a1[1] - a0[1])) / len, ends = [[a, 0], [a, 1], [c, 0], [c, 1]], us = ends.map(([b, k]) => u(end(b, k))), ys = ends.map(([b, k]) => top(b, k));
@@ -833,10 +845,18 @@ function liftBankProfiles() {
 // #1328: an unmeasured twin pair (the A3 over the Kaistenbergstrasse) is seated on its two bank roads, whose profiles run opposite ways, so the decks'
 // surfaces stood up to 0.7 m apart in the overlap. At each end of the pair the lower bank road ramps up to the higher one (rampProfileEnd, as a lifted
 // deck's), so both decks seat at one height there. A pair whose banks differ by more than TWIN_MATCH_MAX is left alone: that is no carriageway pair.
-const TWIN_MATCH_MAX = 1.5, TWIN_MATCHED = [];
+// #1363: a pair stands level where its first-pass end tops (endTop on terrainH, before any ramp or fit) differ by at most TWIN_SEAT_GAP at both ends,
+// and is left alone: the Rütistrasse pair (w51687867/w51688069) met within 0.21 m before #1328 -- levelling it raised both bank roads 0.31 m and stood
+// its decks 0.3-0.8 m over their measured seats, tilted the wrong way.
+const TWIN_MATCH_MAX = 1.5, TWIN_SEAT_GAP = 0.3, TWIN_MATCHED = [], LEVELLED_TWINS = new Set(), TWIN_GAPS = new Map();
 function matchTwinDecks() {
   const done = new Set(), bankEnd = (r, k) => { const p = r.pts, end = k ? p[p.length - 1] : p[0]; return roadsFrom(end, new Set()).filter(({ r: b }) => b.zp).map(({ r: b, pts }) => ({ r: b, atStart: pts === b.pts, y: roadProfileH(b, pts === b.pts ? 0 : polylineLength(b.pts)) })); };
   for (const [a, os] of DECK_TWINS) for (const o of os) { if (a.tlm || !o.bridge || o.tlm || done.has(o)) continue;
+    const A = OSM_BRIDGES.find((b) => b.r === a), O = OSM_BRIDGES.find((b) => b.r === o), gap = A && O ? [0, 1].map((ka) => {
+      const pa = ka ? a.pts[a.pts.length - 1] : a.pts[0], kb = [0, 1].map((k) => k ? o.pts[o.pts.length - 1] : o.pts[0]).map((q) => Math.hypot(q[0] - pa[0], q[1] - pa[1])).reduce((m, d, k, ds) => d < ds[m] ? k : m, 0);
+      return Math.abs(endTop(A, ka, terrainH) - endTop(O, kb, terrainH)); }) : null;
+    if (gap) { TWIN_GAPS.set(a, gap); TWIN_GAPS.set(o, gap); if (Math.max(...gap) <= TWIN_SEAT_GAP) { done.add(a); continue; } }
+    LEVELLED_TWINS.add(a); LEVELLED_TWINS.add(o);
     for (const ka of [0, 1]) { const pa = ka ? a.pts[a.pts.length - 1] : a.pts[0], kb = [0, 1].map((k) => k ? o.pts[o.pts.length - 1] : o.pts[0]).map((q) => Math.hypot(q[0] - pa[0], q[1] - pa[1])).reduce((m, d, k, ds) => d < ds[m] ? k : m, 0);
       const banks = [...bankEnd(a, ka), ...bankEnd(o, kb)]; if (banks.length < 2) continue;
       const y = Math.max(...banks.map((u) => u.y)); if (y - Math.min(...banks.map((u) => u.y)) > TWIN_MATCH_MAX) continue;
@@ -6672,7 +6692,7 @@ window.__mm.openCutFaces = (step = 0.5) => {
 };
 window.__mm.stoneChain = () => ({ ids: OSM_BRIDGES.filter(b => b.kind === 'stone' && !b.approach).map(b => b.r.id), approaches: OSM_BRIDGES.filter(b => b.approach).length, banks: STONE_AXIS ? [{ x: STONE_AXIS.a[0], z: STONE_AXIS.a[1], h: STONE_AXIS.ha }, { x: STONE_AXIS.e[0], z: STONE_AXIS.e[1], h: STONE_AXIS.he }] : [] });
 // #227: the generic decks with the ground each of them owns -- the deck itself, plus the fill run past each seated end
-window.__mm.deckTwins = () => [...DECK_TWINS].flatMap(([d, os]) => os.filter((o) => o.bridge && d.id < o.id).map((o) => { const [bd, bo] = [d, o].map((r) => OSM_BRIDGES.find((b) => b.r === r)), mid = pointAtLength(d.pts, polylineLength(d.pts) / 2); return { a: d.id, b: o.id, tlm: [!!d.tlm, !!o.tlm], overlap: (d.w + o.w) / 2 - nearestOnPolyline(o.pts, ...mid).d, h: [bd, bo].map((b) => b && [b.h0, b.h1]), matched: TWIN_MATCHED.filter((m) => m.a === d.id || m.a === o.id) }; }));
+window.__mm.deckTwins = () => [...DECK_TWINS].flatMap(([d, os]) => os.filter((o) => o.bridge && d.id < o.id).map((o) => { const [bd, bo] = [d, o].map((r) => OSM_BRIDGES.find((b) => b.r === r)), mid = pointAtLength(d.pts, polylineLength(d.pts) / 2); return { a: d.id, b: o.id, tlm: [!!d.tlm, !!o.tlm], overlap: (d.w + o.w) / 2 - nearestOnPolyline(o.pts, ...mid).d, h: [bd, bo].map((b) => b && [b.h0, b.h1]), matched: TWIN_MATCHED.filter((m) => m.a === d.id || m.a === o.id), levelled: LEVELLED_TWINS.has(d) || LEVELLED_TWINS.has(o), gap: TWIN_GAPS.get(d) ?? null }; }));
 window.__mm.genericBridges = () => OSM_BRIDGES.filter(b => b.kind === 'generic' && !b.approach).map(b => ({ id: b.r.id, pts: b.r.pts, hw: b.hw, h0: b.h0, h1: b.h1, run0: Math.max(b.hw, b.reach0 || 0), run1: Math.max(b.hw, b.reach1 || 0) }));
 // vehicle table (#5): tests activate a modified copy of compact and watch the game change
 window.__mm.vehicles = () => structuredClone(VEHICLES);
