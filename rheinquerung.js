@@ -22,7 +22,8 @@ export const CROSSINGS = [
     a: [1352, -300], b: [1352, -700] },
   // B -- Rheinquerung Stein–Bad Säckingen: „Kommunale Erschliessung ohne MIV" in the same Zielbild, signed for bus,
   // bikes and pedestrians only. The car can still take it as a forbidden shortcut, like the Holzbrücke.
-  { id: 'stein', busOnly: true, hw: 3.5, clear: 6, board: 'crossingBoardB', boardAt: [20, 9],
+  // #1740: signAt = [metres in from each end, metres out past the kerb] for the decorative no-car sign
+  { id: 'stein', busOnly: true, hw: 3.5, clear: 6, board: 'crossingBoardB', boardAt: [20, 9], signAt: [4, 1.5],
     approaches: [[[-842, -312], [-858, -480]]],
     a: [-858, -480], b: [-904, -808] },
 ];
@@ -79,6 +80,21 @@ export function crossingBoard(c) {
   const [[ax, az], [bx, bz]] = c.approaches[0], [along, out] = c.boardAt;
   const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
   return { x: ax + ux * along - uz * out, z: az + uz * along + ux * out, rot: Math.atan2(uz, ux) - Math.PI / 2 };
+}
+
+// #1740: the decorative no-car sign at each end of a bus/bike-only crossing, signAt = [metres in from the end along the
+// line, metres out past the kerb]. It stands on the driver's right and its face looks back at the traffic driving onto
+// the crossing, so rot is that face's direction (cos rot, sin rot) -- roadSign's convention. Right of (vx, vz) is (-vz, vx).
+export function crossingSigns(c) {
+  if (!c.busOnly || !c.signAt) return [];
+  const [inset, out] = c.signAt, side = c.hw + out;
+  const [[sx, sz], [tx, tz]] = c.approaches[0], sl = Math.hypot(tx - sx, tz - sz);
+  const u0x = (tx - sx) / sl, u0z = (tz - sz) / sl;                // the south approach's heading, towards the deck
+  const len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]), ux = (c.b[0] - c.a[0]) / len, uz = (c.b[1] - c.a[1]) / len;
+  return [
+    { x: sx + u0x * inset - u0z * side, z: sz + u0z * inset + u0x * side, rot: Math.atan2(-u0z, -u0x) },
+    { x: c.b[0] + ux * inset + uz * side, z: c.b[1] + uz * inset - ux * side, rot: Math.atan2(uz, ux) },
+  ];
 }
 
 // where the piers stand: every pierStep along the deck, never within endClear of an end (the ramps sit on the banks there)

@@ -1,7 +1,7 @@
 // #1686: the two planned Rhine crossings of the future mode -- pure data and deck maths, no DOM, no three.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, deckShell, pierStations, shellStations } from '../rheinquerung.js';
+import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, crossingSigns, deckShell, pierStations, shellStations } from '../rheinquerung.js';
 import { pontoonHit, pontoonSurfaceAt } from '../pontoon.js';
 
 // a synthetic Rhine: the south bank (z > -400) at 5 m, the north bank at 11 m, the water at 5.5 m
@@ -85,6 +85,31 @@ test('crossingBoard_standsBesideItsApproach_facingIt', () => {
     const [[ax, az]] = c.approaches[0];
     assert.ok((ax - b.x) * face[0] + (az - b.z) * face[1] > 0, `${c.id}: the board looks away from its approach`);
   }
+});
+
+// #1740: the decorative no-car sign at both ends of the bus/bike crossing B -- a Fahrverbot disc with a
+// „Bus, Velo gestattet" plate, on the driver's right, facing the traffic driving onto the crossing
+test('crossingSigns_roadCrossing_hasNoSign', () => {
+  assert.deepEqual(crossingSigns(CROSSINGS.find((c) => c.id === 'sisseln')), []);
+  assert.deepEqual(crossingSigns({ ...CROSSINGS[1], signAt: undefined }), []);
+});
+
+test('crossingSigns_busCrossing_oneSignAtEachEndBesideTheRoadFacingIncomingTraffic', () => {
+  const c = CROSSINGS.find((k) => k.id === 'stein');
+  assert.deepEqual(c.signAt, [4, 1.5]);
+  const [south, north] = crossingSigns(c);
+  const [[sx, sz], [tx, tz]] = c.approaches[0], sl = Math.hypot(tx - sx, tz - sz);
+  const u0 = [(tx - sx) / sl, (tz - sz) / sl];
+  const len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]), u = [(c.b[0] - c.a[0]) / len, (c.b[1] - c.a[1]) / len];
+  const side = c.hw + 1.5;
+  // south: 4 m up the approach, 1.5 m past the kerb on the right of northbound traffic, face looking back south
+  assert.ok(Math.abs(south.x - (sx + u0[0] * 4 - u0[1] * side)) < 1e-9 && Math.abs(south.z - (sz + u0[1] * 4 + u0[0] * side)) < 1e-9);
+  assert.ok(Math.cos(south.rot) * -u0[0] + Math.sin(south.rot) * -u0[1] > 0.999);
+  // north: 4 m beyond the deck end b, on the right of southbound traffic, face looking north
+  assert.ok(Math.abs(north.x - (c.b[0] + u[0] * 4 + u[1] * side)) < 1e-9 && Math.abs(north.z - (c.b[1] + u[1] * 4 - u[0] * side)) < 1e-9);
+  assert.ok(Math.cos(north.rot) * u[0] + Math.sin(north.rot) * u[1] > 0.999);
+  // never on the carriageway
+  for (const s of [south, north]) assert.equal(crossingCorridor(c, s.x, s.z), false);
 });
 
 test('CROSSINGS_againstWorld_clearOfBuildingsAndEndsOnRoads', async () => {
