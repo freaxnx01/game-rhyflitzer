@@ -11,7 +11,8 @@
 // A deck has the pontoon deck shape (a, b, len, ux, uz, hw, deckH, hNear, hFar, rampNear, rampFar, nBays, built),
 // so pontoonHit / pontoonSurfaceAt (pontoon.js) drive it unchanged -- no second set of surface maths.
 
-export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, bay: 6, endClear: 10 };
+export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, bay: 6, endClear: 10,
+  shellStep: 5, girderOver: 0.7, girderDepth: 1.3, parapetH: 1.0, parapetT: 0.4 };
 
 export const CROSSINGS = [
   // A -- Rheinübergang Sisseln: the road bridge reserved in the cantonal Richtplan (Nr. 66, Vororientierung), drivable.
@@ -59,6 +60,19 @@ export function crossingCorridor(c, x, z, pad = 0) {
   return false;
 }
 
+// #1754: a building whose footprint the lane touches is cleared for the crossing, exactly as a tree is. #1738 put every
+// building of Stein and the Bad Säckingen Kernstadt into the world, a row of them straight across crossing B's approach,
+// which walled the new road off: the car could not reach the deck. rect = [x, z, w, d, rot], as a world building's.
+// Sampled at the footprint's centre, corners and edge midpoints, so a long building reaching the lane with one end goes too.
+const RECT_SAMPLES = [[0, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, -0.5], [0, 0.5], [-0.5, 0], [0.5, 0]];
+export function crossingClearsRect(c, rect, pad = CROSSING_CFG.treeClear) {
+  const [x, z, w, d, rot] = rect, cs = Math.cos(rot), sn = Math.sin(rot);
+  return RECT_SAMPLES.some(([u, v]) => {
+    const ox = u * w, oz = v * d;
+    return crossingCorridor(c, x + ox * cs - oz * sn, z + ox * sn + oz * cs, pad);
+  });
+}
+
 // the board beside the south approach, boardAt = [metres along the approach, metres out to its right]: rot is the
 // heading its long side runs at, so the face (futureBoard turns it by PI/2 - rot) looks back across the approach
 export function crossingBoard(c) {
@@ -72,4 +86,65 @@ export function pierStations(d, cfg = CROSSING_CFG) {
   const out = [];
   for (let t = cfg.pierStep; t < d.len; t += cfg.pierStep) if (t >= cfg.endClear && t <= d.len - cfg.endClear) out.push(t);
   return out;
+}
+
+// #1754: the solid deck shell. The deck used to be flat, up-facing strips (game.js `strip`), so from the bank below only
+// culled back faces were in view and from the side the strips were edge-on: the bridge showed as a row of piers in the
+// river. These three closed prisms -- a box girder under the carriageway and the two parapets as upright walls -- give it
+// side faces, an underside and end caps. Pure geometry: the deck surface comes in as hAt(t), nothing here knows pontoon.js.
+const sub3 = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+const cross3 = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+const dot3 = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+
+// one flat quad A-B-C-D as two triangles, wound CCW seen from outside. The normal comes from the quad's own edges and is
+// turned away from `inside`, the prism's centre line, so a face on a 6 % ramp tilts with it instead of being hard-coded.
+function shellQuad(out, A, B, C, D, inside) {
+  const n = cross3(sub3(B, A), sub3(D, A)), len = Math.hypot(...n);
+  if (len < 1e-12) return;                                        // a collapsed face has nothing to draw
+  const k = dot3(n, sub3(A, inside)) >= 0 ? 1 / len : -1 / len, u = [n[0] * k, n[1] * k, n[2] * k];
+  for (const p of (k > 0 ? [A, B, C, A, C, D] : [A, D, C, A, C, B])) { out.pos.push(...p); out.nrm.push(...u); }
+}
+
+// a closed prism of rectangular cross-section swept along the deck: the four quads between every pair of stations, plus an
+// end cap at each end. `corners` runs round the cross-section as [lateral, height above the deck surface].
+function shellPrism(d, hAt, stations, corners, out) {
+  const at = (t, [l, v]) => [d.a[0] + d.ux * t - d.uz * l, hAt(t) + v, d.a[1] + d.uz * t + d.ux * l];
+  const mid = [corners.reduce((s, c) => s + c[0], 0) / corners.length, corners.reduce((s, c) => s + c[1], 0) / corners.length];
+  for (let i = 1; i < stations.length; i++) {
+    const t0 = stations[i - 1], t1 = stations[i], inside = at((t0 + t1) / 2, mid);
+    for (let k = 0; k < corners.length; k++) {
+      const c0 = corners[k], c1 = corners[(k + 1) % corners.length];
+      shellQuad(out, at(t0, c0), at(t1, c0), at(t1, c1), at(t0, c1), inside);
+    }
+  }
+  // the cap's own plane holds the centre at its station, so the reference point is the centre one station further in
+  for (const [t, inner] of [[stations[0], stations[1]], [stations.at(-1), stations.at(-2)]]) {
+    shellQuad(out, ...corners.map((c) => at(t, c)), at(inner, mid));
+  }
+}
+
+// where the shell is sampled: every shellStep plus both ramp ends, so the sampled profile bends exactly where hAt does
+export function shellStations(d, cfg = CROSSING_CFG) {
+  const raw = [0, d.rampNear, d.len - d.rampFar, d.len];
+  for (let t = cfg.shellStep; t < d.len; t += cfg.shellStep) raw.push(t);
+  const out = [];
+  for (const t of raw.map((u) => Math.max(0, Math.min(d.len, u))).sort((p, q) => p - q)) {
+    if (!out.length || t - out.at(-1) > 1e-6) out.push(t);        // a short deck repeats stations; a repeat would be a degenerate face
+  }
+  return out;
+}
+
+// the deck's solid geometry: non-indexed triangles with outward unit normals, for rawGeo in game.js.
+// The girder top sits on the deck surface, under the carriageway strip (which game.js lifts by 6 cm, so no z-fighting);
+// its underside reaches girderDepth down, which is exactly where the pier tops are. The parapets stand on the collider
+// line of crossingParapets (lateral hw + 0.4), parapetT thick and parapetH high.
+export function deckShell(d, hAt, cfg = CROSSING_CFG) {
+  const stations = shellStations(d, cfg), girder = { pos: [], nrm: [] }, parapets = { pos: [], nrm: [] };
+  const gw = d.hw + cfg.girderOver, ht = cfg.parapetT / 2;
+  shellPrism(d, hAt, stations, [[-gw, 0], [gw, 0], [gw, -cfg.girderDepth], [-gw, -cfg.girderDepth]], girder);
+  for (const s of [-1, 1]) {
+    const c = s * (d.hw + 0.4);                                   // the same line as crossingParapets' `out`
+    shellPrism(d, hAt, stations, [[c - ht, 0], [c + ht, 0], [c + ht, cfg.parapetH], [c - ht, cfg.parapetH]], parapets);
+  }
+  return { girder, parapets };
 }

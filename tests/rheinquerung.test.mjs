@@ -1,7 +1,7 @@
 // #1686: the two planned Rhine crossings of the future mode -- pure data and deck maths, no DOM, no three.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations } from '../rheinquerung.js';
+import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, deckShell, pierStations, shellStations } from '../rheinquerung.js';
 import { pontoonHit, pontoonSurfaceAt } from '../pontoon.js';
 
 // a synthetic Rhine: the south bank (z > -400) at 5 m, the north bank at 11 m, the water at 5.5 m
@@ -104,5 +104,148 @@ test('CROSSINGS_againstWorld_clearOfBuildingsAndEndsOnRoads', async () => {
     }
     // the chain is continuous: every line starts where the one before it ended, so there is no gap to fall through
     for (let i = 1; i < chain.length; i++) assert.deepEqual(chain[i][0], chain[i - 1].at(-1), c.id);
+  }
+});
+
+// #1754: the closed deck shell -- a box girder and two parapet walls, so the deck is solid from the side and from below
+// a synthetic deck with ramps: 200 m, hw 4, ramps 40 / 30 m, flat at 12 between, banks at 6 and 8
+const shellDeck = { a: [0, 0], b: [200, 0], len: 200, ux: 1, uz: 0, hw: 4, deckH: 12, hNear: 6, hFar: 8, rampNear: 40, rampFar: 30 };
+const shellH = (t) => (t < 40 ? 6 + 6 * t / 40 : t > 170 ? 8 + 4 * (200 - t) / 30 : 12);
+const tris = (pos) => { const out = []; for (let i = 0; i < pos.length; i += 9) out.push([pos.slice(i, i + 3), pos.slice(i + 3, i + 6), pos.slice(i + 6, i + 9)]); return out; };
+const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+
+test('shellStations_DeckWithRamps_IncludesBothRampEndsAndEnds', () => {
+  const s = shellStations(shellDeck);
+  for (const t of [0, 40, 170, 200]) assert.ok(s.some((u) => Math.abs(u - t) < 1e-9), `missing ${t}`);
+  for (let i = 1; i < s.length; i++) { assert.ok(s[i] > s[i - 1]); assert.ok(s[i] - s[i - 1] <= CROSSING_CFG.shellStep + 1e-9); }
+});
+
+test('deckShell_EveryTriangle_WindingMatchesOutwardNormal', () => {
+  const sh = deckShell(shellDeck, shellH);
+  for (const part of [sh.girder, sh.parapets]) {
+    assert.equal(part.pos.length, part.nrm.length);
+    tris(part.pos).forEach(([A, B, C], i) => {
+      const g = cross(sub(B, A), sub(C, A)), n = part.nrm.slice(i * 9, i * 9 + 3);
+      assert.ok(Math.hypot(...g) > 1e-9, `degenerate triangle ${i}`);
+      assert.ok(dot(g, n) > 0, `triangle ${i} winds against its normal`);
+      assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-6);
+    });
+  }
+});
+
+test('deckShell_GirderSides_PointOutwardAndHorizontalOnFlat', () => {
+  const sh = deckShell(shellDeck, shellH), ys = [];
+  tris(sh.girder.pos).forEach(([A, B, C], i) => {
+    const n = sh.girder.nrm.slice(i * 9, i * 9 + 3), mz = (A[2] + B[2] + C[2]) / 3, mx = (A[0] + B[0] + C[0]) / 3;
+    if (mx < 50 || mx > 160) return;                                    // flat part only
+    if (Math.abs(n[2]) > 0.99) { assert.equal(Math.sign(n[2]), Math.sign(mz)); assert.ok(Math.abs(n[1]) < 1e-6); assert.ok(Math.abs(n[0]) < 1e-6); }
+    if (n[1] < -0.99) ys.push(A[1], B[1], C[1]);
+  });
+  assert.ok(ys.length > 0, 'no underside');
+  for (const y of ys) assert.ok(Math.abs(y - (12 - 1.3)) < 1e-9, `underside at ${y}`);
+});
+
+test('deckShell_GirderUnderside_MeetsPierTopOnRamps', () => {
+  const sh = deckShell(shellDeck, shellH);
+  tris(sh.girder.pos).forEach(([A, B, C], i) => {
+    const n = sh.girder.nrm.slice(i * 9, i * 9 + 3);
+    if (n[1] > -0.9) return;
+    for (const v of [A, B, C]) assert.ok(Math.abs(v[1] - (shellH(v[0]) - 1.3)) < 1e-9);
+  });
+});
+
+test('deckShell_GirderTop_SitsOnSurfaceUnderRoadStrip', () => {
+  const sh = deckShell(shellDeck, shellH); let n0 = 0;
+  tris(sh.girder.pos).forEach(([A, B, C], i) => {
+    if (sh.girder.nrm[i * 9 + 1] < 0.9) return; n0++;
+    for (const v of [A, B, C]) { assert.ok(Math.abs(v[1] - shellH(v[0])) < 1e-9); assert.ok(Math.abs(Math.abs(v[2]) - 4.7) < 1e-9); }
+  });
+  assert.ok(n0 > 0, 'no girder top');
+});
+
+test('deckShell_Parapets_UprightWallsOnColliderLine', () => {
+  const sh = deckShell(shellDeck, shellH), inner = new Set();
+  tris(sh.parapets.pos).forEach(([A, B, C], i) => {
+    const n = sh.parapets.nrm.slice(i * 9, i * 9 + 3), mz = (A[2] + B[2] + C[2]) / 3;
+    if (n[1] > 0.9) for (const v of [A, B, C]) assert.ok(Math.abs(v[1] - (shellH(v[0]) + 1.0)) < 1e-9);   // top
+    if (Math.abs(n[2]) > 0.99 && Math.sign(n[2]) !== Math.sign(mz)) for (const v of [A, B, C]) inner.add(Math.abs(v[2]).toFixed(6));
+  });
+  assert.deepEqual([...inner], ['4.200000']);                           // hw + 0.4 - parapetT / 2
+});
+
+test('deckShell_ShortDeckRampsMeet_NoDegenerateTriangles', () => {
+  const d = { ...shellDeck, len: 12, b: [12, 0], rampNear: 6, rampFar: 6 };
+  const h = (t) => 6 + Math.min(t, 12 - t);
+  for (const part of Object.values(deckShell(d, h))) tris(part.pos).forEach(([A, B, C]) => assert.ok(Math.hypot(...cross(sub(B, A), sub(C, A))) > 1e-9));
+});
+
+// #1754: a building standing in a planned crossing's lane is cleared for it, exactly as a tree is (#1686). #1738 put
+// every building of Stein and the Bad Säckingen Kernstadt into the world, several of them right on the Stein
+// crossing's approach -- they walled the new road off, so the car could not reach the deck at all.
+const steinCrossing = CROSSINGS[1];
+const rectAt = (x, z, w = 10, d = 8, rot = 0) => [x, z, w, d, rot];
+
+test('crossingClearsRect_FootprintOnTheApproach_IsCleared', () => {
+  // the spot the scripted drive starts from, on the Stein approach
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-844.1, -334)));
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-880, -650)));            // over the deck itself
+});
+
+test('crossingClearsRect_FootprintFarFromEveryLane_Stands', () => {
+  assert.ok(!crossingClearsRect(steinCrossing, rectAt(-700, -334)));
+  assert.ok(!crossingClearsRect(CROSSINGS[0], rectAt(1500, -500)));
+});
+
+test('crossingClearsRect_CornerReachesTheLane_WholeFootprintIsCleared', () => {
+  // the centre sits clear of the lane, one corner of a long building reaches into it
+  const centreClear = rectAt(-820, -334, 2, 2);
+  assert.ok(!crossingClearsRect(steinCrossing, centreClear), 'a small far footprint stands');
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-820, -334, 60, 6)), 'a long one reaching the lane goes');
+});
+
+test('crossingClearsRect_RotatedFootprint_TurnsWithItsAngle', () => {
+  // 60 m long and 35 m east of the lane: end-on it stays clear, broadside its near end reaches into the lane
+  assert.ok(!crossingClearsRect(steinCrossing, rectAt(-809, -334, 6, 60, 0)));
+  assert.ok(crossingClearsRect(steinCrossing, rectAt(-809, -334, 6, 60, Math.PI / 2)));
+});
+
+// the building #1738 put across crossing B's approach -- the one the scripted drive could not get past
+test('crossingClearsRect_TheBuildingAcrossCrossingBsApproach_IsCleared', () => {
+  assert.ok(crossingClearsRect(steinCrossing, [-842.69, -345.87, 33.15, 25.79, -1.569]));
+});
+
+// #1754: the vertex check in CROSSINGS_againstWorld_... misses a building big enough to swallow the lane. All four
+// corners of the 33 x 26 m building at the Stein approach sit more than 8 m from the chain while the lane runs straight
+// through its middle, which is how #1738 could wall the new road off without the guard noticing. So: a building the
+// chain really crosses is allowed, but only if the crossing clears it -- otherwise the car meets a wall.
+const sideOf = (a, b, p) => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+const segCross = (p, q, r, s) => sideOf(p, q, r) !== sideOf(p, q, s) && sideOf(r, s, p) !== sideOf(r, s, q);
+const inRing = (ring, x, z) => {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+};
+const chainCrossesRing = (chain, ring) => {
+  for (const line of chain) for (let i = 0; i < line.length - 1; i++) {
+    if (inRing(ring, ...line[i]) || inRing(ring, ...line[i + 1])) return true;
+    for (let k = 0; k < ring.length; k++) if (segCross(line[i], line[i + 1], ring[k], ring[(k + 1) % ring.length])) return true;
+  }
+  return false;
+};
+
+test('CROSSINGS_againstWorld_everyBuildingTheChainCrossesIsCleared', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const w = JSON.parse(await readFile(new URL('../data/world_hochrhein.json', import.meta.url)));
+  for (const c of CROSSINGS) {
+    const chain = chainOf(c);
+    for (const b of w.buildings) {
+      if (!chainCrossesRing(chain, b.ring)) continue;
+      assert.ok(crossingClearsRect(c, b.rect), `${c.id}: the chain crosses building ${b.id}, which it does not clear`);
+    }
   }
 });
