@@ -11,7 +11,7 @@ import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import {
   WEBGPU_LIMITS, WALL_BUFFERS, layoutSize, fitsLimits, shownWallSet, streetPiecesOf, buildingPlan, outwardRing, signedArea,
-  rowStart, wallHigh, WINDOW_SILL, derivedSelection
+  rowStart, wallHigh, WINDOW_SILL, derivedSelection, pileFootprint, DECK
 } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 
 const read = (path) => fs.readFileSync(new URL(`../poc/webgpu-zuerich/${path}`, import.meta.url));
@@ -26,6 +26,51 @@ const context = {
   streetPieces: streetPiecesOf(slice)
 };
 const plan = (id) => buildingPlan(slice.buildings.find((b) => b.id === id), context);
+
+// #1588: pileFootprint and the piles plan, checked against the real data (not the fixture): 611595644 is the hut off
+// Utoquai the issue measured, fully in the Zürichsee at 13.72 m; 101720840 is fully in a pond but 21.7 m, taller than a
+// house standing on piles; 132725948 has only 2 of its 4 ring vertices in water; 106454070 stands on land.
+const readJson = (path) => JSON.parse(read(path));
+const globalWater = readJson('data/global.json').water;
+const tile = (name) => readJson(`data/tiles/${name}.json`);
+const buildingIn = (tileData, id) => tileData.buildings.find((b) => b.id === id);
+const houseInLake = buildingIn(tile('9_7'), 611595644);
+const pondBuilding = buildingIn(tile('10_9'), 101720840);
+const partlyInWater = buildingIn(tile('12_12'), 132725948);
+const landBuilding = buildingIn(tile('9_7'), 106454070);
+
+test('pileFootprint_611595644_fullyInTheZuerichsee_returnsItsLevel', () => {
+  assert.deepEqual(pileFootprint(houseInLake, globalWater), { level: 13.72 });
+});
+
+test('pileFootprint_twoOfFourRingVerticesInWater_returnsNull', () => {
+  assert.equal(partlyInWater.ring.length, 4);
+  assert.equal(pileFootprint(partlyInWater, globalWater), null);
+});
+
+test('pileFootprint_tallHouseFullyInAPond_returnsNull', () => {
+  assert.ok(pondBuilding.h > 8);
+  assert.equal(pileFootprint(pondBuilding, globalWater), null);
+});
+
+test('pileFootprint_houseOnLand_returnsNull', () => {
+  assert.equal(pileFootprint(landBuilding, globalWater), null);
+});
+
+test('buildingPlan_611595644_onPilesOverTheLake_decksAboveTheLevel_noWallBelowIt', () => {
+  const p = buildingPlan(houseInLake, { ground: () => 8, waterLevelOf: (b) => pileFootprint(b, globalWater)?.level ?? null });
+  assert.equal(p.base, 13.72 + DECK);
+  assert.ok(p.foot >= 13.72 - 0.1, `foot ${p.foot}`);
+  assert.ok(p.piles, 'no piles plan');
+  assert.equal(p.piles.top, p.foot);
+  assert.ok(p.piles.bottom < 12, `bottom ${p.piles.bottom}`);
+  assert.ok(p.piles.posts.length >= 4 && p.piles.posts.length <= 24, `${p.piles.posts.length} posts`);
+});
+
+test('buildingPlan_landHouse_hasNoPiles', () => {
+  const p = buildingPlan(landBuilding, { ground: () => 420, waterLevelOf: () => null });
+  assert.equal(p.piles, undefined);
+});
 
 test('outwardRing_counterClockwiseInXz_isReversed_andAnOutwardRingIsKept', () => {
   const square = [[0, 0], [0, 10], [10, 10], [10, 0]];

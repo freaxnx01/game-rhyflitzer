@@ -16,6 +16,7 @@ import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
@@ -454,6 +455,20 @@ test('buildings_wallsCarryTileCell', () => {
     }
   }
   assert.ok(walls > 16, `${walls} wall meshes checked`);
+});
+
+// #1588: the hut off Utoquai (611595644) stands fully in the fixture's Zürichsee and gets a 'piles' mesh, one 0.25 m timber
+// box (6 faces, 24 vertices each) per post of its footprint, up to its deck.
+test('buildings_houseInWater_getsAPilesMesh', () => {
+  const id = tileWith((tile) => tile.data.buildings.some((building) => building.id === 611595644));
+  const group = housesOf(id);
+  const piles = meshesOf(group).find((mesh) => mesh.name === 'piles');
+  assert.ok(piles, 'no piles mesh');
+  const house = group.userData.houses.find((h) => h.id === 611595644);
+  const level = pileFootprint(view.tile(id).data.buildings.find((b) => b.id === 611595644), view.water).level;
+  assert.equal(house.base, level + DECK);
+  const posts = piles.geometry.getAttribute('position').count / 24;
+  assert.ok(Number.isInteger(posts) && posts >= 4 && posts <= 24, `${posts} posts`);
 });
 
 test('facadeSwitch_appliesToLaterTiles', () => {

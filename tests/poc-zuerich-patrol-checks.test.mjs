@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, lampRoads, lampSpots, LAMP_SPACING } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
-import { prepareWater, levelWaterBodies, createKeepIndex } from '../poc/webgpu-zuerich/js/zuerich-water.js';
+import { prepareWater, levelWaterBodies, createKeepIndex, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
@@ -20,7 +20,7 @@ import {
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
-import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize, pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { TRACK } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
@@ -117,6 +117,27 @@ test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', (
 
 test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
   assert.deepEqual(checked(33854851), []);
+});
+
+// #1588: Haus im Wasser -- a wall foot more than THRESHOLDS.houseInWater under the water level of the body its centre is in
+test('checkBuilding_houseInWater_footOneMetreUnderTheLevel_givesTheFinding', () => {
+  const synthetic = { id: 1, ring: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+  const plan = { foot: 12.72, base: 13.72 + DECK, eaves: 13.72 + DECK + 3, walls: [] };
+  const found = checkBuilding(synthetic, { ground: () => 13.72, mesh: () => 13.72, plan, waterLevel: 13.72 });
+  const finding = found.find((f) => f.kind === 'houseInWater');
+  assert.ok(finding, JSON.stringify(found));
+  assert.ok(Math.abs(finding.value - 1) < 1e-9, finding.value);
+  assert.match(finding.text, /Wasserspiegel/);
+  assert.equal(KIND_LABELS.houseInWater, 'Haus im Wasser');
+  assert.equal(THRESHOLDS.houseInWater, 0.2);
+});
+
+test('checkBuilding_611595644_onPilesOverTheFixtureLake_givesNoHouseInWaterFinding', () => {
+  const b = building(611595644);
+  const level = pileFootprint(b, slice.water).level;
+  const plan = buildingPlan(b, { ground, waterLevelOf: () => level });
+  const found = checkBuilding(b, { ...world3, plan, waterLevel: waterLevelAt(slice.water, plan.x, plan.z) });
+  assert.deepEqual(found.filter((f) => f.kind === 'houseInWater'), []);
 });
 
 test('checkBuilding_everyHouseInTheSlice_rowsPerWall_noWindowRowUnderTheGround', () => {
