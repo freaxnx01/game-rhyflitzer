@@ -123,7 +123,7 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from './camera.js';   // #501
-import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingDeck, crossingCorridor, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingClearsRect, crossingDeck, crossingCorridor, deckShell, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
 import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
@@ -1098,11 +1098,15 @@ const eraOut = (x, z) => outsideRing(ERA_AREA, x, z);
 const ERA_OUT_ROLES = new Set(); let ERA_OUT = false;
 function eraBuild(x, z, build) { ERA_COLLECT = ERA_OUT = eraOut(x, z); build(); ERA_COLLECT = ERA_OUT = false; }
 const partsFuture = {}; let FUTURE_COLLECT = false;   // #582: the same for a building that stands only in the future state
+// #1754: the mirror of that -- a building a planned Rhine crossing clears stands today and is gone while the future
+// state is on, exactly as the trees in its lane are (#1686). Hidden in 1952 too: every such building is a modern one.
+const partsPresent = {}; let PRESENT_COLLECT = false;
+const PRESENT = { group: new THREE.Group(), mesh: {} };
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); ((FUTURE_COLLECT ? partsFuture : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer
+function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); ((FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -1259,7 +1263,7 @@ function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(
 // ---------- placement bookkeeping ----------
 const OBB = [];
 function addOBB(x, z, w, d, rot, h) { pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h }); }
-function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one
+function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } if (PRESENT_COLLECT) { o.present = true; FUTURE.presentSolids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one; #1754: a cleared one stands now and goes off with the future
 // solid for the car, the helicopter floor and the camera, but not a building: not in OBB, so not on the minimap (#131 trees)
 function addSolid(o) { const e = o.hw + o.hd; gridAdd(OBB_GRID, o.x - e, o.z - e, o.x + e, o.z + e, o); }
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
@@ -1921,6 +1925,9 @@ const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossing
 const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
 // the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
 const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
+// #1754: and a building whose footprint the lane touches goes the same way -- #1738 put a 33 x 26 m building straight
+// across crossing B's approach, which walled the new road off: the car could not reach the deck at all
+const crossingClears = (b) => !!L && !!b.rect && RHINE_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
 // a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
 const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {
@@ -1930,10 +1937,14 @@ function futureCrossings() {
   for (const c of RHINE_CROSSINGS) {
     const d = crossingDeck(c, env); FUTURE.decks.push(d);
     const hf = (x, z) => pontoonSurfaceAt(d, pontoonLocal(d, x, z)[0]);
-    const line = [d.a, d.b], off = (s) => line.map(([x, z]) => [x - d.uz * s, z + d.ux * s]);
+    const line = [d.a, d.b];
     strip(line, d.hw * 2, 0.06, 'road', asphalt, 8, hf);                      // the carriageway
-    strip(line, d.hw * 2 + 1.4, -1.2, 'stone', concrete, 4, hf);              // the box girder under it
-    for (const s of [-1, 1]) strip(off(s * (d.hw + 0.4)), 0.5, 1.0, 'stone', kerb, 4, hf);   // the two parapets
+    // #1754: the box girder and the two parapets as closed prisms, not flat strips -- so the deck has side faces, an
+    // underside and end caps and reads as a bridge from the bank below and from the side, not just as its piers
+    const sh = deckShell(d, (t) => pontoonSurfaceAt(d, t));
+    const shellUV = (pos) => { const uv = []; for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] * d.ux + pos[i + 2] * d.uz) / 4, pos[i + 1] / 4); return uv; };
+    rawGeo(sh.girder.pos, sh.girder.nrm, shellUV(sh.girder.pos), 0, 0, 0, concrete, 'stone');
+    rawGeo(sh.parapets.pos, sh.parapets.nrm, shellUV(sh.parapets.pos), 0, 0, 0, kerb, 'stone');
     crossingParapets(d);
     for (const t of crossingPiers(d)) {                                       // round piers, down past the river bed
       const px = d.a[0] + d.ux * t, pz = d.a[1] + d.uz * t, top = pontoonSurfaceAt(d, t) - 1.3, bottom = top - 30;
@@ -3003,7 +3014,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
   for (const c of CH_LM) if (c.rect) { const [x, z, w, d, rot] = c.rect; eraBuild(x, z, () => pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(terrainH(x, z) + 3, c.top) })); }   // #1969: outside Sisseln the rect goes off in 1952, like its model
-  if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); osmBuilding(b); ERA_COLLECT = ERA_OUT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged
+  if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world
@@ -3373,8 +3384,9 @@ for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m);
 for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
 for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
 for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); FUTURE.group.add(m); FUTURE.mesh[role] = m; freeCpuCopy(m); delete partsFuture[role]; }   // #582: what exists only in the future state
-ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group);
-const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's
+for (const role in partsPresent) { const m = roleMesh(role, partsPresent[role]); PRESENT.group.add(m); PRESENT.mesh[role] = m; freeCpuCopy(m); delete partsPresent[role]; }   // #1754: what a planned crossing clears -- shown exactly while both time layers are off
+ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group, PRESENT.group);
+const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : []), ...(PRESENT.group.visible ? Object.values(PRESENT.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
   const on = INT.modern ? ERA.group : scene;   // #1241: the permanent meshes of a modern building go with its shell into the time layer
   INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; on.add(INT.housing);
@@ -4039,7 +4051,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -9962,7 +9974,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   endPlane();   // #1430: the plane is not there in 1952 -- back into the parked car first
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
-  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952
+  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; PRESENT.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952; #1754: a building a crossing clears is a modern one, so it goes in 1952 with the rest of its layer
   let moved = false, placed = false;
   if (!FLY.on && WV.levels.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
@@ -9980,7 +9992,7 @@ function setFuture(on) {
   FUTURE.on = want; FUTURE.group.visible = want;
   for (const o of FUTURE.solids) o.off = !want;
   for (const g of FUTURE.present) g.visible = !want;
-  PRESENT_TREES.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today
+  PRESENT_TREES.group.visible = !want; PRESENT.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today; #1754: and the buildings in their lane
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530

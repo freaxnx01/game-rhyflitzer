@@ -28,6 +28,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
+- `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
+  - en: Future mode: the new **Rhine crossings** at Sisseln and Stein now stand in the river as **solid bridges** — from the bank and from the side you see the girder, its underside and the parapets, not just the piers.
 - `2026-12-13 23:35` In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) ist am Ostrand von Sisseln auch der **Block an der Winkelackerstrasse** verschwunden, und die **Höhen-Beschriftungen** der abgerissenen Häuser schweben nicht mehr in der Luft.
   - en: In **1952** (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) the **block at the Winkelackerstrasse** at the east end of Sisseln is gone too, and the **height labels** of the houses that are not there no longer float in the air.
 - `2026-12-13 23:47` Bei der **Seilbahn** enden die Seile jetzt auch in der **Talstation** an einem **Stahlrad**, und die Kabinen fahren an beiden Stationen **um die Räder herum**, statt von einem Seil aufs andere zu springen.
