@@ -6,6 +6,7 @@ import { NEW_DAYS, NEW_MODES, seenFrom, markSeen, isNew, dayKey, validSince } fr
 import { BOXER } from '../boxer.js';
 import { WEDGE } from '../wedge.js';
 import { PONY } from '../pony.js';
+import { TOURER } from '../tourer.js';
 const none = seenFrom(null);
 
 test('isNew_UnseenAndWithin30Days_IsTrue', () => {
@@ -41,4 +42,8 @@ test('Vehicles_BoxerWedgePony_CarrySince2026_12_13', () => {
     assert.equal(v.since, '2026-12-13');
     assert.equal(validSince(v.since), true);
   }
+});
+test('Tourer_LandedOnMain2026_12_14_CarriesSince', () => {
+  assert.equal(TOURER.since, '2026-12-14');   // its merge date (3116a2c)
+  assert.equal(validSince(TOURER.since), true);
 });
