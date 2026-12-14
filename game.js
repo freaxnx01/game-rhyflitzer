@@ -81,6 +81,7 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
+import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors } from './infoboard.js';   // #750
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -2469,6 +2470,57 @@ function stepSpeedDisplay(dt) {
   SPEEDSIGN.tex.needsUpdate = true;
 }
 
+// #750: one page of the Sisseln info boards: a matrix of LED dots with the page's lines centred on it
+function drawInfoPage(g, w, h, lines, colors) {
+  g.fillStyle = colors.bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = colors.fg; g.globalAlpha = 0.1;                      // the dark dots between the lit ones
+  for (let y = 2; y < h; y += 4) for (let x = 2; x < w; x += 4) g.fillRect(x, y, 1, 1);
+  g.globalAlpha = 1;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const font = (px) => `700 ${Math.round(px)}px "Barlow Condensed", sans-serif`;
+  let size = h * 0.38;                                               // shrink until the widest line fits 90 % of the face
+  g.font = font(size);
+  const widest = Math.max(...lines.map((l) => g.measureText(l).width));
+  if (widest > w * 0.9) { size *= (w * 0.9) / widest; g.font = font(size); }
+  lines.forEach((line, i) => g.fillText(line, w / 2, h * (i + 0.5) / lines.length));
+}
+// #750: the two LCD boards at the village entrance and exit, on one shared canvas -- both show the same page
+let INFOBOARDS = null;
+function infoBoardsBuild() {
+  const canvas = document.createElement('canvas'); canvas.width = BOARD.tex.w; canvas.height = BOARD.tex.h;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), housingMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
+  const faceMat = new THREE.MeshBasicMaterial({ map: tex });         // unlit: the LEDs make their own light
+  const top = poleTop({ shape: 'rect', y: BOARD.y, h: BOARD.h }, POLE_R, 0.05);   // #822: the posts end under the housing top
+  const boards = INFO_BOARDS.map((b) => {
+    const g = new THREE.Group();
+    for (const sd of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(POLE_R, POLE_R, top, 8), steel);
+      post.position.set(sd * BOARD.posts, top / 2, -BOARD.depth / 2 - POLE_R); g.add(post);
+    }
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(BOARD.w, BOARD.h, BOARD.depth), housingMat); housing.position.y = BOARD.y; g.add(housing);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w - 0.1, BOARD.h - 0.1), faceMat); face.position.set(0, BOARD.y, BOARD.depth / 2 + 0.005); g.add(face);
+    g.position.set(b.x, terrainH(b.x, b.z), b.z); g.rotation.y = boardYaw(b);
+    (ERA_COLLECT ? ERA.group : signs).add(g);                        // #1240: not there in 1952
+    return { id: b.id, x: b.x, z: b.z, yaw: g.rotation.y };
+  });
+  INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, boards };
+  drawInfoPage(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
+  tex.needsUpdate = true;                                            // the welcome page once, so the face is never blank
+}
+// #750: per frame; the page clock runs on the game clock and the canvas is redrawn only when the shown key changes --
+// on a page change, and once a minute while the clock page shows
+function stepInfoBoards(dt) {
+  if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
+  INFOBOARDS.t += dt;
+  const page = pageIndex(INFOBOARDS.t), key = boardKey(page, new Date());
+  INFOBOARDS.page = page;
+  if (key === INFOBOARDS.key) return;
+  INFOBOARDS.key = key; INFOBOARDS.redraws++;
+  drawInfoPage(INFOBOARDS.canvas.getContext('2d'), INFOBOARDS.canvas.width, INFOBOARDS.canvas.height, pageLines(page, new Date()), pageColors(PAGES[page].kind));
+  INFOBOARDS.tex.needsUpdate = true;
+}
+
 // street-name decals and place-name signs (built as separate meshes)
 const decals = new THREE.Group(), signs = new THREE.Group(), marks = new THREE.Group();
 const STATION_SIGNS = [], STATION_NAMES = { stationStein: 'Bahnhof Stein-Säckingen', stationSisseln: 'Bahnhof Sisseln' };
@@ -2965,7 +3017,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
     if (at('foodTruck')) { const f = at('foodTruck'); eraBuild(f.x, f.z, () => foodTruck(f.x, f.z, f.rot || 0)); }
     if (at('flugplatzSchupfart')) { ERA_COLLECT = true; venomBuild(); ERA_COLLECT = false; }   // #1419: the jet is not there in 1952
     if (at('smileKreisel')) { const k = at('smileKreisel'); const rb = ROADS.filter(r => r.pts.length > 4 && Math.hypot(r.pts[0][0] - r.pts[r.pts.length - 1][0], r.pts[0][1] - r.pts[r.pts.length - 1][1]) < 0.5).map(r => { const q = r.pts.slice(0, -1), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; return { r, cx, cz, rad: q.reduce((a, p) => a + Math.hypot(p[0] - cx, p[1] - cz), 0) / q.length }; }).filter(o => Math.hypot(o.cx - k.x, o.cz - k.z) < 30).sort((a, b) => Math.hypot(a.cx - k.x, a.cz - k.z) - Math.hypot(b.cx - k.x, b.cz - k.z))[0]; if (rb) smileKreiselAt(rb.cx, rb.cz, Math.max(2.5, rb.rad - rb.r.w / 2)); else smileKreiselAt(k.x, k.z); }
-    if (at('smileKreisel')) { ERA_COLLECT = true; speedDisplayBuild(); ERA_COLLECT = false; }   // #745: the speed display on the Hauptstrasse into Sisseln, same world as the roundabout; #1240: not there in 1952
+    if (at('smileKreisel')) { ERA_COLLECT = true; speedDisplayBuild(); infoBoardsBuild(); ERA_COLLECT = false; }   // #745: the speed display on the Hauptstrasse into Sisseln, same world as the roundabout; #750: the two LCD info boards at the village entrance and exit; #1240: not there in 1952
     if (at('hallenbad')) { const hb = at('hallenbad'); ERA_COLLECT = true; if (hb.size) hallenbad(hb.x, hb.z, hb.rot, hb.size[0], hb.size[1], false); else hallenbad(hb.x, hb.z, hb.rot); ERA_COLLECT = false; }   // #1240: not there in 1952
     if (at('muenster')) { const m = at('muenster'); eraBuild(m.x, m.z, () => church(m.x, m.z, m.rot, true)); }
     if (at('stationStein')) { const s = at('stationStein'); eraBuild(s.x, s.z, () => stationAt(s.x, s.z, s.rot, STATION_NAMES.stationStein)); }
@@ -6204,6 +6256,7 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards, page: INFOBOARDS.page, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock
 window.__mm.postauto = () => ({ ready: POSTAUTO.ready, clock: postautoClock(), model: gltfState('bus'), follow: POSTAUTO.follow,   // #500: read-only, for the test; #707: the followed bus key and the panel's DOM state
   floor: gltfState('bus') === 'ready' ? { faces: GLTF_CARS.bus.floorFaces, shellSide: GLTF_CARS.bus.mats.all.find((m) => m.name === 'Plain_7')?.side ?? null } : null,   // #709: the floor copy; the shell stays THREE.FrontSide = 0 (#723)
   voices: SFX.state().busVoices,
@@ -10412,7 +10465,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
