@@ -86,6 +86,20 @@ def test_modelt_model_is_committed_and_small():
     assert glb.exists() and 50_000 < glb.stat().st_size <= 600 * 1024
 
 
+def test_duck_model_is_credited_everywhere():
+    """#1968: "Citroen 2cv" by 3DDomino, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/duck.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "3DDomino" in t and "CC BY 4.0" in t and "Citroen 2cv" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditDuck") == 2 and 'data-i18n="creditDuck"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_duck_model_is_committed_and_small():
+    glb = ROOT / "assets" / "duck.glb"
+    assert glb.exists() and 100_000 < glb.stat().st_size <= 1024 * 1024
+
+
 def test_rally_model_is_credited_everywhere():
     """"2013 Hyundai - i20 WRC" by D3NK, 3D Warehouse General Model License -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
     for f in ("README.md", "CHANGELOG.md", "assets/rally.LICENSE.md"):

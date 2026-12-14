@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.
+  - en: New car **Tin Snail**, a grey fifties **economy car** with a **canvas roof**: a chugging two-cylinder up front, 65 km/h, four gears, and suspension that leans into every bend. Grey from the factory, paintable in any colour. 3D model „Citroen 2cv" by 3DDomino (Sketchfab), CC BY 4.0.
 - `2026-12-14 14:23` Im **Debug-Modus** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) zeigt das Höhenlabel der Schweizer Gebäude jetzt das **Baujahr** aus dem Gebäuderegister, z.B. `12.3 m dsm · 1967` oder `· vor 1919`.
   - en: In **debug mode** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) the height label of Swiss buildings now shows the **build year** from the federal building register, e.g. `12.3 m dsm · 1967` or `· vor 1919`.
 - `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
