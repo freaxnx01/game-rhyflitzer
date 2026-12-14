@@ -1567,7 +1567,7 @@ export function fieldColour(kind, season) { return season === 'winter' ? WINTER_
 // #688: the ground layers are a few cm apart (fields 0.02 m, roads 0.04 m over the terrain); from the helicopter the depth
 // buffer cannot resolve that and the terrain flickers through. A polygon offset per role keeps the order at any range:
 // terrain, then fields and meadows, then roads (more negative = drawn nearer). The Crash-Platz slab uses -3 (yardGround).
-export const SURFACE_DEPTH_OFFSET = Object.freeze({ field: -1, meadow: -1, road: -2, roadOsm: -2, roadPlain: -2, motorway: -2, gravel: -2, contactShade: -3 });   // #1366: the AO contact strip on the ground, under the roads (a higher road covers it) and over the decals
+export const SURFACE_DEPTH_OFFSET = Object.freeze({ ortho: -0.5, field: -1, meadow: -1, road: -2, roadOsm: -2, roadPlain: -2, motorway: -2, gravel: -2, contactShade: -3 });   // #1366: the AO contact strip on the ground, under the roads (a higher road covers it) and over the decals; #1338: the orthophoto yards over the terrain but under the fields and roads, so the OSM roads keep drawing over the photo
 export function depthOffsetFor(role) { return SURFACE_DEPTH_OFFSET[role] ?? null; }
 // decals on the roads (markings, bay lines, street names, the bus-stop zigzag): nearer than every surface and the slab, factor and units
 export const DECAL_DEPTH_OFFSET = -4;
