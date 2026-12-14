@@ -123,7 +123,7 @@ import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, p
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from './camera.js';   // #501
-import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingClearsRect, crossingDeck, crossingCorridor, deckShell, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode
+import { CROSSING_CFG, CROSSINGS as RHINE_CROSSINGS, crossingBoard, crossingClearsRect, crossingDeck, crossingCorridor, crossingSigns, deckShell, pierStations as crossingPiers } from './rheinquerung.js';   // #1686: the two planned Rhine crossings of the future mode; #1740: the no-car sign at crossing B
 import { PONTOON_CFG, atRhineBank, crossingLine, deckToWire, deckFromWire, pontoonLocal, pontoonSurfaceAt, pontoonCorridor, stepPontoon, togglePontoon, bayFrames, bayVisible, bayDrop, nearestDeck, pontoonPrompt } from './pontoon.js';   // #1190: deckToWire/deckFromWire, the deck's wire form for the multiplayer sync; #1415: nearestDeck, the owner of the deck a take aims at
 import { MIRROR, mirrorVisible, mirrorRect, mirrorDue, mirrorHudDrop, mirrorEyeY } from './mirror.js';
 import { stepWheelYaw, stepWheelSpin, forwardSpeed, frontAxleX, plantedWheelY } from './steering.js';
@@ -1769,7 +1769,7 @@ function signTextures() {
   const disc = makeTex(256, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 4, 0, 7); g.fillStyle = '#d42a20'; g.fill(); g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 34, 0, 7); g.fillStyle = '#ffffff'; g.fill(); }, { alpha: true });
   const bake = makeTex(64, 256, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#d42a20'; for (let y = -w; y < h; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + w); g.lineTo(w, y + w + 32); g.lineTo(0, y + 32); g.closePath(); g.fill(); } });
   const plate = (lines, w, h) => makeTex(w, h, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#111111'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = '#111111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${Math.floor(h / (lines.length + 0.8))}px "Barlow Condensed", sans-serif`; lines.forEach((t, i) => g.fillText(t, w / 2, h * (i + 1) / (lines.length + 1))); });
-  SIGN_TEX = { tri, disc, bake, baustelle: plate(['Baustelle'], 512, 128), fahrverbot: plate(['ausgenommen Bus, Velo,', 'Landwirtschaft, Notfall'], 512, 170) };
+  SIGN_TEX = { tri, disc, bake, baustelle: plate(['Baustelle'], 512, 128), fahrverbot: plate(['ausgenommen Bus, Velo,', 'Landwirtschaft, Notfall'], 512, 170), busVelo: plate(['Bus, Velo gestattet'], 512, 128) };   // #1740: the plate under crossing B's Fahrverbot disc
   return SIGN_TEX;
 }
 function signPanel(g, tex, w, h, y) {
@@ -1780,10 +1780,15 @@ function signPanel(g, tex, w, h, y) {
 }
 // #582: the Südspange is a building site today; once it is finished these two signs are gone, so they are present-only
 const PRESENT_SIGN_KINDS = new Set(['baustelle', 'fahrverbot']);
-function roadSign(kind, x, z, rot, build, panel, modern = false) {   // #822: panel = the main panel's shape for poleTop; #1150: modern signs go to the time layer
+// #1740: pole plus panels, placed and turned -- the caller decides which group it goes into
+function signGroup(x, z, rot, build, panel) {   // #822: panel = the main panel's shape for poleTop
   const top = poleTop(panel), g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(POLE_R, POLE_R, top, 8), new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }));
   pole.position.y = top / 2; g.add(pole); build(g, signTextures());
-  g.position.set(x, terrainH(x, z), z); g.rotation.y = Math.PI / 2 - rot; g.traverse(o => o.castShadow = true); (modern ? ERA.group : signs).add(g);
+  g.position.set(x, terrainH(x, z), z); g.rotation.y = Math.PI / 2 - rot; g.traverse(o => o.castShadow = true);
+  return g;
+}
+function roadSign(kind, x, z, rot, build, panel, modern = false) {   // #1150: modern signs go to the time layer
+  const g = signGroup(x, z, rot, build, panel); (modern ? ERA.group : signs).add(g);
   const present = PRESENT_SIGN_KINDS.has(kind); if (present) FUTURE.present.push(g);   // #582
   ROAD_SIGNS.push({ kind, x, z, ...(modern ? { modern: true } : {}), ...(present ? { present: true } : {}) });
 }
@@ -1919,7 +1924,7 @@ function futureCableCar() {
 // #1686: the two planned Rhine crossings. Each deck carries the pontoon deck shape, so onBridge and surfaceGroundH
 // drive it; the approaches are ribbons draped on the terrain, so no cut, fill or embankment touches today's ground.
 // Everything goes into FUTURE.group / FUTURE.solids, so today's world stays exactly as it is.
-const CROSS = { solids: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids
+const CROSS = { solids: [], signs: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids; #1740: crossing B's no-car signs
 // #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
 // PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
 const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
@@ -1956,6 +1961,14 @@ function futureCrossings() {
   FUTURE_COLLECT = false;
   CROSS.solids = FUTURE.solids.slice(from);
   for (const c of RHINE_CROSSINGS) futureBoard(crossingBoard(c), c.board);          // the board names the plan and says the position is approximate
+  for (const c of RHINE_CROSSINGS) for (const s of crossingSigns(c)) crossingNoCarSign(s);   // #1740: and the bus/bike crossing is signed for it
+}
+// #1740: the decorative Fahrverbot at an end of crossing B -- the Südspange's disc with a „Bus, Velo gestattet" plate.
+// Future-only (it goes into FUTURE.group) and purely decorative: no collider, so the car still takes the shortcut.
+function crossingNoCarSign(s) {
+  const sign = signGroup(s.x, s.z, s.rot, (g, T) => { signPanel(g, T.disc, 0.9, 0.9, 2.1); signPanel(g, T.busVelo, 1.2, 0.3, 1.45); },
+    { shape: 'disc', y: 2.1, d: 0.9 * 248 / 256 });                                 // #822: 4/256 border gap each side
+  FUTURE.group.add(sign); CROSS.signs.push(sign);
 }
 // one collider per wallStep piece and side, as heroBridge's walls: y0 is the lowest deck surface of the piece, so a
 // boat or a car under the span is not stopped by a parapet 12 m above it
@@ -6349,7 +6362,7 @@ window.__mm.eraOutRoles = () => [...ERA_OUT_ROLES];
 window.__mm.solidAt = (x, z) => { const hit = OBB.filter(o => solidHolds(o, x, z)); return { any: hit.length > 0, on: hit.some(o => !o.off) }; };
 window.__mm.future = () => ({ available: FUTURE_ON, on: FUTURE.on, visible: FUTURE.group.visible, signsVisible: FUTURE.present.filter(g => g.visible).length, halls: BACHEM.halls.length, solids: FUTURE.solids.length, solidsOn: FUTURE.solids.filter(o => !o.off).length, inside: FUTURE.solids.some(o => solidHolds(o, P.x, P.z)), ribbon: FUTURE.ribbon, ribbonTorn: !!FUTURE.tear?.torn, ribbonAxis: FUTURE.tear ? [FUTURE.tear.line.ux, FUTURE.tear.line.uz] : null, board: FUTURE.board, era: ERA.on });   // #582; #1958: the torn ribbon and the road direction through it
 window.__mm.setFuture = (on) => setFuture(on);   // #582: tests switch the future state straight on
-window.__mm.futureCrossings = () => ({ on: FUTURE.on, solids: CROSS.solids.length, solidsOn: CROSS.solids.filter(o => !o.off).length, inside: CROSS.solids.some(o => !o.off && solidHolds(o, P.x, P.z)), decks: FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, hw: d.hw, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, rampNear: d.rampNear, rampFar: d.rampFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly })) });   // #1686
+window.__mm.futureCrossings = () => ({ on: FUTURE.on, solids: CROSS.solids.length, solidsOn: CROSS.solids.filter(o => !o.off).length, signs: CROSS.signs.length, inside: CROSS.solids.some(o => !o.off && solidHolds(o, P.x, P.z)), decks: FUTURE.decks.map((d) => ({ id: d.id, a: d.a, b: d.b, len: d.len, hw: d.hw, deckH: d.deckH, hNear: d.hNear, hFar: d.hFar, rampNear: d.rampNear, rampFar: d.rampFar, busOnly: RHINE_CROSSINGS.find((c) => c.id === d.id).busOnly })) });   // #1686
 // #581: what the seat sees -- from the walker's eye, rays all round (three pitches): the nearest cable-car face each one meets
 // (back faces culled, as the renderer does; hidden meshes skipped), whether it is part of the player's own cabin, and the
 // nearest visible scenery cabin. A view filled by a cabin wall reads as a short ray.

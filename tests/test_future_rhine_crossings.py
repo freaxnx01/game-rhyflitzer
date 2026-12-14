@@ -95,6 +95,7 @@ def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
     assert ds["stein"]["busOnly"] is True and ds["sisseln"]["busOnly"] is False, ds   # B is the bus/bike/foot one
     assert off["on"] is False and off["solidsOn"] == 0 and off["solids"] > 0, off
     assert on["on"] is True and on["solidsOn"] == on["solids"], on
+    assert on["signs"] == 2, on   # #1740: one no-car sign at each end of crossing B
     assert after == off, (after, off)
 
     for i, d in ds.items():
