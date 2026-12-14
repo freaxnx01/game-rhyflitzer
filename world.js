@@ -262,8 +262,8 @@ export const TLM_RAIL_TOP = 0.3, TLM_CLEAR_MIN = 3.0, TLM_FINE = { inner: 16, ou
 // #1202: the bare-earth DTM drops under a bridge, so a TLM rail deck gets its embankment back: along its span EMBANK.lip under the
 // surface (the deck covers it; the road through is a cut, retained by its walls), eased in over the first and last metre so the 1 m
 // patches smear no step; EMBANK.run m past each end at the end's surface, the rail running on; beyond that falling EMBANK.fall per
-// metre, sideways past the deck's half-width too
-export const EMBANK = { run: 6, fall: 0.67, lip: 0.3 };
+// metre, sideways past the deck's half-width too, kept off stream beds (streamBankCap, #1416)
+export const EMBANK = { run: 6, fall: 0.67, lip: 0.3, bed: 1 };
 export function embankAt(deck, x, z) {
   const p = deck.pts, n = nearestOnPolyline(p, x, z), inside = n.t > 1e-9 && n.t < deck.len - 1e-9;
   let lat = n.d, past = 0;
@@ -271,6 +271,12 @@ export function embankAt(deck, x, z) {
     const ox = (e[0] - q[0]) / l, oz = (e[1] - q[1]) / l, vx = x - e[0], vz = z - e[1];
     past = Math.max(0, vx * ox + vz * oz); lat = Math.abs(vx * oz - vz * ox); }
   return bridgeSurfaceAt(deck, n.t) - (inside ? EMBANK.lip * Math.min(1, n.t, deck.len - n.t) : 0) - Math.max(0, lat - deck.hw) * EMBANK.fall - Math.max(0, past - EMBANK.run) * EMBANK.fall;
+}
+// #1416: the rail embankment never buries a stream: within its half-width + EMBANK.bed of the centre line the ground keeps
+// its bed (-Infinity: no fill); beyond that the fill may rise from `ground` at EMBANK.fall, as beside a road
+export function streamBankCap(d, hw, ground) {
+  const off = d - hw - EMBANK.bed;
+  return off < 0 ? -Infinity : ground + off * EMBANK.fall;
 }
 export function tlmProfile(samples, len, y0, y1) {
   const raw = samples.map(([t, y]) => [t, y]).filter(([t]) => t > 0 && t < len).sort((a, b) => a[0] - b[0]);

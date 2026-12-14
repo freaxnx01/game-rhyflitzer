@@ -20,6 +20,9 @@ STEIN = (-888, 1206)
 # road height for them, the cut keeps its pre-TLM depth. test_uncovered_crossings_are_really_uncovered checks the exemption against the data.
 UNCOVERED = [(-650, 1062), (-610, 1064), (-3996, 498)]
 UNDER_REACH = 8
+# #1416: the Fischingerbach centre line under the Mumpf rail decks (railBridges[2]/[3]), and the Sissle under railBridges[16]
+FISCHINGERBACH = [(-3362.5, 744), (-3363.6, 740), (-3364.7, 736), (-3365.8, 732)]
+SISSLE = (1688.0, 602)
 
 
 def load(server):
@@ -37,6 +40,9 @@ def load(server):
         for d in out["decks"]:
             (x0, z0), (x1, z1) = d["pts"][0], d["pts"][-1]
             d["ground"] = [page.evaluate(f"() => window.__mm.ground({x}, {z}, {h + 2})") for (x, z), h in (((x0, z0), d["h0"]), ((x1, z1), d["h1"]))]
+        probe = lambda x, z: page.evaluate(f"() => window.__mm.probe({x}, {z}).terrain")
+        out["streams"] = {"fischingerbach": [(z, probe(x, z), probe(x - 1.5, z), probe(x + 1.5, z), probe(x + 8, z)) for x, z in FISCHINGERBACH],
+                          "sissle": probe(*SISSLE)}
         b.close()
     assert errors == [], errors
     return out
@@ -188,3 +194,15 @@ def test_road_fit_leaves_the_ankengasse_rail_embankment_alone(world):
     """#1649: road 136754542's fit (ramped since #1275) cut 2.65 m into the embankment south of the deck end."""
     ground = world["probe"][(-3412.1, 734.0)]      # __mm.probe(-3412.1, 734).terrain
     assert ground > 25.5, ground                   # before #1275: 25.82; broken: 23.14
+
+
+@needs_world
+def test_streams_keep_their_bed_under_rail_decks(world):
+    """#1416: the #1202 rail fill rose up to 22 m over the Fischingerbach (DTM ~8 m) and the ribbon climbed it."""
+    rows = world["streams"]["fischingerbach"]
+    for z, c, l, r, east in rows:
+        assert c <= 10.5, (z, c)
+        assert max(c, l, r) - min(c, l, r) <= 1.5, (z, c, l, r)
+    z, c, _, _, east = next(row for row in rows if row[0] == 740)
+    assert east >= c + 3, (z, c, east)   # the embankment is kept beside the channel
+    assert world["streams"]["sissle"] <= 14.6, world["streams"]["sissle"]

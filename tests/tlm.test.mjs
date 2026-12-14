@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tlmProfile, bridgeDeckAt, bridgeSurfaceAt, bridgeDeckOffset, DECK_OFFSET, tlmUnderAt, tlmFloorTarget, fineWeight, FINE_BANK, profileY, UNDERPASS, TLM_RAIL_TOP, TLM_CLEAR_MIN, TLM_FINE, TLM_UNDER_REACH, EMBANK, embankAt } from '../world.js';
+import { tlmProfile, bridgeDeckAt, bridgeSurfaceAt, bridgeDeckOffset, DECK_OFFSET, tlmUnderAt, tlmFloorTarget, fineWeight, FINE_BANK, profileY, UNDERPASS, TLM_RAIL_TOP, TLM_CLEAR_MIN, TLM_FINE, TLM_UNDER_REACH, EMBANK, embankAt, streamBankCap } from '../world.js';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -101,3 +101,13 @@ test('embankAt_pastTheRun_falls', () => {
 test('embankAt_nearAnEnd_easesTheLipIn', () => {
   close(embankAt(DECK, 0.5, 0), 10.05 - EMBANK.lip / 2);
 });
+// #1416: a stream keeps its bed under a TLM rail embankment
+test('streamBankCap_inTheBed_givesNoFill', () => {
+  assert.equal(streamBankCap(0, 1.5, 8), -Infinity);
+  assert.equal(streamBankCap(1.5 + EMBANK.bed - 0.01, 1.5, 8), -Infinity);
+});
+test('streamBankCap_pastTheBed_risesAtTheFall', () => {
+  close(streamBankCap(1.5 + EMBANK.bed, 1.5, 8), 8);
+  close(streamBankCap(1.5 + EMBANK.bed + 3, 1.5, 8), 8 + 3 * EMBANK.fall);
+});
+test('EMBANK_bed_isOneMetre', () => { assert.equal(EMBANK.bed, 1); });
