@@ -10511,6 +10511,7 @@ function studioAct(a) {
 
 // the same autopilot the O dialog starts: a named destination keeps its entry, so a street drives to its whole length
 function studioDrive(a) {
+  if (!autoGraph()) { AUTOP.last = 'no-route'; toast(tr('autoNoWorld')); return; }   // like openDrive: no road graph, no drive -- the step ends with 'driveTo no-route'
   const dest = a.n ? destEntries().find((e) => e.n === a.n) : null;
   startAuto(dest || { n: a.n || '', x: a.x, z: a.z });
 }
@@ -10527,6 +10528,7 @@ function studioFrame(dt) {
 // starts a parsed scene; every refusal toasts and changes nothing
 function playStudio(script, { record }) {
   if (NET.session || PLANE.on || FLY.on || TRAIN.on || deliveryActive() || CAMPATH.play || STUDIO.run) { toast(tr('studioBusy'), TOAST_S.event); return { ok: false, errors: ['busy'] }; }
+  autoGraph();   // the street rows of destEntries() come with the graph, so a driveTo by street name resolves
   const placed = resolvePlaces(script, eraJumpEntries(JUMP_ENTRIES), destEntries());
   if (!placed.ok) { toast(tr('studioBadScript', placed.errors[0]), TOAST_S.event); return placed; }
   STUDIO.mode = record ? 'record' : 'preview'; STUDIO.rec = false; STUDIO.last = null; STUDIO.lastLog = [];
