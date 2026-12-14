@@ -96,6 +96,28 @@ test('parapetWalls_whereARoadMeetsTheDeck_areDropped', () => {
   assert.ok(walls.length > 0);
 });
 
+// #1790: the road parapet used to stand inside the sidewalk piece beside it, 0.2 to 1.0 m from its axis, next to the sidewalk's
+// own railing -- the "overlapping parapets" of the Europabrücke. The sidewalk's outer railing is the edge instead.
+test('resolveBridges_roadParapetBesideASidewalk_isOpen', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [100, 10]] });
+  const walk = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[0, 5], [100, 5]] });
+  const { pieces } = resolveBridges([deck, walk], flat(5));
+  assert.ok(pieces[0].walls.length > 0);
+  assert.ok(pieces[0].walls.every((w) => w.ring.every((p) => p[1] < 0)), 'none on the +z sidewalk side');
+});
+
+test('parapetWalls_carrySideAndStretch', () => {
+  const [piece] = bridgePieces([road()], flat(5));
+  const walls = parapetWalls(piece, () => -Infinity);
+  assert.ok(walls.length > 0);
+  for (const w of walls) {
+    assert.ok(w.side === 1 || w.side === -1, `side ${w.side}`);
+    assert.ok(w.t[0] < w.t[1] && w.t[1] <= piece.len + 0.01, `t ${w.t}`);
+    assert.ok(w.ring.every((p) => (w.side === 1 ? p[1] > 0 : p[1] < 0)), `side ${w.side} ring ${JSON.stringify(w.ring)}`);
+  }
+  assert.deepEqual(walls.filter((w) => w.side === 1).map((w) => w.t[0]), walls.filter((w) => w.side === -1).map((w) => w.t[0]));
+});
+
 test('pierStations_longBridge_getsInteriorPiers_shortOneNone', () => {
   const [long] = bridgePieces([road({ pts: [[0, 0], [60, 0]], tlm: [[0, 10], [60, 10]] })], flat(5));
   const [short] = bridgePieces([road({ pts: [[0, 0], [12, 0]], tlm: [[0, 10], [12, 10]] })], flat(5));
@@ -197,6 +219,47 @@ test('bridgePieces_openEndInAQuayDip_isPinnedToTheBankTopAndRunsOnToIt', () => {
   assert.ok(Math.abs(index.surfaceAt(0.5, 0) - 8.3) < 0.1, index.surfaceAt(0.5, 0));
   assert.ok(Math.abs(index.surfaceAt(20, 0) - 8.5) < 1e-9);
   assert.equal(index.surfaceAt(-12, 0), null);
+});
+
+// #1790: the Altstetten station ramp. The OSM bridge way stops 34 m before the swissTLM3D structure does, so its measured end
+// hangs over the service road that goes on from it; neither a seat nor a reach finds that road, which stays below the deck.
+test('bridgePieces_endAboveItsGroundRoad_runsDownToTheTerrain', () => {
+  const deck = road({ pts: [[0, 0], [40, 0]], tlm: [[0, 8], [40, 10]] });
+  const lane = { n: '', cls: 'service', w: 4, pts: [[0, 0], [-60, 0]] };
+  const [piece] = bridgePieces([deck, lane], flat(5));
+  assert.equal(piece.runs[0], 30);                     // 3 m gap at 10 %
+  assert.equal(profileAlong(piece, 0), 5);
+  assert.equal(profileAlong(piece, 30), 8);
+});
+
+test('bridgePieces_endWellAboveItsGroundRoad_keepsItsHeight', () => {
+  const deck = road({ pts: [[0, 0], [40, 0]], tlm: [[0, 11], [40, 12]] });
+  const lane = { n: '', cls: 'service', w: 4, pts: [[0, 0], [-60, 0]] };
+  const [piece] = bridgePieces([deck, lane], flat(5));
+  assert.equal(piece.runs[0], 0);
+  assert.equal(profileAlong(piece, 0), 11);
+});
+
+test('bridgePieces_endAboveNoRoadAtAll_keepsItsHeight', () => {
+  const [piece] = bridgePieces([road({ pts: [[0, 0], [40, 0]], tlm: [[0, 8], [40, 10]] })], flat(5));
+  assert.equal(piece.runs[0], 0);
+  assert.equal(profileAlong(piece, 0), 8);
+});
+
+// #1790: OSM draws the Europabrücke sidewalks as footway pieces of their own, without a profile. Linear between its ends, such a
+// piece sinks under the carriageway it belongs to (601078970 runs 3.3 to 6.7 m under 27292996 for 200 m): it follows its surface.
+test('bridgePieces_sidewalkBesideAProfiledDeck_followsItsSurface', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [50, 14], [100, 10]] });
+  const walk = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[0, 4.5], [100, 4.5]] });
+  const [, side] = bridgePieces([deck, walk], flat(5));
+  assert.ok(Math.abs(profileAlong(side, 50) - 14) < 0.3, profileAlong(side, 50));
+});
+
+test('bridgePieces_footbridgeAcrossADeck_doesNotTakeItsHeight', () => {
+  const deck = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 10], [100, 10]] });
+  const cross = road({ cls: 'footway', w: 3, tlm: undefined, pts: [[50, -30], [50, 30]] });
+  const [, foot] = bridgePieces([deck, cross], flat(5));
+  assert.ok(Math.abs(profileAlong(foot, 30) - 5) < 0.01, profileAlong(foot, 30));
 });
 
 test('bridgePieces_sidewalkBesideARoadDeck_liesAtTheRoadDeckHeight', () => {

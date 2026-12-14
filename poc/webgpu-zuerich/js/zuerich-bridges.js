@@ -19,6 +19,9 @@ const PIER_MIN_SPAN = 20;     // m: a shorter bridge needs no pier
 const ALONGSIDE_GAP = 4;      // m between the edges of a sidewalk piece and the road deck it runs beside
 const RUN_MAX = 30;           // m: a deck end runs on onto its bank at most this far (the game's approaches: 60 m)
 const RUN_SLACK = 0.3;        // m: the bank counts as reached this close under the deck height
+const DESCENT_GRADE = 0.10;   // the grade an end hanging over its ground road descends at (#1790; the TLM slope at the Altstetten station ramp is 9.3 %)
+const DESCENT_MAX_DROP = 4.0; // m: an end hanging higher than this over its road keeps its height, a descent would be a ramp of its own
+const DESCENT_MAX = 40;       // m: a descent run reaches at most this far along the road
 const TLM_MAX_LIFT = 4.5;     // m: a measured deck end seats on a bank that climbs this far (the game's END_SEAT.maxLift is 3 m for ends without a measured height)
 const DECK_STEP = 1.0;        // m: a road deck's measured profile bent onto a seat never steps more than this between two drawn samples (#1789)
 
@@ -96,6 +99,25 @@ function reachOn(ways, y, terrainAt) {
   return best;
 }
 
+/**
+ * #1790: where a deck end hanging over the road that goes on from it reaches the ground, descending at DESCENT_GRADE along that
+ * road ({ reach, way, y }), or null. The OSM bridge way sometimes stops before the structure does -- at the Altstetten station the
+ * ramp's measured end stands 3.1 m over the service road that carries the last 34 m -- and neither a seat (the bank does not climb)
+ * nor a reach (it never comes up to the deck) finds that road. An end over DESCENT_MAX_DROP keeps its height: that would be a ramp,
+ * not the end of one.
+ */
+function descentOn(ways, y, terrainAt) {
+  let best = null;
+  for (const way of ways) {
+    const hs = terrainAlong(way, terrainAt, DESCENT_MAX);
+    const gap = y - hs[0];
+    if (gap <= RUN_SLACK || gap > DESCENT_MAX_DROP) continue;
+    const reach = Math.min(Math.ceil(gap / DESCENT_GRADE - 1e-9), DESCENT_MAX);   // 3 / 0.1 is 30.000000000000004
+    if (!best || reach < best.reach) best = { reach, way, y: hs[reach] };
+  }
+  return best;
+}
+
 const isJoint = (piece, end, pieces) => pieces.some((other) => other !== piece && endsOf(other.line).some((e) => sameEnd(e, end)));
 const measuredEnd = (piece, endIndex) => profileY(piece.tlm, endIndex === 0 ? 0 : piece.core);
 
@@ -111,6 +133,60 @@ function deckBeside(piece, end, decks) {
   return best ? best.y : null;
 }
 
+const BESIDE_COS = 0.9;   // |cos| between a sidewalk and the deck under it: a piece crossing the deck more steeply than that is a footbridge, not a sidewalk
+
+// The unit direction of the polyline's segment `i`.
+function segmentDir(pts, i) {
+  const [ax, az] = pts[i];
+  const [bx, bz] = pts[i + 1];
+  const length = Math.hypot(bx - ax, bz - az) || 1;
+  return [(bx - ax) / length, (bz - az) / length];
+}
+
+/**
+ * The profiled road decks in a grid: `surfaceBeside(point, dir, hw)` is the surface of the one a piece of half width `hw` heading
+ * `dir` runs beside at that point (the nearest within ALONGSIDE_GAP of their edges, running the same way), else null. The point has
+ * to lie beside the deck proper, not off its clamped end, so a sidewalk ending short of the deck does not read its far end.
+ */
+function createBesideIndex(decks) {
+  const grid = makeGrid(32);
+  for (const deck of decks) {
+    for (let i = 1; i < deck.pts.length; i++) {
+      gridAddSegment(grid, deck.pts[i - 1][0], deck.pts[i - 1][1], deck.pts[i][0], deck.pts[i][1], deck.hw, deck);
+    }
+  }
+  return {
+    surfaceBeside(point, dir, hw) {
+      let best = null;
+      for (const deck of gridQuery(grid, point[0], point[1], hw + ALONGSIDE_GAP)) {
+        const near = nearestOnPolyline(deck.pts, point[0], point[1]);
+        if (near.d > deck.hw + hw + ALONGSIDE_GAP || (best && near.d >= best.d)) continue;
+        if (near.t <= deck.runs[0] + 1e-6 || near.t >= deck.runs[1] - 1e-6) continue;
+        const [ux, uz] = segmentDir(deck.pts, near.i);
+        if (Math.abs(ux * dir[0] + uz * dir[1]) < BESIDE_COS) continue;
+        best = { d: near.d, y: bridgeSurfaceAt(deck, near.t) };
+      }
+      return best ? best.y : null;
+    }
+  };
+}
+
+/**
+ * #1790: the samples [[t, y], ...] where an unprofiled sidewalk piece runs beside a profiled road deck -- its surface there. OSM
+ * draws a bridge's sidewalks as footway pieces of their own and swissTLM3D does not measure them, so between its ends such a piece
+ * would run linear: at the Europabrücke 601078970 runs 3.3 to 6.7 m under the carriageway 27292996 for 200 m, its railing reaching
+ * up through the deck. Between these samples and towards its ends it stays linear, as a piece without a profile does.
+ */
+function besideSamples(piece, beside) {
+  const samples = [];
+  for (let t = SAMPLE_STEP; t < piece.core - 1e-6; t += SAMPLE_STEP) {
+    const cut = cutPolyline(piece.line, t);
+    const y = beside.surfaceBeside(cut[cut.length - 1], segmentDir(piece.line, cut.length - 2), piece.hw);
+    if (y !== null) samples.push([t, y]);
+  }
+  return samples;
+}
+
 function jointHeight(piece, end, finished) {
   for (const other of finished) {
     const [a, b] = endsOf(other.line);
@@ -121,8 +197,8 @@ function jointHeight(piece, end, finished) {
 }
 
 // Where a deck end lies and how it meets the bank: its height `y`, and its `run` on along the bank road ({ reach, way, y at the run's
-// far end }) over the quay dip the terrain has there. An end only another bridge piece meets (no road goes on) is a joint: it keeps
-// its height and has no run, as in the game's fillTlmDecks.
+// far end }) over the quay dip the terrain has there, or (#1790) down to the ground where the road stays under the end. An end only
+// another bridge piece meets (no road goes on) is a joint: it keeps its height and has no run, as in the game's fillTlmDecks.
 function endOf(piece, endIndex, ctx) {
   const end = endIndex === 0 ? piece.line[0] : piece.line[piece.line.length - 1];
   const roads = groundWays(end, ctx.groundRoads);
@@ -133,7 +209,7 @@ function endOf(piece, endIndex, ctx) {
   const seat = known === null || piece.tlm ? seatOn(ways, ctx.terrainAt, piece.tlm ? TLM_MAX_LIFT : END_SEAT.maxLift) : null;
   if (seat && seatFits(piece, endIndex, seat.y)) return { y: seat.y, run: seat, pinned: Boolean(piece.tlm) };
   if (known === null) return { y: ctx.terrainAt(...end), run: null };
-  return { y: known, run: reachOn(ways, known, ctx.terrainAt) };
+  return { y: known, run: reachOn(ways, known, ctx.terrainAt) ?? (roads.length ? descentOn(roads, known, ctx.terrainAt) : null) };
 }
 
 // #1789: whether a road deck's measured profile can be bent up onto a seat at height `y` without a drawn step over DECK_STEP in
@@ -166,12 +242,26 @@ function seatedProfile(piece, start, finish) {
   });
 }
 
-function finishPiece(piece, ends) {
+// The profiled road decks, indexed once: bridgePieces finishes every piece with a profile before any piece without one, so the
+// index is complete the first time an unprofiled sidewalk asks for it.
+function besideIndex(ctx) {
+  if (!ctx.beside) ctx.beside = createBesideIndex(ctx.done.filter((deck) => !deck.foot && deck.tlm));
+  return ctx.beside;
+}
+
+// The profile over the piece itself (before the runs onto the bank are laid in front of and behind it).
+function coreProfile(piece, start, finish, ctx) {
+  if (piece.tlm) return seatedProfile(piece, start, finish);
+  const beside = piece.foot ? besideSamples(piece, besideIndex(ctx)) : [];
+  return [[0, start.y], ...beside, [piece.core, finish.y]];
+}
+
+function finishPiece(piece, ends, ctx) {
   const [start, finish] = ends;
   const r0 = start.run ? start.run.reach : 0;
   const r1 = finish.run ? finish.run.reach : 0;
   const line = [...runPoints(start.run).reverse(), ...piece.line, ...runPoints(finish.run)];
-  const core = piece.tlm ? seatedProfile(piece, start, finish) : [[0, start.y], [piece.core, finish.y]];
+  const core = coreProfile(piece, start, finish, ctx);
   piece.pts = densify(line, SAMPLE_STEP);
   piece.len = polylineLength(line);
   piece.runs = [r0, piece.len - r1];   // the deck proper lies between these arc lengths; before and after, it runs onto the bank
@@ -183,14 +273,15 @@ function finishPiece(piece, ends) {
  * One piece per bridge road, with its densified centre line and its deck height profile [[t, y], ...]. `roads` are all the slice's
  * roads (the ground roads say where a deck end meets its bank). An end joined to another piece keeps its height; an open end is
  * seated on the bank top its road climbs to and runs on to it (the game's seatGenericEnds); a piece without a measured profile
- * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank.
+ * takes the height of the piece it joins, else of the road deck it lies beside, else of its bank, and a sidewalk among them
+ * follows the surface of the deck it runs beside (#1790).
  */
 export function bridgePieces(roads, terrainAt) {
   const pieces = roads.filter((road) => road.bridge && !road.area && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
   const groundRoads = roads.filter((road) => !road.bridge);
-  const ctx = { pieces, groundRoads, terrainAt, done: [] };
+  const ctx = { pieces, groundRoads, terrainAt, done: [], beside: null };
   for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {
-    finishPiece(piece, [endOf(piece, 0, ctx), endOf(piece, 1, ctx)]);
+    finishPiece(piece, [endOf(piece, 0, ctx), endOf(piece, 1, ctx)], ctx);
     ctx.done.push(piece);
   }
   return pieces;
@@ -240,6 +331,8 @@ function wallRing(inner, outer, from, to) {
   return [inner[from], inner[to], outer[to], outer[from]];
 }
 
+const round2 = (value) => Math.round(value * 100) / 100;
+
 function wallSide(piece, sign, roadSurfaceAt) {
   const inner = offsetPolyline(piece.pts, sign * piece.hw);
   const outer = offsetPolyline(piece.pts, sign * (piece.hw + WALL_THICK));
@@ -254,7 +347,9 @@ function wallSide(piece, sign, roadSurfaceAt) {
     const mid = [(inner[chunkStart][0] + inner[i][0]) / 2, (inner[chunkStart][1] + inner[i][1]) / 2];
     const y = bridgeSurfaceAt(piece, (chunkT + t) / 2);
     const onDeck = chunkT >= piece.runs[0] - 1e-6 && t <= piece.runs[1] + 1e-6;
-    if (onDeck && !parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1], y))) walls.push({ ring: wallRing(inner, outer, chunkStart, i), y });
+    if (onDeck && !parapetBlocksRoad(y, roadSurfaceAt(mid[0], mid[1], y))) {
+      walls.push({ ring: wallRing(inner, outer, chunkStart, i), y, side: sign, t: [round2(chunkT), round2(t)] });
+    }
     chunkStart = i;
     chunkT = t;
   }
@@ -262,9 +357,11 @@ function wallSide(piece, sign, roadSurfaceAt) {
 }
 
 /**
- * The parapet as collision walls, in chunks of about 4 m: { ring, y } with the deck height at the chunk. A chunk where a
- * carriageway meets the deck (the game's parapetBlocksRoad: that road lies within PARAPET_REACH of the deck) is left open.
- * `roadSurfaceAt(x, z, y)` is the height of a carriageway there (for a parapet at height y), or -Infinity.
+ * The parapet as collision walls, in chunks of about 4 m: { ring, y, side, t } with the deck height at the chunk, which side of the
+ * centre line it stands on (1 / -1, as offsetPolyline's sign) and the stretch [from, to] of arc length it covers -- the mesh draws
+ * the parapet over exactly these stretches (#1790). A chunk where a carriageway meets the deck (the game's parapetBlocksRoad: that
+ * road lies within PARAPET_REACH of the deck) is left open. `roadSurfaceAt(x, z, y)` is the height of a carriageway there (for a
+ * parapet at height y), or -Infinity.
  */
 export function parapetWalls(piece, roadSurfaceAt) {
   return [...wallSide(piece, 1, roadSurfaceAt), ...wallSide(piece, -1, roadSurfaceAt)];
@@ -396,9 +493,15 @@ function markCrossings(pieces, roadDecks) {
 }
 
 // Each piece's parapet walls (piece.walls). A parapet is left open where a carriageway meets it: a ground road, or another road
-// deck (a footway crossing the carriageway on the deck, or the next carriageway of a wide bridge).
-function addParapets(pieces, groundRoads, roadDecks) {
-  const openTo = (piece) => (x, z, y) => Math.max(groundRoads.surfaceAt(x, z), roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity);
+// deck (a footway crossing the carriageway on the deck, or the next carriageway of a wide bridge). #1790: a road deck's parapet is
+// also left open towards a sidewalk deck at its height, which OSM draws as a piece of its own overlapping the carriageway -- the
+// parapet stood inside it next to its railing. A sidewalk's own railing is never opened towards a carriageway: it is the edge.
+function addParapets(pieces, groundRoads, roadDecks, footDecks) {
+  const openTo = (piece) => (x, z, y) => Math.max(
+    groundRoads.surfaceAt(x, z),
+    roadDecks.surfaceAt(x, z, y, piece) ?? -Infinity,
+    piece.foot ? -Infinity : footDecks.surfaceAt(x, z, y, piece) ?? -Infinity
+  );
   for (const piece of pieces) piece.walls = parapetWalls(piece, openTo(piece));
 }
 
@@ -420,8 +523,9 @@ function addAreaParapets(areas, groundRoads, roadDecks) {
 export function resolveBridges(roads, terrainAt) {
   const pieces = bridgePieces(roads, terrainAt);
   const roadDecks = createDeckIndex(pieces.filter((piece) => !piece.foot));
+  const footDecks = createDeckIndex(pieces.filter((piece) => piece.foot));
   const groundRoads = createGroundRoadIndex(roads, terrainAt);
-  addParapets(pieces, groundRoads, roadDecks);
+  addParapets(pieces, groundRoads, roadDecks, footDecks);
   const areas = roads.filter((road) => road.area).map(areaDeck);
   addAreaParapets(areas, groundRoads, roadDecks);
   markCrossings(pieces, roadDecks);
