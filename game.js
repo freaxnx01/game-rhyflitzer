@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, keepEmbank, railTieIn, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -737,7 +737,10 @@ const CUT_FIT_ROADS = new Set();
 // unless a road cut's walls retain the point (the Zürcherstrasse beside the A3 stays in its trough)
 const RAMPED = new Map();   // road -> the ends (true: its start) that ramp up to a lifted deck
 // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km)
-function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const t = nearestOnPolyline(f.pts, x, z).t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
+// #1420: the point must be within the road's own fit reach too -- a ramped road that shares only a grid cell with the point must not
+// turn the branch loose on unrelated roads beside it (the Hauptstrasse's fit dug the rail embankment east of the Stein twin decks,
+// from a ramp 58 m away in the same cell)
+function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const n = nearestOnPolyline(f.pts, x, z); if (n.d > f.outer) return false; return ends.some((atStart) => (atStart ? n.t : f.len - n.t) <= DECK_LIFT.ramp + FIT.ramp); }
 function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const all = [...gridQuery(FIT_GRID, x, z, 0.5)];
   // where a ramp reaches, every fitted road takes part (lowest wins): a road passing under the deck end keeps its ground, not the
   // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
@@ -795,14 +798,9 @@ function addFineCentres(centres, r) {
 // #1234: in one pass with its weight (fineWeight's max over all centres); a centre `outer` or more away on an axis weighs 0 and is skipped
 function fineAt(x, z) { let best = null, bw = 0; for (const c of FINE_BANKS) { if (Math.abs(x - c.x) >= c.outer || Math.abs(z - c.z) >= c.outer) continue; const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return { w: bw, best }; }
 // the ground a cut or wall measures as "before the cut": the grade-lowered mesh, with the fine patches' measured ground blended in
-function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const { w, best } = fineAt(x, z); if (!w) return g; const f = g + w * (best.ground(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
-// #1649: the TLM rail embankment patchGround raised -- the road fit never digs below it
-function railEmbankH(x, z) {
-  if (!FINE_BANKS.length) return -Infinity;
-  const { w, best } = fineAt(x, z); if (!w) return -Infinity;
-  const f = gradedH(x, z) + w * (best.ground(x, z) - meshH(x, z)), e = embankFill(x, z, f);
-  return e <= f ? -Infinity : f + w * (e - f);
-}
+function patchParts(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return [g, 0]; const { w, best } = fineAt(x, z); if (!w) return [g, 0];
+  const f = g + w * (best.ground(x, z) - meshH(x, z)); return [f, w * Math.max(0, embankFill(x, z, f) - f)]; }   // #1202: the fine ground and the TLM rail embankment's raise
+function patchGround(x, z) { const [f, raise] = patchParts(x, z); return f + raise; }
 const uncutH = patchGround;
 const PATCH_BLEED = Math.SQRT2 * Math.max(TGRID.dx, TGRID.dz) / CUT_N;   // #156: how far a patch's triangles carry one lowered vertex
 // #1265: what a yielding road blends to: the drawn ground (a 1 m patch or the 4 m fit, fitCutRoads included), else the mesh with fitCutRoads -- the ground
@@ -1000,9 +998,9 @@ function buildCuts() {
   const fillCell = (i, j) => {
     const p = new Float32Array(W * W); let lowered = false, base = null;   // #1265: base, the cell without fitCutRoads (where that moved it)
     // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
-    for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), g = patchGround(x, z); const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
+    for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) { const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, floor = cutFloorMin(x, z), [f0, raise] = patchParts(x, z), g = f0 + raise; const v = b * W + k, pad = padFloorAt(PADS, x, z) ?? Infinity, carriage = Math.min(carriageFloor(x, z), floor), d = fitCutRoads(x, z, g);
       p[v] = Math.max(Math.min(g, floor, pad), carriage); if (p[v] < meshH(x, z) - 1e-4) lowered = true;
-      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(Math.max(g + d, railEmbankH(x, z)), floor, pad), carriage); } else if (base) base[v] = p[v];
+      if (d) { base ??= p.slice(); base[v] = p[v]; p[v] = Math.max(Math.min(keepEmbank(g + d, g, raise), floor, pad), carriage); } else if (base) base[v] = p[v];
       p[v] = Math.min(p[v], underLiftedDeck(x, z)); }   // #1272: never through a lifted deck (the A3 at 950/978 showed grass at its start)
     return { p, base, lowered, flips: cellFlips(i, j) };
   };
