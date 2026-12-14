@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
+  - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
 - `2026-12-14 01:07` Am **Dorfeingang und Dorfausgang von Sisseln** stehen zwei **LCD-Tafeln** an der Hauptstrasse und begrüssen Dich mit Datum und Uhrzeit und Hinweisen der Gemeinde.
   - en: At the **Sisseln** village entrance and exit two **LCD info boards** by the Hauptstrasse now greet you, with the date and time and notes from the Gemeinde.
 - `2026-12-13 23:33` Die **Venom** zieht in der Luft ihr **Fahrwerk** ein und fährt es zur Landung wieder aus.
