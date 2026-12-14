@@ -13,6 +13,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
+  - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
+- `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.
+  - en: New car **Tin Snail**, a grey fifties **economy car** with a **canvas roof**: a chugging two-cylinder up front, 65 km/h, four gears, and suspension that leans into every bend. Grey from the factory, paintable in any colour. 3D model „Citroen 2cv" by 3DDomino (Sketchfab), CC BY 4.0.
 - `2026-12-14 15:00` Neue **Fahrzeuge** und **Spielmodi** tragen **30 Tage** lang ein **NEU**-Schild (in der Galerie und im Startmenü), bis Du sie einmal gewählt oder gestartet hast.
   - en: New **vehicles** and **game modes** carry a **NEW** label for **30 days** (in the gallery and on the start menu), until you have picked or started them once.
 - `2026-12-14 14:23` Im **Debug-Modus** (<kbd>Ctrl</kbd>+<kbd>D</kbd>) zeigt das Höhenlabel der Schweizer Gebäude jetzt das **Baujahr** aus dem Gebäuderegister, z.B. `12.3 m dsm · 1967` oder `· vor 1919`.
