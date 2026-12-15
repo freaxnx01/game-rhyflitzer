@@ -3,8 +3,9 @@
 // shows it with a progress bar and yields a frame so the browser can draw it before the next chunk of synchronous building.
 export const LOAD_STAGES = ['map', 'terrain', 'ground', 'roads', 'markings', 'bridges', 'houses', 'props', 'trees', 'signs', 'river', 'cars', 'paint', 'gpu'];
 // each stage's share of the bar, roughly its measured time on the Hochrhein world (SwiftShader, 2026-11-03: 33 s in all, ground and
-// markings about 7 s each, the river 3 s). gpu: #238's first guess, re-weighed from the measurement in docs/ai-notes/2026-12-06-first-frame-measurements.md
-const LOAD_WEIGHTS = { map: 2, terrain: 11, ground: 21, roads: 7, markings: 21, bridges: 3, houses: 1, props: 3, trees: 5, signs: 1, river: 10, cars: 5, paint: 3, gpu: 8 };
+// markings about 7 s each, the river 3 s). #238, re-weighed 2026-12-15 (load ~29 s, gpu 0.5 s warm / 1.7 s cold, paint unchanged):
+// gpu 8 was the first guess, 3 is the measured share -- see docs/ai-notes/2026-12-06-first-frame-measurements.md
+const LOAD_WEIGHTS = { map: 2, terrain: 11, ground: 21, roads: 7, markings: 21, bridges: 3, houses: 1, props: 3, trees: 5, signs: 1, river: 10, cars: 5, paint: 3, gpu: 3 };
 const LOAD_TOTAL = LOAD_STAGES.reduce((sum, s) => sum + LOAD_WEIGHTS[s], 0);
 
 // step counts from 1; fraction is the share of the bar already done when the stage begins

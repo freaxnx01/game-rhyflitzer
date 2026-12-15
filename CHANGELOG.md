@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-15 19:09` Der **Start** friert nach dem Laden nicht mehr ein: die **Grafikkarte** wird jetzt hinter dem Ladebildschirm aufgewärmt — die neue Zeile «Schritt 14 von 14» sagt es an — und das Startmenü nimmt Klicks sofort an. Insgesamt dauert das Laden auf langsamen Rechnern etwa gleich lang, nur ohne den Schreck danach.
+  - en: The **start** no longer freezes after loading: the **graphics card** is now warmed up behind the loading screen — the new "step 14 of 14" line says so — and the start menu takes clicks right away. On slow machines loading takes about as long as before, just without the scare afterwards.
+
 - `2026-12-15 11:47` Das **Flugzeug** fliegt sich jetzt wie im **Flugsimulator**: <kbd>↓</kbd> zieht die Nase hoch, <kbd>↑</kbd> drückt sie runter, <kbd>Leertaste</kbd> gibt Gas, <kbd>Alt</kbd> nimmt es weg. Gilt für die Super Cub und die Venom.
   - en: The **plane** now flies like in a **flight simulator**: <kbd>↓</kbd> pulls the nose up, <kbd>↑</kbd> pushes it down, <kbd>Space</kbd> opens the throttle, <kbd>Alt</kbd> takes it back. For the Super Cub and the Venom.
 
