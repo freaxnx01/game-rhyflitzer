@@ -9,7 +9,9 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
   rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5 };   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
+  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
+  // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
+  vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4 };
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
 export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
@@ -69,24 +71,46 @@ function stepGround(s, input, throttle, dt, ground, cfg) {
   return { ...moved(s, th, v, dt), y: ground, th, v, vy: 0, pitch, roll: 0, throttle, ground: !lifts, stalled: false };
 }
 
-function stepAir(s, input, throttle, dt, ground, cfg) {
-  const stalled = s.v < cfg.vStall;
-  const pitchTarget = stalled ? cfg.stallNose : null;
-  const pitch = pitchTarget !== null ? settle(s.pitch, pitchTarget, cfg.levelRate, dt)
-    : input.pitch !== 0 ? clamp(s.pitch + input.pitch * cfg.pitchRate * dt, -cfg.pitchMax, cfg.pitchMax)
-    : settle(s.pitch, cfg.trim, cfg.levelRate, dt);
-  const roll = settle(s.roll, input.bank * cfg.rollMax, cfg.rollRate, dt);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const TAU = 2 * Math.PI;
+// #1939: a loop runs the pitch from pitchMax round to 2π (committed); a roll turns the bank past rollMax while the key is held
+export const looping = (s, cfg = PLANE) => s.pitch > cfg.pitchMax;
+export const rolling = (s, cfg = PLANE) => Math.abs(s.roll) > cfg.rollMax;
+// a stall inside a loop: the attitude folded back into the normal band (on its back → turned round), wings level
+function fallOut(s, cfg) {
+  const back = s.pitch > Math.PI / 2 && s.pitch < 1.5 * Math.PI;
+  const pitch = back ? Math.PI - s.pitch : s.pitch >= 1.5 * Math.PI ? s.pitch - TAU : s.pitch;
+  return { ...s, th: back ? s.th + Math.PI : s.th, pitch: Math.min(pitch, cfg.pitchMax), roll: 0 };
+}
+// the stall's nose-down, a loop's next step, the pull (into a loop from vLoop), or the settle to trim
+function nextPitch(s, input, stalled, dt, cfg) {
+  if (stalled) return settle(s.pitch, cfg.stallNose, cfg.levelRate, dt);
+  if (looping(s, cfg)) { const p = s.pitch + cfg.loopRate * dt; return p >= TAU ? p - TAU : p; }
+  if (input.pitch === 0 || rolling(s, cfg)) return settle(s.pitch, cfg.trim, cfg.levelRate, dt);
+  const p = s.pitch + input.pitch * cfg.pitchRate * dt;
+  if (p > cfg.pitchMax && input.pitch > 0 && s.v >= (cfg.vLoop ?? Infinity)) return p;
+  return clamp(p, -cfg.pitchMax, cfg.pitchMax);
+}
+
+function stepAir(s0, input, throttle, dt, ground, cfg) {
+  const stalled = s0.v < cfg.vStall;
+  const s = stalled && looping(s0, cfg) ? fallOut(s0, cfg) : s0;
+  const pitch = nextPitch(s, input, stalled, dt, cfg);
+  const roll = settle(s.roll, looping(s, cfg) ? 0 : input.bank * cfg.rollMax, cfg.rollRate, dt);
   // #1946: a cfg with yawV turns as tightly as it would at that speed -- without it (the Cub) the clamp is the stall speed alone
-  const yaw = clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
+  // #1939: no turn inside a loop
+  const yaw = looping(s, cfg) ? 0 : clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
   const th = s.th + yaw * dt;
   const v = Math.max(0, s.v + (throttle * cfg.accel - cfg.drag * s.v - cfg.gravPath * G * Math.sin(pitch)) * dt);
   const lift = clamp((v - cfg.vStall) / (cfg.vFull - cfg.vStall), 0, 1);
-  // below vFull the missing lift sinks the plane, up to the stall's sink rate at vStall, so a throttle-0 glide settles onto the ground
-  let vy = stalled ? settle(s.vy, -cfg.stallSink, STALL_EASE, dt) : v * Math.sin(pitch) * lift - (1 - lift) * cfg.stallSink;
+  const loop = looping({ pitch }, cfg);
+  // in a loop the path follows the nose (full lift: a loop starts well above vFull); below vFull the missing lift sinks
+  // the plane, up to the stall's sink rate at vStall, so a throttle-0 glide settles onto the ground
+  let vy = loop ? v * Math.sin(pitch) : stalled ? settle(s.vy, -cfg.stallSink, STALL_EASE, dt) : v * Math.sin(pitch) * lift - (1 - lift) * cfg.stallSink;
   let y = s.y + vy * dt;
   if (y > ground + cfg.maxAgl) { y = ground + cfg.maxAgl; vy = Math.min(vy, 0); }
   const touched = y <= ground;   // the step that reaches the ground keeps vy, roll and pitch for touchdown()
-  return { ...moved(s, th, v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, throttle, ground: touched, stalled: stalled && !touched };
+  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, throttle, ground: touched, stalled: stalled && !touched };
 }
 
 // one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
@@ -94,8 +118,6 @@ export function stepPlane(s, input, dt, ground, cfg = PLANE) {
   const throttle = approach(s.throttle, input.throttle > 0 ? 1 : input.throttle < 0 ? 0 : s.throttle, cfg.throttleRate * dt);
   return s.ground ? stepGround(s, input, throttle, dt, ground, cfg) : stepAir(s, input, throttle, dt, ground, cfg);
 }
-
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // past the world's edge: a bank that turns the plane towards home (0 once the nose is within 30° of it); null inside
 export function boundsTurn(s, bounds = BOUNDS, home = STAND) {
@@ -153,7 +175,8 @@ export function laneShades(width = RUNWAY.width, cfg = STRIP) {
 
 // an airborne plane reaching the ground: 'crash' off the strip, too steep, banked or nose down; 'hard' when firm; else 'landed'
 export function touchdown(s, strip, cfg = PLANE) {
-  if (!strip || s.vy < -cfg.crashSink || Math.abs(s.roll) > cfg.landRoll || s.pitch < cfg.noseMin) return 'crash';
+  // …, nose down or inside a loop (#1939)
+  if (!strip || s.vy < -cfg.crashSink || Math.abs(s.roll) > cfg.landRoll || s.pitch < cfg.noseMin || s.pitch > cfg.pitchMax) return 'crash';
   return s.vy < -cfg.softSink ? 'hard' : 'landed';
 }
 

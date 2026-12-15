@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
-  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey } from '../plane.js';
+  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey, looping, rolling } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -17,10 +17,60 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5 });
+    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
+    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4 });
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
+});
+
+const PULL = { ...IDLE, pitch: 1 };   // #1955: ↓ / S held = pitch +1 = nose up
+
+// #1939: a held pull at or above vLoop is a committed loop that comes out level on the entry heading
+test('stepPlane: from vLoop a held pull flies a full loop and comes out level, heading unchanged', () => {
+  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 0.6);
+  assert.ok(looping(s), `loop started: pitch ${s.pitch}`);
+  let top = 0, minV = Infinity;
+  for (let i = 0; i < 7 * 60; i++) { s = stepPlane(s, IDLE, DT, 0); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }
+  assert.ok(top > 1.5 * Math.PI, `went over the top: ${top}`);
+  assert.ok(minV > PLANE.vStall, `never stalled: ${minV}`);
+  assert.ok(!looping(s) && Math.abs(s.pitch) <= PLANE.pitchMax, `out of the loop: ${s.pitch}`);
+  close(s.th, 0, 1e-9, 'heading');
+  assert.equal(s.stalled, false);
+});
+
+test('stepPlane: the loop is committed -- letting go mid-loop does not stop it', () => {
+  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 1.5);
+  s = run(s, IDLE, 1.5);
+  assert.ok(s.pitch > Math.PI / 2, `on its back: ${s.pitch}`);
+});
+
+test('stepPlane: below vLoop the pull stays clamped at pitchMax, as before', () => {
+  const s = run(air({ v: 30, throttle: 0.6 }), PULL, 3);
+  assert.ok(s.pitch <= PLANE.pitchMax + 1e-12, `clamped: ${s.pitch}`);
+});
+
+test('stepPlane: in a loop the plane moves back over the top and ignores the bank', () => {
+  const s0 = air({ v: 38, pitch: Math.PI * 0.9 });
+  const s = stepPlane(s0, { ...IDLE, bank: 1 }, DT, 0);
+  assert.ok(s.x < s0.x, `backwards over the top: ${s.x}`);
+  assert.equal(s.th, s0.th);
+});
+
+test('stepPlane: a cfg without vLoop never loops', () => {
+  const { vLoop, ...noLoop } = PLANE;
+  let s = air({ v: 45, throttle: 1 });
+  for (let i = 0; i < 180; i++) s = stepPlane(s, PULL, DT, 0, noLoop);
+  assert.ok(s.pitch <= PLANE.pitchMax + 1e-12, `no loop without vLoop: ${s.pitch}`);
+});
+
+test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings level, stalled', () => {
+  const heavy = { ...PLANE, gravPath: 3 };
+  let s = air({ v: 38, throttle: 0, pitch: 1.2 });
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
+  assert.equal(s.roll, 0);
 });
 
 test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
@@ -148,6 +198,7 @@ test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashe
   assert.equal(touchdown(down({ vy: -1.5, roll: 0.4 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
+  assert.equal(touchdown(down({ vy: -1, pitch: 2 }), true), 'crash');   // #1939: touching down inside a loop
 });
 
 // #1868: every road is a strip -- a 100 m segment of width w along +x from the origin
