@@ -156,14 +156,17 @@ function sideCuttings(road, hw, side, centre, samples, ctx) {
       if ((piece.length - 1) * CUTTING.sample >= CUTTING.minLength) {
         const pts = piece.map((k) => [centre[k][0], centre[k][1], round2(floor(k)), round2(top(k))]);
         for (const end of [0, pts.length - 1]) {
-          pts[end][3] = round2(Math.max(pts[end][2], ctx.heightAt(...wall[piece[end]])));   // fall to the ground
+          const ground = ctx.heightAt(...wall[piece[end]]);
+          // the wall falls to the ground at its end, so it ends as a slope, not as a block
+          pts[end][3] = Number.isFinite(ground) ? round2(Math.max(pts[end][2], ground)) : pts[end][3];
         }
         cuttings.push({ id: `${road.id}:${side}:${cuttings.length}`, road: road.id, hw, side, pts });
       }
       piece = [];
     };
     for (const k of run) {
-      if (sampleSkipped(k, centre, ctx) || sampleDropped(k, road, hw, side, centre, probeAt, wall, ctx)) closePiece();
+      // a sample whose probe leaves the tile grid reads NaN: no bank, no floor -- it splits the piece like a tube sample
+      if (!Number.isFinite(bank[k]) || sampleSkipped(k, centre, ctx) || sampleDropped(k, road, hw, side, centre, probeAt, wall, ctx)) closePiece();
       else piece.push(k);
     }
     closePiece();
