@@ -73,6 +73,16 @@ test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings 
   assert.equal(s.roll, 0);
 });
 
+test('stepPlane: a stall while inverted mid-loop falls out -- heading flips by π too', () => {
+  const heavy = { ...PLANE, gravPath: 5 };
+  let s = air({ v: 30, throttle: 0, pitch: 2.0 });   // > π/2: already past the top, on its back
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
+  close(s.th, Math.PI, 1e-9, 'heading flipped');
+  assert.equal(s.roll, 0);
+});
+
 const ROLL_R = { ...IDLE, bank: 1 };   // #1939: → / D held at full bank for rollHoldS rolls through
 const ROLL_L = { ...IDLE, bank: -1 };
 const FULL_BANK_S = 1.15 + PLANE.rollHoldS;   // the bank needs ~1.15 s to reach 0.9·rollMax, then the hold counts

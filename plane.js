@@ -91,10 +91,13 @@ function nextPitch(s, input, stalled, dt, cfg) {
   if (p > cfg.pitchMax && input.pitch > 0 && s.v >= (cfg.vLoop ?? Infinity)) return p;
   return clamp(p, -cfg.pitchMax, cfg.pitchMax);
 }
-// #1939: seconds a bank key has been held at full bank (|bank| >= 0.9, roll at 0.9·rollMax on that side, or already rolling);
-// 0 otherwise, on a stall and in a loop. `hold` is an optional state field, absent = 0.
+// #1939: seconds a bank key has been held at full bank (|bank| >= 0.9, roll at 0.9·rollMax on that side, already
+// rolling, or already free-spinning past the hold -- the wrapped roll angle passes back through [-rollMax, rollMax]
+// once a revolution, where neither of the other two is true). 0 otherwise, on a stall and in a loop.
+// `hold` is an optional state field, absent = 0.
 function nextHold(s, input, stalled, dt, cfg) {
-  const full = Math.abs(input.bank) >= 0.9 && (input.bank * wrap(s.roll) >= 0.9 * cfg.rollMax || rolling(s, cfg));
+  const spinning = (s.hold ?? 0) >= cfg.rollHoldS;
+  const full = Math.abs(input.bank) >= 0.9 && (spinning || input.bank * wrap(s.roll) >= 0.9 * cfg.rollMax || rolling(s, cfg));
   return full && !stalled && !looping(s, cfg) ? (s.hold ?? 0) + dt : 0;
 }
 // above vRoll, after rollHoldS at full bank, the bank input turns the wings unclamped (wrapped to (-π, π]); otherwise the
