@@ -8,6 +8,7 @@ import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
 import { parseZth } from './zuerich-zth.js';
+import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
 
@@ -22,7 +23,7 @@ const WATER_CELL = 64;
  * @property {number} cell  tileCell(i, j)
  * @property {{x0: number, x1: number, z0: number, z1: number}} box
  * @property {object} data  the tile JSON
- * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1
+ * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the hill portals' batter written in (#2073)
  */
 
 function grow(box, pts) {
@@ -56,10 +57,11 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
-function* buildTileSteps(id, { json, zth }, grid, terrainAt) {
+function* buildTileSteps(id, { json, zth }, grid, terrainAt, portals) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   const { i, j } = parseTileId(id);
   const heights = parseZth(zth);
+  gradeTile(heights, portals);
   yield;
   const roadGrid = buildRoadGrid(data.roads);
   const roadCells = cellRange(roadGrid);
@@ -123,7 +125,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
 
   function* addTileSteps(id, files) {
     if (tiles.has(id)) removeTile(id);
-    const tile = yield* buildTileSteps(id, files, grid, field.heightAt);
+    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals);
     tiles.set(id, tile);
     field.addTile(id, tile.record.heights);
     emit({ added: [id], removed: [] });

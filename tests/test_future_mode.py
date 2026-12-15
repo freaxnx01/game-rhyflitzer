@@ -50,6 +50,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         after = page.evaluate("() => window.__mm.future()")
         cable = page.evaluate("() => window.__mm.cablecar().solids")   # #581: the cable car's stations and masts are future-only solids too
         cross = page.evaluate("() => window.__mm.futureCrossings().solids")   # #1686: so are the two Rhine crossings' parapets
+        cleared = page.evaluate("() => window.__mm.futureCrossings().cleared")   # #1754: a building in a crossing's lane is gone in the future, off the minimap too
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         signs_after = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         inside_hall = page.evaluate("([x, z]) => { window.__mm.place(x, z, 0); return window.__mm.future().inside; }",
@@ -63,7 +64,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         b.close()
     assert before["on"] is False and before["visible"] is False and before["solidsOn"] == 0, before
     # the halls show on the minimap during the tour only; #1686: the crossings' parapets are bridge solids, which the minimap never paints
-    assert boxes_on == boxes_before + len(bachem["halls"]) + cable and after["solidsOn"] > 0, (boxes_before, boxes_on, after)
+    assert boxes_on == boxes_before + len(bachem["halls"]) + cable - cleared and after["solidsOn"] > 0 and cleared > 0, (boxes_before, boxes_on, after, cleared)
     assert boxes_back == boxes_before, (boxes_before, boxes_back)
     assert before["available"] is True and before["halls"] == len(bachem["halls"]), before
     assert signs_before == [True] * 4, signs_before            # #42: the four Südspange site signs stand today
@@ -133,7 +134,7 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
         keys = page.evaluate("() => Object.keys(localStorage)")
-        values = page.evaluate("() => Object.values(localStorage)")
+        values = page.evaluate("() => Object.entries(localStorage).filter(([k]) => k !== 'mm.newSeen').map(([, v]) => v)")   # #2051: mm.newSeen retires the future button's NEW chip, it is no future state
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
