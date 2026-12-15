@@ -170,3 +170,102 @@ test('buildCuttings_bridgeAndAreaRoads_skipped', () => {
 test('buildCuttings_notDrivableClass_skipped', () => {
   assert.deepEqual(buildCuttings({ roads: [road({ cls: 'footway' })], buildings: [], heightAt: trench(7) }), []);
 });
+// #1989 Task 2: the cutting index over the baked cuttings -- the corridor shapes the terrain is cut along, the floor
+// inside it, the lift of the grid points behind the wall, the car's ground, the collision rings and the steps per tile.
+import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+
+const trenchIndex = createCuttingIndex(buildCuttings({ roads: [road()], buildings: [], heightAt: trench(7) }));
+
+test('floorAt_insideTheCorridor_isTheFloor_outsideNull', () => {
+  assert.ok(Math.abs(trenchIndex.floorAt(50, 3)) <= 0.05, trenchIndex.floorAt(50, 3));
+  assert.ok(Math.abs(trenchIndex.floorAt(50, -2)) <= 0.05, trenchIndex.floorAt(50, -2));
+  assert.equal(trenchIndex.floorAt(50, 9), null);
+  assert.equal(trenchIndex.floorAt(50, -9), null);
+  assert.equal(trenchIndex.floorAt(-10, 3), null, 'past the road end');
+});
+
+test('liftAt_oneGridCellInsideTheWall_outToTheProbe_isMaxOfGroundAndTop', () => {
+  assert.equal(trenchIndex.liftAt(50, 2, 0), 7);    // hw + kerb - 4 = 1.5: the first lifted lat
+  assert.equal(trenchIndex.liftAt(50, 1, 0), 0);    // inside the corridor the lift does not reach
+  assert.equal(trenchIndex.liftAt(50, 10, 3), 7);
+  assert.equal(trenchIndex.liftAt(50, 13, 3), 3);   // past hw + probe = 12
+  assert.equal(trenchIndex.liftAt(50, 10, 9), 9);   // never down
+  assert.equal(trenchIndex.liftAt(50, -2, 0), 7, 'the other side of the road is lifted by its own cutting');
+  assert.equal(trenchIndex.liftAt(50, 5.5, 0), 7, 'the wall line itself lies in the band');
+});
+
+test('groundAt_corridorFloor_benchTop_nullBeyond', () => {
+  const h = trench(7);
+  assert.ok(Math.abs(trenchIndex.groundAt(50, 3, h)) <= 0.05);
+  assert.equal(trenchIndex.groundAt(50, 8, h), 7);      // the bench: max of ground and top
+  assert.equal(trenchIndex.groundAt(50, 30, h), null);
+  assert.equal(trenchIndex.groundAt(150, 0, h), null);
+});
+
+test('groundAt_onTheSideStreet_isNull', () => {
+  const roads = [road(), road({ id: 2, pts: [[50, 0], [50, -60]] })];
+  const index = createCuttingIndex(buildCuttings({ roads, buildings: [], heightAt: trench(7) }));
+  // the side street climbs out of the cutting on its own original ground: past the junction, under no corridor
+  for (const [x, z] of [[50, -6], [50, -10], [49, -8], [51, -12]]) {
+    assert.equal(index.groundAt(x, z, trench(7)), null, `groundAt(${x}, ${z})`);
+  }
+});
+
+test('wallsNear_behindEachWallStep_isARingInTheLiftBand', () => {
+  const rings = trenchIndex.wallsNear(50, 5, 2);
+  assert.ok(rings.length >= 2, `${rings.length} rings`);
+  for (const ring of rings) {
+    for (const [, z] of ring) assert.ok(z >= 5.5 - 1e-6 && z <= 5.9 + 1e-6, `ring point at z ${z}`);
+  }
+  assert.deepEqual(trenchIndex.wallsNear(50, -5, 2).flatMap((ring) => ring.map(([, z]) => z))
+    .filter((z) => z > 0), [], 'no ring on the -z side of the +z query');
+});
+
+test('wallsNear_underMinWall_none', () => {
+  const low = createCuttingIndex([{ id: '1:1:0', road: 1, hw: 4, side: 1, pts: [[0, 0, 0, 0.1], [20, 0, 0, 0.1]] }]);
+  assert.deepEqual(low.wallsNear(10, 5, 2), []);
+  const high = createCuttingIndex([{ id: '1:1:0', road: 1, hw: 4, side: 1, pts: [[0, 0, 0, 1], [20, 0, 0, 1]] }]);
+  assert.ok(high.wallsNear(10, 5, 2).length >= 1);
+});
+
+test('shapesAt_inACorridor_twoTrianglesPerSide_outsideEmpty', () => {
+  const shapes = trenchIndex.shapesAt(50, 3);
+  assert.ok(shapes.length >= 4, `${shapes.length} shapes`);
+  for (const shape of shapes) {
+    assert.equal(shape.drops(50, 3, 0), true);
+    // a neighbour step: within the shape grid's cell and pad of the point, nowhere further
+    for (const [x, z] of shape.ring) {
+      assert.ok(Math.abs(x - 50) <= 16 && Math.abs(z - 3) <= 16, `ring point (${x}, ${z}) is no neighbour of the point`);
+      assert.ok(Math.abs(z) <= 5.5 + 1e-6, `ring point at z ${z} lies outside the corridor band`);
+    }
+  }
+  const holding = shapes.filter((shape) => pointInRing(51, 3, shape.ring));   // mid-step: not on a ring's edge
+  assert.ok(holding.length >= 2, `${holding.length} triangles hold the point`);
+  assert.deepEqual([...trenchIndex.shapesAt(50, 30)], []);
+});
+
+test('emptyIndex_answersNullAndReturnsY', () => {
+  const empty = createCuttingIndex();
+  assert.deepEqual([...empty.shapesAt(50, 3)], []);
+  assert.equal(empty.floorAt(50, 3), null);
+  assert.equal(empty.groundAt(50, 3, () => 0), null);
+  assert.deepEqual(empty.wallsNear(50, 3, 10), []);
+  assert.equal(empty.liftAt(50, 3, 4), 4);
+  assert.deepEqual(empty.inBox({ x0: 0, x1: 100, z0: -100, z1: 100 }), []);
+});
+
+test('inBox_splitsTheStepsAtTheBoxEdgeByMidpoint', () => {
+  const cutting = trenchIndex.cuttings.find((c) => c.side === 1);
+  const A = { x0: 0, x1: 50, z0: -20, z1: 20 };
+  const B = { x0: 50, x1: 100, z0: -20, z1: 20 };
+  const inA = trenchIndex.inBox(A).filter((s) => s.cutting === cutting);
+  const inB = trenchIndex.inBox(B).filter((s) => s.cutting === cutting);
+  assert.equal(inA.length + inB.length, cutting.pts.length - 1);
+  for (let k = 0; k + 1 < cutting.pts.length; k++) {
+    const mid = (cutting.pts[k][0] + cutting.pts[k + 1][0]) / 2;
+    const mine = (mid <= 50 ? inA : inB).some((s) => s.k === k);
+    const other = (mid <= 50 ? inB : inA).some((s) => s.k === k);
+    assert.equal(mine, true, `step ${k} (mid ${mid}) is not in its own box`);
+    assert.equal(other, false, `step ${k} (mid ${mid}) is in both boxes`);
+  }
+});

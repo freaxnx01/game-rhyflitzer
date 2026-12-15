@@ -227,3 +227,191 @@ function sampleDropped(k, road, hw, side, centre, probeAt, wall, ctx) {
   }
   return false;
 }
+
+// ---------------------------------------------------------------- the index over the baked cuttings
+
+// The corridor shapes go into a grid of their own, finer than the index's other grids: a shape is filed under every cell
+// its box (grown by SHAPE_PAD) touches, and `shapesAt` answers the cell's array as it is, so the terrain's per-triangle
+// question allocates nothing. Cell and pad together say "up to about 12 m from the ring is near it" -- fine enough that
+// a point well past the probe (the (50, 30) of the tests) shares a cell with no shape.
+const SHAPE_CELL = 8;
+const SHAPE_PAD = 4;
+const SHAPE_SPAN = 1e6;    // a cell (i, j) of the shape index as one number: i * SHAPE_SPAN + j
+const NO_SHAPES = Object.freeze([]);
+
+const shapeKey = (x, z) => Math.floor(x / SHAPE_CELL) * SHAPE_SPAN + Math.floor(z / SHAPE_CELL);
+
+// The box of a set of plan points: [x0, z0, x1, z1].
+const boxOf = (points) => {
+  let x0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let z1 = -Infinity;
+  for (const [x, z] of points) {
+    x0 = Math.min(x0, x);
+    z0 = Math.min(z0, z);
+    x1 = Math.max(x1, x);
+    z1 = Math.max(z1, z);
+  }
+  return [x0, z0, x1, z1];
+};
+
+// One prepared step of a cutting: the corridor between its two centre samples, from the far carriageway edge (lat -hw)
+// to the wall line (lat hw + kerb), with the floor and the top at both ends and the wall, far and ring points.
+function prepareSteps(cutting) {
+  const centre = cutting.pts.map(([x, z]) => [x, z]);
+  const wall = wallPolyline(cutting);
+  const far = offsetPolyline(centre, -cutting.side * cutting.hw);
+  const ringOuter = offsetPolyline(centre, cutting.side * (cutting.hw + CUTTING.kerb + CUTTING.ring));
+  const steps = [];
+  for (let k = 0; k + 1 < centre.length; k++) {
+    const len = Math.hypot(centre[k + 1][0] - centre[k][0], centre[k + 1][1] - centre[k][1]);
+    if (len === 0) continue;
+    steps.push({
+      cutting, k, hw: cutting.hw, side: cutting.side,
+      ax: centre[k][0], az: centre[k][1], bx: centre[k + 1][0], bz: centre[k + 1][1],
+      ux: (centre[k + 1][0] - centre[k][0]) / len, uz: (centre[k + 1][1] - centre[k][1]) / len,
+      floorA: cutting.pts[k][2], floorB: cutting.pts[k + 1][2],
+      topA: cutting.pts[k][3], topB: cutting.pts[k + 1][3],
+      wallA: wall[k], wallB: wall[k + 1], farA: far[k], farB: far[k + 1],
+      ringA: ringOuter[k], ringB: ringOuter[k + 1],
+      // the wall stands wherever the step reaches CUTTING.minWall at one of its ends
+      wallHeight: Math.max(cutting.pts[k][3] - cutting.pts[k][2], cutting.pts[k + 1][3] - cutting.pts[k + 1][2])
+    });
+  }
+  return steps;
+}
+
+// The corridor of one step, as the two convex triangles #1940's splitTriangle cuts the terrain along.
+function corridorShapes(step) {
+  return [
+    { ring: [step.farA, step.wallA, step.wallB], drops: () => true },
+    { ring: [step.farA, step.wallB, step.farB], drops: () => true }
+  ];
+}
+
+// A shape filed under every cell its box, grown by SHAPE_PAD, touches (the terrain asks at a triangle's centroid, up to
+// that far around it).
+function addShapeCells(cells, shape) {
+  const [x0, z0, x1, z1] = boxOf(shape.ring);
+  for (let i = Math.floor((x0 - SHAPE_PAD) / SHAPE_CELL); i <= Math.floor((x1 + SHAPE_PAD) / SHAPE_CELL); i++) {
+    for (let j = Math.floor((z0 - SHAPE_PAD) / SHAPE_CELL); j <= Math.floor((z1 + SHAPE_PAD) / SHAPE_CELL); j++) {
+      const key = i * SHAPE_SPAN + j;
+      const here = cells.get(key);
+      if (here) here.push(shape);
+      else cells.set(key, [shape]);
+    }
+  }
+}
+
+/**
+ * The cuttings as the terrain, the car and the roads ask them (#1989), the same shape of index as #1940's tunnels:
+ * - `cuttings` the given array, as built
+ * - `shapesAt(x, z)` the corridor triangles around the point, each `{ ring, drops(x, z, y) }`; both sides of a trench
+ *   simply both drop
+ * - `floorAt(x, z)` the interpolated floor inside a corridor, the nearest centre line winning, else null
+ * - `liftAt(x, z, y)` `max(y, top)` in the band from one grid cell inside the wall out to the probe, else `y`: lifted
+ *   grid points make the cut piece behind the wall flat at the top instead of sagging into the cutting
+ * - `groundAt(x, z, heightAt)` the floor inside a corridor, else `max(heightAt, top)` on the bench behind the wall out
+ *   to the probe, else null
+ * - `wallsNear(x, z, r, y)` the collision rings, CUTTING.ring thick, behind each wall step at least CUTTING.minWall high
+ *   (while `y` lies in the wall's window)
+ * - `inBox(box)` the sample steps `{ cutting, k }` whose midpoint lies in the box, for the meshes: two adjacent boxes
+ *   draw every wall step exactly once between them
+ */
+export function createCuttingIndex(given = []) {
+  const cuttings = given;
+  const steps = [];
+  const shapeCells = new Map();
+  const segGrid = makeGrid(CUTTING.cell);
+  const wallGrid = makeGrid(CUTTING.cell);
+  for (const cutting of cuttings) {
+    for (const step of prepareSteps(cutting)) {
+      steps.push(step);
+      // every query band (the corridor, the lift, the bench) lies within hw + probe of the centre segment
+      gridAddSegment(segGrid, step.ax, step.az, step.bx, step.bz, step.hw + CUTTING.probe + SHAPE_PAD, step);
+      if (step.wallHeight >= CUTTING.minWall) {
+        gridAdd(wallGrid, ...boxOf([step.wallA, step.wallB, step.ringA, step.ringB]), step);
+      }
+      for (const shape of corridorShapes(step)) addShapeCells(shapeCells, shape);
+    }
+  }
+
+  // The steps whose segment the point falls between, with `u` along it (unclamped: the corridor ends with its step) and
+  // `lat`, the signed distance from the centre line, positive towards the step's wall. One direct cell read, no Set.
+  function hitsAt(x, z) {
+    const out = [];
+    const cell = segGrid.m.get(`${Math.floor(x / CUTTING.cell)},${Math.floor(z / CUTTING.cell)}`);
+    if (!cell) return out;
+    for (const step of cell) {
+      const ex = step.bx - step.ax;
+      const ez = step.bz - step.az;
+      const u = ((x - step.ax) * ex + (z - step.az) * ez) / (ex * ex + ez * ez);
+      if (u < -1e-9 || u > 1 + 1e-9) continue;
+      const dx = x - step.ax - ex * u;
+      const dz = z - step.az - ez * u;
+      out.push({ step, u, lat: step.side * (-step.uz * dx + step.ux * dz), gap: Math.hypot(dx, dz) });
+    }
+    return out;
+  }
+
+  const at = (hit) => hit.step.floorA + (hit.step.floorB - hit.step.floorA) * hit.u;
+  const topAt = (hit) => hit.step.topA + (hit.step.topB - hit.step.topA) * hit.u;
+  const nearest = (hits) => hits.reduce((best, hit) => (best === null || hit.gap < best.gap ? hit : best), null);
+  // the corridor reaches from the far carriageway edge to the wall line; the bench lies behind the wall out to the probe
+  const inCorridor = (hit) => hit.lat >= -hit.step.hw - 1e-9 && hit.lat <= hit.step.hw + CUTTING.kerb + 1e-9;
+  const inBench = (hit) => hit.lat > hit.step.hw + CUTTING.kerb && hit.lat <= hit.step.hw + CUTTING.probe + 1e-9;
+
+  function floorAt(x, z) {
+    const hit = nearest(hitsAt(x, z).filter(inCorridor));
+    return hit === null ? null : at(hit);
+  }
+
+  function liftAt(x, z, y) {
+    let top = -Infinity;
+    for (const hit of hitsAt(x, z)) {
+      if (hit.lat < hit.step.hw + CUTTING.kerb - 4 - 1e-9 || hit.lat > hit.step.hw + CUTTING.probe + 1e-9) continue;
+      top = Math.max(top, topAt(hit));
+    }
+    return top === -Infinity ? y : Math.max(y, top);
+  }
+
+  function groundAt(x, z, heightAt) {
+    const floor = floorAt(x, z);
+    if (floor !== null) return floor;
+    const hit = nearest(hitsAt(x, z).filter(inBench));
+    return hit === null ? null : Math.max(heightAt(x, z), topAt(hit));
+  }
+
+  function wallsNear(x, z, r, y = null) {
+    const out = [];
+    for (const step of gridQuery(wallGrid, x, z, r)) {
+      const floor = Math.min(step.floorA, step.floorB);
+      const top = Math.max(step.topA, step.topB) + CUTTING.coping;
+      if (y !== null && (y < floor - 1.5 || y >= top + 1)) continue;
+      out.push([step.wallA, step.wallB, step.ringB, step.ringA]);
+    }
+    return out;
+  }
+
+  function inBox(box) {
+    const out = [];
+    for (const step of steps) {
+      const x = (step.ax + step.bx) / 2;
+      const z = (step.az + step.bz) / 2;
+      if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+      out.push({ cutting: step.cutting, k: step.k });
+    }
+    return out;
+  }
+
+  return {
+    cuttings,
+    shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
+    floorAt,
+    liftAt,
+    groundAt,
+    wallsNear,
+    inBox
+  };
+}
