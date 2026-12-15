@@ -449,3 +449,29 @@ def test_j_in_the_plane_beams_it_into_the_air_over_the_target(server):
     assert flown["agl"] > 100, flown
     assert after["car"] == parked
     assert errors == []
+
+
+@needs_world
+def test_a_held_pull_loops_and_a_held_bank_key_rolls_the_cub(server):
+    """#1939: at 40 m/s a held ↓ carries the Cub over the top and out level, with the Looping! toast; a held → rolls it through."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=250, v=40, throttle=0.6)
+        pulled = plane_sim(page, 1.0, ["ArrowDown"])
+        toast = text(page, "#toast")
+        over = plane_sim(page, 1.5)                  # let go: the loop is committed
+        out = plane_sim(page, 4)
+        plane_pose(page, x=x, z=z, agl=250, v=45, throttle=0.6)
+        rolled = plane_sim(page, 2.4, ["ArrowRight"])   # ~1.75 s to the roll, then it spins
+        released = plane_sim(page, 4)
+        b.close()
+    assert pulled["pitch"] > 0.35, pulled                      # past pitchMax: in the loop
+    assert "Looping" in toast, toast
+    assert over["pitch"] > math.pi / 2, over                   # on its back over the top
+    assert abs(out["pitch"]) <= 0.35, out
+    assert abs(rolled["roll"]) > 0.7, rolled                   # past the usual bank clamp
+    assert abs(released["roll"]) < 0.1, released               # level again after the release
+    assert errors == []

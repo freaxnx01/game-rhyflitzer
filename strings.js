@@ -362,6 +362,7 @@ const en = {
   planeHard: 'Hard landing!',
   planeCrash: 'Crash landing! Back to the hangar',
   planeStall: 'Stall! Nose down, more throttle',
+  planeLoop: 'Looping!',
   planeEdge: 'End of the map: turning back',
   planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
   depotIn: (n) => `Now driving: ${n}`,   // #553
@@ -1502,6 +1503,7 @@ const de = {
   planeHard: 'Harte Landung!',
   planeCrash: 'Bruchlandung! Zurück zum Hangar',
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
+  planeLoop: 'Looping!',
   planeEdge: 'Ende der Karte: Du kehrst um',
   planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553

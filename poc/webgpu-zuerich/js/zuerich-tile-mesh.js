@@ -13,11 +13,12 @@ import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
+import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -25,6 +26,22 @@ const COARSE_SKIRT = 10;
 // A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
+
+/**
+ * What the terrain is cut along and lifted by: the tunnels' shapes followed by the cuttings' corridors (#1940, #1989), and the
+ * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
+ * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
+ */
+const cutOf = (view) => ({
+  shapesAt(x, z) {
+    const tubes = view.tunnels.shapesAt(x, z);
+    const walls = view.cuttings.shapesAt(x, z);
+    if (walls.length === 0) return tubes;
+    if (tubes.length === 0) return walls;
+    return [...tubes, ...walls];
+  },
+  liftAt: view.cuttings.liftAt
+});
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
 const bridgesOf = (context) => {
@@ -40,7 +57,7 @@ export const STAGES = {
   // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
   // cut exactly along the tube footprints and the portals' cuttings
   *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, view.tunnels, lib));
+    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib));
   },
   // #1940: in the cutting in front of a hill portal the road and its lamps lie on the tunnel floor, not on the hill face the OSM
   // way runs up because the tunnel part of it was dropped
@@ -48,7 +65,9 @@ export const STAGES = {
     const { tile, view, materials, lib, group } = context;
     const bridges = bridgesOf(context);
     yield;
-    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z, view.heightAt(x, z));
+    // #1989: in a street cutting the ribbon and its lamps lie level on the cutting floor, so its edges no longer climb the bank;
+    // a portal's own cutting still wins over it (roadFloorAt gives the ground it is handed back where no portal governs)
+    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
     const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, groundAt, bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
@@ -68,6 +87,11 @@ export const STAGES = {
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
     group.add(yield* tunnelTileSteps(view.tunnels, tile.box, view.heightAt, materials, tile.cell, lib));
+  },
+  // #1989: the paved floor of a street cutting's corridor and the concrete retaining wall standing on its wall line
+  *cuttings({ tile, view, materials, lib, group }) {
+    const cuttings = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
+    if (cuttings) group.add(cuttings);
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));

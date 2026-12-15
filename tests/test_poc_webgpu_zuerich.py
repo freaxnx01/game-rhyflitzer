@@ -656,6 +656,58 @@ def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
     assert errors == []
 
 
+# #1989: Tunnelstrasse (Enge) and every street like it runs in a cutting between retaining walls, not in a trench of earth
+# mounds: in the corridor the car's ground is the cutting floor, three metres behind the wall line the ground stands level at the
+# top of the wall, and the tile draws the concrete wall itself. Before the fix the mounds reached up to the facades, the lamps
+# stood on the bank and the car could drive up it.
+TUNNELSTRASSE_WAYS = {24150702, 188708015, 24043178, 4708285, 24150727, 24701204, 28675037, 609220454, 1163566968}
+CUTTING_KERB = 1.5         # m past the carriageway edge the wall stands (CUTTING.kerb in js/zuerich-cuttings.js)
+CUTTING_FLOOR_SLACK = 0.15  # m the ground in the corridor may differ from the baked floor
+CUTTING_BENCH_RISE = 4     # m the ground behind the wall has to stand over the floor
+
+
+def deepest_tunnelstrasse_cutting():
+    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json."""
+    cuttings = json.loads((DATA_DIR / "cuttings.json").read_text(encoding="utf-8"))["cuttings"]
+    found = [c for c in cuttings if c["road"] in TUNNELSTRASSE_WAYS]
+    assert found, "Tunnelstrasse has no cutting in data/cuttings.json"
+    height = lambda cutting: max(top - floor for _, _, floor, top in cutting["pts"])
+    cutting = max(found, key=height)
+    k = max(range(len(cutting["pts"])), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
+    return cutting, k
+
+
+def across_cutting(cutting, k, lateral):
+    """The world point `lateral` metres off the centre line at sample k, towards the cutting's wall."""
+    pts = cutting["pts"]
+    before, after = pts[max(0, k - 1)], pts[min(len(pts) - 1, k + 1)]
+    dx, dz = after[0] - before[0], after[1] - before[1]
+    length = math.hypot(dx, dz) or 1
+    nx, nz = -dz / length * cutting["side"], dx / length * cutting["side"]
+    return [pts[k][0] + nx * lateral, pts[k][1] + nz * lateral]
+
+
+def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    cutting, k = deepest_tunnelstrasse_cutting()
+    x, z, floor, top = cutting["pts"][k]
+    assert top - floor >= CUTTING_BENCH_RISE, f"the deepest Tunnelstrasse cutting is only {top - floor} m deep"
+    pts = cutting["pts"]
+    ahead = pts[min(len(pts) - 1, k + 1)]
+    heading = math.atan2(ahead[1] - z, ahead[0] - x)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": heading})
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    wall_line = cutting["hw"] + CUTTING_KERB
+    ground = lambda point: poc_page.evaluate("([px, pz]) => window.__poc.groundAt(px, pz)", point)
+    inside = ground(across_cutting(cutting, k, wall_line - 1))
+    behind = ground(across_cutting(cutting, k, wall_line + 3))
+    assert abs(inside - floor) <= CUTTING_FLOOR_SLACK, f"the ground a metre inside the wall is {inside}, the floor {floor}"
+    assert behind >= floor + CUTTING_BENCH_RISE, f"the ground 3 m behind the wall is {behind}, the floor {floor}"
+    assert "cutting-walls" in poc_page.evaluate("() => window.__poc.meshNames()"), "no cutting wall was drawn"
+    assert errors == []
+
+
 # #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as a dark arch
 # in a concrete wall let into the hill -- before the fix, two head walls 11 m wide stood free in front of the slope, each with a
 # pier in the other carriageway, and the whole thing read as a white block.

@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
 import { ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1866: the cabin roof and the gauge scales; #1927: the gauge positions (#1946: the pilot's eye now comes from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -6430,6 +6430,25 @@ window.__mm.cableView = () => {
   const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
 };
+// #1957: the next main-pass frame's draw order of the river (MESH.water) and the own cabin's panes, and the panes'
+// material -- tests sweep the look and check the water is never drawn after the glass
+window.__mm.cableDrawOrder = () => new Promise((done) => {
+  if (!CABLE.handle || !MESH.water) { done(null); return; }
+  const panes = [], seen = [], rec = { on: false };
+  CABLE.handle.boardCabin.traverse((o) => { if (o.userData.glass) panes.push(o); });
+  const tap = (o, tag) => { o.onBeforeRender = () => { if (rec.on && renderer.getRenderTarget() === null) seen.push(tag); }; };
+  tap(MESH.water, 'water'); panes.forEach((p) => tap(p, 'pane'));
+  requestAnimationFrame(() => { rec.on = true; requestAnimationFrame(() => {
+    rec.on = false;
+    try {
+      const m = panes[0].material;
+      done({ water: seen.indexOf('water'), panes: seen.flatMap((t, i) => (t === 'pane' ? [i] : [])), drawn: seen.length,
+        pane: { colour: m.color.getHex(), opacity: m.opacity, depthWrite: m.depthWrite, front: m.side === THREE.FrontSide, order: [...new Set(panes.map((p) => p.renderOrder))] } });
+    } finally {
+      for (const o of [MESH.water, ...panes]) delete o.onBeforeRender;   // back to Object3D's own no-op
+    }
+  }); });
+});
 window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && !TOUR_RUN.rideDone && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
 window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, sheave: CABLE.handle ? (() => { const p = CABLE.handle.sheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, valleySheave: CABLE.handle ? (() => { const p = CABLE.handle.valleySheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
@@ -9225,6 +9244,7 @@ function stepPlaneMode(dt) {
     PLANE.st = { ...s, x: prev.x, z: prev.z, v: s.ground ? 0 : s.v / 2 };   // a road obstacle stops the roll, or halves the flight
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
+  if (looping(s, cfg) && !looping(prev, cfg)) toast(tr('planeLoop'));   // #1939
   syncPlaneP();
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s

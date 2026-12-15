@@ -8,8 +8,10 @@ import { VENOM, podRadius } from './venom.js';
 
 // 10.5 / 0.06 = 175 m/s top speed (3.5x the Cub's 50), 262 m/s with the afterburner's 1.5x thrust. yawV is new in
 // stepAir: the jet turns as tightly as it would at 60 m/s, so a full circle takes about 25 s instead of 165.
+// #1939: a ~7 s, ~160 m loop from 80 m/s (probe: slowest 51 m/s at throttle 0); a bank key held 0.6 s at full bank rolls from 45 m/s (its vFull)
 export const JET = { ...PLANE, accel: 10.5, drag: 0.06, brake: 8, vRotate: 38, vLiftAuto: 48, vStall: 32, vFull: 45,
-  groundPitch: 0, rollMax: 1.0, rollRate: 2.5, yawV: 60, stallSink: 9, softSink: 4, crashSink: 8, reachCar: 15, reachFoot: 8 };
+  groundPitch: 0, rollMax: 1.0, rollRate: 2.5, yawV: 60, stallSink: 9, softSink: 4, crashSink: 8, reachCar: 15, reachFoot: 8,
+  vLoop: 80, loopRate: 0.8, vRoll: 45 };
 
 // how high the display jet's main wheels stand over the grass: the flying twin's airframe is sunk by this much inside
 // its group, so the group's origin is the point the wheels roll on -- the frame every plane state (plane.js) is in
