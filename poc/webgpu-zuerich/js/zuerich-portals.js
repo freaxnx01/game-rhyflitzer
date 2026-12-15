@@ -7,9 +7,11 @@
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
 import { CEILING, KEEP, prepareTube, mouthOf } from './zuerich-tunnels.js';
+import { batterOf, gradedHeightAt } from './zuerich-portal-batter.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
+  close: 2,         // m of an open portal's closing wall beside the outermost opening
   join: 1,          // m: openings closer than this are one opening
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
@@ -202,26 +204,38 @@ function sillLine(frame, front, from, to, heightAt) {
   });
 }
 
-// The cutting in front of a hill portal: where it starts, its convex ring and the lines the wing walls and the sill stand on.
-function hillShape(frame, group, lanes, openings, face, heightAt) {
+/**
+ * The cutting in front of a hill portal: where it starts, its convex ring, the grid points of the batter beside its wings (#2073,
+ * zuerich-portal-batter.js; none without a `lattice`) and the lines the wing walls and the sill stand on -- `shape` -- and the
+ * ground with that batter, `groundAt`, which the head wall's top follows too. Where the cutting lies is found on the ground as it
+ * is, so the batter never moves a portal.
+ */
+function hillShape(frame, group, lanes, openings, face, heightAt, lattice) {
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
   const front = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), heightAt);
   const flare = PORTAL.flare * (face - front);
+  const ring = [toWorld(frame, face, left), toWorld(frame, face, right),
+    toWorld(frame, front, right + flare), toWorld(frame, front, left - flare)].map(point2);
+  const batter = lattice ? batterOf(ring, heightAt, lattice) : [];
+  const groundAt = lattice ? gradedHeightAt(heightAt, lattice, batter) : heightAt;
   return {
-    face,
-    front,
-    ring: [toWorld(frame, face, left), toWorld(frame, face, right),
-      toWorld(frame, front, right + flare), toWorld(frame, front, left - flare)].map(point2),
-    wings: [wingLine(frame, lanes, face, front, left, left - flare, heightAt),
-      wingLine(frame, lanes, face, front, right, right + flare, heightAt)],
-    sill: sillLine(frame, front, left - flare, right + flare, heightAt)
+    shape: {
+      face,
+      front,
+      ring,
+      wings: [wingLine(frame, lanes, face, front, left, left - flare, groundAt),
+        wingLine(frame, lanes, face, front, right, right + flare, groundAt)],
+      sill: sillLine(frame, front, left - flare, right + flare, groundAt),
+      batter
+    },
+    groundAt
   };
 }
 
 const OPEN_OVER = 0.5;   // m the closing wall of an open portal stands over the hill or the ceiling (TUBE.portal.over)
 
-const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null });
+const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null, batter: null });
 
 // The height from which the ground over a mouth has closed it: a road tube keeps the ground over it from KEEP.road m over its
 // floor up (#1984), so a mouth with that much on it ends under the street rather than in the open; a rail tube's ground is cut to
@@ -244,7 +258,22 @@ function topOf(frame, cls, face, openings, crown, heightAt) {
   return topLine(frame, face, openings[0][0] - PORTAL.pier, openings[openings.length - 1][1] + PORTAL.pier, crown, heightAt);
 }
 
-function portalOf(id, group, heightAt) {
+/**
+ * #2073: how far down an open portal's closing wall reaches -- the lowest ground under its whole width, or the tube's floor where
+ * the ground beside the mouth never falls that far. The wall used to start at the floor whatever the ground did, so where the
+ * slope falls away beside a mouth its solid piers hung in the air (portal 44 at the Milchbuck ramp: 1.39 m of nothing under a 2 m
+ * wide, 6 m tall plate). Null for a hill portal, whose head wall stands on its own apron, and for a buried mouth, which has no wall.
+ * A sample outside the loaded tiles reads NaN and is left out, so a mouth at the frame's edge keeps its floor rather than a NaN.
+ */
+function footOf(frame, cls, openings, floor, heightAt) {
+  if (cls !== 'open') return null;
+  const from = openings[0][0] - PORTAL.close;
+  const to = openings[openings.length - 1][1] + PORTAL.close;
+  const ground = spread(from, to, PORTAL.bake).map((lat) => heightAt(...toWorld(frame, 0, lat))).filter(Number.isFinite);
+  return round2(Math.min(floor, ...ground));
+}
+
+function portalOf(id, group, heightAt, lattice) {
   const frame = frameOf(group);
   const kind = group[0].tube.tunnel.kind;
   const floors = group.map((mouth) => mouth.floor);
@@ -256,7 +285,8 @@ function portalOf(id, group, heightAt) {
   const buried = lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= buriedFrom(kind, laneFloor(lanes, lat), crown));
   const face = kind === 'rail' || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const cls = classOf(kind, buried, face);
-  const shape = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt) : NO_SHAPE;
+  const { shape, groundAt } = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice)
+    : { shape: NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
     floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));
   return {
@@ -271,14 +301,17 @@ function portalOf(id, group, heightAt) {
     ends,
     openings: openings.map(point2),
     ...shape,
-    top: topOf(frame, cls, shape.face, openings, crown, heightAt)
+    top: topOf(frame, cls, shape.face, openings, crown, groundAt),
+    foot: footOf(frame, cls, openings, Math.min(...floors), heightAt)
   };
 }
 
 /**
  * The portals of `tunnels` (the frame's tunnels.json array) over the terrain `heightAt(x, z)`: one per group of tunnel ends, in a
- * fixed order, with everything the terrain cut and the meshes need baked in (see the module comment and PORTAL).
+ * fixed order, with everything the terrain cut and the meshes need baked in (see the module comment and PORTAL). `lattice`
+ * ({ x0, z0, step }, the grid `heightAt` interpolates) lets a hill portal bake the batter beside its wings (#2073); without it
+ * there is none.
  */
-export function buildPortals(tunnels, heightAt) {
-  return groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt));
+export function buildPortals(tunnels, heightAt, lattice = null) {
+  return groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt, lattice));
 }
