@@ -21,6 +21,8 @@ const G = 9.81;
 const STALL_EASE = 1.5;   // 1/s: how fast the sink rate settles at -stallSink in a stall
 const HOME_CONE = Math.PI / 6;   // boundsTurn levels the wings once the nose is within 30° of home
 
+export const ALT_KEYS = ['AltLeft', 'AltRight'];   // #1955: the plane's throttle-down key
+
 const held = (keys, codes) => codes.some(c => keys[c]);
 const axis = (plus, minus) => (plus ? 1 : 0) - (minus ? 1 : 0);
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
@@ -28,12 +30,13 @@ const unit = (value) => clamp(value, -1, 1);
 const settle = (value, target, rate, dt) => value + (target - value) * Math.min(1, rate * dt);
 const approach = (value, target, maxStep) => value + clamp(target - value, -maxStep, maxStep);
 
+// #1955: flight-sim stick -- Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D · ←/→ bank
 // keys: KeyboardEvent.code → bool; touch: { g, b (▲ ▼ buttons), x, y (stick, y up = nose up) }
 export function planeInput(keys, touch) {
   return {
-    throttle: unit(axis(held(keys, ['KeyW', 'ArrowUp']) || touch.g, held(keys, ['KeyS', 'ArrowDown']) || touch.b)),
+    throttle: unit(axis(held(keys, ['Space']) || touch.g, held(keys, ALT_KEYS) || touch.b)),
     bank: unit(axis(held(keys, ['KeyD', 'ArrowRight']), held(keys, ['KeyA', 'ArrowLeft'])) + (touch.x || 0)),
-    pitch: unit(axis(held(keys, ['Space']), held(keys, ['ShiftLeft', 'ShiftRight'])) + (touch.y || 0)),
+    pitch: unit(axis(held(keys, ['KeyS', 'ArrowDown']), held(keys, ['KeyW', 'ArrowUp'])) + (touch.y || 0)),
   };
 }
 

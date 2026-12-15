@@ -23,14 +23,20 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
 });
 
-test('planeInput: W/S throttle, A/D bank, Space/Shift pitch, touch buttons and stick, all clamped to [-1, 1]', () => {
+test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
   assert.deepEqual(planeInput({}, {}), IDLE);
-  assert.deepEqual(planeInput({ KeyW: true, KeyD: true, Space: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
-  assert.deepEqual(planeInput({ ArrowDown: true, ArrowLeft: true, ShiftLeft: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
+  assert.deepEqual(planeInput({ AltLeft: true, ArrowLeft: true, ArrowUp: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.equal(planeInput({ AltRight: true }, {}).throttle, -1);
+  assert.equal(planeInput({ KeyS: true }, {}).pitch, 1);
+  assert.equal(planeInput({ KeyW: true }, {}).pitch, -1);
+  assert.equal(planeInput({ KeyW: true, KeyS: true }, {}).throttle, 0);   // W/S no longer touch the throttle
+  assert.equal(planeInput({ ShiftLeft: true }, {}).pitch, 0);              // Shift is no plane key any more
+  assert.equal(planeInput({ Space: true, AltLeft: true }, {}).throttle, 0);
   assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25 });
   assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1 });
   assert.equal(planeInput({ KeyD: true }, { x: 1 }).bank, 1);
-  assert.equal(planeInput({ Space: true }, { y: 1 }).pitch, 1);
+  assert.equal(planeInput({ ArrowDown: true }, { y: 1 }).pitch, 1);
 });
 
 test('planeStart: on the ground, at rest, tail down, throttle 0', () => {
