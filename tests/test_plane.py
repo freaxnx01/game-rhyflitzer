@@ -95,6 +95,8 @@ def plane_pose(page, **pose):
 PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
              " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h, gap: h - r.bottom }; }")
 
+PLATE_SHOWN = "() => !document.getElementById('planeplate').hidden"   # hud() un-hides it on a real frame; a slow CI renderer may not have drawn one yet
+
 
 def text(page, sel):
     return page.evaluate("(s) => document.querySelector(s).textContent", sel)
@@ -345,6 +347,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         page.evaluate(step, 2)
         cam = page.evaluate("() => window.__mm.cam()")
         ndc = page.evaluate("() => window.__mm.cockpitNdc()")
+        page.wait_for_function(PLATE_SHOWN, timeout=120000)
         plate = page.evaluate(PLATE_NDC)
         g1 = plane(page)["gauges"]
         plane_pose(page, x=x, z=z, agl=120, th=HEADING_07 + 1.0, v=40)
@@ -354,6 +357,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         page.keyboard.press("KeyC")            # on to the drone view: the near plane goes back out
         page.evaluate(step, 2)
         near_out = page.evaluate("() => window.__mm.cam().near")
+        page.wait_for_function(PLATE_SHOWN, timeout=120000)
         plate_out = page.evaluate(PLATE_NDC)
         page.keyboard.press("Shift+KeyC")      # back into the cockpit, then out of the plane altogether
         page.evaluate(step, 2)
