@@ -253,6 +253,22 @@ lies in its own shadow rather than being lit through the hill.
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
 
+## Street cuttings (#1989)
+
+Where a street lies well below the ground beside it — the Tunnelstrasse descending into the Ulmbergtunnel's cutting, the
+Rämistrasse, the Seilergraben — it runs in a **cutting with retaining walls**, not in a trench of soft earth mounds: the terrain
+is cut out exactly between the walls (the corridor of `zuerich-clip.js`, as over the tubes), a paved floor fills it, a concrete
+wall stands at the back of the pavement (1.5 m past the carriageway edge, `CUTTING.kerb`, the `tunnel/concrete` material with a
+coping), and the ground behind the wall is lifted level at the top. A street counts as sunken where its **bank** — the rise from
+the centre line to 8 m past the carriageway edge, less the hillside that keeps rising beyond — reaches 3 m (`CUTTING.rise`), and
+the wall continues while it stays over 1.5 m (`keep`); runs under 12 m get none. Samples are dropped where a wall would stand in
+a house (`houseGap`), in the other carriageway, or cut a side street off; a car on the road cannot climb the bank any more (the
+wall is a collision ring), its road and its lamps lie level on the floor, and a bridge deck above still wins.
+
+**`data/cuttings.json`** (CUT1) is baked by `tools/cuttings.mjs` for the portals' own reason (a tile samples unloaded
+neighbours): re-bake it after every re-tile — `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it from the committed tiles
+and turns red when it is stale.
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -461,6 +477,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/portals.mjs
+node poc/webgpu-zuerich/tools/cuttings.mjs
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).

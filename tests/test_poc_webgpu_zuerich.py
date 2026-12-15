@@ -625,6 +625,60 @@ def lead_in_out(points):
     return [out(points[0], points[1])] + points + [out(points[-1], points[-2])]
 
 
+# #1989: where a street lies well below the houses beside it, it runs in a cutting with retaining walls, not in a trench of
+# earth mounds. The Tunnelstrasse (Enge) is the street of the issue: its cutting's middle sample stands for the corridor, the
+# lifted bench behind the wall and the concrete wall on the wall line.
+CUTTING_KERB = 1.5   # CUTTING.kerb in js/zuerich-cuttings.js: the wall stands this far past the carriageway edge
+
+
+def tunnelstrasse_cutting():
+    """The longest cutting of a Tunnelstrasse way whose middle sample holds a wall of at least 4 m, from data/cuttings.json."""
+    data = json.loads((DATA_DIR / "cuttings.json").read_text(encoding="utf-8"))
+    names = {}
+    for tile_file in sorted((DATA_DIR / "tiles").glob("*.json")):
+        for road in json.loads(tile_file.read_text(encoding="utf-8"))["roads"]:
+            names.setdefault(road.get("origId", road["id"]), road.get("n"))
+    tunnelstrasse = [c for c in data["cuttings"] if names.get(c["road"]) == "Tunnelstrasse"]
+    assert tunnelstrasse, "no cutting of any Tunnelstrasse way"
+    def span(cutting):
+        pts = cutting["pts"]
+        return sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
+    def mid_wall(cutting):
+        pts = cutting["pts"]
+        mid = pts[len(pts) // 2]
+        return mid[3] - mid[2]
+    cutting = max(tunnelstrasse, key=lambda c: (mid_wall(c) >= 4, span(c)))
+    assert span(cutting) >= 12, f"the cutting spans {span(cutting):.1f} m"
+    assert mid_wall(cutting) >= 4, f"its middle wall is {mid_wall(cutting):.1f} m"
+    return cutting
+
+
+def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    cutting = tunnelstrasse_cutting()
+    pts = cutting["pts"]
+    k = len(pts) // 2
+    (x, z), (x2, z2) = pts[k], pts[k + 1]
+    heading = math.atan2(z2 - z, x2 - x)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": heading})
+    poc_page.evaluate("window.__poc.waitTiles")
+    # the wall line of the middle sample, on the cutting's own side, and the points 1 m inside and 3 m behind it
+    length = math.hypot(x2 - x, z2 - z) or 1.0
+    nx, nz = -(z2 - z) / length, (x2 - x) / length
+    side, hw = cutting["side"], cutting["hw"]
+    wall = (x + side * (hw + CUTTING_KERB) * nx, z + side * (hw + CUTTING_KERB) * nz)
+    inside = (wall[0] - side * nx, wall[1] - side * nz)
+    behind = (wall[0] + side * 3 * nx, wall[1] + side * 3 * nz)
+    floor = pts[k][2]
+    ground_inside = poc_page.evaluate("([x, z]) => window.__poc.groundAt(x, z)", list(inside))
+    assert abs(ground_inside - floor) <= 0.15, f"1 m inside the wall: {ground_inside}, the floor {floor}"
+    ground_behind = poc_page.evaluate("([x, z]) => window.__poc.groundAt(x, z)", list(behind))
+    assert ground_behind >= floor + 4, f"3 m behind the wall: {ground_behind}, the floor {floor}"
+    assert "cutting-walls" in poc_page.evaluate("window.__poc.meshNames"), "the tile draws no retaining wall"
+    assert errors == []
+
+
 def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
     # The autopilot (__poc.drive, the hook the patrol and the shot checks use) drives the page's own car simulation along the
     # tunnel axis at eight times real time: steering from here cannot hold a car in a 7 m wide tube at the page's frame rate.

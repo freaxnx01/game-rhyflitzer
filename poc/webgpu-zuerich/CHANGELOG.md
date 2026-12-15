@@ -13,6 +13,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-15 18:39` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**: Das Gelände ist genau zwischen den Mauern ausgeschnitten, der Boden dahinter liegt eben auf Höhe der Häuser, und die Strasse mit ihren Laternen liegt plan auf dem **Einschnittsboden** — das Auto fährt nicht mehr die **Böschung** hinauf.
+  - en: Streets that lie well below the houses beside them, like the **Tunnelstrasse**, now run between **retaining walls**: the ground is cut out exactly between the walls, the terrain behind them lies level at the height of the houses, and the road with its lamps lies flat on the **cutting floor** — the car no longer climbs the **bank**.
+
 - `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
   - en: At the **Milchbuck ramp** and the other tunnel portals in a hillside the ground beside the wing walls is now a smooth **bank** instead of jagged shards, and the right portal's **closing wall** no longer hangs over the falling slope as a black slab.
 - `2026-12-15 09:22` Bei der **Brunau** treffen die Brückendecks jetzt auf **gleicher Höhe** aufeinander — keine **2,2-m-Kante** mehr an der Stelle, wo sie zusammenstossen.
