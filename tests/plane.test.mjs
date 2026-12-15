@@ -297,10 +297,10 @@ test('game.js: in the plane no context action, the mirror stays off and the pont
   assert.equal((src.match(/!FLY\.on && !PLANE\.on && atRhineBank\(pontoonEnv\(\)/g) || []).length, 3);
 });
 
-test('strings: the plane hint says Space lifts her off at 65 km/h, in both languages (#1430 review)', async () => {
+test('strings: the plane hint names Space and ↓, with the lift-off speed, in both languages (#1955)', async () => {
   const { STRINGS } = await import('../strings.js');
-  assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
-  assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+  assert.match(STRINGS.en.planeIn, /Space.*↓.*65 km\/h/);
+  assert.match(STRINGS.de.planeIn, /Leertaste.*↓.*65 km\/h/);
 });
 
 test('BEAM: the agreed constants (#1945)', () => {

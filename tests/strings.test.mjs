@@ -411,6 +411,14 @@ test('plane strings exist in both languages (#1430)', () => {
   assert.match(translate('de', 'planePrompt'), /^E: /);
 });
 
+test('plane hints name the flight-sim keys (#1955)', () => {
+  for (const l of ['en', 'de']) {
+    assert.ok(STRINGS[l].keyPlane.includes('Alt'), `${l} keyPlane`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('Space') || STRINGS[l][k].includes('Leertaste'), `${l} ${k}`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('↓'), `${l} ${k}`);
+  }
+});
+
 test('#1700: the look-around help row exists in both languages and index.html carries it', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal(translate('en', 'keyLookAroundKbd'), 'Drag');

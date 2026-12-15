@@ -352,10 +352,10 @@ const en = {
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
-  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  planeIn: 'Space opens the throttle, ↓ lifts her off from 65 km/h',
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
-  jetIn: 'W opens the throttle, Space lifts her off from 140 km/h, N lights the afterburner',
+  jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   planeHard: 'Hard landing!',
@@ -381,6 +381,7 @@ const en = {
   enterableSoon: 'soon',
   keyEnter: 'on foot, at a glowing door: enter',
   keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable',
+  keyPlane: 'in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D turn, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out',   // #1955
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
@@ -1490,10 +1491,10 @@ const de = {
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
-  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  planeIn: 'Leertaste gibt Gas, mit ↓ hebt sie ab 65 km/h ab',
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
-  jetIn: 'W gibt Schub, Leertaste hebt ab 140 km/h ab, N zündet den Nachbrenner',
+  jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   planeHard: 'Harte Landung!',
@@ -1519,6 +1520,7 @@ const de = {
   enterableSoon: 'bald',
   keyEnter: 'zu Fuss, an einer leuchtenden Tür: betreten',
   keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht (Shift: rückwärts), R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
+  keyPlane: 'im Flugzeug (E in Schupfart): ↓ · S Nase hoch, ↑ · W Nase runter, ← → · A D kurven, Leertaste Gas geben, Alt Gas weg (im Leerlauf: bremsen), N Nitro, R zurück zum Stand, E aussteigen',   // #1955
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
