@@ -13,11 +13,12 @@ import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
+import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -32,23 +33,36 @@ const bridgesOf = (context) => {
   return context.bridges;
 };
 
+// #1989: the ground opens over a tunnel tube, in front of its mouth, in a portal's cutting and along a street cutting, so
+// the cut of the terrain stage is both indexes' shapes; the cuttings also lift the grid points behind their walls (the
+// tunnels lift nothing). Without cuttings data this is the tunnel index alone and the lift stays off.
+const terrainCut = (view) => {
+  const shapesAt = (x, z) => {
+    const tunnels = view.tunnels.shapesAt(x, z);
+    const cuttings = view.cuttings.shapesAt(x, z);
+    return cuttings.length === 0 ? tunnels : [...tunnels, ...cuttings];
+  };
+  return { shapesAt, liftAt: (x, z, y) => view.cuttings.liftAt(x, z, y) };
+};
+
 /**
  * What each stage adds to the tile's group: generators that yield between bounded steps (each well under the streamer's few
  * milliseconds per frame).
  */
 export const STAGES = {
   // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
-  // cut exactly along the tube footprints and the portals' cuttings
+  // cut exactly along the tube footprints and the portals' cuttings; #1989: along the street cuttings' corridors too
   *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, view.tunnels, lib));
+    group.add(yield* terrainTileSteps(tile, materials, terrainCut(view), lib));
   },
   // #1940: in the cutting in front of a hill portal the road and its lamps lie on the tunnel floor, not on the hill face the OSM
-  // way runs up because the tunnel part of it was dropped
+  // way runs up because the tunnel part of it was dropped; #1989: a road through a street cutting lies level on its floor
   *roads(context) {
     const { tile, view, materials, lib, group } = context;
     const bridges = bridgesOf(context);
     yield;
-    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z, view.heightAt(x, z));
+    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z,
+      view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
     const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, groundAt, bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
@@ -68,6 +82,12 @@ export const STAGES = {
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
     group.add(yield* tunnelTileSteps(view.tunnels, tile.box, view.heightAt, materials, tile.cell, lib));
+  },
+  // #1989: the street cuttings of the frame, clipped to the tile -- the paved corridor floor and the concrete retaining
+  // walls; every step belongs to the one tile whose box holds its midpoint
+  *cuttings({ tile, view, materials, lib, group }) {
+    const cutting = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
+    if (cutting) group.add(cutting);
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));

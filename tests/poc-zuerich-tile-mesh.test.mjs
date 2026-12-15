@@ -119,8 +119,8 @@ function stubCache() {
   };
 }
 
-function build(id, materials = stubCache(), stages = DETAIL_STAGES) {
-  const steps = buildTile(view.tile(id), view, materials, stages, fakeLib);
+function build(id, materials = stubCache(), stages = DETAIL_STAGES, world = view) {
+  const steps = buildTile(world.tile(id), world, materials, stages, fakeLib);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
@@ -226,7 +226,7 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);   // #1590: 'tunnels' after 'bridges'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);   // #1989: 'cuttings' after 'tunnels'
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -768,4 +768,85 @@ test('disposeTile_freesTreeInstances', () => {
   assert.ok(trees.length >= 3);
   disposeTile(group);
   for (const mesh of trees) assert.equal(mesh.disposed, 1, mesh.name);
+});
+
+// ---------------------------------------------------------------- #1989: the street cuttings in the tile mesh
+import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { CUTTING } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+
+// A fixture road dug into a cutting along its own centre line: the floor 7 m under the terrain, the top level with it,
+// one wall on each side -- the shape the baked cuttings of the city have, hand-built over the road's own samples.
+function trenchOver(world, road) {
+  const hw = (road.w || 8) / 2;
+  const samples = lineSamples(road.pts, CUTTING.sample);
+  return [1, -1].map((side) => ({
+    id: `${road.id}:${side}:0`, road: road.id, hw, side,
+    pts: samples.map((s) => {
+      const x = Math.round(s.x * 100) / 100;
+      const z = Math.round(s.z * 100) / 100;
+      const ground = world.heightAt(x, z);
+      return [x, z, Math.round((ground - 7) * 100) / 100, Math.round(ground * 100) / 100];
+    })
+  }));
+}
+
+function worldWith(cuttings) {
+  const world = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, cuttings });
+  for (const [id, files] of out.tiles) world.addTile(id, files);
+  return world;
+}
+
+test('buildTile_roadsInACutting_lieOnTheFloorPlusSixCentimetres', () => {
+  const world = worldWith([]);
+  const road = view.tile('1_1').data.roads.find((r) => {
+    if (r.bridge || r.area) return false;
+    let length = 0;
+    for (let i = 1; i < r.pts.length; i++) length += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+    return length >= 24;
+  });
+  assert.ok(road, 'no straight-enough road in tile 1_1');
+  const cutView = worldWith(trenchOver(world, road));
+  const cut = build('1_1', stubCache(), ['roads'], cutView);
+  const mesh = meshesOf(cut).find((m) => m.name === 'roads');
+  assert.ok(mesh, 'no roads mesh');
+  const positions = mesh.geometry.getAttribute('position').array;
+  const line = road.pts;
+  let checked = 0;
+  for (let v = 0; v < positions.length / 3; v++) {
+    const [x, y, z] = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+    const floor = cutView.cuttings.floorAt(x, z);
+    if (floor === null) continue;
+    let gap = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1];
+      const [bx, bz] = line[i];
+      const ex = bx - ax;
+      const ez = bz - az;
+      const span = ex * ex + ez * ez;
+      const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+      gap = Math.min(gap, Math.hypot(x - ax - ex * u, z - az - ez * u));
+    }
+    if (gap > (road.w || 8) / 2 + 1e-6) continue;   // another road's ribbon, passing through the corridor
+    if (cutView.bridges.surfaceAt(x, z, y) !== null) continue;   // a deck crossing over the corridor keeps its ribbon
+    assert.ok(Math.abs(y - (floor + 0.06)) < 0.011, `ribbon vertex (${x}, ${y}, ${z}) is ${y - floor} over the floor`);
+    checked++;
+  }
+  assert.ok(checked >= 4, `${checked} ribbon vertices checked`);
+});
+
+test('buildTile_cuttingsStage_addsTheFloorAndTheWalls', () => {
+  const world = worldWith([]);
+  const road = view.tile('1_1').data.roads.find((r) => {
+    if (r.bridge || r.area) return false;
+    let length = 0;
+    for (let i = 1; i < r.pts.length; i++) length += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+    return length >= 24;
+  });
+  const cutView = worldWith(trenchOver(world, road));
+  const group = build('1_1', stubCache(), ['cuttings'], cutView);
+  const names = meshesOf(group).map((m) => m.name);
+  assert.deepEqual([...names].sort(), ['cutting-floor', 'cutting-walls']);
+  // and the plain view draws none: its tile has no cuttings
+  const plain = build('1_1', stubCache(), ['cuttings']);
+  assert.deepEqual(meshesOf(plain), []);
 });
