@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
+  - en: Streets that lie well below the ground beside them, like the **Tunnelstrasse**, now run between **retaining walls** with level ground on top; the car can no longer drive up the bank, and no lamp stands on the slope.
 - `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
   - en: At the **Milchbuck ramp** and the other tunnel portals in a hillside the ground beside the wing walls is now a smooth **bank** instead of jagged shards, and the right portal's **closing wall** no longer hangs over the falling slope as a black slab.
 - `2026-12-15 09:22` Bei der **Brunau** treffen die Brückendecks jetzt auf **gleicher Höhe** aufeinander — keine **2,2-m-Kante** mehr an der Stelle, wo sie zusammenstossen.

@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { rebuildCuttings, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
+import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
@@ -125,4 +126,28 @@ test('cuttingsJson_neighbourTiles_liftTheSharedEdgeAlike', () => {
     const lifted = (terrain) => index.liftAt(box.x1, z, heightAt(terrain, box.x1, z));
     assert.ok(Math.abs(lifted(west) - lifted(east)) < 1e-6, `the ground at (${box.x1}, ${z}) differs between the tiles`);
   }
+});
+
+// #1989: the same reading tests/test_poc_webgpu_zuerich.py takes on the GPU browser, over the committed data and the page's own
+// ground chain (the decks left out: no deck stands over this point) -- the car's ground a metre inside the wall is the cutting
+// floor, and three metres behind the wall line the bench stands level at the top of the wall.
+test('cuttings_atTheDeepestTunnelstrasseCutting_giveTheCarTheFloorAndTheBench', () => {
+  const index = createCuttingIndex(committed.cuttings);
+  const tunnels = createTunnelIndex(readJson('tunnels.json').tunnels, readJson('portals.json').portals);
+  const terrainAt = bakeHeightAt();
+  const ground = (x, z) => tunnels.floorAt(x, z, Infinity) ?? tunnels.cuttingFloorAt(x, z)
+    ?? index.groundAt(x, z, terrainAt) ?? terrainAt(x, z);
+  const found = committed.cuttings.filter((cutting) => TUNNELSTRASSE.includes(cutting.road));
+  const cutting = found.reduce((best, one) => (highestWall(one) > highestWall(best) ? one : best));
+  let k = 0;
+  cutting.pts.forEach(([, , floor, top], i) => { if (top - floor > cutting.pts[k][3] - cutting.pts[k][2]) k = i; });
+  const [x, z, floor] = cutting.pts[k];
+  const before = cutting.pts[Math.max(0, k - 1)];
+  const after = cutting.pts[Math.min(cutting.pts.length - 1, k + 1)];
+  const length = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
+  const [nx, nz] = [(-(after[1] - before[1]) / length) * cutting.side, ((after[0] - before[0]) / length) * cutting.side];
+  const at = (lat) => [x + nx * lat, z + nz * lat];
+  const wall = cutting.hw + CUTTING.kerb;
+  assert.ok(Math.abs(ground(...at(wall - 1)) - floor) <= 0.15, `a metre inside the wall the ground is ${ground(...at(wall - 1))}, the floor ${floor}`);
+  assert.ok(ground(...at(wall + 3)) >= floor + 4, `3 m behind the wall the ground is ${ground(...at(wall + 3))}, the floor ${floor}`);
 });

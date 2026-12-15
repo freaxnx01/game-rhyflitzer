@@ -66,6 +66,22 @@ function joinedBuildings(tiles) {
   return [...byId.values()];
 }
 
+/**
+ * The ground the bake reads under `data`: the committed 4 m tile heights with #2073's batter beside the hill portals' wings
+ * written in (gradeTile does the same to a tile when the page loads it), so what the bake measures is what the page draws.
+ * NaN outside the frame.
+ */
+export function bakeHeightAt(data = DATA) {
+  const index = JSON.parse(readFileSync(join(data, 'index.json'), 'utf8'));
+  const portals = JSON.parse(readFileSync(join(data, 'portals.json'), 'utf8')).portals;
+  const readTile = (id) => {
+    const file = join(data, 'tiles', `${id}.zth`);
+    return existsSync(file) ? readFileSync(file) : null;
+  };
+  const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
+  return gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? []));
+}
+
 /** The cuttings of the committed frame under `data`: what the JSON holds, built from index.json, tiles/* and tunnels.json. */
 export function rebuildCuttings(data = DATA) {
   const index = JSON.parse(readFileSync(join(data, 'index.json'), 'utf8'));
@@ -78,20 +94,12 @@ export function rebuildCuttings(data = DATA) {
       if (existsSync(file)) tiles.push(JSON.parse(readFileSync(file, 'utf8')));
     }
   }
-  const readTile = (id) => {
-    const file = join(data, 'tiles', `${id}.zth`);
-    return existsSync(file) ? readFileSync(file) : null;
-  };
-  // #2073: the batter beside a hill portal's wings is written into a tile's heights when it is loaded (gradeTile), so the bake
-  // reads the ground the page draws, not the raw grid
-  const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
-  const heightAt = gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? []));
   return {
     format: FORMAT,
     cuttings: buildCuttings({
       roads: joinedRoads(tiles),
       buildings: joinedBuildings(tiles),
-      heightAt,
+      heightAt: bakeHeightAt(data),
       tunnels: createTunnelIndex(tunnels, portals)
     })
   };

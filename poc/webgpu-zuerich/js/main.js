@@ -867,6 +867,10 @@ async function initApp() {
     setPose: (pose) => teleport(pose),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
+    /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
+    groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
+    meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
     waitTiles: () => streamer.whenIdle(),
     /**
