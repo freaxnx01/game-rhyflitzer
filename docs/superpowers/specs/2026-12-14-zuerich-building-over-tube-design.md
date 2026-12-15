@@ -15,43 +15,43 @@ ground (`plinthBase`: lowest ground under the footprint minus 0.3 m). The tube's
 
 ## Design
 
+**Maintainer decision (2026-12-15): clip, do not drop.** The four buildings of tile 8_2 stay in the city, the 26.5 m glazed block
+included. Their walls end at the tube's drawn top instead of reaching down into the tube.
+
 Pure module `poc/webgpu-zuerich/js/zuerich-over-tube.js`:
 
-- `wallIntoTube(building, ground, tunnels)` returns the first footprint sample (`footprintSamples(ring)`) that lies inside a road
-  tube's corridor, where the terrain is cut away (`ground(x, z) < floor + tube.keep`) and the wall foot
-  (`plinthBase`-equivalent: lowest ground under the footprint minus `PLINTH_MARGIN`) is below the tube's drawn top
-  (`floor + ceilingAt(tube, floor, ground(x, z))`); else `null`. Corridor and floor come from `tunnels.at(x, z)` (`gap` < 0 means
-  inside, `tunnel.kind === 'road'`).
-- `dropOverTube(buildings, ground, tunnels)` returns `{ buildings (kept, in order), dropped: ids }`.
-- `buildTileBuildings` (`zuerich-buildings.js`) filters `drawnBuildings(...).buildings` through `dropOverTube(…, view.heightAt,
-  view.tunnels)` before `layerSteps`; the dropped ids are added to `group.userData.overTube`.
-- Patrol: `checkHouseInTube(house, ground, tunnels)` (`zuerich-patrol-checks.js`), kind `houseInTube`, label
-  "Haus ragt in Tunnelröhre", runs on the drawn houses. `houses[]` entries (`zuerich-buildings.js`) gain `foot` and `ring`. The check
-  uses the same predicate, so on the committed frame it reports nothing; a regression (a house that is kept but reaches the tube)
-  becomes a finding.
+- `tubeTopUnder(ring, ground, tunnels)` returns the highest drawn tube top (`floor + ceilingAt(tube, floor, ground(x, z))`, the roof
+  slab included) over the footprint samples (`footprintSamples(ring)`) that lie inside a road tube's corridor where the terrain is cut
+  away (`ground(x, z) < floor + tube.keep`); `null` if there is none. Corridor and floor come from `tunnels.at(x, z)` (`gap` < 0
+  means inside, `tunnel.kind === 'road'`).
+- `clipFoot(foot, top)` returns `Math.max(foot, top)` (`foot` unchanged for `top === null`).
+- `buildingPlan` (`zuerich-building-plan.js`, the `foot` line) takes an optional `tubeTop` (number or null) and sets
+  `plan.foot = clipFoot(plinthBase(...), tubeTop)`. `buildTileBuildings` (`zuerich-buildings.js:353`) computes `tubeTop` with
+  `tubeTopUnder(building.ring, view.heightAt, view.tunnels)`. The walls then start at the tube's top over the whole footprint; no
+  building is removed. Land beside the tube may show a gap under the wall of at most the tube's height over the raw ground (about 3.5
+  m at the 70 m mark of tube 61): Task 5 checks it on screen.
+- Patrol: `checkHouseInTube(house, ground, tunnels)` (`zuerich-patrol-checks.js`), kind `houseInTube`, label "Haus ragt in
+  Tunnelröhre", runs on the drawn houses (`houses[]` entries gain `foot` and `ring`). It reports a house whose drawn `foot` is below
+  `tubeTopUnder(...)`. On the committed frame it reports none, so a regression (a house kept with the raw foot) becomes a finding.
 
 ## Assumptions
 
-Accept-low policy: on — the [low] items below were not reviewed by a human before dispatch.
-
-- **A1** [low] A building whose wall would reach into a cut-away tube is **dropped**, not clipped. Rejected: clipping the walls at
-  ground level over the tube, or letting the tube roof hide the wall. The wall ring is a closed shell on one plinth height
-  (`wallGeometry`, `setBaseY`), so a clip needs a per-vertex foot and a gap filler beside the tube; a drop is a pure filter like
-  `underDeckAll` (`zuerich-under-deck.js:35`). The issue offers "cut off or covered"; a drop is a third variant.
-- **A2** [med] The rule is applied at runtime in `buildTileBuildings`, not in `zuerich-tile-cut.js`. Rejected: re-baking the
-  committed tiles. The cut would need the tunnel index, which the tile cut does not import (`zuerich-tile-cut.js:7-33`), and the
-  runtime filter needs no data re-bake.
-- **A3** [med] Only tubes whose terrain is cut away (`ground < floor + keep`) count. A tube deep in the hill leaves the terrain
-  intact; walls crossing it are not visible from the street and are out of scope.
-- **A4** [low] Dropping the 4 buildings of tile 8_2 is acceptable (the tall glazed office block disappears from the skyline). If
-  the measurement over all tiles (Task 3) drops more than 25 buildings in total, stop and report: the rule is too wide.
-- **A5** [high] Only road tubes (`kind: 'road'`) count: a rail tube is not drawn (`zuerich-tunnels.js:19`), so no wall can reach into
-  one.
+- **A1** [high, maintainer-decided] A building whose wall would reach into a cut-away tube is **clipped**: its wall foot is lifted to
+  the tube's drawn top. It is not dropped. Rejected: dropping the building (the first design; the maintainer wants the skyline kept)
+  and a per-vertex clip with a gap filler (more code than the lifted foot; the walls are one closed shell on one plinth height,
+  `wallGeometry`/`setBaseY`).
+- **A2** [med] Applied at runtime in `buildTileBuildings`, not in `zuerich-tile-cut.js`. Rejected: re-baking the committed tiles. The
+  cut would need the tunnel index, which the tile cut does not import (`zuerich-tile-cut.js:7-33`).
+- **A3** [med] Only tubes whose terrain is cut away (`ground < floor + keep`) count. A tube deep in the hill leaves the terrain intact
+  and the walls unchanged.
+- **A4** [med] The foot is lifted to the highest tube top under the footprint, over the whole building. A building straddling a tube
+  edge may float over the raw ground on its far side; accepted, checked on screen in Task 5.
+- **A5** [high] Only road tubes (`kind: 'road'`) count: a rail tube is not drawn (`zuerich-tunnels.js:19`).
 
 ## Consequences
 
-- Skyline: the glazed block `108323690` (26.5 m) no longer stands near the Milchbuck ramp.
 - Each tile's building build gains one `tunnels.at` call per footprint sample of every building (cheap: grid lookup).
+- The walls of the four 8_2 buildings lose their lowest metres (the part that was inside the tube).
 - The patrol gains a kind; `KIND_LABELS` and the report test list it.
 
 ## Acceptance criteria
