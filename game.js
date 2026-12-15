@@ -6652,6 +6652,11 @@ function rolesTopAt(roles) {
   const indexes = meshes.map((m) => triangleIndex(worldPositions(m), m.geometry.index?.array ?? null));
   return (x, z) => indexes.reduce((top, i) => { const y = topAt(i, x, z); return y !== null && (top === null || y > top) ? y : top; }, null);
 }
+// #2111: topAt for many points at once -- the topmost drawn surface of every scene mesh from the same grid index, not one Raycaster pass per point
+window.__mm.topAtMany = (points) => {
+  const indexes = sceneMeshes().map((m) => ({ role: m.userData.role, index: triangleIndex(worldPositions(m), m.geometry.index?.array ?? null) }));
+  return points.map(([x, z]) => indexes.reduce((top, { role, index }) => { const y = topAt(index, x, z); return y !== null && (!top || y > top.y) ? { role, y } : top; }, null));
+};
 window.__mm.indexTop = (roles, points) => { const at = rolesTopAt(roles); return points.map(([x, z]) => at(x, z)); };
 window.__mm.roadScan = (step = SCAN.step) => {
   const t0 = performance.now(), roadAt = rolesTopAt(['road', 'roadOsm', 'motorway']), greenAt = rolesTopAt(['grass', 'field', 'meadow']);

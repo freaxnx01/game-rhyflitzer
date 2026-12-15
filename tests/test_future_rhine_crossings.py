@@ -153,16 +153,16 @@ def test_the_crossings_leave_todays_world_alone(server):
 ROAD_ROLES = {"road", "roadOsm", "roadPlain"}
 # #2111: every 2 m along each approach, five lateral spots across the carriageway (fractions of hw): the topmost drawn
 # surface and the highest field/meadow surface of today's merged meshes there
-APPROACH_PROBES = """(ds) => { const out = [];
+APPROACH_PROBES = """(ds) => { const spots = [];
   for (const d of ds) for (const [[ax, az], [bx, bz]] of d.approaches) {
     const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
     for (let s = 0; s <= len; s += 2) for (const f of [-0.9, -0.45, 0, 0.45, 0.9]) {
-      const l = f * d.hw, x = ax + ux * s - uz * l, z = az + uz * s + ux * l;
-      const top = window.__mm.topAt(x, z), h = window.__mm.rayHits(x, z);
-      out.push({ id: d.id, ax, s, f, x, z, role: top && top.role, y: top && top.y,
-                 field: Math.max(h.field ?? -1e9, h.meadow ?? -1e9) });
+      const l = f * d.hw;
+      spots.push({ id: d.id, ax, s, f, x: ax + ux * s - uz * l, z: az + uz * s + ux * l });
     } }
-  return out; }"""
+  // one grid-indexed pass over all spots: a Raycaster tests every triangle of the merged meshes, ~1 s per spot in CI
+  const pts = spots.map((q) => [q.x, q.z]), tops = window.__mm.topAtMany(pts), fields = window.__mm.indexTop(['field', 'meadow'], pts);
+  return spots.map((q, i) => ({ ...q, role: tops[i] && tops[i].role, y: tops[i] && tops[i].y, field: fields[i] ?? -1e9 })); }"""
 
 
 @needs_world
