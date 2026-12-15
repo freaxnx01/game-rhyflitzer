@@ -1193,6 +1193,19 @@ export function splitByBands(tris, bands) {
   return { inside, outside };
 }
 
+// #2147: positions plus an index for draped triangles. A corner carrying its `pts` id (tri.ids) shares one vertex with every
+// other corner of that id; a corner without one (a vertex a crossing band's cut created) keeps its own.
+export function weldTris(tris) {
+  const pos = [], index = [], byId = [];
+  for (const t of tris) for (let k = 0; k < 3; k++) {
+    const id = t.ids ? t.ids[k] : undefined;
+    let v = id === undefined ? undefined : byId[id];
+    if (v === undefined) { v = pos.length / 3; pos.push(t[k][0], t[k][1], t[k][2]); if (id !== undefined) byId[id] = v; }
+    index.push(v);
+  }
+  return { pos, index };
+}
+
 // car parks (#40): each [ax, az, bx, bz] line becomes a quad `width` wide, corners [[x, z] x4] in order around it
 export function lineQuads(lines, width) {
   const out = [];
