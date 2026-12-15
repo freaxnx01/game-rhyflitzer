@@ -10,9 +10,15 @@ def local_links(text):
     return [u for u in re.findall(r'(?:src|href)="([^"]+)"', text) if u.startswith("../")]
 
 
+def target(path):
+    # #2068: a link may also name a folder, when it serves an index.html (like ../faq/)
+    at = (PAGE.parent / path).resolve()
+    return at.is_file() or (at / "index.html").is_file()
+
+
 def test_presse_page_every_local_link_exists():
     links = local_links(PAGE.read_text(encoding="utf-8"))
-    missing = [u for u in links if not (PAGE.parent / u).resolve().is_file()]
+    missing = [u for u in links if not target(u)]
     assert links and missing == []
 
 
