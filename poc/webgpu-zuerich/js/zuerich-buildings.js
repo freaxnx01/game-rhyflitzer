@@ -382,7 +382,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     const piles = plan.piles ? addTileCell(pilesGeometry(plan.piles, lib), cell, lib) : null;
     if (piles) pileBatches.push(piles);
     houses.push({
-      id: plan.id, x: plan.x, z: plan.z, base, eaves, derived: plan.derived, wallMeshes,
+      id: plan.id, x: plan.x, z: plan.z, base, eaves, foot, ring, derived: plan.derived, wallMeshes,
       walls: plan.walls.map(({ from, to, rowStart }) => ({ from, to, rowStart })),
       roofBase: lowestY(roof.geometry), wallTop: lowestTop(walls)
     });
@@ -554,7 +554,8 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     derivedCount,
     gwrMatchRate: slice.buildings.length ? matched / slice.buildings.length : 0,
     ready,
-    /** #1547: per building { id, x, z, base, derived, roofBase, wallTop, wallSets } (zuerich-patrol-checks.js checkRoof). */
+    /** #1547: per building { id, x, z, base, foot, ring, derived, roofBase, wallTop, wallSets } (zuerich-patrol-checks.js
+     * checkRoof, #2072 checkHouseInTube). */
     houses,
     /** #1547: wall mesh name -> { buffers, attributes } of its geometry. */
     wallSets,
