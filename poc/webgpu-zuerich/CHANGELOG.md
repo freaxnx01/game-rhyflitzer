@@ -11,6 +11,11 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-15 09:22` Bei der **Brunau** treffen die Brückendecks jetzt auf **gleicher Höhe** aufeinander — keine **2,2-m-Kante** mehr an der Stelle, wo sie zusammenstossen.
+  - en: At the **Brunau** junction the bridge decks now meet at **one height** — no more **2.2 m edge** where they join.
+
 ### Added
 
 - `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
