@@ -1,0 +1,379 @@
+// PoC Zürich (#1989): the street cuttings -- where a drivable road lies well below the ground beside it, it runs between
+// retaining walls instead of in a trench of soft earth mounds. A road side is a cutting where the bank read at `probe` m past
+// the carriageway edge, less the slope that carries on to `far`, reaches `rise` m and holds for `minLength` m; the second term
+// is what keeps an ordinary hillside street out. The runs are baked from the committed tiles (tools/cuttings.mjs) rather than
+// found at runtime: a tile may sample an unloaded neighbour's 20 m coarse heights, so the walls would differ between loads.
+// Pure: no three.js, no DOM, so node --test can load it.
+import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
+import { pointInRing } from './zuerich-geom.js';
+import { lineSamples } from './zuerich-tunnels.js';
+
+export const CUTTING = Object.freeze({
+  sample: 2,        // m between the samples along the centre line
+  probe: 8,         // m past the carriageway edge the top of the bank is read at
+  far: 16,          // m past the carriageway edge the slope is checked at, so a hillside is not taken for a wall
+  rise: 3,          // m of bank from which a run starts
+  keep: 1.5,        // m of bank down to which a started run carries on
+  minLength: 12,    // m: shorter runs are dropped
+  kerb: 1.5,        // m past the carriageway edge the wall stands (the back of the pavement)
+  smooth: 2,        // samples either side the floor and the top are averaged over
+  houseGap: 0.5,    // m: no wall sample this close to a building footprint
+  minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
+  coping: 0.35,     // m the wall stands over the ground on top
+  copingDepth: 0.4, // m the coping's top face reaches behind the wall
+  ring: 0.4,        // m: thickness of the collision ring behind a wall
+  cell: 32          // m: cell size of the step, shape and wall grids
+});
+
+/** The road classes a cutting is looked for along: what a car drives on. Footpaths, tracks and steps are left out (#1989). */
+export const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',
+  'service', 'living_street', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
+
+const INNER_LIFT = 4;       // m inside the wall line grid points are still lifted: their triangles straddle it (see liftAt)
+const SHAPE_PAD = 4;        // m a shape's box is grown by in its grid: the terrain asks at a triangle's centroid, up to that far in
+const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
+const NOTHING = Object.freeze([]);
+
+const round2 = (value) => Math.round(value * 100) / 100;
+const cellKey = (x, z) => Math.floor(x / CUTTING.cell) * SPAN + Math.floor(z / CUTTING.cell);
+const ringBox = (ring) => [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])),
+  Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))];
+
+// How wide the drawn carriageway is (zuerich-roads.js draws the ribbon this wide), so the corridor always covers the ribbon.
+const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
+
+/** Whether a cutting is looked for along this road at all. */
+const isDrivable = (road) => DRIVABLE.has(road.cls) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
+
+// The distance between the segments (a, b) and (c, d) in plan.
+function segmentGap(a, b, c, d) {
+  const toSegment = (p, q, point) => {
+    const ex = q[0] - p[0];
+    const ez = q[1] - p[1];
+    const span = ex * ex + ez * ez;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((point[0] - p[0]) * ex + (point[1] - p[1]) * ez) / span));
+    return Math.hypot(point[0] - (p[0] + ex * u), point[1] - (p[1] + ez * u));
+  };
+  return Math.min(toSegment(a, b, c), toSegment(a, b, d), toSegment(c, d, a), toSegment(c, d, b));
+}
+
+// Whether (x, z) lies in the ring or within `gap` of its outline.
+function ringReaches(ring, x, z, gap) {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (segmentGap(ring[j], ring[i], [x, z], [x, z]) <= gap) return true;
+  }
+  return pointInRing(x, z, ring);
+}
+
+// The buildings by cell, each filed under every cell its footprint plus houseGap touches.
+function buildingGrid(buildings) {
+  const grid = makeGrid(CUTTING.cell);
+  for (const building of buildings) {
+    const ring = building.ring ?? building;
+    if (!ring || ring.length < 3) continue;
+    const [x0, z0, x1, z1] = ringBox(ring);
+    const gap = CUTTING.houseGap;
+    gridAdd(grid, x0 - gap, z0 - gap, x1 + gap, z1 + gap, ring);
+  }
+  return grid;
+}
+
+// Every drivable road's centre line as segments, each filed where its carriageway plus the kerb reaches: what a wall may not
+// stand in (the other carriageway of a twin, a side street, a junction).
+function centreGrid(lanes) {
+  const grid = makeGrid(CUTTING.cell);
+  for (const lane of lanes) {
+    const reach = lane.hw + CUTTING.kerb;
+    for (let i = 1; i < lane.pts.length; i++) {
+      const [a, b] = [lane.pts[i - 1], lane.pts[i]];
+      gridAddSegment(grid, a[0], a[1], b[0], b[1], reach, { lane, a, b, reach });
+    }
+  }
+  return grid;
+}
+
+// `values` averaged over +/- CUTTING.smooth neighbours, the ends clipped to the first and the last sample.
+function smoothed(values) {
+  return values.map((_, k) => {
+    let sum = 0;
+    for (let d = -CUTTING.smooth; d <= CUTTING.smooth; d++) {
+      sum += values[Math.min(values.length - 1, Math.max(0, k + d))];
+    }
+    return sum / (2 * CUTTING.smooth + 1);
+  });
+}
+
+// Whether the sample at the centre point belongs to a tunnel tube or to a hill portal's cutting: #1940 owns the ground there.
+function inTunnel(tunnels, x, z) {
+  if (!tunnels) return false;
+  if (tunnels.at(x, z)) return true;
+  return (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(x, z, portal.ring));
+}
+
+// Whether the wall would cut a house off: its foot lies in a footprint or within houseGap of one.
+const atAHouse = (houses, wall) => [...gridQuery(houses, wall[0], wall[1], 0)]
+  .some((ring) => ringReaches(ring, wall[0], wall[1], CUTTING.houseGap));
+
+// Whether the line from the wall point out to the probe point crosses another road's carriageway: no wall stands in the other
+// carriageway of a twin or across a side street, and the side street keeps the sloped ground it climbs out on.
+function atAnotherRoad(centres, own, wall, probe) {
+  const mid = [(wall[0] + probe[0]) / 2, (wall[1] + probe[1]) / 2];
+  const reach = Math.hypot(probe[0] - wall[0], probe[1] - wall[1]) / 2;
+  for (const segment of gridQuery(centres, mid[0], mid[1], reach)) {
+    if (segment.lane === own) continue;
+    if (segmentGap(wall, probe, segment.a, segment.b) < segment.reach) return true;
+  }
+  return false;
+}
+
+// The runs of samples whose bank starts at `rise` and carries on down to `keep`, a dropped sample ending the run it is in.
+function runsOf(bank, dropped) {
+  const runs = [];
+  let start = -1;
+  for (let k = 0; k < bank.length; k++) {
+    const broken = dropped[k] || !(bank[k] >= CUTTING.keep);
+    if (start < 0) {
+      if (!dropped[k] && bank[k] >= CUTTING.rise) start = k;
+      continue;
+    }
+    if (!broken) continue;
+    runs.push([start, k - 1]);
+    start = -1;
+  }
+  if (start >= 0) runs.push([start, bank.length - 1]);
+  return runs.filter(([from, to]) => (to - from) * CUTTING.sample >= CUTTING.minLength);
+}
+
+/**
+ * The cuttings of one side of one road: the runs of samples whose bank reaches `rise`, as
+ * `{ id, road, hw, side, pts: [[x, z, floor, top], ...] }`. `side` is the side the mitred offset `+(hw + kerb)` falls on
+ * (`+z` for a road drawn towards `+x`), `floor` the ground on the centre line and `top` the ground behind the wall.
+ */
+function cuttingsOnSide(lane, side, { centres, houses, heightAt, tunnels }) {
+  const { pts, hw } = lane;
+  const wall = offsetPolyline(pts, side * (hw + CUTTING.kerb));
+  const probe = offsetPolyline(pts, side * (hw + CUTTING.probe));
+  const beyond = offsetPolyline(pts, side * (hw + CUTTING.far));
+  const floors = smoothed(pts.map(([x, z]) => heightAt(x, z)));
+  const tops = smoothed(probe.map(([x, z]) => heightAt(x, z)));
+  const slopes = beyond.map(([x, z]) => heightAt(x, z));
+  const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
+  const dropped = pts.map(([x, z], k) => inTunnel(tunnels, x, z) || atAHouse(houses, wall[k])
+    || atAnotherRoad(centres, lane, wall[k], probe[k]));
+
+  // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
+  // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
+  const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
+  return runsOf(bank, dropped).map(([start, end], k) => {
+    const from = reach(start, -1);
+    const to = reach(end, 1);
+    const pointsOf = [];
+    for (let i = from; i <= to; i++) {
+      const edge = i === from || i === to;
+      const top = Math.max(floors[i], edge ? heightAt(wall[i][0], wall[i][1]) : tops[i]);
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(top)]);
+    }
+    return { id: `${lane.road}:${side}:${k}`, road: lane.road, hw, side, pts: pointsOf };
+  });
+}
+
+/**
+ * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
+ * first x. `roads` are the tiles' roads (joined, so a road is one polyline), `buildings` their rings, `heightAt(x, z)` the 4 m
+ * terrain and `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
+ */
+export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null }) {
+  const lanes = roads.filter(isDrivable).map((road) => ({
+    road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
+  })).filter((lane) => lane.pts.length >= 2);
+  const context = { centres: centreGrid(lanes), houses: buildingGrid(buildings), heightAt, tunnels };
+  const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
+  return out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
+}
+
+const WALL_LINES = new WeakMap();
+
+/** The foot of the wall at sample `k` of a cutting: its centre line offset by `side * (hw + kerb)`, mitred at the bends. */
+export function wallPoint(cutting, k) {
+  let line = WALL_LINES.get(cutting);
+  if (!line) {
+    line = offsetPolyline(cutting.pts.map(([x, z]) => [x, z]), cutting.side * (cutting.hw + CUTTING.kerb));
+    WALL_LINES.set(cutting, line);
+  }
+  return line[k];
+}
+
+// One sample step of a cutting, from sample k to k + 1: the centre line piece, the unit normal towards the wall, the foot of
+// the wall at either end and the floor and top heights there.
+function stepOf(cutting, k) {
+  const [ax, az, floorA, topA] = cutting.pts[k];
+  const [bx, bz, floorB, topB] = cutting.pts[k + 1];
+  const length = Math.hypot(bx - ax, bz - az) || 1;
+  const nx = (cutting.side * -(bz - az)) / length;
+  const nz = (cutting.side * (bx - ax)) / length;
+  return { cutting, k, ax, az, bx, bz, nx, nz, length, floorA, floorB, topA, topB,
+    wallA: wallPoint(cutting, k), wallB: wallPoint(cutting, k + 1),
+    wall: Math.max(topA - floorA, topB - floorB) };
+}
+
+/** Every sample step of every cutting, in order. */
+export const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) =>
+  cutting.pts.slice(1).map((_, k) => stepOf(cutting, k)));
+
+// Where (x, z) lies on a step: `lat` (the lateral offset, positive towards the wall) and the floor and top interpolated along
+// it. Null where the point does not project onto the step, so a corridor ends with its last sample.
+function hitOn(step, x, z) {
+  const ex = step.bx - step.ax;
+  const ez = step.bz - step.az;
+  const span = ex * ex + ez * ez;
+  const u = span === 0 ? 0 : ((x - step.ax) * ex + (z - step.az) * ez) / span;
+  if (u < 0 || u > 1) return null;
+  return {
+    step, u, lat: (x - step.ax) * step.nx + (z - step.az) * step.nz,
+    floor: step.floorA + (step.floorB - step.floorA) * u,
+    top: step.topA + (step.topB - step.topA) * u
+  };
+}
+
+// The collision ring of a step: CUTTING.ring thick, behind the wall, so the car stops at the wall instead of climbing the bank.
+const wallRing = (step) => [step.wallA, step.wallB,
+  [step.wallB[0] + step.nx * CUTTING.ring, step.wallB[1] + step.nz * CUTTING.ring],
+  [step.wallA[0] + step.nx * CUTTING.ring, step.wallA[1] + step.nz * CUTTING.ring]];
+
+// The corridor of a step as two triangles: the ground between the far carriageway edge and the wall line is cut away there.
+function corridorShapes(step) {
+  const { cutting } = step;
+  const at = (end, lat) => [end === 0 ? step.ax + step.nx * lat : step.bx + step.nx * lat,
+    end === 0 ? step.az + step.nz * lat : step.bz + step.nz * lat];
+  const innerA = at(0, -cutting.hw);
+  const innerB = at(1, -cutting.hw);
+  const outerA = at(0, cutting.hw + CUTTING.kerb);
+  const outerB = at(1, cutting.hw + CUTTING.kerb);
+  return [{ ring: [innerA, innerB, outerB], drops: dropsAlways }, { ring: [innerA, outerB, outerA], drops: dropsAlways }];
+}
+
+const dropsAlways = () => true;
+
+// The items by cell, each filed under every cell the box it reaches touches: one Map lookup and no allocation per query, which
+// the terrain needs -- it asks per grid vertex and per triangle, tens of thousands of times a tile.
+function keyedCells(items, boxOf) {
+  const cells = new Map();
+  for (const item of items) {
+    const [x0, z0, x1, z1] = boxOf(item);
+    for (let i = Math.floor(x0 / CUTTING.cell); i <= Math.floor(x1 / CUTTING.cell); i++) {
+      for (let j = Math.floor(z0 / CUTTING.cell); j <= Math.floor(z1 / CUTTING.cell); j++) {
+        const here = cells.get(i * SPAN + j);
+        if (here) here.push(item);
+        else cells.set(i * SPAN + j, [item]);
+      }
+    }
+  }
+  return cells;
+}
+
+// The box of everything a step is asked about: its centre piece grown by how far out liftAt still answers.
+function stepBox(step) {
+  const reach = step.cutting.hw + CUTTING.probe;
+  const [x0, z0, x1, z1] = [Math.min(step.ax, step.bx), Math.min(step.az, step.bz),
+    Math.max(step.ax, step.bx), Math.max(step.az, step.bz)];
+  return [x0 - reach, z0 - reach, x1 + reach, z1 + reach];
+}
+
+/**
+ * The baked cuttings as an index:
+ * - `floorAt(x, z)` the cutting floor inside a corridor (from the far carriageway edge out to the wall line), else null
+ * - `liftAt(x, z, y)` the ground height lifted to the top of the wall from one grid cell inside the wall out to the probe
+ * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
+ * - `wallsNear(x, z, r)` the collision rings of the walls around the point
+ * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
+ * - `inBox(box)` the sample steps whose midpoint lies in the box, as `{ cutting, k }` -- one tile draws each of them
+ * - `cuttings` the cuttings themselves
+ * An empty index answers null or nothing everywhere and `liftAt` gives `y` back, so a page without data/cuttings.json behaves
+ * exactly as it did before.
+ */
+export function createCuttingIndex(cuttings = []) {
+  const steps = cuttingSteps(cuttings);
+  const stepCells = keyedCells(steps, stepBox);
+  const shapeCells = keyedCells(steps.flatMap(corridorShapes),
+    (shape) => ringBox(shape.ring).map((value, k) => (k < 2 ? value - SHAPE_PAD : value + SHAPE_PAD)));
+  const wallGrid = makeGrid(CUTTING.cell);
+  for (const step of steps.filter((item) => item.wall >= CUTTING.minWall)) {
+    const ring = wallRing(step);
+    gridAdd(wallGrid, ...ringBox(ring), ring);
+  }
+
+  const hitsAt = (x, z) => {
+    const here = stepCells.get(cellKey(x, z));
+    if (!here) return NOTHING;
+    const out = [];
+    for (const step of here) {
+      const hit = hitOn(step, x, z);
+      if (hit) out.push(hit);
+    }
+    return out;
+  };
+
+  // the nearest centre line wins where two cuttings overlap (both sides of a trench, two carriageways)
+  function floorAt(x, z) {
+    let best = null;
+    for (const hit of hitsAt(x, z)) {
+      const { hw } = hit.step.cutting;
+      if (hit.lat < -hw || hit.lat > hw + CUTTING.kerb) continue;
+      if (best === null || Math.abs(hit.lat) < Math.abs(best.lat)) best = hit;
+    }
+    return best === null ? null : best.floor;
+  }
+
+  // The top of the wall over the point, where it stands behind one: from INNER_LIFT m inside the wall line (those grid points'
+  // triangles straddle the wall, so lifting them makes the cut piece behind it flat on top instead of sagging into the cutting)
+  // out to the probe the top was read at. Null anywhere else.
+  function topOver(x, z, from) {
+    let best = null;
+    for (const hit of hitsAt(x, z)) {
+      const { hw } = hit.step.cutting;
+      if (hit.lat < from(hw) || hit.lat > hw + CUTTING.probe) continue;
+      if (best === null || hit.top > best) best = hit.top;
+    }
+    return best;
+  }
+
+  const insideWall = (hw) => hw + CUTTING.kerb - INNER_LIFT;
+  const behindWall = (hw) => hw + CUTTING.kerb + 1e-9;
+
+  function groundAt(x, z, heightAt) {
+    const floor = floorAt(x, z);
+    if (floor !== null) return floor;
+    const top = topOver(x, z, behindWall);
+    return top === null ? null : Math.max(heightAt(x, z), top);
+  }
+
+  function liftAt(x, z, y) {
+    const top = topOver(x, z, insideWall);
+    return top === null ? y : Math.max(y, top);
+  }
+
+  function inBox(box) {
+    const out = [];
+    for (const step of steps) {
+      const mx = (step.ax + step.bx) / 2;
+      const mz = (step.az + step.bz) / 2;
+      if (mx < box.x0 || mx >= box.x1 || mz < box.z0 || mz >= box.z1) continue;
+      out.push({ cutting: step.cutting, k: step.k });
+    }
+    return out;
+  }
+
+  return {
+    cuttings,
+    steps,
+    floorAt,
+    liftAt,
+    groundAt,
+    inBox,
+    wallsNear: (x, z, r) => [...gridQuery(wallGrid, x, z, r)],
+    shapesAt: (x, z) => shapeCells.get(cellKey(x, z)) ?? NOTHING
+  };
+}
+
+/** The sample step `k` of a cutting, as the meshes read it: the corridor corners, the wall feet and the heights. */
+export const cuttingStep = (cutting, k) => stepOf(cutting, k);
