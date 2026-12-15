@@ -18,6 +18,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-15 15:07` **Loopings** und **Rollen** im Flugzeug: mit genug Tempo (Super Cub ab 137 km/h) trägt <kbd>↓</kbd> die Maschine durch einen ganzen Looping. Wer <kbd>←</kbd> oder <kbd>→</kbd> bei vollem Einschlag länger als eine halbe Sekunde hält (Cub ab 86 km/h, Venom ab 162 km/h), macht eine **Rolle**; loslassen richtet sie wieder auf. Normale Kurven bleiben, wie sie sind.
+  - en: **Loops** and **rolls** in the plane: with enough speed (Super Cub from 137 km/h) a held <kbd>↓</kbd> carries it through a full loop. Hold <kbd>←</kbd> or <kbd>→</kbd> at full bank for more than half a second (Cub from 86 km/h, Venom from 162 km/h) and it **rolls**; let go and it levels again. Normal turns stay as they are.
 - `2026-12-15 00:01` Neues Auto **Rhy Rumble**, ein **Roadster** von 1930, offen und ab Werk in Rheinblau: ein Vierzylinder mit **105 km/h**, drei Gänge, ein Rumble-Sitz hinten und die Ahooga-Hupe. Lackierbar in jeder Farbe. 3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0.
   - en: New car **Rhy Rumble**, a 1930s **roadster**, open and Rhine blue from the factory: a four-cylinder with **105 km/h**, three gears, a rumble seat in the back and the ahooga horn. Paintable in any colour. 3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0.
 - `2026-12-14 23:39` Neues Auto **Rhy Katz**, ein **klassischer Sportwagen** der Sechziger ab Werk in **British Racing Green**: ein Reihensechser unter der langen Motorhaube, 240 km/h, vier Gänge, die runden Scheinwerfer hinter Glasklappen. Lackierbar in jeder Farbe. 3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0.
