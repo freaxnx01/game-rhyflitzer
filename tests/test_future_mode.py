@@ -133,7 +133,7 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
         keys = page.evaluate("() => Object.keys(localStorage)")
-        values = page.evaluate("() => Object.values(localStorage)")
+        values = page.evaluate("() => Object.entries(localStorage).filter(([k]) => k !== 'mm.newSeen').map(([, v]) => v)")   # #2051: mm.newSeen retires the future button's NEW chip, it is no future state
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
