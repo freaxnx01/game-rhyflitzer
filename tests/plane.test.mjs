@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
-  BEAM, beamState, beamHeading } from '../plane.js';
+  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -23,14 +23,20 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
 });
 
-test('planeInput: W/S throttle, A/D bank, Space/Shift pitch, touch buttons and stick, all clamped to [-1, 1]', () => {
+test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
   assert.deepEqual(planeInput({}, {}), IDLE);
-  assert.deepEqual(planeInput({ KeyW: true, KeyD: true, Space: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
-  assert.deepEqual(planeInput({ ArrowDown: true, ArrowLeft: true, ShiftLeft: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
+  assert.deepEqual(planeInput({ AltLeft: true, ArrowLeft: true, ArrowUp: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.equal(planeInput({ AltRight: true }, {}).throttle, -1);
+  assert.equal(planeInput({ KeyS: true }, {}).pitch, 1);
+  assert.equal(planeInput({ KeyW: true }, {}).pitch, -1);
+  assert.equal(planeInput({ KeyW: true, KeyS: true }, {}).throttle, 0);   // W/S no longer touch the throttle
+  assert.equal(planeInput({ ShiftLeft: true }, {}).pitch, 0);              // Shift is no plane key any more
+  assert.equal(planeInput({ Space: true, AltLeft: true }, {}).throttle, 0);
   assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25 });
   assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1 });
   assert.equal(planeInput({ KeyD: true }, { x: 1 }).bank, 1);
-  assert.equal(planeInput({ Space: true }, { y: 1 }).pitch, 1);
+  assert.equal(planeInput({ ArrowDown: true }, { y: 1 }).pitch, 1);
 });
 
 test('planeStart: on the ground, at rest, tail down, throttle 0', () => {
@@ -231,6 +237,19 @@ test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest pa
   assert.ok(!PLANE_BLOCKED.includes('KeyB'));
 });
 
+test('planeAltKey (#1955): in the plane Alt and every Alt combo are swallowed, outside it nothing', () => {
+  const ev = (code, altKey = false) => ({ code, altKey });
+  assert.deepEqual(ALT_KEYS, ['AltLeft', 'AltRight']);
+  assert.equal(planeAltKey(ev('AltLeft'), true), true);          // keyup of a lone Alt: altKey is false there
+  assert.equal(planeAltKey(ev('AltRight', true), true), true);
+  assert.equal(planeAltKey(ev('ArrowLeft', true), true), true);  // Alt+← would be history back
+  assert.equal(planeAltKey(ev('KeyD', true), true), true);       // Alt+D would focus the address bar
+  assert.equal(planeAltKey(ev('ArrowLeft'), true), false);
+  assert.equal(planeAltKey(ev('Space'), true), false);
+  assert.equal(planeAltKey(ev('AltLeft', true), false), false);  // on foot / in the car Alt stays the browser's
+  assert.equal(planeAltKey(ev('ArrowLeft', true), false), false);
+});
+
 test('PLANE_VIEWS: the car names without the bumper, cockpit is the only eye view (#1676)', () => {
   assert.deepEqual(PLANE_VIEWS.map(v => v.k), ['chase', 'near', 'cockpit', 'drone', 'side']);
   assert.deepEqual(PLANE_VIEWS.map(v => v.nameKey), ['camChase', 'camNear', 'camCockpit', 'camDrone', 'camSide']);
@@ -278,10 +297,10 @@ test('game.js: in the plane no context action, the mirror stays off and the pont
   assert.equal((src.match(/!FLY\.on && !PLANE\.on && atRhineBank\(pontoonEnv\(\)/g) || []).length, 3);
 });
 
-test('strings: the plane hint says Space lifts her off at 65 km/h, in both languages (#1430 review)', async () => {
+test('strings: the plane hint names Space and ↓, with the lift-off speed, in both languages (#1955)', async () => {
   const { STRINGS } = await import('../strings.js');
-  assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
-  assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+  assert.match(STRINGS.en.planeIn, /Space.*↓.*65 km\/h/);
+  assert.match(STRINGS.de.planeIn, /Leertaste.*↓.*65 km\/h/);
 });
 
 test('BEAM: the agreed constants (#1945)', () => {
