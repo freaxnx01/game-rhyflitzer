@@ -152,6 +152,16 @@ their drawn parapet altogether. `tests/poc-zuerich-altstetten-decks.test.mjs` me
 0.3 m of the terrain, no wall and no drawn parapet 1 m or more inside another road deck at its height in the Europabrücke box,
 the two sidewalks within 0.5 m of their carriageway.
 
+**Deck joints at one height** (#2055). #1789 bounded the step within one deck's own profile but left the step between two decks
+meeting at a joint unmeasured: at the Brunau junction 137881933's swissTLM3D axis starts only at t=88, so its first 88 m ran flat
+at its extrapolated 42.12 m while the decks it meets there, 78508613 and 438296341, measure 44.33 m at the same point. A measured
+deck end whose nearest axis sample is 4 m or more away now takes the measured height of the piece it joins there and ramps to its
+first measured sample, in steps no larger than `DECK_STEP`, unless that ramp would climb steeper than 1 m per metre (keeping its
+measured height instead, as `seatFits` does for a seat). `tests/poc-zuerich-brunau-joints.test.mjs` measures every such joint in
+the Brunau box. The rebake changed 16 deck ends in 7 tiles; 14 lie outside the Brunau box, at the Sihlhochstrasse, the Letten and
+the Hardbrücke junctions (377438208, 14379153, 28196360, 377211840, 5880361, 527811417, 401789568, 401789569, 502711245,
+656681144, 17051721, 609261196, 609261198, 38687027).
+
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
 starts and ends on land, is 8 m long or more and reaches 3 m or more into the water is split there, and that stretch (2 m onto
