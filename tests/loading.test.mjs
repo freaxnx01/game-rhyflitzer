@@ -1,7 +1,7 @@
 // The loading screen's stages. Pure module, node --test only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOAD_STAGES, loadLines, loadProgress, numberLocale } from '../loading.js';
+import { LOAD_STAGES, bootTimings, loadLines, loadProgress, numberLocale } from '../loading.js';
 import { translate } from '../strings.js';
 
 test('loadProgress_FirstStage_StartsAtZero_LastStageShortOfFull', () => {
@@ -58,4 +58,22 @@ test('loadLines_NoCountsAtAll_GivesTheLinesWithoutNumbers', () => {
   const lines = loadLines((key, args) => translate('en', key, args), {});
   assert.equal(lines[0], 'Fetching the map from OpenStreetMap …');
   assert.equal(lines[LOAD_STAGES.indexOf('roads')], 'Paving the roads, still warm …');
+});
+
+test('loadStages_GpuIsTheLastStage_AfterPaint', () => {
+  assert.deepEqual(LOAD_STAGES.slice(-2), ['paint', 'gpu']);
+});
+
+test('bootTimings_OrderedMarks_DurationsSincePreviousMark', () => {
+  assert.deepEqual(bootTimings([['start', 100], ['precompile', 350.4], ['warm', 900], ['first', 950]]),
+    { precompile: 250, warm: 550, first: 50 });
+});
+
+test('bootTimings_NoOrOneMark_Empty', () => {
+  assert.deepEqual(bootTimings([]), {});
+  assert.deepEqual(bootTimings([['start', 5]]), {});
+});
+
+test('bootTimings_TimeGoesBack_Throws', () => {
+  assert.throws(() => bootTimings([['a', 10], ['b', 5]]), /out of order/);
 });
