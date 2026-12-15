@@ -24,6 +24,8 @@ const DESCENT_MAX_DROP = 4.0; // m: an end hanging higher than this over its roa
 const DESCENT_MAX = 40;       // m: a descent run reaches at most this far along the road
 const TLM_MAX_LIFT = 4.5;     // m: a measured deck end seats on a bank that climbs this far (the game's END_SEAT.maxLift is 3 m for ends without a measured height)
 const DECK_STEP = 1.0;        // m: a road deck's measured profile bent onto a seat never steps more than this between two drawn samples (#1789)
+const UNMEASURED_END = 4;     // m: a tlm sample this far from the end leaves the end itself unmeasured (#2055)
+const MAX_RISE = 1.0;         // m per m: the steepest an unmeasured end may ramp to a neighbour's height
 
 export const isFootbridge = (road) => FOOT_CLASSES.has(road.cls);
 
@@ -120,6 +122,51 @@ function descentOn(ways, y, terrainAt) {
 
 const isJoint = (piece, end, pieces) => pieces.some((other) => other !== piece && endsOf(other.line).some((e) => sameEnd(e, end)));
 const measuredEnd = (piece, endIndex) => profileY(piece.tlm, endIndex === 0 ? 0 : piece.core);
+
+// How far piece's tlm leaves this end (0 = start, 1 = end) unmeasured: the gap between the end and the nearest sample.
+function unmeasuredGap(piece, endIndex) {
+  const ts = piece.tlm.map(([t]) => t);
+  return endIndex === 0 ? ts[0] : piece.core - ts[ts.length - 1];
+}
+
+// The measured heights of the other tlm, non-foot pieces meeting this end whose own end there is itself measured.
+function measuredNeighbours(piece, end, pieces) {
+  const heights = [];
+  for (const other of pieces) {
+    if (other === piece || !other.tlm || other.foot) continue;
+    const ends = endsOf(other.line);
+    for (let k = 0; k < 2; k++) {
+      if (sameEnd(ends[k], end) && unmeasuredGap(other, k) <= UNMEASURED_END) heights.push(measuredEnd(other, k));
+    }
+  }
+  return heights;
+}
+
+/**
+ * #2055: a deck end whose tlm leaves it unmeasured (the nearest sample is over UNMEASURED_END away) at a joint with a measured
+ * neighbour takes that neighbour's height instead of its flat extrapolated one, ramping to its first measured sample -- unless
+ * the ramp would be steeper than MAX_RISE per metre, which keeps the measured height instead (as #1789's seatFits does for a
+ * seat). Every neighbour height is read before any pin is written, so the order of pieces does not matter.
+ */
+function pinUnmeasuredEnds(pieces) {
+  const pins = [];
+  for (const piece of pieces) {
+    if (!piece.tlm || piece.foot) continue;
+    for (let endIndex = 0; endIndex < 2; endIndex++) {
+      const gap = unmeasuredGap(piece, endIndex);
+      if (gap <= UNMEASURED_END) continue;
+      const end = endIndex === 0 ? piece.line[0] : piece.line[piece.line.length - 1];
+      const heights = measuredNeighbours(piece, end, pieces);
+      if (!heights.length) continue;
+      const y = heights.reduce((sum, h) => sum + h, 0) / heights.length;
+      if (Math.abs(y - measuredEnd(piece, endIndex)) > MAX_RISE * gap) continue;
+      pins.push({ piece, endIndex, y });
+    }
+  }
+  for (const { piece, endIndex, y } of pins) {
+    piece.tlm = endIndex === 0 ? [[0, y], ...piece.tlm] : [...piece.tlm, [piece.core, y]];
+  }
+}
 
 // The surface of a profiled road deck a sidewalk end lies beside (OSM draws the sidewalks of a bridge as their own pieces), or null.
 function deckBeside(piece, end, decks) {
@@ -278,6 +325,7 @@ function finishPiece(piece, ends, ctx) {
  */
 export function bridgePieces(roads, terrainAt) {
   const pieces = roads.filter((road) => road.bridge && !road.area && road.pts.length >= 2).map(makePiece).filter((p) => p.core > 0);
+  pinUnmeasuredEnds(pieces);
   const groundRoads = roads.filter((road) => !road.bridge);
   const ctx = { pieces, groundRoads, terrainAt, done: [], beside: null };
   for (const piece of [...pieces.filter((p) => p.tlm), ...pieces.filter((p) => !p.tlm)]) {

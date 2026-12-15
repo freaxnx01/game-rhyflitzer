@@ -43,6 +43,32 @@ test('bridgePieces_noProfileNextToAProfiledPiece_takesTheJointHeight', () => {
   assert.equal(profileAlong(pieces[1], 40), 3);
 });
 
+// #2055: a deck end that no swissTLM3D axis measures (the tlm's first/last sample stops short of the end) joins the measured
+// height of the piece it meets instead of keeping its flat extrapolated height.
+test('bridgePieces_unmeasuredEnd_atAMeasuredJoint_takesTheNeighboursHeight', () => {
+  const a = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 20], [100, 20]] });
+  const b = road({ pts: [[100, 0], [300, 0]], tlm: [[60, 18], [200, 24]] });
+  const [, pb] = bridgePieces([a, b], () => 0);
+  assert.equal(profileAlong(pb, 0), 20);
+  assert.ok(Math.abs(profileAlong(pb, 30) - 19) < 0.01, 'ramps linearly to the first measured sample');
+  assert.equal(profileAlong(pb, 60), 18);
+});
+
+test('bridgePieces_unmeasuredEnd_tooSteep_isNotPinned', () => {
+  // the neighbour is 80 m higher than a 60 m stretch could climb: keeps the measured height
+  const a = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 100], [100, 100]] });
+  const b = road({ pts: [[100, 0], [300, 0]], tlm: [[60, 18], [200, 24]] });
+  const [, pb] = bridgePieces([a, b], () => 0);
+  assert.equal(profileAlong(pb, 0), 18);
+});
+
+test('bridgePieces_measuredEnd_isUnchanged', () => {
+  const a = road({ pts: [[0, 0], [100, 0]], tlm: [[0, 20], [100, 20]] });
+  const b = road({ pts: [[100, 0], [300, 0]], tlm: [[0, 19], [200, 24]] });
+  const [, pb] = bridgePieces([a, b], () => 0);
+  assert.equal(profileAlong(pb, 0), 19);
+});
+
 test('bridgePieces_ignoresRoadsThatAreNotBridges', () => {
   assert.equal(bridgePieces([road({ bridge: false })], flat(5)).length, 0);
 });
