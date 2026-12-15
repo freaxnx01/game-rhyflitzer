@@ -26,9 +26,9 @@ export const TUBE = Object.freeze({
   step: 1,       // m: the widest column of a head wall
   // a light strip under the ceiling: as long and as wide as this, every `spacing` m, hanging `drop` m under the ceiling
   light: Object.freeze({ spacing: 12, length: 4, width: 0.6, drop: 0.12 }),
-  // the wall of an open portal reaches `side` m beside the opening; the flat arch over an opening rises `rate` m per metre of its
-  // width, at least `arch` and at most `archMax`
-  portal: Object.freeze({ side: 2, arch: 0.6, archMax: 1.4, rate: 0.06 }),
+  // the flat arch over an opening rises `rate` m per metre of its width, at least `arch` and at most `archMax`; how far beside the
+  // opening the wall of an open portal reaches is PORTAL.close, which the bake needs as well (#2073)
+  portal: Object.freeze({ arch: 0.6, archMax: 1.4, rate: 0.06 }),
   voidDepth: 4,  // m behind a rail portal the black plane stands
   jamb: 0.05,    // m behind a hill portal's face the lining closes the part of an opening no tube stands behind
   jambStep: 0.05, // m between the lateral offsets the opening is asked at for that
@@ -94,7 +94,7 @@ function tubeMeets(box, tube) {
 // Whether a portal's own geometry belongs to this tile: the box of everything it is drawn from against the tile's.
 function portalMeets(box, portal) {
   const points = [portal.origin, ...(portal.ring ?? []), ...(portal.sill ?? []), ...(portal.wings ?? []).flat(),
-    ...portal.openings.flatMap(([lo, hi]) => [toWorld(portal, 0, lo - TUBE.portal.side), toWorld(portal, 0, hi + TUBE.portal.side)])];
+    ...portal.openings.flatMap(([lo, hi]) => [toWorld(portal, 0, lo - PORTAL.close), toWorld(portal, 0, hi + PORTAL.close)])];
   const span = (axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
   const [x0, x1] = span(0);
   const [z0, z1] = span(1);
@@ -436,13 +436,17 @@ function addApron(parts, portal) {
   }
 }
 
-/** The wall that closes an open portal: one plane at the mouth over the merged openings, up to the one baked top. */
+/**
+ * The wall that closes an open portal: one plane at the mouth over the merged openings, up to the one baked top. Its solid piers
+ * stand on the baked `foot` -- the lowest ground under the wall (#2073) -- so that none of it hangs over a slope falling away
+ * beside the mouth; the columns over an opening still start at the arch.
+ */
 function addClosingWall(out, portal) {
-  const lats = wallColumns(portal, TUBE.portal.side);
+  const lats = wallColumns(portal, PORTAL.close);
   for (let k = 1; k < lats.length; k++) {
     const [a, b] = [lats[k - 1], lats[k]];
     addUpright(out, toWorld(portal, 0, a), toWorld(portal, 0, b),
-      [columnFoot(portal, a, portal.floor), columnFoot(portal, b, portal.floor)], [portal.top, portal.top]);
+      [columnFoot(portal, a, portal.foot), columnFoot(portal, b, portal.foot)], [portal.top, portal.top]);
   }
 }
 

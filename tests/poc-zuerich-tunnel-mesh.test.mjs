@@ -91,7 +91,7 @@ test('tunnelGeometry_openPortal_wallStandsOverTheMouthAndLeavesTheTubeOpen', () 
     // the opening is the tube's width: under the arch's springing line nothing stands between the carriageway's edges
     const low = wall.filter(([, y]) => y < portal.crown - TUBE.portal.arch);
     assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) >= halfWidth, 'the wall reaches into the opening');
-    assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) <= halfWidth + TUBE.portal.side, 'the wall misses the opening');
+    assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) <= halfWidth + PORTAL.close, 'the wall misses the opening');
   }
 });
 
@@ -117,9 +117,9 @@ test('tunnelGeometry_edgeEnd_isClosedByAWallAcrossTheTube', () => {
 
 test('tunnelGeometry_pieceBeyondTheBoxReach_isLeftToTheNeighbourTile', () => {
   // the tube's body reaches w/2 past its axis, so that much and TUBE.reach past the box edge still belongs to this tile; its
-  // portal's wall reaches a pier and TUBE.portal.side further, and past that nothing of the tunnel is this tile's work
+  // portal's wall reaches a pier and PORTAL.close further, and past that nothing of the tunnel is this tile's work
   const beside = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth - 1, y]) };
-  const away = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth + PORTAL.pier + TUBE.portal.side + 1, y]) };
+  const away = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth + PORTAL.pier + PORTAL.close + 1, y]) };
   assert.ok(triangles(partsOf([beside], HILL)) > 0);
   assert.equal(triangles(partsOf([away], HILL)), 0);
 });

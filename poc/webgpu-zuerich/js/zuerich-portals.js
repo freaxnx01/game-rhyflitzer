@@ -10,6 +10,7 @@ import { CEILING, KEEP, prepareTube, mouthOf } from './zuerich-tunnels.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
+  close: 2,         // m of an open portal's closing wall beside the outermost opening
   join: 1,          // m: openings closer than this are one opening
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
@@ -244,6 +245,21 @@ function topOf(frame, cls, face, openings, crown, heightAt) {
   return topLine(frame, face, openings[0][0] - PORTAL.pier, openings[openings.length - 1][1] + PORTAL.pier, crown, heightAt);
 }
 
+/**
+ * #2073: how far down an open portal's closing wall reaches -- the lowest ground under its whole width, or the tube's floor where
+ * the ground beside the mouth never falls that far. The wall used to start at the floor whatever the ground did, so where the
+ * slope falls away beside a mouth its solid piers hung in the air (portal 44 at the Milchbuck ramp: 1.39 m of nothing under a 2 m
+ * wide, 6 m tall plate). Null for a hill portal, whose head wall stands on its own apron, and for a buried mouth, which has no wall.
+ * A sample outside the loaded tiles reads NaN and is left out, so a mouth at the frame's edge keeps its floor rather than a NaN.
+ */
+function footOf(frame, cls, openings, floor, heightAt) {
+  if (cls !== 'open') return null;
+  const from = openings[0][0] - PORTAL.close;
+  const to = openings[openings.length - 1][1] + PORTAL.close;
+  const ground = spread(from, to, PORTAL.bake).map((lat) => heightAt(...toWorld(frame, 0, lat))).filter(Number.isFinite);
+  return round2(Math.min(floor, ...ground));
+}
+
 function portalOf(id, group, heightAt) {
   const frame = frameOf(group);
   const kind = group[0].tube.tunnel.kind;
@@ -271,7 +287,8 @@ function portalOf(id, group, heightAt) {
     ends,
     openings: openings.map(point2),
     ...shape,
-    top: topOf(frame, cls, shape.face, openings, crown, heightAt)
+    top: topOf(frame, cls, shape.face, openings, crown, heightAt),
+    foot: footOf(frame, cls, openings, Math.min(...floors), heightAt)
   };
 }
 
