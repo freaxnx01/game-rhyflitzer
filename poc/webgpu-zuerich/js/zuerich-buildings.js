@@ -11,6 +11,7 @@ import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
 import { WALL_BUFFERS, buildingPlan, fitsLimits, pileFootprint, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
+import { tubeTopUnder } from './zuerich-over-tube.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 import { roofStyle } from './zuerich-roof-colours.js';
 import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
@@ -324,9 +325,10 @@ function stepMeter(meter) {
  * VERTEX_BUDGET vertices are built, merged or interleaved (stepMeter), and between the meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
  * facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
  * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`). `waterLevelOf(building)` (#1588) gives the
- * level of the water a house stands on piles in, or null on land (default: never).
+ * level of the water a house stands on piles in, or null on land (default: never). `tubeTopOf(building)` (#2072) gives the
+ * highest drawn top of a cut-away road tube under its footprint, or null (default: never).
  */
-function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter, waterLevelOf = () => null }) {
+function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter, waterLevelOf = () => null, tubeTopOf = () => null }) {
   const { THREE } = lib;
   const { spend, spendHouse, pause } = stepMeter(meter);
   if (meter) meter.phase = 'plan';
@@ -350,7 +352,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     if (k > 0 && k % BUILDING_BATCH === 0) yield* pause();
     const building = buildings[k];
     samples = 0;
-    const plan = buildingPlan(building, { ground: sampledGround, gwr, facadeParams, streetPieces, waterLevelOf });
+    const plan = buildingPlan(building, { ground: sampledGround, gwr, facadeParams, streetPieces, waterLevelOf, tubeTop: tubeTopOf(building) });
     if (!plan) continue;
     const { ring, base, height, eaves, foot, era, category, look, derivedEdge } = plan;
     if (era !== 'unknown') matched++;
@@ -465,9 +467,10 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
 export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {}, meter } = {}, materials, lib = threeLib) {
   const { buildings, replaced } = drawnBuildings(tile.data.buildings, landmarks);
   const waterLevelOf = (building) => pileFootprint(building, view.water)?.level ?? null;
+  const tubeTopOf = (building) => (view.tunnels ? tubeTopUnder(building.ring, view.heightAt, view.tunnels) : null);
   const layer = yield* layerSteps(buildings, {
     ground: view.heightAt, gwr: tile.data.gwr ?? {}, photos, facadeParams, streetPieces: streetPiecesOf(tile.data),
-    cell: tile.cell, materials, lib, meter, waterLevelOf
+    cell: tile.cell, materials, lib, meter, waterLevelOf, tubeTopOf
   });
   const { group, ...stats } = layer;
   group.name = `buildings ${tile.id}`;
