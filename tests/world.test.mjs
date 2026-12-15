@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
-import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
+import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, splitByBands, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
@@ -399,6 +399,48 @@ test('cutRect: a rect fully inside the shape removes exactly its own area', () =
   const { pts: out, tris } = cutRect([[0, 0], [10, 0], [10, 10], [0, 10]], [[0, 1, 2], [0, 2, 3]], { x0: 4, x1: 6, z0: 4, z1: 6 });
   const area = shoelaceArea(out);
   assert.ok(Math.abs(tris.reduce((s, t) => s + area(t), 0) - 96) < 1e-6);
+});
+
+// #2111: the bands the planned Rhine crossings clear out of the field parcels
+const triArea = ([p, q, r]) => ((q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0])) / 2;   // signed, xz
+const sumArea = (ts) => ts.reduce((s, t) => s + Math.abs(triArea(t)), 0);
+const plane = (x, z) => 1 + 0.1 * x + 0.2 * z;
+const P = (x, z) => [x, plane(x, z), z];
+const square = [[P(0, 0), P(0, 20), P(20, 0)], [P(20, 0), P(0, 20), P(20, 20)]];
+
+test('splitByBands_triangleFarAway_staysUntouched', () => {
+  const t = [P(100, 100), P(100, 110), P(110, 100)];
+  const { inside, outside } = splitByBands([t], [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.equal(inside.length, 0); assert.equal(outside.length, 1); assert.equal(outside[0], t);
+});
+
+test('splitByBands_bandAcrossSquare_splitsAreaExactlyInPlane', () => {
+  const { inside, outside } = splitByBands(square, [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.ok(Math.abs(sumArea(inside) - 80) < 1e-6, sumArea(inside));     // 4 m wide x 20 m
+  assert.ok(Math.abs(sumArea(outside) - 320) < 1e-6, sumArea(outside));
+  for (const t of [...inside, ...outside]) for (const [x, y, z] of t) assert.ok(Math.abs(y - plane(x, z)) < 1e-9);
+  const sign = Math.sign(triArea(square[0]));
+  for (const t of [...inside, ...outside]) assert.equal(Math.sign(triArea(t)), sign);   // winding kept
+  for (const t of inside) for (const [x] of t) assert.ok(x >= 8 - 1e-9 && x <= 12 + 1e-9, x);
+});
+
+test('splitByBands_triangleInsideBand_goesInsideWhole', () => {
+  const t = [P(9, 5), P(9, 6), P(10, 5)];
+  const { inside, outside } = splitByBands([t], [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.equal(outside.length, 0); assert.ok(Math.abs(sumArea(inside) - 0.5) < 1e-9);
+});
+
+test('splitByBands_twoOverlappingBands_countUnionOnce', () => {
+  const bands = [{ a: [10, -5], b: [10, 25], hw: 2 }, { a: [-5, 10], b: [25, 10], hw: 2 }];   // a cross
+  const { inside, outside } = splitByBands(square, bands);
+  assert.ok(Math.abs(sumArea(inside) - (80 + 80 - 16)) < 1e-6, sumArea(inside));
+  assert.ok(Math.abs(sumArea(inside) + sumArea(outside) - 400) < 1e-6);
+});
+
+test('splitByBands_obliqueBand_keepsTotalArea', () => {
+  const { inside, outside } = splitByBands(square, [{ a: [-3, -2], b: [24, 21], hw: 1.5 }]);
+  assert.ok(Math.abs(sumArea(inside) + sumArea(outside) - 400) < 1e-6);
+  assert.ok(sumArea(inside) > 50 && sumArea(inside) < 100, sumArea(inside));
 });
 
 test('lineQuads gives a quad of the given width around each line and skips empty ones', () => {
