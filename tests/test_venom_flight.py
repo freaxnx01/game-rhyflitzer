@@ -62,8 +62,8 @@ def audio(page, hold=(), frames=4):
 
 
 def sim_with_nitro(page, secs):
-    """planeSim with W and N held, and the nitro state read in the same JS turn -- planeSim clears the keys when it returns."""
-    return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['KeyW', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
+    """planeSim with Space and N held, and the nitro state read in the same JS turn -- planeSim clears the keys when it returns."""
+    return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['Space', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
 
 
 CAM_STEP = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
@@ -97,16 +97,16 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         page.evaluate(CAM_STEP, 2)
         back_to_chase = plane(page)["view"]
 
-        # W and Space take it off the strip
-        off = plane_sim(page, 10, ["KeyW", "Space"])
+        # Space and S take it off the strip
+        off = plane_sim(page, 10, ["Space", "KeyS"])
 
         # full throttle in level flight runs past 150 m/s
         plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
-        fast = plane_sim(page, 40, ["KeyW"])
+        fast = plane_sim(page, 40, ["Space"])
 
         # the jet voice plays and the prop voice is silent; N multiplies the roar and lights the flame
-        dry = audio(page, ["KeyW"])
-        burn = audio(page, ["KeyW", "KeyN"])
+        dry = audio(page, ["Space"])
+        burn = audio(page, ["Space", "KeyN"])
         lit = sim_with_nitro(page, 1)
         endured = sim_with_nitro(page, 10)
 
@@ -120,7 +120,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         # and the next E by the Cub's own stand still boards the Cub, which drones instead of roaring
         cub_action = board_at(page, *CUB_STAND)
         cub = plane(page)
-        cub_voice = audio(page, ["KeyW"])
+        cub_voice = audio(page, ["Space"])
         b.close()
 
     assert action == "board", action
@@ -243,7 +243,7 @@ def test_jet_dial_plume_and_chase_distance(server):
 
         lit = sim_with_nitro(page, 1)
         plume = lit["nitro"]["plume"]
-        plane_sim(page, 1, ["KeyW"])  # N released
+        plane_sim(page, 1, ["Space"])  # N released
         off = page.evaluate("() => window.__mm.planeNitro()")
 
         stand = boarded["stand"]
