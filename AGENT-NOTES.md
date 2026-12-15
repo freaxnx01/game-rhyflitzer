@@ -27,6 +27,27 @@ be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
 
+## GPU browser (#304)
+
+An always-on Chromium on a real GPU (AMD Vega 11, an LXC on cirrus-pve) that the Python tests and
+`scripts/shots.py`, `scripts/patrol.py`, `scripts/campath_video.py` connect to over CDP. Without it, agent-dev
+and GitHub-hosted runners render WebGL in software (SwiftShader), about 10× slower
+(`test_hideout.py -k "lift or room"`: 949 s vs 88 s).
+
+- Opt-in: `PW_CDP_ENDPOINT=http://<gpu-browser>:9223` (direnv on the local machines). The address and the runbook
+  are in the homelab vault (`Services/gpu-browser`); the relay only accepts agent-dev. Test servers then listen on
+  the LAN, never on 127.0.0.1 (#879).
+- Health check: `python3 scripts/gpu_browser_check.py` (exit 0 gpu, 1 software, 2 unreachable, 3 off; `--json` for
+  scripts). Run it before a long visual run; `software` means the host lost its GPU and the run is slow again even
+  though everything connects.
+- Fallback: unset or unreachable → a warning and the local browser; nothing to do. (With `PW_CDP_FALLBACKS` set the
+  run fails instead: see "CI runners (#1566)".)
+- `PW_CDP_RESTART` (#746): a shell command the hook runs to restart a hung browser before connecting again; CI sets
+  it, the homelab browser's systemd restarts itself.
+- Run heavy local browser runs under a memory cap (`systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 …`,
+  as `.claude/commands/patrol.md` does), so a runaway render cannot take the machine down.
+- Not measured yet (maintainer, homelab only): the full suite on the GPU browser, and two sessions sharing it.
+
 ## World access goes through WV (#1802)
 
 Every world query a game system makes goes through the injected `WorldView`, the `const WV` created once near the top
