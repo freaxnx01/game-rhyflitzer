@@ -1,7 +1,7 @@
 // #1686: the two planned Rhine crossings of the future mode -- pure data and deck maths, no DOM, no three.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, crossingSigns, deckShell, pierStations, shellStations } from '../rheinquerung.js';
+import { CROSSING_CFG, CROSSINGS, crossingBoard, crossingDeck, crossingClearsRect, crossingCorridor, crossingFieldBands, crossingSigns, deckShell, pierStations, shellStations } from '../rheinquerung.js';
 import { pontoonHit, pontoonSurfaceAt } from '../pontoon.js';
 
 // a synthetic Rhine: the south bank (z > -400) at 5 m, the north bank at 11 m, the water at 5.5 m
@@ -273,4 +273,38 @@ test('CROSSINGS_againstWorld_everyBuildingTheChainCrossesIsCleared', async () =>
       assert.ok(crossingClearsRect(c, b.rect), `${c.id}: the chain crosses building ${b.id}, which it does not clear`);
     }
   }
+});
+
+// #2111: the bands where the field parcels give way to a crossing while the future is on
+test('crossingFieldBands_eachCrossing_approachesAndBothDeckEnds', () => {
+  const [sisseln, stein] = CROSSINGS;
+  assert.equal(crossingFieldBands(sisseln).length, 4);   // two approaches + two deck ends
+  assert.equal(crossingFieldBands(stein).length, 3);     // one approach + two deck ends
+  for (const c of CROSSINGS) for (const band of crossingFieldBands(c)) assert.equal(band.hw, c.hw + CROSSING_CFG.fieldClear);
+});
+
+// a point is in a band: along its line within [0, len], across within hw
+const inBand = ({ a, b, hw }, x, z) => {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+  const s = (x - a[0]) * ux + (z - a[1]) * uz, v = -(x - a[0]) * uz + (z - a[1]) * ux;
+  return s >= -1e-9 && s <= len + 1e-9 && Math.abs(v) <= hw + 1e-9;
+};
+
+test('crossingFieldBands_wholeApproachRoad_isCoveredWithClearance', () => {
+  for (const c of CROSSINGS) {
+    const bands = crossingFieldBands(c), reach = c.hw + CROSSING_CFG.fieldClear - 0.01;
+    for (const [[ax, az], [bx, bz]] of c.approaches) {
+      const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+      for (let s = 0; s <= len; s += 1) for (const l of [-reach, -c.hw, 0, c.hw, reach]) {
+        const x = ax + ux * s - uz * l, z = az + uz * s + ux * l;
+        assert.ok(bands.some((band) => inBand(band, x, z)), `${c.id} s=${s} l=${l}`);
+      }
+    }
+  }
+});
+
+test('crossingFieldBands_deck_onlyItsEndsAreCleared', () => {
+  const c = CROSSINGS[0], bands = crossingFieldBands(c);
+  assert.ok(bands.some((band) => inBand(band, c.a[0], c.a[1] - CROSSING_CFG.endClear + 0.5)));   // 9.5 m into the deck
+  assert.ok(!bands.some((band) => inBand(band, 1352, -500)));                                     // mid-span stays field
 });

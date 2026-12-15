@@ -11,7 +11,7 @@
 // A deck has the pontoon deck shape (a, b, len, ux, uz, hw, deckH, hNear, hFar, rampNear, rampFar, nBays, built),
 // so pontoonHit / pontoonSurfaceAt (pontoon.js) drive it unchanged -- no second set of surface maths.
 
-export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, bay: 6, endClear: 10,
+export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, fieldClear: 1, bay: 6, endClear: 10,
   shellStep: 5, girderOver: 0.7, girderDepth: 1.3, parapetH: 1.0, parapetT: 0.4 };
 
 export const CROSSINGS = [
@@ -59,6 +59,22 @@ export function crossingCorridor(c, x, z, pad = 0) {
     if (segDist(x, z, ...line[i], ...line[i + 1]) <= reach) return true;
   }
   return false;
+}
+
+// #2111: where the field parcels give way to a crossing in the future: every approach segment and endClear m of the
+// deck at each end (further out the deck is >= 0.6 m up, over any parcel), hw + fieldClear wide -- the pipeline keeps
+// parcels 1 m off every real road, and these roads are not in the world file. Each band runs fieldClear past both of
+// its ends, so a slight bend between two of them leaves no wedge.
+export function crossingFieldBands(c, cfg = CROSSING_CFG) {
+  const len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]), ux = (c.b[0] - c.a[0]) / len, uz = (c.b[1] - c.a[1]) / len;
+  const at = (t) => [c.a[0] + ux * t, c.a[1] + uz * t];
+  const lines = [...c.approaches, [c.a, at(Math.min(len, cfg.endClear))], [at(Math.max(0, len - cfg.endClear)), c.b]];
+  const out = [];
+  for (const line of lines) for (let i = 0; i < line.length - 1; i++) {
+    const [ax, az] = line[i], [bx, bz] = line[i + 1], l = Math.hypot(bx - ax, bz - az), vx = (bx - ax) / l, vz = (bz - az) / l, e = cfg.fieldClear;
+    out.push({ a: [ax - vx * e, az - vz * e], b: [bx + vx * e, bz + vz * e], hw: c.hw + cfg.fieldClear });
+  }
+  return out;
 }
 
 // #1754: a building whose footprint the lane touches is cleared for the crossing, exactly as a tree is. #1738 put every
