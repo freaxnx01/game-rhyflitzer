@@ -243,8 +243,8 @@ function stepOf(cutting, k) {
     wall: Math.max(topA - floorA, topB - floorB) };
 }
 
-/** Every sample step of every cutting, in order. */
-export const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) =>
+// Every sample step of every cutting, in order.
+const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) =>
   cutting.pts.slice(1).map((_, k) => stepOf(cutting, k)));
 
 // Where (x, z) lies on a step: `lat` (the lateral offset, positive towards the wall) and the floor and top interpolated along

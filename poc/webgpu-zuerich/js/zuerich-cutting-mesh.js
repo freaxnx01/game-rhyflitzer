@@ -5,7 +5,7 @@
 // The geometry is plain positions/indices; three.js is not installed in node: the node tests inject fakes through `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { CUTTING, cuttingStep } from './zuerich-cuttings.js';
-import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { surfaceGeometrySteps } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -96,5 +96,3 @@ export function* cuttingTileSteps(index, box, materials, cell, lib = threeLib) {
   }
   return group;
 }
-
-export const buildCuttingTile = (...args) => finish(cuttingTileSteps(...args));
