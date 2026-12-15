@@ -1,7 +1,7 @@
 // attractstills.js (#2071): the pictures that run behind the load box while the Hochrhein world is built -- which
 // pictures, where each one pans to, and which of them is on screen at a given moment.
 // Pure: no DOM (node --test imports it); game.js swaps the <img> sources and the classes.
-// The pictures are real screenshots from the game (scripts/attract_stills.py re-takes them).
+// The pictures are real screenshots from the game, taken on the GPU browser; re-take them by hand after big graphics changes.
 
 export const STILL_SECONDS = 4;     // how long one still is on screen, crossfade included
 export const STILL_FADE = 1;        // the crossfade into the next one, at the end of those seconds

@@ -10,6 +10,8 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+- `2026-12-15 19:04` Das **Hauptmenü** lebt: Während die Welt lädt, laufen **Bilder aus dem Spiel**, danach eine **Live-Tour** mit Auto, beiden Flugzeugen, Helikopter, Zug, Postauto, Seilbahn und der Ente von 1952 hinter dem Menü.
+  - en: The **main menu** comes alive: **pictures from the game** run while the world loads, then a **live tour** with a car, both planes, the helicopter, the train, the Postauto, the cable car and the Ente of 1952 behind the menu.
 
 ### Added
 
