@@ -503,7 +503,7 @@ const en = {
   barClimb: 'climb',
   barSink: 'sink',
   barLand: 'land',
-  barThrottle: 'throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1430
+  barThrottleUp: 'more throttle', barThrottleDown: 'less throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1955
   barSteam: 'steam',
   barBrake: 'brake',
   keyWebsite: 'Verein website ↗',   // #914
@@ -1639,7 +1639,7 @@ const de = {
   barClimb: 'steigen',
   barSink: 'sinken',
   barLand: 'landen',
-  barThrottle: 'Gas', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1430
+  barThrottleUp: 'Gas geben', barThrottleDown: 'Gas weg', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1955
   barSteam: 'Dampf',
   barBrake: 'bremsen',
   keyWebsite: 'Verein-Website ↗',   // #914

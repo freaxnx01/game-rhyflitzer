@@ -403,7 +403,7 @@ test('#1682: the cable-car tour hint names the get-out and board keys; touch nam
 
 test('plane strings exist in both languages (#1430)', () => {
   for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
-    'notCountedPlane', 'barThrottle', 'barBank', 'barPullUp', 'barPushDown']) {
+    'notCountedPlane', 'barThrottleUp', 'barThrottleDown', 'barBank', 'barPullUp', 'barPushDown']) {
     for (const l of ['en', 'de']) assert.ok(STRINGS[l][key] !== undefined, `${l} ${key}`);
   }
   assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
