@@ -1,7 +1,7 @@
 // #582: the future mode „Sisslerfeld morgen" -- its tour data and the show rule. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from '../future.js';
+import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourLegHint, tourHintSeconds, futureShown, BACHEM } from '../future.js';
 import { HOCHRHEIN_COURSES } from '../courses.js';
 import { CABLECAR } from '../cablecar.js';
 import { CROSSINGS } from '../rheinquerung.js';
@@ -45,11 +45,24 @@ test('tourDone: a tour whose last station has no ride ends on that checkpoint', 
   assert.equal(tourDone(def, 1, false), true);
 });
 
+test('tourHintSeconds (#2109): reading time follows the text, between 8 and 30 s', () => {
+  assert.equal(tourHintSeconds(''), FUTURE_TOUR.hintMinS);
+  assert.equal(tourHintSeconds('x'.repeat(40)), FUTURE_TOUR.hintMinS);     // 2 + 2.7 -> minimum
+  assert.equal(tourHintSeconds('x'.repeat(1000)), FUTURE_TOUR.hintMaxS);
+  assert.ok(Math.abs(tourHintSeconds(STRINGS.en.tourHintSisseln) - 17.73) < 0.05);
+  assert.ok(tourHintSeconds(STRINGS.de.tourHintSisseln) > 17.5);
+  assert.ok(tourHintSeconds(STRINGS.en.tourHintSuedspange) < 10 && tourHintSeconds(STRINGS.en.tourHintSuedspange) > 9);
+});
+
+test('tourHintSeconds: umlauts count once and the time never shrinks with more text', () => {
+  assert.equal(tourHintSeconds('ü'.repeat(150)), tourHintSeconds('u'.repeat(150)));
+  assert.ok(tourHintSeconds('x'.repeat(300)) >= tourHintSeconds('x'.repeat(200)));
+});
+
 test('tourLegHint (#1751): a station\'s hint shows while its time lasts, then the drive-to line', () => {
-  assert.equal(FUTURE_TOUR.hintS, 10);
   assert.equal(tourLegHint(0, 0), -1);              // before the first station: drive to station 1
   assert.equal(tourLegHint(0, 5), -1);
-  assert.equal(tourLegHint(1, FUTURE_TOUR.hintS), 0); // just arrived at station 1: its hint
+  assert.equal(tourLegHint(1, 17), 0);              // just arrived at station 1: its hint
   assert.equal(tourLegHint(2, 0.01), 1);
   assert.equal(tourLegHint(2, 0), -1);              // time up: drive to station 3
   assert.equal(tourLegHint(2, -0.5), -1);

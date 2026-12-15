@@ -45,8 +45,15 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
   - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
 
+### Changed
+
+- `2026-12-15 11:35` In **„Sisslerfeld morgen"** bleibt der Text einer Station jetzt so lange stehen, wie man zum **Lesen** braucht: kurze Texte rund 9 Sekunden, der lange Text zur **Rheinbrücke** knapp 18 Sekunden.
+  - en: In **„Sisslerfeld morgen"** a station's text now stays up as long as it takes to **read**: short texts about 9 seconds, the long **Rhine bridge** text almost 18 seconds.
+
 ### Fixed
 
+- `2026-12-15 12:09` In „Sisslerfeld morgen“ verschwindet die **Zufahrt** zur geplanten **Rheinbrücke Sisseln** nicht mehr im **Feld**: Äcker und Wiesen machen der neuen Strasse auf beiden Ufern Platz.
+  - en: In „Sisslerfeld morgen“ the **approach road** to the planned **Rhine bridge Sisseln** no longer sinks into the **field**: crops and meadows give way to the new road on both banks.
 - `2026-12-15 11:57` In der **Gondelbahn** verschwindet der Rhein nicht mehr aus den Fenstern der Kabine, wenn Du von weit her auf ihn schaust: das Glas wird jetzt immer nach dem Fluss gezeichnet.
   - en: In the **cable car**, the Rhine no longer disappears from the cabin's windows when you look out at it from far away: the glass is now always drawn after the river.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.

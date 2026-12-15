@@ -148,3 +148,49 @@ def test_the_crossings_leave_todays_world_alone(server):
     assert all(bridge for *_, bridge in future), future                     # in the future the whole deck carries the car
     assert sum(1 for _, _, inside, _ in future if inside) > len(future) / 2, future   # and the parapets are back
     assert errors == []
+
+
+ROAD_ROLES = {"road", "roadOsm", "roadPlain"}
+# #2111: every 2 m along each approach, five lateral spots across the carriageway (fractions of hw): the topmost drawn
+# surface and the highest field/meadow surface of today's merged meshes there
+APPROACH_PROBES = """(ds) => { const spots = [];
+  for (const d of ds) for (const [[ax, az], [bx, bz]] of d.approaches) {
+    const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+    for (let s = 0; s <= len; s += 2) for (const f of [-0.9, -0.45, 0, 0.45, 0.9]) {
+      const l = f * d.hw;
+      spots.push({ id: d.id, ax, s, f, x: ax + ux * s - uz * l, z: az + uz * s + ux * l });
+    } }
+  // one grid-indexed pass over all spots: a Raycaster tests every triangle of the merged meshes, ~1 s per spot in CI
+  const pts = spots.map((q) => [q.x, q.z]), tops = window.__mm.topAtMany(pts), fields = window.__mm.indexTop(['field', 'meadow'], pts);
+  return spots.map((q, i) => ({ ...q, role: tops[i] && tops[i].role, y: tops[i] && tops[i].y, field: fields[i] ?? -1e9 })); }"""
+
+
+@needs_world
+def test_the_approaches_lie_on_top_of_the_fields(server):
+    """#2111: in the future no field parcel is drawn over an approach road; today and in 1952 the parcels are still there.
+    Measured before the fix: 302 of 375 spots on Sisseln's south approach (s 16..148) had the field on top, up to 0.237 m."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            ds = list(decks(page).values())
+            page.evaluate("() => window.__mm.setFuture(true)")
+            future = page.evaluate(APPROACH_PROBES, ds)
+            page.evaluate("() => window.__mm.setFuture(false)")
+            today = page.evaluate(APPROACH_PROBES, ds)
+            shown_today = page.evaluate("() => window.__mm.futureCrossings().fieldsShown")
+            page.keyboard.press("Control+y")
+            era_shown = page.evaluate("() => window.__mm.futureCrossings().fieldsShown")
+            page.keyboard.press("Control+y")
+        finally:
+            b.close()
+
+    south = [q for q in future if q["id"] == "sisseln" and q["ax"] == 1360]
+    assert len(south) == 375, len(south)                    # 75 stations x 5 spots, as measured
+    for q in future:
+        assert q["role"] in ROAD_ROLES, q                   # the road is the topmost surface everywhere
+        assert q["field"] <= q["y"] - 0.03, q               # and no parcel left within 3 cm under it
+    # today the cereal parcel 2861 still covers the measured stretch (s 24..148 of the south approach, centre line)
+    measured = [q for q in today if q["id"] == "sisseln" and q["ax"] == 1360 and 24 <= q["s"] <= 148 and q["f"] == 0]
+    assert sum(1 for q in measured if q["role"] == "field") >= 0.9 * len(measured), measured
+    assert shown_today is True and era_shown is True        # the cut-off pieces stand today and in 1952
+    assert errors == []

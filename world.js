@@ -1144,6 +1144,55 @@ export function cutRect(pts, tris, { x0, x1, z0, z1 }) {
   return { pts: out, tris: result };
 }
 
+// #2111: split triangles ([[x, y, z] x 3]) by a union of bands. A band { a, b, hw } is the rectangle from a to b
+// ([x, z]), hw either side. Returns { inside, outside }: the winding is kept, and a cut vertex's y is interpolated
+// along the cut edge, so both halves lie in the original triangle's plane (a field split this way shows no seam).
+// A triangle whose box misses every band goes to `outside` as the same array.
+function clipPlane(poly, nx, nz, c, keepIn) {
+  const out = [], side = (p) => nx * p[0] + nz * p[2] - c;
+  for (let i = 0; i < poly.length; i++) {
+    const curr = poly[i], prev = poly[(i - 1 + poly.length) % poly.length], cv = side(curr), pv = side(prev);
+    const currIn = keepIn ? cv <= 0 : cv >= 0, prevIn = keepIn ? pv <= 0 : pv >= 0;
+    if (currIn !== prevIn) { const t = pv / (pv - cv); out.push([0, 1, 2].map((k) => prev[k] + t * (curr[k] - prev[k]))); }
+    if (currIn) out.push(curr);
+  }
+  return out;
+}
+function fanInto(poly, into) {
+  if (poly.length < 3) return;
+  for (let k = 1; k + 1 < poly.length; k++) {
+    const t = [poly[0], poly[k], poly[k + 1]];
+    if (Math.abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0])) > 1e-9) into.push(t);
+  }
+}
+function bandPlanes({ a, b, hw }) {                     // each [nx, nz, c]: inside the band where nx * x + nz * z <= c
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+  const va = -uz * a[0] + ux * a[1];
+  return [[-ux, -uz, -(ux * a[0] + uz * a[1])], [ux, uz, ux * b[0] + uz * b[1]], [-uz, ux, va + hw], [uz, -ux, -va + hw]];
+}
+export function splitByBands(tris, bands) {
+  let outside = tris; const inside = [];
+  for (const band of bands) {
+    const planes = bandPlanes(band), r = band.hw;
+    const x0 = Math.min(band.a[0], band.b[0]) - r, x1 = Math.max(band.a[0], band.b[0]) + r;
+    const z0 = Math.min(band.a[1], band.b[1]) - r, z1 = Math.max(band.a[1], band.b[1]) + r;
+    const next = [];
+    for (const t of outside) {
+      if (Math.max(t[0][0], t[1][0], t[2][0]) <= x0 || Math.min(t[0][0], t[1][0], t[2][0]) >= x1
+        || Math.max(t[0][2], t[1][2], t[2][2]) <= z0 || Math.min(t[0][2], t[1][2], t[2][2]) >= z1) { next.push(t); continue; }
+      let rest = t;
+      for (const [nx, nz, c] of planes) {
+        fanInto(clipPlane(rest, nx, nz, c, false), next);   // beyond this plane: outside the band
+        rest = clipPlane(rest, nx, nz, c, true);
+        if (rest.length < 3) break;
+      }
+      fanInto(rest, inside);
+    }
+    outside = next;
+  }
+  return { inside, outside };
+}
+
 // car parks (#40): each [ax, az, bx, bz] line becomes a quad `width` wide, corners [[x, z] x4] in order around it
 export function lineQuads(lines, width) {
   const out = [];
