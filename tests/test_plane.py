@@ -109,7 +109,7 @@ def test_w_takes_off_from_the_grass_and_the_altitude_plate_shows(server):
         x, z = strip(40)
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
         taxi = plane_sim(page, 2)
-        up = plane_sim(page, 20, ["KeyW"])
+        up = plane_sim(page, 20, ["Space"])
         page.evaluate(FRAMES)
         plate = page.evaluate("() => { const el = document.getElementById('planeplate'); return { hidden: el.hidden, text: el.textContent }; }")
         kmh = text(page, "#kmhplate")
@@ -165,7 +165,7 @@ def test_e_on_the_stand_gets_out_into_the_parked_car(server):
         jump_to_airfield(page)
         parked = car(page)
         page.keyboard.press("KeyE")
-        plane_sim(page, 1, ["KeyW"])
+        plane_sim(page, 1, ["Space"])
         moving = plane(page)
         page.keyboard.press("KeyE")                   # still rolling: stays in
         still_in = plane(page)["on"]
@@ -348,7 +348,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         plate = page.evaluate(PLATE_NDC)
         g1 = plane(page)["gauges"]
         plane_pose(page, x=x, z=z, agl=120, th=HEADING_07 + 1.0, v=40)
-        plane_sim(page, 1, ["KeyW"])       # faster, turned a radian, the throttle open
+        plane_sim(page, 1, ["Space"])       # faster, turned a radian, the throttle open
         page.evaluate(step, 2)
         g2 = plane(page)["gauges"]
         page.keyboard.press("KeyC")            # on to the drone view: the near plane goes back out
@@ -391,12 +391,12 @@ def test_n_boosts_the_cub_endlessly_with_a_flame(server):
         car_before = page.evaluate("() => window.__mm.nitroTank()")
         x, z = strip(40)
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
-        plain = plane_sim(page, 2, ["KeyW"])
+        plain = plane_sim(page, 2, ["Space"])
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
-        boosted = plane_sim(page, 2, ["KeyW", "KeyN"])
+        boosted = plane_sim(page, 2, ["Space", "KeyN"])
         car_after = page.evaluate("() => window.__mm.nitroTank()")
         page.keyboard.down("KeyN")                 # held for real: planeSim lets go of its own keys when it returns, and the loop's next frame would then read N as released
-        plane_sim(page, 10, ["KeyW"])              # endless: ten seconds of holding N, the throttle open
+        plane_sim(page, 10, ["Space"])              # endless: ten seconds of holding N, the throttle open
         ten = page.evaluate("() => window.__mm.planeNitro()")
         plane_sim(page, 0.1)
         flaming = page.evaluate("() => window.__mm.planeNitro()")
