@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CEILING, MOUTH, SLAB, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
-import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
+import { tunnelGeometry, TUBE, PARTS } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 // A straight tube along x, rising 2 m over its 100 m, with a portal at each end; the box holds all of it.
@@ -44,6 +44,15 @@ function centroids({ positions, indices }) {
 }
 
 const triangles = (parts) => Object.values(parts).reduce((sum, part) => sum + part.indices.length / 3, 0);
+
+// #1983: the floor inside a tube is sheltered from the rain -- its own cache key, so it never shares the apron's material
+// (which still follows the HUD's wetness, in front of the portal where the weather actually reaches it).
+test('tunnelParts_floor_usesTheShelteredFloorMaterial', () => {
+  const keys = [];
+  const materials = { get: (key) => { keys.push(key); return {}; } };
+  PARTS.find((part) => part.name === 'tunnel-floor').material(materials, {});
+  assert.deepEqual(keys, ['tunnel/floor']);
+});
 
 test('tunnelGeometry_roadTube_floorLiesOnTheTunnelFloorAndReachesOutOfBothPortals', () => {
   const { floor } = partsOf([ROAD], HILL);
