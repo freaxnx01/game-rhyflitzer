@@ -104,6 +104,8 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
@@ -234,7 +236,7 @@ async function loadStage(stage, counts = {}) {
 function logStageDone() { if (LOAD_LOG.stage) console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${Math.round(performance.now() - LOAD_LOG.t)} ms.`); }
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
-function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
+function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); stopAttractStills(); /* #2071: the stills crossfade into the live scene, the tour takes over from syncAttract */ document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
@@ -533,6 +535,50 @@ function parseMMH(buf) { const dv = new DataView(buf); if (String.fromCharCode(.
 /* #1813: the region, its world file (an OSM world from the pipeline, a generated one, or none -- then the hand-traced
    layout) and the measured terrain all come out of hochrhein-load.js. parseMMH and idbGet stay here, the terrain
    upload buttons use them too; the loading screen's terrain stage runs between the two halves, as it did. */
+/* #2071: the stills behind the load box. The world is built synchronously from here on and the canvas stays blank
+   until endLoading(), so these screenshots of the game are what the player watches meanwhile. They are started
+   before the world file is fetched and never awaited, so they cost the download nothing; the crossfade and the Ken
+   Burns pan are CSS, so they keep running on the compositor while the build blocks the main thread, and the timer
+   below only swaps sources -- it reads an absolute elapsed time, so a long blocking stage never desynchronises it.
+   Hochrhein pictures, so only the Hochrhein world shows them (never a generated world on ?world=). */
+const STILLS = { timer: null, t0: 0, shown: -1 };
+function startAttractStills() {
+  if (!stillsShown(REGION.id) || WORLD_ID) return;
+  const box = document.getElementById('attractstills'), layers = [...box.querySelectorAll('img')];
+  console.info('Showing the game stills while the world is built.');
+  for (const [i, img] of layers.entries()) img.src = ATTRACT_STILLS[i % ATTRACT_STILLS.length].src;
+  box.classList.add('on');
+  STILLS.t0 = performance.now();
+  STILLS.timer = setInterval(() => drawAttractStills(layers), 100);
+  drawAttractStills(layers);
+}
+// one slideshow frame: the picture on screen gets the front layer, the next one waits on the back layer, and the
+// crossfade is the front layer's own opacity transition
+function drawAttractStills(layers) {
+  const { index, next } = stillAt((performance.now() - STILLS.t0) / 1000, ATTRACT_STILLS.length, STILL_SECONDS);
+  if (index === STILLS.shown) return;
+  STILLS.shown = index;
+  const front = layers[index % 2], back = layers[(index + 1) % 2];
+  showStill(front, ATTRACT_STILLS[index]);
+  back.classList.remove('shown', 'ken');
+  back.src = ATTRACT_STILLS[next].src;
+}
+function showStill(img, still) {
+  for (const [key, value] of [['fx', still.from.x], ['fy', still.from.y], ['tx', still.to.x], ['ty', still.to.y]]) img.style.setProperty(`--${key}`, `${value}%`);
+  img.style.setProperty('--fs', String(still.from.scale)); img.style.setProperty('--ts', String(still.to.scale));
+  img.src = still.src;
+  img.classList.remove('ken'); void img.offsetWidth;   // restart the pan for this picture: a removed animation only replays after a reflow
+  img.classList.add('shown', 'ken');
+}
+function stopAttractStills() {
+  if (!STILLS.timer) return;
+  clearInterval(STILLS.timer); STILLS.timer = null;
+  console.info('The world is built: the game stills fade out.');
+  const box = document.getElementById('attractstills');
+  for (const img of box.querySelectorAll('img')) img.classList.remove('shown');
+  setTimeout(() => { box.classList.remove('on'); for (const img of box.querySelectorAll('img')) img.removeAttribute('src'); }, 1000);   // after the crossfade out, so the pictures are not decoded any more
+}
+startAttractStills();
 const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => fetch(u), idbGet, regions: REGIONS });
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
@@ -4045,7 +4091,7 @@ const SHADOW_STATE = { y: 0, pitch: 0, roll: 0, wet: false, air: 0 };
 function restShadow() { SHADOW_STATE.y = P.y; SHADOW_STATE.pitch = 0; SHADOW_STATE.roll = 0; SHADOW_STATE.wet = false; SHADOW_STATE.air = 0; }
 // a positive roll means the right side of the car is up, so the quad's local +z edge has to rise: rotation about +x lowers it, hence -roll.
 // On the turntable (#7) stepTurntable shows the car whatever V or the eye views say, so the shadow follows the car there too
-function drawShadow() { shadowMesh.visible = !TRAIN.on && !PLANE.on && shadowShown({ fly: FLY.on, wet: SHADOW_STATE.wet, air: SHADOW_STATE.air, eye: !CARSEL.on && !FOOT.on && !!CAM_VIEWS[camView].eye, hidden: !CARSEL.on && !FOOT.on && HUD.carHidden }); if (!shadowMesh.visible) return; const at = FOOT.on ? FOOT.car : P, shift = sunShift(sunDir(), SHADOW.bodyMid * CAR_SIZE.h); shadowMesh.position.set(at.x + shift.x, SHADOW_STATE.y + SHADOW.lift, at.z + shift.z); shadowMesh.rotation.set(-SHADOW_STATE.roll, -at.th, SHADOW_STATE.pitch); shadowMesh.material.opacity = shadowOpacity(STYLES[styleKey].carShadow, SHADOW_STATE.air); }   // #202: on foot the shadow stays under the parked car
+function drawShadow() { shadowMesh.visible = !TRAIN.on && !PLANE.on && !ATTRACT.on /* #2071: the parked car is out of the tour's shots, its shadow with it */ && shadowShown({ fly: FLY.on, wet: SHADOW_STATE.wet, air: SHADOW_STATE.air, eye: !CARSEL.on && !FOOT.on && !!CAM_VIEWS[camView].eye, hidden: !CARSEL.on && !FOOT.on && HUD.carHidden }); if (!shadowMesh.visible) return; const at = FOOT.on ? FOOT.car : P, shift = sunShift(sunDir(), SHADOW.bodyMid * CAR_SIZE.h); shadowMesh.position.set(at.x + shift.x, SHADOW_STATE.y + SHADOW.lift, at.z + shift.z); shadowMesh.rotation.set(-SHADOW_STATE.roll, -at.th, SHADOW_STATE.pitch); shadowMesh.material.opacity = shadowOpacity(STYLES[styleKey].carShadow, SHADOW_STATE.air); }   // #202: on foot the shadow stays under the parked car
 // #126: the gull-wing doors open while the car waits on the start screen; written by stepDoors (loop), read by drawDoors (loop) only
 const DOOR_STATE = { open: 0, target: 0 };
 function stepDoors(dt) { DOOR_STATE.target = doorTarget(R.state, Math.hypot(P.vx, P.vz)); DOOR_STATE.open = stepDoor(DOOR_STATE.open, DOOR_STATE.target, dt); }
@@ -5319,13 +5365,18 @@ function paintRear(root, text) { for (const o of displayMeshes(root)) { const { 
 // one Postauto: a clone of bus.glb (shared geometry and materials), line and destination on the model's own Display
 // material (cloned and repainted per bus, all three quads at once), own blinkers.
 // No wireWheels/addBlinkers: those write the player's globals (BLINK, GLTF_LAMPS), a second bus must not (spec A8).
-function buildPostautoMesh(trip) {
-  const g = new THREE.Group(), root = GLTF_CARS.bus.scene.clone(true); g.rotation.order = 'YZX'; g.add(root);
-  g.userData.wheelRolls = wheelPlan(wheelNames(root)).map(({ name }) => {   // #709: the same roll group wireWheels makes, on this clone only -- no global is touched
+/* #709/#2071: the same roll group wireWheels makes, but on one clone only -- no global is touched, so a second bus
+   or a tour vehicle can roll its wheels beside the player's car. */
+function wheelRollGroups(root) {
+  return wheelPlan(wheelNames(root)).map(({ name }) => {
     const node = root.getObjectByName(name), parent = node.parent, roll = new THREE.Group();
     roll.position.copy(node.position); node.position.set(0, 0, 0); parent.add(roll); roll.add(node);
     return roll;
   });
+}
+function buildPostautoMesh(trip) {
+  const g = new THREE.Group(), root = GLTF_CARS.bus.scene.clone(true); g.rotation.order = 'YZX'; g.add(root);
+  g.userData.wheelRolls = wheelRollGroups(root);   // #709
   g.userData.spin = 0; g.userData.root = root;
   repaintBusLed(g, trip);
   const blink = { left: new THREE.Group(), right: new THREE.Group() }, geo = new THREE.BoxGeometry(0.12, 0.12, 0.22), m = new THREE.MeshBasicMaterial({ color: 0xff9a1a });
@@ -6886,6 +6937,7 @@ function trainCamera(dt, s, snap) {   // #495: s = -1 while B is held: the outsi
 function lookFrame(dt) { if (!lookDragOk()) { LOOKAT.st = lookZero(); LOOKAT.id = null; return; } LOOKAT.st = lookStep(LOOKAT.st, LOOKAT.id !== null, dt); }
 const lookApply = () => { if (LOOKAT.st.yaw || LOOKAT.st.pitch) { camera.rotateY(-LOOKAT.st.yaw); camera.rotateX(LOOKAT.st.pitch); } };   // yaw > 0 looks right, pitch > 0 looks up
 function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return; }   // #900: the camera path owns the camera while it flies
+  if (ATTRACT.on) { camTail(); return; }   // #2071: so does the attract tour -- stepAttract has already aimed it this frame
   const speed = Math.hypot(P.vx, P.vz); const fx = Math.cos(P.th), fz = Math.sin(P.th); const v = CAM_VIEWS[camView];
   if (!v.drone || FLY.on || FOOT.on || CARSEL.on) CAM.aiming = false;   // #93: re-seed the drone's aim point when it takes over again
   const back = !!keys.KeyB && $('overlay').hidden, snap = back !== CAM.back, s = back ? -1 : 1; CAM.back = back;   /* #408: on foot too */ // #65: hold B to look back; snap on change so the chase cam doesn't swing through the car
@@ -7028,7 +7080,7 @@ function courseIntro() { const next = peekCourse(); if (!next) return tr('introC
 function courseFinished() { return !COURSE.cur || COURSE.cur.id === 'classic' ? tr(REGION.strings.finished) : tr('finishedCourse', COURSE.cur.finish.n); }
 function courseNextText() { const next = peekCourse(); return next ? tr('courseNext', tr(next.key)) : tr('courseNextRandom'); }
 const courseWire = (c) => (c.id === 'random' ? { seed: c.seed } : { course: c.idx ?? 0 });   // #1117: what the host's race start names -- the rotation index, or the seed of its random draw
-function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); markNewSeen('m', mode);   /* #2051: starting a mode retires its NEW label */ try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
+function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { stopAttract();   /* #2071: before anything else -- the tour's vehicles go, its layer is put back and the camera is free, so the run starts exactly as it did before the tour existed */ endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); markNewSeen('m', mode);   /* #2051: starting a mode retires its NEW label */ try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
 function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: WV.groundAt(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
 const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'future' ? 'modeFuture' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
 function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('future', R.mode === 'future'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial', tour = R.mode === 'future' && FUTURE_ON; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : tour ? 'tourStationsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : tour ? TOUR_DEF.stations.length : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock; #582: the tour counts its stations
@@ -9443,6 +9495,7 @@ function resetMode() { if (ERA.on) toggleEra();   /* #1969: the main menu always
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
 function chooseMainMenu() { const rule = leaveRule(!!NET.session, R.state); if (rule === 'leave') askLeave('pause'); else if (rule === 'abandon') openAbandon(); else toMainMenu(); }
+window.__mm.toMenu = () => toMainMenu();   // test hook (#2071, like finishNow): back to the menu without the pause menu's abandon question
 // #1284: set the dialog texts for 'run' (abandon) or 'mp' (leave)
 function setAbandonTexts(kind) {
   if (kind === 'mp') {
@@ -10009,6 +10062,14 @@ function debugSection(fn) { DEBUG.sections.push(fn); }
 function debugLayer(layer) { DEBUG.layers.push(layer); }
 function toggleHudShown() { const off = document.body.classList.toggle('hud-off'); toast(tr(off ? 'hudOff' : 'hudOn')); }   // #305
 const solidHolds = (o, x, z) => !!colliderPush(o, x, z, 0);
+/* #530/#2071: the 1952 layer itself -- what is visible and which colliders are live. toggleEra adds everything the
+   player feels (the Ente, the toast, getting out of a building that reappears); setTourLayer needs only this part.
+   #1240: the Straussenfarm's fence is not there in 1952; #1754: a building a crossing clears is a modern one, so it
+   goes in 1952 with the rest of its layer. */
+function applyEraLayer(on) {
+  ERA.on = on; ERA.group.visible = !on; PRESENT.group.visible = !on; ERA.past.visible = on;
+  for (const o of ERA.solids) o.off = on; for (const o of ERA.pastSolids) o.off = !on; for (const o of OST.fence) o.off = on;
+}
 function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and back
   if (!eraAvailable(WORLD)) { toast(tr('eraNone')); return; }
   if (deliveryActive()) { toast(tr('eraNoDelivery')); return; }
@@ -10016,7 +10077,7 @@ function toggleEra() {   // #530: Ctrl+Y -- the Swiss villages as in 1952, and b
   if (FUTURE.on) { toast(tr('eraNoFuture')); return; }   // #582: future and 1952 are never on together; the tour keeps today's base
   endPlane();   // #1430: the plane is not there in 1952 -- back into the parked car first
   const wasGone = !ERA.on && goneUnderCar(), wasIndoors = !ERA.on && INT.indoors; stopAuto('era'); stopNavi();   // the route may run over roads that appear or vanish
-  ERA.on = !ERA.on; if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true; ERA.group.visible = !ERA.on; PRESENT.group.visible = !ERA.on; ERA.past.visible = ERA.on; for (const o of ERA.solids) o.off = ERA.on; for (const o of ERA.pastSolids) o.off = !ERA.on; for (const o of OST.fence) o.off = ERA.on;   // #1240: the Straussenfarm's fence is not there in 1952; #1754: a building a crossing clears is a modern one, so it goes in 1952 with the rest of its layer
+  applyEraLayer(!ERA.on); if (ERA.on && (R.state === 'racing' || R.state === 'armed')) R.era = true;
   let moved = false, placed = false;
   if (!FLY.on && WV.levels.isSurface() && !caveInside() && (ERA.on ? ERA.pastSolids : ERA.solids).some(o => solidHolds(o, P.x, P.z))) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // back inside a reappearing building (today's, or a traced 1952 house): out to the road, like a J jump; once per toggle
   if (wasIndoors && hallGone() && !FLY.on) { const best = nearestJumpable(P.x, P.z); if (best) { placeOnRoad(best.x, best.z, P.th, 'era'); placed = true; } }   // #1241: 6c is not there in 1952 -- out of the hall (any storey, the cabin or the roof) to the nearest road
@@ -10447,6 +10508,207 @@ window.__mm.campath = {   // #875 builds on these
   state: () => ({ playing: !!CAMPATH.play, t: CAMPATH.play ? CAMPATH.play.t : 0, duration: CAMPATH.play ? CAMPATH.play.track.duration : 0, count: camPathCount() }),
 };
 
+/* ---------- attract tour (#2071) ----------
+   Behind the main menu the game plays itself: a loop of scripted scenes, one vehicle kind each, so a first-time
+   player has seen most of the game before picking a mode. attract.js owns which scenes there are and when one is
+   placed, played or skipped; data/attract-hochrhein.json owns where they happen. Everything below is the side
+   effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
+   Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
+   menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, t: 0, ready: false, go: null };
+scene.add(ATTRACT.group);
+// the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
+const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
+const ATTRACT_URL = './data/attract-hochrhein.json';
+const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
+
+// the tracks, fetched once and never awaited: without them attractWanted stays false and the menu keeps today's static frame
+if (stillsShown(REGION.id) && !WORLD_ID) {
+  console.info('Loading the attract tour tracks from', ATTRACT_URL);
+  fetch(ATTRACT_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    .then((json) => { ATTRACT.tracks = json; console.info(`Attract tour tracks loaded: ${Object.keys(json.scenes).length} scenes.`); })
+    .catch((err) => console.warn('Attract tour tracks not loaded, the menu keeps its static frame:', err));
+}
+
+// the tour runs only while the main menu itself is the visible panel: never during the build, never over a result,
+// never behind a sub-panel (car select, settings, worlds, about, gallery, multiplayer all hide #overlay) and never
+// during a run. One predicate instead of a call in every opener, so a panel added later is covered too.
+function attractWanted() {
+  if (!ATTRACT.tracks || R.state !== 'ready') return false;
+  const overlay = $('overlay');
+  return !overlay.hidden && !overlay.classList.contains('loading') && $('result').hidden;
+}
+// called every frame, from the frozen loop too (a sub-panel freezes it, and the tour still has to stop)
+function syncAttract() {
+  const want = attractWanted();
+  if (want === ATTRACT.on) return;
+  if (want) startAttract(); else stopAttract();
+}
+function startAttract() {
+  if (ATTRACT.on) return;
+  console.info('Attract tour: starting behind the main menu.');
+  ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0;
+  car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
+  setAttractDip(true);
+  console.info('Attract tour: started, black until the first scene is placed.');
+}
+function stopAttract() {
+  if (!ATTRACT.on) return;
+  console.info('Attract tour: stopping, the world goes back to the main menu state.');
+  ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false;
+  clearAttractVehicles();
+  setTourLayer('modern');
+  setAttractDip(false);
+  console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
+}
+function setAttractDip(on) { $('attractdip').classList.toggle('on', on); }
+
+/* the layer a scene needs, without anything the player would feel: no Ente swapped under them, no toast, no road
+   placement, and never a started run. toggleEra and setFuture both assume a running game; this is the tour's path
+   through the same two layers, built from applyEraLayer and setFuture's own layer work. */
+function setTourLayer(layer) {
+  const era = layer === '1952', future = layer === 'future';
+  if (FUTURE.on && !future) setFuture(false);
+  if (ERA.on !== era) applyEraLayer(era);
+  if (future && !FUTURE.on) setFuture(true);
+  if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer, as after Ctrl+Y
+  paintMapShade(); MAPBASE.ver++;
+}
+
+// a scene can run when its layer exists in this world and its model is there; a missing model is asked for, so the
+// next loop round has it
+function attractRunnable(scene) {
+  if (scene.layer === '1952' && !eraAvailable(WORLD)) return false;
+  if (scene.layer === 'future' && !FUTURE_ON) return false;
+  const id = ATTRACT_CARS[scene.vehicle];
+  if (!id) return true;   // the procedural vehicles (planes, helicopter, locomotive) and the cable car need no file
+  if (gltfState(id) === 'ready') return true;
+  wantVehicleModel(id);
+  return false;
+}
+
+// ---------- the tour's vehicles ----------
+// a clone of a cached car model: shared geometry and materials, its own wheel roll groups. Deliberately not
+// buildGltfVehicle -- that one writes the player's globals (the nitro flames, the blinkers, GLTF_LAMPS).
+function buildTourCar(id) {
+  const g = new THREE.Group(); g.rotation.order = 'YZX';
+  const root = GLTF_CARS[id].scene.clone(true);
+  g.add(root); g.scale.setScalar(VEHICLES[id].scale);
+  g.userData.rolls = wheelRollGroups(root); g.userData.wheelR = VEHICLES[id].wheelR; g.userData.spin = 0;
+  return g;
+}
+function addTourVehicle(node) { node.rotation.order = 'YZX'; ATTRACT.group.add(node); return { node }; }
+function buildTourVehicles(scene) {
+  if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
+  if (scene.vehicle === 'heli') { heli.visible = true; return [{ node: heli, borrowed: true, rotor: true }]; }   // the parked helicopter is idle on the menu: borrowed, not copied
+  if (scene.vehicle === 'planes') return [addTourVehicle(buildCub()), addTourVehicle(buildVenomJet())];
+  if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
+  if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
+  return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle]))];
+}
+const ATTRACT_TRIP = { line: '133', to: 'Sisseln AG, Post', stops: [] };   // the trip the displays carry when no bus of the fleet happens to be out
+// #800: the thank-you the scene is there for -- the rear display shows the smiley and tr('paThanks') for the whole
+// scene, set here instead of through the player-waiting-behind-the-bus rule
+function buildTourBus() {
+  const trip = POSTAUTO.buses.find((b) => b.phase !== 'done')?.trip ?? ATTRACT_TRIP;
+  const g = buildPostautoMesh(trip);
+  repaintBusLed(g, trip, tr('paThanks'));
+  return g;
+}
+function clearAttractVehicles() {
+  for (const v of ATTRACT.vehicles) {
+    if (v.borrowed) continue;
+    ATTRACT.group.remove(v.node);
+    disposePostautoMesh(v.node);   // frees the clone's own geometry and materials, never the shared glTF ones
+  }
+  ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = null;
+  heli.visible = FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
+}
+
+// ---------- placing and playing one scene ----------
+function placeAttractScene(scene) {
+  clearAttractVehicles();
+  setTourLayer(scene.layer);
+  const entry = ATTRACT.tracks.scenes[scene.id];
+  ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
+  ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
+  ATTRACT.follow = entry.camera.follow ?? null;
+  ATTRACT.vehicles = buildTourVehicles(scene);
+  ATTRACT.t = 0;
+  drawAttractScene(0);        // the first pose is set inside the black, so lifting the dip never shows a jump
+  ATTRACT.ready = true;
+}
+const trackOf = (raw) => (raw ? buildTrack(parseCamPath(raw).path) : null);
+// the pose along a vehicle track at second t. The authored yaw is the heading, as everywhere in the game: forward is
+// (cos yaw, sin yaw), and a mesh carries it as rotation.y = -yaw.
+function poseAlong(track, t) { const at = sampleTrack(track, Math.min(t, track.duration)); return { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch }; }
+function drawAttractScene(t, dt = 0) {
+  const lead = ATTRACT.track ? poseAlong(ATTRACT.track, t) : null;
+  const poses = [lead, ATTRACT.track2 ? poseAlong(ATTRACT.track2, t) : null];
+  for (const [i, v] of ATTRACT.vehicles.entries()) {
+    const pose = poses[i] ?? lead;
+    if (!pose) continue;
+    v.node.position.set(pose.x, pose.y, pose.z);
+    v.node.rotation.set(0, -pose.yaw, pose.pitch);
+    if (v.rotor) rotor.rotation.y += dt * ROTOR_SPIN;   // the blades keep turning while the helicopter flies its track
+    if (v.node.userData.prop) v.node.userData.prop.rotation.x += dt * PROP_SPIN;   // #1430: the Super Cub's propeller, as drawPlane spins it
+    const rolls = v.node.userData.rolls;
+    if (!rolls) continue;
+    v.node.userData.spin = stepWheelSpin(v.node.userData.spin, trackSpeed(ATTRACT.track), v.node.userData.wheelR, dt);
+    for (const roll of rolls) roll.rotation.z = v.node.userData.spin;
+  }
+  aimAttractCamera(t, lead);
+}
+const ROTOR_SPIN = 24, PROP_SPIN = 60;   // rad/s: the rates stepFly and stepPlaneMode turn the rotor and a cruising propeller at
+const trackSpeed = (track) => (track ? track.segs.reduce((sum, s) => sum + s.len, 0) / track.duration : 0);
+/* the camera: either its own waypoint path, or the follow rule of the scene -- back along the vehicle's heading
+   (negative = ahead of it), side on its right vector (-sin, cos, as the drone cam uses) and up above it.
+   With prefers-reduced-motion the shot is fixed: the camera is placed once, for the vehicle's first pose. */
+function aimAttractCamera(t, lead) {
+  const at = reducedMotion() ? 0 : t;
+  if (ATTRACT.camTrack) { const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration)); placeAttractCamera(c, c.look); return; }
+  if (!ATTRACT.follow || !ATTRACT.track) return;
+  const pose = reducedMotion() ? poseAlong(ATTRACT.track, 0) : lead, f = ATTRACT.follow;
+  const fx = Math.cos(pose.yaw), fz = Math.sin(pose.yaw);
+  const eye = { x: pose.x - fx * f.back - fz * f.side, y: pose.y + f.up, z: pose.z - fz * f.back + fx * f.side };
+  placeAttractCamera(eye, { x: pose.x, y: pose.y + f.look, z: pose.z });
+}
+function placeAttractCamera(eye, look) {
+  camPos.set(eye.x, eye.y, eye.z); camera.position.copy(camPos); camera.lookAt(look.x, look.y, look.z);
+  setCameraNear(CAM_NEAR.out);
+}
+
+// ---------- the loop ----------
+function stepAttract(dt) {
+  if (!ATTRACT.on || document.hidden) return;   // a hidden tab pauses the tour where it stands
+  const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
+  ATTRACT.state = state;
+  if (action) runAttractAction(action);
+  setAttractDip(state.phase !== 'play');
+  if (state.phase !== 'play' || !ATTRACT.scene) return;
+  ATTRACT.t += dt;
+  drawAttractScene(ATTRACT.t, dt);
+}
+function runAttractAction(action) {
+  if (action.type === 'skip') { console.info(`Attract tour: skipping the ${action.scene.id} scene, it cannot run yet.`); return; }
+  if (action.type === 'play') { console.info(`Attract tour: playing the ${action.scene.id} scene for ${action.scene.seconds} s.`); return; }
+  console.info(`Attract tour: placing the ${action.scene.id} scene in the ${action.scene.layer} layer.`);
+  ATTRACT.ready = false; ATTRACT.scene = action.scene;
+  placeAttractScene(action.scene);
+  console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
+}
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length, skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray() });
+window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
+// jumps the running tour to one scene, so a test or a capture run can ask for the one it wants
+window.__mm.attractGo = (id) => {
+  const scene = attractScene(id);
+  if (!scene || !ATTRACT.on) return null;
+  const index = ATTRACT.state.order.findIndex((s) => s.id === id);
+  ATTRACT.state = { ...ATTRACT.state, index, phase: 'dip', t: 0, placed: false, skipped: new Set() };
+  ATTRACT.ready = false; ATTRACT.scene = null;
+  return { scene: id, index };
+};
+
 // ---------- video studio (#2074) ----------
 // The pause menu's "Video studio" plays a written scene (scenes/*.json) step by step on its own and records it with
 // the game sound. The rules live in studio.js; this is the controller: it snapshots the world for a frame, carries
@@ -10719,12 +10981,13 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
