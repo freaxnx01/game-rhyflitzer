@@ -2009,8 +2009,8 @@ function stepCable() {
   for (const m of CABLE.handle.doors) m.visible = !cableRiding();   // the doors close behind the walker: open, they stood 1.8 m behind the seat and filled the view back down the line
 }
 // the waiting cabin in reach of E: on foot, during the tour, once the cable-car station is reached (that arms boarding, #2112: not necessarily the last one)
-const cableNear = () => !!CABLE.handle && FOOT.on && !FOOT.hover && FUTURE.on && R.mode === 'future' && R.state === 'armed' && !!TOUR_DEF && tourAwaitsRide(TOUR_DEF, TOUR_RUN.i, CABLE.ride.phase === 'arrived') && cableCanBoard(P.x, P.z, CABLE.ride);
-const cableRiding = () => CABLE.ride.phase === 'riding';   // #2112: not 'arrived' -- once across, the walker steps out and moves on foot again
+const cableNear = () => !!CABLE.handle && FOOT.on && !FOOT.hover && FUTURE.on && R.mode === 'future' && R.state === 'armed' && !!TOUR_DEF && tourAwaitsRide(TOUR_DEF, TOUR_RUN.i - 1, TOUR_RUN.rideDone) && cableCanBoard(P.x, P.z, CABLE.ride);
+const cableRiding = () => CABLE.ride.phase === 'riding';   // #2112: the arrival turns the ride idle in the same frame, the walker is on foot again
 const cableAboard = () => FOOT.on && cableRiding();   // the walker sits in the travelling cabin
 const CABLE_BAR = [{ cap: 'Esc', label: 'barPause' }, { cap: 'F1', label: 'barAllKeys' }, { cap: null, label: 'barLookMouse' }];   // the key bar while aboard
 // E at the waiting cabin: it departs with the walker on board, seated looking sideways along the river (east, downstream)
@@ -2022,10 +2022,11 @@ function stepCableRide(dt) {
   setCableCabins(CABLE.handle, simNow() / 1000, CABLE.ride.t);
   const g = CABLE.handle.boardCabin.position;
   P.x = g.x; P.z = g.z; P.y = g.y - CABLECAR.cabin.hang + eyeShift; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.mv = null; restShadow();
-  if (was === 'riding' && CABLE.ride.phase === 'arrived' && R.mode === 'future' && R.state === 'armed') arriveAcrossRhine();
+  if (was === 'riding' && CABLE.ride.phase === 'arrived') { if (R.mode === 'future' && R.state === 'armed' && TOUR_DEF && tourAwaitsRide(TOUR_DEF, TOUR_RUN.i - 1, TOUR_RUN.rideDone)) arriveAcrossRhine(); else CABLE.ride = cableRideIdle(); }   // #2112: the walker is never left in the arrived cabin
 }
 // #2112: the car rides along to the Murger Weg (#489) -- the walker, now on foot on the German bank, walks to it and drives the rest of the tour
 function arriveAcrossRhine() {
+  TOUR_RUN.rideDone = true; CABLE.ride = cableRideIdle();   // the cabin is back in the valley and cannot be boarded again (rideDone), the walker stands on the top station's floor
   const after = TOUR_DEF.stations[TOUR_RUN.i - 1].afterRide;
   parkCarAt([after.x, after.z, after.th], WV.groundAt(after.x, after.z, -Infinity));
   const text = tr('tourHintDrueben');
@@ -6429,7 +6430,7 @@ window.__mm.cableView = () => {
   const scenic = h.cabins.filter(c => c.visible).map(c => Math.hypot(c.position.x - eye.x, c.position.y - CABLECAR.cabin.hang + CABLECAR.cabin.h / 2 - eye.y, c.position.z - eye.z));
   return { eye: { x: eye.x, y: eye.y, z: eye.z }, own: { x: h.boardCabin.position.x, y: h.boardCabin.position.y, z: h.boardCabin.position.z }, rays, scenicMin: scenic.length ? Math.min(...scenic) : null };
 };
-window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
+window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && !TOUR_RUN.rideDone && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival
 window.__mm.cablecar = () => ({ visible: !!CABLE.handle && FUTURE.group.visible, solids: CABLE.solids.length, solidsOn: CABLE.solids.filter(o => !o.off).length, stations: CABLE.handle ? CABLE.handle.stations.length : 0, towers: CABLE.handle ? CABLE.handle.towers.length : 0, cabins: CABLE.handle ? CABLE.handle.cabins.length : 0, board: CABLE.boardText, sheave: CABLE.handle ? (() => { const p = CABLE.handle.sheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, valleySheave: CABLE.handle ? (() => { const p = CABLE.handle.valleySheave.position; return { x: p.x, y: p.y, z: p.z }; })() : null, phase: CABLE.ride.phase, t: CABLE.ride.t, boardable: FUTURE.on && FOOT.on && cableCanBoard(P.x, P.z, CABLE.ride), inside: CABLE.solids.some(o => !o.off && solidHolds(o, P.x, P.z)) });   // #581
 let ERA_SAMPLES = null;   // the sample spots never change: found once, on the first probe
 function eraRoadProbe() {
@@ -6990,7 +6991,7 @@ const TOUR_DEF = tourFor(REGION), FUTURE_ON = !!TOUR_DEF && VIEWPOINTS.length > 
 const TUT_COARSE = matchMedia('(pointer:coarse)').matches;
 const tutorialDoneStored = () => { try { return tutorialDoneFrom(localStorage.getItem(TUT_KEY)); } catch (e) { return true; } };   // storage blocked: never nag
 let TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 };
-let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows
+let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows
 function startTutorialRun() { TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 }; LAST_JUMP = null; tutMark.visible = false; $('tuthint').textContent = ''; }
 // #530: in 1952 the Plattform (its subject, the DSM chimney) is not offered; the run is over when every offered viewpoint is shot
 const viewOffered = () => offeredCount(VIEWPOINTS, ERA.on), viewShotOffered = () => VIEWPOINTS.filter((v, i) => VIEW_RUN.shot[i] && eraShown(v, ERA.on)).length, viewSkip = () => offeredMask(VIEWPOINTS, VIEW_RUN.shot, ERA.on);
@@ -7173,22 +7174,24 @@ function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tut
 // #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
 // Arriving shows the station's hint for a while (#1751), then the drive-to line; at the cable-car station the hint stays until the player
 // boards, the ride crosses the Rhine, and the walker continues on foot to the car (#2112); the closing text comes only off the last station's checkpoint. Nothing is stored (not played-through).
-function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0 }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again
 function stepTour(dt) {
   if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
   if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
   TOUR_RUN.hintIn = Math.max(0, TOUR_RUN.hintIn - dt);   // #1751: sim time, so it pauses with the game
   const n = TOUR_DEF.stations.length;
-  // #2112: tourAwaitsRide takes the count of stations reached (TOUR_RUN.i), unlike tourDone's 0-based index below -- the cable-car
-  // station is reached but its ride has not arrived yet, so the drive-on is held until the walker is across the Rhine
-  if (tourAwaitsRide(TOUR_DEF, TOUR_RUN.i, CABLE.ride.phase === 'arrived')) { stepTourRide(n); return; }
+  // #2112: like tourDone, tourAwaitsRide takes the index of the station just reached -- the cable-car station is reached but its
+  // ride has not arrived yet, so the drive-on is held until the walker is across the Rhine
+  if (tourAwaitsRide(TOUR_DEF, TOUR_RUN.i - 1, TOUR_RUN.rideDone)) { stepTourRide(n); return; }
   const st = TOUR_DEF.stations[TOUR_RUN.i];
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.awaitsRide) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #2112: the cable-car station counts on foot too
-  R.target = { x: st.x, z: st.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i + 1, n) };
+  const toCar = FOOT.on && TOUR_RUN.rideDone && FOOT.car;   // #2112: across the Rhine on foot, the car comes first, then the next station
+  const goal = toCar ? FOOT.car : st;
+  R.target = { x: goal.x, z: goal.z, i: -2, tutLabel: toCar ? tr('tutCarTarget') : tr('tourTarget', TOUR_RUN.i + 1, n) };
   const hint = tourLegHint(TOUR_RUN.i, TOUR_RUN.hintIn);   // #1751: the station's hint for tourHintSeconds, then where to next
   const prev = hint >= 0 ? TOUR_DEF.stations[hint] : null;   // #2112: after the ride, this leg's "just reached" text is the across-the-Rhine hint, not the cable-car station's own
   renderTourHint(!prev ? tr('tourDriveTo', TOUR_RUN.i + 1, n) : prev.awaitsRide ? tr('tourHintDrueben') : stationHint(prev));   // each frame, so a language switch follows; written only on a change
-  tutMark.visible = true; tutMark.position.set(st.x, WV.groundAt(st.x, st.z), st.z);
+  tutMark.visible = true; tutMark.position.set(goal.x, WV.groundAt(goal.x, goal.z), goal.z);
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
@@ -7206,7 +7209,7 @@ function stepTourRide(n) {
   tutMark.visible = true; tutMark.position.set(v.x, WV.groundAt(v.x, v.z), v.z);
 }
 function renderTourHint(text) { const el = $('tuthint'); if (el.textContent !== text) el.textContent = text; }   // aria-live: no rewrite of an unchanged hint
-function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = TUT.endS; }   // the Bachem hint stays readable for the tutorial's end pause
+function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = Math.max(TUT.endS, TOUR_RUN.hintIn); }   // #2112: the last station's long hint stays readable for the end pause
 function showTourResult() { TOUR_RUN.endIn = 0; if (R.state !== 'finished' || R.mode !== 'future') return; endFoot(); $('tuthint').textContent = ''; $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; $('tourmenubtn').focus(); }
 function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span class="tourend">${esc(tr('tourEndText'))}<br>${esc(tr('tourEndCableCar'))}<br>${esc(tr('tourEndMore'))} <a href="${ABOUT_LINKS.plattform}" target="_blank" rel="noopener">plattform-sisslerfeld.com</a><br><button id="tourmenubtn" class="btn" type="button">${esc(tr('tourBackToMenu'))}</button></span>`; }
 $('result').addEventListener('click', (e) => { if (e.target.closest('#tourmenubtn')) toMainMenu(); });   // #582: the closing text's button; toMainMenu -> resetMode switches the future off

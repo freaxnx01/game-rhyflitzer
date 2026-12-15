@@ -40,10 +40,11 @@ test('tourDone (#2112): only the last station ends the tour, the cable-car stati
 
 test('tourAwaitsRide (#2112): from reaching the cable-car station until its ride has arrived', () => {
   const def = tourFor({ id: 'hochrhein' });
-  assert.equal(tourAwaitsRide(def, 2, false), false);   // two stations reached: Bachem was the last
-  assert.equal(tourAwaitsRide(def, 3, false), true);    // the cable-car station is reached
-  assert.equal(tourAwaitsRide(def, 3, true), false);    // ride done
-  assert.equal(tourAwaitsRide(def, 4, false), false);   // later stations never wait
+  assert.equal(tourAwaitsRide(def, -1, false), false);  // nothing reached yet
+  assert.equal(tourAwaitsRide(def, 1, false), false);   // Bachem was the last
+  assert.equal(tourAwaitsRide(def, 2, false), true);    // the cable-car station is reached
+  assert.equal(tourAwaitsRide(def, 2, true), false);    // ride done
+  assert.equal(tourAwaitsRide(def, 3, false), false);   // later stations never wait
 });
 
 test('tourHintSeconds (#2109): reading time follows the text, between 8 and 30 s', () => {

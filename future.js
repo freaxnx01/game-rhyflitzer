@@ -33,9 +33,9 @@ export function tourFor(region) {
 // #2112: only the last station ends the tour (on its checkpoint).
 export function tourDone(def, reached) { return reached === def.stations.length - 1; }
 
-// #2112: the station just reached (`reached` = its index + 1 is the count of stations reached) is a ride whose arrival has not come yet
+// #2112: the station just reached (`reached` is its index, as in tourDone; -1 = none yet) is a ride whose arrival has not come yet
 export function tourAwaitsRide(def, reached, rideDone) {
-  return reached > 0 && !!def.stations[reached - 1]?.awaitsRide && !rideDone;
+  return !!def.stations[reached]?.awaitsRide && !rideDone;
 }
 
 // #1751: the line the tour hint shows on the way to the next station: the just-reached station's own hint while its
