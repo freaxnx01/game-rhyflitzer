@@ -2,7 +2,7 @@
 // the rule that decides what the future state shows, and the imagined Bachem halls. Pure: no DOM, no three.js, so
 // node --test imports it. World metres, x east, z south; th is the heading the car faces, forward = (cos th, sin th).
 
-export const FUTURE_TOUR = { cpRadius: 8, hintS: 10 };   // as the tutorial's TUT.cpRadius: a station counts on arrival; #1751: a station's hint shows this long, then the drive-to line
+export const FUTURE_TOUR = { cpRadius: 8, hintCps: 15, hintPadS: 2, hintMinS: 8, hintMaxS: 30 };   // as the tutorial's TUT.cpRadius: a station counts on arrival; #2109: tourHintSeconds turns these into a station's hint duration
 
 // The tour starts at the Smile-Kreisel (#1750), drives ≈ 615 m south on the Laufenburgerstrasse to the Südspange's
 // K295 end (1528.2 / 409.2), then west along the finished Südspange: the opening scene on the long straight before
@@ -40,6 +40,12 @@ export function tourDone(def, reached, arrived) {
 // time lasts (`reached` is its index, `hintLeft` the seconds of it still to show), then the drive-to line (-1).
 export function tourLegHint(reached, hintLeft) {
   return reached > 0 && hintLeft > 0 ? reached - 1 : -1;
+}
+
+// #2109: how long a station's text shows: reading time of the rendered text, clamped.
+export function tourHintSeconds(text) {
+  const t = FUTURE_TOUR.hintPadS + [...String(text)].length / FUTURE_TOUR.hintCps;
+  return Math.min(FUTURE_TOUR.hintMaxS, Math.max(FUTURE_TOUR.hintMinS, t));
 }
 
 // What the future state shows: an entry tagged future-only appears only while the switch is on, a present-only one
