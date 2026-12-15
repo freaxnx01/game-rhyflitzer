@@ -275,3 +275,92 @@ test('tunnels_withoutTunnelData_isAnEmptyIndex', () => {
   assert.equal(view.tunnels.at(0, 0), null);
   assert.equal(view.tunnels.inTube(0, 0, 0), false);
 });
+
+// ---------------------------------------------------------------- #1989: the street cuttings in the world
+import { CUTTING } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// A straight cutting dug into the open fixture ground: 200 m along x at z = 300, its wall on the +z side, the floor 7 m
+// under the terrain and the top level with it -- the shape the baked cuttings of the city have, hand-built so every
+// expected number is read off the pts.
+function fixtureTrench(view) {
+  const h = view.heightAt;
+  return [{
+    id: '999:1:0', road: 999, hw: 4, side: 1,
+    pts: Array.from({ length: 101 }, (_, k) => {
+      const x = -600 + 2 * k;
+      return [x, 300, round2(h(x, 300) - 7), round2(h(x, 300))];
+    })
+  }];
+}
+
+function cuttingWorld(cuttings) {
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, cuttings });
+  for (const id of ALL_IDS) view.addTile(id, out.tiles.get(id));
+  return view;
+}
+
+test('groundAt_inACuttingCorridor_isTheFloor_onTheBenchTheTop', () => {
+  const view = cuttingWorld(fixtureTrench(cuttingWorld([])));
+  const [floor, top] = view.cuttings.cuttings[0].pts[50].slice(2);   // x = -500
+  // the corridor: 2 m from the centre line, inside the wall
+  assert.equal(view.bridges.groundAt(-500, 302, Infinity), floor);
+  assert.equal(view.bridges.groundAt(-500, 304, Infinity), floor);
+  // the bench behind the wall: the top wins over the ground there
+  const bench = Math.max(view.heightAt(-500, 308), top);
+  assert.equal(view.bridges.groundAt(-500, 308, Infinity), bench);
+  assert.ok(bench >= top - 1e-9, `the bench is ${bench}, the top ${top}`);
+  // past the probe there is no answer: the ground stays as it was
+  assert.equal(view.cuttings.groundAt(-500, 330, view.heightAt), null);
+});
+
+// #1989's review focus: a bridge deck over a cutting keeps the car on the deck -- the deck comes before the cutting.
+test('groundAt_deckOverACutting_wins', () => {
+  const plain = cuttingWorld([]);
+  const piece = baked.pieces.reduce((a, b) => (b.len > (a?.len ?? 0) ? b : a), null);
+  const [x, z] = cutPolyline(piece.pts, piece.len / 2).at(-1);
+  const deck = profileAlong(piece, piece.len / 2);
+  const onDeck = plain.bridges.surfaceAt(x, z, deck + 0.3);
+  assert.equal(onDeck, deck, 'the fixture piece has no deck at its own middle');
+  // a cutting straight across the deck, its corridor right under it
+  const trench = [{
+    id: '999:1:0', road: 999, hw: 4, side: 1,
+    pts: Array.from({ length: 101 }, (_, k) => {
+      const xx = round2(x) - 100 + 2 * k;
+      return [xx, round2(z), round2(deck - 10), round2(deck + 1)];
+    })
+  }];
+  const view = cuttingWorld(trench);
+  assert.ok(Math.abs(view.cuttings.floorAt(x, z) - (deck - 10)) < 0.01, 'the corridor really runs under the deck');
+  assert.equal(view.bridges.groundAt(x, z, deck + 0.3), deck, 'the deck wins');
+});
+
+test('wallsNear_addsTheCuttingRings', () => {
+  const plain = cuttingWorld([]);
+  const view = cuttingWorld(fixtureTrench(plain));
+  const rings = view.bridges.wallsNear(-500, 300, 6, view.bridges.groundAt(-500, 300, Infinity));
+  const plainRings = plain.bridges.wallsNear(-500, 300, 6, view.bridges.groundAt(-500, 300, Infinity));
+  const extra = rings.length - plainRings.length;
+  assert.ok(extra >= 2, `${extra} cutting rings among ${rings.length} (was ${plainRings.length})`);
+  const cutting = rings.filter((ring) => !plainRings.includes(ring));
+  for (const ring of cutting) {
+    // the ring behind the wall of the +z side: CUTTING.ring thick, on the wall line
+    for (const [, rz] of ring) assert.ok(rz >= 305.5 - 1e-6 && rz <= 305.9 + 1e-6, `ring at z ${rz}`);
+  }
+});
+
+// The whole-slice page without data/cuttings.json behaves exactly as before: the car's chain answers the old terms.
+test('groundAt_withoutCuttings_equalsTodaysChain', () => {
+  const view = cuttingWorld([]);
+  const next = seeded(1989);
+  for (let k = 0; k < 50; k++) {
+    const x = -1100 + next() * 2200;
+    const z = -1100 + next() * 2200;
+    const expected = view.tunnels.floorAt(x, z, Infinity) ?? view.tunnels.cuttingFloorAt(x, z)
+      ?? view.bridges.surfaceAt(x, z, Infinity) ?? view.heightAt(x, z);
+    assert.equal(view.bridges.groundAt(x, z, Infinity), expected, `groundAt(${x}, ${z})`);
+  }
+  assert.deepEqual(view.cuttings.cuttings, []);
+  assert.equal(view.cuttings.groundAt(0, 0, view.heightAt), null);
+});

@@ -5,6 +5,7 @@ import { SLICE } from './zuerich-slice.js';
 import { heightAt as terrainHeightAt, pointInRing } from './zuerich-geom.js';
 import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
+import { createCuttingIndex } from './zuerich-cuttings.js';
 
 /**
  * @typedef {object} WorldBridges
@@ -28,6 +29,7 @@ import { createTunnelIndex } from './zuerich-tunnels.js';
  * @property {object[]} water  the water bodies (levels, names)
  * @property {WorldBridges} bridges  the decks the car drives on and their parapets
  * @property {object} tunnels  the tunnel index (#1590, zuerich-tunnels.js); empty when the world has no tunnel data
+ * @property {object} cuttings  the street cutting index (#1989, zuerich-cuttings.js); empty without baked cuttings
  */
 
 const BUILDING_CELL = 32;
@@ -118,6 +120,7 @@ export function viewFromSlice(slice, terrain = null, bridges = null) {
     waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
     water,
     bridges: bridgesOf(bridges, heightAt),
-    tunnels: createTunnelIndex(slice.tunnels || [])
+    tunnels: createTunnelIndex(slice.tunnels || []),
+    cuttings: createCuttingIndex()   // #1989: only the tiled world reads the baked street cuttings
   };
 }
