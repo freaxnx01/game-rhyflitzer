@@ -10515,7 +10515,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, t: 0, ready: false, go: null };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, t: 0, ready: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
@@ -10556,7 +10556,7 @@ function stopAttract() {
   if (!ATTRACT.on) return;
   console.info('Attract tour: stopping, the world goes back to the main menu state.');
   ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false;
-  clearAttractVehicles();
+  freeAttractVehicles();
   setTourLayer('modern');
   setAttractDip(false);
   console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
@@ -10597,14 +10597,22 @@ function buildTourCar(id) {
   g.userData.rolls = wheelRollGroups(root); g.userData.wheelR = VEHICLES[id].wheelR; g.userData.spin = 0;
   return g;
 }
-function addTourVehicle(node) { node.rotation.order = 'YZX'; ATTRACT.group.add(node); return { node }; }
+function addTourVehicle(node) { node.rotation.order = 'YZX'; node.visible = false; ATTRACT.group.add(node); return { node }; }
 function buildTourVehicles(scene) {
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
-  if (scene.vehicle === 'heli') { heli.visible = true; return [{ node: heli, borrowed: true, rotor: true }]; }   // the parked helicopter is idle on the menu: borrowed, not copied
+  if (scene.vehicle === 'heli') return [{ node: heli, borrowed: true, rotor: true }];   // the parked helicopter is idle on the menu: borrowed, not copied
   if (scene.vehicle === 'planes') return [addTourVehicle(buildCub()), addTourVehicle(buildVenomJet())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
   return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle]))];
+}
+// built once per scene and kept for as long as the tour runs, so a loop round costs no rebuild -- the Venom's decal
+// atlas alone would otherwise be drawn again every time its scene comes up
+function tourVehiclesFor(scene) {
+  if (!ATTRACT.built.has(scene.id)) ATTRACT.built.set(scene.id, buildTourVehicles(scene));
+  const made = ATTRACT.built.get(scene.id);
+  for (const v of made) v.node.visible = true;
+  return made;
 }
 const ATTRACT_TRIP = { line: '133', to: 'Sisseln AG, Post', stops: [] };   // the trip the displays carry when no bus of the fleet happens to be out
 // #800: the thank-you the scene is there for -- the rear display shows the smiley and tr('paThanks') for the whole
@@ -10615,25 +10623,31 @@ function buildTourBus() {
   repaintBusLed(g, trip, tr('paThanks'));
   return g;
 }
-function clearAttractVehicles() {
-  for (const v of ATTRACT.vehicles) {
+// between two scenes: the one that just ran goes out of sight, its meshes stay in the cache
+function hideAttractVehicles() {
+  for (const v of ATTRACT.vehicles) v.node.visible = v.borrowed && FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
+  ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = null;
+}
+// the tour is over: every mesh it built is gone, so nothing of it is left in the player's world
+function freeAttractVehicles() {
+  hideAttractVehicles();
+  for (const made of ATTRACT.built.values()) for (const v of made) {
     if (v.borrowed) continue;
     ATTRACT.group.remove(v.node);
-    disposePostautoMesh(v.node);   // frees the clone's own geometry and materials, never the shared glTF ones
+    disposePostautoMesh(v.node);   // the same rule for every clone: its own geometry and materials go, the shared glTF ones stay
   }
-  ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = null;
-  heli.visible = FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
+  ATTRACT.built.clear();
 }
 
 // ---------- placing and playing one scene ----------
 function placeAttractScene(scene) {
-  clearAttractVehicles();
+  hideAttractVehicles();
   setTourLayer(scene.layer);
   const entry = ATTRACT.tracks.scenes[scene.id];
   ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
   ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
   ATTRACT.follow = entry.camera.follow ?? null;
-  ATTRACT.vehicles = buildTourVehicles(scene);
+  ATTRACT.vehicles = tourVehiclesFor(scene);
   ATTRACT.t = 0;
   drawAttractScene(0);        // the first pose is set inside the black, so lifting the dip never shows a jump
   ATTRACT.ready = true;
