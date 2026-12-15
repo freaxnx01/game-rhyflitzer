@@ -73,6 +73,66 @@ test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings 
   assert.equal(s.roll, 0);
 });
 
+const ROLL_R = { ...IDLE, bank: 1 };   // #1939: → / D held at full bank for rollHoldS rolls through
+const ROLL_L = { ...IDLE, bank: -1 };
+const FULL_BANK_S = 1.15 + PLANE.rollHoldS;   // the bank needs ~1.15 s to reach 0.9·rollMax, then the hold counts
+
+test('stepPlane: a held → rolls right through after the hold and wraps the roll to (-π, π]', () => {
+  let s = air({ v: 35, throttle: 0.7 }), turned = 0, last = 0, rolledAt = null;
+  for (let i = 0; i < 4 * 60; i++) {
+    s = stepPlane(s, ROLL_R, DT, 0);
+    let d = s.roll - last; if (d < -Math.PI) d += 2 * Math.PI; if (d > Math.PI) d -= 2 * Math.PI; turned += d; last = s.roll;
+    assert.ok(Math.abs(s.roll) <= Math.PI + 1e-9, `wrapped: ${s.roll}`);
+    if (rolledAt === null && rolling(s)) rolledAt = (i + 1) / 60;
+  }
+  assert.ok(rolledAt !== null && rolledAt > FULL_BANK_S - 0.2, `starts only after the hold: ${rolledAt}`);
+  assert.ok(turned > 1.8 * Math.PI, `all the way round: ${turned}`);
+});
+
+test('stepPlane: a held ← rolls the other way', () => {
+  const s = run(air({ v: 35, throttle: 0.7 }), ROLL_L, FULL_BANK_S + 0.4);
+  assert.ok(rolling(s) && s.roll < 0, `rolling left: ${s.roll}`);
+});
+
+test('stepPlane: a bank key held less than rollHoldS at full bank stays a turn, at any speed', () => {
+  for (const v of [30, 60]) {
+    const s = run(air({ v }), ROLL_R, 1.15 + PLANE.rollHoldS - 0.35);
+    assert.ok(!rolling(s) && s.roll <= PLANE.rollMax + 1e-9, `v ${v}: a turn, roll ${s.roll}`);
+  }
+});
+
+test('stepPlane: below vRoll a held bank key never rolls', () => {
+  const s = run(air({ v: 22, throttle: 0.5 }), ROLL_R, 3);
+  assert.ok(!rolling(s), `no roll: ${s.roll}`);
+});
+
+test('stepPlane: letting go mid-roll levels the wings by the shortest way', () => {
+  for (const extra of [0.1, 0.4, 0.8, 1.2]) {
+    const s = run(run(air({ v: 40 }), ROLL_R, FULL_BANK_S + extra), IDLE, 5);
+    assert.ok(Math.abs(s.roll) < 0.05, `level after +${extra} s: ${s.roll}`);
+  }
+});
+
+test('stepPlane: no turn while rolling', () => {
+  const s0 = air({ v: 45, roll: 1.4, hold: 2 });
+  assert.equal(stepPlane(s0, ROLL_R, DT, 0).th, s0.th);
+});
+
+test('stepPlane: releasing the key resets the hold, so a second press starts a fresh turn', () => {
+  const s = run(run(air({ v: 40 }), ROLL_R, 1.5), IDLE, 0.1);
+  assert.equal(s.hold, 0);
+});
+
+test('stepPlane: a pull while rolling is ignored (no loop out of a roll)', () => {
+  const s = run(air({ v: 45, roll: 2, hold: 2 }), { ...PULL, bank: 1 }, 0.2);
+  assert.ok(!looping(s), `pitch ${s.pitch}`);
+});
+
+test('stepPlane: in a loop the wings level themselves, whatever the bank key', () => {
+  const s = run(air({ v: 40, pitch: 1, roll: 0.5 }), ROLL_R, 1);
+  assert.ok(Math.abs(s.roll) < 0.1, `wings level in the loop: ${s.roll}`);
+});
+
 test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
   assert.deepEqual(planeInput({}, {}), IDLE);
   assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1 });

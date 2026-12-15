@@ -91,15 +91,31 @@ function nextPitch(s, input, stalled, dt, cfg) {
   if (p > cfg.pitchMax && input.pitch > 0 && s.v >= (cfg.vLoop ?? Infinity)) return p;
   return clamp(p, -cfg.pitchMax, cfg.pitchMax);
 }
+// #1939: seconds a bank key has been held at full bank (|bank| >= 0.9, roll at 0.9·rollMax on that side, or already rolling);
+// 0 otherwise, on a stall and in a loop. `hold` is an optional state field, absent = 0.
+function nextHold(s, input, stalled, dt, cfg) {
+  const full = Math.abs(input.bank) >= 0.9 && (input.bank * wrap(s.roll) >= 0.9 * cfg.rollMax || rolling(s, cfg));
+  return full && !stalled && !looping(s, cfg) ? (s.hold ?? 0) + dt : 0;
+}
+// above vRoll, after rollHoldS at full bank, the bank input turns the wings unclamped (wrapped to (-π, π]); otherwise the
+// usual settle to the bank target from the wrapped angle, so a release at any attitude levels by the shortest way.
+// A loop levels the wings. A turn is untouched at every speed.
+function nextRoll(s, input, hold, stalled, dt, cfg) {
+  const roll = wrap(s.roll);
+  if (looping(s, cfg)) return settle(roll, 0, cfg.rollRate, dt);
+  if (!stalled && hold >= cfg.rollHoldS && input.bank !== 0 && s.v >= (cfg.vRoll ?? Infinity)) return wrap(roll + Math.sign(input.bank) * cfg.rollSpin * dt);
+  return settle(roll, input.bank * cfg.rollMax, cfg.rollRate, dt);
+}
 
 function stepAir(s0, input, throttle, dt, ground, cfg) {
   const stalled = s0.v < cfg.vStall;
   const s = stalled && looping(s0, cfg) ? fallOut(s0, cfg) : s0;
   const pitch = nextPitch(s, input, stalled, dt, cfg);
-  const roll = settle(s.roll, looping(s, cfg) ? 0 : input.bank * cfg.rollMax, cfg.rollRate, dt);
+  const hold = nextHold(s, input, stalled, dt, cfg);
+  const roll = nextRoll(s, input, hold, stalled, dt, cfg);
   // #1946: a cfg with yawV turns as tightly as it would at that speed -- without it (the Cub) the clamp is the stall speed alone
-  // #1939: no turn inside a loop
-  const yaw = looping(s, cfg) ? 0 : clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
+  // #1939: no turn inside a loop or a roll
+  const yaw = looping(s, cfg) || rolling(s, cfg) ? 0 : clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
   const th = s.th + yaw * dt;
   const v = Math.max(0, s.v + (throttle * cfg.accel - cfg.drag * s.v - cfg.gravPath * G * Math.sin(pitch)) * dt);
   const lift = clamp((v - cfg.vStall) / (cfg.vFull - cfg.vStall), 0, 1);
@@ -110,7 +126,7 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   let y = s.y + vy * dt;
   if (y > ground + cfg.maxAgl) { y = ground + cfg.maxAgl; vy = Math.min(vy, 0); }
   const touched = y <= ground;   // the step that reaches the ground keeps vy, roll and pitch for touchdown()
-  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, throttle, ground: touched, stalled: stalled && !touched };
+  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, throttle, ground: touched, stalled: stalled && !touched };
 }
 
 // one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
