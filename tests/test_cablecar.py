@@ -1,5 +1,7 @@
 """#581: the „Seilbahn Sisslerfeld" -- the cable car over the Rhine in the future mode of #582 (Hochrhein).
 Slow (Playwright): run in the foreground."""
+import math
+
 from playwright.sync_api import sync_playwright
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -219,6 +221,34 @@ def test_the_cabin_has_a_floor_walls_and_windows_from_inside(server):
         assert r["own"] and r["dist"] is not None and r["dist"] < 2.2, r
     open_or_glass = [r for r in raised if not r["own"] or r["glass"] or r["dist"] is None or r["dist"] > 2.2]
     assert len(open_or_glass) >= 10, (len(open_or_glass), raised)         # not an opaque wall: the view over the Rhine stays free
+    assert errors == []
+
+
+def test_the_rhine_shows_through_clear_glass_in_every_look_direction(server):   # #1957, #2110
+    """Over the river, the water is drawn before the cabin's panes whatever the look direction: before the fix the
+    panes wrote depth and the 6 km river mesh sorted after them whenever its centre was behind the camera."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        c = page.evaluate(CABLECAR)
+        mouse = page.evaluate("async () => (await import('./foot.js')).WALKER.mouse")
+        start_tour(page)
+        board(page, c)
+        page.evaluate("() => window.__mm.cableRideSim(45)")
+        frames = []
+        for k in range(16):                                              # north, then clockwise round
+            th = -math.pi / 2 + k * math.pi / 8
+            f = page.evaluate("() => window.__mm.foot()")
+            page.evaluate("([dx, dy]) => window.__mm.footLook(dx, dy)", [(th - f["th"]) / mouse, (f["pitch"] + 0.25) / mouse])
+            order = page.evaluate("() => window.__mm.cableDrawOrder()")
+            frames.append({**order, "k": k, "z": page.evaluate("() => window.__mm.foot().z")})
+        b.close()
+    for f in frames:
+        assert -610 < f["z"] < -435, f                                   # still over the river
+        assert f["water"] >= 0, f                                        # the river is drawn in every frame
+        assert all(f["water"] < i for i in f["panes"]), f                # and always before the glass
+    assert sum(1 for f in frames if f["panes"]) >= 12, frames            # the panes are in view for most yaws
+    pane = frames[0]["pane"]                                             # #2110: clear, no depth, drawn last
+    assert pane == {"colour": 0xdcebf2, "opacity": 0.12, "depthWrite": False, "front": True, "order": [3]}, pane
     assert errors == []
 
 
