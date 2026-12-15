@@ -6410,10 +6410,14 @@ window.__mm.cableDrawOrder = () => new Promise((done) => {
   const tap = (o, tag) => { o.onBeforeRender = () => { if (rec.on && renderer.getRenderTarget() === null) seen.push(tag); }; };
   tap(MESH.water, 'water'); panes.forEach((p) => tap(p, 'pane'));
   requestAnimationFrame(() => { rec.on = true; requestAnimationFrame(() => {
-    rec.on = false; for (const o of [MESH.water, ...panes]) delete o.onBeforeRender;   // back to Object3D's own no-op
-    const m = panes[0].material;
-    done({ water: seen.indexOf('water'), panes: seen.flatMap((t, i) => (t === 'pane' ? [i] : [])), drawn: seen.length,
-      pane: { colour: m.color.getHex(), opacity: m.opacity, depthWrite: m.depthWrite, front: m.side === THREE.FrontSide, order: [...new Set(panes.map((p) => p.renderOrder))] } });
+    rec.on = false;
+    try {
+      const m = panes[0].material;
+      done({ water: seen.indexOf('water'), panes: seen.flatMap((t, i) => (t === 'pane' ? [i] : [])), drawn: seen.length,
+        pane: { colour: m.color.getHex(), opacity: m.opacity, depthWrite: m.depthWrite, front: m.side === THREE.FrontSide, order: [...new Set(panes.map((p) => p.renderOrder))] } });
+    } finally {
+      for (const o of [MESH.water, ...panes]) delete o.onBeforeRender;   // back to Object3D's own no-op
+    }
   }); });
 });
 window.__mm.cableRideSim = (secs) => { for (let i = 0; i < secs * 60 && CABLE.ride.phase !== 'arrived'; i++) { if (FOOT.on && cableRiding()) stepCableRide(1 / 60); stepRace(1 / 60); } return { ...window.__mm.cablecar(), foot: window.__mm.foot() }; };   // #581: a headless frame is slow; tests step the ride, up to its arrival

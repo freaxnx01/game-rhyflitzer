@@ -42,6 +42,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-15 11:57` In der **Gondelbahn** verschwindet der Rhein nicht mehr aus den Fenstern der Kabine, wenn Du von weit her auf ihn schaust: das Glas wird jetzt immer nach dem Fluss gezeichnet.
+  - en: In the **cable car**, the Rhine no longer disappears from the cabin's windows when you look out at it from far away: the glass is now always drawn after the river.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.
