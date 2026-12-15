@@ -182,6 +182,14 @@ test('scenicCabin: heading is the line on the up rope, reversed on the down rope
   assert.ok(P > 2 * L);
 });
 
+test('the cabin glass is clear and drawn after the river (#1957, #2110)', () => {
+  const g = CABLECAR.glass;
+  assert.equal(g.colour, 0xdcebf2);
+  assert.equal(g.opacity, 0.12);
+  assert.ok(g.opacity > 0.05 && g.opacity <= 0.15);   // clearly transparent, still a pane
+  assert.ok(g.order > 2);                              // the water draws at 0, its current at 2 (game.js roleMesh)
+});
+
 test('every mast keeps CABLECAR.clear.forest from the riparian forest and stands on its landward side', () => {
   const edge = CABLECAR.forest;
   const segDist = (x, z, [x0, z0], [x1, z1]) => {
