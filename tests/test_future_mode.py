@@ -97,7 +97,7 @@ def arrive(page, station, k):
     """Put the car on a station; the tour ticks it off on the next frame and its toast names it."""
     page.evaluate("([x, z]) => window.__mm.place(x, z, 0)", [station["x"], station["z"]])
     page.wait_for_function("(k) => window.__mm.tour().station === k", arg=k, timeout=T)
-    return page.text_content("#tuthint")
+    return {"hint": page.text_content("#tuthint"), "hintIn": page.evaluate("() => window.__mm.tour().hintIn")}
 
 
 def ride(page):
@@ -141,9 +141,11 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 4, begin
     assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
     assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 4 and begin["clock"] == "none", begin
-    assert "Südspange" in hints[0], hints                                    # tourHintSuedspange
-    assert "Bachem" in hints[1] and "2030" in hints[1] and "illustration" in hints[1], hints   # tourHintBachem (spec, My calls)
-    assert "road bridge over the Rhine" in hints[2] and "Bad Säckingen" in hints[2] and "approximate" in hints[2], hints   # tourHintSisseln (#1752)
+    assert "Südspange" in hints[0]["hint"], hints                            # tourHintSuedspange
+    assert 8.5 < hints[0]["hintIn"] <= 10, hints                             # #2109: short text, close to the old 10 s
+    assert "Bachem" in hints[1]["hint"] and "2030" in hints[1]["hint"] and "illustration" in hints[1]["hint"], hints   # tourHintBachem (spec, My calls)
+    assert "road bridge over the Rhine" in hints[2]["hint"] and "Bad Säckingen" in hints[2]["hint"] and "approximate" in hints[2]["hint"], hints   # tourHintSisseln (#1752)
+    assert 17 < hints[2]["hintIn"] <= 18.5, hints                            # #2109: the long Sisseln text gets reading time
     assert toast1 == "Station 1/4", toast1
     assert done["done"] is True and done["target"] is None, done
     assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result
@@ -169,7 +171,7 @@ def test_a_station_hint_goes_after_its_time_and_the_drive_to_line_follows(server
         after = page.text_content("#tuthint")
         b.close()
     assert not errors, errors
-    assert "Südspange" in hint, hint
+    assert "Südspange" in hint["hint"], hint
     assert after == "Follow the yellow arrow to station 2 of 4", after
 
 
