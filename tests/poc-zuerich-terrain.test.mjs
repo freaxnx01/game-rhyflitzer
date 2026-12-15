@@ -9,6 +9,7 @@ import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/z
 import { heightAt, roadRibbon } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { terrainLines, terrainSurface, withSkirts } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { terrainMesh, checkBuilding, checkRoad } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
@@ -197,4 +198,42 @@ test('terrainSurface_withoutCut_keepsEveryTriangle', () => {
   const whole = terrainSurface(FLAT, FLAT_BOX);
   assert.equal(whole.indices.length, (lines.xs.length - 1) * (lines.zs.length - 1) * 6);
   assert.equal(terrainSurface(FLAT, FLAT_BOX, null).indices.length, whole.indices.length);
+});
+
+// #1989: a street cutting lifts the grid points behind its wall to the top and the corridor between the walls is cut out
+// exactly, as a tunnel's footprint is. The ditch is a flat 4 m grid at y = 5 over a 40 m box with one cutting along x whose top
+// stands at 12: the wall line lies at lat = hw + kerb = 5.5 and the probe the top was read at 12 m out.
+const DITCH = { hdr: { x0: -20, z0: -20, step: 4, w: 11, h: 11 }, data: new Float32Array(121).fill(5) };
+const DITCH_BOX = { x0: -20, z0: -20, x1: 20, z1: 20 };
+const DITCH_CUTTING = { id: '1:1:0', road: 1, hw: 4, side: 1, pts: [[-20, 0, 5, 12], [0, 0, 5, 12], [20, 0, 5, 12]] };
+const ditchIndex = createCuttingIndex([DITCH_CUTTING]);
+const ditchCut = { shapesAt: ditchIndex.shapesAt, liftAt: ditchIndex.liftAt };
+
+test('terrainSurface_withACuttingLift_raisesEveryGridPointBehindTheWall', () => {
+  const lifted = terrainSurface(DITCH, DITCH_BOX, ditchCut);
+  const grid = terrainLines(DITCH.hdr, DITCH_BOX);
+  let raised = 0;
+  for (let v = 0; v < grid.xs.length * grid.zs.length; v++) {
+    const [, y, z] = [lifted.positions[v * 3], lifted.positions[v * 3 + 1], lifted.positions[v * 3 + 2]];
+    if (z >= 1.5 && z <= 12) {
+      assert.equal(y, 12, `the grid point at z ${z} was not lifted to the top of the wall`);
+      raised++;
+    } else {
+      assert.equal(y, 5, `the grid point at z ${z} was lifted and should not have been`);
+    }
+  }
+  assert.ok(raised > 20, `${raised} grid points lifted`);
+});
+
+test('terrainSurface_withACuttingLift_leavesNoGroundInTheCorridor', () => {
+  const lifted = terrainSurface(DITCH, DITCH_BOX, ditchCut);
+  for (const [x, , z] of centroids(lifted)) {
+    assert.ok(z <= -4 || z >= 5.5 || x < -20 || x > 20, `a triangle stands at (${x}, ${z}), inside the corridor`);
+  }
+});
+
+test('terrainSurface_withoutALift_keepsTheGridHeights', () => {
+  const plain = terrainSurface(DITCH, DITCH_BOX, { shapesAt: ditchIndex.shapesAt });
+  const grid = terrainLines(DITCH.hdr, DITCH_BOX);
+  for (let v = 0; v < grid.xs.length * grid.zs.length; v++) assert.equal(plain.positions[v * 3 + 1], 5);
 });

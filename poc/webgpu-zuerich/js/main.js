@@ -91,19 +91,20 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
+    loadOptionalJson(`${DATA_URL}cuttings.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [],
+    tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
@@ -236,7 +237,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -254,7 +255,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals });
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -866,6 +867,10 @@ async function initApp() {
     setPose: (pose) => teleport(pose),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
+    /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
+    groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
+    meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
     waitTiles: () => streamer.whenIdle(),
     /**

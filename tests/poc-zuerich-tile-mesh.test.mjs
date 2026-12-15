@@ -13,6 +13,7 @@ import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BAT
 import { TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
@@ -226,7 +227,8 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);   // #1590: 'tunnels' after 'bridges'
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -768,4 +770,41 @@ test('disposeTile_freesTreeInstances', () => {
   assert.ok(trees.length >= 3);
   disposeTile(group);
   for (const mesh of trees) assert.equal(mesh.disposed, 1, mesh.name);
+});
+
+// #1989: a street cutting in a loaded tile -- the terrain loses the corridor between the walls, the road ribbon and its lamps lie
+// level on the cutting floor instead of climbing the bank, and the concrete wall stands on the wall line. The cutting is
+// synthetic: the first 30 m of a ground road of tile 2_2, with a floor DIG metres under the terrain.
+const DIG = 6;
+const RIBBON_LIFT = 0.06;   // ROAD_LIFT in zuerich-roads.js
+
+function cuttingAlong(road) {
+  const samples = lineSamples(road.pts, 2).slice(0, 16);
+  const round2 = (value) => Math.round(value * 100) / 100;
+  return { id: `${road.id}:1:0`, road: road.id, hw: Math.max(road.w || 4, 2.5) / 2, side: 1,
+    pts: samples.map(({ x, z }) => {
+      const top = round2(heightAt(fixtureTerrain, x, z));
+      return [round2(x), round2(z), round2(top - DIG), top];
+    }) };
+}
+
+test('buildTile_streetCutting_laysTheRibbonOnTheFloorAndWallsTheBank', () => {
+  const road = view.tile('2_2').data.roads.find((r) => !r.bridge && r.cls === 'residential' && lineSamples(r.pts, 2).length >= 16);
+  assert.ok(road, 'tile 2_2 has no long ground road to dig a cutting along');
+  const cutting = cuttingAlong(road);
+  const cutWorldView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, cuttings: [cutting] });
+  cutWorldView.addTile('2_2', out.tiles.get('2_2'));
+  const steps = buildTile(cutWorldView.tile('2_2'), cutWorldView, stubCache(), ['terrain', 'roads', 'cuttings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const names = meshesOf(step.value).map((mesh) => mesh.name);
+  for (const part of ['cutting-floor', 'cutting-walls']) assert.ok(names.includes(part), `${part} is missing: ${names}`);
+
+  // a ribbon vertex over the corridor lies ROAD_LIFT over the cutting floor, not on the bank
+  const ribbon = vertices(meshesOf(step.value).find((mesh) => mesh.name === 'roads'));
+  const middle = cutting.pts[8];
+  // the ribbon's vertices lie on the carriageway edges, half a width off the centre line the cutting's samples run along
+  const onFloor = ribbon.filter(([x, y, z]) => Math.hypot(x - middle[0], z - middle[1]) < cutting.hw + 1
+    && Math.abs(y - (middle[2] + RIBBON_LIFT)) < 0.2);
+  assert.ok(onFloor.length > 0, `no ribbon vertex on the cutting floor ${middle[2]} near (${middle[0]}, ${middle[1]})`);
 });
