@@ -139,3 +139,56 @@ test('attractStep_SceneRunning_StaysInPlayUntilItsSecondsAreUp', () => {
   assert.equal(mid.state.phase, 'play');
   assert.equal(mid.state.index, 0);
 });
+
+// ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
+import { readFileSync } from 'node:fs';
+import { parseCamPath, buildTrack } from '../campath.js';
+
+const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
+const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+
+test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
+  assert.equal(TRACKS.format, 'rhyflitzer-attract');
+  assert.equal(TRACKS.version, 1);
+  assert.equal(TRACKS.region, 'hochrhein');
+  assert.deepEqual(Object.keys(TRACKS.scenes).sort(), [...SCENE_IDS].sort());
+});
+
+test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
+  for (const scene of ATTRACT_SCENES) {
+    const entry = TRACKS.scenes[scene.id];
+    assert.ok(entry.camera, `${scene.id}: no camera`);
+    const paths = pathsOf(entry);
+    assert.ok(paths.length >= 1, `${scene.id}: no campath at all`);
+    for (const [key, raw] of paths) {
+      const read = parseCamPath(raw);
+      assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
+      assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
+    }
+    if (entry.camera.follow) {
+      assert.ok(entry.vehicle, `${scene.id}: a follow camera needs a vehicle to follow`);
+      for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
+    }
+  }
+});
+
+test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
+  for (const scene of ATTRACT_SCENES) {
+    for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
+      const track = buildTrack(parseCamPath(raw).path);
+      assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
+      assert.ok(Math.abs(track.duration - scene.seconds) < 0.01, `${scene.id}.${key}: ${track.duration} s, the scene lasts ${scene.seconds} s`);
+    }
+  }
+});
+
+test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40 };
+  for (const scene of ATTRACT_SCENES) {
+    const raw = TRACKS.scenes[scene.id].vehicle;
+    if (!raw) continue;
+    const track = buildTrack(parseCamPath(raw).path), metres = track.segs.reduce((sum, s) => sum + s.len, 0);
+    assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
+    assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
+  }
+});

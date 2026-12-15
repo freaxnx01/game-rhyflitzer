@@ -8,6 +8,8 @@
 !/data/terrain_ehrendingen.mmh
 !/data/backdrop_hochrhein.mmh
 !/data/timetable_hochrhein.json
+# hand-authored, not pipeline output: the attract tour's scene tracks (#2071)
+!/data/attract-hochrhein.json
 __pycache__/
 
 # local git worktrees (see CLAUDE.md "Git Worktrees")
