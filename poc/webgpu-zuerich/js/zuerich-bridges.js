@@ -142,6 +142,16 @@ function measuredNeighbours(piece, end, pieces) {
   return heights;
 }
 
+// The tlm samples between (t0, y0) and (t1, y1), neither endpoint included, close enough together that #1789's DECK_STEP (1 m
+// between two drawn samples) still holds over the ramp -- not just the two endpoints of it.
+function rampBetween(t0, t1, y0, y1) {
+  const steps = Math.max(1, Math.ceil(Math.abs(y1 - y0) / DECK_STEP));
+  return Array.from({ length: steps - 1 }, (_, k) => {
+    const frac = (k + 1) / steps;
+    return [t0 + (t1 - t0) * frac, y0 + (y1 - y0) * frac];
+  });
+}
+
 /**
  * #2055: a deck end whose tlm leaves it unmeasured (the nearest sample is over UNMEASURED_END away) at a joint with a measured
  * neighbour takes that neighbour's height instead of its flat extrapolated one, ramping to its first measured sample -- unless
@@ -164,7 +174,14 @@ function pinUnmeasuredEnds(pieces) {
     }
   }
   for (const { piece, endIndex, y } of pins) {
-    piece.tlm = endIndex === 0 ? [[0, y], ...piece.tlm] : [...piece.tlm, [piece.core, y]];
+    const real = measuredEnd(piece, endIndex);
+    if (endIndex === 0) {
+      const sampleT = piece.tlm[0][0];
+      piece.tlm = [[0, y], ...rampBetween(0, sampleT, y, real), ...piece.tlm];
+    } else {
+      const sampleT = piece.tlm[piece.tlm.length - 1][0];
+      piece.tlm = [...piece.tlm, ...rampBetween(sampleT, piece.core, real, y), [piece.core, y]];
+    }
   }
 }
 
