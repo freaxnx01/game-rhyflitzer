@@ -42,3 +42,24 @@ def test_fields_are_drawn_on_the_terrain_and_off_the_roads(server):
     assert road["field"] is None and road["meadow"] is None, road
     assert staffelweg, "no field hit on the Staffelweg lines"
     assert max(d for *_, d in staffelweg) <= 0.6, max(staffelweg, key=lambda p: p[2])
+
+
+@needs_fields_world
+def test_meadow_and_field_are_stored_indexed(server):
+    """#2147: the two roles share their corners again (main: 2.48 M vertices, 66 MB, no index) and look the same."""
+    with sync_playwright() as p:
+        br = p.chromium.launch(args=ARGS); page = br.new_page(viewport={"width": 320, "height": 180})
+        page.goto(f"{server}/index.html")
+        page.wait_for_function("() => window.__mm && window.__mm.gpuGeometry && window.__mm.counts && window.__mm.counts.fields && document.querySelector('#worldstatus')?.textContent", timeout=240000)
+        g = page.evaluate("() => window.__mm.gpuGeometry()")
+        tris = page.evaluate("() => window.__mm.counts.fields.tris")
+        flat = page.evaluate("() => [window.__mm.roleFlat('field'), window.__mm.roleFlat('meadow'), window.__mm.roleFlat('grass')]")
+        br.close()
+    roles = [g[r] for r in ("field", "meadow") if r in g]
+    assert roles, g
+    for r in roles:
+        assert r["index"] >= 2 * r["verts"], r
+    assert sum(r["bytes"] for r in roles) <= 0.35 * sum(r["flatBytes"] for r in roles), roles   # expected 0.20-0.25, main 0.61
+    drawn = sum(r["index"] for r in roles) // 3
+    assert 0.95 * tris <= drawn <= tris, (drawn, tris)                                          # same triangles as before
+    assert flat == [True, True, False], flat                                                    # only the two roles are flat-shaded
