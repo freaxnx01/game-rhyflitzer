@@ -26,7 +26,9 @@ export function bakePortals(data = DATA) {
     return existsSync(file) ? readFileSync(file) : null;
   };
   // #1984: the joins the index recognises are not mouths, so they get no portal either
-  return { format: FORMAT, portals: buildPortals(withJoins(tunnels), tileHeightAt(index, readTile)) };
+  // #2073: the batter beside the hill portals' wings is baked on the frame's 4 m grid, the one the tiles' heights lie on
+  const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
+  return { format: FORMAT, portals: buildPortals(withJoins(tunnels), tileHeightAt(index, readTile), lattice) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
+  - en: At the **Milchbuck ramp** and the other tunnel portals in a hillside the ground beside the wing walls is now a smooth **bank** instead of jagged shards, and the right portal's **closing wall** no longer hangs over the falling slope as a black slab.
 - `2026-12-15 09:22` Bei der **Brunau** treffen die Brückendecks jetzt auf **gleicher Höhe** aufeinander — keine **2,2-m-Kante** mehr an der Stelle, wo sie zusammenstossen.
   - en: At the **Brunau** junction the bridge decks now meet at **one height** — no more **2.2 m edge** where they join.
 

@@ -1,0 +1,119 @@
+// PoC Zürich (#2073): the batter beside a hill portal's wing walls. The terrain is cut exactly along a cutting's ring, but beside
+// it the ground stayed the 4 m height grid as it is -- at the Milchbuck ramp that grid holds the real ramp's cutting, a scarp
+// steeper than 1:1, so the clip left its steep 4 m triangles standing right at the wing walls (shards in the picture, steps of
+// 1.3 m within one metre). Here the grid points around each wing are filled up to a batter no steeper than BATTER.slope from the
+// higher ground around them: baked into data/portals.json per hill portal (`batter`, the grid points it raises) by
+// tools/portals.mjs, and written into a tile's heights when it is loaded (gradeTile), so the drawn ground, the car's ground and
+// the wing walls' coping all read the same graded heights. Pure: no three.js, no DOM.
+
+export const BATTER = Object.freeze({
+  // m per m between two grid points: a 4 m triangle over such points rises at most slope * sqrt(2) = 0.99 m per m in any direction
+  slope: 0.7,
+  // m either side of a wing's line, and past its ends, the ground is held to that slope: every 4 m triangle that reaches the ground
+  // one metre beside a wing (up to 5.7 m across) has all its corners inside
+  core: 7,
+  fade: 3,      // m over which the graded ground fades back into the ground as it is
+  reach: 20     // m around a grid point the higher ground it is filled up from is looked for
+});
+
+const round2 = (value) => Math.round(value * 100) / 100 + 0;
+
+// A wing's line from its face corner `a` to its front corner `b`: how far a point lies from it across (`across`, either side) and
+// past its ends (`past`).
+function offsetFrom(a, b, x, z) {
+  const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(ex, ez) || 1;
+  const along = ((x - a[0]) * ex + (z - a[1]) * ez) / length;
+  const across = Math.abs((x - a[0]) * ez - (z - a[1]) * ex) / length;
+  return { across, past: Math.max(0, -along, along - length) };
+}
+
+// 1 within BATTER.core of the line, fading to 0 over BATTER.fade.
+const fadeAt = (distance) => Math.max(0, Math.min(1, (BATTER.core + BATTER.fade - distance) / BATTER.fade));
+
+// How much of the batter a point takes: the most either wing gives it.
+function weightAt(ring, x, z) {
+  const [faceLeft, faceRight, frontRight, frontLeft] = ring;
+  return Math.max(...[[faceLeft, frontLeft], [faceRight, frontRight]].map(([a, b]) => {
+    const { across, past } = offsetFrom(a, b, x, z);
+    return fadeAt(across) * fadeAt(past);
+  }));
+}
+
+// The ground at grid point (x, z) filled up to BATTER.slope from the higher ground within BATTER.reach: the highest of the grid
+// heights around it, each lowered by the slope over its distance.
+function filledAt(heightAt, lattice, x, z) {
+  const steps = Math.ceil(BATTER.reach / lattice.step);
+  let filled = heightAt(x, z);
+  for (let dj = -steps; dj <= steps; dj++) {
+    for (let di = -steps; di <= steps; di++) {
+      const distance = Math.hypot(di, dj) * lattice.step;
+      if (distance > BATTER.reach) continue;
+      const there = heightAt(x + di * lattice.step, z + dj * lattice.step);
+      if (Number.isFinite(there)) filled = Math.max(filled, there - BATTER.slope * distance);
+    }
+  }
+  return filled;
+}
+
+/**
+ * The grid points of the `lattice` ({ x0, z0, step }: the frame's 4 m height grid) around the wings of a cutting `ring` (face left,
+ * face right, front right, front left) that the batter raises, as `[x, z, y]` with y the graded height in cm. `heightAt` is the
+ * ground as it is. A point that it would raise by less than half a centimetre is left out.
+ */
+export function batterOf(ring, heightAt, lattice) {
+  const grow = BATTER.core + BATTER.fade;
+  const xs = ring.map((p) => p[0]);
+  const zs = ring.map((p) => p[1]);
+  const cell = (value, origin) => Math.floor((value - origin) / lattice.step);
+  const points = [];
+  for (let j = cell(Math.min(...zs) - grow, lattice.z0); j <= cell(Math.max(...zs) + grow, lattice.z0) + 1; j++) {
+    for (let i = cell(Math.min(...xs) - grow, lattice.x0); i <= cell(Math.max(...xs) + grow, lattice.x0) + 1; i++) {
+      const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+      const weight = weightAt(ring, x, z);
+      const ground = heightAt(x, z);
+      if (weight === 0 || !Number.isFinite(ground)) continue;
+      const graded = round2(ground + (filledAt(heightAt, lattice, x, z) - ground) * weight);
+      if (graded - ground >= 0.005) points.push([x, z, graded]);
+    }
+  }
+  return points;
+}
+
+/**
+ * `heightAt` with the grid points of `batter` ([x, z, y]) taking their graded height: the 4 m triangles over the lattice
+ * interpolated the way zuerich-geom.js's heightAt does it (split along the cell's i + j diagonal), so what the bake reads is what
+ * the tile draws once gradeTile has written the same points into it.
+ */
+export function gradedHeightAt(heightAt, lattice, batter) {
+  if (batter.length === 0) return heightAt;
+  const raised = new Map(batter.map(([x, z, y]) => [`${x} ${z}`, y]));
+  const at = (x, z) => raised.get(`${x} ${z}`) ?? heightAt(x, z);
+  return (x, z) => {
+    const gx = (x - lattice.x0) / lattice.step;
+    const gz = (z - lattice.z0) / lattice.step;
+    const [i, j] = [Math.floor(gx), Math.floor(gz)];
+    const [u, v] = [gx - i, gz - j];
+    const [x0, z0] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+    const [x1, z1] = [x0 + lattice.step, z0 + lattice.step];
+    if (u + v <= 1) {
+      const h00 = at(x0, z0);
+      return h00 + (at(x1, z0) - h00) * u + (at(x0, z1) - h00) * v;
+    }
+    const h11 = at(x1, z1);
+    return h11 + (at(x0, z1) - h11) * (1 - u) + (at(x1, z0) - h11) * (1 - v);
+  };
+}
+
+/** Writes the batter of every portal into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where its grid points fall. */
+export function gradeTile(heights, portals) {
+  const { hdr, data } = heights;
+  for (const portal of portals) {
+    for (const [x, z, y] of portal.batter ?? []) {
+      const i = Math.round((x - hdr.x0) / hdr.step);
+      const j = Math.round((z - hdr.z0) / hdr.step);
+      if (i < 0 || j < 0 || i >= hdr.w || j >= hdr.h || hdr.x0 + i * hdr.step !== x || hdr.z0 + j * hdr.step !== z) continue;
+      data[j * hdr.w + i] = y;
+    }
+  }
+}

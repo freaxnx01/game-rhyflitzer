@@ -13,15 +13,17 @@ tunnel 68 end 0, origin (-453.5, -1470.4), floor 31.53, crown 37.03, closing wal
 
 ## Pictures
 
-`docs/ai-notes/screenshots/2026-12-14-milchbuck/`, 1920x1080, software WebGL (`PW_ALLOW_SOFTWARE_GL=1`),
-camera held with `window.__poc.lookFrom`:
+`docs/ai-notes/screenshots/2026-12-14-milchbuck/`, 1280x720 JPEG cut down from 1920x1080 shots on the GPU browser (WebGL2 path,
+`?webgl=1`), camera held with `window.__poc.lookFrom`. `before-*` is `main` at 2182d3c, `after-*` this branch:
 
 | Shot | View |
 |---|---|
-| `portal-37-street.png` | portal 37 from the street, eye 26 m in front of the mouth, 3 m over the apron |
-| `portal-37-above.png` | portal 37 from 15 m over the apron, 16 m in front of the mouth |
-| `portal-44-street.png` | portal 44 from the street, same geometry |
-| `portal-44-above.png` | portal 44 from 15 m up |
+| `before-a.jpg`, `after-a.jpg` | the Milchbuck ramp: portal 37 (grey head wall, left) and portal 44 (closing wall, right), eye 26 m in front of 37's mouth and 8 m to its left, 7 m over its apron |
+| `before-b.jpg`, `after-b.jpg` | Ulmbergtunnel West, portal 40, from 20 m in front of the mouth, 9 m over the floor |
+| `before-c.jpg`, `after-c.jpg` | Ulmbergtunnel East, portal 41 behind the footpath portal 33, from 64 m in front of 41 |
+
+The first version of this note listed four software-GL shots (`portal-37-street.png` ...); they were never committed and are
+replaced by the pairs above.
 
 ## Numbers
 
@@ -110,4 +112,44 @@ lie inside portal 37's ring stand on the apron the portal draws (`cuttingFloorAt
 No street lamp base is more than 0.3 m over the ground anywhere near the two portals.
 
 ## Verdict per hypothesis
+
+**H1, slivers at the ring edge: confirmed, but the cause is the ground beside the ring, not the clip.** The clip itself is
+clean (no triangle left inside the ring, every piece on the plane of the 4 m triangle it was cut from). What the picture shows as
+shards is the 4 m height grid beside the wings: at the Milchbuck it holds the real ramp's cutting, a scarp steeper than 1:1, and
+the clip leaves those steep triangles -- and the thin pieces of them at the ring's edge -- standing right at the wing walls.
+Measured on the drawn ground 1 m outside the sides, 1 m samples from face to front: worst step 1.43 m at portal 37 (d 10.5,
+lat -8.2), 1.04 to 1.83 m at every one of the 7 hill portals; the steepest drawn triangle within 1.5 m outside a side was 1.31 m
+per m at portal 37 and up to 1.92 m per m elsewhere (17 of portal 41's pieces under 0.1 m2 are steeper than 1:1).
+
+**H2, portal 44's closing wall: confirmed and fixed** in the first commit of PR#2106 (the wall reaches down to the lowest ground
+under it, `foot`).
+
+**H3, a lamp in the air: not confirmed, no change.** No lamp base near the two portals stands more than 0.3 m over the drawn
+ground (table above), and none shows in the air in pictures (a) to (c).
+
+## After (H1 fix)
+
+The grid points around each hill portal's wings (7 m either side of a wing's line and past its ends, fading out over 3 m more)
+are filled up to a batter of 0.7 m per grid metre from the higher ground within 20 m (`js/zuerich-portal-batter.js`): a 4 m
+triangle over such points rises at most 0.99 m per m. The points are baked per portal into `data/portals.json` (`batter`, 18 to
+32 points per portal, raised by 0.5 to 1.9 m on average, at most 4.7 m) and written into a tile's heights when it loads, so the
+drawn ground, the car's ground and the wings' coping (now baked over the graded ground) agree. Tiles and pipeline are unchanged.
+
+| Check | `main` | after |
+|---|---|---|
+| worst 1 m step 1 m beside a wing, portal 37 | 1.43 m | under 1.0 m |
+| same, all 7 hill portals | 1.04 to 1.83 m | under 1.0 m |
+| steepest drawn triangle within 1.5 m beside a wing, portal 37 | 1.31 m/m | 0.76 m/m |
+| same, all 7 hill portals | 1.31 to 1.92 m/m | 0.74 to 0.98 m/m |
+
+Pieces under 0.1 m2 still occur where the ring edge passes near a grid point (that is what clipping a 4 m grid along a slanted
+line does), but they now lie on the batter's planes, none steeper than 1:1, so none reads as a shard. Pinned by
+`tests/poc-zuerich-milchbuck-cutting.test.mjs` (`test_hillPortalCutting_groundBesideWing_noStepOverLimit`,
+`test_hillPortalCutting_trianglesBesideWing_noShards`, `test_hillPortalWings_copingFollowsTheGradedGround`).
+
+In the pictures: (a) the ground left of portal 37's left wing is a smooth bank and the right wing's coping runs straight instead of
+following the scarp; (b) Ulmberg West's wings and the banks beside them are smoother, the light sliver at the foot of the left wing
+is gone; (c) Ulmberg East looks as on `main`. Still there and not part of H1: the ragged crest in front of portal 37's cutting
+(d -6 to -12, where the ground falls 7 m from the apron level down to the street) and the pieces between portals 37 and 44,
+around the lining box of tube 68 -- both lie outside the wings' batter.
 
