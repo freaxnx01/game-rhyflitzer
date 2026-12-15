@@ -29,8 +29,8 @@ def test_gallery_labels_the_six_new_vehicles_only(server):
         labels, texts = page.evaluate(LABELS_JS), page.evaluate(
             "() => [...document.querySelectorAll('#csgallery .cs-new')].map(e => e.textContent)")
         b.close()
-    assert sorted(labels["tiles"]) == ["boxer", "duck", "etype", "pony", "tourer", "wedge"], labels
-    assert texts == ["NEW"] * 6, texts
+    assert sorted(labels["tiles"]) == ["boxer", "duck", "etype", "pony", "rumble", "tourer", "wedge"], labels
+    assert texts == ["NEW"] * 7, texts
     assert not errors, errors
 
 
@@ -48,7 +48,7 @@ def test_picking_a_vehicle_clears_its_label_for_good(server):
         labels = page.evaluate(LABELS_JS)
         b.close()
     assert json.loads(stored)["v"]["boxer"] == 1, stored
-    assert sorted(labels["tiles"]) == ["duck", "etype", "pony", "tourer", "wedge"], labels
+    assert sorted(labels["tiles"]) == ["duck", "etype", "pony", "rumble", "tourer", "wedge"], labels
     assert not errors, errors
 
 

@@ -416,3 +416,17 @@ def test_wedge_model_is_credited_everywhere():
 def test_wedge_model_is_committed_and_small():
     glb = ROOT / "assets" / "wedge.glb"
     assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
+
+
+def test_rumble_model_is_credited_everywhere():
+    """#864: "Ford Model A downloadable" by Libau Media (robinmikart), CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/rumble.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "robinmikart" in t and "CC BY 4.0" in t and "Ford Model A downloadable" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditRumble") == 2 and 'data-i18n="creditRumble"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_rumble_model_is_committed_and_small():
+    glb = ROOT / "assets" / "rumble.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024

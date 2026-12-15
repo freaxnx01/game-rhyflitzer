@@ -146,6 +146,7 @@ import { UW, pierBase, bedDepth, submerged, underwaterCamY, bedSamples, shuffled
 import { LAMP, lampState } from './lights.js';
 import { HATCHBACK, wheelPlan } from './hatchback.js';   // #236: the first glTF car
 import { MODEL_T } from './modelt.js';   // #521: Tin Lizzie, a glTF car
+import { RUMBLE } from './rumble.js';   // #864: Rhy Rumble, a glTF vintage roadster
 import { DUCK } from './duck.js';   // #1968: Ente, a glTF car
 import { RALLY } from './rally.js';   // Rhy Rally, a glTF car
 import { BEETLE } from './beetle.js';   // Ladybug, a glTF car
@@ -3654,6 +3655,7 @@ const VEHICLES = {
       horn: BUS_HORN,
       crash: { weight: 2, thump: 45, noise: 1000, gain: 1 } } },   // a slow, deep diesel: low revs, dark filter, long shifts; a heavy, dull crash
   modelt: MODEL_T,   // #521: Tin Lizzie, a Ford Model T look-alike (assets/modelt.glb); the compact stands in until it is ready
+  rumble: RUMBLE,   // #864: Rhy Rumble, a Ford Model A roadster look-alike with the roof cut off, paintable (assets/rumble.glb); the compact stands in until it is ready
   duck: DUCK,   // #1968: Ente, a Citroën 2CV look-alike without the chevron, paintable, the car the 1952 mode switches to (assets/duck.glb); the compact stands in until it is ready
   rally: RALLY,   // Rhy Rally, a 2013 i20 WRC look-alike in our own livery (assets/rally.glb); the compact stands in until it is ready
   beetle: BEETLE,   // Ladybug, a drag-strip VW Beetle look-alike (assets/beetle.glb); the compact stands in until it is ready

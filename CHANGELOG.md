@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-15 00:01` Neues Auto **Rhy Rumble**, ein **Roadster** von 1930, offen und ab Werk in Rheinblau: ein Vierzylinder mit **105 km/h**, drei Gänge, ein Rumble-Sitz hinten und die Ahooga-Hupe. Lackierbar in jeder Farbe. 3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Rumble**, a 1930s **roadster**, open and Rhine blue from the factory: a four-cylinder with **105 km/h**, three gears, a rumble seat in the back and the ahooga horn. Paintable in any colour. 3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0.
 - `2026-12-14 23:39` Neues Auto **Rhy Katz**, ein **klassischer Sportwagen** der Sechziger ab Werk in **British Racing Green**: ein Reihensechser unter der langen Motorhaube, 240 km/h, vier Gänge, die runden Scheinwerfer hinter Glasklappen. Lackierbar in jeder Farbe. 3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0.
   - en: New car **Rhy Cat**, a **classic sports car** of the sixties in **British racing green** from the factory: a straight six under the long bonnet, 240 km/h, four gears, the round headlamps under glass covers. Paintable in any colour. 3D model „1962 Jaguar XKE Coupe" by tonielpro520 (Sketchfab), CC BY 4.0.
 - `2026-12-14 21:56` Neu im Pausenmenü: das **Videostudio**. Es spielt eine vorbereitete **Szene** von selbst ab (fahren mit dem Autopiloten, aussteigen, schweben, umschauen) und **nimmt sie mit Ton auf**. Mit <kbd>C</kbd> und <kbd>B</kbd> wechselst Du dabei die Kamera, <kbd>Esc</kbd> bricht ab. Erste Szene: vom Bahnhof Sisseln zur Plattform Sisslerfeld.
