@@ -1,0 +1,128 @@
+// PoC Zürich (#1989): data/cuttings.json is what tools/cuttings.mjs bakes from the committed frame. A re-tile moves the terrain
+// and the roads under the cuttings, so the file has to be rebuilt with it -- this test is what turns red when that is forgotten.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { rebuildCuttings, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
+import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
+import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
+const committed = readJson('cuttings.json');
+const baked = rebuildCuttings();
+const frame = readJson('index.json');
+
+// Tunnelstrasse (Enge), the street the issue reports: the carriageway runs about 7 m under the houses beside it. Its ways as the
+// tiles file them; 28675037 is the one the issue's screenshots were taken on.
+const TUNNELSTRASSE = [24150702, 188708015, 24043178, 4708285, 24150727, 24701204, 28675037, 609220454, 1163566968];
+const AT_THE_PORTAL = 28675037;
+
+// The distance from (x, z) to the ring's outline.
+function ringGap(ring, x, z) {
+  let best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[j];
+    const ex = ring[i][0] - ax;
+    const ez = ring[i][1] - az;
+    const span = ex * ex + ez * ez;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+    best = Math.min(best, Math.hypot(x - (ax + ex * u), z - (az + ez * u)));
+  }
+  return best;
+}
+
+const stepLength = (cutting, k) => Math.hypot(cutting.pts[k + 1][0] - cutting.pts[k][0], cutting.pts[k + 1][1] - cutting.pts[k][1]);
+const lengthOf = (cutting) => cutting.pts.slice(1).reduce((sum, _, k) => sum + stepLength(cutting, k), 0);
+const highestWall = (cutting) => Math.max(...cutting.pts.map(([, , floor, top]) => top - floor));
+
+test('cuttingsJson_isTheRebuildFromTheCommittedTiles', () => {
+  assert.equal(committed.format, FORMAT);
+  assert.deepEqual(committed, baked, 'data/cuttings.json is stale: run node poc/webgpu-zuerich/tools/cuttings.mjs');
+});
+
+// The issue's own estimate was 300 to 450 cuttings and 8 to 13 km of wall. That was measured over plain `bank >= 3` runs; the
+// rule the spec prescribes carries a started run on down to `keep` (1.5 m) and adds a sample at either end, which is half as much
+// wall again. With `keep` set to `rise` the bake gives 313 cuttings and 10.2 km, inside the estimate -- so the band here is the
+// same rule measured, not a different one.
+test('cuttingsJson_holdsFourHundredToFiveHundredFiftyCuttingsAndFifteenToTwentyTwoKilometresOfWall', () => {
+  const count = committed.cuttings.length;
+  const metres = committed.cuttings.reduce((sum, cutting) => sum + lengthOf(cutting), 0);
+  assert.ok(count >= 400 && count <= 550, `${count} cuttings`);
+  assert.ok(metres >= 15000 && metres <= 22000, `${Math.round(metres)} m of wall`);
+});
+
+test('cuttingsJson_tunnelstrasse_runsBetweenWallsOverEightyMetres', () => {
+  const found = committed.cuttings.filter((cutting) => TUNNELSTRASSE.includes(cutting.road));
+  assert.ok(found.length >= 4, `Tunnelstrasse has ${found.length} cuttings`);
+  const metres = found.reduce((sum, cutting) => sum + lengthOf(cutting), 0);
+  assert.ok(metres >= 80, `${Math.round(metres)} m of wall along Tunnelstrasse`);
+  const highest = found.reduce((best, cutting) => (highestWall(cutting) > highestWall(best) ? cutting : best));
+  assert.ok(highestWall(highest) >= 4.5 && highestWall(highest) <= 8.5, `the highest wall is ${highestWall(highest)} m`);
+  // every one of them walls the hill side of the street, the side the houses stand on
+  assert.deepEqual([...new Set(found.map((cutting) => cutting.side))], [1]);
+});
+
+// #1989: the way the issue's screenshots were taken on gets no cutting of its own -- every one of its samples lies inside the
+// cutting ring of hill portal 33 (the footpath tube beside the Ulmberg portal, whose ring #2043's faceReach 45 made 1691 m2
+// wide), where #1940 already cuts the terrain away, grades the batter into the tile heights and lays its apron at the lane
+// floor. Without that rule the way would carry a 40 m cutting with a 7.3 m wall. Should the portal's ring ever be cut back to
+// the tube it belongs to, this test turns red: re-bake, and the cutting appears.
+test('cuttingsJson_theWayInsideTheUlmbergFootpathPortalRing_isLeftToThePortal', () => {
+  assert.deepEqual(committed.cuttings.filter((cutting) => cutting.road === AT_THE_PORTAL), []);
+  const portals = readJson('portals.json').portals.filter((portal) => portal.cls === 'hill');
+  const ring = portals.find((portal) => portal.id === 33)?.ring;
+  assert.ok(ring, 'hill portal 33 is gone from portals.json');
+  assert.equal(pointInRing(-795.8, 613.79, ring), true, 'the middle of the way no longer lies in the portal ring');
+});
+
+test('cuttingsJson_everyIdIsItsOwnAndEverySampleIsTwoDecimals', () => {
+  const ids = new Set(committed.cuttings.map((cutting) => cutting.id));
+  assert.equal(ids.size, committed.cuttings.length);
+  for (const cutting of committed.cuttings) {
+    assert.ok(cutting.pts.length >= 2, cutting.id);
+    for (const point of cutting.pts) {
+      assert.equal(point.length, 4, cutting.id);
+      for (const value of point) assert.equal(Math.round(value * 100) / 100, value, `${cutting.id}: ${value}`);
+    }
+  }
+});
+
+// The buildings of the tile a point falls in, read straight from the tile JSON.
+const tileJsons = new Map();
+function buildingsAt(x, z) {
+  const cell = tileOf(x, z, frame.tile);
+  if (!cell) return [];
+  const id = tileId(cell.i, cell.j);
+  if (!tileJsons.has(id)) tileJsons.set(id, readJson(`tiles/${id}.json`));
+  return tileJsons.get(id).buildings;
+}
+
+test('cuttingsJson_noWallPointComesWithinHalfAMetreOfABuildingFootprint', () => {
+  for (const cutting of committed.cuttings) {
+    for (let k = 0; k < cutting.pts.length; k++) {
+      const [x, z] = wallPoint(cutting, k);
+      for (const building of buildingsAt(x, z)) {
+        assert.equal(pointInRing(x, z, building.ring), false, `${cutting.id} sample ${k} stands in building ${building.id}`);
+        assert.ok(ringGap(building.ring, x, z) >= CUTTING.houseGap,
+          `${cutting.id} sample ${k} stands ${ringGap(building.ring, x, z)} m off building ${building.id}`);
+      }
+    }
+  }
+});
+
+// #1989: the cuttings are global data, so two tiles lift the grid points on their shared edge to the same height -- the seam
+// between them would otherwise show a step. Tile 7_6 holds the Tunnelstrasse cutting, 8_6 is its eastern neighbour.
+test('cuttingsJson_neighbourTiles_liftTheSharedEdgeAlike', () => {
+  const index = createCuttingIndex(committed.cuttings);
+  const west = parseZth(readFileSync(new URL('tiles/7_6.zth', DATA)));
+  const east = parseZth(readFileSync(new URL('tiles/8_6.zth', DATA)));
+  const box = tileBox(7, 6, frame.tile);
+  for (let k = 0; k < 20; k++) {
+    const z = box.z0 + ((box.z1 - box.z0) * k) / 19;
+    const lifted = (terrain) => index.liftAt(box.x1, z, heightAt(terrain, box.x1, z));
+    assert.ok(Math.abs(lifted(west) - lifted(east)) < 1e-6, `the ground at (${box.x1}, ${z}) differs between the tiles`);
+  }
+});

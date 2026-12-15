@@ -114,14 +114,31 @@ function inTunnel(tunnels, x, z) {
 const atAHouse = (houses, wall) => [...gridQuery(houses, wall[0], wall[1], 0)]
   .some((ring) => ringReaches(ring, wall[0], wall[1], CUTTING.houseGap));
 
-// Whether the line from the wall point out to the probe point crosses another road's carriageway: no wall stands in the other
-// carriageway of a twin or across a side street, and the side street keeps the sloped ground it climbs out on.
-function atAnotherRoad(centres, own, wall, probe) {
+// The point of the segment (a, b) nearest (x, z).
+function nearestOn(a, b, x, z) {
+  const ex = b[0] - a[0];
+  const ez = b[1] - a[1];
+  const span = ex * ex + ez * ez;
+  const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / span));
+  return [a[0] + ex * u, a[1] + ez * u];
+}
+
+/**
+ * Whether the line from the wall point out to the probe point crosses another road's carriageway at the floor's own level: no
+ * wall stands in the other carriageway of a twin, across a side street or in a junction, and the side street keeps the sloped
+ * ground it climbs out on.
+ * The level matters: a street running along the top of the bank (Angererstrasse over the Tunnelstrasse cutting is the issue's
+ * own case) comes just as close in plan, but the wall belongs between the two of them, not nowhere. A road more than `rise`
+ * over or under the floor is on the bench, not in the cutting.
+ */
+function atAnotherRoad({ centres, heightAt }, own, wall, probe, floor) {
   const mid = [(wall[0] + probe[0]) / 2, (wall[1] + probe[1]) / 2];
   const reach = Math.hypot(probe[0] - wall[0], probe[1] - wall[1]) / 2;
   for (const segment of gridQuery(centres, mid[0], mid[1], reach)) {
     if (segment.lane === own) continue;
-    if (segmentGap(wall, probe, segment.a, segment.b) < segment.reach) return true;
+    if (segmentGap(wall, probe, segment.a, segment.b) >= segment.reach) continue;
+    const [x, z] = nearestOn(segment.a, segment.b, wall[0], wall[1]);
+    if (Math.abs(heightAt(x, z) - floor) <= CUTTING.rise) return true;
   }
   return false;
 }
@@ -149,7 +166,8 @@ function runsOf(bank, dropped) {
  * `{ id, road, hw, side, pts: [[x, z, floor, top], ...] }`. `side` is the side the mitred offset `+(hw + kerb)` falls on
  * (`+z` for a road drawn towards `+x`), `floor` the ground on the centre line and `top` the ground behind the wall.
  */
-function cuttingsOnSide(lane, side, { centres, houses, heightAt, tunnels }) {
+function cuttingsOnSide(lane, side, context) {
+  const { houses, heightAt, tunnels } = context;
   const { pts, hw } = lane;
   const wall = offsetPolyline(pts, side * (hw + CUTTING.kerb));
   const probe = offsetPolyline(pts, side * (hw + CUTTING.probe));
@@ -159,12 +177,12 @@ function cuttingsOnSide(lane, side, { centres, houses, heightAt, tunnels }) {
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
   const dropped = pts.map(([x, z], k) => inTunnel(tunnels, x, z) || atAHouse(houses, wall[k])
-    || atAnotherRoad(centres, lane, wall[k], probe[k]));
+    || atAnotherRoad(context, lane, wall[k], probe[k], floors[k]));
 
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
   // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
   const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
-  return runsOf(bank, dropped).map(([start, end], k) => {
+  return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
     const to = reach(end, 1);
     const pointsOf = [];
@@ -173,14 +191,15 @@ function cuttingsOnSide(lane, side, { centres, houses, heightAt, tunnels }) {
       const top = Math.max(floors[i], edge ? heightAt(wall[i][0], wall[i][1]) : tops[i]);
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(top)]);
     }
-    return { id: `${lane.road}:${side}:${k}`, road: lane.road, hw, side, pts: pointsOf };
+    return { road: lane.road, hw, side, pts: pointsOf };
   });
 }
 
 /**
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
- * first x. `roads` are the tiles' roads (joined, so a road is one polyline), `buildings` their rings, `heightAt(x, z)` the 4 m
- * terrain and `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
+ * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
+ * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
+ * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
  */
 export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null }) {
   const lanes = roads.filter(isDrivable).map((road) => ({
@@ -188,7 +207,15 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null 
   })).filter((lane) => lane.pts.length >= 2);
   const context = { centres: centreGrid(lanes), houses: buildingGrid(buildings), heightAt, tunnels };
   const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
-  return out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
+  out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
+  const counts = new Map();
+  for (const cutting of out) {
+    const key = `${cutting.road}:${cutting.side}`;
+    const k = counts.get(key) ?? 0;
+    counts.set(key, k + 1);
+    cutting.id = `${key}:${k}`;
+  }
+  return out.map(({ id, road, hw, side, pts }) => ({ id, road, hw, side, pts }));
 }
 
 const WALL_LINES = new WeakMap();
