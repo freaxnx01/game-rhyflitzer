@@ -173,7 +173,7 @@ import { BOXER } from './boxer.js';   // Rhy Boxer, a glTF rally saloon with the
 import { ETYPE } from './etype.js';   // Rhy Cat, a glTF sixties British sports coupé with the long bonnet
 import { SIREN, hasSiren, toggleSiren, sirenNote, beaconLevels, beaconGlow } from './siren.js';
 import { EXHAUST, exhaustSpots } from './exhaust.js';
-import { loadLines, loadProgress, numberLocale } from './loading.js';   // the loading screen's stages; #695: loadLines fills About's Beim Laden tab
+import { bootTimings, loadLines, loadProgress, numberLocale } from './loading.js';   // the loading screen's stages; #695: loadLines fills About's Beim Laden tab; #238: bootTimings turns the boot marks below into durations
 // where the nitro flames sit behind a glTF vehicle
 import { TIP_UP, stepTip, tipped, tipLift, lateralAccel, tipSounds } from './tipover.js';
 import { BUS, BUS_COLOURS, BUS_HORN, capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from './bus.js';   // #473: capsule collision for long vehicles
@@ -220,6 +220,10 @@ applyStaticStrings();
 // between two stages is synchronous and the browser would not paint before it ends. counts: numbers for the line (roads, houses, ...)
 const LOAD_NUM = new Intl.NumberFormat(numberLocale(window.GG_LANG, navigator.language)), LOAD_LOG = { stage: null, t: performance.now() };
 const LOAD_COUNTS = {};   // #695: the formatted counts each stage showed, for About
+// #238: what the boot cost, for __mm.boot() and scripts/first_frame.py. marks are [name, performance.now()] in the order they
+// happen, starting at the page's own zero; bootTimings turns consecutive pairs into the ms between them.
+const BOOT = { marks: [['start', 0]], stages: {}, programsWarm: null, programsFirst: null, firstStarted: false };
+function markBoot(name) { BOOT.marks.push([name, performance.now()]); }
 async function loadStage(stage, counts = {}) {
   logStageDone();
   console.info(`Building the world: starting the ${stage} stage.`);
@@ -231,7 +235,7 @@ async function loadStage(stage, counts = {}) {
   Object.assign(LOAD_LOG, { stage, t: performance.now() });
   await nextPaint();
 }
-function logStageDone() { if (LOAD_LOG.stage) console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${Math.round(performance.now() - LOAD_LOG.t)} ms.`); }
+function logStageDone() { if (!LOAD_LOG.stage) return; const ms = Math.round(performance.now() - LOAD_LOG.t); BOOT.stages[LOAD_LOG.stage] = ms; console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${ms} ms.`); }
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
 function endLoading() { logStageDone(); console.info(`Building the world: done after ${Math.round(performance.now())} ms.`); document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
@@ -10725,8 +10729,14 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
   g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
   const warm = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   scene.add(warm);
-  if (CAVE_MODE.group) { setCave(true, 1); renderer.compile(scene, camera); setCave(false); }
-  renderer.compile(scene, camera); scene.remove(warm);
+  // #238: compileAsync, not compile -- on a GPU with KHR_parallel_shader_compile the programs link in parallel while this awaits,
+  // instead of blocking the loading screen one program at a time. On SwiftShader (no such extension) it costs the same as before.
+  markBoot('precompile-start');
+  console.info('Building the world: about to pre-compile the shader programs of both looks.');
+  if (CAVE_MODE.group) { setCave(true, 1); await renderer.compileAsync(scene, camera); setCave(false); }
+  await renderer.compileAsync(scene, camera); scene.remove(warm);
+  markBoot('precompile');
+  console.info(`Building the world: the pre-compile took ${bootTimings(BOOT.marks).precompile} ms and left ${renderer.info.programs.length} shader programs.`);
   LOOKS_READY = true;
 }
 // #906: a model that arrives after the start compiles in both looks, as the start pre-compile does for what is there then (the vehicle
@@ -10762,14 +10772,32 @@ window.__mm.patrol = {
 };
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
+// #238: the first rendered frame of the real loop, whichever branch draws it (the frozen one too: the car select can be open at start).
+// frame() is also run by __mm.tick, so both calls guard -- everything after the first frame is a no-op.
+function startFirstFrame() { if (BOOT.firstStarted) return; BOOT.firstStarted = true; markBoot('first-start'); }
+function noteFirstFrame() {
+  if (BOOT.programsFirst !== null) return;
+  markBoot('first');
+  BOOT.programsFirst = renderer.info.programs.length;
+  const fresh = BOOT.programsWarm === null ? BOOT.programsFirst : BOOT.programsFirst - BOOT.programsWarm;
+  console.info(`Building the world: the first frame took ${bootTimings(BOOT.marks).first} ms and compiled ${fresh} new shader programs.`);
+}
+// #238: what the boot cost, for tests and scripts/first_frame.py. A field is null while its step has not happened yet.
+window.__mm.boot = () => {
+  const timings = bootTimings(BOOT.marks);
+  return { stages: { ...BOOT.stages }, precompileMs: timings.precompile ?? null, warmMs: timings.warm ?? null,
+    firstFrameMs: timings.first ?? null, programsWarm: BOOT.programsWarm, programsFirst: BOOT.programsFirst };
+};
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
+  startFirstFrame();   // #238
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); noteFirstFrame(); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
+  startFirstFrame();   // #238: __mm.tick reaches frame() without going through loop()
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); noteFirstFrame(); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
@@ -10833,6 +10861,20 @@ umamiTrack('game-ready', { ...regionData(REGION), lang: window.GG_LANG || 'en', 
 setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.id, now); STATS.activity.update(activityOf({ train: TRAIN.on, level: WV.levels.id, indoors: INT.indoors, house: INT.house, foot: FOOT.on, fly: FLY.on }), now); STATS.hideout.see(WV.levels.id, RINGS); STATS.play.tick(now, !document.hidden); }, 1000);
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => STATS.play.input(performance.now()), { passive: true, capture: true });   // #1365: input keeps the play clock running
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
+// #238: the first renderer.render still pays for every buffer and texture upload of the start view and for the first shadow pass --
+// 30 s+ on a busy box, with the start menu frozen and taking no clicks. One warm-up frame from the start camera (placed just above),
+// behind the loading overlay and with a line of its own, moves that cost onto the loading screen where the player expects to wait.
+await loadStage('gpu');
+markBoot('warm-start');
+console.info('Building the world: about to render a warm-up frame behind the loading screen.');
+try {
+  renderer.render(scene, camera);
+  markBoot('warm');
+  BOOT.programsWarm = renderer.info.programs.length;
+  console.info(`Building the world: the warm-up frame took ${bootTimings(BOOT.marks).warm} ms and left ${BOOT.programsWarm} shader programs.`);
+} catch (err) {
+  console.warn('warm-up render failed, the first frame pays for the uploads instead', err);
+}
 endLoading();
 // #735/#841: the menu track now starts during loading; armMenu adopts it. Without a gesture during loading the first input after it still arms, as before; tick() follows run start / end and the SRF 3 watchdog
 addEventListener('pointerdown', () => RADIO.armMenu(), { once: true });
