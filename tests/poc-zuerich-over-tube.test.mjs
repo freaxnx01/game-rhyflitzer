@@ -1,0 +1,128 @@
+// #2072: a building wall reaching into a cut-away road tube (Milchbuck tube 61) gets its foot lifted to the tube's drawn top
+// instead of hanging into the open tube. Pure: no three.js, no DOM.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { tubeTopUnder, clipFoot } from '../poc/webgpu-zuerich/js/zuerich-over-tube.js';
+import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { buildingPlan } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { drawnBuildings } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+
+// A straight road tube along x, z 0, floor 100, half-width 5 (w = 10).
+const TUBE = [{ id: 1, kind: 'road', name: 't', w: 10, portals: [false, false], pts: [[0, 0, 100], [100, 0, 100]] }];
+const tunnels = createTunnelIndex(TUBE);
+const ring = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+
+test('tubeTopUnder_cutAwayTube_returnsRoofTop', () => {
+  const top = tubeTopUnder(ring(40, 50, -3, 3), () => 102, tunnels);
+  assert.equal(top, 105.5);   // cut away (102 < floor 100 + keep 4.5): the full ceiling, floor 100 + CEILING.road 5.5
+});
+
+test('deepTube_leavesARealisticFootUnchanged', () => {
+  // the tube's hollow interior is there regardless of depth (floor 100 + the full ceiling 5.5, ground 120 stands well clear
+  // of it), but a building's own foot near its own high ground (120 - 1.5 buried) already stands above that top
+  const top = tubeTopUnder(ring(40, 50, -3, 3), () => 120, tunnels);
+  assert.equal(top, 105.5);
+  assert.equal(clipFoot(118.5, top), 118.5);
+});
+
+test('beside_footUnchanged', () => {
+  const top = tubeTopUnder(ring(40, 50, 20, 26), () => 102, tunnels);
+  assert.equal(top, null);
+});
+
+test('railTube_footUnchanged', () => {
+  const rail = createTunnelIndex([{ id: 2, kind: 'rail', name: 'r', w: 10, portals: [false, false], pts: [[0, 0, 100], [100, 0, 100]] }]);
+  const top = tubeTopUnder(ring(40, 50, -3, 3), () => 102, rail);
+  assert.equal(top, null);
+});
+
+test('clipFoot_liftsLowFootOnly', () => {
+  assert.equal(clipFoot(99, 105.5), 105.5);
+  assert.equal(clipFoot(110, 105.5), 110);
+});
+
+test('tubeTopUnder_withoutATunnelIndex_returnsNull', () => {
+  assert.equal(tubeTopUnder(ring(40, 50, -3, 3), () => 102, null), null);
+});
+
+// The real Milchbuck tube 61 data, built the way the page builds it (main.js), as tests/poc-zuerich-shallow-tunnels.test.mjs does.
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
+const frame = readJson('index.json');
+const realTunnels = readJson('tunnels.json').tunnels;
+const portals = readJson('portals.json').portals;
+const world = createTiledWorld({
+  index: frame, coarse: readFileSync(new URL('coarse.zth', DATA)), global: readJson('global.json'), tunnels: realTunnels, portals
+});
+
+function allTileFiles() {
+  const names = [];
+  for (let i = 0; i < frame.tile.cols; i++) {
+    for (let j = 0; j < frame.tile.rows; j++) {
+      const id = tileId(i, j);
+      if (existsSync(new URL(`tiles/${id}.json`, DATA))) names.push(id);
+    }
+  }
+  return names;
+}
+
+const TILE_IDS = allTileFiles();
+for (const id of TILE_IDS) {
+  world.addTile(id, { json: readJson(`tiles/${id}.json`), zth: readFileSync(new URL(`tiles/${id}.zth`, DATA)) });
+}
+
+const MILCHBUCK_TILE = '8_2';
+const milchbuckData = readJson(`tiles/${MILCHBUCK_TILE}.json`);
+const MILCHBUCK_BUILDINGS = [108323690, 108323707, 1538765, 108323738];
+
+test('milchbuckTile_clipsFourBuildingsAtTubeTop', () => {
+  const { buildings } = drawnBuildings(milchbuckData.buildings);
+  for (const id of MILCHBUCK_BUILDINGS) {
+    const building = buildings.find((b) => b.id === id);
+    assert.ok(building, `${id} not drawn`);
+    const tubeTop = tubeTopUnder(building.ring, world.heightAt, world.tunnels);
+    assert.ok(tubeTop !== null, `${id}: no tube under its footprint`);
+    const plan = buildingPlan(building, { ground: world.heightAt, tubeTop });
+    assert.ok(plan, `${id}: no plan`);
+    assert.ok(plan.foot >= tubeTop - 1e-9, `${id}: foot ${plan.foot} under the tube top ${tubeTop}`);
+    assert.ok(plan.foot < plan.eaves, `${id}: foot ${plan.foot} not under the eaves ${plan.eaves}`);
+  }
+});
+
+test('buildTileBuildings_keepsAllBuildings', () => {
+  const { buildings } = drawnBuildings(milchbuckData.buildings);
+  assert.equal(buildings.length, milchbuckData.buildings.length);
+});
+
+test('allTiles_noFootInsideTube', () => {
+  const missing = [];
+  const belowTop = [];
+  for (const id of TILE_IDS) {
+    const data = readJson(`tiles/${id}.json`);
+    const { buildings } = drawnBuildings(data.buildings);
+    for (const building of buildings) {
+      const tubeTop = tubeTopUnder(building.ring, world.heightAt, world.tunnels);
+      const plan = buildingPlan(building, { ground: world.heightAt, tubeTop });
+      if (!plan) { missing.push(building.id); continue; }
+      if (tubeTop !== null && plan.foot < tubeTop - 1e-9) belowTop.push(building.id);
+    }
+  }
+  assert.deepEqual(missing, []);
+  assert.deepEqual(belowTop, []);
+});
+
+test('clipFoot_neverLowersAFoot', () => {
+  const { buildings } = drawnBuildings(milchbuckData.buildings);
+  let sawAChange = false;
+  for (const building of buildings) {
+    const tubeTop = tubeTopUnder(building.ring, world.heightAt, world.tunnels);
+    const planWithout = buildingPlan(building, { ground: world.heightAt, tubeTop: null });
+    const planWith = buildingPlan(building, { ground: world.heightAt, tubeTop });
+    assert.ok(planWith.foot >= planWithout.foot - 1e-9, `${building.id}: foot lowered by clipping`);
+    if (planWith.foot !== planWithout.foot) sawAChange = true;
+  }
+  assert.ok(sawAChange, 'no building in the Milchbuck tile was actually clipped');
+});

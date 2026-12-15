@@ -15,18 +15,20 @@ import {
   terrainMesh, checkBuilding, checkWaterPoint, waterSamples, bridgeEnds, checkBridgeEnd, checkRoad, createFallWatch,
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
-  carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp
+  carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
+  checkHouseInTube
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize, pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
-import { FIXTURE_GRID } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { FIXTURE_GRID, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { TRACK } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { tubeTopUnder } from '../poc/webgpu-zuerich/js/zuerich-over-tube.js';
 import { bodyAngles, PITCH_REACH, CROSS_REACH, RIDE_HEIGHT, ROLL_EASE_SPEED } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 
 const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
@@ -543,6 +545,58 @@ test('checkTunnelRoad_besideAndAcrossTheTube_silent', () => {
   assert.equal(checkTunnelRoad([[50, 40], [150, 40]], tubeIndex, tubePortals), null, 'a road beside the tube');
   assert.equal(checkTunnelRoad([[100, -50], [100, 50]], tubeIndex, tubePortals), null, 'a road across the tube, not along it');
   assert.equal(checkTunnelRoad([[50, 0], [150, 0]], createTunnelIndex([]), []), null, 'a frame without tunnels');
+});
+
+// #2072: checkHouseInTube re-measures the drawn foot against the same tube top buildingPlan already clips to
+// (zuerich-over-tube.js tubeTopUnder) -- the synthetic tube of tests/poc-zuerich-over-tube.test.mjs, floor 100, full
+// ceiling 5.5 m, so its drawn top is 105.5 m.
+const overTube = createTunnelIndex([{ id: 1, kind: 'road', name: 't', w: 10, portals: [false, false], pts: [[0, 0, 100], [100, 0, 100]] }]);
+const overTubeRing = [[40, -3], [50, -3], [50, 3], [40, 3]];
+const overTubeHouse = (foot) => ({ id: 42, x: 45, z: 0, ring: overTubeRing, foot });
+
+test('checkHouseInTube_houseReachingTube_isFinding', () => {
+  const finding = checkHouseInTube(overTubeHouse(99), () => 102, overTube);
+  assert.ok(finding, 'a foot under the tube top (105.5 m) is a finding');
+  assert.equal(finding.kind, 'houseInTube');
+  assert.equal(KIND_LABELS.houseInTube, 'Haus ragt in Tunnelröhre');
+});
+
+test('checkHouseInTube_clippedFoot_isNull', () => {
+  assert.equal(checkHouseInTube(overTubeHouse(106), () => 102, overTube), null, 'a foot at or above the tube top (105.5 m)');
+});
+
+test('checkHouseInTube_withoutATunnelIndex_isNull', () => {
+  assert.equal(checkHouseInTube(overTubeHouse(99), () => 102, null), null);
+});
+
+// The real Milchbuck tube 61 and tile 8_2, built the way the page builds it (main.js), as
+// tests/poc-zuerich-over-tube.test.mjs does: the four houses whose foot buildingPlan already clips must report nothing.
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const readRealJson = (name) => JSON.parse(fs.readFileSync(new URL(name, DATA), 'utf8'));
+const realFrame = readRealJson('index.json');
+const realWorld = createTiledWorld({
+  index: realFrame, coarse: fs.readFileSync(new URL('coarse.zth', DATA)), global: readRealJson('global.json'),
+  tunnels: readRealJson('tunnels.json').tunnels, portals: readRealJson('portals.json').portals
+});
+for (let i = 0; i < realFrame.tile.cols; i++) {
+  for (let j = 0; j < realFrame.tile.rows; j++) {
+    const id = tileId(i, j);
+    if (fs.existsSync(new URL(`tiles/${id}.json`, DATA))) {
+      realWorld.addTile(id, { json: readRealJson(`tiles/${id}.json`), zth: fs.readFileSync(new URL(`tiles/${id}.zth`, DATA)) });
+    }
+  }
+}
+const milchbuckTileData = readRealJson('tiles/8_2.json');
+const MILCHBUCK_IDS = [108323690, 108323707, 1538765, 108323738];
+
+test('milchbuck_frameReportsNone', () => {
+  for (const id of MILCHBUCK_IDS) {
+    const building = milchbuckTileData.buildings.find((b) => b.id === id);
+    const tubeTop = tubeTopUnder(building.ring, realWorld.heightAt, realWorld.tunnels);
+    const plan = buildingPlan(building, { ground: realWorld.heightAt, tubeTop });
+    const house = { id: plan.id, x: plan.x, z: plan.z, ring: plan.ring, foot: plan.foot };
+    assert.equal(checkHouseInTube(house, realWorld.heightAt, realWorld.tunnels), null, `${id}: reports despite the clipped foot`);
+  }
 });
 
 test('portalPoints_edgeAndJointEnds_areNoMouths', () => {
