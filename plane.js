@@ -187,6 +187,12 @@ export function planeKeyAction(code) {
   return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
 }
 
+// #1955: Firefox/Edge open the menu bar on a lone Alt keyup; Alt+←/→ go back/forward, Alt+D focuses the address bar --
+// swallow Alt itself and every Alt combo while flying, so none of it ever reaches the browser
+export function planeAltKey(e, flying) {
+  return flying && (ALT_KEYS.includes(e.code) || e.altKey === true);
+}
+
 // the code-built model's sizes (m, x forward from the main wheels, y up from the ground under them); the datum sits mainY over the
 // main wheels and tailY over the tailwheel, so the resting attitude atan(0.92 / 4.8) equals groundPitch
 export const CUB = { span: 10.7, len: 6.9, wingY: 1.95, mainX: 0, mainY: 1.2, mainR: 0.4, tailX: -4.8, tailY: 0.28, tailR: 0.1, propX: 2.1, propR: 0.95 };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
-  BEAM, beamState, beamHeading } from '../plane.js';
+  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey } from '../plane.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0 };
@@ -235,6 +235,19 @@ test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest pa
   assert.ok(PLANE_BLOCKED.includes('KeyH') && PLANE_BLOCKED.includes('KeyL'), 'the other car-only keys stay blocked');
   assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
   assert.ok(!PLANE_BLOCKED.includes('KeyB'));
+});
+
+test('planeAltKey (#1955): in the plane Alt and every Alt combo are swallowed, outside it nothing', () => {
+  const ev = (code, altKey = false) => ({ code, altKey });
+  assert.deepEqual(ALT_KEYS, ['AltLeft', 'AltRight']);
+  assert.equal(planeAltKey(ev('AltLeft'), true), true);          // keyup of a lone Alt: altKey is false there
+  assert.equal(planeAltKey(ev('AltRight', true), true), true);
+  assert.equal(planeAltKey(ev('ArrowLeft', true), true), true);  // Alt+← would be history back
+  assert.equal(planeAltKey(ev('KeyD', true), true), true);       // Alt+D would focus the address bar
+  assert.equal(planeAltKey(ev('ArrowLeft'), true), false);
+  assert.equal(planeAltKey(ev('Space'), true), false);
+  assert.equal(planeAltKey(ev('AltLeft', true), false), false);  // on foot / in the car Alt stays the browser's
+  assert.equal(planeAltKey(ev('ArrowLeft', true), false), false);
 });
 
 test('PLANE_VIEWS: the car names without the bumper, cockpit is the only eye view (#1676)', () => {
