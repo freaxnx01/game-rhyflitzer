@@ -115,6 +115,50 @@ def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
     assert errors == []
 
 
+# #2112: the tour's last leg. After the cable-car ride the car stands on the Murger Weg (future.js afterRide); from there it must
+# get to the bridge's north approach, over the deck, and down to station 4 on the south approach.
+LEG_BACK = """async ([secs]) => {
+  const { TOUR_DEFS } = await import('./future.js');
+  const [after, st4] = [TOUR_DEFS.hochrhein.stations[2].afterRide, TOUR_DEFS.hochrhein.stations[3]];
+  window.__mm.place(after.x, after.z, after.th);
+  const out = []; let turned = false, near = Infinity, speed = 0;
+  for (let i = 0; i < secs / 0.1; i++) {
+    const c = window.__mm.car(), th = window.__mm.foot().th;
+    if (c.x > 1342) turned = true;   // the Murger Weg east to the approach, then south over the deck on its axis x = 1352
+    const [gx, gz] = turned ? [1352, Math.min(st4.z, c.z + 20)] : [1360, -721];
+    let err = Math.atan2(gz - c.z, gx - c.x) - th; err = Math.atan2(Math.sin(err), Math.cos(err));
+    const hold = c.x > 1200 && speed > 5 ? [] : ['KeyW'];   // a driver slows for the turn onto the bridge
+    if (err > 0.04) hold.push('KeyD'); else if (err < -0.04) hold.push('KeyA');
+    const s = window.__mm.step(0.1, hold); speed = s.speed;
+    out.push([s.x, s.z, s.y, s.bridge]);
+    near = Math.min(near, Math.hypot(st4.x - s.x, st4.z - s.z));
+    if (turned && s.z >= st4.z - 6) break;
+  }
+  return { out, near, car: window.__mm.car() };
+}"""
+
+
+@needs_world
+def test_the_car_drives_from_the_murger_weg_over_the_bridge_to_sisseln(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            page.evaluate("() => window.__mm.setFuture(true)")
+            ds = list(decks(page).values())
+            run = page.evaluate(LEG_BACK, [120])
+        finally:
+            b.close()
+    d = next(d for d in ds if d["id"] == "sisseln")
+    assert run["near"] < 12, run["car"]   # the car reached the last station's checkpoint (cpRadius is 25)
+    # south over the span the car stood on the deck surface, on its axis, not beside it in the water
+    span = [(x, z, y, br) for x, z, y, br in run["out"] if 5 <= along(d, x, z) <= d["len"] - 30]   # past the turn onto the approach
+    assert len(span) > 20, len(span)
+    for x, z, y, br in span:
+        assert br is True and abs(x - 1352) < d["hw"], (x, z, y, br)
+        assert abs(y - surface_at(d, along(d, x, z))) < 0.6, (x, z, y)
+    assert errors == []
+
+
 #  per 20 m of each deck and each side: is the parapet there solid, and does the deck centre carry the car?
 PARAPET_PROBES = """(ds) => { const out = [];
   for (const d of ds) for (const s of [-1, 1]) for (let t = 0; t <= d.len; t += 20) {

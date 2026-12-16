@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-15 19:41` Neue Reihenfolge in **„Sisslerfeld morgen"**: Südspange, Bachem, dann die **Seilbahn** über den Rhein, und zuletzt fährst Du vom deutschen Ufer über die **Rheinbrücke** zurück nach Sisseln. Nach der Seilbahnfahrt wartet Dein Auto auf dem Murger Weg, geh zu ihm und steig mit <kbd>Z</kbd> ein.
+  - en: New order in **„Sisslerfeld morgen"**: Südspange, Bachem, then the **cable car** over the Rhine, and finally you drive from the German bank over the **Rhine bridge** back to Sisseln. After the ride your car waits on the Murger Weg, walk to it and get in with <kbd>Z</kbd>.
 - `2026-12-15 11:47` Das **Flugzeug** fliegt sich jetzt wie im **Flugsimulator**: <kbd>↓</kbd> zieht die Nase hoch, <kbd>↑</kbd> drückt sie runter, <kbd>Leertaste</kbd> gibt Gas, <kbd>Alt</kbd> nimmt es weg. Gilt für die Super Cub und die Venom.
   - en: The **plane** now flies like in a **flight simulator**: <kbd>↓</kbd> pulls the nose up, <kbd>↑</kbd> pushes it down, <kbd>Space</kbd> opens the throttle, <kbd>Alt</kbd> takes it back. For the Super Cub and the Venom.
 

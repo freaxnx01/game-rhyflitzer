@@ -401,6 +401,17 @@ test('#1682: the cable-car tour hint names the get-out and board keys; touch nam
   }
 });
 
+test('the leg-after-the-ride hint names the Murger Weg and Sisseln, capitalised Du in German (#2112)', () => {
+  assert.equal(typeof STRINGS.en.tourHintDrueben, 'string');
+  assert.equal(typeof STRINGS.de.tourHintDrueben, 'string');
+  assert.match(STRINGS.en.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.en.tourHintDrueben, /Sisseln/);
+  assert.match(STRINGS.de.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.de.tourHintDrueben, /\bDu\b/);
+  assert.match(STRINGS.de.tourHintDrueben, /über/);
+  assert.doesNotMatch(STRINGS.de.tourHintDrueben, /ueber/);
+});
+
 test('plane strings exist in both languages (#1430)', () => {
   for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
     'notCountedPlane', 'barThrottleUp', 'barThrottleDown', 'barBank', 'barPullUp', 'barPushDown']) {

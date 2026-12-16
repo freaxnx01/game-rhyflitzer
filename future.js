@@ -15,11 +15,13 @@ export const TOUR_DEFS = {
     stations: [
       { id: 'suedspange', x: 1230.0, z: 573.5, hint: 'tourHintSuedspange' },          // on the straight between the K295 junction and the DSM works
       { id: 'bachem', x: 820.0, z: 503.1, hint: 'tourHintBachem' },                   // on the Südspange's west leg, the Bachem plot to the south
-      // #1752: on the south approach of the planned Rhine bridge Sisseln (rheinquerung.js CROSSINGS[0]), past its board, the deck ahead
-      { id: 'sisseln', x: 1356.0, z: -226.0, hint: 'tourHintSisseln' },
       // #581: on the field road south of the cable car's valley station (cablecar.js CABLECAR.valley, 41 m north of here);
-      // reaching it only shows the hint -- the tour ends when the player's cabin arrives on the German bank
-      { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', endsOnArrival: true },
+      // #2112: the ride's arrival continues the tour -- the car is parked on the Murger Weg (OSM way 108784140), 30 m
+      // south of the top station, and the player walks to it
+      { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', awaitsRide: true, afterRide: { x: 1046.0, z: -696.0, th: -0.0895 } },
+      // #1752/#2112: last stop, reached by driving the bridge north to south -- on the south approach of the planned
+      // Rhine bridge Sisseln (rheinquerung.js CROSSINGS[0]), past its board, the deck behind
+      { id: 'sisseln', x: 1356.0, z: -226.0, hint: 'tourHintSisseln' },
     ],
   },
 };
@@ -28,12 +30,12 @@ export function tourFor(region) {
   return region.generated ? null : TOUR_DEFS[region.id] || null;
 }
 
-// #581: is the tour over? `reached` is the index of the station just reached, `arrived` whether the ride that station
-// leads to has arrived. Only the last station can end it -- on its checkpoint, or on the ride's arrival if it says so.
-export function tourDone(def, reached, arrived) {
-  const last = def.stations.length - 1;
-  if (reached !== last) return false;
-  return !def.stations[last].endsOnArrival || !!arrived;
+// #2112: only the last station ends the tour (on its checkpoint).
+export function tourDone(def, reached) { return reached === def.stations.length - 1; }
+
+// #2112: the station just reached (`reached` is its index, as in tourDone; -1 = none yet) is a ride whose arrival has not come yet
+export function tourAwaitsRide(def, reached, rideDone) {
+  return !!def.stations[reached]?.awaitsRide && !rideDone;
 }
 
 // #1751: the line the tour hint shows on the way to the next station: the just-reached station's own hint while its
