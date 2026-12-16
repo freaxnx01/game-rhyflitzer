@@ -29,6 +29,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-16 19:12` Die Welt **lädt schneller**: rund 14 Sekunden weniger bis zum Losfahren (voll 58 → 44 s, leicht 46 → 37 s auf dem Testrechner), auf schwachen Geräten entsprechend mehr. Die Welt sieht exakt gleich aus.
+  - en: The world **loads faster**: about 14 seconds less until you can drive (full 58 → 44 s, light 46 → 37 s on the test machine), more on slow devices. The world looks exactly the same.
 - `2026-12-16 16:31` Die Welt braucht beim **Laden** weniger **Speicher**: jeder Teil wird gleich zusammengefügt, sobald er fertig ist, statt alle am Schluss. Das hilft iPads, die beim Laden abstürzten.
   - en: Building the world needs less **memory** while **loading**: each part is merged as soon as it is complete instead of all at the end. This helps iPads that crashed while loading.
 
