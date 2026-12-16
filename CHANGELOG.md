@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-16 20:15` Die **Rolle** der Flugzeuge baut sich jetzt weich auf und klingt ab — kein Ruck mehr, wenn eine gehaltene Taste in die Rolle durchbricht.
+  - en: The planes' **roll** now builds up and dies away smoothly — no kick when a held key breaks through into the roll.
+
 - `2026-12-16 16:31` Die **Zeitreise**-Gruppe im Startmenü rückt gerade: das Label **ZEITREISE** sitzt mittig über **1952** und **Zukunft**, und beide Tasten haben wieder Rand — vorher hing das Label links und **ZUKUNFT** quetschte an den Rand.
   - en: The **Time travel** group in the start menu lays out cleanly: the **ZEITREISE** label sits centred over **1952** and **Future**, and both buttons have padding again — before, the label hung left and **ZUKUNFT** touched the edge.
 
