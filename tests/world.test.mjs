@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { decodeMmh2 } from '../mmh2.js';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
 import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, splitByBands, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
@@ -1948,10 +1949,9 @@ test('nearbyWaterLevel_NearestLargePolygonWithinRadius', () => {
 });
 const TERRAIN_HOCHRHEIN = new URL('../data/terrain_hochrhein.mmh', import.meta.url);
 test('roadUnderpassConditions_Hochrhein_AllMeasuredLohgerbeAndNewWet', { skip: !existsSync(WORLD_HOCHRHEIN) || !existsSync(TERRAIN_HOCHRHEIN) }, () => {
-  const w = JSON.parse(readFileSync(WORLD_HOCHRHEIN)), buf = readFileSync(TERRAIN_HOCHRHEIN);   // MMH1, u32 header length, JSON header, Float32 samples
-  assert.equal(buf.toString('latin1', 0, 4), 'MMH1');
-  const n = buf.readUInt32LE(4), hdr = JSON.parse(buf.toString('utf8', 8, 8 + n));
-  const data = new Float32Array(buf.buffer.slice(buf.byteOffset + 8 + n, buf.byteOffset + 8 + n + hdr.w * hdr.h * 4)), mmh = { hdr, data };
+  const w = JSON.parse(readFileSync(WORLD_HOCHRHEIN)), buf = readFileSync(TERRAIN_HOCHRHEIN);   // #2166: the shipped terrain is MMH2 (cm row deltas)
+  assert.equal(buf.toString('latin1', 0, 4), 'MMH2');
+  const mmh = decodeMmh2(buf);
   const L = layoutFromWorld(w), decks = L.roads.filter((r) => r.bridge);
   const cs = roadBridgeCrossings(L.roads, decks.map((r) => ({ pts: r.pts, layer: r.layer ?? 0 })))
     .filter((c) => ISSUE_1044_PAIRS.some(([b, r]) => decks[c.bridge].id === b && c.road.id === r));
