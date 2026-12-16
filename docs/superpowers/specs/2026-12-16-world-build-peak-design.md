@@ -95,9 +95,14 @@ Merge each role as soon as its last part is pushed, instead of all of them at th
 - The merge helpers (`game.js:3401-3444`) move above the build block (before `game.js:2614`), unchanged.
 - `build = (role, list) => { const m = roleMesh(role, list); freeCpuCopy(m); return m; }`. The six loops call
   `ROLE_SEAL.take(layer, role)` and attach the meshes exactly as today.
-- **`tools/load_peak.py`** (new) is the measurement as a reusable script. It runs the sampled pass, then the live pass:
-  a CDP breakpoint on `loadStage` forces a GC at every boundary, so `game.js` needs no probe code. It is used for the
-  before/after numbers in the PR.
+- **`tools/load_peak.py`** (new) is the measurement as a reusable script, used for the before/after numbers in the PR.
+  - **Plain pass:** the overall sampled peak and the settled value.
+  - **Hooked pass:** JS + AB before and after a forced GC at every stage boundary.
+  - The hooked pass needs one line in `loadStage`: `if (window.__loadStageHook) await window.__loadStageHook(stage);`.
+    The tool installs the hook with an init script. The hook logs the stage and waits until the tool has read the heap.
+  - Tried and rejected during enrichment:
+    - a CDP breakpoint on `loadStage`: `HeapProfiler.collectGarbage` never returns while the page is paused
+    - a GC sent on the console line: it is served one or two stages late, so the numbers shift
 
 ## Goals / acceptance
 
@@ -105,7 +110,8 @@ Merge each role as soon as its last part is pushed, instead of all of them at th
       no page error.
 - [ ] `node --test tests/roleseal.test.mjs` passes. It covers seal, take, the kept order, `null` = all, and that a
       late push throws.
-- [ ] `tools/load_peak.py` on the GPU browser, full profile, before (main) and after: the table goes into the PR.
+- [ ] `tools/load_peak.py` was run on the GPU browser, full profile, after the change. Its table is in the PR, next to
+      the "before" table above.
       The highest live stage boundary is <= 600 MB (today 753 MB at the river stage).
 - [ ] CHANGELOG entry (German + `- en:`).
 
@@ -149,8 +155,10 @@ Model: about 1.2 KB of JS per part geometry (226 MB / 192 k), and merged copy ~ 
   Rejected: sealing at S3 only, which keeps the 130 MB terrain parts alive through four more stages.
 - **A6** [med] The acceptance bound is <= 600 MB live at the highest stage boundary (model: about 555 MB). The JS
   bytes per geometry are derived, not measured per role.
-- **A7** [high] `tools/load_peak.py` is committed as a dev tool (Python, like the tests). It adds no package and does not
-  change the game.
+- **A7** [high] `tools/load_peak.py` is committed as a dev tool in Python, like the tests, and adds no package.
+  - Its only footprint in the game is an opt-in `window.__loadStageHook` line in `loadStage`, which is a no-op unless a
+    tool sets it, like the existing `window.__mm` test hooks.
+  - Rejected: probe code kept in `game.js` behind a query flag. That is more code in the game for the same numbers.
 
 ## Consequences
 

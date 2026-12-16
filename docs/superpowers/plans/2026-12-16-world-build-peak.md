@@ -10,7 +10,7 @@
 
 - The world must not change. `tests/test_world_fingerprint.py` and `tests/world_fingerprint/*.json` are not edited.
 - `mergeRole`, `roleMesh`, `freeCpuCopy` and `pickGeometry` move without any change to their code.
-- Browser checks run in the foreground on the GPU browser (`PW_CDP_ENDPOINT=http://192.168.1.120:9223`): one Playwright file, never the full suite.
+- Browser checks: foreground, GPU browser (`PW_CDP_ENDPOINT=http://192.168.1.120:9223`), one Playwright file, never the full suite.
 - CHANGELOG: German, with an indented `- en:` line. Timestamp from `TZ=Europe/Zurich date '+%F %H:%M'`.
 - Buildless. Line numbers: main `5140b006`.
 
@@ -44,11 +44,7 @@ test('seal_null_everyRoleOfEveryLayer', () => {
   seal.seal([a, b], null);
   assert.deepEqual(built, ['grass', 'wall', 'roof']); assert.equal(b.roof, SEALED);
 });
-test('seal_twice_buildsOnce', () => {
-  const { built, seal } = setup(), a = { grass: [1] };
-  seal.seal([a], ['grass']); seal.seal([a], null);
-  assert.deepEqual(built, ['grass']);
-});
+test('seal_twice_buildsOnce', () => { const { built, seal } = setup(), a = { grass: [1] }; seal.seal([a], ['grass']); seal.seal([a], null); assert.deepEqual(built, ['grass']); });
 test('take_sealed_storedMeshNoRebuild', () => {
   const { built, seal } = setup(), a = { grass: [1, 2] };
   seal.seal([a], ['grass']);
@@ -121,21 +117,23 @@ export function createRoleSeal(build) {
 
 ### Task 3: `tools/load_peak.py`
 
-**Files:** `tools/load_peak.py`
+**Files:** `tools/load_peak.py`, `game.js`
 
-- [ ] **Step 1:** A script with `--query` (default `gfx=full`). It needs `PW_CDP_ENDPOINT`, uses async Playwright `connect_over_cdp`, and serves the repo root on `0.0.0.0` at the LAN address (`tests/gpu_browser.py:lan_host_for`). It makes two loads, each in a fresh context with the cache off:
-  - **sampled:** `Runtime.getHeapUsage` (`usedSize + backingStorageSize`) every 0.1 s. Stages come from the console line `Building the world: starting the <stage> stage.` (`game.js:226`). Report the peak per stage, then the overall peak.
-  - **live:** `Debugger.enable`, then `Debugger.setBreakpointByUrl` with `urlRegex: '.*/game\.js$'` on the 0-based line after `async function loadStage(` (found by scanning `game.js`). On `Debugger.paused`, run `HeapProfiler.collectGarbage`, read `Runtime.getHeapUsage`, and send `Debugger.resume`. Navigate with `wait_until="commit"`: the pauses block `load`.
-  - Each load waits for `start_ready()` (copied from `tests/conftest.py`, timeout 900 s), then 15 s, then a forced GC for the settled value.
-  - Print: stage, sampled peak MB, live at stage start MB; then the overall sampled peak and the settled value.
-- [ ] **Step 2:** Run it on main (a second worktree) and on the branch, in the foreground, under `systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0`. Both tables go into the PR body. Commit `chore(tools): load_peak.py measures the world-build memory per stage (#2150)`.
+- [ ] **Step 1:** As the first line of `loadStage` (`game.js:224`), add `if (window.__loadStageHook) await window.__loadStageHook(stage);   // #2150: tools/load_peak.py reads the heap here`.
+- [ ] **Step 2:** Write the script. It takes `--query` (default `gfx=full`) and needs `PW_CDP_ENDPOINT`. It uses async Playwright `connect_over_cdp` and serves the repo root on `0.0.0.0` at the LAN address (`tests/gpu_browser.py:lan_host_for`). It makes two loads, each in a fresh context with `Network.setCacheDisabled`. It polls `Runtime.getHeapUsage` (`usedSize + backingStorageSize`) every 0.1 s.
+  - **Plain load:** the overall sampled peak.
+  - **Hooked load:** an init script sets `window.__loadStageHook = (s) => new Promise((r) => { window.__lpGo = r; console.info('LOADPEAK ' + s); })`. On each `LOADPEAK` console line, read the heap, send `HeapProfiler.collectGarbage`, read it again, then run `page.evaluate('window.__lpGo()')`.
+  - In both loads, wait for `start_ready()` (copied from `tests/conftest.py`, timeout 900 s), then 15 s. Force a GC and read the settled value.
+  - Print one row per stage: before GC, then live. Then the overall sampled peak and the settled value.
+  - Do not use CDP breakpoints: `collectGarbage` hangs while the page is paused.
+- [ ] **Step 3:** Run it on the branch in the foreground, under `systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0`. Put its table in the PR body next to the "before" table from the spec. Commit `chore(tools): load_peak.py measures the world-build memory per stage (#2150)`.
 
 ### Task 4: Verify the world is unchanged
 
 **Files:** none (verification only)
 
 - [ ] **Step 1:** `PW_CDP_ENDPOINT=http://192.168.1.120:9223 python3 -m pytest tests/test_world_fingerprint.py -q` in the foreground, with a timeout of at least 25 min. All 5 variants must pass. If `hand` or `ehrendingen` raises `push: the <role> role was already merged`, take that role out of the S1/S2 list and re-run. Never edit the baselines.
-- [ ] **Step 2:** Check the live column of the Task 3 table on the branch: the highest stage boundary must be <= 600 MB (main: 753 MB). If it is higher, report the numbers in the PR. Do not tune the seal lists to hit it.
+- [ ] **Step 2:** In Task 3's live column, the highest stage must be <= 600 MB (main: 753). If it is not, report it in the PR. Don't tune the seal lists to hit it.
 
 ### Task 5: CHANGELOG
 
