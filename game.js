@@ -72,7 +72,7 @@ import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
 import { boostCfg, planeBoost, hudTank } from './planenitro.js';   // #1948: the Super Cub's endless nitro — pure rules
-import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS } from './route.js';
+import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS, trackRoute } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
@@ -91,6 +91,7 @@ import { DISPLAY_TEX, displayLayout, REAR_TEX, REAR_GRID, REAR_CELL, rearFrame, 
 import { hhmmss, clockLine, busRow, nextDeparture, chaseCam } from './postautodebug.js';   // #707
 import { PA_SPEEDS, wallClock, clockNow, setTime, setFactor, parseFactor, clockQuery, clockFromQuery, fleetSteps, jumpLimit } from './paclock.js';   // #726
 import { newNaviState, naviStep, afterReplan, describe as naviDescribe } from './navi.js';
+import { TOUR_ARROW, aimPoint } from './tourarrow.js';   // #2179: the tour arrow's aim point along a road route
 import { DELIV, DEPOTS, mulberry32, nearestPlace, buildAddresses, resolveDepots, homeDepots, pickOrder, newShift, beginOrder, tick as delivTick, applyImpact as delivImpact, applyPenalty as delivPenalty, isNewBest } from './delivery.js';
 import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKeyAction, nextFocus, pauseButtonsFor, withLobbyButton, withoutRestartInNetRace, leaveRule, loopMode, menuHoldInput } from './pause.js';
 import { SETTINGS_STORE, soundOnFrom, soundVolFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn } from './settings.js';   // #842
@@ -7033,7 +7034,7 @@ const TOUR_DEF = tourFor(REGION), FUTURE_ON = !!TOUR_DEF && VIEWPOINTS.length > 
 const TUT_COARSE = matchMedia('(pointer:coarse)').matches;
 const tutorialDoneStored = () => { try { return tutorialDoneFrom(localStorage.getItem(TUT_KEY)); } catch (e) { return true; } };   // storage blocked: never nag
 let TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 };
-let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows
+let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, route: null, s: 0, sincePlan: 0, legKey: -1 };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows; #2179: route/s/sincePlan/legKey track the road-following arrow
 function startTutorialRun() { TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 }; LAST_JUMP = null; tutMark.visible = false; $('tuthint').textContent = ''; }
 // #530: in 1952 the Plattform (its subject, the DSM chimney) is not offered; the run is over when every offered viewpoint is shot
 const viewOffered = () => offeredCount(VIEWPOINTS, ERA.on), viewShotOffered = () => VIEWPOINTS.filter((v, i) => VIEW_RUN.shot[i] && eraShown(v, ERA.on)).length, viewSkip = () => offeredMask(VIEWPOINTS, VIEW_RUN.shot, ERA.on);
@@ -7216,7 +7217,26 @@ function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tut
 // #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
 // Arriving shows the station's hint for a while (#1751), then the drive-to line; at the cable-car station the hint stays until the player
 // boards, the ride crosses the Rhine, and the walker continues on foot to the car (#2112); the closing text comes only off the last station's checkpoint. Nothing is stored (not played-through).
-function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, route: null, s: 0, sincePlan: 0, legKey: -1 }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again; #2179: reset the road-following arrow's route
+// #2179: the aim point for the tour arrow -- along a road route when driving, the beeline otherwise. Plans with
+// planGoals on a station change and when off the route, at most every TOUR_ARROW.replanGapS; a goal with no graph
+// snap within TOUR_ARROW.graphM or a failed plan falls back to the beeline (route = null), re-trying every replanGapS.
+function tourAim(goal, dt) {
+  TOUR_RUN.sincePlan += dt;
+  if (FLY.on || PLANE.on || FOOT.on) { TOUR_RUN.route = null; return { x: goal.x, z: goal.z, left: null }; }
+  const graph = autoGraph();
+  if (!graph) { TOUR_RUN.route = null; return { x: goal.x, z: goal.z, left: null }; }
+  const legKey = TOUR_RUN.i;
+  const tr = TOUR_RUN.route ? trackRoute(TOUR_RUN.route, P.x, P.z, TOUR_RUN.s) : null;
+  const needPlan = legKey !== TOUR_RUN.legKey || (!TOUR_RUN.route && TOUR_RUN.sincePlan >= TOUR_ARROW.replanGapS) || (tr && tr.d > TOUR_ARROW.offRouteM && TOUR_RUN.sincePlan >= TOUR_ARROW.replanGapS);
+  if (needPlan) {
+    const goalSnap = snapToGraph(AUTOP.graph, goal.x, goal.z, TOUR_ARROW.graphM);
+    if (!goalSnap) TOUR_RUN.route = null;
+    else { TOUR_RUN.route = planGoals(autoGoals(goal), P.x, P.z); TOUR_RUN.s = 0; }
+    TOUR_RUN.sincePlan = 0; TOUR_RUN.legKey = legKey;
+  } else if (tr) TOUR_RUN.s = tr.s;
+  return aimPoint(TOUR_RUN.route, TOUR_RUN.s, goal);
+}
 function stepTour(dt) {
   if (TOUR_RUN.endIn > 0) { TOUR_RUN.endIn -= dt; if (TOUR_RUN.endIn <= 0) showTourResult(); }
   if (R.state !== 'armed' || !FUTURE_ON) { R.target = null; tutMark.visible = false; return; }
@@ -7229,11 +7249,13 @@ function stepTour(dt) {
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.awaitsRide) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #2112: the cable-car station counts on foot too
   const toCar = FOOT.on && TOUR_RUN.rideDone && FOOT.car;   // #2112: across the Rhine on foot, the car comes first, then the next station
   const goal = toCar ? FOOT.car : st;
-  R.target = { x: goal.x, z: goal.z, i: -2, tutLabel: toCar ? tr('tutCarTarget') : tr('tourTarget', TOUR_RUN.i + 1, n) };
+  const tutLabel = toCar ? tr('tutCarTarget') : tr('tourTarget', TOUR_RUN.i + 1, n);
+  const aim = tourAim(goal, dt);   // #2179: the arrow follows the road, not the beeline
+  R.target = { x: aim.x, z: aim.z, i: -2, tutLabel, dist: aim.left };
   const hint = tourLegHint(TOUR_RUN.i, TOUR_RUN.hintIn);   // #1751: the station's hint for tourHintSeconds, then where to next
   const prev = hint >= 0 ? TOUR_DEF.stations[hint] : null;   // #2112: after the ride, this leg's "just reached" text is the across-the-Rhine hint, not the cable-car station's own
   renderTourHint(!prev ? tr('tourDriveTo', TOUR_RUN.i + 1, n) : prev.awaitsRide ? tr('tourHintDrueben') : stationHint(prev));   // each frame, so a language switch follows; written only on a change
-  tutMark.visible = true; tutMark.position.set(goal.x, WV.groundAt(goal.x, goal.z), goal.z);
+  tutMark.visible = true; tutMark.position.set(goal.x, WV.groundAt(goal.x, goal.z), goal.z);   // the 3D marker stays on the station, not the aim point
 }
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
@@ -10358,7 +10380,7 @@ function applyDial(dial) {
   dialLabels(dial).forEach((t, i) => { texts[i].textContent = t; });
 }
 function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); const gi = gearAt(kmh, VEH.sound.gears); $('gearn').textContent = kmh < 2 ? 'N' : String(gi + 1); showDamage(); showAltitude(); stepPlanePlate(); if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
-  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
+  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(R.target.dist ?? Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
   $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
   if (TRAIN.on) { $('switcharrow').textContent = ['←', '↑', '→'][TRAIN.st.choice + 1]; $('gearn').textContent = tr('steam'); } }

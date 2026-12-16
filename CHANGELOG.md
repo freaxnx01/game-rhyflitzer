@@ -28,6 +28,11 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-15 11:47` Das **Flugzeug** fliegt sich jetzt wie im **Flugsimulator**: <kbd>↓</kbd> zieht die Nase hoch, <kbd>↑</kbd> drückt sie runter, <kbd>Leertaste</kbd> gibt Gas, <kbd>Alt</kbd> nimmt es weg. Gilt für die Super Cub und die Venom.
   - en: The **plane** now flies like in a **flight simulator**: <kbd>↓</kbd> pulls the nose up, <kbd>↑</kbd> pushes it down, <kbd>Space</kbd> opens the throttle, <kbd>Alt</kbd> takes it back. For the Super Cub and the Venom.
 
+### Fixed
+
+- `2026-12-16 16:42` In der **Future**-Tour folgt der gelbe Pfeil jetzt der **Strasse** zur nächsten Station, statt quer über die Felder zu zeigen.
+  - en: In the **Future** tour the yellow arrow now follows the **road** to the next station instead of pointing straight across the fields.
+
 ### Added
 
 - `2026-12-15 21:01` Neue **FAQ-Seite** unter rhyflitzer.ch/faq/ mit Antworten für Spielende, Presse und Schulen, auch im Info-Dialog verlinkt.
