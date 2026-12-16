@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTerrain } from '../hochrhein-terrain.js';
+import { patchH } from '../world.js';
+import { mulberry32 } from '../delivery.js';
 
 // a 4 x 4 sdf of 8 m samples, so terrainGrid lays 2 x 2 cells of 16 m over it (x and z from 0 to 32)
 // no `data`: createTerrain hands the sdf to terrainGrid, which reads only its extent
@@ -76,4 +78,52 @@ test('createTerrain: the hand-traced hills are flat at the river', () => {
   const hills = (riverDist) => measured({ real: null, hasLayout: false, riverDist }).baseH(...HILL);
   assert.ok(hills(() => 1e9) > 100);
   assert.equal(hills(() => -10), 0);
+});
+
+// #2186: terrainH's body before the cell-number index -- kept here only as the equality test's reference, reading
+// the same cutCells/fitCells/cutFlips registries by the string key it builds itself
+function referenceTerrainH(t, x, z) {
+  const G = t.grid, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
+  if ((t.cutCells.size || t.fitCells.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
+    const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = t.cutCells.get(key);
+    if (p) return patchH(p, t.CUT_N, fx - i, fz - j, t.cutFlips.get(key));
+    const q = t.fitCells.get(key); if (q) return patchH(q, t.FIT_N, fx - i, fz - j);
+  }
+  return t.meshH(x, z);
+}
+
+test('createTerrain: cutCells and fitCells are still plain Maps to the outside (instanceof, has, keys, iteration)', () => {
+  const t = measured();
+  t.cutCells.set('0,0', filled(t.CUT_N, 5));
+  t.fitCells.set('1,0', filled(t.FIT_N, 7));
+  assert.ok(t.cutCells instanceof Map);
+  assert.ok(t.fitCells instanceof Map);
+  assert.equal(t.cutCells.has('0,0'), true);
+  assert.deepEqual([...t.cutCells.keys()], ['0,0']);
+  assert.deepEqual([...t.cutCells].map(([k]) => k), ['0,0']);
+  t.cutCells.delete('0,0');
+  assert.equal(t.cutCells.size, 0);
+  assert.equal(t.terrainH(3, 3), t.meshH(3, 3));
+});
+
+test('createTerrain: terrainH matches its pre-#2186 body bit-for-bit after random set/delete/clear on the patch registries', () => {
+  const rng = mulberry32(2186);
+  const t = measured();
+  const cells = ['0,0', '1,0', '0,1', '1,1'];
+  for (let step = 0; step < 60; step++) {
+    const key = cells[Math.floor(rng() * cells.length)];
+    const r = rng();
+    if (r < 0.35) t.cutCells.set(key, filled(t.CUT_N, rng() * 20 - 10));
+    else if (r < 0.45) t.cutCells.delete(key);
+    else if (r < 0.75) t.fitCells.set(key, filled(t.FIT_N, rng() * 20 - 10));
+    else if (r < 0.85) t.fitCells.delete(key);
+    else if (r < 0.9) t.fitCells.clear();
+    else if (rng() < 0.5 && t.cutCells.has(key)) t.cutFlips.set(key, new Uint8Array(t.CUT_N * t.CUT_N));
+    else t.cutFlips.delete(key);
+    for (let q = 0; q < 2000 / 60; q++) {
+      const x = (rng() - 0.5) * 100, z = (rng() - 0.5) * 100;   // the grid spans 0..32; this reaches cell borders and outside too
+      const got = t.terrainH(x, z), want = referenceTerrainH(t, x, z);
+      assert.ok(Object.is(got, want), `terrainH(${x}, ${z}) = ${got}, reference = ${want}`);
+    }
+  }
 });
