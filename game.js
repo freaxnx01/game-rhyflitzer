@@ -23,6 +23,7 @@ import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bod
 import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
 import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
+import { createRoleSeal, assertOpen } from './roleseal.js';   // #2150
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -1131,11 +1132,12 @@ const PRESENT = { group: new THREE.Group(), mesh: {} };
 // on, so the approach road is not drawn under a parcel that floats up to 0.3 m over the ground. Not PRESENT: that also hides in 1952.
 const partsCleared = {}; let CLEARED_COLLECT = false;
 const CLEARED = { group: new THREE.Group(), mesh: {} };
+const PART_LAYERS = [parts, partsModern, partsPast, partsFuture, partsPresent, partsCleared];   // #2150: the six part maps, for ROLE_SEAL
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); ((CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts)[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one
+function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts; assertOpen(layer[role], role); (layer[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -2616,6 +2618,51 @@ let PLAT = null;   // #413: { frame, base, walk } once the tower is built (OSM w
 // #1302: the four terrain colours come from world.js's pure groundColours(season), so winter swaps them all at once
 // #1677: module scope, so the runway strip's material can take the terrain colour where it lies; the world block below was its first reader
 const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(GC.mid), hi = col(GC.hi), floor = col(GC.floor), groundCol = (h, x, z) => { const t = sm(h / 90); const c = t < 0.5 ? lo.clone().lerp(mid, t * 2) : mid.clone().lerp(hi, (t - 0.5) * 2); return FOREST.inside(x, z) ? c.lerp(floor, 0.5) : c; };
+// #323: the merged roles exist twice, on the GPU and as typed arrays in the tab (~365 MB on the full world, plus
+// ~365 MB more in `parts`). After the first upload only `position` (and the index, see below) stays on the CPU: the
+// raycasts (beamPick, the test hooks) need it. three.js r170's Mesh.raycast also reads uv/normal when present, so rays
+// go through a position-only pick geometry that shares the same attribute and bounds.
+const CPU_GEO = { builtOther: 0 };
+function dropArray() { this.array = null; }
+function pickGeometry(g) {
+  const pick = new THREE.BufferGeometry(); pick.setAttribute('position', g.attributes.position);
+  // the index is the topology: without it Mesh.raycast reads `position` as a plain triangle stream (0-1-2, 3-4-5, ...),
+  // which is a different mesh wherever an indexed role shares vertices between triangles -- wrong hits, not an error
+  if (g.index) pick.setIndex(g.index);
+  g.computeBoundingSphere(); g.computeBoundingBox(); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
+  return pick;
+}
+function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
+function freeCpuCopy(m) {
+  const g = m.geometry; m.userData.pick = pickGeometry(g); if (!m.userData.noRay) m.raycast = raycastPositions;
+  for (const [name, a] of Object.entries(g.attributes)) if (name !== 'position') { CPU_GEO.builtOther += a.array.byteLength; a.onUpload(dropArray); }
+}
+// #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
+// normal/colour as normalized bytes in 4 components (Metal wants 4-byte strides). uv and position stay Float32.
+const GPU_VERTEX_BYTES = 28;   // position 12 + normal 4 + uv 8 + color 4
+function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); return g; }
+function compactAttribute(g, name, Type, scale, w) {
+  const a = g.attributes[name]; if (!a) return;
+  const n = a.itemSize; if (n !== 3 && n !== 4) return;
+  const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
+  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
+  g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
+}
+function gpuStats(g, corners) {
+  const formats = {}; let bytes = g.index ? g.index.array.byteLength : 0;
+  for (const [n, a] of Object.entries(g.attributes)) { formats[n] = a.array.constructor.name + '/' + a.itemSize; bytes += a.array.byteLength; }
+  return { verts: g.attributes.position.count, index: g.index ? g.index.count : 0, formats, bytes, flatBytes: corners * 44 };
+}
+function mergeRole(list) {
+  const corners = list.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count), 0), stored = list.reduce((s, g) => s + g.attributes.position.count, 0);
+  const indexed = list.some((g) => g.index) && stored * GPU_VERTEX_BYTES + corners * 4 < corners * GPU_VERTEX_BYTES;
+  const g = mergeGeometries(list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), false);
+  compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
+  g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
+  return g;
+}
+function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
+const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list); freeCpuCopy(m); return m; });   // #2150
 // ---------- build the world ----------
 {
   await loadStage('ground');
@@ -2705,6 +2752,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
   if (L) waterPolys();
   if (L && L.fields.length) fieldMeshes(L.fields, 'fields', FIELD_BANDS);
   if (L && L.eraFields && L.eraFields.length) { ERA_PAST = true; fieldMeshes(L.eraFields, 'eraFields'); ERA_PAST = false; }   // #530: the 1952 strips, shown only by Ctrl+Y
+  ROLE_SEAL.seal(PART_LAYERS, ['grass', 'meadow', 'water']);   // #2150: complete after the ground stage (130 MB of parts)
   await loadStage('roads', { roads: L ? ROADS.length : 0 });
   // roads
   const ROAD_SURF = new Map();
@@ -3050,6 +3098,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
     const posts = rampPosts(RAMP, 6); for (const p of posts) box(0.3, Math.max(0.2, p.top - 0.1), 0.3, p.x, terrainH(p.x, p.z), p.z, 0, dark, 'wood', [1, 1], 0);
     for (const p of posts.filter((_, k) => k % 2 === 0)) box(0.25, 0.25, z1 - z0 - 0.6, p.x, deckY(p.x, (z0 + z1) / 2) - 0.35, (z0 + z1) / 2, 0, dark, 'wood', [1, 1], 0);   // cross beams
     window.__mm.counts.ramp = 1; window.__mm.counts.rampPosts = posts.length; }
+  ROLE_SEAL.seal(PART_LAYERS, ['roadOsm', 'rail', 'retaining', 'motorway']);   // #2150: complete after the bridges
   await loadStage('houses', { houses: L ? L.buildings.length : 0 });
   if (!L) { // hand-traced buildings and landmarks; the OSM world places its own below
   for (const [px, py, rot, name] of [[447, 945, -0.14, 'Bahnhof Stein-Säckingen'], [1690, 770, -0.1, 'Bahnhof Sisseln']]) { const [x, z] = W(px, py); stationAt(x, z, rot, name); }
@@ -3105,6 +3154,7 @@ const GC = snowGround(groundColours(SEASON), SNOW), lo = col(GC.lo), mid = col(G
     for (const s of Object.values(lm)) { const m = !!s.modern; if (s.kind === 'baustelle') baustelleSign(s.x, s.z, s.rot, m); else if (s.kind === 'fahrverbot') fahrverbotSign(s.x, s.z, s.rot, m); }   // #42, #1150: the Südspange's site signs go with the road into the time layer
     futureBuild(tourFor(REGION));   // #582: the finished Südspange and the imagined Bachem halls, all hidden until setFuture(true)
   }
+  ROLE_SEAL.seal(PART_LAYERS);   // #2150: nothing pushes a role after the props stage
   await loadStage('trees');
   // trees along both banks and scattered
   // #127: only the Hochrhein world has the Sisseln forest box, so another region's trees come from the height alone
@@ -3403,56 +3453,12 @@ function stepOstriches(dt) {
   OST.steps++;
 }
 if (OST.on) buildPaddock();
-// #323: the merged roles exist twice, on the GPU and as typed arrays in the tab (~365 MB on the full world, plus
-// ~365 MB more in `parts`). After the first upload only `position` (and the index, see below) stays on the CPU: the
-// raycasts (beamPick, the test hooks) need it. three.js r170's Mesh.raycast also reads uv/normal when present, so rays
-// go through a position-only pick geometry that shares the same attribute and bounds.
-const CPU_GEO = { builtOther: 0 };
-function dropArray() { this.array = null; }
-function pickGeometry(g) {
-  const pick = new THREE.BufferGeometry(); pick.setAttribute('position', g.attributes.position);
-  // the index is the topology: without it Mesh.raycast reads `position` as a plain triangle stream (0-1-2, 3-4-5, ...),
-  // which is a different mesh wherever an indexed role shares vertices between triangles -- wrong hits, not an error
-  if (g.index) pick.setIndex(g.index);
-  g.computeBoundingSphere(); g.computeBoundingBox(); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
-  return pick;
-}
-function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
-function freeCpuCopy(m) {
-  const g = m.geometry; m.userData.pick = pickGeometry(g); if (!m.userData.noRay) m.raycast = raycastPositions;
-  for (const [name, a] of Object.entries(g.attributes)) if (name !== 'position') { CPU_GEO.builtOther += a.array.byteLength; a.onUpload(dropArray); }
-}
-// #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
-// normal/colour as normalized bytes in 4 components (Metal wants 4-byte strides). uv and position stay Float32.
-const GPU_VERTEX_BYTES = 28;   // position 12 + normal 4 + uv 8 + color 4
-function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1)); return g; }
-function compactAttribute(g, name, Type, scale, w) {
-  const a = g.attributes[name]; if (!a) return;
-  const n = a.itemSize; if (n !== 3 && n !== 4) return;
-  const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
-  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
-  g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
-}
-function gpuStats(g, corners) {
-  const formats = {}; let bytes = g.index ? g.index.array.byteLength : 0;
-  for (const [n, a] of Object.entries(g.attributes)) { formats[n] = a.array.constructor.name + '/' + a.itemSize; bytes += a.array.byteLength; }
-  return { verts: g.attributes.position.count, index: g.index ? g.index.count : 0, formats, bytes, flatBytes: corners * 44 };
-}
-function mergeRole(list) {
-  const corners = list.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count), 0), stored = list.reduce((s, g) => s + g.attributes.position.count, 0);
-  const indexed = list.some((g) => g.index) && stored * GPU_VERTEX_BYTES + corners * 4 < corners * GPU_VERTEX_BYTES;
-  const g = mergeGeometries(list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), false);
-  compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
-  g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
-  return g;
-}
-function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
-for (const role in parts) { const m = roleMesh(role, parts[role]); scene.add(m); MESH[role] = m; freeCpuCopy(m); delete parts[role]; }
-for (const role in partsModern) { const m = roleMesh(role, partsModern[role]); ERA.group.add(m); ERA.mesh[role] = m; freeCpuCopy(m); delete partsModern[role]; }   // #530: the post-1952 buildings, one mesh per role in their own group
-for (const role in partsPast) { const m = roleMesh(role, partsPast[role]); ERA.past.add(m); ERA.pastMesh[role] = m; freeCpuCopy(m); delete partsPast[role]; }   // #530: what exists only in 1952
-for (const role in partsFuture) { const m = roleMesh(role, partsFuture[role]); FUTURE.group.add(m); FUTURE.mesh[role] = m; freeCpuCopy(m); delete partsFuture[role]; }   // #582: what exists only in the future state
-for (const role in partsPresent) { const m = roleMesh(role, partsPresent[role]); PRESENT.group.add(m); PRESENT.mesh[role] = m; freeCpuCopy(m); delete partsPresent[role]; }   // #1754: what a planned crossing clears -- shown exactly while both time layers are off
-for (const role in partsCleared) { const m = roleMesh(role, partsCleared[role]); CLEARED.group.add(m); CLEARED.mesh[role] = m; freeCpuCopy(m); delete partsCleared[role]; }   // #2111: the field pieces a planned crossing's band covers -- shown until the future is on
+for (const role in parts) { const m = ROLE_SEAL.take(parts, role); scene.add(m); MESH[role] = m; }
+for (const role in partsModern) { const m = ROLE_SEAL.take(partsModern, role); ERA.group.add(m); ERA.mesh[role] = m; }   // #530: the post-1952 buildings, one mesh per role in their own group
+for (const role in partsPast) { const m = ROLE_SEAL.take(partsPast, role); ERA.past.add(m); ERA.pastMesh[role] = m; }   // #530: what exists only in 1952
+for (const role in partsFuture) { const m = ROLE_SEAL.take(partsFuture, role); FUTURE.group.add(m); FUTURE.mesh[role] = m; }   // #582: what exists only in the future state
+for (const role in partsPresent) { const m = ROLE_SEAL.take(partsPresent, role); PRESENT.group.add(m); PRESENT.mesh[role] = m; }   // #1754: what a planned crossing clears -- shown exactly while both time layers are off
+for (const role in partsCleared) { const m = ROLE_SEAL.take(partsCleared, role); CLEARED.group.add(m); CLEARED.mesh[role] = m; }   // #2111: the field pieces a planned crossing's band covers -- shown until the future is on
 ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group, PRESENT.group, CLEARED.group);
 const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : []), ...(PRESENT.group.visible ? Object.values(PRESENT.mesh) : []), ...(CLEARED.group.visible ? Object.values(CLEARED.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
