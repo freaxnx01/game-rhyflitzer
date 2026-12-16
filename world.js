@@ -90,16 +90,18 @@ export function motorwayLabelSpots(roads, spacing = 1500) {
 export function polylineLength(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; }
 // #319: a polyline without consecutive repeated points; a zero-length step has no direction, and a ribbon built on one gets NaN vertices
 export function dropRepeats(pts) { return pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]); }
+// #2186: a scalar loop (no per-segment { d, t, i } allocation) and a squared-distance pre-check (no hypot) until a
+// segment can actually beat the best so far -- bit-identical to the old per-segment-object body (tests/world-nearest.test.mjs)
 export function nearestOnPolyline(pts, x, z) {
-  let best = { d: Infinity, t: 0, i: 0 }, acc = 0;
+  let bd = Infinity, bt = 0, bi = 0, acc = 0, lim = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+    const a = pts[i], b = pts[i + 1], ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
     const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
-    const d = Math.hypot(x - ax - dx * u, z - az - dz * u);
-    if (d < best.d) best = { d, t: acc + u * L, i };
+    const ex = x - ax - dx * u, ez = z - az - dz * u;
+    if (ex * ex + ez * ez <= lim) { const d = Math.hypot(ex, ez); if (d < bd) { bd = d; bt = acc + u * L; bi = i; lim = bd * bd * (1 + 1e-9); } }
     acc += L;
   }
-  return best;
+  return { d: bd, t: bt, i: bi };
 }
 export function offsetPolyline(pts, d) {   // d: metres, or (#1231) d(arc length, vertex, its unit normal)
   const n = pts.length, out = []; let s = 0;
