@@ -261,7 +261,7 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 /* #1969: one Time travel item -- a small label over the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
 #timegroup{display:flex;flex-direction:column;align-self:flex-end;gap:4px}#timegroup[hidden]{display:none}
 #timelbl{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap}.bar .row:not(.secondary) #timegroup .btn{min-width:85px;flex:1;padding:0 10px}
+.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173: the pair shrinks to its text, the label centres over it, and both buttons clear the bar baseline */
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
