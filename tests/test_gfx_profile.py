@@ -49,7 +49,9 @@ def test_query_light_and_full(server):
 def test_flag_left_loads_light_with_hint(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        page.evaluate("() => localStorage.setItem('mm.worldLoading', '1')")
+        # #2161: the flag's value is this tab's own token (sessionStorage mm.gfxTab), not a plain '1' -- writing the
+        # tab's own token back simulates *this* tab's previous load never clearing it, same as a real crash would
+        page.evaluate("() => localStorage.setItem('mm.worldLoading', sessionStorage.getItem('mm.gfxTab'))")
         page.reload()
         page.wait_for_function(READY, timeout=T)
         state = page.evaluate("() => ({ gfx: window.__mm.gfx(), stored: localStorage.getItem('mm.gfx'), toast: document.getElementById('toast').textContent })")

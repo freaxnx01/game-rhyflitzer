@@ -241,11 +241,16 @@ const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getIt
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
 // #2146 part B: the graphics profile, picked before anything is built -- the crash-loop guard's flag must be written
 // before the build starts, so a kill mid-build is still found on the next load
+const GFX_TAB_KEY = 'mm.gfxTab';   // #2161: this tab's own token, so the loading flag below can tell "this tab never cleared it" from "another tab is mid-load"
 const GFX = (() => {
   const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: ls(GFX_STORE.loading) === '1', ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
+  // sessionStorage is per-tab and outlives a same-tab reload, so a genuine crash-and-reload in this tab keeps the
+  // same token (and is still caught below) while a second tab open at the same time gets its own token and never
+  // mistakes the first tab's in-progress load for a crash of its own (#2161)
+  const tabToken = (() => { try { let t = sessionStorage.getItem(GFX_TAB_KEY); if (!t) { t = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(GFX_TAB_KEY, t); } return t; } catch (e) { return null; } })();
+  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: tabToken !== null && ls(GFX_STORE.loading) === tabToken, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
   if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
-  try { localStorage.setItem(GFX_STORE.loading, '1'); } catch (e) { }
+  try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { }
   return { ...pick, ...profileSettings(pick.profile), armed: true };
 })();
 await loadStage('map');
@@ -7597,7 +7602,7 @@ $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSett
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
 $('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } renderSettings(); };   // #2146
-$('setgfxreload').onclick = () => location.reload();
+$('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 // #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
 // over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
 function gfxChoice() { let v = null; try { v = localStorage.getItem(GFX_STORE.choice); } catch (e) { } return v === 'light' || v === 'full' ? v : null; }
