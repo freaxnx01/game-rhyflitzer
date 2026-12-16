@@ -3,6 +3,7 @@
 // (pipeline/world_bus.py); the bus pulls in to 0.3 m short of it (postauto.js busOffset).
 import { BUS } from './bus.js';
 import { rightOf } from './route.js';
+import { makeGrid, gridAdd, gridQuery } from './world.js';
 
 // #795: the Haltestellentafel is printed on both sides. Local +z points away from the road, so the road face is
 // turned by PI; both are single-sided, a DoubleSide plane shows its back mirrored. z is behind the frame at -0.05.
@@ -45,10 +46,43 @@ function segDist(x, z, a, b) {
   return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
 }
 
-export function roadEdgeDist(x, z, roads) {
+function linearRoadEdgeDist(x, z, roads) {
   let m = Infinity;
   for (const r of roads) { const p = r.pts; for (let i = 0; i < p.length - 1; i++) { const d = segDist(x, z, p[i], p[i + 1]) - r.w / 2; if (d < m) m = d; } }
   return m;
+}
+
+// #2190: a spatial grid over every road segment, so a bus-stop placement query only visits nearby segments
+// instead of scanning all 13.6 k of them; one index per roads array, rebuilt if the array grows (buildBusStops
+// never mutates ROADS or a road's .pts/.w in place after it is built -- see #2190 PR for the grep that confirms it)
+const REACH = 32;
+const INDEX = new WeakMap();
+function roadIndex(roads) {
+  const cached = INDEX.get(roads);
+  if (cached && cached.len === roads.length) return cached;
+  const grid = makeGrid(32);
+  let maxHalf = 0;
+  for (const r of roads) {
+    const hw = r.w / 2;
+    maxHalf = Math.max(maxHalf, hw);
+    const p = r.pts;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1], ax = a[0], az = a[1], bx = b[0], bz = b[1];
+      gridAdd(grid, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { a, b, hw });
+    }
+  }
+  const entry = { len: roads.length, grid, maxHalf };
+  INDEX.set(roads, entry);
+  return entry;
+}
+
+export function roadEdgeDist(x, z, roads) {
+  if (!roads.length) return Infinity;
+  const idx = roadIndex(roads);
+  let m = Infinity;
+  for (const s of gridQuery(idx.grid, x, z, REACH + 1)) { const d = segDist(x, z, s.a, s.b) - s.hw; if (d < m) m = d; }
+  if (m <= REACH - idx.maxHalf) return m;
+  return linearRoadEdgeDist(x, z, roads);
 }
 
 function shelterCorners(cx, cz, u, n, cfg) {
