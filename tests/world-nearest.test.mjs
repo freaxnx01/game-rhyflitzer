@@ -3,7 +3,7 @@
 // old body, pasted here as `reference`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nearestOnPolyline } from '../world.js';
+import { nearestOnPolyline, polylineBox, outsideBox } from '../world.js';
 import { mulberry32 } from '../delivery.js';
 
 // the body nearestOnPolyline had before #2186 -- kept here only as the equality test's reference
@@ -52,4 +52,29 @@ test('nearestOnPolyline: matches the pre-#2186 body bit-for-bit over randomised 
 
 test('nearestOnPolyline: an empty polyline is the identity best (d Infinity, t 0, i 0)', () => {
   assert.deepEqual(nearestOnPolyline([], 3, 4), { d: Infinity, t: 0, i: 0 });
+});
+
+// #2186: underLiftedDeck/onBank/inGuardBleed/presents.js's underDeck reject almost every query by box before the
+// nearest-point search; the box must never reject a point the search would have accepted.
+test('polylineBox/outsideBox: a point the box calls outside never has d <= reach', () => {
+  const rng = mulberry32(917);
+  for (let p = 0; p < 500; p++) {
+    const pts = randomPolyline(rng, 2 + Math.floor(rng() * 20));
+    if (pts.length < 2) continue;
+    const reach = rng() * 50;
+    const box = polylineBox(pts, reach);
+    for (let q = 0; q < 20; q++) {
+      const x = (rng() - 0.5) * 4000, z = (rng() - 0.5) * 4000;
+      if (outsideBox(box, x, z)) assert.ok(nearestOnPolyline(pts, x, z).d > reach, `box said outside but d <= reach at ${x},${z}`);
+    }
+  }
+});
+
+test('polylineBox/outsideBox: a vertex, and a point exactly reach away from one, are never outside', () => {
+  const pts = [[0, 0], [10, 0], [10, 10]], reach = 5;
+  const box = polylineBox(pts, reach);
+  assert.equal(outsideBox(box, 0, 0), false);
+  assert.equal(outsideBox(box, 10, 10), false);
+  assert.equal(outsideBox(box, 0, reach), false);
+  assert.equal(outsideBox(box, -reach, 0), false);
 });

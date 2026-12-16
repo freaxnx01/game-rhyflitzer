@@ -103,6 +103,15 @@ export function nearestOnPolyline(pts, x, z) {
   }
   return { d: bd, t: bt, i: bi };
 }
+// #2186: the axis-aligned box `reach` m past a polyline's extent -- a point outsideBox of it is farther than reach
+// from every point on the polyline, so a query need not run nearestOnPolyline at all (underLiftedDeck, onBank,
+// inGuardBleed, presents.js's underDeck)
+export function polylineBox(pts, reach) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [x0 - reach - 1e-6, z0 - reach - 1e-6, x1 + reach + 1e-6, z1 + reach + 1e-6];
+}
+export function outsideBox(b, x, z) { return x < b[0] || x > b[2] || z < b[1] || z > b[3]; }
 export function offsetPolyline(pts, d) {   // d: metres, or (#1231) d(arc length, vertex, its unit normal)
   const n = pts.length, out = []; let s = 0;
   const nrm = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
