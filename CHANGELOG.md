@@ -32,6 +32,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-16 21:10` Das Spiel **lädt schneller**: die **Postauto-Haltestellen** suchen die nächste Strasse nur noch in der Nähe statt in der ganzen Karte, das spart etwa 1-2 Sekunden beim Start.
+  - en: The game **loads faster**: the **Postauto stops** look for the nearest road only nearby instead of across the whole map, saving about 1-2 seconds at start.
 - `2026-12-16 19:12` Die Welt **lädt schneller**: rund 14 Sekunden weniger bis zum Losfahren (voll 58 → 44 s, leicht 46 → 37 s auf dem Testrechner), auf schwachen Geräten entsprechend mehr. Die Welt sieht exakt gleich aus.
   - en: The world **loads faster**: about 14 seconds less until you can drive (full 58 → 44 s, light 46 → 37 s on the test machine), more on slow devices. The world looks exactly the same.
 - `2026-12-16 16:31` Die Welt braucht beim **Laden** weniger **Speicher**: jeder Teil wird gleich zusammengefügt, sobald er fertig ist, statt alle am Schluss. Das hilft iPads, die beim Laden abstürzten.
