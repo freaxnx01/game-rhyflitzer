@@ -20,9 +20,10 @@ export const fbm = (x, z) => (vnoise(x, z) + 0.5 * vnoise(x * 2.1 + 7, z * 2.1 +
  * @param {boolean} deps.handFallback  this region is hand-traced, so the made-up hills are its ground
  * @param {function(number, number): number} deps.riverDist  m to the water edge, negative inside
  * @param {number} deps.scale          m per pixel of the hand-traced plan, for the made-up hills
+ * @param {number} [deps.fitN]         #2146: the fit lattice density per 16 m cell, 2 in the light graphics profile
  * @returns {object} the grid, the patch registries the world build fills, and the heights
  */
-export function createTerrain({ sdf, real, hasLayout, handFallback, riverDist, scale }) {
+export function createTerrain({ sdf, real, hasLayout, handFallback, riverDist, scale, fitN = 4 }) {
   function realH(x, z) { const { hdr, data } = real; const fx = (x - hdr.x0) / hdr.step, fz = (z - hdr.z0) / hdr.step; const i = clamp(Math.floor(fx), 0, hdr.w - 2), j = clamp(Math.floor(fz), 0, hdr.h - 2); const tx = clamp(fx - i, 0, 1), tz = clamp(fz - j, 0, 1); const a = data[j * hdr.w + i], b = data[j * hdr.w + i + 1], c = data[(j + 1) * hdr.w + i], d = data[(j + 1) * hdr.w + i + 1]; return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz; }
   // The ground is drawn as a grid mesh (16 m cells); terrainH returns exactly that mesh surface, so the car, roads, fields and
   // buildings sit on what is drawn. baseH is the underlying height model, sampled only at the grid vertices.
@@ -39,7 +40,7 @@ export function createTerrain({ sdf, real, hasLayout, handFallback, riverDist, s
   // terrainH returns the patch surface there, with the mesh's own triangle split, so everything sits on what is drawn.
   const CUT_N = 16, CUT_CELLS = new Map(), CUT_BASE = new Map(), CUT_FLIPS = new Map();
   // #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
-  const FIT_N = 4, FIT_CELLS = new Map();
+  const FIT_N = fitN, FIT_CELLS = new Map();
   function terrainH(x, z) {
     const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
     if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {

@@ -1,0 +1,25 @@
+// gfxprofile.js (#2146): the light/full graphics profile -- a query override, a crash-loop guard, a stored choice
+// or an iOS / low-memory default, in that order. No DOM, so node --test imports it.
+import { isIos } from './iosinstall.js';
+
+export const GFX_STORE = Object.freeze({ choice: 'mm.gfx', loading: 'mm.worldLoading' });
+
+const PROFILES = Object.freeze({
+  light: Object.freeze({ fitN: 2, fieldRefine: false, shadowMap: 1024, pixelRatio: 1 }),
+  full: Object.freeze({ fitN: 4, fieldRefine: true, shadowMap: 2048, pixelRatio: null }),
+});
+
+export function profileSettings(profile) {
+  return { ...PROFILES[profile] };
+}
+
+// query wins over everything (a fixed profile for tests and measurements); then the crash-loop guard; then a
+// stored choice; then the iOS / low-memory default; otherwise full
+export function pickProfile({ query, stored, loadingLeft, ua, platform, maxTouchPoints, deviceMemory }) {
+  const fromQuery = /[?&]gfx=(light|full)\b/.exec(query || '');
+  if (fromQuery) return { profile: fromQuery[1], reason: 'query' };
+  if (loadingLeft) return { profile: 'light', reason: 'crash' };
+  if (stored === 'light' || stored === 'full') return { profile: stored, reason: 'choice' };
+  if (isIos({ ua, platform, maxTouchPoints }) || deviceMemory < 4) return { profile: 'light', reason: 'device' };
+  return { profile: 'full', reason: 'default' };
+}

@@ -84,6 +84,13 @@ export function memLine(mem) {
   return [`mem ${mb(mem.usedJSHeapSize)} / ${mb(mem.jsHeapSizeLimit)} MB`];
 }
 
+// #2146: the active graphics profile, its reason, the device's RAM (null where the browser does not report one, e.g.
+// Safari) and the render pixel ratio
+export function gfxLine(profile, reason, deviceMemory, pixelRatio) {
+  const ram = typeof deviceMemory === 'number' ? `≈ ${deviceMemory} GB` : 'unknown';
+  return `gfx: ${profile} (${reason}) · RAM ${ram} · px ${pixelRatio}`;
+}
+
 // #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
 const ratio = r => String(+r.toFixed(2));
 export function screenLine(width, height, dpr, renderRatio) { return `screen ${width} × ${height} · ratio ${ratio(dpr)} · render ${ratio(renderRatio)}`; }
@@ -112,7 +119,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;

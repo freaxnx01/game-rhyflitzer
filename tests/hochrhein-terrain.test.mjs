@@ -58,6 +58,15 @@ test('createTerrain: terrainH outside the grid is baseH', () => {
   assert.equal(terrain.terrainH(-100, -100), terrain.baseH(-100, -100));
 });
 
+// #2146: the light graphics profile halves the fit lattice density (FIT_N 4 -> 2)
+test('createTerrain: FIT_N defaults to 4', () => {
+  assert.equal(measured().FIT_N, 4);
+});
+
+test('createTerrain: FIT_N follows the fitN option', () => {
+  assert.equal(measured({ fitN: 2 }).FIT_N, 2);
+});
+
 test('createTerrain: baseH is flat in a laid-out region without measured terrain unless it is hand-traced', () => {
   assert.equal(measured({ real: null }).baseH(...HILL), 0);
   assert.ok(measured({ real: null, handFallback: true }).baseH(...HILL) > 100);

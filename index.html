@@ -1077,6 +1077,12 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="sethintsreset" class="btn small" type="button" data-i18n="setHintsReset">Reset seen hints</button>
         <p class="st-cap" data-i18n="setHintsCap">short tips while you drive, each one only once</p>
         <p id="sethintsresetcap" class="st-cap"></p></div>
+      <!-- #2146: a light graphics profile for tablets and older devices, picked by pickProfile (gfxprofile.js) --
+           a query override, the crash-loop guard, this stored choice, or an iOS / low-memory default -->
+      <div class="st-row"><span class="st-label" id="setgfxlabel" data-i18n="setGfx">Graphics</span>
+        <select id="setgfx" class="btn small" aria-labelledby="setgfxlabel"></select>
+        <button id="setgfxreload" class="btn small" type="button" data-i18n="setGfxReload" hidden>Reload now</button>
+        <p id="setgfxcap" class="st-cap"></p></div>
     </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>
