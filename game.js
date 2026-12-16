@@ -224,6 +224,7 @@ applyStaticStrings();
 const LOAD_NUM = new Intl.NumberFormat(numberLocale(window.GG_LANG, navigator.language)), LOAD_LOG = { stage: null, t: performance.now() };
 const LOAD_COUNTS = {};   // #695: the formatted counts each stage showed, for About
 async function loadStage(stage, counts = {}) {
+  if (window.__loadStageHook) await window.__loadStageHook(stage);   // #2150: tools/load_peak.py reads the heap here
   logStageDone();
   console.info(`Building the world: starting the ${stage} stage.`);
   const { step, of, fraction } = loadProgress(stage), shown = Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, n ? LOAD_NUM.format(n) : '']));
