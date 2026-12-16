@@ -97,6 +97,7 @@ import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, co
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
+import { pickProfile, profileSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
 import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
@@ -238,6 +239,15 @@ function endLoading() { logStageDone(); console.info(`Building the world: done a
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
+// #2146 part B: the graphics profile, picked before anything is built -- the crash-loop guard's flag must be written
+// before the build starts, so a kill mid-build is still found on the next load
+const GFX = (() => {
+  const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: ls(GFX_STORE.loading) === '1', ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
+  if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
+  try { localStorage.setItem(GFX_STORE.loading, '1'); } catch (e) { }
+  return { ...pick, ...profileSettings(pick.profile), armed: true };
+})();
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -547,7 +557,7 @@ const HW = createHochrheinWorld(HDATA, {
   eraOn: () => ERA.on, futureOn: () => FUTURE.on, futureDecks: () => FUTURE.decks,
   pontoonDecks: () => [...PONTOON.decks.values()].map((e) => e.deck),
   hideout: () => HIDE, ramp: () => RAMP, handRiver: () => RIVER, handBridges: () => BRIDGES, scale: S,
-});
+}, { fitN: GFX.fitN });
 const WV = HW.view;
 /* The names the world build below uses, part by part: the height model (#1807), the surfaces drawn over it (#1808),
    the water (#1809), the decks (#1810), the roads and the surface colliders (#1812) and the ground over all of them
@@ -1197,7 +1207,7 @@ function fieldMeshes(list, countsKey, bands = []) {   // #530: today's strips an
     let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
     if (DEPOT_ON) ({ pts, tris } = cutRect(pts, tris, growRect(depotSlabRect(), DEPOT_FIELD_GAP)));   // #1409: keep off the depot's slab
     if (!tris.length) return;
-    ({ pts, tris } = refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP));   // #1943: follow the ground
+    if (GFX.fieldRefine) ({ pts, tris } = refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP));   // #1943: follow the ground; #2146: skipped in the light profile
     const h = pts.map(([x, z]) => terrainH(x, z) + FIELD_LIFT), up = meshLift(pts, tris, h, ([x, z]) => terrainH(x, z));
     let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
@@ -3202,7 +3212,7 @@ function ambient(skyColour, groundColour, intensity, probeWeight) {
   hemi.intensity = split.hemi; probe.intensity = split.probe;
 }
 const sun = new THREE.DirectionalLight(0xfff2d8, 0.8); sun.position.set(-300, 400, -200); scene.add(sun); scene.add(sun.target);
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -180; sun.shadow.camera.right = 180; sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180; sun.shadow.camera.near = 50; sun.shadow.camera.far = 1200; sun.shadow.bias = -0.0005;
+sun.shadow.mapSize.set(GFX.shadowMap, GFX.shadowMap); sun.shadow.camera.left = -180; sun.shadow.camera.right = 180; sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180; sun.shadow.camera.near = 50; sun.shadow.camera.far = 1200; sun.shadow.bias = -0.0005;
 // #163: the direction the light comes from. camTail keeps sun.position a fixed offset from the car, so the direction is the
 // difference to its target, not the position itself -- the same vector three.js builds the shadow camera from.
 const sunDir = () => ({ x: sun.position.x - sun.target.position.x, y: sun.position.y - sun.target.position.y, z: sun.position.z - sun.target.position.z });
@@ -4108,7 +4118,7 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
