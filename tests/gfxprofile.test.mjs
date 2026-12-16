@@ -1,0 +1,20 @@
+// #2146: the light/full graphics profile rules -- a query override, a crash-loop guard, a stored choice, or an
+// iOS / low-memory default, in that order.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pickProfile, profileSettings, GFX_STORE } from '../gfxprofile.js';
+
+const DESK = { query: '', stored: null, loadingLeft: false, ua: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64', maxTouchPoints: 0, deviceMemory: 8 };
+const IPAD = { ...DESK, ua: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 5 };
+
+test('pickProfile_desktop_full', () => assert.deepEqual(pickProfile(DESK), { profile: 'full', reason: 'default' }));
+test('pickProfile_query_winsOverAll', () => assert.deepEqual(pickProfile({ ...IPAD, loadingLeft: true, query: '?gfx=full' }), { profile: 'full', reason: 'query' }));
+test('pickProfile_flagLeft_lightCrash', () => assert.deepEqual(pickProfile({ ...DESK, stored: 'full', loadingLeft: true }), { profile: 'light', reason: 'crash' }));
+test('pickProfile_stored_winsOverDevice', () => assert.deepEqual(pickProfile({ ...IPAD, stored: 'full' }), { profile: 'full', reason: 'choice' }));
+test('pickProfile_ipad_lightDevice', () => assert.deepEqual(pickProfile(IPAD), { profile: 'light', reason: 'device' }));
+test('pickProfile_lowMemory_lightDevice', () => assert.deepEqual(pickProfile({ ...DESK, deviceMemory: 2 }), { profile: 'light', reason: 'device' }));
+test('pickProfile_noDeviceMemory_full', () => assert.equal(pickProfile({ ...DESK, deviceMemory: undefined }).profile, 'full'));
+test('pickProfile_junkStored_ignored', () => assert.equal(pickProfile({ ...DESK, stored: 'ultra' }).reason, 'default'));
+test('profileSettings_light', () => assert.deepEqual(profileSettings('light'), { fitN: 2, fieldRefine: false, shadowMap: 1024, pixelRatio: 1 }));
+test('profileSettings_full', () => assert.deepEqual(profileSettings('full'), { fitN: 4, fieldRefine: true, shadowMap: 2048, pixelRatio: null }));
+test('GFX_STORE_keys', () => assert.deepEqual({ ...GFX_STORE }, { choice: 'mm.gfx', loading: 'mm.worldLoading' }));
