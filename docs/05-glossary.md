@@ -106,6 +106,8 @@ The project's own names (places, landmarks, game features, workflow) are in the 
 
 **Draco**: Google's compression for 3D meshes. A Draco-compressed GLB is several times smaller, so it downloads faster; in the browser a small decoder (WebAssembly) unpacks it. The game's landmark models (`assets/landmarks/*.glb`) use it; `game.js` loads the decoder with three.js' `DRACOLoader`, from the path the importmap resolves (`three/addons/libs/draco/gltf/`), so decoder and three.js version always match.
 
+**Upscaling / render scale**: drawing the 3D view at a lower resolution than the screen (e.g. 75 % of width and height, about 56 % of the pixels) and stretching it to full size, usually with a sharpening pass (AMD FidelityFX FSR 1 / CAS have WebGL ports). The GPU shades far fewer pixels, so the frame rate rises on weak devices; the picture gets a little softer, most visibly on thin lines. The HUD stays sharp because it is HTML. **Dynamic resolution** adjusts the scale to the frame time. It saves almost no memory (only the smaller frame buffer), so it does not help against memory kills on tablets. Idea: #2157; the light graphics profile (#2146) sets the pixel ratio to 1, a related step.
+
 ## World and streaming
 
 **Tile / chunk**: a square piece of the world (e.g. 1 × 1 km) that is loaded and unloaded as a unit.
