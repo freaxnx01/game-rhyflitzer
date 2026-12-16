@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-16 15:29` In der **Super Cub** kippt ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> das Flugzeug ein wenig und die **Neigung bleibt**; die Gegenrichtung kippt zurück. Voll gehalten rollt es weiter.
+  - en: In the **Super Cub** a tap on <kbd>←</kbd> / <kbd>→</kbd> now **tilts** a little and the plane **stays** banked; the opposite key tilts it back. Holding at full bank still rolls.
+
 - `2026-12-16 11:40` **Leichte Grafik** für Tablets und ältere Geräte: iPads und Geräte mit wenig Speicher starten damit, und bricht das Laden ab, nimmt der nächste Start sie von selbst. Umstellen unter Einstellungen → **Grafik**.
   - en: **Light graphics** for tablets and older devices: iPads and low-memory devices start with it, and if loading breaks off, the next start switches to it by itself. Change it in Settings → **Graphics**.
 

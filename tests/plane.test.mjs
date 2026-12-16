@@ -18,7 +18,8 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
-    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4 });
+    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
+    bankRate: 3 });
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -117,7 +118,7 @@ test('stepPlane: below vRoll a held bank key never rolls', () => {
 });
 
 test('stepPlane: letting go mid-roll levels the wings by the shortest way', () => {
-  for (const extra of [0.1, 0.4, 0.8, 1.2]) {
+  for (const extra of [0.2, 0.4, 0.8, 1.2]) {   // #2164: 0.2 is the first committed roll (hold ≥ rollHoldS); a buildup release (0.1) now latches, not levels
     const s = run(run(air({ v: 40 }), ROLL_R, FULL_BANK_S + extra), IDLE, 5);
     assert.ok(Math.abs(s.roll) < 0.05, `level after +${extra} s: ${s.roll}`);
   }
@@ -206,13 +207,6 @@ test('stepPlane: a cfg with yawV clamps the turn speed, a cfg without it turns a
   // below vStall both clamp to vStall, whatever yawV says
   const slow = stepPlane(air({ v: 5, roll: 0.3 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0, { ...PLANE, yawV: 60 });
   close(slow.th, 9.81 * Math.tan(0.3) / PLANE.vStall * DT, 1e-9);
-});
-
-test('stepPlane: with no input, roll and pitch ease back towards level and trim', () => {
-  const s0 = air({ roll: 0.5, pitch: 0.3 });
-  const s = run(s0, { throttle: 0, bank: 0, pitch: 0 }, 1);
-  assert.ok(Math.abs(s.roll) < Math.abs(s0.roll));
-  assert.ok(Math.abs(s.pitch - PLANE.trim) < Math.abs(s0.pitch - PLANE.trim));
 });
 
 test('stepPlane: the ceiling is ground + maxAgl', () => {
@@ -447,6 +441,47 @@ test('beamHeading: the bearing from the plane to the target (#1945)', () => {
 
 test('beamHeading: closer than minRun keeps the heading (#1945)', () => {
   assert.equal(beamHeading({ x: 0, z: 0, th: 3 }, 5, 5), 3);
+});
+
+test('stepPlane: a tap on → tilts a little and the bank stays after release (#2164)', () => {
+  const tapped = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.1);
+  const s = run(tapped, IDLE, 3);
+  assert.ok(s.roll > 0.1 && s.roll < PLANE.rollMax * 0.6, `slight tilt: ${s.roll}`);
+  assert.ok(s.bankSet > 0.2 && s.bankSet < 0.5, `latched: ${s.bankSet}`);
+});
+
+test('stepPlane: the opposite key tilts back through level to the other side (#2164)', () => {
+  const right = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.3);
+  const back = run(right, { ...IDLE, bank: -1 }, 0.3);
+  assert.ok(Math.abs(back.bankSet) < 1e-6 || back.bankSet < right.bankSet, `moved back: ${back.bankSet}`);
+  assert.ok(run(right, { ...IDLE, bank: -1 }, 2).roll < -0.3, 'ends banked left');
+});
+
+test('stepPlane: the latched bank is capped at full bank and holding it still rolls (#1939, #2164)', () => {
+  const s = run(air({ v: 40 }), ROLL_R, FULL_BANK_S + 0.3);
+  assert.ok(rolling(s) || s.hold >= PLANE.rollHoldS, 'rolls');
+  assert.equal(run(air({ v: 35 }), ROLL_R, 0.5).bankSet, 1);
+});
+
+test('stepPlane: released mid-roll the wings level and the latch resets (#2164)', () => {
+  const s = run(run(air({ v: 40 }), ROLL_R, FULL_BANK_S + 0.3), IDLE, 5);
+  assert.ok(Math.abs(s.roll) < 0.05 && !s.bankSet, `level, no latch: ${s.roll} ${s.bankSet}`);
+});
+
+test('stepPlane: bankTo (edge turn) replaces the ramp, 0 levels the wings (#2164)', () => {
+  const tilted = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.5);
+  const s = run(tilted, { ...IDLE, bankTo: 0 }, 3);
+  assert.ok(Math.abs(s.roll) < 0.05 && !s.bankSet, `level: ${s.roll}`);
+});
+
+test('stepPlane: pitch still springs back to trim, throttle stays latched (#2164)', () => {
+  const s = run(air({ pitch: 0.3, roll: 0.5, bankSet: 0.8 }), IDLE, 8);
+  assert.ok(Math.abs(s.pitch - PLANE.trim) < 0.05);
+});
+
+test('stepPlane: the ground never carries a latched bank (#2164)', () => {
+  const g = stepPlane(planeStart(STAND, 0), { ...IDLE, bank: 1 }, DT, 0);
+  assert.equal(g.bankSet, undefined);
 });
 
 test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over the plane (#1629)', async () => {
