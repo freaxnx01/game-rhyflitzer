@@ -27,6 +27,7 @@ import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';  
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
+import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -544,7 +545,11 @@ function idb() { return new Promise((res, rej) => { const r = indexedDB.open('ma
 async function idbGet(k) { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } }
 async function idbSet(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); if (v === null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); return true; } catch (e) { return false; } }
 /* parseMMH tolerates a header without `sources` (#167 A11) because the HUD joins REAL.hdr.sources; a generated world's header may not carry it. */
-function parseMMH(buf) { const dv = new DataView(buf); if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'MMH1') throw new Error(tr('errNotMmh')); const n = dv.getUint32(4, true); const hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))); const data = new Float32Array(buf, 8 + n, hdr.w * hdr.h); if (!Array.isArray(hdr.sources)) hdr.sources = []; return { hdr, data }; }
+function parseMMH(buf) {
+  const u8 = new Uint8Array(buf);
+  if (isMmh2(u8)) return decodeMmh2(u8);
+  const dv = new DataView(buf); if (String.fromCharCode(...u8.subarray(0, 4)) !== 'MMH1') throw new Error(tr('errNotMmh')); const n = dv.getUint32(4, true); const hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))); const data = new Float32Array(buf, 8 + n, hdr.w * hdr.h); if (!Array.isArray(hdr.sources)) hdr.sources = []; return { hdr, data };
+}
 /* #1813: the region, its world file (an OSM world from the pipeline, a generated one, or none -- then the hand-traced
    layout) and the measured terrain all come out of hochrhein-load.js. parseMMH and idbGet stay here, the terrain
    upload buttons use them too; the loading screen's terrain stage runs between the two halves, as it did. */
