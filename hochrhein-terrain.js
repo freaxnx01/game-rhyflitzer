@@ -35,18 +35,29 @@ export function createTerrain({ sdf, real, hasLayout, handFallback, riverDist, s
     const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), u = fx - i, v = fz - j, W1 = G.nx + 1; const ha = G.h[j * W1 + i], hb = G.h[(j + 1) * W1 + i], hc = G.h[(j + 1) * W1 + i + 1], hd = G.h[j * W1 + i + 1];
     return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
   }
+  // #2186: terrainH's hottest read is "is there a patch at cell (i, j)?", 33.66 M times a load; a Map keyed on the
+  // string 'i,j' spent most of that building the string and hashing it. IndexedCells keeps a parallel array `at`
+  // (cell number i + j * (nx + 1) -> the patch or undefined), kept in step by set/delete/clear; every other Map
+  // operation (get/has/keys/size/iteration) is inherited unchanged, so outside code (game.js) needs no change.
+  class IndexedCells extends Map {
+    constructor(nx, nz) { super(); this.at = new Array((nx + 1) * (nz + 1)); this.nx1 = nx + 1; }
+    set(key, value) { const n = this.cellOf(key); if (n !== null) this.at[n] = value; return super.set(key, value); }
+    delete(key) { const n = this.cellOf(key); if (n !== null) this.at[n] = undefined; return super.delete(key); }
+    clear() { this.at.fill(undefined); return super.clear(); }
+    cellOf(key) { const c = key.indexOf(','); if (c < 0) return null; const i = +key.slice(0, c), j = +key.slice(c + 1); return j * this.nx1 + i; }
+  }
   // #76: 16 m cells under a road cut are replaced by a CUT_N x CUT_N patch (1 m cells, so a trough wall's step stays behind its
   // face) (key 'i,j' -> heights, row-major (CUT_N+1)^2);
   // terrainH returns the patch surface there, with the mesh's own triangle split, so everything sits on what is drawn.
-  const CUT_N = 16, CUT_CELLS = new Map(), CUT_BASE = new Map(), CUT_FLIPS = new Map();
+  const CUT_N = 16, CUT_CELLS = new IndexedCells(TGRID.nx, TGRID.nz), CUT_BASE = new Map(), CUT_FLIPS = new Map();
   // #1152: terrain fitted to the road profiles, FIT_N x FIT_N patches per 16 m cell (key 'i,j' -> heights, row-major (FIT_N+1)^2)
-  const FIT_N = fitN, FIT_CELLS = new Map();
+  const FIT_N = fitN, FIT_CELLS = new IndexedCells(TGRID.nx, TGRID.nz);
   function terrainH(x, z) {
     const G = TGRID, fx = (x - G.x0) / G.dx, fz = (z - G.z0) / G.dz;
     if ((CUT_CELLS.size || FIT_CELLS.size) && fx >= 0 && fz >= 0 && fx <= G.nx && fz <= G.nz) {
-      const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), key = i + ',' + j, p = CUT_CELLS.get(key);
-      if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(key));
-      const q = FIT_CELLS.get(key); if (q) return patchH(q, FIT_N, fx - i, fz - j);   // #1152: the fit beside a profiled road
+      const i = Math.min(Math.floor(fx), G.nx - 1), j = Math.min(Math.floor(fz), G.nz - 1), n = j * CUT_CELLS.nx1 + i, p = CUT_CELLS.at[n];
+      if (p) return patchH(p, CUT_N, fx - i, fz - j, CUT_FLIPS.get(i + ',' + j));
+      const q = FIT_CELLS.at[n]; if (q) return patchH(q, FIT_N, fx - i, fz - j);   // #1152: the fit beside a profiled road
     }
     return meshH(x, z);
   }
