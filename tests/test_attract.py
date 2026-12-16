@@ -8,9 +8,10 @@ READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worlds
 TOURING = "() => window.__mm.attract().on && window.__mm.attract().scene"
 
 
-def boot(p, server, query="", motion=None, viewport=(1280, 720)):
+def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False):
     """The game on the hand-traced layout (the world file and the terrain are 404ed, as the other page tests do),
-    so a run costs seconds instead of the full OSM build."""
+    so a run costs seconds instead of the full OSM build. full_world=True loads the real Hochrhein world: the 1952
+    and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US",
                         reduced_motion=motion)
@@ -18,8 +19,9 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720)):
     errors, logs = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: logs.append(m.text))
-    page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
-    page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
+    if not full_world:
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
     page.goto(f"{server}/index.html{query}")
     return b, page, errors, logs
 
@@ -30,10 +32,11 @@ def loaded(page):
 
 
 def go(page, scene_id):
-    """Forces one tour scene and waits until it plays."""
-    page.wait_for_function("() => window.__mm.attract().on", timeout=60000)
+    """Forces one tour scene and waits until it plays. Generous: on the full world the first 1952 scene waits for the
+    Ente's model and the layer switch behind the dip (about 40 s on the GPU browser)."""
+    page.wait_for_function("() => window.__mm.attract().on", timeout=120000)
     page.evaluate(f"() => window.__mm.attractGo({scene_id!r})")
-    page.wait_for_function(f"() => window.__mm.attract().scene === {scene_id!r} && window.__mm.attract().phase === 'play'", timeout=60000)
+    page.wait_for_function(f"() => window.__mm.attract().scene === {scene_id!r} && window.__mm.attract().phase === 'play'", timeout=180000)
 
 
 # ---------- the stills while the world is built ----------
@@ -131,7 +134,7 @@ def test_missing_gltf_skips_scene(server):
 @pytest.mark.parametrize("scene", ["cablecar-future", "duck-1952"])
 def test_mode_start_leaves_nothing_behind(server, scene):
     with sync_playwright() as p:
-        b, page, errors, _ = boot(p, server)
+        b, page, errors, _ = boot(p, server, full_world=True)
         loaded(page)
         go(page, scene)
         before = page.evaluate("() => ({ car: window.__mm.carsel().id, layer: window.__mm.attract().layer })")
@@ -163,7 +166,7 @@ def test_start_right_after_load(server):
 
 def test_subpanel_stops_and_restarts_tour(server):
     with sync_playwright() as p:
-        b, page, errors, _ = boot(p, server)
+        b, page, errors, _ = boot(p, server, full_world=True)
         loaded(page)
         go(page, "duck-1952")
         page.click("#carbtn")
