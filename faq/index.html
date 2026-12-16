@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhyflitzer – Häufige Fragen (FAQ)</title>
+<link rel="icon" href="../favicon.png" sizes="32x32" type="image/png">
+<!-- #2068: the static FAQ, one file for both languages. Each question exists twice: <section lang="de"> and
+     <section lang="en">, with the same ids in the same order (tests/test_faq_page.py compares the two lists).
+     The inline script picks the language like the game does (localStorage key gg-lang, else navigator.language)
+     and sets data-lang on <html>; the CSS below then hides the other section. Without JS both are shown, German
+     first, like presse/index.html. -->
+<style>
+body{margin:0;background:#1c1f26;color:#f5efe0;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-size:20px;line-height:1.4}
+main{max-width:840px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:40px;margin:0 0 4px}
+h2{margin-top:36px;border-bottom:2px solid #ffc61a;padding-bottom:4px}
+a{color:#ffc61a}
+nav.lang{display:flex;gap:14px;margin:10px 0 6px;font-size:17px;font-weight:700}
+nav.lang a{color:#8fd8e8;text-decoration:none}
+nav.lang a:hover{text-decoration:underline}
+details{border-bottom:1px solid #3a4150;padding:8px 0}
+details>summary{cursor:pointer;font-weight:700}
+details>summary:focus-visible{outline:2px solid #ffc61a}
+details>p{margin:8px 0 10px}
+html[data-lang=de] section[lang=en]{display:none}
+html[data-lang=en] section[lang=de]{display:none}
+</style>
+<script>
+(function () {
+  "use strict";
+  function setLang(lang) {
+    document.documentElement.dataset.lang = lang;
+    document.documentElement.lang = lang;
+    try { localStorage.setItem("gg-lang", lang); } catch (e) { /* a blocked store costs the choice, nothing else */ }
+  }
+  var stored = null;
+  try { stored = localStorage.getItem("gg-lang"); } catch (e) {}
+  var lang = stored === "de" || stored === "en"
+    ? stored
+    : ((navigator.language || "en")).toLowerCase().indexOf("de") === 0 ? "de" : "en";
+  setLang(lang);
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href="#de"],a[href="#en"]');
+    if (!a) return;
+    e.preventDefault();
+    setLang(a.getAttribute("href") === "#de" ? "de" : "en");
+  });
+})();
+</script>
+</head>
+<body>
+<main>
+<h1>Rhyflitzer – Häufige Fragen</h1>
+<p>Antworten für Spielende, Presse und Schulen.
+<span lang="en">Frequently asked questions, for players, press and schools.</span></p>
+<nav class="lang" aria-label="Sprache / Language"><a href="#de">DE</a><a href="#en">EN</a></nav>
+
+<section lang="de">
+<h2>Spielen</h2>
+<details id="playing-cost">
+<summary>Was kostet Rhyflitzer?</summary>
+<p>Nichts. Das Spiel ist gratis, braucht kein Konto und zeigt keine Werbung. Es ist ein privates, nicht-kommerzielles Projekt.</p>
+</details>
+<details id="playing-requirements">
+<summary>Was brauche ich, um zu spielen?</summary>
+<p>Einen aktuellen Browser (Chrome, Firefox, Edge oder Safari), der WebGL beherrscht; installiert wird nichts. Handys funktionieren auch, aber ein Gerät mit eigener Grafikkarte (GPU) spielt sich flüssiger.</p>
+</details>
+<details id="playing-stutter">
+<summary>Warum ruckelt das Spiel auf meinem Gerät?</summary>
+<p>Die ganze Welt wird im Browser berechnet, und das braucht Rechenzeit. Schliesse andere Tabs und Programme und gib dem Laden einen Moment; am glattesten läuft es auf Geräten mit eigener Grafikkarte (GPU). Ohne eine, etwa auf vielen älteren Handys, kann es ruckeln.</p>
+</details>
+<details id="playing-saved">
+<summary>Wird mein Fortschritt gespeichert?</summary>
+<p>Ja, im Browser auf diesem Gerät: gewähltes Auto und Lack, das gefundene Hideout, Bestzeiten, gefahrene Kilometer und Einstellungen. Ein Konto gibt es nicht, also beginnt alles von vorn, wenn Du die Website-Daten löschst oder einen anderen Browser benutzt.</p>
+</details>
+
+<h2>Welt</h2>
+<details id="world-data">
+<summary>Woher kommen die Daten der Welt?</summary>
+<p>Aus offenen Geodaten: Strassen, Wege und Gebäudeumrisse von © OpenStreetMap-Mitwirkende, Gelände und Gebäudehöhen von © swisstopo, das Gelände des deutschen Rheinufers vom LGL Baden-Württemberg, die Nutzungsflächen vom Kanton Aargau. Die vollständige Liste steht im Spiel im Info-Dialog (Tab «Datenquellen») und <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/docs/13-data-sources-by-country.md">im Repository</a>.</p>
+</details>
+<details id="world-house">
+<summary>Ist mein Haus dabei?</summary>
+<p>Die Gebäude stammen aus OpenStreetMap und swisstopo: Umriss und Höhe stimmen, das 3D-Modell ist aber generisch, kein Abbild des echten Hauses. Ob ein bestimmtes Haus dabei ist, siehst Du am einfachsten im Spiel, wenn Du zu seiner Adresse springst. Bauen kann man dort heute die Region Hochrhein (Sisseln, das Sisslerfeld, Stein und Bad Säckingen mit Umgebung) und Ehrendingen.</p>
+</details>
+<details id="world-report">
+<summary>Etwas stimmt nicht. Wie melde ich es?</summary>
+<p>Per Mail an <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a> oder als <a href="https://github.com/freaxnx01/game-rhyflitzer/issues/new">Issue auf GitHub</a>. Ein Screenshot mit Ortsangabe hilft beim Finden.</p>
+</details>
+<details id="world-places">
+<summary>Welche Orte gibt es, und kommen weitere?</summary>
+<p>Heute die Region Hochrhein mit Sisseln, dem Sisslerfeld, Stein und Bad Säckingen samt Umgebung, dazu Ehrendingen. Mit dem Region-Editor baust Du eigene Welten um einen frei gewählten Ausschnitt; weitere feste Orte sollen folgen.</p>
+</details>
+
+<h2>Projekt</h2>
+<details id="project-who">
+<summary>Wer steckt dahinter?</summary>
+<p>Andreas Imboden aus Sisseln, zusammen mit seiner Tochter; ein privates, nicht-kommerzielles Projekt aus dem Fricktal. Weitere Spiele unter <a href="https://freax.games">freax.games</a>.</p>
+</details>
+<details id="project-ai">
+<summary>Wie wurde das mit KI-Agenten gebaut?</summary>
+<p>Den Code schreiben KI-Agenten nach schriftlichen Regeln: <a href="https://github.com/freaxnx01/ai-instructions">ai-instructions</a> für die Grundsätze und <a href="https://github.com/freaxnx01/agent-workflow">agent-workflow</a> für den Ablauf. Jede Änderung geht durch automatische Tests; gespielt und abgenommen wird von Menschen. Genauer steht es im Spiel im Info-Dialog (Tab «So ist es gebaut»).</p>
+</details>
+<details id="project-opensource">
+<summary>Ist das Spiel quelloffen, und unter welcher Lizenz?</summary>
+<p>Ja, der <a href="https://github.com/freaxnx01/game-rhyflitzer">Code</a> steht auf GitHub unter <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/LICENSE.md">MIT</a>. Die Geodaten behalten ihre eigenen Lizenzen und wollen genannt werden; einzelne Third-Party-3D-Modelle stehen unter CC BY und sind im Spiel und im Repository vermerkt.</p>
+</details>
+<details id="project-media">
+<summary>Darf ich die Bilder und Videos verwenden?</summary>
+<p>Für Berichte über das Spiel ja: Der <a href="../presse/">Pressebereich</a> gibt alles frei. Für andere Zwecke bitte vorher per Mail <a href="mailto:kontakt@rhyflitzer.ch">anfragen</a>.</p>
+</details>
+
+<h2>Presse und Schulen</h2>
+<details id="press-contact">
+<summary>Wie erreiche ich das Projekt?</summary>
+<p>Per Mail an <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a> (Andreas Imboden), für Interviews, Fragen und Material.</p>
+</details>
+<details id="press-images">
+<summary>Wo gibt es Pressebilder und Videos?</summary>
+<p>Im <a href="../presse/">Pressebereich</a>: Screenshots in hoher Auflösung, aufgenommene Szenen aus dem Spiel und der Bildnachweis. Für Berichte über das Spiel darf alles frei verwendet werden.</p>
+</details>
+<details id="press-schools">
+<summary>Darf ich das im Unterricht verwenden?</summary>
+<p>Gerne. Das Spiel läuft im Browser auf dem Schulgerät, ist gratis und braucht keine Anmeldung. Für den Geografie-Unterricht zeigt es schön, wie weit offene Geodaten tragen; die <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/docs/13-data-sources-by-country.md">Datenquellen</a> sind aufgeschlüsselt. Offene Fragen beantwortet <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a>.</p>
+</details>
+</section>
+
+<section lang="en">
+<h2>Playing</h2>
+<details id="playing-cost">
+<summary>What does Rhyflitzer cost?</summary>
+<p>Nothing. The game is free, needs no account and shows no ads. It is a private, non-commercial project.</p>
+</details>
+<details id="playing-requirements">
+<summary>What do I need to play?</summary>
+<p>A current browser (Chrome, Firefox, Edge or Safari) that supports WebGL; there is nothing to install. Phones work too, but a device with its own graphics card (GPU) plays more smoothly.</p>
+</details>
+<details id="playing-stutter">
+<summary>Why does the game stutter on my device?</summary>
+<p>The whole world is computed in the browser, and that takes power. Close other tabs and programs and give the loading a moment; it runs smoothest on devices with their own graphics card (GPU). Without one, for example on many older phones, it can stutter.</p>
+</details>
+<details id="playing-saved">
+<summary>Is my progress saved?</summary>
+<p>Yes, in the browser on this device: your chosen car and paint, the hideout you found, best times, kilometres driven and settings. There is no account, so clearing the site data or switching browsers starts everything fresh.</p>
+</details>
+
+<h2>World</h2>
+<details id="world-data">
+<summary>Where does the world's data come from?</summary>
+<p>From open geodata: roads, paths and building outlines from © OpenStreetMap contributors, terrain and building heights from © swisstopo, the terrain of the German river bank from LGL Baden-Württemberg, farm fields from the canton of Aargau. The full list is in the game's About dialog (Data sources tab) and <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/docs/13-data-sources-by-country.md">in the repository</a>.</p>
+</details>
+<details id="world-house">
+<summary>Is my house in it?</summary>
+<p>The buildings come from OpenStreetMap and swisstopo: outline and height are real, but the 3D model is generic, not a likeness of the actual house. The easiest way to check a particular house is to jump to its address in the game. The game builds the Hochrhein region (Sisseln, the Sisslerfeld, Stein and Bad Säckingen with their surroundings) and Ehrendingen today.</p>
+</details>
+<details id="world-report">
+<summary>Something is wrong. How do I report it?</summary>
+<p>By mail to <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a> or as <a href="https://github.com/freaxnx01/game-rhyflitzer/issues/new">an issue on GitHub</a>. A screenshot with the place helps to find it.</p>
+</details>
+<details id="world-places">
+<summary>Which places exist, and will more follow?</summary>
+<p>Today the Hochrhein region with Sisseln, the Sisslerfeld, Stein and Bad Säckingen and their surroundings, plus Ehrendingen. The region editor builds own worlds around a freely chosen spot; more fixed places are planned.</p>
+</details>
+
+<h2>Project</h2>
+<details id="project-who">
+<summary>Who is behind it?</summary>
+<p>Andreas Imboden from Sisseln, together with his daughter; a private, non-commercial project from the Fricktal. More games at <a href="https://freax.games">freax.games</a>.</p>
+</details>
+<details id="project-ai">
+<summary>How was it built with AI agents?</summary>
+<p>AI agents write the code following written rules: <a href="https://github.com/freaxnx01/ai-instructions">ai-instructions</a> for the principles and <a href="https://github.com/freaxnx01/agent-workflow">agent-workflow</a> for the process. Every change goes through automated tests; people play the game and sign it off. The About dialog in the game (How it is built tab) has the details.</p>
+</details>
+<details id="project-opensource">
+<summary>Is it open source, and under which licence?</summary>
+<p>Yes, the <a href="https://github.com/freaxnx01/game-rhyflitzer">code</a> is on GitHub under <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/LICENSE.md">MIT</a>. The geodata keeps its own licences and wants to be credited; some third-party 3D models are CC BY and are credited in the game and the repository.</p>
+</details>
+<details id="project-media">
+<summary>May I use the pictures and videos?</summary>
+<p>For coverage of the game, yes: the <a href="../presse/">press kit</a> releases everything. For other purposes, please <a href="mailto:kontakt@rhyflitzer.ch">ask first</a> by mail.</p>
+</details>
+
+<h2>Press and schools</h2>
+<details id="press-contact">
+<summary>How do I reach the project?</summary>
+<p>By mail to <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a> (Andreas Imboden), for interviews, questions and material.</p>
+</details>
+<details id="press-images">
+<summary>Where do I get press pictures and videos?</summary>
+<p>In the <a href="../presse/">press kit</a>: high-resolution screenshots, recorded scenes from the game and the picture credits. Everything may be used freely in coverage of the game.</p>
+</details>
+<details id="press-schools">
+<summary>May I use it in class?</summary>
+<p>Gladly. The game runs in the browser on school hardware, is free and needs no sign-up. For geography lessons it shows nicely how far open geodata carries; the <a href="https://github.com/freaxnx01/game-rhyflitzer/blob/main/docs/13-data-sources-by-country.md">data sources</a> are broken down in the repository. Open questions go to <a href="mailto:kontakt@rhyflitzer.ch">kontakt@rhyflitzer.ch</a>.</p>
+</details>
+</section>
+</main>
+</body>
+</html>

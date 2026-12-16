@@ -92,6 +92,7 @@ three.js, vanilla JS, buildless. Rapier (WASM) for vehicle physics. A separate d
 | [Background](docs/00-background-midtown-madness.md) | Midtown Madness, fan-made European cities, why this project exists |
 | [Concept](docs/01-concept.md) | Pillars, modes, graphic styles, starting region, hero assets |
 | [Data sources](docs/02-data-sources.md) | OSM, swisstopo, LGL; what each provides; licenses |
+| [FAQ](https://rhyflitzer.ch/faq/) | Frequently asked questions: playing, the world's data, the project, press and schools |
 | [Technical architecture](docs/03-tech-architecture.md) | Stack, hard parts, performance, large worlds, terrain LOD |
 | [Region editor](docs/04-region-editor.md) | Player-picked regions, pipeline design, limits |
 | [Glossary](docs/05-glossary.md) | Graphics and geodata terms explained |
