@@ -6,7 +6,7 @@ import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, bounds
   BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey, looping, rolling } from '../plane.js';
 
 const DT = 1 / 60;
-const IDLE = { throttle: 0, bank: 0, pitch: 0 };
+const IDLE = { throttle: 0, bank: 0, pitch: 0, rudder: 0 };
 const FULL = { throttle: 1, bank: 0, pitch: 0 };
 const run = (s, input, secs, ground = 0) => { for (let i = 0; i < Math.round(secs * 60); i++) s = stepPlane(s, input, DT, ground); return s; };
 const air = (o) => ({ x: 0, z: 0, y: 300, th: 0, v: 30, vy: 0, pitch: PLANE.trim, roll: 0, throttle: 0.5, ground: false, stalled: false, ...o });
@@ -19,7 +19,8 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
     vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
-    aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3 });   // #2174: roll-rate model replaces bankRate
+    aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3,
+    rudderYaw: 0.35 });   // #2174: roll-rate model replaces bankRate; #2134: rudder yaw rate
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -146,16 +147,16 @@ test('stepPlane: in a loop the wings level themselves, whatever the bank key', (
 
 test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
   assert.deepEqual(planeInput({}, {}), IDLE);
-  assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
-  assert.deepEqual(planeInput({ AltLeft: true, ArrowLeft: true, ArrowUp: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
+  assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1, rudder: 0 });
+  assert.deepEqual(planeInput({ AltLeft: true, ArrowLeft: true, ArrowUp: true }, {}), { throttle: -1, bank: -1, pitch: -1, rudder: 0 });
   assert.equal(planeInput({ AltRight: true }, {}).throttle, -1);
   assert.equal(planeInput({ KeyS: true }, {}).pitch, 1);
   assert.equal(planeInput({ KeyW: true }, {}).pitch, -1);
   assert.equal(planeInput({ KeyW: true, KeyS: true }, {}).throttle, 0);   // W/S no longer touch the throttle
   assert.equal(planeInput({ ShiftLeft: true }, {}).pitch, 0);              // Shift is no plane key any more
   assert.equal(planeInput({ Space: true, AltLeft: true }, {}).throttle, 0);
-  assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25 });
-  assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1 });
+  assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25, rudder: 0 });
+  assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1, rudder: 0 });
   assert.equal(planeInput({ KeyD: true }, { x: 1 }).bank, 1);
   assert.equal(planeInput({ ArrowDown: true }, { y: 1 }).pitch, 1);
 });
@@ -335,6 +336,32 @@ test('hitOutcome: on the ground everything damages, in the air only the road obs
 test('hitDamage: the car formula -- nothing at a walk, perHit at 25 m/s (#1868)', () => {
   assert.equal(hitDamage(2), 0);
   close(hitDamage(25), 0.3, 1e-9);
+});
+
+test('planeInput: E is rudder right, Q rudder left', () => {
+  assert.equal(planeInput({ KeyE: true }, {}).rudder, 1);
+  assert.equal(planeInput({ KeyQ: true }, {}).rudder, -1);
+  assert.equal(planeInput({}, {}).rudder, 0);
+});
+
+test('stepPlane: the rudder turns the nose with the wings level, and springs back (no latch)', () => {
+  const r = run(air({ v: 35 }), { ...IDLE, rudder: 1 }, 1);
+  close(r.th, PLANE.rudderYaw, 0.02, 'yawed right');
+  assert.equal(r.roll, 0);
+  const after = run(r, IDLE, 1);
+  close(after.th, r.th, 1e-9, 'no yaw after release');
+});
+
+test('stepPlane: no rudder below stall speed, in a loop or in a roll, nor on the ground', () => {
+  assert.equal(run(air({ v: 10 }), { ...IDLE, rudder: 1 }, 0.5).th, 0);
+  assert.equal(run(air({ v: 45, roll: 2, hold: 2 }), { ...IDLE, rudder: 1 }, 0.2).th, 0);
+  assert.equal(stepPlane(planeStart(STAND, 0), { ...IDLE, rudder: 1 }, DT, 0).th, STAND.th);
+});
+
+test('planeKeyAction: E gets out on the ground and is silent in the air, Q stays blocked', () => {
+  assert.equal(planeKeyAction('KeyE', true), 'leave');
+  assert.equal(planeKeyAction('KeyE', false), 'block');
+  assert.equal(planeKeyAction('KeyQ', false), 'block');
 });
 
 test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {

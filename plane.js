@@ -14,7 +14,8 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
   // #2174: one continuous roll-rate model — slew-limited aileron → roll rate with inertia → bank as the integral.
   // A tap tilts and latches; a hold ramps the rate up smoothly and rolls past rollHoldS at the soft limit; release levels.
-  aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3 };
+  aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3,
+  rudderYaw: 0.35 };   // #2134: the rudder's flat yaw rate (rad/s) in the air
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
 export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
@@ -37,12 +38,14 @@ const approach = (value, target, maxStep) => value + clamp(target - value, -maxS
 const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };   // #2174: the soft bank limit's scale
 
 // #1955: flight-sim stick -- Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D · ←/→ bank
+// #2134: Q/E rudder -- yaw the nose left/right while held (springs back, no latch)
 // keys: KeyboardEvent.code → bool; touch: { g, b (▲ ▼ buttons), x, y (stick, y up = nose up) }
 export function planeInput(keys, touch) {
   return {
     throttle: unit(axis(held(keys, ['Space']) || touch.g, held(keys, ALT_KEYS) || touch.b)),
     bank: unit(axis(held(keys, ['KeyD', 'ArrowRight']), held(keys, ['KeyA', 'ArrowLeft'])) + (touch.x || 0)),
     pitch: unit(axis(held(keys, ['KeyS', 'ArrowDown']), held(keys, ['KeyW', 'ArrowUp'])) + (touch.y || 0)),
+    rudder: unit(axis(held(keys, ['KeyE']), held(keys, ['KeyQ']))),
   };
 }
 
@@ -143,8 +146,10 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   const { roll, rollRate, aileron } = nextRollState(s, input, hold, stalled, dt, cfg);
   // #1946: a cfg with yawV turns as tightly as it would at that speed -- without it (the Cub) the clamp is the stall speed alone
   // #1939: no turn inside a loop or a roll
+  // #2134: the rudder yaws the nose flat (no bank change); no airflow below vStall, none in a loop or a roll
   const yaw = looping(s, cfg) || rolling(s, cfg) ? 0 : clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
-  const th = s.th + yaw * dt;
+  const rudder = stalled || looping(s, cfg) || rolling(s, cfg) ? 0 : (input.rudder ?? 0) * cfg.rudderYaw;
+  const th = s.th + (yaw + rudder) * dt;
   const v = Math.max(0, s.v + (throttle * cfg.accel - cfg.drag * s.v - cfg.gravPath * G * Math.sin(pitch)) * dt);
   const lift = clamp((v - cfg.vStall) / (cfg.vFull - cfg.vStall), 0, 1);
   const loop = looping({ pitch }, cfg);
@@ -248,8 +253,8 @@ export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg
 // B looks back (#1675), C cycles the plane's own camera views (#1676), N is the plane's own nitro boost (#1867)
 export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
-export function planeKeyAction(code) {
-  if (code === 'KeyE') return 'leave';
+export function planeKeyAction(code, grounded = true) {
+  if (code === 'KeyE') return grounded ? 'leave' : 'block';
   if (code === 'KeyR') return 'reset';
   return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
 }
