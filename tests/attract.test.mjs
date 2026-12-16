@@ -159,14 +159,15 @@ test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
     const entry = TRACKS.scenes[scene.id];
     assert.ok(entry.camera, `${scene.id}: no camera`);
     const paths = pathsOf(entry);
-    assert.ok(paths.length >= 1, `${scene.id}: no campath at all`);
+    const followsCabin = scene.vehicle === 'cablecar';   // the cable car scene follows one of the line's own cabins: a follow rule and no path of its own
+    assert.ok(paths.length >= 1 || followsCabin, `${scene.id}: no campath at all`);
     for (const [key, raw] of paths) {
       const read = parseCamPath(raw);
       assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
       assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
     }
     if (entry.camera.follow) {
-      assert.ok(entry.vehicle, `${scene.id}: a follow camera needs a vehicle to follow`);
+      assert.ok(entry.vehicle || followsCabin, `${scene.id}: a follow camera needs a vehicle to follow`);
       for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
     }
   }

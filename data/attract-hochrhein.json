@@ -47,9 +47,9 @@
    },
    "camera": {
     "follow": {
-     "back": -15,
-     "up": 4.2,
-     "side": 6.5,
+     "back": -11,
+     "up": 3.3,
+     "side": 5,
      "look": 1.0
     }
    }
@@ -97,10 +97,10 @@
    },
    "camera": {
     "follow": {
-     "back": 15,
-     "up": 3.4,
+     "back": 20,
+     "up": 3.6,
      "side": 0,
-     "look": 2.3
+     "look": 2.6
     }
    }
   },
@@ -187,9 +187,9 @@
    },
    "camera": {
     "follow": {
-     "back": 52,
-     "up": 17,
-     "side": 30,
+     "back": 40,
+     "up": 13,
+     "side": 23,
      "look": 2.0
     }
    }
@@ -237,9 +237,9 @@
    },
    "camera": {
     "follow": {
-     "back": 36,
-     "up": 13,
-     "side": 22,
+     "back": 28,
+     "up": 10,
+     "side": 17,
      "look": 1.5
     }
    }
@@ -287,37 +287,21 @@
    },
    "camera": {
     "follow": {
-     "back": 33,
-     "up": 10,
-     "side": 21,
+     "back": 25,
+     "up": 8,
+     "side": 16,
      "look": 2.0
     }
    }
   },
   "cablecar-future": {
    "camera": {
-    "format": "rhyflitzer-campath",
-    "version": 1,
-    "region": "hochrhein",
-    "speed": 8,
-    "ease": 0.0,
-    "points": [
-     {
-      "x": 1400,
-      "y": 120,
-      "z": -120,
-      "yaw": -137.0,
-      "pitch": -9.4
-     },
-     {
-      "x": 1340,
-      "y": 112,
-      "z": -200,
-      "yaw": -134.4,
-      "pitch": -9.7,
-      "dt": 7.0
-     }
-    ]
+    "follow": {
+     "back": 28,
+     "up": 9,
+     "side": 42,
+     "look": 0
+    }
    }
   },
   "duck-1952": {
@@ -363,9 +347,9 @@
    },
    "camera": {
     "follow": {
-     "back": 12,
-     "up": 3.6,
-     "side": 5,
+     "back": 9,
+     "up": 2.9,
+     "side": 4,
      "look": 1.1
     }
    }
@@ -413,9 +397,9 @@
    },
    "camera": {
     "follow": {
-     "back": -20,
-     "up": 3.2,
-     "side": 8,
+     "back": -15,
+     "up": 2.6,
+     "side": 6,
      "look": 0.9
     }
    }

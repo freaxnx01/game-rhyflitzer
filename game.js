@@ -8,7 +8,7 @@ import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, 
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint
-import { CABLECAR, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
+import { CABLECAR, scenicCabin, canBoard as cableCanBoard, rideIdle as cableRideIdle, boardRide as cableBoardRide, rideStep as cableRideStep } from './cablecar.js';   // #581: ferrisride.js already owns rideIdle / rideStep
 import { buildCableCar, setCableCabins } from './cablecarmesh.js';   // #581
 import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } from './backdrop.js';
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
@@ -560,8 +560,15 @@ function drawAttractStills(layers) {
   STILLS.shown = index;
   const front = layers[index % 2], back = layers[(index + 1) % 2];
   showStill(front, ATTRACT_STILLS[index]);
-  back.classList.remove('shown', 'ken');
-  back.src = ATTRACT_STILLS[next].src;
+  retireStill(back, ATTRACT_STILLS[next]);
+}
+// the outgoing layer fades out first with its picture and pan intact; only then it is cleared and handed the next
+// picture -- swapping the source or dropping the pan mid-fade showed as a jump on the picture that was leaving
+function retireStill(img, next) {
+  const settle = () => { if (!STILLS.timer) return; img.classList.remove('ken'); img.src = next.src; };   // a finished build has cleared the layers already
+  if (!img.classList.contains('shown')) { settle(); return; }
+  img.classList.remove('shown');
+  img.addEventListener('transitionend', settle, { once: true });
 }
 function showStill(img, still) {
   for (const [key, value] of [['fx', still.from.x], ['fy', still.from.y], ['tx', still.to.x], ['ty', still.to.y]]) img.style.setProperty(`--${key}`, `${value}%`);
@@ -4913,7 +4920,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) toggleEra(); return; }   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat && !ATTRACT.on) toggleEra(); return; }   /* #2071: during the attract tour Ctrl+Y is a no-op -- it would swap the Ente in as the player's car under the menu */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -6855,7 +6862,7 @@ const vehEye = (k) => VEH.camera[k].eye.map(c => c * VEH.scale);
 const viewEye = (k) => k === 'cockpit' && chairOn() ? VEH.camera.chair.eye.map(c => c * VEH.scale) : vehEye(k);   // #463: with the chair on, the cockpit view sits in the chair
 let SWAY_S = { roll: 0, pitch: 0 };   // #463: the chair's sway state, stepped only in the cockpit view with the chair on
 let camView = 0;
-const CAM = { prevView: -1, back: false, t: 0, aim: new THREE.Vector3(), aiming: false, pull: { pull: 1, hold: 0 }, th: null };   // #65: B held = look back (read each frame in stepCamera); #93: the drone's clock, lagging aim point and whether it is seeded; #777: pull = the chase cam's eased obstacle pull-in (camera.js pullStep), th = last frame's heading for the yaw rate (null until the first camera step seeds it, so the spawn heading reads as no spin)
+const CAM = { prevView: -1, back: false, snapOnce: false, t: 0, aim: new THREE.Vector3(), aiming: false, pull: { pull: 1, hold: 0 }, th: null };   // #65: B held = look back (read each frame in stepCamera); #93: the drone's clock, lagging aim point and whether it is seeded; #777: pull = the chase cam's eased obstacle pull-in (camera.js pullStep), th = last frame's heading for the yaw rate (null until the first camera step seeds it, so the spawn heading reads as no spin)
 // #1676: in the plane C steps its own view list, so the car keeps the view it was parked in; PLANE.cam = null re-seeds the
 // chase ease from where the camera really is, so the change glides instead of cutting
 function cycleCamera(dir = 1) {
@@ -6940,7 +6947,7 @@ function stepCamera(dt) { if (CAMPATH.play) { stepCamPath(dt); camTail(); return
   if (ATTRACT.on) { camTail(); return; }   // #2071: so does the attract tour -- stepAttract has already aimed it this frame
   const speed = Math.hypot(P.vx, P.vz); const fx = Math.cos(P.th), fz = Math.sin(P.th); const v = CAM_VIEWS[camView];
   if (!v.drone || FLY.on || FOOT.on || CARSEL.on) CAM.aiming = false;   // #93: re-seed the drone's aim point when it takes over again
-  const back = !!keys.KeyB && $('overlay').hidden, snap = back !== CAM.back, s = back ? -1 : 1; CAM.back = back;   /* #408: on foot too */ // #65: hold B to look back; snap on change so the chase cam doesn't swing through the car
+  const back = !!keys.KeyB && $('overlay').hidden, snap = back !== CAM.back || CAM.snapOnce, s = back ? -1 : 1; CAM.back = back; CAM.snapOnce = false;   /* #2071: snapOnce -- the first frame after the attract tour puts the camera straight on the chase target, no sweep from the tour's last shot */   /* #408: on foot too */ // #65: hold B to look back; snap on change so the chase cam doesn't swing through the car
   if (CARSEL.on) { stepTurntable(dt); camTail(); return; }   // #7: the turntable owns the camera while the car selection is open
   car.visible = FOOT.on || TRAIN.on || PLANE.on || (!v.eye && !HUD.carHidden && !FLY.on); heli.visible = FLY.on;   // #1430: the parked car stays in sight beside the plane
   lookFrame(dt);   // #1700: step the drag-to-look glide once per camera frame, before any view branch runs
@@ -7333,6 +7340,13 @@ if (START_MODE === 'tutorial' && TUT_ON) { SHOWN.mode = 'tutorial'; if (!tutoria
 for (const id of Object.keys(MODE_BTN)) { const b = $(id); b.addEventListener('focus', () => showModeText(MODE_BTN[id])); b.addEventListener('mouseenter', () => showModeText(MODE_BTN[id])); b.addEventListener('blur', revertModeText); b.addEventListener('mouseleave', revertModeText); }
 for (const ev of ['focus', 'mouseenter']) $('deliverybtn').addEventListener(ev, () => { $('ovtext').textContent = tr('deliveryIntro'); });   // #107: the slot explains the shift, like the mode buttons
 for (const ev of ['blur', 'mouseleave']) $('deliverybtn').addEventListener(ev, revertModeText);
+/* #2071: while the attract tour runs the text slot is clear (index.html, .touring) and shows only for a button the player
+   points at or reaches with the keyboard -- the start screen's own programmatic focus on the first button does not count */
+let KEYNAV = false;
+addEventListener('keydown', () => { KEYNAV = true; }, true); addEventListener('pointerdown', () => { KEYNAV = false; }, true);
+const SLOT_BUTTONS = [...Object.keys(MODE_BTN), 'deliverybtn'].map($);
+const refreshSlotLive = () => $('ovtext').parentElement.classList.toggle('live', SLOT_BUTTONS.some(b => b.matches(':hover') || (KEYNAV && document.activeElement === b)));
+for (const b of SLOT_BUTTONS) for (const ev of ['mouseenter', 'mouseleave', 'focus', 'blur']) b.addEventListener(ev, refreshSlotLive);
 $('cruisebtn').onclick = () => { SFX.start(); startRace('cruise'); };
 $('startbtn').onclick = () => { SFX.start(); startRace(); };
 // ---- #107: the delivery shift. delivery.js owns the rules; everything below is glue (world, Navi, HUD, marker, keys).
@@ -7390,6 +7404,7 @@ function nextOrder() {
   toast(tr('delivOrder', DEL.st.idx + 1, DEL.st.total, orderText(o)), TOAST_S.event);
 }
 function startDelivery(seed) {
+  stopAttract();   // #2071: the tour's layer and vehicles go before the shift sets its own world up
   if (!deliveryPool() || !DEL.depots.length || !DEL.addresses.length) { toast(tr('deliveryNeedsWorld')); return false; }
   if (ERA.on) toggleEra();   // #530: the addresses are today's houses
   R.gifted = false; DEL.rng = mulberry32((seed ?? Date.now()) >>> 0); DEL.st = newShift(deliveryBest()); DEL.last = null; DEL.depot = DEL.depots[Math.floor(DEL.rng() * DEL.depots.length)];
@@ -10515,7 +10530,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, t: 0, ready: false };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
@@ -10534,7 +10549,7 @@ if (stillsShown(REGION.id) && !WORLD_ID) {
 // never behind a sub-panel (car select, settings, worlds, about, gallery, multiplayer all hide #overlay) and never
 // during a run. One predicate instead of a call in every opener, so a panel added later is covered too.
 function attractWanted() {
-  if (!ATTRACT.tracks || R.state !== 'ready') return false;
+  if (!ATTRACT.tracks || ATTRACT.broken || R.state !== 'ready') return false;
   const overlay = $('overlay');
   return !overlay.hidden && !overlay.classList.contains('loading') && $('result').hidden;
 }
@@ -10547,8 +10562,11 @@ function syncAttract() {
 function startAttract() {
   if (ATTRACT.on) return;
   console.info('Attract tour: starting behind the main menu.');
-  ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0;
+  ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0; ATTRACT.failed.clear();
+  $('overlay').classList.add('touring');   // the menu's tour layout: text slot on demand, lighter bar, credits folded (index.html)
+  for (const id of new Set(Object.values(ATTRACT_CARS))) wantVehicleModel(id);   // asked for now, not awaited: the models are there by the time their scenes come
   car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
+  $('attractdip').classList.add('soft');   // the first dip fades in, so the stills' own fade-out is not cut off
   setAttractDip(true);
   console.info('Attract tour: started, black until the first scene is placed.');
 }
@@ -10558,10 +10576,13 @@ function stopAttract() {
   ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false;
   freeAttractVehicles();
   setTourLayer('modern');
+  clearAttractBand();
+  CAM.snapOnce = true;   // the chase camera starts on the car, not at the tour's last shot
+  $('overlay').classList.remove('touring');
   setAttractDip(false);
   console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
 }
-function setAttractDip(on) { $('attractdip').classList.toggle('on', on); }
+function setAttractDip(on) { const dip = $('attractdip'); dip.classList.toggle('on', on); if (!on) dip.classList.remove('soft'); }
 
 /* the layer a scene needs, without anything the player would feel: no Ente swapped under them, no toast, no road
    placement, and never a started run. toggleEra and setFuture both assume a running game; this is the tour's path
@@ -10573,11 +10594,22 @@ function setTourLayer(layer) {
   if (future && !FUTURE.on) setFuture(true);
   if (AUTOP.graphs.today || AUTOP.graphs.era) autoGraph();   // AUTOP.graph / .streets follow the layer, as after Ctrl+Y
   paintMapShade(); MAPBASE.ver++;
+  setTourMono(era);
+}
+// 1952 is black and white in the game's own look (body.mono, the Ctrl+M photo look); the tour borrows it for its 1952
+// scenes and hands the player's own choice back when the scene or the tour is over
+function setTourMono(on) {
+  const body = document.body;
+  if (on && ATTRACT.monoWas === null) { ATTRACT.monoWas = body.classList.contains('mono'); body.classList.add('mono'); return; }
+  if (on || ATTRACT.monoWas === null) return;
+  body.classList.toggle('mono', ATTRACT.monoWas); ATTRACT.monoWas = null;
 }
 
 // a scene can run when its layer exists in this world and its model is there; a missing model is asked for, so the
 // next loop round has it
 function attractRunnable(scene) {
+  if (!ATTRACT.failed.has(scene.id) && !attractEntryOk(ATTRACT.tracks?.scenes?.[scene.id], scene)) failAttractScene(scene, new Error('no usable entry in the tracks file'));
+  if (ATTRACT.failed.has(scene.id)) return false;   // a missing or broken entry is a skipped scene, never a thrown frame
   if (scene.layer === '1952' && !eraAvailable(WORLD)) return false;
   if (scene.layer === 'future' && !FUTURE_ON) return false;
   const id = ATTRACT_CARS[scene.vehicle];
@@ -10586,6 +10618,13 @@ function attractRunnable(scene) {
   wantVehicleModel(id);
   return false;
 }
+
+function failAttractScene(scene, err) {
+  console.warn(`Attract tour: the ${scene.id} scene is skipped for this visit:`, err);
+  ATTRACT.failed.add(scene.id);
+}
+// the shape a scene's entry needs: a camera (path or follow rule) and, but for the cable car, a vehicle path
+const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' ? true : !!entry.vehicle?.points?.length);
 
 // ---------- the tour's vehicles ----------
 // a clone of a cached car model: shared geometry and materials, its own wheel roll groups. Deliberately not
@@ -10626,7 +10665,7 @@ function buildTourBus() {
 // between two scenes: the one that just ran goes out of sight, its meshes stay in the cache
 function hideAttractVehicles() {
   for (const v of ATTRACT.vehicles) v.node.visible = v.borrowed && FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
-  ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = null;
+  ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
 }
 // the tour is over: every mesh it built is gone, so nothing of it is left in the player's world
 function freeAttractVehicles() {
@@ -10647,17 +10686,27 @@ function placeAttractScene(scene) {
   ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
   ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
   ATTRACT.follow = entry.camera.follow ?? null;
+  ATTRACT.cabin = scene.vehicle === 'cablecar' ? pickTourCabin() : null;
   ATTRACT.vehicles = tourVehiclesFor(scene);
   ATTRACT.t = 0;
   drawAttractScene(0);        // the first pose is set inside the black, so lifting the dip never shows a jump
   ATTRACT.ready = true;
 }
+/* the cable car scene shows one of the scenery cabins the line already circulates (cablecar.js): the one that will be
+   over the middle of the river span in the middle of the scene. It is followed on the sim clock, as the cabins are moved. */
+function pickTourCabin() {
+  const at = simNow() / 1000 + 3.5, mid = { x: CABLECAR.supports[0].x, z: (CABLECAR.supports[2].z + CABLECAR.supports[3].z) / 2 };
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < CABLECAR.cabins; i++) { const q = scenicCabin(i, at); const d = Math.hypot(q.x - mid.x, q.z - mid.z); if (d < bestD) { bestD = d; best = i; } }
+  return { index: best, fixed: null };
+}
+const cabinPose = () => { const q = scenicCabin(ATTRACT.cabin.index, simNow() / 1000); return { x: q.x, y: q.y - CABLECAR.cabin.hang / 2, z: q.z, yaw: q.th, pitch: 0 }; };   // y: the cabin's body, not the rope
 const trackOf = (raw) => (raw ? buildTrack(parseCamPath(raw).path) : null);
 // the pose along a vehicle track at second t. The authored yaw is the heading, as everywhere in the game: forward is
 // (cos yaw, sin yaw), and a mesh carries it as rotation.y = -yaw.
 function poseAlong(track, t) { const at = sampleTrack(track, Math.min(t, track.duration)); return { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch }; }
 function drawAttractScene(t, dt = 0) {
-  const lead = ATTRACT.track ? poseAlong(ATTRACT.track, t) : null;
+  const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? poseAlong(ATTRACT.track, t) : null;
   const poses = [lead, ATTRACT.track2 ? poseAlong(ATTRACT.track2, t) : null];
   for (const [i, v] of ATTRACT.vehicles.entries()) {
     const pose = poses[i] ?? lead;
@@ -10681,8 +10730,9 @@ const trackSpeed = (track) => (track ? track.segs.reduce((sum, s) => sum + s.len
 function aimAttractCamera(t, lead) {
   const at = reducedMotion() ? 0 : t;
   if (ATTRACT.camTrack) { const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration)); placeAttractCamera(c, c.look); return; }
-  if (!ATTRACT.follow || !ATTRACT.track) return;
-  const pose = reducedMotion() ? poseAlong(ATTRACT.track, 0) : lead, f = ATTRACT.follow;
+  if (!ATTRACT.follow || !lead) return;
+  if (ATTRACT.cabin && !ATTRACT.cabin.fixed) ATTRACT.cabin.fixed = lead;   // the pose of the first frame, for a reduced-motion shot
+  const pose = reducedMotion() ? (ATTRACT.cabin ? ATTRACT.cabin.fixed : poseAlong(ATTRACT.track, 0)) : lead, f = ATTRACT.follow;
   const fx = Math.cos(pose.yaw), fz = Math.sin(pose.yaw);
   const eye = { x: pose.x - fx * f.back - fz * f.side, y: pose.y + f.up, z: pose.z - fz * f.back + fx * f.side };
   placeAttractCamera(eye, { x: pose.x, y: pose.y + f.look, z: pose.z });
@@ -10695,6 +10745,26 @@ function placeAttractCamera(eye, look) {
 // ---------- the loop ----------
 function stepAttract(dt) {
   if (!ATTRACT.on || document.hidden) return;   // a hidden tab pauses the tour where it stands
+  try { stepAttractScene(dt); } catch (err) {   // the tour is decoration: whatever goes wrong in it never takes the frame loop, and with it the menu, down
+    console.warn('Attract tour: stopped for this visit after an error:', err);
+    ATTRACT.broken = true; stopAttract();
+  }
+}
+// the band of the scene the menu leaves free, between the logo and the button bar: the camera's centre is moved
+// there with a view offset, so every shot has its vehicle above the buttons whatever the screen size
+function applyAttractBand(now) {
+  const w = innerWidth, h = innerHeight, key = `${w}x${h}`;
+  if (ATTRACT.band && now - ATTRACT.band.at < 300 && ATTRACT.band.key === key) return;
+  const logo = document.querySelector('#overlay .logo'), bar = document.querySelector('#overlay .bar');
+  if (!logo || !bar) return;
+  const top = logo.getBoundingClientRect().bottom, bottom = Math.max(bar.getBoundingClientRect().top, top + 40);
+  const y = Math.min(h * 0.5, Math.max(h * 0.16, (top + bottom) / 2));
+  camera.setViewOffset(w, h, 0, Math.round(h / 2 - y), w, h);
+  ATTRACT.band = { at: now, key };
+}
+function clearAttractBand() { if (ATTRACT.band) camera.clearViewOffset(); ATTRACT.band = null; }
+function stepAttractScene(dt) {
+  applyAttractBand(performance.now());
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
@@ -10708,10 +10778,16 @@ function runAttractAction(action) {
   if (action.type === 'play') { console.info(`Attract tour: playing the ${action.scene.id} scene for ${action.scene.seconds} s.`); return; }
   console.info(`Attract tour: placing the ${action.scene.id} scene in the ${action.scene.layer} layer.`);
   ATTRACT.ready = false; ATTRACT.scene = action.scene;
-  placeAttractScene(action.scene);
+  try { placeAttractScene(action.scene); } catch (err) {
+    failAttractScene(action.scene, err);   // the next round asks the runnable check, which now says no: the scene is skipped
+    hideAttractVehicles();
+    ATTRACT.state = { ...ATTRACT.state, placed: false };
+    ATTRACT.scene = null;
+    return;
+  }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length, skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray() });
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray() });
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
 // jumps the running tour to one scene, so a test or a capture run can ask for the one it wants
 window.__mm.attractGo = (id) => {
