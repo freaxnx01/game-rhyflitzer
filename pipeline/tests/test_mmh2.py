@@ -1,9 +1,13 @@
+import gzip
 import struct
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import mmh
+
+DATA = Path(__file__).resolve().parents[2] / "data"
 
 
 def test_mmh2_roundtrip_within_one_centimetre(tmp_path):
@@ -106,3 +110,25 @@ def test_convert_is_idempotent(tmp_path):
     mmh.convert(src, dst)
     mmh.convert(dst, dst2)
     assert dst.read_bytes() == dst2.read_bytes()
+
+
+@pytest.mark.parametrize("name,w,h", [
+    ("terrain_hochrhein", 1186, 1010),
+    ("terrain_ehrendingen", 844, 1095),
+    ("backdrop_hochrhein", 184, 178),
+])
+def test_shipped_files_are_mmh2(name, w, h):
+    path = DATA / f"{name}.mmh"
+    assert path.read_bytes()[:4] == b"MMH2"
+    hdr, heights = mmh.read_mmh(path)
+    assert (hdr["w"], hdr["h"]) == (w, h)
+    valid = heights[~np.isnan(heights)]
+    assert abs(float(valid.min()) - hdr["min"]) < 0.01
+    assert abs(float(valid.max()) - hdr["max"]) < 0.01
+    if name == "backdrop_hochrhein":
+        assert int(np.isnan(heights).sum()) == 1080
+
+
+def test_shipped_hochrhein_terrain_gzips_under_1_4_mb():
+    gz = gzip.compress((DATA / "terrain_hochrhein.mmh").read_bytes(), compresslevel=9)
+    assert len(gz) <= 1_400_000
