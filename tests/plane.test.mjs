@@ -19,7 +19,7 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
     vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
-    bankRate: 3 });
+    aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3 });   // #2174: roll-rate model replaces bankRate
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -86,7 +86,7 @@ test('stepPlane: a stall while inverted mid-loop falls out -- heading flips by �
 
 const ROLL_R = { ...IDLE, bank: 1 };   // #1939: → / D held at full bank for rollHoldS rolls through
 const ROLL_L = { ...IDLE, bank: -1 };
-const FULL_BANK_S = 1.15 + PLANE.rollHoldS;   // the bank needs ~1.15 s to reach 0.9·rollMax, then the hold counts
+const FULL_BANK_S = 0.5 + PLANE.rollHoldS;   // #2174: the roll-rate model reaches 0.9·rollMax faster than the old bankSet ramp; the hold then counts rollHoldS before the break-through
 
 test('stepPlane: a held → rolls right through after the hold and wraps the roll to (-π, π]', () => {
   let s = air({ v: 35, throttle: 0.7 }), turned = 0, last = 0, rolledAt = null;
@@ -107,7 +107,7 @@ test('stepPlane: a held ← rolls the other way', () => {
 
 test('stepPlane: a bank key held less than rollHoldS at full bank stays a turn, at any speed', () => {
   for (const v of [30, 60]) {
-    const s = run(air({ v }), ROLL_R, 1.15 + PLANE.rollHoldS - 0.35);
+    const s = run(air({ v }), ROLL_R, FULL_BANK_S - 0.35);   // #2174: FULL_BANK_S replaces the old 1.15 + rollHoldS ramp time
     assert.ok(!rolling(s) && s.roll <= PLANE.rollMax + 1e-9, `v ${v}: a turn, roll ${s.roll}`);
   }
 });
@@ -443,35 +443,72 @@ test('beamHeading: closer than minRun keeps the heading (#1945)', () => {
   assert.equal(beamHeading({ x: 0, z: 0, th: 3 }, 5, 5), 3);
 });
 
-test('stepPlane: a tap on → tilts a little and the bank stays after release (#2164)', () => {
-  const tapped = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.1);
-  const s = run(tapped, IDLE, 3);
-  assert.ok(s.roll > 0.1 && s.roll < PLANE.rollMax * 0.6, `slight tilt: ${s.roll}`);
-  assert.ok(s.bankSet > 0.2 && s.bankSet < 0.5, `latched: ${s.bankSet}`);
+// #2174: one continuous roll-rate model -- a trace of one step each, no step in the roll rate whatever the key does
+function trace(s, schedule) {   // schedule: [[seconds, input], ...]
+  const rolls = [s.roll];
+  for (const [secs, input] of schedule) for (let i = 0; i < Math.round(secs * 60); i++) { s = stepPlane(s, input, DT, 0); rolls.push(s.roll); }
+  return { s, rolls };
+}
+const dAng = (a, b) => { let d = b - a; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+const maxJerk = (rolls) => { let m = 0; for (let i = 2; i < rolls.length; i++) m = Math.max(m, Math.abs(dAng(rolls[i - 1], rolls[i]) - dAng(rolls[i - 2], rolls[i - 1])) / DT); return m; };   // change of rad/s per step
+
+test('stepPlane: tap → hold → roll → release has no step in the roll rate (#2174)', () => {
+  const { rolls } = trace(air({ v: 40, throttle: 0.7 }),
+    [[0.1, ROLL_R], [0.5, IDLE], [2.5, ROLL_R], [0.4, IDLE], [3, IDLE]]);
+  assert.ok(maxJerk(rolls) < 0.25 * 60, `max rate change per step: ${maxJerk(rolls)}`);   // < 0.25 rad/s per step
 });
 
-test('stepPlane: the opposite key tilts back through level to the other side (#2164)', () => {
-  const right = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.3);
-  const back = run(right, { ...IDLE, bank: -1 }, 0.3);
-  assert.ok(Math.abs(back.bankSet) < 1e-6 || back.bankSet < right.bankSet, `moved back: ${back.bankSet}`);
-  assert.ok(run(right, { ...IDLE, bank: -1 }, 2).roll < -0.3, 'ends banked left');
+test('stepPlane: a 0.1 s tap on → tilts 4–12° and the bank stays (#2174)', () => {
+  const s = run(run(air({ v: 35 }), ROLL_R, 0.1), IDLE, 3);
+  assert.ok(s.roll > 0.07 && s.roll < 0.21, `tilt: ${s.roll}`);
+  assert.ok(Math.abs(s.rollRate) < 1e-3, `rate ran out: ${s.rollRate}`);
 });
 
-test('stepPlane: the latched bank is capped at full bank and holding it still rolls (#1939, #2164)', () => {
-  const s = run(air({ v: 40 }), ROLL_R, FULL_BANK_S + 0.3);
-  assert.ok(rolling(s) || s.hold >= PLANE.rollHoldS, 'rolls');
-  assert.equal(run(air({ v: 35 }), ROLL_R, 0.5).bankSet, 1);
+test('stepPlane: three taps add up and stay under the soft limit (#2174)', () => {
+  let s = air({ v: 35 });
+  for (let i = 0; i < 3; i++) s = run(run(s, ROLL_R, 0.1), IDLE, 0.4);
+  assert.ok(s.roll > 0.2 && s.roll < PLANE.rollMax, `three taps: ${s.roll}`);
 });
 
-test('stepPlane: released mid-roll the wings level and the latch resets (#2164)', () => {
-  const s = run(run(air({ v: 40 }), ROLL_R, FULL_BANK_S + 0.3), IDLE, 5);
-  assert.ok(Math.abs(s.roll) < 0.05 && !s.bankSet, `level, no latch: ${s.roll} ${s.bankSet}`);
+test('stepPlane: the opposite key tilts back through level (#2174)', () => {
+  const right = run(run(air({ v: 35 }), ROLL_R, 0.3), IDLE, 1);
+  const left = run(right, { ...IDLE, bank: -1 }, 1.5);
+  assert.ok(right.roll > 0.15 && left.roll < -0.1, `right ${right.roll} → left ${left.roll}`);
 });
 
-test('stepPlane: bankTo (edge turn) replaces the ramp, 0 levels the wings (#2164)', () => {
-  const tilted = run(air({ v: 35 }), { ...IDLE, bank: 1 }, 0.5);
-  const s = run(tilted, { ...IDLE, bankTo: 0 }, 3);
-  assert.ok(Math.abs(s.roll) < 0.05 && !s.bankSet, `level: ${s.roll}`);
+test('stepPlane: the soft limit holds the bank at ~rollMax until the hold breaks through (#2174)', () => {
+  const s = run(air({ v: 40 }), ROLL_R, 1.0);
+  assert.ok(s.roll > 0.45 && s.roll <= PLANE.rollMax + 0.05 && !rolling(s), `limit: ${s.roll}`);
+});
+
+test('stepPlane: a held key rolls through from vRoll and wraps (#1939)', () => {
+  let s = air({ v: 40 }), turned = 0;
+  for (let i = 0; i < 5 * 60; i++) { const n = stepPlane(s, ROLL_R, DT, 0); turned += dAng(s.roll, n.roll); s = n; }
+  assert.ok(turned > 2 * Math.PI, `a full turn: ${turned}`);
+});
+
+test('stepPlane: below vRoll a held key never rolls (#1939)', () => {
+  assert.ok(!rolling(run(air({ v: PLANE.vRoll - 3 }), ROLL_R, 5)));
+});
+
+test('stepPlane: released mid-roll the wings level by the shortest way, no latch left (#2174)', () => {
+  // all past the break-through (~1.3 s); a release inside the free zone latches
+  for (const hold of [2.0, 2.4, 3.0, 3.5]) {
+    const s = run(run(air({ v: 40 }), ROLL_R, hold), IDLE, 6);
+    assert.ok(Math.abs(s.roll) < 0.05, `level after ${hold}s: ${s.roll}`);
+  }
+});
+
+test('stepPlane: bankTo (edge turn) steers the roll to the target, 0 levels the wings (#2174)', () => {
+  const tilted = run(air({ v: 35 }), ROLL_R, 0.5);
+  assert.ok(Math.abs(run(tilted, { ...IDLE, bankTo: 0 }, 3).roll) < 0.05);
+  const toward = run(air({ v: 35 }), { ...IDLE, bankTo: 1 }, 3).roll;
+  assert.ok(toward > 0.45 && toward < PLANE.rollMax + 0.05, `towards the limit: ${toward}`);
+});
+
+test('stepPlane: ground states carry no aileron or roll rate (#2174)', () => {
+  const g = stepPlane(planeStart(STAND, 0), { ...IDLE, bank: 1 }, DT, 0);
+  assert.equal(g.aileron, undefined); assert.equal(g.rollRate, undefined);
 });
 
 test('stepPlane: pitch still springs back to trim, throttle stays latched (#2164)', () => {

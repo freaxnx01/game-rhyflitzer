@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-16 16:38` Bank und Rolle im Flugzeug sind jetzt eine **smooth** Bewegung: ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> kippt ein wenig und die Neigung bleibt, voll gehalten rollt es ohne Ruck.
+  - en: Banking and rolling in the planes are now one **smooth** motion: a tap tilts a little and stays, holding rolls without a jerk.
+
 - `2026-12-16 15:29` In der **Super Cub** kippt ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> das Flugzeug ein wenig und die **Neigung bleibt**; die Gegenrichtung kippt zurück. Voll gehalten rollt es weiter.
   - en: In the **Super Cub** a tap on <kbd>←</kbd> / <kbd>→</kbd> now **tilts** a little and the plane **stays** banked; the opposite key tilts it back. Holding at full bank still rolls.
 
