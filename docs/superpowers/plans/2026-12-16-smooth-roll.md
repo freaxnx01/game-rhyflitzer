@@ -60,7 +60,8 @@ test('stepPlane: below vRoll a held key never rolls (#1939)', () => {
 });
 
 test('stepPlane: released mid-roll the wings level by the shortest way, no latch left (#2174)', () => {
-  for (const hold of [2.0, 2.4, 3.0, 3.5])   // all past the break-through (~1.3 s); a release inside the free zone latches {
+  // all past the break-through (~1.3 s); a release inside the free zone latches
+  for (const hold of [2.0, 2.4, 3.0, 3.5]) {
     const s = run(run(air({ v: 40 }), ROLL_R, hold), IDLE, 6);
     assert.ok(Math.abs(s.roll) < 0.05, `level after ${hold}s: ${s.roll}`);
   }
