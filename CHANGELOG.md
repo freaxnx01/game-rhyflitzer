@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-16 18:37` Die Flugzeuge bekommen ein **Seitenruder**: <kbd>Q</kbd> / <kbd>E</kbd> drehen die Nase in der Luft nach links / rechts (zum Halten, ohne zu kippen).
+  - en: The planes get a **rudder**: <kbd>Q</kbd> / <kbd>E</kbd> yaw the nose left / right in the air (held, no bank change).
+
 - `2026-12-16 16:38` Bank und Rolle im Flugzeug sind jetzt eine **smooth** Bewegung: ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> kippt ein wenig und die Neigung bleibt, voll gehalten rollt es ohne Ruck.
   - en: Banking and rolling in the planes are now one **smooth** motion: a tap tilts a little and stays, holding rolls without a jerk.
 

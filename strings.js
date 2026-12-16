@@ -383,7 +383,7 @@ const en = {
   enterableSoon: 'soon',
   keyEnter: 'on foot, at a glowing door: enter',
   keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable',
-  keyPlane: 'in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out',   // #1955 #2164
+  keyPlane: 'in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out',   // #1955 #2164 #2134
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
@@ -1533,7 +1533,7 @@ const de = {
   enterableSoon: 'bald',
   keyEnter: 'zu Fuss, an einer leuchtenden Tür: betreten',
   keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht (Shift: rückwärts), R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
-  keyPlane: 'im Flugzeug (E in Schupfart): ↓ · S Nase hoch, ↑ · W Nase runter, ← → · A D kippen und Neigung bleibt (Gegenrichtung kippt zurück, voll gehalten rollt), Leertaste Gas geben, Alt Gas weg (im Leerlauf: bremsen), N Nitro, R zurück zum Stand, E aussteigen',   // #1955 #2164
+  keyPlane: 'im Flugzeug (E in Schupfart): ↓ · S Nase hoch, ↑ · W Nase runter, ← → · A D kippen und Neigung bleibt (Gegenrichtung kippt zurück, voll gehalten rollt), Q · E Seitenruder, Leertaste Gas geben, Alt Gas weg (im Leerlauf: bremsen), N Nitro, R zurück zum Stand, E aussteigen',   // #1955 #2164 #2134
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
