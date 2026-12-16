@@ -18,9 +18,11 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
-    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
-    aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3,
-    rudderYaw: 0.35 });   // #2174: roll-rate model replaces bankRate; #2134: rudder yaw rate
+    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
+    // #2188: bounded roll acceleration (rollAccel) replaces the near-instant first-order lag (rollInertia);
+    // the break-through blends in over spinRampS instead of a hard switch; recoverRate damped, aileronSlew slowed
+    aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, recoverRate: 1.0, latchRate: 0.2, bankKp: 3, spinRampS: 1.0,
+    rudderYaw: 0.35 });   // #2188: rollAccel/spinRampS replace rollInertia; #2134: rudder yaw rate
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -477,18 +479,37 @@ function trace(s, schedule) {   // schedule: [[seconds, input], ...]
   return { s, rolls };
 }
 const dAng = (a, b) => { let d = b - a; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-const maxJerk = (rolls) => { let m = 0; for (let i = 2; i < rolls.length; i++) m = Math.max(m, Math.abs(dAng(rolls[i - 1], rolls[i]) - dAng(rolls[i - 2], rolls[i - 1])) / DT); return m; };   // change of rad/s per step
+const rateSteps = (rolls) => { const r = []; for (let i = 1; i < rolls.length; i++) r.push(dAng(rolls[i - 1], rolls[i]) / DT); return r; };
 
-test('stepPlane: tap → hold → roll → release has no step in the roll rate (#2174)', () => {
-  const { rolls } = trace(air({ v: 40, throttle: 0.7 }),
-    [[0.1, ROLL_R], [0.5, IDLE], [2.5, ROLL_R], [0.4, IDLE], [3, IDLE]]);
-  assert.ok(maxJerk(rolls) < 0.25 * 60, `max rate change per step: ${maxJerk(rolls)}`);   // < 0.25 rad/s per step
+test('stepPlane: tap ×3, hold, release has a bounded roll acceleration and rate (#2188)', () => {
+  const { rolls } = trace(air({ v: 50, throttle: 0.7 }),
+    [[0.12, ROLL_R], [0.3, IDLE], [0.12, ROLL_R], [0.3, IDLE], [0.12, ROLL_R], [0.5, IDLE], [2.5, ROLL_R], [3, IDLE]]);
+  const rates = rateSteps(rolls);
+  let worst = 0; for (let i = 1; i < rates.length; i++) worst = Math.max(worst, Math.abs(rates[i] - rates[i - 1]));
+  assert.ok(worst <= 0.1 + 1e-9, `rate change per step ${worst} rad/s`);
+  assert.ok(Math.max(...rates.map(Math.abs)) <= 2.4 + 1e-9, 'rate cap');
 });
 
-test('stepPlane: a 0.1 s tap on → tilts 4–12° and the bank stays (#2174)', () => {
-  const s = run(run(air({ v: 35 }), ROLL_R, 0.1), IDLE, 3);
-  assert.ok(s.roll > 0.07 && s.roll < 0.21, `tilt: ${s.roll}`);
-  assert.ok(Math.abs(s.rollRate) < 1e-3, `rate ran out: ${s.rollRate}`);
+test('stepPlane: the break-through builds the rate up, it does not jump (#2188)', () => {
+  const { rolls } = trace(air({ v: 50 }), [[3, ROLL_R]]);
+  const rates = rateSteps(rolls);
+  assert.ok(rates.some((r) => r > 1.8), 'it does roll');
+  for (let i = 1; i < rates.length; i++) assert.ok(Math.abs(rates[i] - rates[i - 1]) <= 0.1 + 1e-9, `jump at step ${i}`);
+});
+
+test('stepPlane: released mid-roll the rate dies away before the wings level back (#2188)', () => {
+  const rolling3 = run(air({ v: 50 }), ROLL_R, 2.2);
+  const { rolls } = trace(rolling3, [[3, IDLE]]);
+  const rates = rateSteps(rolls);
+  const sign = Math.sign(rates[0]);
+  const zero = rates.findIndex((r) => Math.sign(r) !== sign);
+  assert.ok(zero === -1 || zero > 0.2 * 60, `reversal only after ${zero / 60} s`);
+  assert.ok(Math.abs(run(rolling3, IDLE, 8).roll) < 0.05, 'ends level');
+});
+
+test('stepPlane: a 0.12 s tap tilts 2–8° and stays (#2188)', () => {
+  const s = run(run(air({ v: 50 }), ROLL_R, 0.12), IDLE, 3);
+  assert.ok(s.roll > 0.035 && s.roll < 0.14, `tap: ${s.roll}`);
 });
 
 test('stepPlane: three taps add up and stay under the soft limit (#2174)', () => {
