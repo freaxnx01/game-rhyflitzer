@@ -250,8 +250,8 @@ const GFX = (() => {
   const tabToken = (() => { try { let t = sessionStorage.getItem(GFX_TAB_KEY); if (!t) { t = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(GFX_TAB_KEY, t); } return t; } catch (e) { return null; } })();
   const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: tabToken !== null && ls(GFX_STORE.loading) === tabToken, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
   if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
-  try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { }
-  return { ...pick, ...profileSettings(pick.profile), armed: true };
+  if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
+  return { ...pick, ...profileSettings(pick.profile), armed: true, tabToken };
 })();
 await loadStage('map');
 
@@ -7614,7 +7614,9 @@ function maybeClearGfxFlag() {
   const d = VEHICLES[CHOICE.id];
   if (d.gltf && !['ready', 'failed'].includes(gltfState(d.gltf.id))) return;
   GFX.armed = false;
-  try { localStorage.removeItem(GFX_STORE.loading); } catch (e) { }
+  // only this tab's own flag -- a second tab still mid-load has overwritten mm.worldLoading with its own
+  // token, and clearing it unconditionally here would erase that still-in-progress flag out from under it (#2161)
+  try { if (localStorage.getItem(GFX_STORE.loading) === GFX.tabToken) localStorage.removeItem(GFX_STORE.loading); } catch (e) { }
 }
 window.__mm.gfx = () => {
   let loading = null; try { loading = localStorage.getItem(GFX_STORE.loading); } catch (e) { }
