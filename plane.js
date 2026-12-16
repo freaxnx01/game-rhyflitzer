@@ -11,7 +11,9 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
   reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
   // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
-  vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4 };
+  vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
+  // #2164: the bank key ramps a latched target (bankRate/s) instead of springing back; a roll or a loop resets it
+  bankRate: 3 };
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
 export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
@@ -100,14 +102,21 @@ function nextHold(s, input, stalled, dt, cfg) {
   const full = Math.abs(input.bank) >= 0.9 && (spinning || input.bank * wrap(s.roll) >= 0.9 * cfg.rollMax || rolling(s, cfg));
   return full && !stalled && !looping(s, cfg) ? (s.hold ?? 0) + dt : 0;
 }
+// #2164: the bank key ramps a latched target (bankRate/s) that stays on release; a roll or a loop resets it; bankTo (the edge turn) sets it outright
+function nextBankSet(s, input, stalled, dt, cfg) {
+  if (input.bankTo !== undefined) return clamp(input.bankTo, -1, 1);
+  if (looping(s, cfg)) return 0;
+  const rollOver = input.bank === 0 && (rolling(s, cfg) || (s.hold ?? 0) >= cfg.rollHoldS);
+  return rollOver ? 0 : clamp((s.bankSet ?? 0) + input.bank * cfg.bankRate * dt, -1, 1);
+}
 // above vRoll, after rollHoldS at full bank, the bank input turns the wings unclamped (wrapped to (-π, π]); otherwise the
 // usual settle to the bank target from the wrapped angle, so a release at any attitude levels by the shortest way.
 // A loop levels the wings. A turn is untouched at every speed.
-function nextRoll(s, input, hold, stalled, dt, cfg) {
+function nextRoll(s, input, hold, stalled, dt, cfg, bankSet) {
   const roll = wrap(s.roll);
   if (looping(s, cfg)) return settle(roll, 0, cfg.rollRate, dt);
   if (!stalled && hold >= cfg.rollHoldS && input.bank !== 0 && s.v >= (cfg.vRoll ?? Infinity)) return wrap(roll + Math.sign(input.bank) * cfg.rollSpin * dt);
-  return settle(roll, input.bank * cfg.rollMax, cfg.rollRate, dt);
+  return settle(roll, bankSet * cfg.rollMax, cfg.rollRate, dt);
 }
 
 function stepAir(s0, input, throttle, dt, ground, cfg) {
@@ -115,7 +124,8 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   const s = stalled && looping(s0, cfg) ? fallOut(s0, cfg) : s0;
   const pitch = nextPitch(s, input, stalled, dt, cfg);
   const hold = nextHold(s, input, stalled, dt, cfg);
-  const roll = nextRoll(s, input, hold, stalled, dt, cfg);
+  const bankSet = nextBankSet(s, input, stalled, dt, cfg);
+  const roll = nextRoll(s, input, hold, stalled, dt, cfg, bankSet);
   // #1946: a cfg with yawV turns as tightly as it would at that speed -- without it (the Cub) the clamp is the stall speed alone
   // #1939: no turn inside a loop or a roll
   const yaw = looping(s, cfg) || rolling(s, cfg) ? 0 : clamp(G * Math.tan(s.roll) / clamp(s.v, cfg.vStall, cfg.yawV ?? Infinity), -cfg.yawMax, cfg.yawMax);
@@ -129,7 +139,7 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   let y = s.y + vy * dt;
   if (y > ground + cfg.maxAgl) { y = ground + cfg.maxAgl; vy = Math.min(vy, 0); }
   const touched = y <= ground;   // the step that reaches the ground keeps vy, roll and pitch for touchdown()
-  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, throttle, ground: touched, stalled: stalled && !touched };
+  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, bankSet, throttle, ground: touched, stalled: stalled && !touched };
 }
 
 // one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
