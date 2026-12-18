@@ -29,6 +29,7 @@ ist aus der Erstellungszeit der Suno-Dateien abgeleitet (2026-11-15), nicht noti
 | Linkin Park – New Divide (Live in Red Square 2011) | Stadium Scale | `stadium-scale.mp3` |
 | Linkin Park – Heavy Is the Crown (Live) | Unison Riff | `unison-riff.mp3` |
 | WRC Theme Song (2022 – heute) | Motores Relentless | `motores-relentless.mp3` (59 s) |
+| ARIETE – 18 anni (nur Stil, eigene Melodie) | Rhyflitzer FM Cruise | `fm-cruise.mp3` |
 
 ### Prompts
 
@@ -98,6 +99,24 @@ instrumental only, no vocals, no singing, no rap, 2020s nu-metal anthem played l
 
 ```text
 instrumental only, no vocals, no singing, no rap, modern motorsport TV broadcast theme, hybrid of epic cinematic orchestra and aggressive electronic rock, pounding big drums and taiko hits, gritty distorted synth bass pulse, heavy palm-muted guitar chugs, bold brass stabs, sweeping string ostinato, whooshes and risers like a car flying past, short punchy intro into a high-octane main theme, gravel-and-dust rally energy, 128 bpm, triumphant and relentless, purely instrumental
+```
+
+**Rhyflitzer FM Cruise** (wie ARIETE – 18 anni; der Prompt beschreibt nur den Stil, keine Melodie und keinen Text):
+
+```text
+instrumental only, no vocals, no singing, no humming, melancholic Italian indie pop, intimate bedroom-pop production, clean fingerpicked electric guitar, warm soft synth pads, gentle drum machine groove with brushed snare, round mellow bass, bittersweet nostalgic mood, minor key with hopeful major lift in the chorus, 92 bpm, purely instrumental, loopable
+```
+
+Lyrics-Feld nur mit Sektions-Tags:
+
+```text
+[Instrumental]
+[Intro: fingerpicked guitar and soft pads]
+[Verse: drum machine enters, mellow bass]
+[Chorus: guitar melody, warmer synths, gentle lift]
+[Bridge: stripped back, guitar and pads]
+[Final Chorus: full arrangement]
+[Outro: guitar fades with the pads]
 ```
 
 ## Todo

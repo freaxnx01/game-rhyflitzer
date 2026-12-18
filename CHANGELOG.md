@@ -21,6 +21,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-18 23:25` Die Station **Rhyflitzer FM Cruise** hat ein neues Instrumental, **Rhyflitzer FM Cruise**: melancholischer Indie-Pop mit gezupfter Gitarre und weichen Synths.
+  - en: The station **Rhyflitzer FM Cruise** has a new instrumental, **Rhyflitzer FM Cruise**: melancholic indie-pop with fingerpicked guitar and soft synths.
+
 - `2026-12-18 11:09` In den **Einstellungen** lässt sich die **Debug-Anzeige** jetzt auch auf Handy und Tablet einschalten (⏸ → Einstellungen).
   - en: The **debug panel** can now be switched on in the **Settings** on phones and tablets too (⏸ → Settings).
 
