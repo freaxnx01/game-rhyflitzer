@@ -151,6 +151,24 @@ These were settled by the designer, not the maintainer; check them while reading
 - **C7 Measure early.** Issue 2 starts with counting patch cells (`CUT_N` = 16, `FIT_N` = 4 / 2) and issue 3 with counting
   field vertices per profile, and reports the projected size against G4 before writing the loader.
 
+## Step 2 builder decisions (2026-12-18, #2211 enrichment)
+
+- **Split into 2a / 2b.** 2a (#2211): `game.js` 596-1014 (the deck / twin / ramp / fine-centre prep and the patch run) moves verbatim
+  into `hochrhein-patchprep.js`, plus a Node loader and a cell counter (C7); fingerprint unchanged. 2b (#2215): bake script, format, loader,
+  fallback, key, drift test; fingerprint re-recorded. Each plan stays under the pipeline's 10k budget.
+- **The baked path skips only the cell filling.** G1 says the stage no longer runs `fitRoads` / `buildCuts` / `buildFit`, but later
+  stages read what they leave behind besides the cells: `ARMS` (walls, `game.js:2893`), `cutFloorMin`, `uncutH`, `profileWeight`,
+  `yieldBaseH`, `fitCutRoads`. So `fitRoads` and the cut network still run; the fill loops, the fit loop and `sealFitEdges` do not.
+  If the network part alone misses the ≤ 1.5 s target, the PR reports it rather than baking `ARMS` (objects with closures).
+- **Not inputs:** `HIDE.found` (localStorage) — the patch code reads only `HIDE.cuts`. `hallTerrainPads` reads `L.buildings` (the
+  world file, hashed) and `bodenacker6.js` (code: `BAKE_VERSION` / drift test).
+- **Key:** 32-bit FNV-1a of the two input files' bytes (pure JS, same in Node and the browser, no secure-context need as with
+  `crypto.subtle`), plus `fitN` and `BAKE_VERSION`. Only the default Hochrhein world with bundled terrain is baked.
+- **Raw `.bin` unless a profile's raw size exceeds 5 MB**, then gzip + `DecompressionStream` (missing on Safari < 16.4: fallback).
+  Projection from the browser's counts (922 cut, 57,278 fit cells full): ~3.5 MB raw full, ~1.6 MB light.
+- **Drift test:** if the light profile's live build runs in ≤ 40 s in Node, CI rebuilds it and compares every cell; otherwise
+  CI checks the keys and `bake_terrain.mjs --check` holds the value comparison (C6).
+
 ## Order and issues
 
 Three issues under #2200, dispatched one after the other through the pipeline (Sonnet unless a step needs architecture work):
