@@ -2407,9 +2407,15 @@ function stationBoard(st, counts) {
 function propMeshes(props) {
   const geos = propGeometries(), byKind = {};
   const past = props.filter(p => p.modern); props = props.filter(p => !p.modern);   // #530: modern props stay out of KNOCK (its stand-up would revive a 1952 collider)
-  for (const p of props) (byKind[p.kind] ||= []).push(p);
+  // #2203: n is the prop's index in the unthinned per-kind list -- what a knock names it by (knock.js's propWire),
+  // so a light peer's thinned list still agrees with a full peer's. The crash yard (A13, a fixed arena) is never thinned.
+  const kindCount = {}; let propsDropped = 0;
+  for (const p of props) {
+    const n = kindCount[p.kind] || 0; kindCount[p.kind] = n + 1; p.n = n;
+    if (p.yard || keepAt(p.x, p.z, GFX.propKeep, THIN_SALT.prop)) (byKind[p.kind] ||= []).push(p); else propsDropped++;
+  }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
-  window.__mm.counts.props = {}; window.__mm.counts.yard = props.filter(p => p.yard).length; const groups = {};
+  window.__mm.counts.props = {}; window.__mm.counts.propsDropped = propsDropped; window.__mm.counts.yard = props.filter(p => p.yard).length; const groups = {};
   for (const kind in byKind) {
     const list = byKind[kind];
     const mesh = new THREE.InstancedMesh(geos[kind], new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
@@ -2420,7 +2426,7 @@ function propMeshes(props) {
     if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; p.obb.prop = true; }   // #415: knock.js switches the collider off when the prop goes over; #1868: a street prop damages the plane instead of crashing it
     groups[kind] = { mesh, list };
   }
-  const modernKinds = {}; for (const p of past) (modernKinds[p.kind] ||= []).push(p);
+  const modernKinds = {}; for (const p of past) if (keepAt(p.x, p.z, GFX.propKeep, THIN_SALT.prop)) (modernKinds[p.kind] ||= []).push(p);   // #2203: thinned the same way; never synced by knock, so no n needed
   for (const kind in modernKinds) {
     const list = modernKinds[kind], mesh = new THREE.InstancedMesh(geos[kind], new THREE.MeshLambertMaterial({ vertexColors: true }), list.length), solid = PROP_SOLID[kind];
     list.forEach((p, i) => { q.setFromAxisAngle(up, -p.rot); at.set(p.x, terrainH(p.x, p.z), p.z); m4.compose(at, q, one); mesh.setMatrixAt(i, m4); });
@@ -2436,7 +2442,7 @@ function propMeshes(props) {
       }
       kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
     play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); const d = knockDelta(NITRO_S.knocks, n); NITRO_S.knocks = n; if (d && nitroOn()) NITRO_S.tank = addKnockBonus(NITRO_S.tank, d); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session; #657: every newly knocked prop tops the tank up, where one applies (remote knocks and resets never do: they carry no delta)
-  window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.i) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook
+  window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.wire) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook; #2203: hit() looks the prop up by its wire index, but the returned i stays the knockProps() array position
   window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null })); window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
 }
 // #415: the Crash-Platz's board at the head of the run-up lane, yellow like the checkpoint signs
