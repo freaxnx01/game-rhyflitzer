@@ -32,17 +32,52 @@ def test_query_light_and_full(server):
         b, page, errors = boot(p, server, query="?gfx=light")
         page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
         light = page.evaluate("() => window.__mm.gfx()")
+        light_sun = page.evaluate("() => window.__mm.sunlight()")
+        light_fog = page.evaluate("() => window.__mm.cave()")
         b.close()
     assert light["profile"] == "light" and light["reason"] == "query", light
     assert light["fitN"] == 2 and light["fieldRefine"] is False and light["shadowMap"] == 1024 and light["pixelRatio"] == 1, light
     assert light["loading"] is None, light   # #2146: cleared once driveable
+    # #2203: no shadow map, a 0.6x view (fog/forest cull scaled down) in the light profile
+    assert light["shadows"] is False and light["view"] == 0.6 and light["treeKeep"] == 0.5 and light["propKeep"] == 0.5 and light["treeCull"] == 1000, light
+    assert light_sun["shadows"] is False, light_sun
+    assert light_fog["fogNear"] == 192 and light_fog["fogFar"] == 840, light_fog   # the default style ('original') is linear fog 320..1400 scaled by 0.6
 
     with sync_playwright() as p:
         b, page, errors = boot(p, server, query="?gfx=full")
         full = page.evaluate("() => window.__mm.gfx()")
+        full_sun = page.evaluate("() => window.__mm.sunlight()")
+        full_fog = page.evaluate("() => window.__mm.cave()")
         b.close()
     assert full["profile"] == "full" and full["reason"] == "query", full
     assert full["fitN"] == 4 and full["fieldRefine"] is True and full["shadowMap"] == 2048, full
+    assert full["shadows"] is True and full["view"] == 1 and full["treeKeep"] == 1 and full["propKeep"] == 1 and full["treeCull"] == float("inf"), full
+    assert full_sun["shadows"] is True, full_sun
+    assert full_fog["fogNear"] == 320 and full_fog["fogFar"] == 1400, full_fog
+    assert errors == []
+
+
+def test_light_fog_scaled_in_smooth_style(server):
+    """#2203: the smooth style's exp2 fog density scales the same way as the original style's linear fog (0.00095 -> 0.00158)."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, query="?gfx=light")
+        page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
+        page.evaluate("() => window.__mm.setStyle('smooth')")
+        density = page.evaluate("() => window.__mm.cave().fogDensity")
+        b.close()
+    assert abs(density - 0.00158) < 1e-5, density
+    assert errors == []
+
+
+def test_light_fog_scaled_in_smooth_style(server):
+    """#2203: the smooth style's exp2 fog density scales the same way as the original style's linear fog."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, query="?gfx=light")
+        page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
+        page.evaluate("() => window.__mm.setStyle('smooth')")
+        density = page.evaluate("() => window.__mm.cave().fogDensity")
+        b.close()
+    assert abs(density - 0.00158) < 1e-5, density
     assert errors == []
 
 
