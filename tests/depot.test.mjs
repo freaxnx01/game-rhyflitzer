@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { DEPOT, footprint, depotLayout, nearestSlot, depotWants, depotStart, inDepot } from '../depot.js';
+import { DEPOT, footprint, depotLayout, nearestSlot, depotWants, depotStart, inDepot, depotSlabRect, DEPOT_FIELD_GAP, growRect, depotFieldRect } from '../depot.js';
 import { selectableIds } from '../carselect.js';
 import { TANKER } from '../tanker.js';
 
@@ -39,6 +39,18 @@ test('nearestSlot: the closest parked vehicle within reach, never the driven one
   assert.deepEqual(nearestSlot(0, 2, slots, null, 2.5), { id: 'a', d: 1 });
   assert.equal(nearestSlot(0, 2, slots, 'a', 2.5), null);
   assert.equal(nearestSlot(5, 5, slots, null, 2.5), null);
+});
+
+test('depotSlabRect: the strip grown by a 3 m apron', () => {
+  assert.deepEqual(depotSlabRect(), { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x + DEPOT.len / 2 + 3, z0: DEPOT.z - DEPOT.depth / 2 - 3, z1: DEPOT.z + DEPOT.depth / 2 + 3 });
+});
+
+test('growRect: grows a rect on all four sides by g', () => {
+  assert.deepEqual(growRect({ x0: 0, x1: 10, z0: 0, z1: 5 }, 2), { x0: -2, x1: 12, z0: -2, z1: 7 });
+});
+
+test('depotFieldRect: the slab grown by DEPOT_FIELD_GAP', () => {
+  assert.deepEqual(depotFieldRect(), growRect(depotSlabRect(), DEPOT_FIELD_GAP));
 });
 
 test('depotLayout over selectable ids leaves the stand-in out (#830)', () => {
