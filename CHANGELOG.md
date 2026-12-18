@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Fixed
 
+- `2026-12-19 13:46` Nach der **Seilbahnfahrt** in „Sisslerfeld morgen" bleibt der Tour-Hinweis sichtbar, bis Du im **Auto** sitzt: er nennt jetzt auch die Taste zum Einsteigen (<kbd>Z</kbd>).
+  - en: After the **cable car** ride in „Sisslerfeld morgen" the tour hint stays visible until you're in the **car**: it now also names the key to get in (<kbd>Z</kbd>).
+
 - `2026-12-19 09:50` Das **Zeitreise**-Paar (**1952** und **Zukunft**) im Startmenü hängt nicht mehr tiefer als die anderen Knöpfe der ersten Reihe.
   - en: The **time travel** pair (**1952** and **Future**) in the start menu no longer hangs lower than the other buttons in the first row.
 

@@ -128,6 +128,10 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         ride(page)                                                            # ... its arrival continues the tour, on foot on the German bank
         across = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent, foot: window.__mm.foot(),
             cable: window.__mm.cablecar().phase, result: !document.querySelector('#result').hidden })""")
+        page.evaluate("() => window.__mm.stepped(true)")
+        page.evaluate("() => { for (let i = 0; i < 200; i++) window.__mm.tick(0.1); }")   # #2195: 20 s on foot, not yet boarded
+        still_waiting = page.evaluate("() => document.querySelector('#tuthint').textContent")
+        page.evaluate("() => window.__mm.stepped(false)")
         page.evaluate("([x, z]) => window.__mm.place(x + 3, z, 0)", [across["foot"]["car"]["x"], across["foot"]["car"]["z"]])
         page.keyboard.press("KeyZ")                                           # walk to the car and get in
         page.wait_for_function("() => !window.__mm.foot().on", timeout=T)
@@ -135,6 +139,7 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         page.wait_for_function("([x, z]) => { const g = window.__mm.tour().goal; return g && Math.hypot(g.x - x, g.z - z) < 1; }",
                                arg=[tour["stations"][3]["x"], tour["stations"][3]["z"]], timeout=T)
         in_car = page.evaluate("() => window.__mm.tour()")
+        in_car_hint = page.evaluate("() => document.querySelector('#tuthint').textContent")
         hints.append(arrive(page, tour["stations"][3], 4))                   # #1752/#2112: the planned Rhine bridge Sisseln, the last stop
         toast4 = page.evaluate("() => window.__mm.toast().text")
         done = page.evaluate("() => window.__mm.tour()")
@@ -174,10 +179,12 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert reached3["station"] == 3 and reached3["done"] is False and reached3["result"] is False and reached3["rideDone"] is False, reached3
     assert across["tour"]["station"] == 3 and across["tour"]["done"] is False and across["tour"]["rideDone"] is True and across["result"] is False, across
     assert across["foot"]["on"] is True and across["cable"] == "waiting", across   # on foot at the top station, the cabin back in the valley
-    assert "Murger Weg" in across["hint"] and across["tour"]["hintIn"] > 5, across
+    assert "Murger Weg" in across["hint"] and "Z" in across["hint"], across   # #2195: tourToCar names the car and the key to get in
+    assert "Murger Weg" in still_waiting and "Z" in still_waiting, still_waiting   # #2195: unchanged after 20 s on foot -- no timer, no fallback to "Follow the yellow arrow..."
     assert across["tour"]["target"]["label"] == "Your car" and abs(across["tour"]["target"]["x"] - 1046.0) < 1 and abs(across["tour"]["target"]["z"] + 696.0) < 1, across
     assert abs(across["foot"]["car"]["x"] - 1046.0) < 1 and abs(across["foot"]["car"]["z"] + 696.0) < 1, across   # the car stands on the Murger Weg
     assert in_car["target"]["label"] == "Station 4/4", in_car                # in the car again, the arrow leads to the last stop
+    assert in_car["hintIn"] > 5 and "Murger Weg" in in_car_hint and "drive east" in in_car_hint, (in_car, in_car_hint)   # #2195: tourHintDrueben now, for its normal reading time
     assert done["station"] == 4 and done["done"] is True and done["target"] is None, done
     assert toast4 == "Station 4/4", toast4
     assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result

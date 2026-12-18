@@ -401,6 +401,19 @@ test('#1682: the cable-car tour hint names the get-out and board keys; touch nam
   }
 });
 
+test('#2195: the way-to-the-car hint names the Murger Weg and the get-in key, capitalised Du in German', () => {
+  for (const lang of ['en', 'de']) {
+    assert.equal(typeof STRINGS[lang].tourToCar, 'function', `${lang} is a template`);
+    const text = STRINGS[lang].tourToCar('Z');
+    assert.match(text, /Z/, `${lang} names the get-in key`);
+    assert.match(text, /Murger Weg/, `${lang} names the Murger Weg`);
+    assert.equal(STRINGS.en.tourToCar.length, 1, 'EN arity');
+    assert.equal(STRINGS.de.tourToCar.length, 1, 'DE arity');
+  }
+  assert.match(STRINGS.de.tourToCar('Z'), /\bDu\b/);
+  assert.match(STRINGS.de.tourToCar('Z'), /\bDein/);
+});
+
 test('the leg-after-the-ride hint names the Murger Weg and Sisseln, capitalised Du in German (#2112)', () => {
   assert.equal(typeof STRINGS.en.tourHintDrueben, 'string');
   assert.equal(typeof STRINGS.de.tourHintDrueben, 'string');
