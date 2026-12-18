@@ -254,3 +254,26 @@ def test_reduced_motion_holds_a_fixed_shot(server):
     moved = max(abs(a - bb) for a, bb in zip(first, later))
     assert moved < 0.01, f"the camera holds its shot with prefers-reduced-motion: {first} -> {later}"
     assert errors == []
+
+
+def test_ctrl_y_on_the_menu_shows_1952_and_the_tour_steps_aside(server):
+    """Ctrl+Y on the start screen still shows 1952 behind the menu with the Ente; the tour stops and stays away until
+    the next run, so it never switches the layer back under the player."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=120000)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.wait_for_timeout(3000)
+        held = page.evaluate("() => ({ attract: window.__mm.attract(), era: window.__mm.era().on, car: window.__mm.carsel().id })")
+        page.click("#cruisebtn")
+        page.wait_for_timeout(300)
+        page.evaluate("() => window.__mm.toMenu()")
+        page.wait_for_function(TOURING, timeout=120000)
+        back = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert held["attract"]["on"] is False and held["attract"]["vehicles"] == 0, held
+    assert held["era"] is True and held["car"] == "duck", held
+    assert back["on"] is True, f"the tour comes back after the next run: {back}"
+    assert errors == []

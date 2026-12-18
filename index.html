@@ -300,6 +300,7 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .sources summary::-webkit-details-marker{display:none}.sources summary::after{content:" \25B8"}.sources[open] summary::after{content:" \25BE"}
 .sources summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .sources[open]>p{padding:6px 10px;background:rgba(20,23,29,.82)}.sources[open]>p:first-of-type{margin-top:6px}
+.mmhline{flex-basis:100%;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
@@ -889,8 +890,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <details id="sources" class="sources">   <!-- #2071: the credits fold to one line so the attract tour behind the menu has room; one click opens them, the attribution stays reachable -->
         <summary data-i18n="sourcesLink">Sources</summary>
         <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
-        <p class="status"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>
       </details>
+      <p class="status mmhline"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>   <!-- #2071: outside the fold, one line: the terrain state stays in view (full credits in the fold and in About) -->
     </div>
   </div>
 </div>
