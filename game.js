@@ -978,10 +978,23 @@ function smileKreiselAt(x, z, inner = 10.5) { // three tilted steel smiley discs
   for (let i = 0; i < 40; i++) { const a = rr(0, 6.28), rad = rr(1, 7.5) * sc; const fl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 5, 4), new THREE.MeshBasicMaterial({ color: [0xe0322d, 0xffc61a, 0xf5efe0, 0xd86ab0][i % 4] })); fl.position.set(x + Math.cos(a) * rad, b + 1.2 + rr(0, 0.4), z + Math.sin(a) * rad); signs.add(fl); }
 }
 function flatBuilding(x, z, w, d, h, rot, c, role = 'hall') { const b = terrainH(x, z); box(w, h + 2, d, x, b - 2, z, rot, col(c), role, role === 'hall' ? [8, h] : [4, 3], 0); addOBB(x, z, w, d, rot, b + h); }
+// #2225: the footprint ring wound so that walls raised along it face outward (the PoC's outwardRing)
+function outwardRing(ring) {
+  let area = 0;
+  for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; }
+  return area > 0 ? ring.slice().reverse() : ring;
+}
+// #2225: the flat roof over a footprint ring, triangulated at `top` with the gravel texture tiled every 8 m
+function flatRoof(ring, top, roofC) {
+  const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
+  const rp = [], rn = [], ru = [];
+  for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], top, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
+  rawGeo(rp, rn, ru, 0, 0, 0, roofC || col('#9aa0a8'), 'roofFlat');
+}
 // OSM footprint -> walls (one quad per edge, outward-facing) + flat roof (triangulated); base = lowest terrain under the ring
 // #453: below = how far under base the walls reach (2 m skirt into the terrain, like wallQuads); 0 where the extrusion sits on other walls
 function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], uPerFace = false, below = 2) {
-  let area = 0; for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; } if (area > 0) ring = ring.slice().reverse();
+  ring = outwardRing(ring);
   const concave = concaveCorners(ring);   // #1366: after the winding fix, so flag i lines up with edge i below
   let along = 0;
   for (let i = 0; i < ring.length; i++) {
@@ -989,10 +1002,7 @@ function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], u
     aoWall(ring[i], ring[(i + 1) % ring.length], base - below, base + h, (uPerFace ? 0 : along) / tile[0], -below / tile[1], tile, c, role, null, concave[i], concave[(i + 1) % ring.length]);
     along += L2;
   }
-  const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
-  const rp = [], rn = [], ru = [];
-  for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], base + h, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
-  rawGeo(rp, rn, ru, 0, 0, 0, roofC || col('#9aa0a8'), 'roofFlat');
+  flatRoof(ring, base + h, roofC);
 }
 const INDUSTRIAL = { walls: ['#f1f3f5', '#e3e7eb', '#d6dbe0'], band: '#1f5fae', roof: '#9aa0a8' };
 // #649: the swissBUILDINGS3D placements for this world, filled before the house loop (none without measured terrain or outside
