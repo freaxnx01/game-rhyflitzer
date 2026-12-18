@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { loadHochrheinData } from '../hochrhein-load.js';
 import { REGIONS } from '../regions.js';
 import { savedKey } from '../worlds.js';
+import { fnv1a } from '../terrainbake.js';
 
 const WORLD_FILE = JSON.stringify({ format: 'MMW1', roads: [], junctions: [], water: [], buildings: [], rail: [],
   waterSdf: { x0: -100, z0: -100, w: 2, h: 2, step: 8, data: '' }, anchors: { landmarks: {}, cps: [] }, bbox: [0, 0, 1, 1] });
@@ -87,4 +88,27 @@ test('loadHochrheinData: a broken terrain file means no measured terrain', async
   const data = await load({ fetch: fakeFetch({ './data/terrain_hochrhein.mmh': 'rubbish' }), parseMmh: () => { throw new Error('bad-terrain'); } });
   assert.equal(data.real, null);
   assert.equal(data.realSrc, 'bundled');
+});
+
+test('loadHochrheinData (#2215): worldHash/terrainHash are the bundled files\' fnv1a, hashed from the exact bytes fetched', async () => {
+  const map = { './data/world_hochrhein.json': WORLD_FILE, './data/terrain_hochrhein.mmh': 'bundled-mmh' };
+  const data = await load({ fetch: fakeFetch(map) });
+  assert.equal(data.worldHash, fnv1a(new TextEncoder().encode(WORLD_FILE)));
+  assert.equal(data.terrainHash, fnv1a(new TextEncoder().encode('bundled-mmh')));
+});
+
+test('loadHochrheinData (#2215): worldHash/terrainHash stay null for an uploaded terrain and a generated world', async () => {
+  const uploaded = await load({ fetch: fakeFetch({ './data/world_hochrhein.json': WORLD_FILE }), idbGet: async (k) => (k === 'terrain' ? 'uploaded-mmh' : null) });
+  assert.ok(uploaded.worldHash);   // the world file is still bundled -- only the terrain is uploaded
+  assert.equal(uploaded.terrainHash, null);
+
+  const saved = savedWorld();
+  const gen = await load({ search: `?world=${ID}`, idbGet: async (k) => (k === savedKey(ID) ? saved : null) });
+  assert.equal(gen.worldHash, null);
+  assert.equal(gen.terrainHash, null);
+});
+
+test('loadHochrheinData (#2215): a missing world file leaves worldHash null', async () => {
+  const data = await load();   // no fetch map entries at all -> 404
+  assert.equal(data.worldHash, null);
 });

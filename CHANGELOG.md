@@ -35,6 +35,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-18 21:23` Die Welt lädt schneller: das **Gelände** an Strassen und Unterführungen kommt fertig berechnet mit, statt beim Start im Browser gebaut zu werden.
+  - en: The world loads faster: the **terrain** along roads and underpasses ships precomputed instead of being built in the browser at start.
 - `2026-12-18 11:19` Die **Felder** sind beim Laden schneller angepasst: in voller Grafik startet das Spiel bis zu **~4 s früher**.
   - en: The **fields** are fitted faster while loading: with full graphics the game starts up to **~4 s sooner**.
 - `2026-12-16 21:10` Das Spiel **lädt schneller**: die **Postauto-Haltestellen** suchen die nächste Strasse nur noch in der Nähe statt in der ganzen Karte, das spart etwa 1-2 Sekunden beim Start.

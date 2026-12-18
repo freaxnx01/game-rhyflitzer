@@ -8,6 +8,8 @@
 !/data/terrain_ehrendingen.mmh
 !/data/backdrop_hochrhein.mmh
 !/data/timetable_hochrhein.json
+!/data/bake_hochrhein_full_terrain.bin
+!/data/bake_hochrhein_light_terrain.bin
 __pycache__/
 
 # local git worktrees (see CLAUDE.md "Git Worktrees")

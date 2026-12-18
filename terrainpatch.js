@@ -7,9 +7,10 @@ export function terrainPatches(inputs) {
     FIT_ROADS, FIT_GRID, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH,
     underLiftedDeck, fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads } = inputs;
-  function buildCuts() {
+  let PADS = null;   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab -- set by buildCutNetwork, read by fillCutCells
+  function buildCutNetwork() {
     const crossings = railRoadCrossings(L.roads, L.railBridges);
-    const PADS = hallTerrainPads();   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab
+    PADS = hallTerrainPads();
     for (const g of L.grades) GRADE_CUTS.push(gradeCut(g, meshH, GRADE_CUT, gradeCaps(g, crossings)));
     for (const c of crossings) CUTS.push(makeCut(c));
     // #156: a lowered patch vertex reaches PATCH_BLEED on (the diagonal of a 1 m cell): lat ends the lowering that far inside the
@@ -36,8 +37,10 @@ export function terrainPatches(inputs) {
     }
     for (const d of new Set(ROAD_CUTS.map((c) => c.deck))) ROAD_GUARDS.push(...ROAD_CUTS.find((c) => c.deck === d).guards);   // each kept deck's bank roads once
     for (const c of [...CUTS, ...ROAD_CUTS]) if (c.depth > 0) for (const a of [c, ...c.arms]) { a.lat = a.hw + UNDERPASS.margin + UNDERPASS.wall / 2; a.bounds = cutBounds(a); ARMS.push(a); }
-    const G = TGRID, W = CUT_N + 1;
     if (HIDE) for (const c of HIDE.cuts) c.bounds = cutBounds(c, c.u);
+  }
+  function fillCutCells() {
+    const G = TGRID, W = CUT_N + 1;
     const fillCell = (i, j) => {
       const p = new Float32Array(W * W); let lowered = false, base = null;   // #1265: base, the cell without fitCutRoads (where that moved it)
       // #1202: carriageFloor fills the TLM road cut's corridor up to its floor, never over another cut's floor
@@ -61,6 +64,14 @@ export function terrainPatches(inputs) {
     // neighbour's (cracks to the sky beside the A3's west pair): those once more
     for (const key of FINE_KEYS) { if (filled.has(key)) continue; const [i, j] = key.split(',').map(Number); if (fitReaches(i, j)) keep(key, fillCell(i, j)); }
   }
+  function buildCuts() { buildCutNetwork(); fillCutCells(); }
+  // #2215: applies a baked cut/fit bake in place of fillCutCells/the fit loop -- the network and fitRoads still run live
+  function applyBaked(b) {
+    const t0 = performance.now();
+    for (const { key, p, base, flips } of b.cut) { CUT_CELLS.set(key, p); if (base) CUT_BASE.set(key, base); else CUT_BASE.delete(key); if (flips) CUT_FLIPS.set(key, flips); else CUT_FLIPS.delete(key); }
+    for (const { key, p } of b.fit) FIT_CELLS.set(key, p);
+    Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
+  }
   // whether fitCutRoads or a lifted deck's cap moves any point of cell (i, j) (a 4 m sample, the cell's edges included)
   function fitReaches(i, j) {
     const G = TGRID;
@@ -72,10 +83,14 @@ export function terrainPatches(inputs) {
   // is a 1 m patch in reach of any point of cell (i, j)? yieldWeight looks 1 + ramp/dx cells around a point, a point of this
   // cell lies in cells i - 1 .. i + 1 (its far border rounds up) -- false means weight 1 throughout, no per-vertex scan
   function yieldNear(i, j, G) { const r = 2 + Math.ceil(FIT.ramp / G.dx); for (let b = j - r; b <= j + r; b++) for (let a = i - r; a <= i + r; a++) if (YIELD_CELLS.has(a + ',' + b)) return true; return false; }
-  function buildFit() {
-    const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5;
+  function yieldCells() {
+    const G = TGRID;
     for (const key of CUT_CELLS.keys()) YIELD_CELLS.add(key);
     if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), G)) YIELD_CELLS.add(i + ',' + j);
+  }
+  function buildFit() {
+    const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5;
+    yieldCells();
     for (const f of FIT_ROADS) for (const [i, j] of gradeCells(f, G)) {   // gradeCells reads only pts and outer
       const key = i + ',' + j; if (seen.has(key) || YIELD_CELLS.has(key)) continue; seen.add(key);
       // one grid query and one yield scan for the whole cell: cellR covers it, so every vertex sees the same candidates
@@ -101,5 +116,5 @@ export function terrainPatches(inputs) {
         for (let s = 0; s <= CUT_N; s++) { const u = s / CUT_N, k = di ? (di > 0 ? CUT_N : 0) : s, b = dj ? (dj > 0 ? CUT_N : 0) : s;
           p[b * W + k] = patchH(q, FIT_N, di ? (di > 0 ? 0 : 1) : u, dj ? (dj > 0 ? 0 : 1) : u); } } }
   }
-  return { fitRoads, buildCuts, buildFit, sealFitEdges };
+  return { fitRoads, buildCuts, buildCutNetwork, fillCutCells, buildFit, yieldCells, applyBaked, sealFitEdges };
 }
