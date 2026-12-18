@@ -13,6 +13,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-18 22:34` **Keine halben Fenster** mehr an den Häusern: Fensterreihen enden an jeder Hausecke **ganz**, werden vom **Gelände** am Hang nicht mehr angeschnitten (die unterste Reihe bleibt dort einfach weg) und hören unter der **Dachkante** auf.
+  - en: **No half windows** on the houses any more: window rows end **whole** at every corner, the **ground** on a slope no longer cuts the bottom row (it is simply left out there), and the rows stop under the **roof edge**.
 - `2026-12-16 16:31` Die **Zeitreise**-Gruppe im Startmenü rückt gerade: das Label **ZEITREISE** sitzt mittig über **1952** und **Zukunft**, und beide Tasten haben wieder Rand — vorher hing das Label links und **ZUKUNFT** quetschte an den Rand.
   - en: The **Time travel** group in the start menu lays out cleanly: the **ZEITREISE** label sits centred over **1952** and **Future**, and both buttons have padding again — before, the label hung left and **ZUKUNFT** touched the edge.
 
