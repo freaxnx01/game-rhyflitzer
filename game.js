@@ -548,6 +548,7 @@ function startAttractStills() {
   console.info('Showing the game stills while the world is built.');
   for (const [i, img] of layers.entries()) img.src = ATTRACT_STILLS[i % ATTRACT_STILLS.length].src;
   box.classList.add('on');
+  document.getElementById('overlay').classList.add('touring');   // the menu's tour layout (text slot on demand, lighter bar, credits folded; index.html) from the first frame on: switching it later moved the buttons under the player's pointer
   STILLS.t0 = performance.now();
   STILLS.timer = setInterval(() => drawAttractStills(layers), 100);
   drawAttractStills(layers);
@@ -10554,8 +10555,17 @@ function attractWanted() {
   return !overlay.hidden && !overlay.classList.contains('loading') && $('result').hidden;
 }
 // called every frame, from the frozen loop too (a sub-panel freezes it, and the tour still has to stop)
+// the player's own car comes first: until its model is in, the tour's car models would queue in front of it and hold the
+// start buttons back (#840), so the tour asks for them only after that
+const startCarReady = () => !VEHICLES[CHOICE.id]?.gltf || gltfState(CHOICE.id) !== 'idle' && gltfState(CHOICE.id) !== 'loading';
+function wantTourModels() {
+  if (ATTRACT.modelsWanted || !startCarReady()) return;
+  ATTRACT.modelsWanted = true;
+  for (const id of new Set(Object.values(ATTRACT_CARS))) wantVehicleModel(id);   // asked for now, not awaited: the models are there by the time their scenes come
+}
 function syncAttract() {
   const want = attractWanted();
+  if (ATTRACT.on) wantTourModels();
   if (want === ATTRACT.on) return;
   if (want) startAttract(); else stopAttract();
 }
@@ -10563,8 +10573,7 @@ function startAttract() {
   if (ATTRACT.on) return;
   console.info('Attract tour: starting behind the main menu.');
   ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0; ATTRACT.failed.clear();
-  $('overlay').classList.add('touring');   // the menu's tour layout: text slot on demand, lighter bar, credits folded (index.html)
-  for (const id of new Set(Object.values(ATTRACT_CARS))) wantVehicleModel(id);   // asked for now, not awaited: the models are there by the time their scenes come
+  wantTourModels();
   car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
   $('attractdip').classList.add('soft');   // the first dip fades in, so the stills' own fade-out is not cut off
   setAttractDip(true);
@@ -10578,7 +10587,6 @@ function stopAttract() {
   setTourLayer('modern');
   clearAttractBand();
   CAM.snapOnce = true;   // the chase camera starts on the car, not at the tour's last shot
-  $('overlay').classList.remove('touring');
   setAttractDip(false);
   console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
 }
@@ -10615,7 +10623,7 @@ function attractRunnable(scene) {
   const id = ATTRACT_CARS[scene.vehicle];
   if (!id) return true;   // the procedural vehicles (planes, helicopter, locomotive) and the cable car need no file
   if (gltfState(id) === 'ready') return true;
-  wantVehicleModel(id);
+  wantTourModels();
   return false;
 }
 
