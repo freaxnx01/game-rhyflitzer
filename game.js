@@ -31,6 +31,7 @@ import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, pac
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
 import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
+import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -129,7 +130,7 @@ import { LOCO, wheelTurn, rodOffset } from './loco.js';
 import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
-import { drapeField } from './fielddrape.js';   // #2210: bake step 1
+import { drapeField, drapeFieldBaked } from './fielddrape.js';   // #2210: bake step 1; #2212: drapeFieldBaked, bake step 3
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
@@ -567,6 +568,7 @@ const WORLD = HFILE.world;
 await loadStage('terrain');
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
+const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
@@ -737,15 +739,23 @@ function fieldGeo(tris, cx, cz, dir, base) {
   g.computeVertexNormals();
   return g;
 }
-function fieldMeshes(list, countsKey, bands = []) {   // #530: today's strips and the 1952 ones share the builder
+// #2212: fieldMeshes' own baked-path bookkeeping, read by window.__mm.fieldBake -- never added to window.__mm.counts
+let FIELD_BAKE_LIVE = 0;
+const FIELD_BAKE_SAMPLE = { fields: [], eraFields: [] };
+function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: today's strips and the 1952 ones share the builder
   const t0 = performance.now();
   const counts = { n: 0, tris: 0, lwb: 0, osm: 0 };
   const opts = { triangulate: triangulateRing, terrainH,
     depotRect: DEPOT_ON ? depotFieldRect() : null, refine: GFX.fieldRefine };
+  let live = 0;
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
-    const d = drapeField(f, opts); if (!d) return;
+    let d;
+    if (baked) { const r = drapeFieldBaked(f, baked.get(idx), opts); d = r.d; if (r.live) live++; }
+    else d = drapeField(f, opts);
+    if (!d) return;
     const { draped, cx, cz } = d;
+    if (idx % 100 === 0 && draped.length) FIELD_BAKE_SAMPLE[countsKey].push(draped[0].flat());   // #2212: a sample of the triangulator's actual output, read by the browser check
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
     // #2111: what a planned crossing's band covers is drawn in its own layer, which the future hides
     const { inside, outside } = bands.length ? splitByBands(draped, bands) : { inside: [], outside: draped };
@@ -753,6 +763,8 @@ function fieldMeshes(list, countsKey, bands = []) {   // #530: today's strips an
     if (inside.length) { CLEARED_COLLECT = true; push(spec.role, fieldGeo(inside, cx, cz, f.dir, base)); CLEARED_COLLECT = false; }
     counts.n++; counts.tris += inside.length + outside.length; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
   });
+  if (baked && live) console.warn(`fields: ${live} ${countsKey} parcel(s) drape live (baked path, point-count mismatch)`);
+  FIELD_BAKE_LIVE += live;
   counts.ms = Math.round(performance.now() - t0);   // #1943: what the refinement costs
   window.__mm.counts[countsKey] = counts;
 }
@@ -2268,8 +2280,22 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     parts.current = [ribbon(RIVER.pts, RIVER.hw - 6, 0.08, 'currentTmp', col('#ffffff'), 90)]; delete parts.currentTmp;
   }
   if (L) waterPolys();
-  if (L && L.fields.length) fieldMeshes(L.fields, 'fields', FIELD_BANDS);
-  if (L && L.eraFields && L.eraFields.length) { ERA_PAST = true; fieldMeshes(L.eraFields, 'eraFields'); ERA_PAST = false; }   // #530: the 1952 strips, shown only by Ctrl+Y
+  // #2212: the baked light-profile field ground, loaded only against the terrain bake above (C4) -- any other case
+  // (full profile, terrain built live, no depot cut, a missing/stale/undecodable file) drapes fields live (G5)
+  let FIELD_BAKED = null, FIELD_BAKE_REASON = null;
+  if (!BAKED) FIELD_BAKE_REASON = 'terrain built live';
+  else if (GFX.fieldRefine) FIELD_BAKE_REASON = 'profile refines fields';
+  else if (!DEPOT_ON) FIELD_BAKE_REASON = 'no depot cut (not the bundled Hochrhein world)';
+  else {
+    const buf = await FIELD_FETCH; if (!buf) FIELD_BAKE_REASON = 'fetch failed';
+    else { try { const decoded = decodeFieldBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED.header.key) FIELD_BAKED = decoded; else FIELD_BAKE_REASON = 'terrain key mismatch'; }
+      catch (e) { FIELD_BAKE_REASON = `decode failed (${e.message})`; } }
+  }
+  if (FIELD_BAKED) console.info(`fields: baked (today ${FIELD_BAKED.lists[0].size}, 1952 ${FIELD_BAKED.lists[1].size})`);
+  else console.warn(`fields: built live: ${FIELD_BAKE_REASON}`);
+  if (L && L.fields.length) fieldMeshes(L.fields, 'fields', FIELD_BANDS, FIELD_BAKED?.lists[0]);
+  if (L && L.eraFields && L.eraFields.length) { ERA_PAST = true; fieldMeshes(L.eraFields, 'eraFields', [], FIELD_BAKED?.lists[1]); ERA_PAST = false; }   // #530: the 1952 strips, shown only by Ctrl+Y
+  window.__mm.fieldBake = () => ({ source: FIELD_BAKED ? 'baked' : 'live', reason: FIELD_BAKE_REASON, live: FIELD_BAKE_LIVE, sample: FIELD_BAKE_SAMPLE });
   ROLE_SEAL.seal(PART_LAYERS, ['grass', 'meadow', 'water']);   // #2150: complete after the ground stage (130 MB of parts)
   await loadStage('roads', { roads: L ? ROADS.length : 0 });
   // roads
