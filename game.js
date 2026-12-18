@@ -30,6 +30,7 @@ import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // 
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
+import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -563,6 +564,8 @@ const HFILE = await loadHochrheinWorldFile({ search: location.search, href: loca
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
 await loadStage('terrain');
+const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
+const BAKE_FETCH = NO_BAKE ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
@@ -603,7 +606,28 @@ window.__mm = { layout: L ? 'osm' : 'hand', camView: 0, counts: L ? { roads: L.r
 window.__mm.region = REGION.id;
 window.__mm.world = GEN ? { id: WORLD_ID, from: GEN.from, name: REGION.name } : null;   // #167
 window.__mm.worldGone = WORLD_GONE;
-const PATCHES = runTerrainPatches(PREP);
+// #2215: the baked terrain patches, only for the bundled Hochrhein world with its own measured terrain, whose key
+// matches these hashes and this profile's fitN -- any other case (generated world, hand fallback, ?noprofile=1, a
+// missing/stale/undecodable bake) falls back to the live build; the game always starts either way (G5)
+const BAKE_KEY = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN: GFX.fitN });
+let BAKED = null, BAKE_REASON = NO_BAKE ? 'disabled by ?nobake=1' : null;
+if (!NO_BAKE) {
+  if (REGION.id !== 'hochrhein' || GEN) BAKE_REASON = 'not the bundled Hochrhein world';
+  else if (!L || !REAL || NO_PROFILE) BAKE_REASON = 'no layout/measured terrain, or ?noprofile=1';
+  else if (!HDATA.worldHash || !HDATA.terrainHash) BAKE_REASON = 'world/terrain hash unavailable';
+  else { const buf = await BAKE_FETCH; if (!buf) BAKE_REASON = 'fetch failed';
+    else { try { const decoded = decodeTerrainBake(new Uint8Array(buf)); if (decoded.header.key === BAKE_KEY) BAKED = decoded; else BAKE_REASON = `key mismatch (bake ${decoded.header.key}, expected ${BAKE_KEY})`; }
+      catch (e) { BAKE_REASON = `decode failed (${e.message})`; } } }
+}
+if (BAKED) console.info(`terrain patches: baked (cut ${BAKED.cut.length}, fit ${BAKED.fit.length})`);
+else console.warn(`terrain patches: built live: ${BAKE_REASON}`);
+const PATCHES = runTerrainPatches(PREP, BAKED);
+window.__mm.terrainPatches = () => {
+  const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
+  const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));
+  return { source: BAKED ? 'baked' : 'live', key: BAKED ? BAKED.header.key : BAKE_KEY, cut: CUT_CELLS.size, fit: FIT_CELLS.size,
+    keysHash: fnv1a(new TextEncoder().encode(cutKeys.join(',') + '|' + fitKeys.join(','))), sample: { cut: sampleOf(cutKeys, CUT_CELLS), fit: sampleOf(fitKeys, FIT_CELLS) } };
+};
 const ROAD_CUT_DECKS = new Set(ROAD_CUTS.filter((c) => c.depth > 0).map((c) => c.deck));   // #1044: the road decks a kept road cut runs under
 const mk = (n, px, py) => ({ n, x: W(px, py)[0], z: W(px, py)[1] });
 let CPS = [{ n: 'Bahnhof Sisseln', x: 1780, z: 560 }, mk('Sisslerfeld', 995, 660), mk('GETEC Park Stein', 738, 330), mk('Stein Dorf', 592, 705), mk('Bahnhof Stein-Säckingen', 447, 920)];
