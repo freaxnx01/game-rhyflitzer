@@ -101,6 +101,7 @@ import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCh
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
 import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
@@ -3174,6 +3175,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) { const t = [tx, tz, h]; t[5] = crossingNear(tx, tz) ? 1 : 0; TREES.push(t); } } }   // #1686: t[5] marks a tree a planned Rhine crossing clears
   // #131: trees are solid at the trunk. After the loop, so free() above never sees a tree (forest density unchanged);
   // The OSM forest trees (#13) are a separate list below with the same trunk collider (#211).
+  TREES.splice(0, TREES.length, ...thinList(TREES, GFX.treeKeep, THIN_SALT.single));   // #2203: half the scatter trees on light, deterministic; a no-op in full
   for (const t of TREES) { const [x, z, h] = t, o = treeCollider(x, z, h, terrainH(x, z)); if (t[5]) { o.off = false; FUTURE.presentSolids.push(o); } addSolid(o); }   // #1686: a cleared tree's trunk goes off with the future state
   window.__TREES = TREES;
   // #13: the real woods -- edge row + fill from the OSM outlines, through the same filters as the scatter.
@@ -3181,11 +3183,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   const FOREST_TREES = [];
   if (L && WOODS.length) {
     const edges = forestEdges(WOODS, FOREST), placed = forestTrees(WOODS, FOREST, edges, rng(13));
-    for (const [kind, list] of [['edge', placed.edge], ['fill', placed.fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
+    // #2203: thinned before free(), so light also halves the free() calls, colliders, instances and tile entries; a no-op in full
+    const edge = thinList(placed.edge, GFX.treeKeep, THIN_SALT.forestEdge), fill = thinList(placed.fill, GFX.treeKeep, THIN_SALT.forestFill);
+    const dropped = (placed.edge.length - edge.length) + (placed.fill.length - fill.length);
+    for (const [kind, list] of [['edge', edge], ['fill', fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
       if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind, crossingNear(x, z) ? 1 : 0]);
     for (const t of FOREST_TREES) { const [x, z, h] = t, o = forestCollider(x, z, h, lidGround(x, z)); if (t[5]) FUTURE.presentSolids.push(o); addSolid(o); }   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
     const cleared = FOREST_TREES.filter(t => t[5]).length;   // #1686: the ones a crossing clears draw in their own group, outside the tile LOD
-    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
+    window.__mm.counts.forest = { polys: WOODS.length, edge: edge.length, fill: fill.length, thinned: placed.thinned, dropped, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
   }
   window.__FOREST = FOREST_TREES;
   await loadStage('signs');
@@ -3623,14 +3628,17 @@ const FOREST_MESHES = [];
 scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
 function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
-const TREES_ON = { solid: false };
-// #734: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile from flickering)
+const TREES_ON = { solid: false, bill: false };
+// #734/#2203: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile
+// from flickering). The early return only skips the solid cone tiers: the light profile's treeCull also hides a
+// far tile's billboard, so this still has to run in the billboard style when a finite cull is set.
 function stepTreeLod() {
-  if (!TREES_ON.solid) return;
+  if (!TREES_ON.solid && GFX.treeCull === Infinity) return;
   for (const f of FOREST_MESHES) {
-    const tier = lodTier(Math.hypot(f.cx - camera.position.x, f.cz - camera.position.z), f.tier); if (tier === f.tier) continue;
-    f.tier = tier; if (tier === 'fine' && !f.fine) f.fine = fineTile(f);
-    for (const im of f.coarse) im.visible = tier === 'coarse'; for (const im of f.fine) im.visible = tier === 'fine';
+    const tier = lodTier(Math.hypot(f.cx - camera.position.x, f.cz - camera.position.z), f.tier, GFX.treeCull); if (tier === f.tier) continue;
+    f.tier = tier; if (tier === 'fine' && !f.fine && TREES_ON.solid) f.fine = fineTile(f);
+    for (const im of f.coarse) im.visible = TREES_ON.solid && tier === 'coarse'; for (const im of f.fine || []) im.visible = TREES_ON.solid && tier === 'fine';
+    f.bill.visible = TREES_ON.bill && tier !== 'gone';
   }
 }
 window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, fineTrees: 0, coarseTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
@@ -4144,7 +4152,7 @@ const STYLES = {
 let styleKey = 'original';
 function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; TREES_ON.bill = bill; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill && f.tier !== 'gone';   /* #2203: a culled tile stays hidden even once trees are switched back on */ for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55

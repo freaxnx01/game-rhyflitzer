@@ -83,7 +83,15 @@ export function treeColour(species, u1, u2, u3 = 0, season = 'green') {
 
 // #734: a forest tile draws its fine crowns within fineIn m of the camera and its coarse ones beyond coarseOut; in between it keeps its tier
 export const LOD = { fineIn: 700, coarseOut: 800 };
-export function lodTier(dist, tier) { if (dist < LOD.fineIn) return 'fine'; if (dist > LOD.coarseOut) return 'coarse'; return tier; }
+// #2203: cull (the light profile's treeCull, Infinity in full) hides a tile past it ('gone'), with a 50 m hysteresis
+// band so a tile right at the cull distance never flickers in and out as the camera jitters.
+export function lodTier(dist, tier, cull = Infinity) {
+  if (dist > cull) return 'gone';
+  if (tier === 'gone' && dist > cull - 50) return 'gone';
+  if (dist < LOD.fineIn) return 'fine';
+  if (dist > LOD.coarseOut) return 'coarse';
+  return tier;
+}
 
 // #1062: in autumn u in [0, 1) picks one of the species' autumn tints; otherwise the species' one billboard style as before
 export function billShape(species, season = 'green', u = 0) {
