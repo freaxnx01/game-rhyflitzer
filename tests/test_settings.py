@@ -202,6 +202,45 @@ def start_race(page):
     page.wait_for_function("() => window.__mm.pause().state === 'armed' || window.__mm.pause().state === 'racing'", timeout=120000)
 
 
+def test_debug_switch_in_settings_follows_the_key_and_the_query(server):
+    """#2199: a switch in Display, after Hints, so a touch device (no keyboard, no address bar in the
+    installed app) can open the debug panel too -- same mechanics as the key bar's switch (#setkeybar)."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        before = page.get_attribute("#setdebug", "aria-checked")
+        page.click("#setdebug")
+        on = page.evaluate("() => ({ debug: window.__mm.debug().on, sw: document.getElementById('setdebug').getAttribute('aria-checked') })")
+        page.keyboard.press("Escape")
+        shown = page.is_visible("#debug")
+        page.click("#settingsbtn")
+        page.click("#setdebug")
+        off = page.evaluate("() => ({ debug: window.__mm.debug().on, sw: document.getElementById('setdebug').getAttribute('aria-checked') })")
+        b.close()
+    assert before == "false", before
+    assert on == {"debug": True, "sw": "true"}, on
+    assert shown is True, shown
+    assert off == {"debug": False, "sw": "false"}, off
+    assert errors == []
+
+
+def test_debug_switch_shows_on_when_the_panel_was_opened_by_the_query(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_page(viewport={"width": 1280, "height": 720})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html?debug=1")
+        page.wait_for_function(READY, timeout=240000)
+        page.click("#settingsbtn")
+        checked = page.get_attribute("#setdebug", "aria-checked")
+        b.close()
+    assert checked == "true", checked
+    assert errors == []
+
+
 def test_opens_from_the_pause_menu_and_back_returns_there(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)

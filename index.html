@@ -1077,6 +1077,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="sethintsreset" class="btn small" type="button" data-i18n="setHintsReset">Reset seen hints</button>
         <p class="st-cap" data-i18n="setHintsCap">short tips while you drive, each one only once</p>
         <p id="sethintsresetcap" class="st-cap"></p></div>
+      <!-- #2199: opens the debug panel (Ctrl+D / F3 / ?debug) -- a session toggle like the key bar's, not persisted -->
+      <div class="st-row"><span class="st-label" id="setdebuglabel" data-i18n="setDebug">Debug panel</span>
+        <button id="setdebug" class="sw" type="button" role="switch" aria-checked="false" aria-labelledby="setdebuglabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button></div>
       <!-- #2146: a light graphics profile for tablets and older devices, picked by pickProfile (gfxprofile.js) --
            a query override, the crash-loop guard, this stored choice, or an iOS / low-memory default -->
       <div class="st-row"><span class="st-label" id="setgfxlabel" data-i18n="setGfx">Graphics</span>

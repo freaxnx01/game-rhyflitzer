@@ -668,6 +668,7 @@ const en = {
   setHintsReset: 'Reset seen hints',
   setHintsResetCap: 'every hint comes once more',
   setHintsResetDone: 'done — every hint comes back',
+  setDebug: 'Debug panel',
   /* #2146: the light graphics profile for tablets and older devices */
   setGfx: 'Graphics',
   setGfxFull: 'full',
@@ -1816,6 +1817,7 @@ const de = {
   setHintsReset: 'Gesehene Hinweise zurücksetzen',
   setHintsResetCap: 'alle Hinweise kommen nochmals',
   setHintsResetDone: 'erledigt — alle Hinweise kommen wieder',
+  setDebug: 'Debug-Anzeige',
   /* #2146: die leichte Grafik für Tablets und ältere Geräte */
   setGfx: 'Grafik',
   setGfxFull: 'voll',
