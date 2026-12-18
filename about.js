@@ -5,6 +5,7 @@ export const ABOUT_LINKS = Object.freeze({
   nfz: 'https://www.nfz.ch/mit-dem-rhyflitzer-wird-das-fricktal-zur-spielwelt',   // the NFZ article of 19.11.2026
   nfzFuture: 'https://www.nfz.ch/keine-seilbahn-ber-den-rhein',   // #582: „Keine Seilbahn über den Rhein", 18.06.2026 -- the Sisslerfeld transport plan
   youtube: 'https://www.youtube.com/@freax-games',
+  faq: 'https://rhyflitzer.ch/faq/',   // #2068: the static FAQ page
   osm: 'https://www.openstreetmap.org/copyright',
   otd: 'https://opentransportdata.swiss/',   // #500: Postauto timetable (terms 5.1: cite as source)
   swisstopo: 'https://www.swisstopo.admin.ch/',

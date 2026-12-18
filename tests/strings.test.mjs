@@ -401,14 +401,33 @@ test('#1682: the cable-car tour hint names the get-out and board keys; touch nam
   }
 });
 
+test('the leg-after-the-ride hint names the Murger Weg and Sisseln, capitalised Du in German (#2112)', () => {
+  assert.equal(typeof STRINGS.en.tourHintDrueben, 'string');
+  assert.equal(typeof STRINGS.de.tourHintDrueben, 'string');
+  assert.match(STRINGS.en.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.en.tourHintDrueben, /Sisseln/);
+  assert.match(STRINGS.de.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.de.tourHintDrueben, /\bDu\b/);
+  assert.match(STRINGS.de.tourHintDrueben, /über/);
+  assert.doesNotMatch(STRINGS.de.tourHintDrueben, /ueber/);
+});
+
 test('plane strings exist in both languages (#1430)', () => {
   for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
-    'notCountedPlane', 'barThrottle', 'barBank', 'barPullUp', 'barPushDown']) {
+    'notCountedPlane', 'barThrottleUp', 'barThrottleDown', 'barBank', 'barPullUp', 'barPushDown']) {
     for (const l of ['en', 'de']) assert.ok(STRINGS[l][key] !== undefined, `${l} ${key}`);
   }
   assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
   assert.equal(translate('en', 'planeAlt', 120, 80), '↑ 120 m · throttle 80 %');
   assert.match(translate('de', 'planePrompt'), /^E: /);
+});
+
+test('plane hints name the flight-sim keys (#1955)', () => {
+  for (const l of ['en', 'de']) {
+    assert.ok(STRINGS[l].keyPlane.includes('Alt'), `${l} keyPlane`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('Space') || STRINGS[l][k].includes('Leertaste'), `${l} ${k}`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('↓'), `${l} ${k}`);
+  }
 });
 
 test('#1700: the look-around help row exists in both languages and index.html carries it', () => {

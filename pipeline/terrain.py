@@ -7,9 +7,8 @@ Builds one game heightmap from official elevation models on both sides of the Rh
   * Baden-Wuerttemberg: LGL DGM1 (1 m, downloaded manually from the LGL Open GeoData portal
     into a folder; GeoTIFF, ASC or XYZ are accepted)
 
-Output: a single .mmh file (Map Madness Heightmap) the game loads directly.
-
-    MMH1 | uint32 header_len | header JSON (UTF-8) | float32 LE heights, row-major
+Output: a single .mmh file (Map Madness Heightmap, MMH2 (#2166): centimetre heights as
+row-wise int16 deltas in two byte planes, see pipeline/mmh.py) the game loads directly.
 
 Row 0 is the northern edge, column 0 the western edge. Heights are metres relative to
 `base` (default: the Rhine water level at Sisseln), so the valley floor sits near 0.
@@ -279,7 +278,7 @@ def sample(bbox, origin, step, cache: Path, dgm_dir: Path | None):
         ds.close()
 
     header = {
-        "format": "MMH1", "w": w, "h": h, "step": step,
+        "format": "MMH2", "w": w, "h": h, "step": step,
         "x0": float(x0), "z0": float(znorth),          # game coords of sample [0,0] (north-west corner)
         "origin": {"lat": origin[0], "lon": origin[1], "E": e0, "N": n0, "crs": "EPSG:2056"},
         "base": 0.0, "min": None, "max": None,
@@ -356,7 +355,7 @@ def main(argv=None) -> int:
     else:
         dgm = lgl_folder(grid_header(tuple(a.bbox), tuple(a.origin), a.step), a.cache) if a.lgl else a.dgm_dir
         header, heights = build(tuple(a.bbox), tuple(a.origin), a.step, a.base, a.cache, dgm)
-    write_mmh(a.out, header, heights)
+    write_mmh(a.out, header, heights, fmt="MMH2")
     return 0
 
 

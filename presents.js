@@ -1,5 +1,5 @@
 // #108: pure rules for the surprise hunt -- no DOM, no three.js. Unit-tested with `node --test tests/*.test.mjs`.
-import { nearestOnPolyline } from './world.js';
+import { nearestOnPolyline, polylineBox, outsideBox } from './world.js';
 
 export const HUNT = { count: 5, minR: 150, maxR: 900, gap: 200, minGap: 50, maxRScale: 3, pickup: 7, pickupDy: 4, celebrate: 1.5 };
 
@@ -36,8 +36,12 @@ export function deckFootprints(roads, railBridges = []) {
   return [...roads.filter(r => r.bridge).map(r => ({ pts: r.pts, hw: Math.max(4.2, r.w / 2) })), ...railBridges.map(rb => ({ pts: rb.pts, hw: 2.75 }))];
 }
 
+// #2186: d.pts -> { box, len }, rebuilt only if the array itself changes -- rejects almost every (deck, point) pair
+// by box before the nearest-point search
+const DECK_BOXES = new WeakMap();
+function deckBox(d) { let c = DECK_BOXES.get(d.pts); if (!c || c.len !== d.pts.length) DECK_BOXES.set(d.pts, c = { box: polylineBox(d.pts, d.hw + DECK_CLEARANCE), len: d.pts.length }); return c.box; }
 function underDeck(decks, x, z) {
-  return decks.some(d => nearestOnPolyline(d.pts, x, z).d <= d.hw + DECK_CLEARANCE);
+  return decks.some(d => !outsideBox(deckBox(d), x, z) && nearestOnPolyline(d.pts, x, z).d <= d.hw + DECK_CLEARANCE);
 }
 
 function shuffled(list, rng) {

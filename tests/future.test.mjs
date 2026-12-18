@@ -1,17 +1,17 @@
 // #582: the future mode „Sisslerfeld morgen" -- its tour data and the show rule. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourLegHint, futureShown, BACHEM } from '../future.js';
+import { FUTURE_TOUR, TOUR_DEFS, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from '../future.js';
 import { HOCHRHEIN_COURSES } from '../courses.js';
 import { CABLECAR } from '../cablecar.js';
 import { CROSSINGS } from '../rheinquerung.js';
 import { STRINGS } from '../strings.js';
 
-test('the Hochrhein tour leads to the Südspange, Bachem, the Rhine bridge Sisseln, the cable car last (#581, #1752)', () => {
+test('the Hochrhein tour leads to the Südspange, Bachem, the cable car, the Rhine bridge Sisseln last (#2112)', () => {
   const def = tourFor({ id: 'hochrhein' });
   assert.equal(def, TOUR_DEFS.hochrhein);
-  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem', 'sisseln', 'seilbahn']);
-  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem', 'tourHintSisseln', 'tourHintSeilbahn']);
+  assert.deepEqual(def.stations.map(s => s.id), ['suedspange', 'bachem', 'seilbahn', 'sisseln']);
+  assert.deepEqual(def.stations.map(s => s.hint), ['tourHintSuedspange', 'tourHintBachem', 'tourHintSeilbahn', 'tourHintSisseln']);
 });
 
 test('the Sisseln station stands on the bridge\'s south approach, short of the deck (#1752)', () => {
@@ -31,36 +31,57 @@ test('the Sisseln hint exists in EN and DE and names both crossings (#1752)', ()
   }
 });
 
-test('tourDone (#581): the cable-car station does not end the tour, the cabin\'s arrival does', () => {
+test('tourDone (#2112): only the last station ends the tour, the cable-car station never does', () => {
   const def = tourFor({ id: 'hochrhein' });
-  assert.equal(tourDone(def, 1, false), false);
-  assert.equal(tourDone(def, 3, false), false);
-  assert.equal(tourDone(def, 3, true), true);
-  assert.equal(tourDone(def, 2, true), false);   // an arrival before the last station ends nothing
+  assert.equal(tourDone(def, 2), false);
+  assert.equal(tourDone(def, 3), true);
+  assert.equal(tourDone(def, 0), false);
 });
 
-test('tourDone: a tour whose last station has no ride ends on that checkpoint', () => {
-  const def = { stations: [{ id: 'a' }, { id: 'b' }] };
-  assert.equal(tourDone(def, 0, false), false);
-  assert.equal(tourDone(def, 1, false), true);
+test('tourAwaitsRide (#2112): from reaching the cable-car station until its ride has arrived', () => {
+  const def = tourFor({ id: 'hochrhein' });
+  assert.equal(tourAwaitsRide(def, -1, false), false);  // nothing reached yet
+  assert.equal(tourAwaitsRide(def, 1, false), false);   // Bachem was the last
+  assert.equal(tourAwaitsRide(def, 2, false), true);    // the cable-car station is reached
+  assert.equal(tourAwaitsRide(def, 2, true), false);    // ride done
+  assert.equal(tourAwaitsRide(def, 3, false), false);   // later stations never wait
+});
+
+test('tourHintSeconds (#2109): reading time follows the text, between 8 and 30 s', () => {
+  assert.equal(tourHintSeconds(''), FUTURE_TOUR.hintMinS);
+  assert.equal(tourHintSeconds('x'.repeat(40)), FUTURE_TOUR.hintMinS);     // 2 + 2.7 -> minimum
+  assert.equal(tourHintSeconds('x'.repeat(1000)), FUTURE_TOUR.hintMaxS);
+  assert.ok(Math.abs(tourHintSeconds(STRINGS.en.tourHintSisseln) - 17.73) < 0.05);
+  assert.ok(tourHintSeconds(STRINGS.de.tourHintSisseln) > 17.5);
+  assert.ok(tourHintSeconds(STRINGS.en.tourHintSuedspange) < 10 && tourHintSeconds(STRINGS.en.tourHintSuedspange) > 9);
+});
+
+test('tourHintSeconds: umlauts count once and the time never shrinks with more text', () => {
+  assert.equal(tourHintSeconds('ü'.repeat(150)), tourHintSeconds('u'.repeat(150)));
+  assert.ok(tourHintSeconds('x'.repeat(300)) >= tourHintSeconds('x'.repeat(200)));
 });
 
 test('tourLegHint (#1751): a station\'s hint shows while its time lasts, then the drive-to line', () => {
-  assert.equal(FUTURE_TOUR.hintS, 10);
   assert.equal(tourLegHint(0, 0), -1);              // before the first station: drive to station 1
   assert.equal(tourLegHint(0, 5), -1);
-  assert.equal(tourLegHint(1, FUTURE_TOUR.hintS), 0); // just arrived at station 1: its hint
+  assert.equal(tourLegHint(1, 17), 0);              // just arrived at station 1: its hint
   assert.equal(tourLegHint(2, 0.01), 1);
   assert.equal(tourLegHint(2, 0), -1);              // time up: drive to station 3
   assert.equal(tourLegHint(2, -0.5), -1);
 });
 
 test('the cable-car station lies on the road a short walk from the waiting cabin (#581)', () => {
-  const st = TOUR_DEFS.hochrhein.stations.at(-1);
-  assert.equal(st.id, 'seilbahn');
-  assert.equal(st.endsOnArrival, true);
+  const st = TOUR_DEFS.hochrhein.stations.find(s => s.id === 'seilbahn');
   const d = Math.hypot(st.x - CABLECAR.valley.x, st.z - CABLECAR.valley.z);
   assert.ok(d > CABLECAR.board.near && d < 60, d);
+});
+
+test('the cable-car station says where the car is parked after the ride: on the Murger Weg, clear of the top station (#2112)', () => {
+  const st = TOUR_DEFS.hochrhein.stations.find(s => s.id === 'seilbahn');
+  assert.equal(st.awaitsRide, true);
+  const after = st.afterRide;
+  assert.ok(Math.hypot(after.x - CABLECAR.top.x, after.z - CABLECAR.top.z) > 20);                 // not inside the station
+  assert.ok(Math.hypot(after.x - CABLECAR.top.x, after.z - CABLECAR.top.z) < 40);                 // close enough to walk
 });
 
 test('tourFor: a generated world and an unknown region have no tour', () => {

@@ -253,6 +253,34 @@ lies in its own shadow rather than being lit through the hill.
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
 
+## Street cuttings
+
+Where a street lies well below the ground beside it, it runs in a **cutting between retaining walls**, not in a trench of soft
+earth mounds (#1989, `js/zuerich-cuttings.js`, baked into `data/cuttings.json` CUT1). At the Tunnelstrasse the car stood at
+y 16.6 m and the houses beside it at 23.7 m, the mounds reached up to the facades, lamps stood on the bank, and the car could
+drive up between the houses.
+
+A road side is a cutting where the **bank** — the ground 8 m past the carriageway edge over the road's own ground, less the
+slope that carries on to 16 m out — reaches **3 m** and holds, down to 1.5 m, over at least **12 m**. The second term is what
+keeps an ordinary hillside street out: there the ground keeps rising past the probe. A sample is dropped where the wall would
+stand within half a metre of a house, in another road's carriageway at the floor's own level (the other carriageway of a twin, a
+side street climbing out, a junction — a street along the *top* of the bank does not count, the wall belongs between the two of
+them), or inside a tunnel tube or a hill portal's cutting, which #1940 owns. Over the committed frame that is **470 cuttings and
+18.7 km of wall**: Tunnelstrasse, Rämistrasse, Seilergraben, Wasserwerkstrasse, Manessestrasse, the Sihlhölzlistrasse and the
+motorway trenches.
+
+A cutting is drawn like a portal's: the terrain loses the corridor between the far carriageway edge and the wall line
+(`hw + 1.5 m`, the back of the pavement) along the same exact clip, the grid points from a cell inside the wall out to the probe
+are **lifted** to the top of the wall so the ground up there lies level instead of sagging in, a paved floor fills the corridor
+and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` tile stage, `js/zuerich-cutting-mesh.js`, the
+portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
+the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
+
+**`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
+`node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
+`tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
+the page behaves as it did before.
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -461,6 +489,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/portals.mjs
+node poc/webgpu-zuerich/tools/cuttings.mjs
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).

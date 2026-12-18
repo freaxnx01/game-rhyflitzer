@@ -59,9 +59,12 @@ Start screen → **Load terrain (.mmh)** → pick the file. The browser keeps it
 
 ```
 "MMH1" | uint32 LE header length | header JSON (UTF-8, padded to 4 bytes) | float32 LE heights
+"MMH2" | uint32 LE header length | header JSON (UTF-8, padded to 4 bytes) | low-byte plane | high-byte plane
 ```
 
 Header fields: `w`, `h` (samples), `step` (m), `x0`, `z0` (game coordinates of sample [0,0], the north-west corner), `origin` (lat/lon and LV95 E/N of game 0,0), `base`, `min`, `max`, `bbox`, `sources` (attribution strings) and, when DGM1 was used, `dgmShift` (the metres added to the DGM1 heights). Row 0 is north, column 0 is west. Game x = east, z = south, metres.
+
+MMH2 (#2166) stores heights rounded to the centimetre as row-wise int16 deltas (column 0 against the cell above, else against the left neighbour), split into two byte planes so gzip/Brotli compress them well -- about a third the gzip size of MMH1's float32 grid. NaN cells (the backdrop's play-area hole) are listed in the header as flat row-major runs `holes: [[start, count], ...]`. `pipeline/mmh.py` writes and reads both; `terrain.py` and `backdrop.py` write MMH2. Generated worlds (the region editor, `region.py`) still write and read MMH1. `read_mmh`/`write_mmh` (pipeline) and `parseMMH`/`parseMmh` (game) handle both transparently and always return the same float32 grid.
 
 The same format will serve the region editor later: one `.mmh` per 1 × 1 km tile.
 
@@ -69,7 +72,7 @@ The same format will serve the region editor later: one `.mmh` per 1 × 1 km til
 
 `pipeline/backdrop.py` writes `data/backdrop_hochrhein.mmh`: a coarse height ring around the play area — Hotzenwald,
 Dinkelberg, Jura, the Rhine valley — that the game draws as a hazy, non-drivable silhouette behind the world
-(`backdrop.js`). Same MMH1 format; the header carries `kind: "backdrop"` and `hole` (the play-area extent
+(`backdrop.js`). Same MMH2 format; the header carries `kind: "backdrop"` and `hole` (the play-area extent
 `[x0, z0, x1, z1]`). Samples deep inside the play area are NaN (the hole: the world's own terrain draws there);
 samples at the hole's rim take the play-area `.mmh` height so the backdrop meets the world's edge without a gap.
 The German bank inside the play area uses DGM1 (#1161).

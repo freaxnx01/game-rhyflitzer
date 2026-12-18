@@ -2,7 +2,7 @@
 """Map Madness pipeline: the horizon backdrop (#593).
 
 A coarse height grid around the play area -- Hotzenwald, Dinkelberg, Jura, the Rhine valley -- that the game draws
-as a hazy, non-drivable silhouette behind the world. Same MMH1 format as terrain.py; extra header fields
+as a hazy, non-drivable silhouette behind the world. Same MMH2 format as terrain.py (#2166); extra header fields
 `kind: "backdrop"` and `hole` (the play-area extent [x0, z0, x1, z1] in game metres).
 
 Source: Copernicus DEM GLO-30 (anonymous COG range reads from the AWS Open Data bucket).
@@ -158,7 +158,7 @@ def main(argv=None):
     g = grid(play_hdr, a.step, a.pad)
     dem_at, bbox = copernicus_dem(frame, g, a.cache)
     out = heights(g, play_hdr, play_h, dem_at, play_hdr["base"])
-    mmh.write_mmh(a.out, header(g, play_hdr, out, bbox, [SOURCE]), out)
+    mmh.write_mmh(a.out, header(g, play_hdr, out, bbox, [SOURCE]), out, fmt="MMH2")
 
 
 if __name__ == "__main__":

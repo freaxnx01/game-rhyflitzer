@@ -28,13 +28,15 @@ import { hochrheinView } from './hochrhein-view.js';
  * @param {function(): object} hooks.handRiver       the hand-traced river (`{ hw, pts }`), the water without a layout
  * @param {function(): Array<object>} hooks.handBridges  the hand-traced hero bridges, the decks without a layout
  * @param {number} hooks.scale  m per pixel of the hand-traced plan, for the made-up hills
+ * @param {object} [options]
+ * @param {number} [options.fitN]  #2146: the terrain's fit lattice density, passed straight to createTerrain
  * @returns {object} the six parts and the `view` every game system asks
  */
-export function createHochrheinWorld({ region, layout, real }, hooks) {
+export function createHochrheinWorld({ region, layout, real }, hooks, { fitN } = {}) {
   const { eraOn, futureOn, futureDecks, pontoonDecks, hideout, ramp, handRiver, handBridges, scale } = hooks;
   // the creation order is the dependency order; what a part needs from a later one comes in as an arrow, called long
   // after this function returns -- the terrain's river distance, the water's active level
-  const terrain = createTerrain({ sdf: layout ? layout.sdf : null, real, hasLayout: !!layout, handFallback: !!region.handFallback, riverDist: (x, z) => water.riverDist(x, z), scale });
+  const terrain = createTerrain({ sdf: layout ? layout.sdf : null, real, hasLayout: !!layout, handFallback: !!region.handFallback, riverDist: (x, z) => water.riverDist(x, z), scale, fitN });
   const surfaces = createSurfaces({ terrainH: terrain.terrainH, eraOn });
   const water = createWater({ layout, real, river: handRiver(), isSurface: () => ground.levels.isSurface(), streamH: surfaces.streamH, roadSurfH: surfaces.roadSurfH });
   // the hand-traced bridges are the world's own only without a layout; with one, the OSM decks the world build pushes decide

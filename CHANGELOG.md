@@ -10,13 +10,60 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
-- `2026-12-15 19:04` Das **Hauptmenü** lebt: Während die Welt lädt, laufen **Bilder aus dem Spiel**, danach eine **Live-Tour** mit Auto, beiden Flugzeugen, Helikopter, Zug, Postauto, Seilbahn und der Ente von 1952 hinter dem Menü.
-  - en: The **main menu** comes alive: **pictures from the game** run while the world loads, then a **live tour** with a car, both planes, the helicopter, the train, the Postauto, the cable car and the Ente of 1952 behind the menu.
+### Fixed
+
+- `2026-12-16 16:31` Die **Zeitreise**-Gruppe im Startmenü rückt gerade: das Label **ZEITREISE** sitzt mittig über **1952** und **Zukunft**, und beide Tasten haben wieder Rand — vorher hing das Label links und **ZUKUNFT** quetschte an den Rand.
+  - en: The **Time travel** group in the start menu lays out cleanly: the **ZEITREISE** label sits centred over **1952** and **Future**, and both buttons have padding again — before, the label hung left and **ZUKUNFT** touched the edge.
 
 ### Added
 
-- `2026-12-15 16:04` Der **Startbildschirm** zeigt jetzt das Spiel: während die Welt gebaut wird, laufen hinter dem Ladebalken **Bilder aus dem Spiel**, danach eine **Rundfahrt** durch acht Szenen — ein Auto durch Sisseln, das Postauto mit „Vielen Dank!" auf der Heckanzeige, beide Flugzeuge über dem Rhein, der Helikopter an der Holzbrücke, der Zug, die Seilbahn in der Zukunft, die Ente von 1952 und ein Sportwagen auf der Landstrasse. Ein Klick auf einen Modus startet wie immer.
+- `2026-12-18 20:33` Der **Startbildschirm** zeigt jetzt das Spiel: während die Welt gebaut wird, laufen hinter dem Ladebalken **Bilder aus dem Spiel**, danach eine **Rundfahrt** durch acht Szenen — ein Auto durch Sisseln, das Postauto mit „Vielen Dank!" auf der Heckanzeige, beide Flugzeuge über dem Rhein, der Helikopter an der Holzbrücke, der Zug, die Seilbahn in der Zukunft, die Ente von 1952 und ein Sportwagen auf der Landstrasse. Ein Klick auf einen Modus startet wie immer.
   - en: The **start screen** now shows the game: while the world is built, **pictures from the game** run behind the loading bar, and after that a **tour** through eight scenes — a car through Sisseln, the Postauto with "Thank you!" on its rear display, both planes over the Rhine, the helicopter at the Holzbrücke, the train, the cable car in the future, the Ente of 1952 and a sports car on a country road. Clicking a mode starts it as always.
+
+- `2026-12-18 11:09` In den **Einstellungen** lässt sich die **Debug-Anzeige** jetzt auch auf Handy und Tablet einschalten (⏸ → Einstellungen).
+  - en: The **debug panel** can now be switched on in the **Settings** on phones and tablets too (⏸ → Settings).
+
+- `2026-12-16 18:37` Die Flugzeuge bekommen ein **Seitenruder**: <kbd>Q</kbd> / <kbd>E</kbd> drehen die Nase in der Luft nach links / rechts (zum Halten, ohne zu kippen).
+  - en: The planes get a **rudder**: <kbd>Q</kbd> / <kbd>E</kbd> yaw the nose left / right in the air (held, no bank change).
+
+- `2026-12-16 16:38` Bank und Rolle im Flugzeug sind jetzt eine **smooth** Bewegung: ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> kippt ein wenig und die Neigung bleibt, voll gehalten rollt es ohne Ruck.
+  - en: Banking and rolling in the planes are now one **smooth** motion: a tap tilts a little and stays, holding rolls without a jerk.
+
+- `2026-12-16 15:29` In der **Super Cub** kippt ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> das Flugzeug ein wenig und die **Neigung bleibt**; die Gegenrichtung kippt zurück. Voll gehalten rollt es weiter.
+  - en: In the **Super Cub** a tap on <kbd>←</kbd> / <kbd>→</kbd> now **tilts** a little and the plane **stays** banked; the opposite key tilts it back. Holding at full bank still rolls.
+
+- `2026-12-16 11:40` **Leichte Grafik** für Tablets und ältere Geräte: iPads und Geräte mit wenig Speicher starten damit, und bricht das Laden ab, nimmt der nächste Start sie von selbst. Umstellen unter Einstellungen → **Grafik**.
+  - en: **Light graphics** for tablets and older devices: iPads and low-memory devices start with it, and if loading breaks off, the next start switches to it by itself. Change it in Settings → **Graphics**.
+
+### Changed
+
+- `2026-12-18 11:19` Die **Felder** sind beim Laden schneller angepasst: in voller Grafik startet das Spiel bis zu **~4 s früher**.
+  - en: The **fields** are fitted faster while loading: with full graphics the game starts up to **~4 s sooner**.
+- `2026-12-16 21:10` Das Spiel **lädt schneller**: die **Postauto-Haltestellen** suchen die nächste Strasse nur noch in der Nähe statt in der ganzen Karte, das spart etwa 1-2 Sekunden beim Start.
+  - en: The game **loads faster**: the **Postauto stops** look for the nearest road only nearby instead of across the whole map, saving about 1-2 seconds at start.
+- `2026-12-16 19:12` Die Welt **lädt schneller**: rund 14 Sekunden weniger bis zum Losfahren (voll 58 → 44 s, leicht 46 → 37 s auf dem Testrechner), auf schwachen Geräten entsprechend mehr. Die Welt sieht exakt gleich aus.
+  - en: The world **loads faster**: about 14 seconds less until you can drive (full 58 → 44 s, light 46 → 37 s on the test machine), more on slow devices. The world looks exactly the same.
+- `2026-12-16 16:31` Die Welt braucht beim **Laden** weniger **Speicher**: jeder Teil wird gleich zusammengefügt, sobald er fertig ist, statt alle am Schluss. Das hilft iPads, die beim Laden abstürzten.
+  - en: Building the world needs less **memory** while **loading**: each part is merged as soon as it is complete instead of all at the end. This helps iPads that crashed while loading.
+
+- `2026-12-16 15:58` Das **Gelände** lädt schneller: die Höhendaten sind rund **2,8 MB kleiner** (neues Format, Höhen auf den Zentimeter genau).
+  - en: The **terrain** loads faster: the height data is about **2.8 MB smaller** (new format, heights exact to the centimetre).
+- `2026-12-15 19:41` Neue Reihenfolge in **„Sisslerfeld morgen"**: Südspange, Bachem, dann die **Seilbahn** über den Rhein, und zuletzt fährst Du vom deutschen Ufer über die **Rheinbrücke** zurück nach Sisseln. Nach der Seilbahnfahrt wartet Dein Auto auf dem Murger Weg, geh zu ihm und steig mit <kbd>Z</kbd> ein.
+  - en: New order in **„Sisslerfeld morgen"**: Südspange, Bachem, then the **cable car** over the Rhine, and finally you drive from the German bank over the **Rhine bridge** back to Sisseln. After the ride your car waits on the Murger Weg, walk to it and get in with <kbd>Z</kbd>.
+- `2026-12-15 11:47` Das **Flugzeug** fliegt sich jetzt wie im **Flugsimulator**: <kbd>↓</kbd> zieht die Nase hoch, <kbd>↑</kbd> drückt sie runter, <kbd>Leertaste</kbd> gibt Gas, <kbd>Alt</kbd> nimmt es weg. Gilt für die Super Cub und die Venom.
+  - en: The **plane** now flies like in a **flight simulator**: <kbd>↓</kbd> pulls the nose up, <kbd>↑</kbd> pushes it down, <kbd>Space</kbd> opens the throttle, <kbd>Alt</kbd> takes it back. For the Super Cub and the Venom.
+
+### Fixed
+
+- `2026-12-16 16:42` In der **Future**-Tour folgt der gelbe Pfeil jetzt der **Strasse** zur nächsten Station, statt quer über die Felder zu zeigen.
+  - en: In the **Future** tour the yellow arrow now follows the **road** to the next station instead of pointing straight across the fields.
+
+### Added
+
+- `2026-12-15 21:01` Neue **FAQ-Seite** unter rhyflitzer.ch/faq/ mit Antworten für Spielende, Presse und Schulen, auch im Info-Dialog verlinkt.
+  - en: New **FAQ page** at rhyflitzer.ch/faq/ with answers for players, press and schools, also linked from the About dialog.
+- `2026-12-15 15:07` **Loopings** und **Rollen** im Flugzeug: mit genug Tempo (Super Cub ab 137 km/h) trägt <kbd>↓</kbd> die Maschine durch einen ganzen Looping. Wer <kbd>←</kbd> oder <kbd>→</kbd> bei vollem Einschlag länger als eine halbe Sekunde hält (Cub ab 86 km/h, Venom ab 162 km/h), macht eine **Rolle**; loslassen richtet sie wieder auf. Normale Kurven bleiben, wie sie sind.
+  - en: **Loops** and **rolls** in the plane: with enough speed (Super Cub from 137 km/h) a held <kbd>↓</kbd> carries it through a full loop. Hold <kbd>←</kbd> or <kbd>→</kbd> at full bank for more than half a second (Cub from 86 km/h, Venom from 162 km/h) and it **rolls**; let go and it levels again. Normal turns stay as they are.
 - `2026-12-15 00:01` Neues Auto **Rhy Rumble**, ein **Roadster** von 1930, offen und ab Werk in Rheinblau: ein Vierzylinder mit **105 km/h**, drei Gänge, ein Rumble-Sitz hinten und die Ahooga-Hupe. Lackierbar in jeder Farbe. 3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0.
   - en: New car **Rhy Rumble**, a 1930s **roadster**, open and Rhine blue from the factory: a four-cylinder with **105 km/h**, three gears, a rumble seat in the back and the ahooga horn. Paintable in any colour. 3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0.
 - `2026-12-14 23:39` Neues Auto **Rhy Katz**, ein **klassischer Sportwagen** der Sechziger ab Werk in **British Racing Green**: ein Reihensechser unter der langen Motorhaube, 240 km/h, vier Gänge, die runden Scheinwerfer hinter Glasklappen. Lackierbar in jeder Farbe. 3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0.
@@ -44,8 +91,17 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
   - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
 
+### Changed
+
+- `2026-12-15 11:35` In **„Sisslerfeld morgen"** bleibt der Text einer Station jetzt so lange stehen, wie man zum **Lesen** braucht: kurze Texte rund 9 Sekunden, der lange Text zur **Rheinbrücke** knapp 18 Sekunden.
+  - en: In **„Sisslerfeld morgen"** a station's text now stays up as long as it takes to **read**: short texts about 9 seconds, the long **Rhine bridge** text almost 18 seconds.
+
 ### Fixed
 
+- `2026-12-15 12:09` In „Sisslerfeld morgen“ verschwindet die **Zufahrt** zur geplanten **Rheinbrücke Sisseln** nicht mehr im **Feld**: Äcker und Wiesen machen der neuen Strasse auf beiden Ufern Platz.
+  - en: In „Sisslerfeld morgen“ the **approach road** to the planned **Rhine bridge Sisseln** no longer sinks into the **field**: crops and meadows give way to the new road on both banks.
+- `2026-12-15 11:57` In der **Gondelbahn** verschwindet der Rhein nicht mehr aus den Fenstern der Kabine, wenn Du von weit her auf ihn schaust: das Glas wird jetzt immer nach dem Fluss gezeichnet.
+  - en: In the **cable car**, the Rhine no longer disappears from the cabin's windows when you look out at it from far away: the glass is now always drawn after the river.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.

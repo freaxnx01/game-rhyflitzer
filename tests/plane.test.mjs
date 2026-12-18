@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
-  BEAM, beamState, beamHeading } from '../plane.js';
+  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey, looping, rolling } from '../plane.js';
 
 const DT = 1 / 60;
-const IDLE = { throttle: 0, bank: 0, pitch: 0 };
+const IDLE = { throttle: 0, bank: 0, pitch: 0, rudder: 0 };
 const FULL = { throttle: 1, bank: 0, pitch: 0 };
 const run = (s, input, secs, ground = 0) => { for (let i = 0; i < Math.round(secs * 60); i++) s = stepPlane(s, input, DT, ground); return s; };
 const air = (o) => ({ x: 0, z: 0, y: 300, th: 0, v: 30, vy: 0, pitch: PLANE.trim, roll: 0, throttle: 0.5, ground: false, stalled: false, ...o });
@@ -17,20 +17,148 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5 });
+    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
+    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
+    aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3,
+    rudderYaw: 0.35 });   // #2174: roll-rate model replaces bankRate; #2134: rudder yaw rate
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
 });
 
-test('planeInput: W/S throttle, A/D bank, Space/Shift pitch, touch buttons and stick, all clamped to [-1, 1]', () => {
+const PULL = { ...IDLE, pitch: 1 };   // #1955: ↓ / S held = pitch +1 = nose up
+
+// #1939: a held pull at or above vLoop is a committed loop that comes out level on the entry heading
+test('stepPlane: from vLoop a held pull flies a full loop and comes out level, heading unchanged', () => {
+  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 0.6);
+  assert.ok(looping(s), `loop started: pitch ${s.pitch}`);
+  let top = 0, minV = Infinity;
+  for (let i = 0; i < 7 * 60; i++) { s = stepPlane(s, IDLE, DT, 0); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }
+  assert.ok(top > 1.5 * Math.PI, `went over the top: ${top}`);
+  assert.ok(minV > PLANE.vStall, `never stalled: ${minV}`);
+  assert.ok(!looping(s) && Math.abs(s.pitch) <= PLANE.pitchMax, `out of the loop: ${s.pitch}`);
+  close(s.th, 0, 1e-9, 'heading');
+  assert.equal(s.stalled, false);
+});
+
+test('stepPlane: the loop is committed -- letting go mid-loop does not stop it', () => {
+  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 1.5);
+  s = run(s, IDLE, 1.5);
+  assert.ok(s.pitch > Math.PI / 2, `on its back: ${s.pitch}`);
+});
+
+test('stepPlane: below vLoop the pull stays clamped at pitchMax, as before', () => {
+  const s = run(air({ v: 30, throttle: 0.6 }), PULL, 3);
+  assert.ok(s.pitch <= PLANE.pitchMax + 1e-12, `clamped: ${s.pitch}`);
+});
+
+test('stepPlane: in a loop the plane moves back over the top and ignores the bank', () => {
+  const s0 = air({ v: 38, pitch: Math.PI * 0.9 });
+  const s = stepPlane(s0, { ...IDLE, bank: 1 }, DT, 0);
+  assert.ok(s.x < s0.x, `backwards over the top: ${s.x}`);
+  assert.equal(s.th, s0.th);
+});
+
+test('stepPlane: a cfg without vLoop never loops', () => {
+  const { vLoop, ...noLoop } = PLANE;
+  let s = air({ v: 45, throttle: 1 });
+  for (let i = 0; i < 180; i++) s = stepPlane(s, PULL, DT, 0, noLoop);
+  assert.ok(s.pitch <= PLANE.pitchMax + 1e-12, `no loop without vLoop: ${s.pitch}`);
+});
+
+test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings level, stalled', () => {
+  const heavy = { ...PLANE, gravPath: 3 };
+  let s = air({ v: 38, throttle: 0, pitch: 1.2 });
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
+  assert.equal(s.roll, 0);
+});
+
+test('stepPlane: a stall while inverted mid-loop falls out -- heading flips by π too', () => {
+  const heavy = { ...PLANE, gravPath: 5 };
+  let s = air({ v: 30, throttle: 0, pitch: 2.0 });   // > π/2: already past the top, on its back
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
+  close(s.th, Math.PI, 1e-9, 'heading flipped');
+  assert.equal(s.roll, 0);
+});
+
+const ROLL_R = { ...IDLE, bank: 1 };   // #1939: → / D held at full bank for rollHoldS rolls through
+const ROLL_L = { ...IDLE, bank: -1 };
+const FULL_BANK_S = 0.5 + PLANE.rollHoldS;   // #2174: the roll-rate model reaches 0.9·rollMax faster than the old bankSet ramp; the hold then counts rollHoldS before the break-through
+
+test('stepPlane: a held → rolls right through after the hold and wraps the roll to (-π, π]', () => {
+  let s = air({ v: 35, throttle: 0.7 }), turned = 0, last = 0, rolledAt = null;
+  for (let i = 0; i < 4 * 60; i++) {
+    s = stepPlane(s, ROLL_R, DT, 0);
+    let d = s.roll - last; if (d < -Math.PI) d += 2 * Math.PI; if (d > Math.PI) d -= 2 * Math.PI; turned += d; last = s.roll;
+    assert.ok(Math.abs(s.roll) <= Math.PI + 1e-9, `wrapped: ${s.roll}`);
+    if (rolledAt === null && rolling(s)) rolledAt = (i + 1) / 60;
+  }
+  assert.ok(rolledAt !== null && rolledAt > FULL_BANK_S - 0.2, `starts only after the hold: ${rolledAt}`);
+  assert.ok(turned > 1.8 * Math.PI, `all the way round: ${turned}`);
+});
+
+test('stepPlane: a held ← rolls the other way', () => {
+  const s = run(air({ v: 35, throttle: 0.7 }), ROLL_L, FULL_BANK_S + 0.4);
+  assert.ok(rolling(s) && s.roll < 0, `rolling left: ${s.roll}`);
+});
+
+test('stepPlane: a bank key held less than rollHoldS at full bank stays a turn, at any speed', () => {
+  for (const v of [30, 60]) {
+    const s = run(air({ v }), ROLL_R, FULL_BANK_S - 0.35);   // #2174: FULL_BANK_S replaces the old 1.15 + rollHoldS ramp time
+    assert.ok(!rolling(s) && s.roll <= PLANE.rollMax + 1e-9, `v ${v}: a turn, roll ${s.roll}`);
+  }
+});
+
+test('stepPlane: below vRoll a held bank key never rolls', () => {
+  const s = run(air({ v: 22, throttle: 0.5 }), ROLL_R, 3);
+  assert.ok(!rolling(s), `no roll: ${s.roll}`);
+});
+
+test('stepPlane: letting go mid-roll levels the wings by the shortest way', () => {
+  for (const extra of [0.2, 0.4, 0.8, 1.2]) {   // #2164: 0.2 is the first committed roll (hold ≥ rollHoldS); a buildup release (0.1) now latches, not levels
+    const s = run(run(air({ v: 40 }), ROLL_R, FULL_BANK_S + extra), IDLE, 5);
+    assert.ok(Math.abs(s.roll) < 0.05, `level after +${extra} s: ${s.roll}`);
+  }
+});
+
+test('stepPlane: no turn while rolling', () => {
+  const s0 = air({ v: 45, roll: 1.4, hold: 2 });
+  assert.equal(stepPlane(s0, ROLL_R, DT, 0).th, s0.th);
+});
+
+test('stepPlane: releasing the key resets the hold, so a second press starts a fresh turn', () => {
+  const s = run(run(air({ v: 40 }), ROLL_R, 1.5), IDLE, 0.1);
+  assert.equal(s.hold, 0);
+});
+
+test('stepPlane: a pull while rolling is ignored (no loop out of a roll)', () => {
+  const s = run(air({ v: 45, roll: 2, hold: 2 }), { ...PULL, bank: 1 }, 0.2);
+  assert.ok(!looping(s), `pitch ${s.pitch}`);
+});
+
+test('stepPlane: in a loop the wings level themselves, whatever the bank key', () => {
+  const s = run(air({ v: 40, pitch: 1, roll: 0.5 }), ROLL_R, 1);
+  assert.ok(Math.abs(s.roll) < 0.1, `wings level in the loop: ${s.roll}`);
+});
+
+test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {
   assert.deepEqual(planeInput({}, {}), IDLE);
-  assert.deepEqual(planeInput({ KeyW: true, KeyD: true, Space: true }, {}), { throttle: 1, bank: 1, pitch: 1 });
-  assert.deepEqual(planeInput({ ArrowDown: true, ArrowLeft: true, ShiftLeft: true }, {}), { throttle: -1, bank: -1, pitch: -1 });
-  assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25 });
-  assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1 });
+  assert.deepEqual(planeInput({ Space: true, KeyD: true, ArrowDown: true }, {}), { throttle: 1, bank: 1, pitch: 1, rudder: 0 });
+  assert.deepEqual(planeInput({ AltLeft: true, ArrowLeft: true, ArrowUp: true }, {}), { throttle: -1, bank: -1, pitch: -1, rudder: 0 });
+  assert.equal(planeInput({ AltRight: true }, {}).throttle, -1);
+  assert.equal(planeInput({ KeyS: true }, {}).pitch, 1);
+  assert.equal(planeInput({ KeyW: true }, {}).pitch, -1);
+  assert.equal(planeInput({ KeyW: true, KeyS: true }, {}).throttle, 0);   // W/S no longer touch the throttle
+  assert.equal(planeInput({ ShiftLeft: true }, {}).pitch, 0);              // Shift is no plane key any more
+  assert.equal(planeInput({ Space: true, AltLeft: true }, {}).throttle, 0);
+  assert.deepEqual(planeInput({}, { g: 1, x: -0.5, y: 0.25 }), { throttle: 1, bank: -0.5, pitch: 0.25, rudder: 0 });
+  assert.deepEqual(planeInput({}, { b: 1, x: 0, y: -1 }), { throttle: -1, bank: 0, pitch: -1, rudder: 0 });
   assert.equal(planeInput({ KeyD: true }, { x: 1 }).bank, 1);
-  assert.equal(planeInput({ Space: true }, { y: 1 }).pitch, 1);
+  assert.equal(planeInput({ ArrowDown: true }, { y: 1 }).pitch, 1);
 });
 
 test('planeStart: on the ground, at rest, tail down, throttle 0', () => {
@@ -80,13 +208,6 @@ test('stepPlane: a cfg with yawV clamps the turn speed, a cfg without it turns a
   // below vStall both clamp to vStall, whatever yawV says
   const slow = stepPlane(air({ v: 5, roll: 0.3 }), { throttle: 0, bank: 1, pitch: 0 }, DT, 0, { ...PLANE, yawV: 60 });
   close(slow.th, 9.81 * Math.tan(0.3) / PLANE.vStall * DT, 1e-9);
-});
-
-test('stepPlane: with no input, roll and pitch ease back towards level and trim', () => {
-  const s0 = air({ roll: 0.5, pitch: 0.3 });
-  const s = run(s0, { throttle: 0, bank: 0, pitch: 0 }, 1);
-  assert.ok(Math.abs(s.roll) < Math.abs(s0.roll));
-  assert.ok(Math.abs(s.pitch - PLANE.trim) < Math.abs(s0.pitch - PLANE.trim));
 });
 
 test('stepPlane: the ceiling is ground + maxAgl', () => {
@@ -142,6 +263,7 @@ test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashe
   assert.equal(touchdown(down({ vy: -1.5, roll: 0.4 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
+  assert.equal(touchdown(down({ vy: -1, pitch: 2 }), true), 'crash');   // #1939: touching down inside a loop
 });
 
 // #1868: every road is a strip -- a 100 m segment of width w along +x from the origin
@@ -216,6 +338,32 @@ test('hitDamage: the car formula -- nothing at a walk, perHit at 25 m/s (#1868)'
   close(hitDamage(25), 0.3, 1e-9);
 });
 
+test('planeInput: E is rudder right, Q rudder left', () => {
+  assert.equal(planeInput({ KeyE: true }, {}).rudder, 1);
+  assert.equal(planeInput({ KeyQ: true }, {}).rudder, -1);
+  assert.equal(planeInput({}, {}).rudder, 0);
+});
+
+test('stepPlane: the rudder turns the nose with the wings level, and springs back (no latch)', () => {
+  const r = run(air({ v: 35 }), { ...IDLE, rudder: 1 }, 1);
+  close(r.th, PLANE.rudderYaw, 0.02, 'yawed right');
+  assert.equal(r.roll, 0);
+  const after = run(r, IDLE, 1);
+  close(after.th, r.th, 1e-9, 'no yaw after release');
+});
+
+test('stepPlane: no rudder below stall speed, in a loop or in a roll, nor on the ground', () => {
+  assert.equal(run(air({ v: 10 }), { ...IDLE, rudder: 1 }, 0.5).th, 0);
+  assert.equal(run(air({ v: 45, roll: 2, hold: 2 }), { ...IDLE, rudder: 1 }, 0.2).th, 0);
+  assert.equal(stepPlane(planeStart(STAND, 0), { ...IDLE, rudder: 1 }, DT, 0).th, STAND.th);
+});
+
+test('planeKeyAction: E gets out on the ground and is silent in the air, Q stays blocked', () => {
+  assert.equal(planeKeyAction('KeyE', true), 'leave');
+  assert.equal(planeKeyAction('KeyE', false), 'block');
+  assert.equal(planeKeyAction('KeyQ', false), 'block');
+});
+
 test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest passes', () => {
   assert.equal(planeKeyAction('KeyE'), 'leave');
   assert.equal(planeKeyAction('KeyR'), 'reset');
@@ -229,6 +377,19 @@ test('planeKeyAction: E leaves, R resets, car-only keys are blocked, the rest pa
   assert.ok(PLANE_BLOCKED.includes('KeyH') && PLANE_BLOCKED.includes('KeyL'), 'the other car-only keys stay blocked');
   assert.ok(PLANE_BLOCKED.includes('Enter') && !PLANE_BLOCKED.includes('KeyJ') && !PLANE_BLOCKED.includes('KeyM'));
   assert.ok(!PLANE_BLOCKED.includes('KeyB'));
+});
+
+test('planeAltKey (#1955): in the plane Alt and every Alt combo are swallowed, outside it nothing', () => {
+  const ev = (code, altKey = false) => ({ code, altKey });
+  assert.deepEqual(ALT_KEYS, ['AltLeft', 'AltRight']);
+  assert.equal(planeAltKey(ev('AltLeft'), true), true);          // keyup of a lone Alt: altKey is false there
+  assert.equal(planeAltKey(ev('AltRight', true), true), true);
+  assert.equal(planeAltKey(ev('ArrowLeft', true), true), true);  // Alt+← would be history back
+  assert.equal(planeAltKey(ev('KeyD', true), true), true);       // Alt+D would focus the address bar
+  assert.equal(planeAltKey(ev('ArrowLeft'), true), false);
+  assert.equal(planeAltKey(ev('Space'), true), false);
+  assert.equal(planeAltKey(ev('AltLeft', true), false), false);  // on foot / in the car Alt stays the browser's
+  assert.equal(planeAltKey(ev('ArrowLeft', true), false), false);
 });
 
 test('PLANE_VIEWS: the car names without the bumper, cockpit is the only eye view (#1676)', () => {
@@ -278,10 +439,10 @@ test('game.js: in the plane no context action, the mirror stays off and the pont
   assert.equal((src.match(/!FLY\.on && !PLANE\.on && atRhineBank\(pontoonEnv\(\)/g) || []).length, 3);
 });
 
-test('strings: the plane hint says Space lifts her off at 65 km/h, in both languages (#1430 review)', async () => {
+test('strings: the plane hint names Space and ↓, with the lift-off speed, in both languages (#1955)', async () => {
   const { STRINGS } = await import('../strings.js');
-  assert.match(STRINGS.en.planeIn, /Space[^,]*65 km\/h/);
-  assert.match(STRINGS.de.planeIn, /Leertaste[^,]*65 km\/h/);
+  assert.match(STRINGS.en.planeIn, /Space.*↓.*65 km\/h/);
+  assert.match(STRINGS.de.planeIn, /Leertaste.*↓.*65 km\/h/);
 });
 
 test('BEAM: the agreed constants (#1945)', () => {
@@ -307,6 +468,84 @@ test('beamHeading: the bearing from the plane to the target (#1945)', () => {
 
 test('beamHeading: closer than minRun keeps the heading (#1945)', () => {
   assert.equal(beamHeading({ x: 0, z: 0, th: 3 }, 5, 5), 3);
+});
+
+// #2174: one continuous roll-rate model -- a trace of one step each, no step in the roll rate whatever the key does
+function trace(s, schedule) {   // schedule: [[seconds, input], ...]
+  const rolls = [s.roll];
+  for (const [secs, input] of schedule) for (let i = 0; i < Math.round(secs * 60); i++) { s = stepPlane(s, input, DT, 0); rolls.push(s.roll); }
+  return { s, rolls };
+}
+const dAng = (a, b) => { let d = b - a; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+const maxJerk = (rolls) => { let m = 0; for (let i = 2; i < rolls.length; i++) m = Math.max(m, Math.abs(dAng(rolls[i - 1], rolls[i]) - dAng(rolls[i - 2], rolls[i - 1])) / DT); return m; };   // change of rad/s per step
+
+test('stepPlane: tap → hold → roll → release has no step in the roll rate (#2174)', () => {
+  const { rolls } = trace(air({ v: 40, throttle: 0.7 }),
+    [[0.1, ROLL_R], [0.5, IDLE], [2.5, ROLL_R], [0.4, IDLE], [3, IDLE]]);
+  assert.ok(maxJerk(rolls) < 0.25 * 60, `max rate change per step: ${maxJerk(rolls)}`);   // < 0.25 rad/s per step
+});
+
+test('stepPlane: a 0.1 s tap on → tilts 4–12° and the bank stays (#2174)', () => {
+  const s = run(run(air({ v: 35 }), ROLL_R, 0.1), IDLE, 3);
+  assert.ok(s.roll > 0.07 && s.roll < 0.21, `tilt: ${s.roll}`);
+  assert.ok(Math.abs(s.rollRate) < 1e-3, `rate ran out: ${s.rollRate}`);
+});
+
+test('stepPlane: three taps add up and stay under the soft limit (#2174)', () => {
+  let s = air({ v: 35 });
+  for (let i = 0; i < 3; i++) s = run(run(s, ROLL_R, 0.1), IDLE, 0.4);
+  assert.ok(s.roll > 0.2 && s.roll < PLANE.rollMax, `three taps: ${s.roll}`);
+});
+
+test('stepPlane: the opposite key tilts back through level (#2174)', () => {
+  const right = run(run(air({ v: 35 }), ROLL_R, 0.3), IDLE, 1);
+  const left = run(right, { ...IDLE, bank: -1 }, 1.5);
+  assert.ok(right.roll > 0.15 && left.roll < -0.1, `right ${right.roll} → left ${left.roll}`);
+});
+
+test('stepPlane: the soft limit holds the bank at ~rollMax until the hold breaks through (#2174)', () => {
+  const s = run(air({ v: 40 }), ROLL_R, 1.0);
+  assert.ok(s.roll > 0.45 && s.roll <= PLANE.rollMax + 0.05 && !rolling(s), `limit: ${s.roll}`);
+});
+
+test('stepPlane: a held key rolls through from vRoll and wraps (#1939)', () => {
+  let s = air({ v: 40 }), turned = 0;
+  for (let i = 0; i < 5 * 60; i++) { const n = stepPlane(s, ROLL_R, DT, 0); turned += dAng(s.roll, n.roll); s = n; }
+  assert.ok(turned > 2 * Math.PI, `a full turn: ${turned}`);
+});
+
+test('stepPlane: below vRoll a held key never rolls (#1939)', () => {
+  assert.ok(!rolling(run(air({ v: PLANE.vRoll - 3 }), ROLL_R, 5)));
+});
+
+test('stepPlane: released mid-roll the wings level by the shortest way, no latch left (#2174)', () => {
+  // all past the break-through (~1.3 s); a release inside the free zone latches
+  for (const hold of [2.0, 2.4, 3.0, 3.5]) {
+    const s = run(run(air({ v: 40 }), ROLL_R, hold), IDLE, 6);
+    assert.ok(Math.abs(s.roll) < 0.05, `level after ${hold}s: ${s.roll}`);
+  }
+});
+
+test('stepPlane: bankTo (edge turn) steers the roll to the target, 0 levels the wings (#2174)', () => {
+  const tilted = run(air({ v: 35 }), ROLL_R, 0.5);
+  assert.ok(Math.abs(run(tilted, { ...IDLE, bankTo: 0 }, 3).roll) < 0.05);
+  const toward = run(air({ v: 35 }), { ...IDLE, bankTo: 1 }, 3).roll;
+  assert.ok(toward > 0.45 && toward < PLANE.rollMax + 0.05, `towards the limit: ${toward}`);
+});
+
+test('stepPlane: ground states carry no aileron or roll rate (#2174)', () => {
+  const g = stepPlane(planeStart(STAND, 0), { ...IDLE, bank: 1 }, DT, 0);
+  assert.equal(g.aileron, undefined); assert.equal(g.rollRate, undefined);
+});
+
+test('stepPlane: pitch still springs back to trim, throttle stays latched (#2164)', () => {
+  const s = run(air({ pitch: 0.3, roll: 0.5, bankSet: 0.8 }), IDLE, 8);
+  assert.ok(Math.abs(s.pitch - PLANE.trim) < 0.05);
+});
+
+test('stepPlane: the ground never carries a latched bank (#2164)', () => {
+  const g = stepPlane(planeStart(STAND, 0), { ...IDLE, bank: 1 }, DT, 0);
+  assert.equal(g.bankSet, undefined);
 });
 
 test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over the plane (#1629)', async () => {

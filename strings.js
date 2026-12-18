@@ -55,7 +55,7 @@ const en = {
   terrainMeasured: (own, w, h, step, sources) => `Terrain: measured${own ? ' (your file)' : ''} · ${w}×${h} at ${step} m · ${sources}`,
   terrainSaving: 'Saving terrain, rebuilding the world…',
   terrainCouldNotLoad: (message) => `Could not load: ${message}`,
-  errNotMmh: 'Not a Map Madness heightmap (MMH1)',
+  errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
   sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
@@ -276,6 +276,7 @@ const en = {
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
   tourHintSisseln: 'A road bridge over the Rhine to Germany is planned here, reserved in the cantonal structure plan. Further west, a crossing between Stein and Bad Säckingen is planned for buses, bikes and pedestrians only. Both positions are approximate.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Get out with ${getOut}, walk to the cabin and press ${board} to ride across the Rhine.`,   // #581, #1682
+  tourHintDrueben: 'You are across the Rhine. Walk to your car on the Murger Weg, drive east and then south over the new bridge back to Sisseln.',   // #2112
   tourBoardTouch: 'the button at the cabin',   // #1682: the touch layout names the cabin button, not the E key
   tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
   cablePrompt: 'E · Ride the cable car',   // #581
@@ -353,15 +354,16 @@ const en = {
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
-  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  planeIn: 'Space opens the throttle, ↓ lifts her off from 65 km/h',
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
-  jetIn: 'W opens the throttle, Space lifts her off from 140 km/h, N lights the afterburner',
+  jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   planeHard: 'Hard landing!',
   planeCrash: 'Crash landing! Back to the hangar',
   planeStall: 'Stall! Nose down, more throttle',
+  planeLoop: 'Looping!',
   planeEdge: 'End of the map: turning back',
   planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
   depotIn: (n) => `Now driving: ${n}`,   // #553
@@ -382,6 +384,7 @@ const en = {
   enterableSoon: 'soon',
   keyEnter: 'on foot, at a glowing door: enter',
   keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable',
+  keyPlane: 'in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out',   // #1955 #2164 #2134
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
@@ -423,6 +426,7 @@ const en = {
   dbgLabMem: 'memory',
   dbgLabScreen: 'screen',
   dbgLabDevice: 'device',
+  dbgLabGfx: 'graphics',
   dbgLegendBtn: 'Explain the debug values',
   dbgFoldBtn: 'Show or hide the debug values',
   dbgJumpLabel: 'Hideout',
@@ -464,7 +468,7 @@ const en = {
   dbgPaBack: 'Back to car',
   dbgPaGone: 'Postauto left the map',
   paThanks: 'Thank you!',   // #800
-  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br>Click the panel to copy all lines.',
+  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br>Click the panel to copy all lines.',
   boundsOn: 'Gemeinde boundaries on',
   boundsOff: 'Gemeinde boundaries off',
   boundsNoData: 'Gemeinde boundaries: no data',
@@ -504,7 +508,7 @@ const en = {
   barClimb: 'climb',
   barSink: 'sink',
   barLand: 'land',
-  barThrottle: 'throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1430
+  barThrottleUp: 'more throttle', barThrottleDown: 'less throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1955
   barSteam: 'steam',
   barBrake: 'brake',
   keyWebsite: 'Verein website ↗',   // #914
@@ -665,6 +669,14 @@ const en = {
   setHintsReset: 'Reset seen hints',
   setHintsResetCap: 'every hint comes once more',
   setHintsResetDone: 'done — every hint comes back',
+  setDebug: 'Debug panel',
+  /* #2146: the light graphics profile for tablets and older devices */
+  setGfx: 'Graphics',
+  setGfxFull: 'full',
+  setGfxLight: 'light',
+  setGfxCap: 'light: for tablets and older devices · applies after a reload',
+  setGfxReload: 'Reload now',
+  gfxCrashHint: 'The last load did not finish. Graphics are now set to light – change it in Settings.',
   setAudio: 'Audio',
   setSound: 'Sound',
   setSoundCap: 'engine, horn, crashes …',
@@ -713,6 +725,7 @@ const en = {
   aboutLinkInspired: 'Inspiration', aboutInspired: 'Midtown Madness (Wikipedia)',
   aboutLinkPress: 'In the press', aboutPress: '“Mit dem Rhyflitzer wird das Fricktal zur Spielwelt”, NFZ, 19 Nov 2026',
   aboutLinkYoutube: 'Videos', aboutYoutube: 'freax.games on YouTube',
+  aboutLinkFaq: 'Questions', aboutFaq: 'FAQ for players, press and schools',
   aboutModels: '3D models',
   aboutCredits: 'Credits',
   aboutData: 'Data',
@@ -1196,7 +1209,7 @@ const de = {
   terrainMeasured: (own, w, h, step, sources) => `Gelände: gemessen${own ? ' (Deine Datei)' : ''} · ${w}×${h} zu ${step} m · ${sources}`,
   terrainSaving: 'Gelände wird gespeichert, die Welt neu aufgebaut…',
   terrainCouldNotLoad: (message) => `Konnte nicht geladen werden: ${message}`,
-  errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1)',
+  errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
   sourcesLink: 'Quellen',
@@ -1415,6 +1428,7 @@ const de = {
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
   tourHintSisseln: 'Hier ist eine Strassenbrücke über den Rhein nach Deutschland geplant, gesichert im kantonalen Richtplan. Weiter westlich ist zwischen Stein und Bad Säckingen eine Querung nur für Bus, Velo und Fussgänger geplant. Beide Lagen sind geschätzt.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Steig aus mit ${getOut}, geh zur Kabine und drück ${board}, um über den Rhein zu fahren.`,   // #581, #1682
+  tourHintDrueben: 'Geschafft, Du bist über dem Rhein. Geh zu Deinem Auto auf dem Murger Weg, fahr ostwärts und dann südwärts über die neue Brücke zurück nach Sisseln.',   // #2112
   tourBoardTouch: 'die Taste an der Kabine',   // #1682: das Touch-Layout nennt die Kabine-Taste, nicht die E-Taste
   tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581
   cablePrompt: 'E · Seilbahn fahren',   // #581
@@ -1492,15 +1506,16 @@ const de = {
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
-  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  planeIn: 'Leertaste gibt Gas, mit ↓ hebt sie ab 65 km/h ab',
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
-  jetIn: 'W gibt Schub, Leertaste hebt ab 140 km/h ab, N zündet den Nachbrenner',
+  jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   planeHard: 'Harte Landung!',
   planeCrash: 'Bruchlandung! Zurück zum Hangar',
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
+  planeLoop: 'Looping!',
   planeEdge: 'Ende der Karte: Du kehrst um',
   planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
@@ -1521,6 +1536,7 @@ const de = {
   enterableSoon: 'bald',
   keyEnter: 'zu Fuss, an einer leuchtenden Tür: betreten',
   keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht (Shift: rückwärts), R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
+  keyPlane: 'im Flugzeug (E in Schupfart): ↓ · S Nase hoch, ↑ · W Nase runter, ← → · A D kippen und Neigung bleibt (Gegenrichtung kippt zurück, voll gehalten rollt), Q · E Seitenruder, Leertaste Gas geben, Alt Gas weg (im Leerlauf: bremsen), N Nitro, R zurück zum Stand, E aussteigen',   // #1955 #2164 #2134
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
@@ -1561,6 +1577,7 @@ const de = {
   dbgLabMem: 'Speicher',
   dbgLabScreen: 'Bildschirm',
   dbgLabDevice: 'Gerät',
+  dbgLabGfx: 'Grafik',
   dbgLegendBtn: 'Debug-Werte erklären',
   dbgFoldBtn: 'Debug-Werte ein- oder ausblenden',
   dbgJumpLabel: 'Höhle',
@@ -1602,7 +1619,7 @@ const de = {
   dbgPaBack: 'Zurück zum Auto',
   dbgPaGone: 'Das Postauto hat die Karte verlassen',
   paThanks: 'Vielen Dank!',   // #800
-  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br>Ein Klick aufs Panel kopiert alle Zeilen.',
+  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br>Ein Klick aufs Panel kopiert alle Zeilen.',
   boundsOn: 'Gemeindegrenzen an',
   boundsOff: 'Gemeindegrenzen aus',
   boundsNoData: 'Gemeindegrenzen: keine Daten',
@@ -1641,7 +1658,7 @@ const de = {
   barClimb: 'steigen',
   barSink: 'sinken',
   barLand: 'landen',
-  barThrottle: 'Gas', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1430
+  barThrottleUp: 'Gas geben', barThrottleDown: 'Gas weg', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1955
   barSteam: 'Dampf',
   barBrake: 'bremsen',
   keyWebsite: 'Verein-Website ↗',   // #914
@@ -1802,6 +1819,14 @@ const de = {
   setHintsReset: 'Gesehene Hinweise zurücksetzen',
   setHintsResetCap: 'alle Hinweise kommen nochmals',
   setHintsResetDone: 'erledigt — alle Hinweise kommen wieder',
+  setDebug: 'Debug-Anzeige',
+  /* #2146: die leichte Grafik für Tablets und ältere Geräte */
+  setGfx: 'Grafik',
+  setGfxFull: 'voll',
+  setGfxLight: 'leicht',
+  setGfxCap: 'leicht: für Tablets und ältere Geräte · gilt nach dem Neuladen',
+  setGfxReload: 'Jetzt neu laden',
+  gfxCrashHint: 'Das letzte Laden ist abgebrochen. Die Grafik steht jetzt auf «leicht» – umstellen unter Einstellungen.',
   setAudio: 'Audio',
   setSound: 'Ton',
   setSoundCap: 'Motor, Hupe, Crashs …',
@@ -1850,6 +1875,7 @@ const de = {
   aboutLinkInspired: 'Inspiration', aboutInspired: 'Midtown Madness (Wikipedia)',
   aboutLinkPress: 'In der Zeitung', aboutPress: '«Mit dem Rhyflitzer wird das Fricktal zur Spielwelt», NFZ, 19.11.2026',
   aboutLinkYoutube: 'Videos', aboutYoutube: 'freax.games auf YouTube',
+  aboutLinkFaq: 'Fragen', aboutFaq: 'FAQ für Spielende, Presse und Schulen',
   aboutModels: '3D-Modelle',
   aboutCredits: 'Credits',
   aboutData: 'Daten',

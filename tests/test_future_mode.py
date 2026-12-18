@@ -50,6 +50,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         after = page.evaluate("() => window.__mm.future()")
         cable = page.evaluate("() => window.__mm.cablecar().solids")   # #581: the cable car's stations and masts are future-only solids too
         cross = page.evaluate("() => window.__mm.futureCrossings().solids")   # #1686: so are the two Rhine crossings' parapets
+        cleared = page.evaluate("() => window.__mm.futureCrossings().cleared")   # #1754: a building in a crossing's lane is gone in the future, off the minimap too
         boxes_on = page.evaluate("() => window.__mm.mapBoxes()")
         signs_after = page.evaluate("() => window.__mm.roadSigns().filter(s => s.present).map(s => s.shown)")
         inside_hall = page.evaluate("([x, z]) => { window.__mm.place(x, z, 0); return window.__mm.future().inside; }",
@@ -63,7 +64,7 @@ def test_the_future_switch_hides_the_site_signs_and_puts_the_bachem_halls_up(ser
         b.close()
     assert before["on"] is False and before["visible"] is False and before["solidsOn"] == 0, before
     # the halls show on the minimap during the tour only; #1686: the crossings' parapets are bridge solids, which the minimap never paints
-    assert boxes_on == boxes_before + len(bachem["halls"]) + cable and after["solidsOn"] > 0, (boxes_before, boxes_on, after)
+    assert boxes_on == boxes_before + len(bachem["halls"]) + cable - cleared and after["solidsOn"] > 0 and cleared > 0, (boxes_before, boxes_on, after, cleared)
     assert boxes_back == boxes_before, (boxes_before, boxes_back)
     assert before["available"] is True and before["halls"] == len(bachem["halls"]), before
     assert signs_before == [True] * 4, signs_before            # #42: the four Südspange site signs stand today
@@ -96,11 +97,11 @@ def arrive(page, station, k):
     """Put the car on a station; the tour ticks it off on the next frame and its toast names it."""
     page.evaluate("([x, z]) => window.__mm.place(x, z, 0)", [station["x"], station["z"]])
     page.wait_for_function("(k) => window.__mm.tour().station === k", arg=k, timeout=T)
-    return page.text_content("#tuthint")
+    return {"hint": page.text_content("#tuthint"), "hintIn": page.evaluate("() => window.__mm.tour().hintIn")}
 
 
 def ride(page):
-    """#581: out of the car at the cable-car station, E at the waiting cabin, and the ride stepped to its arrival."""
+    """#581: out of the car at the cable-car station, E at the waiting cabin, and the ride stepped to its arrival (#2112: the tour goes on)."""
     page.keyboard.press("KeyZ")
     page.wait_for_function("() => window.__mm.foot().on", timeout=T)
     page.evaluate("async () => { const v = (await import('./cablecar.js')).CABLECAR.valley; window.__mm.place(v.x, v.z + 3, 0); }")
@@ -120,9 +121,17 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         hints = [arrive(page, tour["stations"][0], 1)]
         toast1 = page.evaluate("() => window.__mm.toast().text")
         hints.append(arrive(page, tour["stations"][1], 2))
-        hints.append(arrive(page, tour["stations"][2], 3))                   # #1752: the planned Rhine bridge Sisseln
-        hints.append(arrive(page, tour["stations"][3], 4))                   # #581: the cable car is the last station
-        ride(page)                                                            # ... and its arrival ends the tour
+        hints.append(arrive(page, tour["stations"][2], 3))                   # #2112: the cable car is the third station
+        reached3 = page.evaluate("() => ({ ...window.__mm.tour(), result: !document.querySelector('#result').hidden })")   # reaching it ends nothing
+        ride(page)                                                            # ... its arrival continues the tour, on foot on the German bank
+        across = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent, foot: window.__mm.foot(),
+            cable: window.__mm.cablecar().phase, result: !document.querySelector('#result').hidden })""")
+        page.evaluate("([x, z]) => window.__mm.place(x + 3, z, 0)", [across["foot"]["car"]["x"], across["foot"]["car"]["z"]])
+        page.keyboard.press("KeyZ")                                           # walk to the car and get in
+        page.wait_for_function("() => !window.__mm.foot().on", timeout=T)
+        in_car = page.evaluate("() => window.__mm.tour()")
+        hints.append(arrive(page, tour["stations"][3], 4))                   # #1752/#2112: the planned Rhine bridge Sisseln, the last stop
+        toast4 = page.evaluate("() => window.__mm.toast().text")
         done = page.evaluate("() => window.__mm.tour()")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
@@ -133,18 +142,29 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
         keys = page.evaluate("() => Object.keys(localStorage)")
-        values = page.evaluate("() => Object.values(localStorage)")
+        values = page.evaluate("() => Object.entries(localStorage).filter(([k]) => k !== 'mm.newSeen').map(([, v]) => v)")   # #2051: mm.newSeen retires the future button's NEW chip, it is no future state
         b.close()
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
     assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 4, begin
     assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
     assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 4 and begin["clock"] == "none", begin
-    assert "Südspange" in hints[0], hints                                    # tourHintSuedspange
-    assert "Bachem" in hints[1] and "2030" in hints[1] and "illustration" in hints[1], hints   # tourHintBachem (spec, My calls)
-    assert "road bridge over the Rhine" in hints[2] and "Bad Säckingen" in hints[2] and "approximate" in hints[2], hints   # tourHintSisseln (#1752)
+    assert "Südspange" in hints[0]["hint"], hints                            # tourHintSuedspange
+    assert 8.5 < hints[0]["hintIn"] <= 10, hints                             # #2109: short text, close to the old 10 s
+    assert "Bachem" in hints[1]["hint"] and "2030" in hints[1]["hint"] and "illustration" in hints[1]["hint"], hints   # tourHintBachem (spec, My calls)
+    assert "ride across the Rhine" in hints[2]["hint"], hints                            # tourHintSeilbahn: get out and take the cable car
+    assert "road bridge over the Rhine" in hints[3]["hint"] and "Bad Säckingen" in hints[3]["hint"] and "approximate" in hints[3]["hint"], hints   # tourHintSisseln (#1752)
+    assert 17 < hints[3]["hintIn"] <= 18.5, hints                            # #2109: the long Sisseln text gets reading time
     assert toast1 == "Station 1/4", toast1
-    assert done["done"] is True and done["target"] is None, done
+    assert reached3["station"] == 3 and reached3["done"] is False and reached3["result"] is False and reached3["rideDone"] is False, reached3
+    assert across["tour"]["station"] == 3 and across["tour"]["done"] is False and across["tour"]["rideDone"] is True and across["result"] is False, across
+    assert across["foot"]["on"] is True and across["cable"] == "waiting", across   # on foot at the top station, the cabin back in the valley
+    assert "Murger Weg" in across["hint"] and across["tour"]["hintIn"] > 5, across
+    assert across["tour"]["target"]["label"] == "Your car" and abs(across["tour"]["target"]["x"] - 1046.0) < 1 and abs(across["tour"]["target"]["z"] + 696.0) < 1, across
+    assert abs(across["foot"]["car"]["x"] - 1046.0) < 1 and abs(across["foot"]["car"]["z"] + 696.0) < 1, across   # the car stands on the Murger Weg
+    assert in_car["target"]["label"] == "Station 4/4", in_car                # in the car again, the arrow leads to the last stop
+    assert done["station"] == 4 and done["done"] is True and done["target"] is None, done
+    assert toast4 == "Station 4/4", toast4
     assert "Sisslerfeld tomorrow: tour complete!" in result["text"], result
     assert "The buildings in this tour are imagined, not official plans." in result["text"], result
     assert "plattform-sisslerfeld.com" in result["text"] and result["link"] == "https://www.plattform-sisslerfeld.com/", result
@@ -168,7 +188,7 @@ def test_a_station_hint_goes_after_its_time_and_the_drive_to_line_follows(server
         after = page.text_content("#tuthint")
         b.close()
     assert not errors, errors
-    assert "Südspange" in hint, hint
+    assert "Südspange" in hint["hint"], hint
     assert after == "Follow the yellow arrow to station 2 of 4", after
 
 

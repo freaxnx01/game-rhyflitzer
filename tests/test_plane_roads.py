@@ -197,8 +197,8 @@ def test_an_aligned_touchdown_on_the_motorway_lands_and_takes_off_again(server):
         board(page)
         seg = level_spot(page, motorways())
         landed = approach(page, seg["x"], seg["z"], seg["th"])
-        rolled = plane_sim(page, 10, ["KeyS"])
-        up = plane_sim(page, 20, ["KeyW"])
+        rolled = plane_sim(page, 10, ["AltLeft"])
+        up = plane_sim(page, 20, ["Space"])
         b.close()
     assert landed["last"] == "landed", landed
     assert landed["crashes"] == 0 and landed["ground"] is True, landed

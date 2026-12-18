@@ -290,7 +290,7 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 /* #1969: one Time travel item -- a small label over the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
 #timegroup{display:flex;flex-direction:column;align-self:flex-end;gap:4px}#timegroup[hidden]{display:none}
 #timelbl{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap}.bar .row:not(.secondary) #timegroup .btn{min-width:85px;flex:1;padding:0 10px}
+.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173: the pair shrinks to its text, the label centres over it, and both buttons clear the bar baseline */
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
@@ -738,6 +738,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyHop">Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyTimetable">at a PostAuto stop's board: the timetable (on foot or in the car)</span>
       <kbd data-cmd="none">W · N · S · Q · E · H · A · D</kbd><span data-i18n="keyTrain">in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable</span>
+      <kbd data-cmd="none">↓ ↑ · Space · Alt</kbd><span data-i18n="keyPlane">in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyLeave">inside a building: straight out, in front of the entrance</span>
       <kbd data-cmd="none">0-9 · D</kbd><span data-i18n="keyLift">in the lift: 0-9 pick the floor (0 = ground floor), D the roof</span>
       <kbd data-cmd="KeyU">U</kbd><span data-i18n="keyPontoon">pontoon bridge: build · remove (at the Rhine bank)</span>
@@ -995,6 +996,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <li><a data-link="midtown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path fill="currentColor" d="M6 4h14v9H6z"/><path fill="var(--ink)" d="M6 4h3.5v3H6zm7 0h3.5v3H13zM9.5 7H13v3H9.5zm7 0H20v3h-3.5zM6 10h3.5v3H6zm7 0h3.5v3H13z"/></svg><span><small data-i18n="aboutLinkInspired"></small><span data-i18n="aboutInspired"></span></span></a></li>
         <li><a data-link="nfz"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 4h16v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path fill="currentColor" d="M7 7h5v5H7z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14 8h3M14 11h3M7 15h10"/></svg><span><small data-i18n="aboutLinkPress"></small><span data-i18n="aboutPress"></span></span></a></li>
         <li><a data-link="youtube"><b aria-hidden="true">▶</b><span><small data-i18n="aboutLinkYoutube"></small><span data-i18n="aboutYoutube"></span></span></a></li>
+        <li><a data-link="faq"><b aria-hidden="true">?</b><span><small data-i18n="aboutLinkFaq"></small><span data-i18n="aboutFaq"></span></span></a></li>
       </ul>
       <h2 data-i18n="aboutPrivacyTitle">Anonymous statistics</h2>
       <p class="ab-fine" data-i18n="aboutPrivacy"></p>
@@ -1115,6 +1117,15 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="sethintsreset" class="btn small" type="button" data-i18n="setHintsReset">Reset seen hints</button>
         <p class="st-cap" data-i18n="setHintsCap">short tips while you drive, each one only once</p>
         <p id="sethintsresetcap" class="st-cap"></p></div>
+      <!-- #2199: opens the debug panel (Ctrl+D / F3 / ?debug) -- a session toggle like the key bar's, not persisted -->
+      <div class="st-row"><span class="st-label" id="setdebuglabel" data-i18n="setDebug">Debug panel</span>
+        <button id="setdebug" class="sw" type="button" role="switch" aria-checked="false" aria-labelledby="setdebuglabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button></div>
+      <!-- #2146: a light graphics profile for tablets and older devices, picked by pickProfile (gfxprofile.js) --
+           a query override, the crash-loop guard, this stored choice, or an iOS / low-memory default -->
+      <div class="st-row"><span class="st-label" id="setgfxlabel" data-i18n="setGfx">Graphics</span>
+        <select id="setgfx" class="btn small" aria-labelledby="setgfxlabel"></select>
+        <button id="setgfxreload" class="btn small" type="button" data-i18n="setGfxReload" hidden>Reload now</button>
+        <p id="setgfxcap" class="st-cap"></p></div>
     </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>

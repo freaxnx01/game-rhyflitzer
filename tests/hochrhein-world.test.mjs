@@ -49,3 +49,9 @@ test('createHochrheinWorld: a hook flipped after creation is honoured, so game s
   ramp = { x0: -10, x1: 10, z0: 495, z1: 505, h: 4 };
   assert.equal(world.view.groundAt(0, 500, 1), flat + 2);   // half way up a 4 m deck
 });
+
+// #2146: the light graphics profile's fitN option reaches the terrain
+test('createHochrheinWorld: the fitN option reaches the terrain', () => {
+  assert.equal(createHochrheinWorld(HAND, hooks()).terrain.FIT_N, 4);
+  assert.equal(createHochrheinWorld(HAND, hooks(), { fitN: 2 }).terrain.FIT_N, 2);
+});

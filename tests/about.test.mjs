@@ -4,8 +4,9 @@ import { PAGE_SOURCE } from './source.mjs';
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from '../about.js';
 
 test('ABOUT_LINKS: every link https, the agreed set, frozen', () => {
-  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'alti', 'argovia', 'boundaries', 'buildings', 'copernicus', 'crashcat', 'fonts', 'geofabrik', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'mapillary', 'midtown', 'nfz', 'nfzFuture', 'osm', 'otd', 'pixelkarte', 'plattform', 'privacy', 'source', 'srf3', 'surface', 'swisstopo', 'threejs', 'tlm', 'youtube']);
+  assert.deepEqual(Object.keys(ABOUT_LINKS).sort(), ['agentWorkflow', 'agis', 'aiInstructions', 'altcha', 'alti', 'argovia', 'boundaries', 'buildings', 'copernicus', 'crashcat', 'faq', 'fonts', 'geofabrik', 'glossary', 'gwr', 'hist', 'leaflet', 'lgl', 'mapillary', 'midtown', 'nfz', 'nfzFuture', 'osm', 'otd', 'pixelkarte', 'plattform', 'privacy', 'source', 'srf3', 'surface', 'swisstopo', 'threejs', 'tlm', 'youtube']);
   for (const [id, url] of Object.entries(ABOUT_LINKS)) assert.match(url, /^https:\/\/[^\s]+$/, id);
+  assert.equal(ABOUT_LINKS.faq, 'https://rhyflitzer.ch/faq/');   // #2068: the static FAQ page
   assert.equal(ABOUT_LINKS.plattform, 'https://www.plattform-sisslerfeld.com/');
   assert.equal(ABOUT_LINKS.privacy, 'https://github.com/freaxnx01/game-rhyflitzer#datenschutz--privacy');
   assert.equal(ABOUT_LINKS.midtown, 'https://en.wikipedia.org/wiki/Midtown_Madness');
