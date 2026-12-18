@@ -90,6 +90,7 @@ export function lodTier(dist, tier, cull = Infinity) {
   if (tier === 'gone' && dist > cull - 50) return 'gone';
   if (dist < LOD.fineIn) return 'fine';
   if (dist > LOD.coarseOut) return 'coarse';
+  if (tier === 'gone') return 'coarse';   // a jump (e.g. jumpTo) can land here directly; 'gone' is not a real tier to keep
   return tier;
 }
 
