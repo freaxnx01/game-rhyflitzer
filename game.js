@@ -1029,8 +1029,8 @@ function flatFacadeWalls(b, base, wallH, c, roofC) {
 // #2225: the walls of a flat-roofed hall, drawn per edge like flatFacadeWalls: the cladding tile restarts at every corner and
 // is stretched to a whole number of tiles along the wall, so the window ribbon and the small windows always end whole. The
 // tile's height stays the role's own (flatWallTile), so a hall looks exactly as it did apart from its corners.
-function fittedHallWalls(ring0, base, h, c, role, tile, roofC) {
-  const ring = outwardRing(ring0), concave = concaveCorners(ring);
+function fittedHallWalls(footprint, base, h, c, role, tile, roofC) {
+  const ring = outwardRing(footprint), concave = concaveCorners(ring);
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], e = ring[(i + 1) % ring.length], len = Math.hypot(e[0] - a[0], e[1] - a[1]);
     if (len < 0.05) continue;
