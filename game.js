@@ -7622,6 +7622,7 @@ function renderSettings() {
   sw('setkeybar', KEYBAR.on); sw('setshuffle', r.shuffle);
   const st = $('setstation'); st.replaceChildren(...STATIONS.map((k) => new Option(stationName(k, tr), k))); st.value = r.station;   // rebuilt each time: the live names follow the language
   sw('sethints', HINTS_S.on); $('sethintsresetcap').textContent = tr(HINTS_S.reset ? 'setHintsResetDone' : 'setHintsResetCap');   // #1090
+  sw('setdebug', DEBUG.on);   // #2199: follows Ctrl+D / F3 / ?debug, re-read each time the dialog opens
   sw('setmusic', musicOn); $('setmusicvol').value = r.vol; $('setmusicpct').textContent = tr('radioVolume', r.vol * 10); $('setmusiccap').textContent = tr(musicCaptionKey(r.inRun));
   const sc = $('setcourse'); sc.replaceChildren(new Option(tr('setCourseTurn'), 'turn'), new Option(tr('setCourseRandom'), 'random')); sc.value = courseMode();   // #1117
   const sg = $('setgfx'), gfxVal = gfxChoice() ?? GFX.profile; sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
@@ -7636,6 +7637,7 @@ $('setsoundvol').oninput = (e) => { SFX.setSoundVol(+e.target.value); SFX.blip()
 $('setmusic').onclick = () => { RADIO.cmd('power'); renderSettings(); };
 $('setkeybar').onclick = () => { toggleKeybar(); renderSettings(); };
 $('sethints').onclick = () => { setHintsOn(!HINTS_S.on); renderSettings(); };
+$('setdebug').onclick = () => { toggleDebug(); renderSettings(); };   // #2199
 $('sethintsreset').onclick = () => { resetHints(); renderSettings(); };
 $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); renderSettings(); };
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };

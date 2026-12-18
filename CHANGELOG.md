@@ -18,6 +18,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-18 11:09` In den **Einstellungen** lässt sich die **Debug-Anzeige** jetzt auch auf Handy und Tablet einschalten (⏸ → Einstellungen).
+  - en: The **debug panel** can now be switched on in the **Settings** on phones and tablets too (⏸ → Settings).
+
 - `2026-12-16 18:37` Die Flugzeuge bekommen ein **Seitenruder**: <kbd>Q</kbd> / <kbd>E</kbd> drehen die Nase in der Luft nach links / rechts (zum Halten, ohne zu kippen).
   - en: The planes get a **rudder**: <kbd>Q</kbd> / <kbd>E</kbd> yaw the nose left / right in the air (held, no bank change).
 
