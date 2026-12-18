@@ -17,7 +17,8 @@ function fittedFont(g, text, px, run) {
   if (width > run) g.font = font(px * run / width);
 }
 
-// the municipal arms: a green shield, two white rivers and the three-pronged fish spear in the upper right
+// the municipal arms as the video shows them: a green shield, a white river running up from the lower left, and the
+// three-pronged fish spear crossing it, its head in the upper left
 function drawArms(g, x, y, w, h) {
   g.save();
   g.beginPath();
@@ -27,23 +28,29 @@ function drawArms(g, x, y, w, h) {
   g.closePath();
   g.fillStyle = SHIELD_GREEN; g.fill();
   g.clip();                                        // everything below stays inside the shield
-  g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = h * 0.09;
-  g.beginPath(); g.moveTo(x + w * 1.1, y + h * 0.12); g.lineTo(x - w * 0.1, y + h * 0.92); g.stroke();
-  g.beginPath(); g.moveTo(x - w * 0.1, y + h * 0.48); g.lineTo(x + w * 0.62, y + h * 1.05); g.stroke();
-  drawFishSpear(g, x + w * 0.6, y + h * 0.52, w * 0.55);
+  g.strokeStyle = WHITE; g.lineCap = 'butt'; g.lineWidth = h * 0.11;
+  g.beginPath();
+  g.moveTo(x - w * 0.1, y + h * 0.95);
+  g.quadraticCurveTo(x + w * 0.5, y + h * 0.52, x + w * 1.1, y + h * 0.42);
+  g.stroke();
+  drawFishSpear(g, x + w * 0.22, y + h * 0.18, x + w * 0.78, y + h * 0.95, h * 0.09);
   g.restore();
 }
 
-// a fork of three prongs on a shaft, pointing up and to the right. The prong directions are turned in arithmetic,
-// not with ctx.rotate, so the faces keep their single turn for the vertical greeting.
-function drawFishSpear(g, baseX, baseY, len) {
-  const dx = 0.56, dy = -0.83;                     // unit direction of the shaft
-  const tipX = baseX + dx * len * 0.66, tipY = baseY + dy * len * 0.66;
-  g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = len * 0.1;
-  g.beginPath(); g.moveTo(baseX, baseY); g.lineTo(tipX, tipY); g.stroke();
-  for (const a of [-0.45, 0, 0.45]) {
-    const px = dx * Math.cos(a) - dy * Math.sin(a), py = dx * Math.sin(a) + dy * Math.cos(a);
-    g.beginPath(); g.moveTo(tipX, tipY); g.lineTo(tipX + px * len * 0.38, tipY + py * len * 0.38); g.stroke();
+// a shaft from its three-pronged head to its butt. The prongs are turned in arithmetic, not with ctx.rotate, so a
+// face keeps its single turn for the vertical greeting.
+function drawFishSpear(g, headX, headY, buttX, buttY, width) {
+  const len = Math.hypot(buttX - headX, buttY - headY);
+  const dx = (buttX - headX) / len, dy = (buttY - headY) / len;
+  g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = width;
+  g.beginPath(); g.moveTo(headX, headY); g.lineTo(buttX, buttY); g.stroke();
+  g.lineWidth = width * 0.8;
+  for (const a of [-0.5, 0.5]) {                   // the outer prongs; the middle one is the shaft's own tip
+    const px = -dx * Math.cos(a) + dy * Math.sin(a), py = -dx * Math.sin(a) - dy * Math.cos(a);
+    g.beginPath();
+    g.moveTo(headX + dx * len * 0.16, headY + dy * len * 0.16);
+    g.lineTo(headX + dx * len * 0.16 + px * len * 0.22, headY + dy * len * 0.16 + py * len * 0.22);
+    g.stroke();
   }
 }
 
@@ -78,10 +85,10 @@ function drawFace(g, w, h, greeting, armsLeft) {
   g.font = font(w * 0.145); g.fillText('Sisseln', headX, h * 0.105);
 
   g.save();
-  g.translate(w * 0.32, h * 0.76);
+  g.translate(w * 0.33, h * 0.78);
   g.rotate(-Math.PI / 2);                          // +x now points up the slab: the greeting reads bottom to top
   g.textAlign = 'left'; g.fillStyle = INK;
-  fittedFont(g, greeting, w * 0.115, h * 0.54);
+  fittedFont(g, greeting, w * 0.135, h * 0.56);
   g.fillText(greeting, 0, 0);
   g.restore();
 
@@ -105,29 +112,32 @@ export function drawSteleSide(g, w, h) {
 export function drawAdventPage(g, w, h, week, text, colors) {
   g.fillStyle = colors.bg; g.fillRect(0, 0, w, h);
   g.fillStyle = colors.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  fittedFont(g, text, h * 0.17, w * 0.92);
-  g.fillText(text, w / 2, h * 0.17);
-  drawWreath(g, w / 2, h * 0.68, Math.min(w, h) * 0.3, week);
+  fittedFont(g, text, h * 0.16, w * 0.92);
+  g.fillText(text, w / 2, h * 0.16);
+  drawWreath(g, w / 2, h * 0.70, h * 0.34, colors.bg, week);
 }
 
-function drawWreath(g, cx, cy, r, lit) {
-  g.strokeStyle = WREATH; g.lineWidth = r * 0.42; g.lineCap = 'butt';
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = WREATH_DARK; g.lineWidth = r * 0.1;          // a few sprigs, so the ring is not a flat donut
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6;
+// the wreath lies on the page, seen from a little above: a flat green ring with four candles standing on its far side
+function drawWreath(g, cx, cy, rx, hole, lit) {
+  const ry = rx * 0.45;
+  g.fillStyle = WREATH;
+  g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = hole;
+  g.beginPath(); g.ellipse(cx, cy, rx * 0.5, ry * 0.45, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = WREATH_DARK; g.lineWidth = rx * 0.05; g.lineCap = 'round';   // sprigs, so the ring is not a flat donut
+  for (let i = 0; i < 14; i++) {
+    const a = i * Math.PI / 7;
     g.beginPath();
-    g.moveTo(cx + Math.cos(a) * r * 0.82, cy + Math.sin(a) * r * 0.82);
-    g.lineTo(cx + Math.cos(a + 0.35) * r * 1.18, cy + Math.sin(a + 0.35) * r * 1.18);
+    g.moveTo(cx + Math.cos(a) * rx * 0.55, cy + Math.sin(a) * ry * 0.55);
+    g.lineTo(cx + Math.cos(a + 0.4) * rx * 1.02, cy + Math.sin(a + 0.4) * ry * 1.02);
     g.stroke();
   }
-  const candleW = r * 0.22, candleH = r * 0.75;
+  const candleW = rx * 0.17, candleH = rx * 0.8, baseY = cy - ry * 0.6;
   for (let i = 0; i < 4; i++) {
-    const a = Math.PI * (1.25 + i * 0.5);                      // the four candles stand on the ring, evenly spaced
-    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-    g.fillStyle = CANDLE; g.fillRect(x - candleW / 2, y - candleH, candleW, candleH);
+    const x = cx + (i - 1.5) * rx * 0.42;
+    g.fillStyle = CANDLE; g.fillRect(x - candleW / 2, baseY - candleH, candleW, candleH);
     if (i >= lit) continue;
     g.fillStyle = FLAME;
-    g.beginPath(); g.ellipse(x, y - candleH - candleW * 0.45, candleW * 0.3, candleW * 0.55, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, baseY - candleH - candleW * 0.5, candleW * 0.34, candleW * 0.62, 0, 0, Math.PI * 2); g.fill();
   }
 }

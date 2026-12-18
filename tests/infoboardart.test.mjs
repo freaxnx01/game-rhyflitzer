@@ -72,5 +72,5 @@ test('drawAdventPage_TextAndWreathOnTheWarmBackground', () => {
   assert.ok(texts(g).includes('Wir wünschen eine schöne Adventszeit'));
   assert.equal(g.calls.find((c) => c.name === 'fillRect').args.length, 4);
   assert.equal(g.sets[0].value, COLORS.bg, 'the background colour comes from the caller');
-  assert.ok(count(g, 'arc') >= 1, 'the wreath ring');
+  assert.ok(count(g, 'ellipse') >= 2, 'the wreath ring and its hole');
 });
