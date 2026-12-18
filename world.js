@@ -1705,12 +1705,15 @@ function drapeDev(pts, h, t, hAt, tol, step) {
   return dev;
 }
 
+const EDGE_BASE = 2 ** 26;                       // vertex indices stay far below this; lo * base + hi < 2^53 is exact
+// #2206: a numeric, order-independent key for an undirected (a, b) edge — avoids allocating a string per edge test
+export function edgeKey(a, b) { return a < b ? a * EDGE_BASE + b : b * EDGE_BASE + a; }
+
 // #1943: split the draped triangles that do not follow hAt: corners on hAt, the worst |hAt - plane| on a lattice <= step m
 // apart (early out past tol). Over tol and longest edge > minEdge: that edge is split at its midpoint, shared by both
 // neighbours, so no T-junction opens a crack. Children are checked again, accepted triangles not. Winding kept.
 export function refineDraped(pts, tris, hAt, tol, minEdge, step) {
   const P = pts.slice(), h = P.map((p) => hAt(p)), mid = new Map(), done = new Set();
-  const edgeKey = (a, b) => a < b ? a + ',' + b : b + ',' + a;
   const edgeLen = (a, b) => Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
   let list = tris.slice();
   for (let pass = 0; pass < 12; pass++) {
