@@ -13,6 +13,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-18 23:32` Auf der **Rheinbrücke** der Zukunftstour wirst du nicht mehr aufgefordert, eine **Pontonbrücke** zu bauen.
+  - en: On the **Rhine bridge** of the Future tour you are no longer asked to build a **pontoon bridge**.
+
 - `2026-12-18 22:32` Die **Rolle** der Flugzeuge baut sich auf und klingt ab wie im Flugsimulator: kein **Ruck** mehr, wenn eine gehaltene <kbd>←</kbd> / <kbd>→</kbd> aus der Kurve in die Rolle durchbricht, und losgelassen rollt die Maschine erst aus, bevor sie sich aufrichtet.
   - en: The **roll** of the planes builds up and dies away like in a flight simulator: no more **kick** when a held <kbd>←</kbd> / <kbd>→</kbd> breaks through from the turn into the roll, and when let go the plane rolls out before it levels itself.
 
