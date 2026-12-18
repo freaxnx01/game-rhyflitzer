@@ -424,7 +424,7 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   let YIELD_IDX = null, YIELD_IDX_N = -1;   // the yield table, rebuilt when the cells change (buildFit adds them before any weight is read)
   function profileWeight(x, z) { if (YIELD_IDX_N !== YIELD_CELLS.size) { YIELD_IDX = yieldIndex(YIELD_CELLS, TGRID); YIELD_IDX_N = YIELD_CELLS.size; } return yieldWeight(YIELD_CELLS, TGRID, x, z, undefined, YIELD_IDX); }
 
-  return { TGRID, CUT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_N, FIT_CELLS, terrainH, meshH, baseH, unfittedH, OSM_BRIDGES, RAIL_DECKS, BRIDGE_GRID, ROAD_GRID,
+  return { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_N, FIT_CELLS, terrainH, meshH, baseH, unfittedH, OSM_BRIDGES, RAIL_DECKS, BRIDGE_GRID, ROAD_GRID,
     ROAD_CUTS, ROAD_GUARDS, ROAD_DECKS, STONE_AXIS, roadsFrom, sampleH, bankHeight, reachAt, approachPieces, addApproach, buildStoneChain, seatGenericEnds,
     shareTwinEnds, seatApproachEnds, fillTlmDecks, railEndCentres, EMBANK_DECKS, fillBridgeHeights, EMBANK_REACH, deckBox, embankFill, ARMS_BY_ROAD,
     ARMS_INDEXED, armsOf, walledArm, inGradeBand, switchUnder, seatSwitchEnds, CUTS, ARMS, WALLS, SLOPES, FIT_MARGIN, FIT_GRID, FIT_ROADS, YIELD_CELLS,
