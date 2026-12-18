@@ -35,16 +35,47 @@ const clockTime = (date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 // by hand from the local-time getters, so the text never depends on the runner's ICU data
 const clockDate = (date) => `${WEEKDAYS[date.getDay()]} ${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
 
-export const pageIndex = (t, cfg = BOARD) => Math.floor(t / cfg.page) % PAGES.length;
+// #2126: the Advent page. Local-time getters only, as clockDate does -- it is the player's device date that decides.
+const DAY = 86400000;
+const midnight = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+// the first Sunday of Advent: the 4th Sunday before Christmas Day, so the last Sunday strictly before 25 December minus 3 weeks
+export function firstAdvent(year) {
+  const christmas = new Date(year, 11, 25);
+  const backToSunday = christmas.getDay() === 0 ? 7 : christmas.getDay();
+  return new Date(year, 11, 25 - backToSunday - 21);
+}
+
+export const inAdvent = (date) => date >= firstAdvent(date.getFullYear()) && date < new Date(date.getFullYear(), 11, 25);
+
+// 1-4 inside Advent, 0 outside. Counted in whole days, so an hour of the day never moves the week.
+export function adventWeek(date) {
+  if (!inAdvent(date)) return 0;
+  const days = Math.round((midnight(date) - firstAdvent(date.getFullYear())) / DAY);
+  return Math.floor(days / 7) + 1;
+}
+
+const ADVENT_PAGE = { kind: 'advent' };
+export const pagesFor = (date) => inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES;
+
+export const pageIndex = (t, date, cfg = BOARD) => Math.floor(t / cfg.page) % pagesFor(date).length;
 
 export function pageLines(index, date) {
-  const page = PAGES[index];
+  const page = pagesFor(date)[index];
   if (page.kind === 'clock') return [clockDate(date), clockTime(date)];
+  if (page.kind === 'advent') return [];                  // drawn by infoboardart.js, not written as lines
   return page.lines;
 }
 
-// what the canvas depends on: the page, plus the minute while the clock page shows -- so it redraws on a page change
-// and once a minute, never per frame
-export const boardKey = (index, date) => PAGES[index].kind === 'clock' ? `${index}:${clockTime(date)}` : `${index}`;
+// what the canvas depends on: the page count and the page, plus the minute while the clock page shows -- so it
+// redraws on a page change, once a minute, and the day the Advent page joins or leaves the rotation
+export function boardKey(index, date) {
+  const pages = pagesFor(date);
+  const head = `${pages.length}:${index}`;
+  return pages[index].kind === 'clock' ? `${head}:${clockTime(date)}` : head;
+}
 
-export const pageColors = (kind) => ({ bg: '#050607', fg: kind === 'clock' ? '#f2f2f2' : '#ffb000' });
+export const pageColors = (kind) => {
+  if (kind === 'advent') return { bg: '#7a1f1f', fg: '#ffe7a3' };   // warm and lit, unlike the dark LCD pages
+  return { bg: '#050607', fg: kind === 'clock' ? '#f2f2f2' : '#ffb000' };
+};

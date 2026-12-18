@@ -3,15 +3,57 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor } from '../infoboard.js';
 
-const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time
+const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
+const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
 
 test('pageIndex_EverySixSeconds_NextPageAndWraps', () => {
-  assert.equal(pageIndex(0), 0);
-  assert.equal(pageIndex(5.99), 0);
-  assert.equal(pageIndex(6), 1);
-  assert.equal(pageIndex(6 * PAGES.length), 0);
+  assert.equal(pageIndex(0, SUMMER), 0);
+  assert.equal(pageIndex(5.99, SUMMER), 0);
+  assert.equal(pageIndex(6, SUMMER), 1);
+  assert.equal(pageIndex(6 * PAGES.length, SUMMER), 0);
+});
+
+// #2126: the Advent page runs from the first Sunday of Advent -- the 4th Sunday before 25 December -- to 24 December
+test('firstAdvent_FourthSundayBeforeChristmas_ThreeYears', () => {
+  assert.deepEqual(firstAdvent(2026), new Date(2026, 10, 29));
+  assert.deepEqual(firstAdvent(2027), new Date(2027, 10, 28));
+  assert.deepEqual(firstAdvent(2028), new Date(2028, 11, 3));
+});
+
+test('inAdvent_FromFirstAdventThroughChristmasEve', () => {
+  assert.equal(inAdvent(new Date(2026, 10, 29, 0, 0)), true);
+  assert.equal(inAdvent(new Date(2026, 11, 24, 23, 0)), true);
+  assert.equal(inAdvent(new Date(2026, 11, 25, 0, 1)), false);
+  assert.equal(inAdvent(new Date(2026, 10, 28)), false);
+  assert.equal(inAdvent(new Date(2027, 0, 3)), false);
+});
+
+test('adventWeek_OneToFourInsideZeroOutside', () => {
+  assert.equal(adventWeek(new Date(2026, 10, 29)), 1);
+  assert.equal(adventWeek(new Date(2026, 11, 5, 23, 59)), 1);
+  assert.equal(adventWeek(new Date(2026, 11, 6)), 2);
+  assert.equal(adventWeek(new Date(2026, 11, 20)), 4);
+  assert.equal(adventWeek(new Date(2026, 11, 24, 23, 0)), 4);
+  assert.equal(adventWeek(new Date(2026, 6, 1)), 0);
+});
+
+test('pagesFor_AdventPageAppendedOnlyInAdvent', () => {
+  const advent = pagesFor(new Date(2026, 11, 18));
+  assert.equal(advent.length, 5);
+  assert.equal(advent[4].kind, 'advent');
+  assert.deepEqual(advent.slice(0, 4), PAGES);
+  assert.equal(pagesFor(SUMMER).length, 4);
+});
+
+test('pageIndex_AdventPageOnlyReachedInAdvent', () => {
+  assert.equal(pageIndex(4 * 6 + 0.1, new Date(2026, 11, 18)), 4);
+  assert.equal(pageIndex(4 * 6 + 0.1, SUMMER), 0);
+});
+
+test('pageLines_AdventPage_DrawnByTheArtModule', () => {
+  assert.deepEqual(pageLines(4, new Date(2026, 11, 18)), []);
 });
 
 test('pageLines_ClockPage_SwissWeekdayDateAndTime', () => {
@@ -26,10 +68,15 @@ test('pageLines_TextPages_ExactCopy', () => {
 });
 
 test('boardKey_StaticWithinPageClockPerMinute', () => {
-  assert.equal(boardKey(0, D), '0');
-  assert.equal(boardKey(0, new Date(2026, 11, 8, 21, 0)), '0');
-  assert.equal(boardKey(1, D), '1:20:15');
+  assert.equal(boardKey(0, D), '5:0');
+  assert.equal(boardKey(0, new Date(2026, 11, 8, 21, 0)), '5:0');
+  assert.equal(boardKey(1, D), '5:1:20:15');
   assert.notEqual(boardKey(1, D), boardKey(1, new Date(2026, 11, 8, 20, 16)));
+});
+
+// the page count is in the key, so a board redraws the moment the Advent page appears or goes
+test('boardKey_PageCountInTheKey_RedrawsWhenAdventComesAndGoes', () => {
+  assert.notEqual(boardKey(0, new Date(2026, 11, 18)), boardKey(0, new Date(2026, 11, 26)));
 });
 
 test('boardYaw_FaceTurnsAgainstApproach_BothBoards', () => {
@@ -39,10 +86,11 @@ test('boardYaw_FaceTurnsAgainstApproach_BothBoards', () => {
   }
 });
 
-test('pageColors_ClockWhiteOthersAmber', () => {
+test('pageColors_ClockWhiteOthersAmberAdventWarm', () => {
   assert.deepEqual(pageColors('clock'), { bg: '#050607', fg: '#f2f2f2' });
   assert.deepEqual(pageColors('welcome'), { bg: '#050607', fg: '#ffb000' });
   assert.deepEqual(pageColors('notice'), { bg: '#050607', fg: '#ffb000' });
+  assert.deepEqual(pageColors('advent'), { bg: '#7a1f1f', fg: '#ffe7a3' });
 });
 
 test('BOARD_HousingAndPageTiming', () => {

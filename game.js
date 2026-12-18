@@ -86,7 +86,7 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors } from './infoboard.js';   // #750
+import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, pagesFor } from './infoboard.js';   // #750, #2126
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -2123,11 +2123,11 @@ function infoBoardsBuild() {
 function stepInfoBoards(dt) {
   if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
   INFOBOARDS.t += dt;
-  const page = pageIndex(INFOBOARDS.t), key = boardKey(page, new Date());
+  const date = new Date(), page = pageIndex(INFOBOARDS.t, date), key = boardKey(page, date);
   INFOBOARDS.page = page;
   if (key === INFOBOARDS.key) return;
   INFOBOARDS.key = key; INFOBOARDS.redraws++;
-  drawInfoPage(INFOBOARDS.canvas.getContext('2d'), INFOBOARDS.canvas.width, INFOBOARDS.canvas.height, pageLines(page, new Date()), pageColors(PAGES[page].kind));
+  drawInfoPage(INFOBOARDS.canvas.getContext('2d'), INFOBOARDS.canvas.width, INFOBOARDS.canvas.height, pageLines(page, date), pageColors(pagesFor(date)[page].kind));
   INFOBOARDS.tex.needsUpdate = true;
 }
 
