@@ -34,6 +34,39 @@ export const BOARD = {
 // the board group's rotation.y: local +z (the LED face) points against the approach, at the oncoming cars
 export const boardYaw = (board) => Math.atan2(-board.approach[0], -board.approach[1]);
 
+// #2126: how far the plinth and the screen stay off the asphalt. The screen may hang over the road's margin, the
+// plinth may not.
+export const CLEAR = { plinth: 0.5, screen: 0.3 };
+
+const plinthReach = STELE.w / 2 + STELE.plinthPad;          // m: the plinth's half width, across the stele
+const screenReach = STELE.w / 2 + SCREEN.overhang;          // m: how far the screen's outer edge is from the stele's centre
+
+/**
+ * Where a board really stands and which way its screen hangs, given the nearest road centreline point
+ * `road` = `{ x, z, halfWidth }`. The screen goes to the side nearer the road, and the whole stele is pushed
+ * straight away from the road until the plinth and the screen keep their clearance from the asphalt.
+ * @returns {{ foot: {x, z}, yaw: number, screenSide: -1|1, shift: number, screenEnd: {x, z} }}
+ */
+export function placeBoard(board, road) {
+  const yaw = boardYaw(board);
+  const toWorld = (lx, lz) => ({ x: Math.cos(yaw) * lx + Math.sin(yaw) * lz, z: -Math.sin(yaw) * lx + Math.cos(yaw) * lz });
+  const away = Math.hypot(board.x - road.x, board.z - road.z) || 1;
+  const ux = (board.x - road.x) / away, uz = (board.z - road.z) / away;      // unit, from the road to the board
+  const towardsRoad = (lx, lz) => { const w = toWorld(lx, lz); return -(w.x * ux + w.z * uz); };
+
+  const screenSide = towardsRoad(1, 0) > 0 ? 1 : -1;
+  const screenEdge = towardsRoad(screenSide * screenReach, STELE.d / 2 + SCREEN.d);
+  const plinthEdge = Math.max(...[-1, 1].flatMap((sx) => [-1, 1].map((sz) =>
+    towardsRoad(sx * plinthReach, sz * (STELE.d / 2 + STELE.plinthPad)))));
+
+  const shift = Math.max(0,
+    road.halfWidth + CLEAR.screen - (away - screenEdge),
+    road.halfWidth + CLEAR.plinth - (away - plinthEdge));
+  const foot = { x: board.x + ux * shift, z: board.z + uz * shift };
+  const end = toWorld(screenSide * screenReach, STELE.d / 2 + SCREEN.d);
+  return { foot, yaw, screenSide, shift, screenEnd: { x: foot.x + end.x, z: foot.z + end.z } };
+}
+
 export const PAGES = [
   { kind: 'welcome', lines: ['Willkommen', 'in Sisseln'] },
   { kind: 'clock' },                                        // filled from the date, see pageLines

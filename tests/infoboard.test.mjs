@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
 
 const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
 const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
@@ -116,6 +116,31 @@ test('INFO_BOARDS_StandAtTheMaintainerMeasurements_2026_12_18', () => {
   }
 });
 
+// #2126: the screen hangs on the side nearer the road, and a board too close to the asphalt is pushed straight off it
+const SOUTH_ROAD = { x: 0, z: -5, halfWidth: 3.75 };   // a board at the origin driving +x, the asphalt 1.25 m to its -z
+const AT_ORIGIN = { id: 'probe', x: 0, z: 0, approach: [1, 0] };
+const toRoad = (p, road) => Math.hypot(p.x - road.x, p.z - road.z);
+
+test('placeBoard_ScreenHangsOnTheRoadSide', () => {
+  const placed = placeBoard(AT_ORIGIN, SOUTH_ROAD);
+  assert.equal(placed.screenSide, -1);
+  assert.ok(toRoad(placed.screenEnd, SOUTH_ROAD) < toRoad(placed.foot, SOUTH_ROAD), 'the screen end reaches towards the road');
+});
+
+test('placeBoard_PushedOffTheAsphaltUntilTheScreenEdgeClears', () => {
+  const placed = placeBoard(AT_ORIGIN, SOUTH_ROAD);
+  // the screen reaches 1.35 m past the stele centre: 5 - 1.35 = 3.65 m from the centreline, 0.4 m short of 3.75 + 0.3
+  assert.ok(Math.abs(placed.shift - 0.4) < 1e-9, `shift ${placed.shift}`);
+  assert.ok(Math.abs(placed.foot.x) < 1e-9 && Math.abs(placed.foot.z - 0.4) < 1e-9, JSON.stringify(placed.foot));
+  assert.ok(toRoad(placed.screenEnd, SOUTH_ROAD) - SOUTH_ROAD.halfWidth >= CLEAR.screen - 1e-9);
+});
+
+test('placeBoard_FarFromTheRoad_StaysAtTheMeasuredSpot', () => {
+  const placed = placeBoard(AT_ORIGIN, { x: 0, z: -20, halfWidth: 3.75 });
+  assert.equal(placed.shift, 0);
+  assert.deepEqual(placed.foot, { x: 0, z: 0 });
+});
+
 // data guard: both measured feet stand right of the Hauptstrasse and beside its asphalt. A world rebuild that moves
 // the road fails this instead of leaving a board in a field. #2126 replaced the #750 "1.0-1.5 m off the asphalt"
 // placement rule: the feet are now measured from reality, and the builder keeps the clearance (tests/test_info_boards.py).
@@ -131,5 +156,13 @@ test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.exist
     // right of travel: n = (-approach.z, approach.x)
     const side = (b.x - foot.p[0]) * -b.approach[1] + (b.z - foot.p[1]) * b.approach[0];
     assert.ok(side > 0, `${b.id}: ${side} m left of travel`);
+
+    // #2126: after the clearance push both the plinth and the screen are off the asphalt, and the board has not
+    // wandered more than a metre from the spot the maintainer measured
+    const placed = placeBoard(b, { x: foot.p[0], z: foot.p[1], halfWidth: foot.r.w / 2 });
+    const screenEdge = nearest(placed.screenEnd.x, placed.screenEnd.z).edge;
+    assert.ok(screenEdge >= CLEAR.screen - 1e-9, `${b.id}: screen edge ${screenEdge} m off the asphalt`);
+    assert.ok(nearest(placed.foot.x, placed.foot.z).edge - (STELE.w / 2 + STELE.plinthPad) >= CLEAR.plinth - 1e-9, b.id);
+    assert.ok(Math.hypot(placed.foot.x - b.x, placed.foot.z - b.z) <= 1.0, `${b.id}: pushed ${placed.shift} m`);
   }
 });
