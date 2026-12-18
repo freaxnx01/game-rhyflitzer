@@ -1072,7 +1072,8 @@ export function facadeLabels(x, z, rot, w, d, off = 0.1) {
 }
 // #901: the facade layout of a gable house -- storeys anchored at the door's ground, whole window columns, the attic window
 // and the face the door goes on. index.html's gableHouseWalls draws from these; pure maths here, node-tested.
-export const FACADE = { storey: 3, maxStorey: 3.5, minWall: 2.2, half: 2, minFace: 1.6, reach: 40, door: { w: 1.0, h: 2.1, off: 0.03 },
+// #2225: sill = where a window's frame starts, as a share of the storey (TEX.facade's frame bottom at canvas y 154 of 192)
+export const FACADE = { storey: 3, maxStorey: 3.5, minWall: 2.2, half: 2, minFace: 1.6, sill: 0.2, reach: 40, door: { w: 1.0, h: 2.1, off: 0.03 },
   attic: { w: 0.9, h: 1.1, sill: 0.4, margin: 0.3 } };
 // rows of window texture from floor0 to bandTop: whole storeys fitted between the door's ground (clamped under the eave) and
 // base + h; floors 0 when what is left is under minWall (sheds); a storey over maxStorey falls back to the nominal height
@@ -1085,6 +1086,25 @@ export function facadeRows(base, h, ground) {
 }
 // n half tiles stretched to exactly len, so a face always ends on a whole window; n 0 on a sliver face
 export function facadeColumns(len) { if (len < FACADE.minFace) return { n: 0, cw: len }; const n = Math.max(1, Math.round(len / FACADE.half)); return { n, cw: len / n }; }
+// #2225: the highest ground along a wall a..b ([x, z]), sampled every step m with both ends included (the PoC's wallHigh)
+export function edgeHigh(a, b, groundAt, step = 1) {
+  const parts = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+  let high = -Infinity;
+  for (let k = 0; k <= parts; k++) high = Math.max(high, groundAt(a[0] + (b[0] - a[0]) * k / parts, a[1] + (b[1] - a[1]) * k / parts));
+  return high;
+}
+// #2225: the first facadeRows row whose window frame starts at or above `high` (the PoC's rowStart) -- a row the ground
+// covers is left out instead of cut; rows.floors when no row is left at all, so the wall goes out as plain plaster
+export function wallRowStart(rows, high) {
+  for (let k = 0; k < rows.floors; k++) if (rows.floor0 + (k + FACADE.sill) * rows.sh >= high - 1e-9) return k;
+  return rows.floors;
+}
+// #2225: whole tiles of about tileW stretched to exactly len, so a tile never ends mid-window at a corner; n 0 on a sliver wall
+export function fitTiles(len, tileW) {
+  if (len < FACADE.minFace) return { n: 0, tw: len };
+  const n = Math.max(1, Math.round(len / tileW));
+  return { n, tw: len / n };
+}
 // one attic window under both slopes of a d-wide, rh-tall gable (margin included), or null when it does not fit
 export function gableWindow(span, rh) {
   const a = FACADE.attic, x = a.w / 2 + a.margin, top = a.sill + a.h + a.margin;
