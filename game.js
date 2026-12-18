@@ -7330,7 +7330,8 @@ function renderOverlay() { const done = R.state === 'finished', blitz = R.mode =
 // #107: the shift's total, how many of the five arrived, and the best shift so far
 const delivResultHtml = (last) => `<small>${tr('delivShiftDone')}</small>${last.score}<small>${tr('delivResult', last.delivered, last.total)}<br>${last.rec ? `${tr('delivNewBest')} · ` : ''}${tr('delivBest', last.best)}</small>`;
 // #561: a glTF car picked by URL or stored choice is still loading: the start waits like the car select's Race! (#236: no swap mid-race)
-function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)); for (const id of Object.keys(MODE_BTN)) $(id).disabled = blocked; $('deliverybtn').disabled = blocked || !L; $('deliverybtn').title = L ? '' : tr('deliveryNeedsWorld');   /* #107: the hand-traced layout has no addresses */ if (!blocked) refocusStart(); }
+let MODES_BLOCKED = true;   // #2071: the start focus follows the buttons coming free, not every model that loads (the tour's arrive later)
+function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)), freed = MODES_BLOCKED && !blocked; MODES_BLOCKED = blocked; for (const id of Object.keys(MODE_BTN)) $(id).disabled = blocked; $('deliverybtn').disabled = blocked || !L; $('deliverybtn').title = L ? '' : tr('deliveryNeedsWorld');   /* #107: the hand-traced layout has no addresses */ if (freed) refocusStart(); }
 // the start car's model can finish loading after the boot's focusStart, which then hit a disabled button and left the focus on the body
 function refocusStart() { if (document.activeElement !== document.body || $('overlay').hidden || matchMedia('(pointer:coarse)').matches) return; focusStart(); }
 // #508: one frame per viewpoint, photo or empty; DOM calls only, the stored strings never reach innerHTML
