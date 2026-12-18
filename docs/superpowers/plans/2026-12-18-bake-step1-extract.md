@@ -2,9 +2,9 @@
 
 **Goal:** Move the terrain-patch code (`fitRoads`, `buildCuts`, `fitReaches`, `yieldNear`, `buildFit`, `sealFitEdges`) and the field-draping core of `fieldMeshes` out of `game.js` into two new modules that import in plain Node. Behaviour-neutral: the world fingerprint stays identical **without re-recording**.
 
-**Design:** `docs/superpowers/specs/2026-12-18-pipeline-bake-design.md` (Step 1, C1, C2). Read only those sections if anything is unclear.
+**Design:** `docs/superpowers/specs/2026-12-18-pipeline-bake-design.md` (Step 1, C1, C2).
 
-**Rules (C2):** move code **verbatim** and **in the same order**. No renames, no clean-up, no reformatting of moved lines, comments move with their code. The only allowed edits: the factory header that destructures the inputs, `export`, and the call sites in `game.js`. Line numbers below are for `origin/main` at 37f06117; check them with `sed -n` before cutting.
+**Rules (C2):** move code **verbatim** and **in the same order**. No renames, no clean-up, no reformatting of moved lines, comments move with their code. The only allowed edits: the factory header that destructures the inputs, `export`, and the call sites in `game.js`. Line numbers: `main` at 37f06117, check with `sed -n` first.
 
 **No CHANGELOG entry** (refactor, not player-visible).
 
@@ -13,7 +13,7 @@
 - No `three` import, no `window`/`document`/`localStorage` in either new module. `world.js` and `stairhall.js` are pure and may be imported.
 - three.js is **not** vendored (importmap to jsDelivr, `index.html:1278`), so Node cannot import it: triangulation is passed in as a function.
 - Do **not** touch `tests/world_fingerprint/`. Do **not** run the full browser suite. Run only: `node --test tests/*.test.mjs` and `python -m pytest tests/test_world_fingerprint.py -q` (foreground, up to 20 min, generous timeout; never `run_in_background`).
-- Commit and push the branch before starting the fingerprint test.
+- Push the branch before the fingerprint test.
 
 ### Task 1: `terrainpatch.js` factory
 
@@ -22,8 +22,7 @@
 1. Create `terrainpatch.js`:
 
 ```js
-// #2210 (bake step 1, #2200): the terrain cut / fit patches, moved verbatim from game.js. Every input is an argument (C1);
-// the registries are filled in place, in the same order as before (C2).
+// #2210: the terrain cut / fit patches, moved verbatim from game.js (C2); every input is an argument (C1)
 import { ROAD_UNDERPASS, UNDERPASS, FIT, GRADE_CUT, cutBounds, deckGuards, gradeCells, gradeCut, nearbyWaterLevel, nearestOnPolyline, patchCells, railRoadCrossings, roadBridgeCrossings, roadProfileH, terrainHasData, dualProfileH, fitRoad, gridAddSegment, gridQuery, roadFitAt, patchH } from './world.js';
 import { padBounds, padFloorAt } from './stairhall.js';
 
@@ -63,7 +62,6 @@ if (L) PATCHES.buildCuts();
 
    `let YIELD_IDX…` and `profileWeight` stay between `buildCuts()` and the `buildFit` call; then `if (L && !NO_PROFILE) PATCHES.buildFit();` and `if (L && !NO_PROFILE) PATCHES.sealFitEdges();` where the old calls were (`1090`, `1101`).
 4. Free-identifier check: every identifier the moved code reads must be a destructured input, a `world.js`/`stairhall.js` import, a local, or a JS global (`Math`, `performance`, `console`, `Set`, `Float32Array`). If you find one that is none of these, add it to `inputs` (both sides) and list it in the PR. Remove an import from `game.js` only if `grep -nw` shows no other use left.
-5. `node -e "import('./terrainpatch.js').then(m => console.log(Object.keys(m)))"` prints `[ 'terrainPatches' ]`.
 
 ### Task 2: `fielddrape.js`
 
@@ -75,8 +73,7 @@ if (L) PATCHES.buildCuts();
 import { subdivideTris, cutRect, refineDraped, meshLift } from './world.js';
 // <moved comment + export const FIELD_LIFT = 0.02, FIELD_EDGE = 48, FIELD_TOL = 0.3, FIELD_MIN_EDGE = 8, FIELD_STEP = 4;>
 
-// #2210: one parcel's draped triangles ([[x, y, z] x 3] with .ids), or null if nothing is left. triangulate(ring, holes) takes
-// [x, z] rings and returns index triples (THREE.ShapeUtils.triangulateShape in the browser); depotRect: null or the rect to cut away
+// #2210: one parcel's draped triangles, or null. triangulate([x, z] ring, holes) -> index triples
 export function drapeField(f, { triangulate, terrainH, depotRect, refine }) {
   const coarse = triangulate(f.ring, f.holes || []); if (!coarse.length) return null;
   let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
@@ -102,7 +99,7 @@ export function drapeField(f, { triangulate, terrainH, depotRect, refine }) {
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // (line 1233, unchanged)
 ```
 
-   `rng(idx…)` builds a fresh seeded generator, so calling it after the draping draws the same numbers. Lines `1240-1247` stay unchanged.
+   `rng(idx…)` is a fresh seeded generator: same numbers after the draping. `1240-1247` stay unchanged.
 
 ### Task 3: Node test
 
@@ -140,7 +137,7 @@ test('drapeField: a flat square lies FIELD_LIFT over the ground, face up; a depo
 });
 ```
 
-Before relying on the expected values, check `patchH(q, n, u, v)` in `world.js` (bilinear over the `(n+1)^2` grid, row `b` = z) and `cutRect`'s semantics; if a value differs because the test's assumption is wrong, fix the **test fixture** to match the moved code, never the moved code. Run `node --test tests/bakeextract.test.mjs`.
+If an expected value is wrong (check `patchH`, `cutRect` in `world.js`), fix the **fixture**, never the moved code. Run `node --test tests/bakeextract.test.mjs`.
 
 ### Task 4: Verify
 
@@ -154,4 +151,4 @@ Before relying on the expected values, check `patchH(q, n, u, v)` in `world.js` 
 
 **Files:** none (PR description only)
 
-PR body lists the inputs (C1): the `terrainPatches` inputs above (registries `CUT_CELLS`, `CUT_BASE`, `CUT_FLIPS`, `FIT_CELLS`, `FINE_KEYS`, `YIELD_CELLS`, `FIT_ROADS`, `FIT_GRID`, `CUT_FIT_ROADS`, `GRADE_CUTS`, `CUTS`, `ARMS`, `ROAD_CUTS`, `ROAD_GUARDS`, `ROAD_DECKS`, `EMBANK_DECKS`, `DUAL_PAIRS`, `DUAL_ENDS`, `HIDE`; flags `REAL`, `NO_PROFILE`; the game.js closures still passed in: `meshH`, `patchGround`, `cutFloorMin`, `carriageFloor`, `railEmbankH`, `underLiftedDeck`, `fitCutRoads`, `profileWeight`, `cellFlips`, `patchCuts`, `makeCut`, `gradeCaps`, `hallTerrainPads`), plus `drapeField`'s `terrainH`, `triangulate`, `depotRect`, `refine`, and any input Task 1 step 4 added. Note that `HIDE` reads `localStorage` (`game.js:928`) and `hallTerrainPads` reads the building layout: runtime state for step 2's bake key. State "fingerprint unchanged, not re-recorded".
+PR body lists every input (C1): the `terrainPatches` destructuring list and `drapeField`'s options, plus any input Task 1 step 4 added. Note for step 2's bake key: `HIDE` reads `localStorage` (`game.js:928`), `hallTerrainPads` reads the building layout. State "fingerprint unchanged, not re-recorded".
