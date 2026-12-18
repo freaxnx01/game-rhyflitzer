@@ -69,6 +69,9 @@ def test_mode_text_follows_focus_and_remembers_the_last_mode(server):
         stored = page.evaluate("() => localStorage.getItem('mm.lastMode')")
         page.reload(timeout=T)
         page.wait_for_function(READY, timeout=T)
+        # the start screen focuses its preselected button once the start car's model is in (#840); blur after that,
+        # or the late focus lands between the blur and the read
+        page.wait_for_function("() => !document.getElementById('startbtn').disabled && document.activeElement !== document.body", timeout=T)
         page.evaluate("() => document.activeElement.blur()")
         default = page.evaluate("() => window.__mm.startScreen()")
         b.close()
