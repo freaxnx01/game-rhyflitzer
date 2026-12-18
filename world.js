@@ -1577,11 +1577,18 @@ export function ribbonLift(left, right, hl, hr, hAt, across = 0.5, along = 1, di
   return up;
 }
 
-// #290: the height of a registered strip (sf = { pts, hw, hl, hr }) at (x, z) with the split it is drawn with -- triangle
-// (A,B,C) where f >= t, (A,C,D) elsewhere, as surfH reads it -- on the nearest segment; null where the strip does not reach
-export function surfTriAt(sf, x, z) {
+// #290, #2234: the height of a registered strip (sf = { pts, hw, hl, hr }) at (x, z) with the split it is drawn with --
+// triangle (A,B,C) where f >= t, (A,C,D) elsewhere, as surfH reads it -- on the nearest segment; null where the strip does
+// not reach. `cand`, if given, is an ascending array of segment indices to search instead of every segment of the strip --
+// the caller (SURF_GRID) already knows which segments can possibly be nearest, since it pads each one by hw + 1.
+export function surfTriAt(sf, x, z, cand = null) {
   const { pts, hw, hl, hr } = sf; let best = null;
-  for (let i = 0; i < pts.length - 1; i++) {
+  if (cand) for (const i of cand) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    const side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2);
+    if (!best || d < best.d) best = { d, i, t, side, f: Math.min(1, Math.max(0, (side / hw + 1) / 2)) };
+  } else for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue;
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
     const side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2);
