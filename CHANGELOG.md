@@ -32,6 +32,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-18 11:19` Die **Felder** sind beim Laden schneller angepasst: in voller Grafik startet das Spiel bis zu **~4 s früher**.
+  - en: The **fields** are fitted faster while loading: with full graphics the game starts up to **~4 s sooner**.
 - `2026-12-16 21:10` Das Spiel **lädt schneller**: die **Postauto-Haltestellen** suchen die nächste Strasse nur noch in der Nähe statt in der ganzen Karte, das spart etwa 1-2 Sekunden beim Start.
   - en: The game **loads faster**: the **Postauto stops** look for the nearest road only nearby instead of across the whole map, saving about 1-2 seconds at start.
 - `2026-12-16 19:12` Die Welt **lädt schneller**: rund 14 Sekunden weniger bis zum Losfahren (voll 58 → 44 s, leicht 46 → 37 s auf dem Testrechner), auf schwachen Geräten entsprechend mehr. Die Welt sieht exakt gleich aus.
