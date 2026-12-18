@@ -101,6 +101,7 @@ import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCh
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
 import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
@@ -2406,9 +2407,15 @@ function stationBoard(st, counts) {
 function propMeshes(props) {
   const geos = propGeometries(), byKind = {};
   const past = props.filter(p => p.modern); props = props.filter(p => !p.modern);   // #530: modern props stay out of KNOCK (its stand-up would revive a 1952 collider)
-  for (const p of props) (byKind[p.kind] ||= []).push(p);
+  // #2203: n is the prop's index in the unthinned per-kind list -- what a knock names it by (knock.js's propWire),
+  // so a light peer's thinned list still agrees with a full peer's. The crash yard (A13, a fixed arena) is never thinned.
+  const kindCount = {}; let propsDropped = 0;
+  for (const p of props) {
+    const n = kindCount[p.kind] || 0; kindCount[p.kind] = n + 1; p.n = n;
+    if (p.yard || keepAt(p.x, p.z, GFX.propKeep, THIN_SALT.prop)) (byKind[p.kind] ||= []).push(p); else propsDropped++;
+  }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
-  window.__mm.counts.props = {}; window.__mm.counts.yard = props.filter(p => p.yard).length; const groups = {};
+  window.__mm.counts.props = {}; window.__mm.counts.propsDropped = propsDropped; window.__mm.counts.yard = props.filter(p => p.yard).length; const groups = {};
   for (const kind in byKind) {
     const list = byKind[kind];
     const mesh = new THREE.InstancedMesh(geos[kind], new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
@@ -2419,7 +2426,7 @@ function propMeshes(props) {
     if (solid) for (const p of list) { addOBB(p.x, p.z, solid.size, solid.size, 0, terrainH(p.x, p.z) + solid.h); p.obb = OBB[OBB.length - 1]; p.obb.prop = true; }   // #415: knock.js switches the collider off when the prop goes over; #1868: a street prop damages the plane instead of crashing it
     groups[kind] = { mesh, list };
   }
-  const modernKinds = {}; for (const p of past) (modernKinds[p.kind] ||= []).push(p);
+  const modernKinds = {}; for (const p of past) if (keepAt(p.x, p.z, GFX.propKeep, THIN_SALT.prop)) (modernKinds[p.kind] ||= []).push(p);   // #2203: thinned the same way; never synced by knock, so no n needed
   for (const kind in modernKinds) {
     const list = modernKinds[kind], mesh = new THREE.InstancedMesh(geos[kind], new THREE.MeshLambertMaterial({ vertexColors: true }), list.length), solid = PROP_SOLID[kind];
     list.forEach((p, i) => { q.setFromAxisAngle(up, -p.rot); at.set(p.x, terrainH(p.x, p.z), p.z); m4.compose(at, q, one); mesh.setMatrixAt(i, m4); });
@@ -2435,8 +2442,8 @@ function propMeshes(props) {
       }
       kcar.x = P.x; kcar.y = P.y; kcar.z = P.z; kcar.vx = P.vx; kcar.vz = P.vz; kcar.r = carRadius(); kcar.mass = VEH.mass; /* #1122 */ kcar.circles = VEH.collision.shape === 'capsule' ? carCircles() : null; /* #473: the bus knocks props along its length */ return kcar; },
     play: (sound, level) => SFX.knock(sound, level), hiss: (s) => SFX.hiss(s), knocked: netSendKnock, onCount: (n) => { KROW.props = n; showKnockRow(); const d = knockDelta(NITRO_S.knocks, n); NITRO_S.knocks = n; if (d && nitroOn()) NITRO_S.tank = addKnockBonus(NITRO_S.tank, d); } });   // #1112: netSendKnock is a hoisted function declaration, the call happens only inside a session; #657: every newly knocked prop tops the tank up, where one applies (remote knocks and resets never do: they carry no delta)
-  window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.i) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook
-  window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null })); window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
+  window.__mm.knock = () => KNOCK.debug(); window.__mm.knockHit = () => { const a = KNOCK.all().find(x => x.kind !== 'lamp' && !x.hit); return a && KNOCK.hit(a.kind, a.wire) ? { k: a.kind, i: a.i } : null; };   // #1191 test hook; #2203: hit() looks the prop up by its wire index, but the returned i stays the knockProps() array position
+  window.__mm.yard = () => YARD ? { start: yardStart(YARD), props: yardProps(YARD).length, tyreStacks: yardTyreStacks(YARD) } : null; window.__mm.knockProps = (kind) => KNOCK.all().filter(a => a.kind === kind).map(a => ({ x: a.p.x, z: a.p.z, n: a.wire, yard: !!a.p.yard, hit: !!a.hit, at: a.hit && !a.hit.bend ? { x: a.hit.x, z: a.hit.z } : null }));   // #2203: n is the wire index (p.n or the list index), so a light peer's kept props can be matched against a full peer's unthinned list window.__mm.knockSim = (secs) => { for (let i = 0; i < secs * 60; i++) KNOCK.animate(1 / 60); return KNOCK.debug(); };
 }
 // #415: the Crash-Platz's board at the head of the run-up lane, yellow like the checkpoint signs
 // #426: a concrete slab over the whole Crash-Platz rectangle, like a big car park but with no markings; 4 cm over the terrain on a 5 m grid
@@ -3174,6 +3181,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   for (let i = 0; i < 9000; i++) { const tx = rr(bx0, bx1), tz = rr(bz0, bz1); const th = terrainH(tx, tz); const sisselnWald = !!SW && tx > SW[0] && tx < SW[2] && tz > SW[1] && tz < SW[3]; const forest = !OSM_WOODS && (sisselnWald || th > REGION.forestAbove || (th > 6 && fbm(tx * 0.004, tz * 0.004) > 0.55)); if (!forest && rnd() > 0.12) continue; if (FOREST.inside(tx, tz)) continue; if (free(tx, tz, 3) && roadDist(tx, tz) > 6 && railDist(tx, tz) > 7 && streamH(tx, tz) === -Infinity && !(HIDE && (inHideout(tx, tz) || roomAt(tx, tz, 4) || corridorAt(tx, tz, 4)))) { const h = rr(6, 12); if (PARKING.clear(tx, tz, TREE_CROWN * h)) { const t = [tx, tz, h]; t[5] = crossingNear(tx, tz) ? 1 : 0; TREES.push(t); } } }   // #1686: t[5] marks a tree a planned Rhine crossing clears
   // #131: trees are solid at the trunk. After the loop, so free() above never sees a tree (forest density unchanged);
   // The OSM forest trees (#13) are a separate list below with the same trunk collider (#211).
+  TREES.splice(0, TREES.length, ...thinList(TREES, GFX.treeKeep, THIN_SALT.single));   // #2203: half the scatter trees on light, deterministic; a no-op in full
   for (const t of TREES) { const [x, z, h] = t, o = treeCollider(x, z, h, terrainH(x, z)); if (t[5]) { o.off = false; FUTURE.presentSolids.push(o); } addSolid(o); }   // #1686: a cleared tree's trunk goes off with the future state
   window.__TREES = TREES;
   // #13: the real woods -- edge row + fill from the OSM outlines, through the same filters as the scatter.
@@ -3181,11 +3189,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   const FOREST_TREES = [];
   if (L && WOODS.length) {
     const edges = forestEdges(WOODS, FOREST), placed = forestTrees(WOODS, FOREST, edges, rng(13));
-    for (const [kind, list] of [['edge', placed.edge], ['fill', placed.fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
+    // #2203: thinned before free(), so light also halves the free() calls, colliders, instances and tile entries; a no-op in full
+    const edge = thinList(placed.edge, GFX.treeKeep, THIN_SALT.forestEdge), fill = thinList(placed.fill, GFX.treeKeep, THIN_SALT.forestFill);
+    const dropped = (placed.edge.length - edge.length) + (placed.fill.length - fill.length);
+    for (const [kind, list] of [['edge', edge], ['fill', fill]]) for (const [x, z, h] of list)   // #359: the kind picks the species mix
       if (free(x, z, 2) && railDist(x, z) > 7 && streamH(x, z) === -Infinity && !(HIDE && inHideout(x, z)) && PARKING.clear(x, z, TREE_CROWN * h)) FOREST_TREES.push([x, z, h, 0, kind, crossingNear(x, z) ? 1 : 0]);
     for (const t of FOREST_TREES) { const [x, z, h] = t, o = forestCollider(x, z, h, lidGround(x, z)); if (t[5]) FUTURE.presentSolids.push(o); addSolid(o); }   // #211: after the placement loop, so free() above never sees a trunk; not in OBB, so off the minimap
     const cleared = FOREST_TREES.filter(t => t[5]).length;   // #1686: the ones a crossing clears draw in their own group, outside the tile LOD
-    window.__mm.counts.forest = { polys: WOODS.length, edge: placed.edge.length, fill: placed.fill.length, thinned: placed.thinned, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
+    window.__mm.counts.forest = { polys: WOODS.length, edge: edge.length, fill: fill.length, thinned: placed.thinned, dropped, trees: FOREST_TREES.length - cleared, cleared, solid: FOREST_TREES.length };
   }
   window.__FOREST = FOREST_TREES;
   await loadStage('signs');
@@ -3623,17 +3634,20 @@ const FOREST_MESHES = [];
 scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
 function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
-const TREES_ON = { solid: false };
-// #734: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile from flickering)
+const TREES_ON = { solid: false, bill: false };
+// #734/#2203: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile
+// from flickering). The early return only skips the solid cone tiers: the light profile's treeCull also hides a
+// far tile's billboard, so this still has to run in the billboard style when a finite cull is set.
 function stepTreeLod() {
-  if (!TREES_ON.solid) return;
+  if (!TREES_ON.solid && GFX.treeCull === Infinity) return;
   for (const f of FOREST_MESHES) {
-    const tier = lodTier(Math.hypot(f.cx - camera.position.x, f.cz - camera.position.z), f.tier); if (tier === f.tier) continue;
-    f.tier = tier; if (tier === 'fine' && !f.fine) f.fine = fineTile(f);
-    for (const im of f.coarse) im.visible = tier === 'coarse'; for (const im of f.fine) im.visible = tier === 'fine';
+    const tier = lodTier(Math.hypot(f.cx - camera.position.x, f.cz - camera.position.z), f.tier, GFX.treeCull); if (tier === f.tier) continue;
+    f.tier = tier; if (tier === 'fine' && !f.fine && TREES_ON.solid) f.fine = fineTile(f);
+    for (const im of f.coarse) im.visible = TREES_ON.solid && tier === 'coarse'; for (const im of f.fine || []) im.visible = TREES_ON.solid && tier === 'fine';
+    f.bill.visible = TREES_ON.bill && tier !== 'gone';
   }
 }
-window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, fineTrees: 0, coarseTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
+window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, goneTiles: 0, fineTrees: 0, coarseTrees: 0, goneTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
 window.__mm.season = SEASON;
 // #1302: what the winter look actually built -- the bare crown (twig fan) against the spruce cone, the crown material's
 // side and which map the original style's billboards sample
@@ -4128,13 +4142,13 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 // carEnv (#164): how strongly the car's paint, glass and chrome reflect CAR_ENV. original renders with NoToneMapping, where a
 // full-strength sky reflection clips to white, so it is toned down; smooth has ACES to roll the highlights off and gets 1.0.
 const STYLES = {
-  original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320, 1400), hemi: ORIGINAL_LIGHT.hemi, sunI: ORIGINAL_LIGHT.sunI, shadows: true, shadowRadius: ORIGINAL_LIGHT.shadowRadius, carShadow: ORIGINAL_LIGHT.carShadow, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
+  original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320 * GFX.view, 1400 * GFX.view), hemi: ORIGINAL_LIGHT.hemi, sunI: ORIGINAL_LIGHT.sunI, shadows: true, shadowRadius: ORIGINAL_LIGHT.shadowRadius, carShadow: ORIGINAL_LIGHT.carShadow, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshLambertMaterial({ map: FACADE_TEX[role]?.orig, vertexColors: true });   // #1368: the 256 px photo tile carries its colour; the vertex colour stays white
       const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: ORIGINAL_LIGHT.stripOpacity, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth; #1435: 60 % material opacity, so the baked line does not double up with the real shadow beside it
       const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, flatShading: role === 'field' || role === 'meadow' });   // #2147: the face normal the non-indexed mesh stored, now from the derivatives
       if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
-  smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095), hemi: 0.55, sunI: 1.6, shadows: true, shadowRadius: 1, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
+  smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095 / GFX.view), hemi: 0.55, sunI: 1.6, shadows: true, shadowRadius: 1, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshStandardMaterial({ map: FACADE_TEX[role]?.smooth, flatShading: true, roughness: 0.95, metalness: 0 });   // #1368: the @2x photo tile, plain map without tint, the wall's roughness
       const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', stone: '#b6b0a4', retaining: '#b3b2ae', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
       if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true }); m.visible = false; return m; }   // #1366: Smooth casts real shadows (#1369); the baked strip is Original-only and the renderer skips an invisible material
@@ -4142,9 +4156,10 @@ const STYLES = {
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = St.shadows; sun.castShadow = St.shadows; sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+const shadowsOn = (St) => St.shadows && GFX.shadows;   // #2203: the light profile drops the shadow map in every style
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = shadowsOn(St); sun.castShadow = shadowsOn(St); sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
-function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill; for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
+function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; TREES_ON.bill = bill; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill && f.tier !== 'gone';   /* #2203: a culled tile stays hidden even once trees are switched back on */ if (solid && f.tier === 'fine' && !f.fine) f.fine = fineTile(f);   /* a tile can reach 'fine' while the billboard style was on, which never builds it (#2203's stepTreeLod guard) */ for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
 // light without shadows, no trees, no sun disc; off restores the style (modelled on setUnderwater; the two are never both on).
 // Look (#201 polish): density 0.0009 keeps the summit 350 m away at ~10 % fog, not 30 %; the cool blue-grey ambient at 0.55
@@ -4154,7 +4169,7 @@ const CAVE_LOOK = { fog: '#07080a', density: 0.0009, hemiSky: '#5a6c8c', hemiGro
 // tunnel (caveBlend, hideout.js): k = 0 is the style's own look, k = 1 is CAVE_LOOK; between them fog colour/density, sky and ambient mix
 const CAVE_FOG = new THREE.FogExp2(col(CAVE_LOOK.fog), CAVE_LOOK.density);
 const DAY_FOG_DENSITY = 0.00094;   // a linear fog 320..1400 m reads like this exp2 density at 700 m
-function dayLook(St) { const f = St.fog(); return { fog: '#' + f.color.getHexString(), density: f.isFogExp2 ? f.density : DAY_FOG_DENSITY, skyTop: St.sky[0], skyHor: St.sky[1], hemiSky: '#' + HEMI_SKY.dry.getHexString(), hemiGround: '#6a5a40', hemi: St.hemi, sun: St.sunI }; }
+function dayLook(St) { const f = St.fog(); return { fog: '#' + f.color.getHexString(), density: f.isFogExp2 ? f.density : DAY_FOG_DENSITY / GFX.view, skyTop: St.sky[0], skyHor: St.sky[1], hemiSky: '#' + HEMI_SKY.dry.getHexString(), hemiGround: '#6a5a40', hemi: St.hemi, sun: St.sunI }; }
 function caveLook(St) { const c = CAVE_LOOK; return { fog: c.fog, density: c.density, skyTop: c.fog, skyHor: c.fog, hemiSky: c.hemiSky, hemiGround: c.hemiGround, hemi: c.hemi, sun: St.sunI * c.sunFactor }; }
 function caveK() { return CAVE_MODE.on ? 1 : 0; }
 function applyCaveLook(k) {
@@ -4168,7 +4183,7 @@ function applyCaveLook(k) {
 function setCave(on, k = on ? 1 : 0) {
   CAVE_MODE.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on && !UWS.on;
   if (on) { sun.castShadow = false; renderer.shadowMap.enabled = false; }
-  else { sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; }
+  else { sun.castShadow = shadowsOn(St); renderer.shadowMap.enabled = shadowsOn(St); }
   fadeCave(k);
   treesVisible(!on);
 }
@@ -4189,7 +4204,7 @@ const RING_LOOK = { fog: '#0b0c0e', density: 0.006, skyTop: '#0b0c0e', skyHor: '
 const RING2_LOOK = { ...RING_LOOK, fog: RING2_STYLE.fog, skyTop: RING2_STYLE.fog, skyHor: RING2_STYLE.fog, hemiSky: RING2_STYLE.hemiSky, hemiGround: RING2_STYLE.hemiGround };
 const BELOW_LOOKS = { ring: RING_LOOK, ring2: RING2_LOOK, room: ROOM_LOOK };
 function setBelowLook(kind) {   // 'surface' | 'ring' | 'ring2' | 'room'
-  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = St.shadows; renderer.shadowMap.enabled = St.shadows; sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
+  if (kind === 'surface') { BELOW.kind = 'surface'; const St = STYLES[styleKey]; scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; sun.castShadow = shadowsOn(St); renderer.shadowMap.enabled = shadowsOn(St); sunSprite.visible = !UWS.on; treesVisible(!CAVE_MODE.on); return; }   // as setCave(false): no style rebuild, no shader recompile
   BELOW.kind = kind; BELOW.q = -1; fadeBelowLook(spokeDarkHere()); sun.castShadow = false; renderer.shadowMap.enabled = false; sunSprite.visible = kind === 'room' && !(ROOM.layout && (ROOM.layout.look === 'space' || ROOM.layout.look === 'dusk'));   // #491: no sun disc under the star dome
 }
 // #379: in a spoke the level's own look fades over to SPOKE_DARK (spokeDarkAt, underground.js) and back, instead of a black-out and a cut:
@@ -6548,7 +6563,7 @@ window.__mm.topAt = (x, z) => { const ray = new THREE.Raycaster(new THREE.Vector
 window.__mm.hideoutLights = () => HIDE && HIDE.lights ? HIDE.lights.map(l => ({ x: l.position.x, y: l.position.y, z: l.position.z, intensity: l.intensity, distance: l.distance, decay: l.decay, visible: l.visible && l.parent.visible, kind: l.userData.kind, target: l.isSpotLight ? l.target.position.toArray() : null, angle: l.angle ?? null, penumbra: l.penumbra ?? null })) : null;
 window.__mm.hideoutRing = () => HIDE && HIDE.ring ? Object.fromEntries(Object.entries(HIDE.ring).map(([id, ring]) => [id, ring.map(r => ({ ...r, wall: TUNNEL.wall }))])) : null;   // #201: { r0, n1 }
 // #201: cave mode as the tests see it; the lights; the last frame's draw calls; the tower; the static map's pixel over (x, z)
-window.__mm.cave = () => ({ veil: CAVE_MODE.veil && CAVE_MODE.veil.visible ? CAVE_MODE.veil.material.opacity : 0, lining: CAVE_MODE.dark && CAVE_MODE.dark.visible ? CAVE_MODE.dark.material.opacity : 0, liftHouse: !!LIFT_DOORS.top && LIFT_DOORS.top.parent.visible && LIFT_DOORS.top.visible, lamps: HIDE ? HIDE.lights.map(l => l.intensity) : [], dark: !!CAVE_MODE.dark && CAVE_MODE.dark.visible, inside: caveInside(), visible: !!CAVE_MODE.group && CAVE_MODE.group.visible, on: CAVE_MODE.on, k: CAVE_MODE.k, hemi: hemi.intensity, sun: sun.intensity, skyTop: '#' + skyMat.uniforms.top.value.getHexString(), fog: scene.fog ? '#' + scene.fog.color.getHexString() : null, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, shadows: renderer.shadowMap.enabled, treesVisible: treeBill.visible || TREE_SOLID.some(im => im.visible) || FOREST_MESHES.some(f => f.bill.visible || f.coarse.some(im => im.visible) || (f.fine && f.fine.some(im => im.visible))), lights: HIDE ? HIDE.lights.length : 0, programs: renderer.info.programs.length });
+window.__mm.cave = () => ({ veil: CAVE_MODE.veil && CAVE_MODE.veil.visible ? CAVE_MODE.veil.material.opacity : 0, lining: CAVE_MODE.dark && CAVE_MODE.dark.visible ? CAVE_MODE.dark.material.opacity : 0, liftHouse: !!LIFT_DOORS.top && LIFT_DOORS.top.parent.visible && LIFT_DOORS.top.visible, lamps: HIDE ? HIDE.lights.map(l => l.intensity) : [], dark: !!CAVE_MODE.dark && CAVE_MODE.dark.visible, inside: caveInside(), visible: !!CAVE_MODE.group && CAVE_MODE.group.visible, on: CAVE_MODE.on, k: CAVE_MODE.k, hemi: hemi.intensity, sun: sun.intensity, skyTop: '#' + skyMat.uniforms.top.value.getHexString(), fog: scene.fog ? '#' + scene.fog.color.getHexString() : null, fogDensity: scene.fog && scene.fog.isFogExp2 ? scene.fog.density : null, fogNear: scene.fog && !scene.fog.isFogExp2 ? scene.fog.near : null, fogFar: scene.fog && !scene.fog.isFogExp2 ? scene.fog.far : null, shadows: renderer.shadowMap.enabled, treesVisible: treeBill.visible || TREE_SOLID.some(im => im.visible) || FOREST_MESHES.some(f => f.bill.visible || f.coarse.some(im => im.visible) || (f.fine && f.fine.some(im => im.visible))), lights: HIDE ? HIDE.lights.length : 0, programs: renderer.info.programs.length });
 window.__mm.level = () => ({ id: LEVELS.id, grid: LEVELS.colliders === HR.surfaceColliders ? 'surface' : 'room', y: P.y });
 window.__mm.renderInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, level: LEVELS.id });
 window.__mm.roadFit = () => ({ ...FIT_STATS, n: FIT_N, noProfile: NO_PROFILE });   // #1152: cost of the terrain fit
@@ -7662,7 +7677,7 @@ function maybeClearGfxFlag() {
 }
 window.__mm.gfx = () => {
   let loading = null; try { loading = localStorage.getItem(GFX_STORE.loading); } catch (e) { }
-  return { profile: GFX.profile, reason: GFX.reason, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), loading };
+  return { profile: GFX.profile, reason: GFX.reason, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadows: GFX.shadows, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), view: GFX.view, treeCull: GFX.treeCull, treeKeep: GFX.treeKeep, propKeep: GFX.propKeep, loading };
 };
 function driveSelection() { const sel = WORLDS.sel; if (sameSel(sel, CURRENT_SEL)) { closeWorlds(); return; } location.search = sel.kind === 'region' ? regionSearch(location.search, sel.id) : worldSearch(location.search, sel.id); }
 function moveWorldsFocus(step) { const list = rows(), next = list.find(b => rowKey(b) === nextFocus(list.map(rowKey), rowKey(document.activeElement), step)); if (!next) return; selectRow(rowSel(next)); next.focus(); }

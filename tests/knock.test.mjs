@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, KNOCKABLE, knockAction, touches, touchesAny, propGrid, nearProps, launch, stepBody, upAxis, pivotOf, bendAngle, BEND_MAX, newDrop, stepDrop, fountainSeconds, newCloth, stepCloth, newPoo, stepPoo, POO_PER_ROBIDOG, POO_COLOURS, touchesLying, shove, shovable, lyingR, SHOVE_MIN, soundPlan, hissPlan, soundLevel, fallAction, remoteSpeed, remoteCar, restoreDue, RESTORE_AFTER, KNOCK_SOUNDS } from '../knock.js';
+import { KINDS, KNOCKABLE, knockAction, touches, touchesAny, propGrid, nearProps, launch, stepBody, upAxis, pivotOf, bendAngle, BEND_MAX, newDrop, stepDrop, fountainSeconds, newCloth, stepCloth, newPoo, stepPoo, POO_PER_ROBIDOG, POO_COLOURS, touchesLying, shove, shovable, lyingR, SHOVE_MIN, soundPlan, hissPlan, soundLevel, fallAction, remoteSpeed, remoteCar, restoreDue, RESTORE_AFTER, KNOCK_SOUNDS, propWire } from '../knock.js';
 
 const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
 
@@ -197,4 +197,13 @@ test('remoteSpeed (#1191): inverts soundLevel inside its range, clamped outside'
 test('remoteCar (#1191): drives along the angle at remoteSpeed', () => {
   const n = remoteCar(Math.PI / 2, soundLevel(10));
   assert.ok(Math.abs(n.vx) < 1e-9 && Math.abs(n.vz - 10) < 1e-9);
+});
+
+// #2203: a knock travels by the prop's unthinned index n, so a light peer's thinned list still names the prop a
+// full peer (or another light peer with a different thinned set) can find.
+test('propWire (#2203): the prop\'s unthinned index when it carries one, else the list index', () => {
+  assert.equal(propWire({ n: 7 }, 2), 7);
+  assert.equal(propWire({ n: 0 }, 5), 0);
+  assert.equal(propWire({}, 3), 3);
+  assert.equal(propWire({ n: undefined }, 4), 4);
 });
