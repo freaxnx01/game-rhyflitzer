@@ -41,6 +41,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-18 23:49` Die **Strassenmarkierungen** sind beim Laden schneller gebaut: das Spiel ist **gut eine Sekunde früher** fahrbereit.
+  - en: The **road markings** are built faster while loading: the game is driveable **over a second sooner**.
 - `2026-12-18 22:52` Im **leichten Grafikprofil** lädt die Welt schneller: die **Felder** liegen fertig berechnet bei, statt beim Start dem Gelände angepasst zu werden.
   - en: In the **light graphics profile** the world loads faster: the **fields** ship already fitted to the ground instead of being fitted at start.
 - `2026-12-18 21:23` Die Welt lädt schneller: das **Gelände** an Strassen und Unterführungen kommt fertig berechnet mit, statt beim Start im Browser gebaut zu werden.
