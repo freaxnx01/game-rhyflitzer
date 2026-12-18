@@ -790,13 +790,19 @@ function ribbonGeo(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip 
 }
 // #290: a marking laid on the highest drawn road strip under it -- its own road's and any strip overlapping it (a parallel
 // carriageway) -- with every fold of those strips as a vertex, so it never dips under the drawn road between its points
+const MARK_EMPTY = [];
 function markGeo(run, spec, sf) {
   if (!sf) return ribbonGeo(run, spec.w / 2, 0.03, spec.dash + spec.gap, true);
   // a strip counts only where it really covers a point of the run -- a road passing a metre away carries no part of this marking
   const strips = new Set([sf]); for (const p of run) for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) if (segDist(p[0], p[1], ...o.pts[i], ...o.pts[i + 1]) <= o.hw) strips.add(o);
   let line = run; for (const s of strips) line = surfFolds(s, line);
   // past the end of every strip (an outer bend's mitre reaches further than the road's half width) there is no drawn road: the terrain carries it
-  const h = (p) => { let y = -Infinity; for (const s of strips) { const v = surfTriAt(s, p[0], p[1]); if (v !== null && v > y) y = v; } return y > -Infinity ? y : terrainH(p[0], p[1]); };
+  // #2234: SURF_GRID already knows which segments can be nearest a point (padded by hw + 1), so surfTriAt need not scan every segment of a strip
+  const h = (p) => {
+    const near = new Map(); for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) (near.get(o) ?? near.set(o, []).get(o)).push(i);
+    let y = -Infinity; for (const s of strips) { const c = near.get(s); const v = surfTriAt(s, p[0], p[1], c ? c.sort((a, b) => a - b) : MARK_EMPTY); if (v !== null && v > y) y = v; }
+    return y > -Infinity ? y : terrainH(p[0], p[1]);
+  };
   return ribbonGeo(line, spec.w / 2, 0.03, spec.dash + spec.gap, false, h);
 }
 function strip(pts, w, y, role, c, tileLen = 8, hFn = null) { const pos = [], uv = [], nrm = []; let dist = 0; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); const nx = -dz / L * w / 2, nz = dx / L * w / 2; const segs = hFn ? Math.ceil(L / 5) : 1; for (let s = 0; s < segs; s++) { const t0 = s / segs, t1 = (s + 1) / segs; const ax = x0 + dx * t0, az = z0 + dz * t0, bx = x0 + dx * t1, bz = z0 + dz * t1; const ya = hFn ? hFn(ax, az) + y : y, yb = hFn ? hFn(bx, bz) + y : y; const d0 = dist + L * t0, d1 = dist + L * t1; const A = [ax - nx, ya, az - nz], B = [ax + nx, ya, az + nz], C = [bx + nx, yb, bz + nz], D = [bx - nx, yb, bz - nz]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } uv.push(0, d0 / tileLen, 1, d0 / tileLen, 1, d1 / tileLen, 0, d0 / tileLen, 1, d1 / tileLen, 0, d1 / tileLen); } dist += L; } return rawGeo(pos, nrm, uv, 0, 0, 0, c, role); }
