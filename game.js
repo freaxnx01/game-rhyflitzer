@@ -5879,8 +5879,8 @@ const PONTOON_ERR = { noBank: 'pontoonNoBank', noFarBank: 'pontoonNoFarBank', ha
 // #1190/#1415: in a session a guest does not build itself -- it asks the host and waits for the sync (A6, one round trip),
 // so two lay requests can never build two bridges. The host (also a player) applies locally and broadcasts. U near any
 // deck takes the nearest one down, whoever laid it; at a bank with none near it lays or moves the player's own deck.
-// #1683: no pontoon (prompt or key) mid-air on the cable car
-const pontoonBlocked = () => CABLE.ride.phase === 'riding';
+// #1683: no pontoon (prompt or key) mid-air on the cable car; #2194: nor during the future tour (the Rhine bridge is already there)
+const pontoonBlocked = () => CABLE.ride.phase === 'riding' || (R.mode === 'future' && R.state === 'armed');
 function pressPontoon() {
   if ($('overlay').hidden === false || FLY.on || pontoonBlocked()) return;
   const guest = NET.session && NET.link && NET.role === 'G';
