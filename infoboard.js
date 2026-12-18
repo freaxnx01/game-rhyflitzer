@@ -3,20 +3,32 @@
 // (spec docs/superpowers/specs/2026-12-08-sisseln-lcd-info-boards-design.md).
 const unit = ([x, z]) => { const l = Math.hypot(x, z); return [x / l, z / l]; };
 
+// #2126: the feet the maintainer measured on 2026-12-18 (WGS84 -> LV95 -> game frame). The measured spot wins; the
+// builder only pushes a board straight off the road where the plinth or the screen would otherwise reach the asphalt.
 export const INFO_BOARDS = [
-  // west: village entrance, the traffic coming off the Smile-Kreisel; foot 1.2 m right of the asphalt
-  { id: 'west', x: 1367.05, z: -147.46, approach: unit([0.99870, -0.05088]) },
-  // east: village exit towards Kaisten, the traffic coming from the east; 40 m past the Lerchenweg junction
-  { id: 'east', x: 2056.73, z: -306.92, approach: unit([-0.99693, 0.07836]) },
+  // west: village entrance, the traffic coming off the Smile-Kreisel
+  { id: 'west', x: 1343.0, z: -146.6, approach: unit([0.99870, -0.05088]) },
+  // east: village exit towards Kaisten, the traffic coming from the east; near the high-rise Bodenackerstrasse 6
+  { id: 'east', x: 2058.1, z: -310.6, approach: unit([-0.99693, 0.07836]) },
 ];
 
+// #2126: the stele from the maintainer's video -- a tall flat slab on a low concrete plinth
+export const STELE = {
+  h: 2.9, w: 1.2, d: 0.3,   // m: slab height, width and depth
+  plinthH: 0.15,            // m: the concrete plinth under it
+  plinthPad: 0.08,          // m: the plinth stands out this far past the slab on every side
+};
+
+// #2126: the LED screen hangs on the slab's upper half like a flag and sticks out past the road-side edge
+export const SCREEN = {
+  w: 1.5, h: 1.0, d: 0.12,  // m: panel size
+  topDrop: 0.4,             // m: its top edge sits this far below the top of the slab
+  overhang: 0.75,           // m: it reaches this far past the slab edge on the road side
+};
+
 export const BOARD = {
-  w: 2.0, h: 1.2,        // m: housing size
-  y: 2.4,                // m: centre height above the ground
-  depth: 0.15,           // m: housing depth
-  posts: 0.8,            // m: each post this far from the centre
-  tex: { w: 512, h: 256 },   // px: the shared LED face canvas
-  page: 6,               // s: one page stays this long
+  tex: { w: 480, h: 320 },   // px: the shared LED face canvas, in the screen's 3:2
+  page: 6,                   // s: one page stays this long
 };
 
 // the board group's rotation.y: local +z (the LED face) points against the approach, at the oncoming cars

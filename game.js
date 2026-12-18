@@ -86,7 +86,7 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, pagesFor } from './infoboard.js';   // #750, #2126
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, pagesFor } from './infoboard.js';   // #750, #2126
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -2099,17 +2099,18 @@ let INFOBOARDS = null;
 function infoBoardsBuild() {
   const canvas = document.createElement('canvas'); canvas.width = BOARD.tex.w; canvas.height = BOARD.tex.h;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), housingMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
+  const slabMat = new THREE.MeshLambertMaterial({ color: 0xa8adb4 }), concrete = new THREE.MeshLambertMaterial({ color: 0xbdb9ae });
   const faceMat = new THREE.MeshBasicMaterial({ map: tex });         // unlit: the LEDs make their own light
-  const top = poleTop({ shape: 'rect', y: BOARD.y, h: BOARD.h }, POLE_R, 0.05);   // #822: the posts end under the housing top
+  const screenMats = [slabMat, slabMat, slabMat, slabMat, faceMat, slabMat];   // +z is the screen, the rest is grey metal
+  const screenY = STELE.plinthH + STELE.h - SCREEN.topDrop - SCREEN.h / 2;
   const boards = INFO_BOARDS.map((b) => {
     const g = new THREE.Group();
-    for (const sd of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(POLE_R, POLE_R, top, 8), steel);
-      post.position.set(sd * BOARD.posts, top / 2, -BOARD.depth / 2 - POLE_R); g.add(post);
-    }
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(BOARD.w, BOARD.h, BOARD.depth), housingMat); housing.position.y = BOARD.y; g.add(housing);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w - 0.1, BOARD.h - 0.1), faceMat); face.position.set(0, BOARD.y, BOARD.depth / 2 + 0.005); g.add(face);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(STELE.w + 2 * STELE.plinthPad, STELE.plinthH, STELE.d + 2 * STELE.plinthPad), concrete);
+    plinth.position.y = STELE.plinthH / 2; g.add(plinth);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(STELE.w, STELE.h, STELE.d), slabMat);
+    slab.position.y = STELE.plinthH + STELE.h / 2; g.add(slab);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(SCREEN.w, SCREEN.h, SCREEN.d), screenMats);
+    screen.position.set(-(STELE.w / 2 + SCREEN.overhang - SCREEN.w / 2), screenY, STELE.d / 2 + SCREEN.d / 2); g.add(screen);
     g.position.set(b.x, terrainH(b.x, b.z), b.z); g.rotation.y = boardYaw(b);
     (ERA_COLLECT ? ERA.group : signs).add(g);                        // #1240: not there in 1952
     return { id: b.id, x: b.x, z: b.z, yaw: g.rotation.y };

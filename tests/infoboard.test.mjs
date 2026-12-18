@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor } from '../infoboard.js';
 
 const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
 const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
@@ -93,13 +93,32 @@ test('pageColors_ClockWhiteOthersAmberAdventWarm', () => {
   assert.deepEqual(pageColors('advent'), { bg: '#7a1f1f', fg: '#ffe7a3' });
 });
 
-test('BOARD_HousingAndPageTiming', () => {
-  assert.deepEqual(BOARD, { w: 2.0, h: 1.2, y: 2.4, depth: 0.15, posts: 0.8, tex: { w: 512, h: 256 }, page: 6 });
+test('BOARD_ScreenCanvasAndPageTiming', () => {
+  assert.deepEqual(BOARD, { tex: { w: 480, h: 320 }, page: 6 });
   assert.deepEqual(INFO_BOARDS.map((b) => b.id), ['west', 'east']);
 });
 
-// data guard: both feet stand right of the Hauptstrasse, 1.0-1.5 m off the asphalt (spec A1, A2). A world rebuild
-// that moves the road fails this instead of leaving a board in a field.
+// #2126: the stele from the maintainer's video -- 2.9 m tall, 1.2 m wide, 0.3 m deep, on a low plinth, with the
+// 1.5 x 1.0 m screen hanging on its upper half and sticking out half its width past the road-side edge
+test('STELE_AND_SCREEN_MatchTheRealBoard', () => {
+  assert.deepEqual(STELE, { h: 2.9, w: 1.2, d: 0.3, plinthH: 0.15, plinthPad: 0.08 });
+  assert.deepEqual(SCREEN, { w: 1.5, h: 1.0, d: 0.12, topDrop: 0.4, overhang: 0.75 });
+  assert.ok(SCREEN.topDrop + SCREEN.h < STELE.h / 2 + STELE.h / 2, 'the screen fits on the slab');
+  assert.equal(BOARD.tex.w / BOARD.tex.h, SCREEN.w / SCREEN.h, 'the LED canvas has the screen aspect');
+});
+
+// #2126: the maintainer measured both boards on 2026-12-18 (WGS84 -> LV95 -> game frame); the measured spot wins
+const MEASURED = { west: { x: 1343.0, z: -146.6 }, east: { x: 2058.1, z: -310.6 } };
+test('INFO_BOARDS_StandAtTheMaintainerMeasurements_2026_12_18', () => {
+  for (const b of INFO_BOARDS) {
+    const m = MEASURED[b.id];
+    assert.ok(Math.hypot(b.x - m.x, b.z - m.z) <= 1.0, `${b.id}: ${Math.hypot(b.x - m.x, b.z - m.z)} m off`);
+  }
+});
+
+// data guard: both measured feet stand right of the Hauptstrasse and beside its asphalt. A world rebuild that moves
+// the road fails this instead of leaving a board in a field. #2126 replaced the #750 "1.0-1.5 m off the asphalt"
+// placement rule: the feet are now measured from reality, and the builder keeps the clearance (tests/test_info_boards.py).
 const WORLD = new URL('../data/world_hochrhein.json', import.meta.url);
 test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.existsSync(WORLD) && 'run pipeline/osm.py build first' }, () => {
   const W = JSON.parse(fs.readFileSync(WORLD, 'utf8'));
@@ -108,7 +127,7 @@ test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.exist
   for (const b of INFO_BOARDS) {
     const foot = nearest(b.x, b.z);
     assert.equal(foot.r.n, 'Hauptstrasse', b.id);
-    assert.ok(foot.edge >= 1.0 && foot.edge <= 1.5, `${b.id}: edge distance ${foot.edge}`);
+    assert.ok(foot.edge > 0 && foot.edge <= 6.0, `${b.id}: edge distance ${foot.edge}`);
     // right of travel: n = (-approach.z, approach.x)
     const side = (b.x - foot.p[0]) * -b.approach[1] + (b.z - foot.p[1]) * b.approach[0];
     assert.ok(side > 0, `${b.id}: ${side} m left of travel`);
