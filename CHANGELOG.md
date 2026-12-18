@@ -41,6 +41,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-19 00:33` Die **Infotafeln** am Dorfeingang und -ausgang von **Sisseln** sehen jetzt aus wie in echt: hohe **Stele** mit Wappen, „Herzlich willkommen“ und blauer Welle, der **Bildschirm** seitlich zur Strasse; in der Adventszeit mit **Adventskranz**.
+  - en: The **info boards** at the entrance and exit of **Sisseln** now look like the real ones: a tall **stele** with the coat of arms, "Herzlich willkommen" and the blue wave, the **screen** hanging out sideways towards the road; in Advent with an **Advent wreath**.
 - `2026-12-18 22:52` Im **leichten Grafikprofil** lädt die Welt schneller: die **Felder** liegen fertig berechnet bei, statt beim Start dem Gelände angepasst zu werden.
   - en: In the **light graphics profile** the world loads faster: the **fields** ship already fitted to the ground instead of being fitted at start.
 - `2026-12-18 21:23` Die Welt lädt schneller: das **Gelände** an Strassen und Unterführungen kommt fertig berechnet mit, statt beim Start im Browser gebaut zu werden.

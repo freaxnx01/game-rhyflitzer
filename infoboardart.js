@@ -72,20 +72,21 @@ function drawWave(g, w, h) {
 }
 
 // one broad face: the arms and "Gemeinde Sisseln" at the top, the greeting along the slab, the wave at the foot.
-// armsLeft mirrors the header, as the real board's two sides do.
-function drawFace(g, w, h, greeting, armsLeft) {
+// `left` keeps both on the half of the face the screen does not cover -- the screen hangs over the road-side edge,
+// which is the near edge of the front face and the far edge of the back face.
+function drawFace(g, w, h, greeting, left) {
   g.fillStyle = METAL; g.fillRect(0, 0, w, h);
   const armsW = w * 0.24, armsH = armsW * 1.2;
-  drawArms(g, armsLeft ? w * 0.07 : w * 0.69, h * 0.025, armsW, armsH);
+  drawArms(g, left ? w * 0.07 : w * 0.69, h * 0.025, armsW, armsH);
 
   g.fillStyle = INK; g.textBaseline = 'middle';
-  g.textAlign = armsLeft ? 'right' : 'left';
-  const headX = armsLeft ? w * 0.93 : w * 0.07;
+  g.textAlign = left ? 'right' : 'left';
+  const headX = left ? w * 0.93 : w * 0.07;
   g.font = font(w * 0.07); g.fillText('Gemeinde', headX, h * 0.055);
   g.font = font(w * 0.145); g.fillText('Sisseln', headX, h * 0.105);
 
   g.save();
-  g.translate(w * 0.33, h * 0.78);
+  g.translate(left ? w * 0.33 : w * 0.72, h * 0.78);
   g.rotate(-Math.PI / 2);                          // +x now points up the slab: the greeting reads bottom to top
   g.textAlign = 'left'; g.fillStyle = INK;
   fittedFont(g, greeting, w * 0.135, h * 0.56);
@@ -95,8 +96,10 @@ function drawFace(g, w, h, greeting, armsLeft) {
   drawWave(g, w, h);
 }
 
-export const drawSteleFront = (g, w, h) => drawFace(g, w, h, 'Herzlich willkommen', true);
-export const drawSteleBack = (g, w, h) => drawFace(g, w, h, 'Auf Wiedersehen', false);
+// the screen hangs over the front face's low-x half and the back face's high-x half (one box side is the mirror of
+// the other), so the two faces carry their lettering on opposite halves
+export const drawSteleFront = (g, w, h) => drawFace(g, w, h, 'Herzlich willkommen', false);
+export const drawSteleBack = (g, w, h) => drawFace(g, w, h, 'Auf Wiedersehen', true);
 
 // a narrow side: plain metal with a ventilation grille at the top and at the bottom
 export function drawSteleSide(g, w, h) {
