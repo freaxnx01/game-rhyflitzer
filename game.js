@@ -130,6 +130,7 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapeField } from './fielddrape.js';   // #2210: bake step 1
+import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
 import { DRONE, SIDE, sideOffsets, sideTarget, droneSway, footView, PULL, clearFraction, aheadHeadings, pullStep, nextView, TRAIN_VIEWS, trainViewIndex, trainViewTarget } from './camera.js';   // #501
@@ -186,7 +187,7 @@ import { loadLines, loadProgress, numberLocale } from './loading.js';   // the l
 import { TIP_UP, stepTip, tipped, tipLift, lateralAccel, tipSounds } from './tipover.js';
 import { BUS, BUS_COLOURS, BUS_HORN, capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from './bus.js';   // #473: capsule collision for long vehicles
 import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelect, raceBlocked, spinPlan, floorPlan, floorFaces } from './gltfvehicle.js';
-import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test
+import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot, depotSlabRect, depotFieldRect } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test; #1409/#2212: the slab and field-cut rects
 import { coverMesh } from './depotcover.js';   // #1045: the draped car cover a far slot waits under
 import { createKnock, soundPlan, hissPlan, playPlan } from './knock.js';
 import { ribbonLine, ribbonCrossed, halfAngle, tearLevel } from './ribbontear.js';
@@ -739,9 +740,8 @@ function fieldGeo(tris, cx, cz, dir, base) {
 function fieldMeshes(list, countsKey, bands = []) {   // #530: today's strips and the 1952 ones share the builder
   const t0 = performance.now();
   const counts = { n: 0, tris: 0, lwb: 0, osm: 0 };
-  const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z));
-  const opts = { triangulate: (ring, holes) => THREE.ShapeUtils.triangulateShape(v2(ring), holes.map(v2)), terrainH,
-    depotRect: DEPOT_ON ? growRect(depotSlabRect(), DEPOT_FIELD_GAP) : null, refine: GFX.fieldRefine };
+  const opts = { triangulate: triangulateRing, terrainH,
+    depotRect: DEPOT_ON ? depotFieldRect() : null, refine: GFX.fieldRefine };
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     const d = drapeField(f, opts); if (!d) return;
@@ -845,12 +845,6 @@ const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
-// #1409: the slab's own footprint (the strip plus its 3 m apron), shared between depotGround and the field cut below
-function depotSlabRect() { return { x0: DEPOT.x - DEPOT.len / 2 - 3, x1: DEPOT.x + DEPOT.len / 2 + 3, z0: DEPOT.z - DEPOT.depth / 2 - 3, z1: DEPOT.z + DEPOT.depth / 2 + 3 }; }
-// #1409: fields are cut back this much farther than the slab's own apron -- a grass border between the slab and the
-// nearest field, like the Crash-Platz, so the depot never shows a hard field edge against the asphalt
-const DEPOT_FIELD_GAP = 3;
-function growRect(r, g) { return { x0: r.x0 - g, x1: r.x1 + g, z0: r.z0 - g, z1: r.z1 + g }; }
 const flyer = () => FLYERS[PLANE.kind];   // #1946: the boarded aircraft's own config, stand, cameras, side view and pilot's eye
 function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
@@ -1966,7 +1960,7 @@ function yardGround(y) {
 }
 // #1301: the depot's asphalt slab -- the strip plus a 3 m apron, so the quiet meadow site reads as a car park.
 // #1409: meshLift keeps every triangle over the terrain's folds between its vertices (like fieldMeshes), so the fields
-// cut out from under it (see DEPOT_FIELD_GAP above) never poke a field or meadow patch through the slab.
+// cut out from under it (see DEPOT_FIELD_GAP in depot.js) never poke a field or meadow patch through the slab.
 function depotGround() {
   const r = depotSlabRect(), x0 = r.x0, z0 = r.z0, length = r.x1 - r.x0, width = r.z1 - r.z0;
   const nx = Math.ceil(length / 2), nz = Math.ceil(width / 2), pts = [], tris = [], uv = [];
