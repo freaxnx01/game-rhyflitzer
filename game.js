@@ -3647,7 +3647,7 @@ function stepTreeLod() {
     f.bill.visible = TREES_ON.bill && tier !== 'gone';
   }
 }
-window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, fineTrees: 0, coarseTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
+window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, goneTiles: 0, fineTrees: 0, coarseTrees: 0, goneTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
 window.__mm.season = SEASON;
 // #1302: what the winter look actually built -- the bare crown (twig fan) against the spruce cone, the crown material's
 // side and which map the original style's billboards sample

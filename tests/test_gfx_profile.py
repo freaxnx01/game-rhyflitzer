@@ -69,18 +69,6 @@ def test_light_fog_scaled_in_smooth_style(server):
     assert errors == []
 
 
-def test_light_fog_scaled_in_smooth_style(server):
-    """#2203: the smooth style's exp2 fog density scales the same way as the original style's linear fog."""
-    with sync_playwright() as p:
-        b, page, errors = boot(p, server, query="?gfx=light")
-        page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
-        page.evaluate("() => window.__mm.setStyle('smooth')")
-        density = page.evaluate("() => window.__mm.cave().fogDensity")
-        b.close()
-    assert abs(density - 0.00158) < 1e-5, density
-    assert errors == []
-
-
 def test_flag_left_loads_light_with_hint(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
