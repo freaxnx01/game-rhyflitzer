@@ -59,6 +59,19 @@ export function inDepot(x, z, pad = 0, cfg = DEPOT) {
   return Math.abs(x - cfg.x) <= cfg.len / 2 + pad && Math.abs(z - cfg.z) <= cfg.depth / 2 + pad;
 }
 
+// #1409: the depot's own ground slab, 3 m past the strip (so the built depotGround mesh fully covers it)
+export function depotSlabRect(cfg = DEPOT) {
+  return { x0: cfg.x - cfg.len / 2 - 3, x1: cfg.x + cfg.len / 2 + 3, z0: cfg.z - cfg.depth / 2 - 3, z1: cfg.z + cfg.depth / 2 + 3 };
+}
+
+// #1409: a field parcel is kept this far past the slab's edge, so it never pokes through
+export const DEPOT_FIELD_GAP = 3;
+
+export function growRect(r, g) { return { x0: r.x0 - g, x1: r.x1 + g, z0: r.z0 - g, z1: r.z1 + g }; }
+
+// #2212: the depot's slab, grown by the field gap -- what fieldMeshes (and the pipeline bake) cuts fields out of
+export function depotFieldRect(cfg = DEPOT) { return growRect(depotSlabRect(cfg), DEPOT_FIELD_GAP); }
+
 // #807: which slots get a real model: `load` the nearest nearMax within near (nearest first), `keep` the looser set a
 // built model may stay in (hysteresis); never the driven vehicle
 export function depotWants(x, z, slots, drivenId, cfg = DEPOT) {
