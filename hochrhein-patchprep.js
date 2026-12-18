@@ -436,7 +436,9 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
     YIELD_IDX_N, profileWeight };
 }
 
-export function runTerrainPatches(P) {
+// #2215: with `baked` (a decodeTerrainBake() result), the network still runs live (later stages read ARMS/cutFloorMin/
+// uncutH/profileWeight -- see A1), but the cell filling, the fit loop and sealFitEdges are replaced by the bake
+export function runTerrainPatches(P, baked = null) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS,
     YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
@@ -446,8 +448,14 @@ export function runTerrainPatches(P) {
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
     fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads });
   if (L && !NO_PROFILE) PATCHES.fitRoads();
-  if (L) PATCHES.buildCuts();
-  if (L && !NO_PROFILE) PATCHES.buildFit();
-  if (L && !NO_PROFILE) PATCHES.sealFitEdges();
+  if (baked) {
+    if (L) PATCHES.buildCutNetwork();
+    PATCHES.applyBaked(baked);
+    if (L && !NO_PROFILE) PATCHES.yieldCells();
+  } else {
+    if (L) PATCHES.buildCuts();
+    if (L && !NO_PROFILE) PATCHES.buildFit();
+    if (L && !NO_PROFILE) PATCHES.sealFitEdges();
+  }
   return PATCHES;
 }
