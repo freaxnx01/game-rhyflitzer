@@ -5,6 +5,14 @@ function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.len
 
 export { resample };
 
+// #2240: the mitred strip's quad expansion -- ribbonData's own last loop, pulled out so the pipeline bake (baked
+// markings/discs) and the live build expand the same vertex data into geometry. No closure: pure arrays in, pos/nrm/uv out.
+export function stripData(left, right, hl, hr, dist, tileLen) {
+  const L = left.length, pos = [], uv = [], nrm = [];
+  for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
+  return { pos, nrm, uv };
+}
+
 export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   const terrainH = HW.terrain.terrainH;
   const SURF_GRID = HW.surfaces.surfGrid, registerSurface = HW.surfaces.registerSurface, roadSurfH = HW.surfaces.roadSurfH, roadTopH = HW.surfaces.roadTopH;
@@ -28,7 +36,7 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
     const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
     if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
     let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
-    const pos = [], uv = [], nrm = []; for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
+    const { pos, nrm, uv } = stripData(left, right, hl, hr, dist, tileLen);
     return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
   }
   // #290: a marking laid on the highest drawn road strip under it -- its own road's and any strip overlapping it (a parallel
