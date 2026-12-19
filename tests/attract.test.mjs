@@ -296,6 +296,15 @@ test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
   assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
 });
 
+test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
+  const jet = buildTrack(parseCamPath(VENOM().vehicle).path), eye = buildTrack(parseCamPath(VENOM().camera).path);
+  for (let t = 0; t <= 8; t += 0.05) {
+    const a = sampleTrack(jet, t), b = sampleTrack(eye, t);
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    assert.ok(d >= 25 && d <= 62, `${t.toFixed(2)} s: ${d.toFixed(0)} m from the jet`);
+  }
+});
+
 test('attractTracks_VenomAction_RollRocksSlowlyAndSmoothly', () => {
   const keys = VENOM().roll, deg = (t) => rollAt(keys, t) * 180 / Math.PI;
   let peak = 0, maxAngle = 0, signChanges = 0, last = 0;
