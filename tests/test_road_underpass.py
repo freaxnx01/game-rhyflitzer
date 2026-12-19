@@ -25,6 +25,9 @@ EXPECTED = 15
 DROPPED = {(345612508, 107186377): (3908.5, 4036.9), (345612508, 107186388): (3913.7, 4024.3),   # Gartenstrasse: footbridge w138786586 starts in the cut
            # (1238831069, 1382546970) at (1797.0, 1010.1) was dropped here; #1151: real heights (swissTLM3D) make it a kept cut (depth 1.48)
            (162941411, 162987100): (-1550.0, -324.2)}                                            # Lohgerbe: Werderstrasse meets its bank road's far end
+# #1232: the service road's end cap -- the straight ±30 m chord along through() misses it by 13.3 m (disc radius 2.3 m) and the car
+# flies off the cut's side, so the drive never tested the junction; it is skipped, its floor-point checks still run
+CHORD_MISSES = {(1792.7, 1023.5): 1238831069}
 LOHGERBE = (-1550.0, -324.2)
 LOHGERBE_DECK_END = (-1571.2, -345.1)
 WERDER = (967940928, 153992480)   # Werderstrasse, at the far end of Lohgerbe's bank road w91453296
@@ -317,14 +320,17 @@ def through(pts, x, z):
 @needs_world
 def test_junctions_in_a_road_underpass_follow_the_floor(server):
     """A junction disc or road end cap on a road-cut arm's lowered road lies on the cut floor: at its centre and around it
-    (0.8 x radius) no higher than the arm's floor at its centre line there + 0.3, and a car driving through it at 50 km/h neither tips nor brakes."""
+    (0.8 x radius) no higher than the arm's floor at its centre line there + 0.3, and a car driving through it at 50 km/h neither
+    tips nor brakes. A drive is judged where its straight ±30 m chord passes over the disc; a chord that misses the disc
+    altogether is not driven -- the misses are pinned in CHORD_MISSES (#1232)."""
     world = json.loads(WORLD.read_text(encoding="utf-8"))
     discs = [(x, z, r) for x, z, r in world["junctions"]]
     discs += [(p[0], p[1], r["w"] / 2 + 0.3) for r in world["roads"] if not r.get("bridge") for p in (r["pts"][0], r["pts"][-1])]
 
     def script(page):
+        page.evaluate("() => window.__mm.stepped(true)")   # #1232: the live loop must not move the car between __mm.sim / __mm.step calls
         arms = page.evaluate("() => window.__mm.roadArms()")
-        found, out = [], {"points": [], "drives": []}
+        found, out = [], {"points": [], "drives": [], "skipped": []}
         for k, a in enumerate(arms):
             a["k"] = k
         for x, z, rad in discs:
@@ -346,6 +352,10 @@ def test_junctions_in_a_road_underpass_follow_the_floor(server):
                 out["points"].append([a["road"], round(x, 1), round(z, 1), round(px, 2), round(pz, 2), floor, g])
             route = through(a["pts"], x, z)
             (sx, sz), (ex, ez) = along(route, (x, z), [-30, 30])                  # 30 m before the junction to 30 m after, on the chord
+            miss = seg_dist(x, z, (sx, sz), (ex, ez))                             # #1232: the chord's closest pass by the disc
+            if miss > rad:                                                        # the chord never crosses the disc: no drive, pin the miss
+                out["skipped"].append([a["road"], round(x, 1), round(z, 1), round(miss, 1)])
+                continue
             th = math.atan2(ez - sz, ex - sx)
             y0 = page.evaluate(f"() => {{ const f = window.__mm.roadArmFloor({a['k']}, {sx}, {sz}); return window.__mm.ground({sx}, {sz}, f === null ? 1e4 : f + 3); }}")
             dmg0 = page.evaluate(f"() => {{ window.__mm.setDamage(0); window.__mm.sim({sx}, {sz}, {th}, 13.9, 0.25, ['KeyW'], {y0}); return window.__mm.damage().dmg; }}")
@@ -362,6 +372,8 @@ def test_junctions_in_a_road_underpass_follow_the_floor(server):
     print("worst points:", sorted(r["points"], key=lambda p: p[5] - p[6])[:5])
     assert r["n"] > 0
     assert not bad, (len(bad), bad[:10])
+    print("drives skipped (chord misses the disc):", r["skipped"])
+    assert {(s[1], s[2]): s[0] for s in r["skipped"]} == CHORD_MISSES, r["skipped"]
     for dv in r["drives"]:
         st = [s for s in dv["steps"] if math.hypot(s["x"] - dv["at"][0], s["z"] - dv["at"][1]) <= 30]   # the junction's +-30 m
         assert len(st) >= 6, dv
