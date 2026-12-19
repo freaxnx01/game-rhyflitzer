@@ -226,7 +226,7 @@ test('wallPlate (#557): short walls, fallbacks, every plate stays within 0.1 m o
 });
 
 // #901: storeys, window columns, the attic window and the door face of a gable house (see FACADE in world.js)
-import { FACADE, facadeRows, facadeColumns, gableWindow, facingFace } from '../world.js';
+import { FACADE, facadeRows, facadeColumns, edgeHigh, wallRowStart, fitTiles, gableWindow, facingFace } from '../world.js';
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 test('facadeRows_TwoStoreyEave_WholeRowsUpToEave', () => {
@@ -268,6 +268,38 @@ test('facadeColumns_AnyLength_EndsOnWholeHalfTile', () => {
     assert.ok(cw >= 4 / 3 && cw <= 4, `half tile ${cw} out of range for ${len}`);
   }
   assert.equal(facadeColumns(1.2).n, 0);   // a sliver face: no windows, plain plaster
+});
+
+// #2225: no half windows -- the highest ground along a wall, the first row that clears it, and whole tiles per wall
+test('edgeHigh_Slope_ReturnsHighestSample', () => {
+  const g = (x) => x * 0.1;                                  // rises 0.1 m per m along x
+  assert.ok(near(edgeHigh([0, 0], [10, 0], g), 1));
+  assert.ok(near(edgeHigh([0, 0], [2.5, 0], g, 1), 0.25));    // the end is always sampled
+});
+
+test('wallRowStart_FlatGround_FirstRow', () => {
+  assert.equal(wallRowStart(facadeRows(0, 6.4, 0), 0), 0);
+});
+
+test('wallRowStart_GroundOverFirstSill_SkipsRow', () => {
+  const r = facadeRows(0, 6.4, 0);                           // 2 rows, sh 3.2, sills at 0.64 and 3.84
+  assert.equal(wallRowStart(r, 0.64), 0);                    // the ground may reach exactly the frame's bottom
+  assert.equal(wallRowStart(r, 1.09), 1);
+  assert.equal(wallRowStart(r, 4), 2);                       // no row left: the wall is plain
+});
+
+test('wallRowStart_NoRows_ReturnsFloors', () => {
+  const r = facadeRows(0, 2, 0);
+  assert.equal(wallRowStart(r, 0), r.floors);
+});
+
+test('fitTiles_AnyLength_WholeTiles', () => {
+  for (const len of [1.7, 5.1, 12.1, 30]) {
+    const { n, tw } = fitTiles(len, 8);
+    assert.ok(n >= 1);
+    assert.ok(near(n * tw, len), `${n} * ${tw} != ${len}`);
+  }
+  assert.equal(fitTiles(1.2, 8).n, 0);                       // under minFace: plain cladding
 });
 
 test('gableWindow_SteepWideGable_Fits', () => {

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -1042,10 +1042,23 @@ function smileKreiselAt(x, z, inner = 10.5) { // three tilted steel smiley discs
   for (let i = 0; i < 40; i++) { const a = rr(0, 6.28), rad = rr(1, 7.5) * sc; const fl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 5, 4), new THREE.MeshBasicMaterial({ color: [0xe0322d, 0xffc61a, 0xf5efe0, 0xd86ab0][i % 4] })); fl.position.set(x + Math.cos(a) * rad, b + 1.2 + rr(0, 0.4), z + Math.sin(a) * rad); signs.add(fl); }
 }
 function flatBuilding(x, z, w, d, h, rot, c, role = 'hall') { const b = terrainH(x, z); box(w, h + 2, d, x, b - 2, z, rot, col(c), role, role === 'hall' ? [8, h] : [4, 3], 0); addOBB(x, z, w, d, rot, b + h); }
+// #2225: the footprint ring wound so that walls raised along it face outward (the PoC's outwardRing)
+function outwardRing(ring) {
+  let area = 0;
+  for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; }
+  return area > 0 ? ring.slice().reverse() : ring;
+}
+// #2225: the flat roof over a footprint ring, triangulated at `top` with the gravel texture tiled every 8 m
+function flatRoof(ring, top, roofC) {
+  const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
+  const rp = [], rn = [], ru = [];
+  for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], top, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
+  rawGeo(rp, rn, ru, 0, 0, 0, roofC || col('#9aa0a8'), 'roofFlat');
+}
 // OSM footprint -> walls (one quad per edge, outward-facing) + flat roof (triangulated); base = lowest terrain under the ring
 // #453: below = how far under base the walls reach (2 m skirt into the terrain, like wallQuads); 0 where the extrusion sits on other walls
 function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], uPerFace = false, below = 2) {
-  let area = 0; for (let i = 0; i < ring.length; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length]; area += x0 * z1 - x1 * z0; } if (area > 0) ring = ring.slice().reverse();
+  ring = outwardRing(ring);
   const concave = concaveCorners(ring);   // #1366: after the winding fix, so flag i lines up with edge i below
   let along = 0;
   for (let i = 0; i < ring.length; i++) {
@@ -1053,10 +1066,42 @@ function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], u
     aoWall(ring[i], ring[(i + 1) % ring.length], base - below, base + h, (uPerFace ? 0 : along) / tile[0], -below / tile[1], tile, c, role, null, concave[i], concave[(i + 1) % ring.length]);
     along += L2;
   }
-  const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(shape, []);
-  const rp = [], rn = [], ru = [];
-  for (const t of tris) { const [a, b, c2] = t.map(k => ring[k]); if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) > 0) t.reverse(); for (const k of t) { rp.push(ring[k][0], base + h, ring[k][1]); rn.push(0, 1, 0); ru.push(ring[k][0] / 8, ring[k][1] / 8); } }
-  rawGeo(rp, rn, ru, 0, 0, 0, roofC || col('#9aa0a8'), 'roofFlat');
+  flatRoof(ring, base + h, roofC);
+}
+// #2225: the walls of a flat-roofed OSM house, drawn as fitted quads instead of one tile running around the ring, so no
+// window is ever cut: whole half-tile columns per wall (u restarts at 0 on every edge), one storey grid for the whole house
+// (so the rows line up at the corners), and a row the ground along that wall covers is left out instead of cut -- plain
+// plaster below the first kept row, above the band, and on a sliver wall or one with no row left. The maths is world.js'
+// facadeRows / facadeColumns / edgeHigh / wallRowStart (node-tested); no rr()/rnd() draw, so the seeded colours stay put.
+function flatFacadeWalls(b, base, wallH, c, roofC) {
+  const ring = outwardRing(b.ring), concave = concaveCorners(ring), rows = facadeRows(base, wallH, base), edges = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], e = ring[(i + 1) % ring.length], len = Math.hypot(e[0] - a[0], e[1] - a[1]);
+    if (len < 0.05) continue;
+    const { n, cw } = facadeColumns(len), high = edgeHigh(a, e, terrainH), k0 = wallRowStart(rows, high);
+    const y0 = rows.floor0 + k0 * rows.sh, piece = { a, b: e, ca: concave[i], cb: concave[(i + 1) % ring.length] };
+    if (n > 0 && k0 < rows.floors) {
+      wallQuads([piece], base, y0 - base, c, 'plaster', [4, 3]);   // the plinth carries the 2 m skirt and the rows the ground covers
+      wallQuads([piece], y0, (rows.floors - k0) * rows.sh, c, 'wall', [2 * cw, rows.sh], 0);
+      if (base + wallH - rows.bandTop > 0.01) wallQuads([piece], rows.bandTop, base + wallH - rows.bandTop, c, 'plaster', [4, 3], 0);
+    } else wallQuads([piece], base, wallH, c, 'plaster', [4, 3]);   // a sliver wall, a shed, or a wall the ground covers to the top
+    edges.push({ len, n, cw, floor0: rows.floor0, sh: rows.sh, floors: rows.floors, k0, high, top: base + wallH });
+  }
+  FACADE_LAYOUT.set(b.id, edges);
+  flatRoof(ring, base + wallH, roofC);
+}
+// #2225: the walls of a flat-roofed hall, drawn per edge like flatFacadeWalls: the cladding tile restarts at every corner and
+// is stretched to a whole number of tiles along the wall, so the window ribbon and the small windows always end whole. The
+// tile's height stays the role's own (flatWallTile), so a hall looks exactly as it did apart from its corners.
+function fittedHallWalls(footprint, base, h, c, role, tile, roofC) {
+  const ring = outwardRing(footprint), concave = concaveCorners(ring);
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], e = ring[(i + 1) % ring.length], len = Math.hypot(e[0] - a[0], e[1] - a[1]);
+    if (len < 0.05) continue;
+    const { n, tw } = fitTiles(len, tile[0]);
+    wallQuads([{ a, b: e, ca: concave[i], cb: concave[(i + 1) % ring.length] }], base, h, c, role, [n ? tw : tile[0], tile[1]]);
+  }
+  flatRoof(ring, base + h, roofC);
 }
 const INDUSTRIAL = { walls: ['#f1f3f5', '#e3e7eb', '#d6dbe0'], band: '#1f5fae', roof: '#9aa0a8' };
 // #649: the swissBUILDINGS3D placements for this world, filled before the house loop (none without measured terrain or outside
@@ -1076,6 +1121,9 @@ function landmarkReplaces(b, base) {
 // #1368: roles swaps the wall/door material roles (the photo tile roles) and its c the wall vertex colour; doorUv 'full'
 // keeps the door plane's 0..1 UVs (a photo door tile maps the whole plane), 'facadeDoor' maps into TEX.facadeDoor as today.
 const HOUSE_DOORS = new Map();
+// #2225: OSM building id -> the window layout of every wall it drew ({ len, n, cw, floor0, sh, floors, k0, high, top }),
+// for the __mm.facadeLayout hook the browser check reads
+const FACADE_LAYOUT = new Map();
 function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor', c: wc, doorUv: 'facadeDoor' }) {
   const [cx, cz, w, d, rot] = b.rect, c = Math.cos(rot), s = Math.sin(rot);
   const world = (lx, lz) => [cx + lx * c - lz * s, cz + lx * s + lz * c];
@@ -1086,19 +1134,27 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   const t = n ? (Math.floor((n - 1) / 2) + 0.5) * cw : L / 2;   // the middle half-tile; the face centre on a sliver face
   const dp = [kf.a[0] + (kf.b[0] - kf.a[0]) * t / L, kf.a[1] + (kf.b[1] - kf.a[1]) * t / L];
   const dg = terrainH(dp[0], dp[1]), rows = facadeRows(base, h, dg);   // #1366: dg also shades the door plane's foot
+  const layout = [];
   for (let f = 0; f < 4; f++) {
     const { a, b: e } = F[f], len = Math.hypot(e[0] - a[0], e[1] - a[1]), { n: nf, cw: fcw } = facadeColumns(len);
     const ev = b.roof === 'hipped' || f === 0 || f === 2 ? base + h : null;   // #1366: only under a roof overhang (gable: the ±z eave faces; hipped: all four)
+    // #2225: a face whose ground rises over a row's window sill leaves that row out instead of letting the terrain cut it
+    const high = edgeHigh(a, e, terrainH), k0 = wallRowStart(rows, high), y0 = rows.floor0 + k0 * rows.sh;
+    const windowPiece = (pa, pb, u0) => {   // #2225: the rows the ground leaves over, with plain plaster filling in under them
+      if (k0 > 0) wallQuads([{ a: pa, b: pb }], rows.floor0, y0 - rows.floor0, wc, 'plaster', [4, 3], 0, ev);
+      wallQuads([{ a: pa, b: pb, u0 }], y0, (rows.floors - k0) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+    };
+    layout.push({ len, n: nf, cw: fcw, floor0: rows.floor0, sh: rows.sh, floors: rows.floors, k0, high, top: base + h });
     wallQuads([{ a, b: e }], rows.floor0, 0, wc, 'plaster', [4, 3], rows.floor0 - (base - 3), ev);   // the plinth carries the slope below the door's ground
-    if (nf > 0 && rows.floors > 0) {
-      if (f !== k) wallQuads([{ a, b: e }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+    if (nf > 0 && k0 < rows.floors) {
+      if (f !== k) windowPiece(a, e, 0);
       else {
         const dir = [(e[0] - a[0]) / len, (e[1] - a[1]) / len], at = (m) => [a[0] + dir[0] * m, a[1] + dir[1] * m];
-        const j = Math.floor((nf - 1) / 2);
-        if (j > 0) wallQuads([{ a, b: at(j * fcw) }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
-        if (j + 1 < nf) wallQuads([{ a: at((j + 1) * fcw), b: e, u0: (j + 1) * fcw }], rows.floor0, rows.floors * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
-        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, rows.sh, wc, 'plaster', [4, 3], 0, ev);   // the door's column: plain beside the door
-        if (rows.floors > 1) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: rows.sh }], rows.floor0 + rows.sh, (rows.floors - 1) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
+        const j = Math.floor((nf - 1) / 2), kd = Math.max(1, k0);   // #2225: the door's column keeps the door in row 0, its windows start above it
+        if (j > 0) windowPiece(a, at(j * fcw), 0);
+        if (j + 1 < nf) windowPiece(at((j + 1) * fcw), e, (j + 1) * fcw);
+        wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw) }], rows.floor0, kd * rows.sh, wc, 'plaster', [4, 3], 0, ev);   // the door's column: plain beside the door
+        if (rows.floors > kd) wallQuads([{ a: at(j * fcw), b: at((j + 1) * fcw), u0: j * fcw, dy: kd * rows.sh }], rows.floor0 + kd * rows.sh, (rows.floors - kd) * rows.sh, roles.c, roles.wall, [2 * fcw, rows.sh], 0, ev);
       }
       if (base + h - rows.bandTop > 0.01) wallQuads([{ a, b: e }], rows.bandTop, base + h - rows.bandTop, wc, 'plaster', [4, 3], 0, ev);
     } else wallQuads([{ a, b: e }], rows.floor0, base + h - rows.floor0, wc, 'plaster', [4, 3], 0, ev);   // sliver face or shed: plain plaster
@@ -1110,7 +1166,7 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
   colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
-  HOUSE_DOORS.set(b.id, door); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
+  HOUSE_DOORS.set(b.id, door); FACADE_LAYOUT.set(b.id, layout); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
 }
 const BUILDING_TOP = new Map();   // #1200: OSM building id -> the top of its solid (__mm.buildingTop)
@@ -1163,7 +1219,11 @@ function osmBuildingDraw(b) {
   const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly
   if (row) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), 'rowHouse', col('#8f8a84'), rowHouseTile(b), true);
   else if (tile) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), `fac_${tile.type}_${tile.n}`, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), tile.type === 'industrial' ? [8, wallH] : [4, 3]);
-  else { const role = flatWallRole(b); extrudeFootprint(b.ring, base, wallH, b.fc ? col(b.fc) : wc, role, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), flatWallTile(role, wallH)); }   // #1629: HALL_IDS draw as a hall
+  else {
+    const role = flatWallRole(b), fc = b.fc ? col(b.fc) : wc, rc = b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84');   // #1629: HALL_IDS draw as a hall
+    if (role === 'wall') flatFacadeWalls(b, base, wallH, fc, rc);   // #2225: whole window columns and rows per wall
+    else fittedHallWalls(b.ring, base, wallH, fc, role, flatWallTile(role, wallH), rc);   // #2225: whole cladding tiles per wall
+  }
   const solid = { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true }; pushOBB(solid); BUILDING_TOP.set(b.id, solid.h);   // #36: walls drawn from the ring collide as the ring; the rectangle stays for the grid, free() and the camera
   contactStrip(b.ring);   // #1366: after all draws, around the ring the walls stand on
 }
@@ -6185,6 +6245,8 @@ const wallHits = (x, z, tx, tz, up = 2.5, up1 = null) => { const from = new THRE
 window.__mm.wallRoleAt = (x, z, tx, tz, up = 2.5, up1 = null) => { const hit = wallHits(x, z, tx, tz, up, up1)[0]; return hit ? hit.object.userData.role : null; };
 window.__mm.wallRolesAt = (x, z, tx, tz, up = 2.5, eps = 0.01) => { const hits = wallHits(x, z, tx, tz, up); return hits.length ? [...new Set(hits.filter(h => h.distance - hits[0].distance <= eps).map(h => h.object.userData.role))].sort() : []; };
 window.__mm.houseDoor = (id) => HOUSE_DOORS.get(id) || null;   // #901: the one door of a gable house -- {x, z, y, k} on the wall, k in facadeLabels order
+window.__mm.facadeLayout = (id) => FACADE_LAYOUT.get(id) || null;   // #2225: the window layout per wall of a flat or gable house -- one entry per drawn edge
+window.__mm.facadeLayoutIds = () => [...FACADE_LAYOUT.keys()];   // #2225: every building that recorded a layout
 window.__mm.waterVisible = (pts) => { const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), meshes = [MESH.water, MESH.grass, MESH.field].filter(Boolean); let checked = 0, visible = 0, wet = 0; for (const [x, z] of pts) { if (onBridge(x, z, 1e4) || gridQuery(BRIDGE_GRID, x, z, 15).length || roadSurfH(x, z) > -Infinity) continue; checked++; ray.set(new THREE.Vector3(x, 2000, z), down); const h = ray.intersectObjects(meshes, false)[0]; if (h && h.object === MESH.water) visible++; if (waterLevelAt(x, z, 1e4) !== null) wet++; } return { checked, visible, wet }; };
 window.__mm.probe = (x, z) => ({ terrain: terrainH(x, z), water: waterLevelAt(x, z, 1e4), bridge: !!onBridge(x, z, 1e4) });
 // #1374: the Original style's ambient light probe (named lightProbe: __mm.probe is the terrain sampler above)
