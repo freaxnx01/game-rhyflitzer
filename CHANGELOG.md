@@ -20,6 +20,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 20:59` Im **Intro** fahren die **Ente** und der **Mazda** nicht mehr durcheinander durch: die Fahrzeuge früherer Szenen bleiben nicht mehr auf der Strasse stehen.
+  - en: In the **Intro** the **Ente** and the **Mazda** no longer drive through each other: vehicles of earlier scenes no longer stay parked on the road.
+
 - `2026-12-19 19:40` In der **Intro** fährt die **Tour-Lok** nicht mehr durch die **geparkte Lok**: sie ist aus dem Bild, solange die Zugszene läuft.
   - en: In the **Intro**, the **tour loco** no longer drives through the **parked loco**: it is out of the shot while the train scene runs.
 

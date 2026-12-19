@@ -74,3 +74,7 @@ export function attractStep(state, dt, ctx) {
   if (t < ATTRACT_TIMING.minDip || !ctx.ready) return { state: { ...state, t }, action: null };
   return { state: { ...state, phase: 'play', t: 0 }, action: { type: 'play', scene } };
 }
+
+// a tour vehicle out of its scene (#2253): only a borrowed one (the parked helicopter) comes back, and only while the
+// player flies it. Always a real boolean -- three.js skips a node only when visible === false, an undefined one is drawn.
+export const parkedTourVisible = (borrowed, flyOn) => borrowed === true && flyOn === true;
