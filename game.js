@@ -30,9 +30,10 @@ import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // 
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
-import { resample, makeRoadBuild } from './hochrhein-roadbuild.js';   // #2239
+import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData
 import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
+import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -624,6 +625,7 @@ await loadStage('terrain');
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
@@ -835,6 +837,15 @@ function geoOf(d) {
   if (d.drawn) g.userData.drawn = d.drawn;
   return g;
 }
+// #2240: a baked marking record's stripData(...) result as a drawable BufferGeometry -- no surf/drawn userData (a
+// baked run carries no surface for later queries to find, unlike a live one registered through buildRoadSurfaces)
+function stripGeo(pos, nrm, uv) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
 function markGeo(run, spec, sf) { return geoOf(RB.markData(run, spec, sf)); }
 function strip(pts, w, y, role, c, tileLen = 8, hFn = null) { const pos = [], uv = [], nrm = []; let dist = 0; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); const nx = -dz / L * w / 2, nz = dx / L * w / 2; const segs = hFn ? Math.ceil(L / 5) : 1; for (let s = 0; s < segs; s++) { const t0 = s / segs, t1 = (s + 1) / segs; const ax = x0 + dx * t0, az = z0 + dz * t0, bx = x0 + dx * t1, bz = z0 + dz * t1; const ya = hFn ? hFn(ax, az) + y : y, yb = hFn ? hFn(bx, bz) + y : y; const d0 = dist + L * t0, d1 = dist + L * t1; const A = [ax - nx, ya, az - nz], B = [ax + nx, ya, az + nz], C = [bx + nx, yb, bz + nz], D = [bx - nx, yb, bz - nz]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } uv.push(0, d0 / tileLen, 1, d0 / tileLen, 1, d1 / tileLen, 0, d0 / tileLen, 1, d1 / tileLen, 0, d1 / tileLen); } dist += L; } return rawGeo(pos, nrm, uv, 0, 0, 0, c, role); }
 // #201: a 16 m terrain cell as triangles ([x, y, z] x 3) in 4 m sub-blocks: a sub-block whose 5 x 5 samples (1 m apart) all
@@ -872,7 +883,13 @@ function cellGeo(tris, colAt, flip = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); g.computeVertexNormals();
   return g;
 }
-function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } if (role === 'roadPlain') { const tris = Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, tris, modern: ERA_COLLECT }); } const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+// #2240: a RingGeometry(0, r, seg, 3) oriented and placed flat at (x, z), heights not set yet -- the live and baked
+// disc paths share it, then each sets p's y its own way before finishDisc
+function ringGeo(x, z, r, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; }
+// #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
+function discTris(g) { const p = g.attributes.position; return Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); }
+function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, tris: discTris(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } finishDisc(g, x, z, r, role, c); }
 
 // ---------- placement bookkeeping ----------
 const OBB = [];
@@ -2339,11 +2356,29 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   const ROAD_SURF = RB.buildRoadSurfaces(ROADS, (r, d) => { ERA_COLLECT = !!r.modern; const g = geoOf(d); colorize(g, col('#ffffff')); push(r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', g); ERA_COLLECT = false; });   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
   RB.seatDecks();   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
   await loadStage('markings');
+  // #2240: the baked markings/discs, only against the matching baked terrain and this profile (C4) -- any other
+  // case (terrain built live, a missing/stale/undecodable file, a profile or key mismatch) builds them live (G5)
+  let ROAD_BAKED = null, ROAD_BAKE_REASON = NO_BAKE ? 'disabled by ?nobake=1' : null;
+  if (!NO_BAKE) {
+    if (!BAKED) ROAD_BAKE_REASON = 'terrain built live';
+    else { const buf = await ROAD_FETCH; if (!buf) ROAD_BAKE_REASON = 'fetch failed';
+      else { try { const decoded = decodeRoadBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED.header.key && decoded.header.profile === GFX.profile) ROAD_BAKED = decoded; else ROAD_BAKE_REASON = 'terrain key mismatch'; }
+        catch (e) { ROAD_BAKE_REASON = `decode failed (${e.message})`; } }
+    }
+  }
+  if (ROAD_BAKED) console.info(`roads: baked (marks ${ROAD_BAKED.marks.length}, discs ${ROAD_BAKED.discs.length})`);
+  else console.warn(`roads: built live: ${ROAD_BAKE_REASON}`);
+  let roadMarkRuns = 0, roadMarkVerts = 0, roadDiscLive = 0;
+  const roadMarkSample = [], roadDiscSample = [];
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
     const mats = {}, geos = {}, geosModern = {};
-    const { keys, runs } = RB.markingRuns(ROADS, ROAD_SURF);
+    // #2240: RB.markingRuns does not run on the baked path -- stripData (hochrhein-roadbuild.js) expands each record straight into geometry
+    const live = ROAD_BAKED ? null : RB.markingRuns(ROADS, ROAD_SURF);
+    const keys = ROAD_BAKED ? ROAD_BAKED.header.keys : live.keys;
+    const runs = ROAD_BAKED ? ROAD_BAKED.marks.map((rec) => ({ key: keys[rec.keyIndex].key, modern: rec.modern, data: stripData(rec.left, rec.right, rec.hl, rec.hr, rec.dist, rec.tileLen) })) : live.runs;
     for (const { key, spec } of keys) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
-    for (const { key, modern, data } of runs) (modern ? geosModern : geos)[key].push(geoOf(data));
+    roadMarkRuns = runs.length;
+    runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(data.pos.slice(0, 18)); });
     for (const key in geos) if (geos[key].length) marks.add(new THREE.Mesh(mergeGeometries(geos[key], false), mats[key]));
     for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(new THREE.Mesh(mergeGeometries(geosModern[key], false), mats[key])); }   // #530: a modern road's markings belong to the time layer
   }
@@ -2351,10 +2386,22 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #1044: no end cap or junction disc where a bank road meets a road deck over a road cut: its hw + 0.3 radius reaches back under the deck,
   // and its coarse rings, draped from the bank down into the trough, stood as road-grey spikes beside the lower road (and lifted the car)
   // #1327: the same for every generic road deck end (the A3 near Stein): half the disc dropped ~6 m to the slope as a grey slab on the hill
-  for (const d of RB.endDiscs(ROADS)) { ERA_COLLECT = d.modern; disc(d.x, d.z, d.r, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
   // #1231: the pipeline sizes a junction disc on the widest way there; a way that narrows at that node counts with its end width
   // #530: a junction disc that touches no old road goes with the new roads
-  for (const d of RB.junctionDiscs()) { ERA_COLLECT = d.modern; disc(d.x, d.z, d.r, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
+  // #2240: RB.endDiscs/RB.junctionDiscs do not run on the baked path -- ROAD_BAKED.discs is already endDiscs then junctionDiscs, in order
+  const roadDiscs = ROAD_BAKED ? ROAD_BAKED.discs : [...RB.endDiscs(ROADS), ...RB.junctionDiscs()];
+  roadDiscs.forEach((rec, i) => {
+    ERA_COLLECT = rec.modern;
+    const g = ringGeo(rec.x, rec.z, rec.r);
+    const p = g.attributes.position;
+    if (ROAD_BAKED && rec.y.length === p.count) for (let k = 0; k < p.count; k++) p.setY(k, rec.y[k]);
+    else { if (ROAD_BAKED) roadDiscLive++; for (let k = 0; k < p.count; k++) { const vx = p.getX(k), vz = p.getZ(k); p.setY(k, RB.discY(vx, vz, 0.05)); } }
+    finishDisc(g, rec.x, rec.z, rec.r, 'roadPlain', col('#ffffff'));
+    if (i % 500 === 0) roadDiscSample.push(discTris(g));
+    ERA_COLLECT = false;
+  });
+  window.__mm.roadBake = () => ({ source: ROAD_BAKED ? 'baked' : 'live', reason: ROAD_BAKE_REASON, key: ROAD_BAKED ? ROAD_BAKED.header.key : null,
+    marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscs.length, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
   if (!L) for (let a = 0; a < ROADS.length; a++) for (let b = a + 1; b < ROADS.length; b++) if (!(L && (ROADS[a].bridge || ROADS[b].bridge))) for (let i = 0; i < ROADS[a].pts.length - 1; i++) for (let j = 0; j < ROADS[b].pts.length - 1; j++) { const [x1, y1] = ROADS[a].pts[i], [x2, y2] = ROADS[a].pts[i + 1], [x3, y3] = ROADS[b].pts[j], [x4, y4] = ROADS[b].pts[j + 1]; const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-6) continue; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den, u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den; if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) disc(x1 + t * (x2 - x1), y1 + t * (y2 - y1), Math.max(ROADS[a].w, ROADS[b].w) / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff')); }
   await loadStage('bridges');
   // bridges: the stone hero model on one straight span (deck, parapets, piers) -- the hand layout's Fridolinsbrücke and the OSM one while
