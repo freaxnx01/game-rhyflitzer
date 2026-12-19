@@ -7065,7 +7065,7 @@ function arriveAtStation(st, n) {
 }
 // #2112: while the cable-car station waits for its ride, the hint stays and the marker stands on the waiting cabin; it goes while the cabin travels
 function stepTourRide(n) {
-  if (cableRiding()) { renderTourHint(''); R.target = null; tutMark.visible = false; return; }   // aboard, "get out and take the cable car" is done with
+  if (cableRiding()) { renderTourHint(tr(TUT_COARSE ? 'tourHintCabinTouch' : 'tourHintCabin')); R.target = null; tutMark.visible = false; return; }   // aboard: how to look around, #2302
   renderTourHint(stationHint(TOUR_DEF.stations[TOUR_RUN.i - 1]));
   const v = CABLECAR.valley;
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i, n) };
