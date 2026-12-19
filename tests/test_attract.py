@@ -1,0 +1,279 @@
+"""#2071 attract mode: the stills while the world is built, and the live tour behind the main menu.
+Slow (Playwright): run in the foreground, only this file."""
+import pytest
+from playwright.sync_api import sync_playwright
+
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent"
+TOURING = "() => window.__mm.attract().on && window.__mm.attract().scene"
+
+
+def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False):
+    """The game on the hand-traced layout (the world file and the terrain are 404ed, as the other page tests do),
+    so a run costs seconds instead of the full OSM build. full_world=True loads the real Hochrhein world: the 1952
+    and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it."""
+    b = p.chromium.launch(args=ARGS)
+    ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US",
+                        reduced_motion=motion)
+    page = ctx.new_page()
+    errors, logs = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: logs.append(m.text))
+    if not full_world:
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
+    page.goto(f"{server}/index.html{query}")
+    return b, page, errors, logs
+
+
+def loaded(page):
+    page.wait_for_function(READY, timeout=240000)
+    return page
+
+
+def go(page, scene_id):
+    """Forces one tour scene and waits until it plays. Generous: on the full world the first 1952 scene waits for the
+    Ente's model and the layer switch behind the dip (about 40 s on the GPU browser)."""
+    page.wait_for_function("() => window.__mm.attract().on", timeout=120000)
+    page.evaluate(f"() => window.__mm.attractGo({scene_id!r})")
+    page.wait_for_function(f"() => window.__mm.attract().scene === {scene_id!r} && window.__mm.attract().phase === 'play'", timeout=180000)
+
+
+# ---------- the stills while the world is built ----------
+
+def test_stills_show_while_hochrhein_loads(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        page.wait_for_selector("#attractstills.on img.shown", state="attached", timeout=120000)
+        shown = page.evaluate("""() => { const i = document.querySelector('#attractstills img.shown');
+          const r = i.getBoundingClientRect();
+          return { loading: document.querySelector('#overlay').classList.contains('loading'), src: i.getAttribute('src'), w: r.width, h: r.height }; }""")
+        loaded(page)
+        page.wait_for_function("() => !document.querySelector('#attractstills').classList.contains('on')", timeout=20000)
+        b.close()
+    assert shown["loading"], "the stills run while the overlay is still in its loading state"
+    assert shown["src"].startswith("assets/attract/") and shown["src"].endswith(".webp")
+    assert shown["w"] > 600 and shown["h"] > 300, f"the still fills the screen: {shown}"
+    assert errors == []
+
+
+def test_no_stills_for_other_worlds(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, "?region=ehrendingen")
+        loaded(page)
+        state = page.evaluate("""() => ({ on: document.querySelector('#attractstills').classList.contains('on'),
+          srcs: [...document.querySelectorAll('#attractstills img')].map(i => i.getAttribute('src')) })""")
+        b.close()
+    assert state["on"] is False
+    assert state["srcs"] == [None, None], "no Hochrhein picture is even fetched in another world"
+    assert errors == []
+
+
+# ---------- the live tour ----------
+
+def test_tour_runs_after_load(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=60000)
+        seen, first = set(), page.evaluate("() => window.__mm.attract()")
+        for _ in range(8):                       # the scenes are 6-8 s: two of them fit in a 20 s window
+            page.wait_for_timeout(2500)
+            seen.add(page.evaluate("() => window.__mm.attract().scene"))
+            if len(seen - {None}) >= 2:
+                break
+        b.close()
+    assert first["on"] and first["tracks"]
+    assert len(seen - {None}) >= 2, f"the tour moved on to another scene: {seen}"
+    assert errors == []
+
+
+def test_postauto_scene_shows_thanks(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        go(page, "postauto-thanks")
+        led = page.evaluate("() => window.__mm.attractLed()")
+        page.wait_for_timeout(4200)              # the rear display has to stay readable for the 4 s of #800
+        still = page.evaluate("() => window.__mm.attractLed()")
+        state = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert led["thanks"] == "Thank you!", led
+    assert still == led, "the thank-you does not change while the scene runs"
+    assert state["scene"] == "postauto-thanks" and state["vehicles"] == 1
+    assert errors == []
+
+
+def test_both_planes_fly_the_rhine_scene(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        go(page, "planes-rhine")
+        state = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert state["vehicles"] == 2, f"the Super Cub and the Venom are both out: {state}"
+    assert errors == []
+
+
+def test_missing_gltf_skips_scene(server):
+    with sync_playwright() as p:
+        b, page, errors, logs = boot(p, server)
+        page.route("**/assets/etype.glb", lambda r: r.fulfill(status=404, body=""))
+        loaded(page)
+        go(page, "train")                        # the scene before the sports car in the modern group
+        page.wait_for_function("() => window.__mm.attract().skipped.includes('sportscar-country')", timeout=60000)
+        state = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert state["on"], "the loop goes on after a scene it cannot run"
+    assert any("skipping the sportscar-country scene" in t for t in logs), "the skip is logged"
+    assert errors == []
+
+
+# ---------- start, panels and return ----------
+
+@pytest.mark.parametrize("scene", ["cablecar-future", "duck-1952"])
+def test_mode_start_leaves_nothing_behind(server, scene):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, scene)
+        before = page.evaluate("() => ({ car: window.__mm.carsel().id, layer: window.__mm.attract().layer })")
+        page.click("#cruisebtn")
+        page.wait_for_timeout(500)
+        after = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
+          future: window.__mm.future().on, car: window.__mm.carsel().id })""")
+        b.close()
+    assert before["layer"] == ("future" if scene == "cablecar-future" else "1952"), before
+    assert after["attract"]["on"] is False and after["attract"]["vehicles"] == 0, after
+    assert after["era"] is False and after["future"] is False, after
+    assert after["car"] == before["car"], "the player keeps the car they chose, never the tour's Ente"
+    assert errors == []
+
+
+def test_start_right_after_load(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.click("#cruisebtn")                 # before the first scene has had a chance to be placed
+        page.wait_for_timeout(500)
+        after = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
+          future: window.__mm.future().on })""")
+        b.close()
+    assert after["attract"]["on"] is False and after["attract"]["vehicles"] == 0, after
+    assert after["era"] is False and after["future"] is False, after
+    assert errors == []
+
+
+def test_subpanel_stops_and_restarts_tour(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "duck-1952")
+        page.click("#carbtn")
+        page.wait_for_function("() => !window.__mm.attract().on", timeout=20000)
+        inside = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
+          future: window.__mm.future().on })""")
+        page.click("#csback")
+        page.wait_for_function(TOURING, timeout=60000)
+        back = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert inside["attract"]["vehicles"] == 0 and inside["era"] is False and inside["future"] is False, inside
+    assert back["scene"] == "sisseln-car", f"the tour restarts at scene 1: {back}"
+    assert errors == []
+
+
+def test_back_to_menu_restarts_tour(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=60000)
+        page.click("#cruisebtn")
+        page.wait_for_timeout(300)
+        page.evaluate("() => window.__mm.toMenu()")
+        page.wait_for_function(TOURING, timeout=60000)
+        state = page.evaluate("""() => ({ attract: window.__mm.attract(),
+          stills: document.querySelector('#attractstills').classList.contains('on') })""")
+        b.close()
+    assert state["attract"]["on"] and state["attract"]["scene"] == "sisseln-car", state
+    assert state["stills"] is False, "the world is built, so no stills on the way back"
+    assert errors == []
+
+
+def test_no_tour_on_the_result_screen(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.click("#cruisebtn")
+        page.wait_for_timeout(300)
+        page.evaluate("() => window.__mm.finishNow()")
+        page.wait_for_timeout(500)
+        state = page.evaluate("""() => ({ attract: window.__mm.attract(), result: !document.querySelector('#result').hidden,
+          overlay: !document.querySelector('#overlay').hidden })""")
+        b.close()
+    assert state["result"] and state["overlay"], "the result is up over the menu"
+    assert state["attract"]["on"] is False, state
+    assert errors == []
+
+
+def test_hidden_tab_pauses_tour(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        go(page, "train")
+        page.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); }")
+        page.wait_for_timeout(200)
+        frozen = page.evaluate("() => window.__mm.attract().t")
+        page.wait_for_timeout(1200)
+        after = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert abs(after["t"] - frozen) < 0.05, f"the scene clock stands still in a hidden tab: {frozen} -> {after['t']}"
+    assert after["scene"] == "train", "and it resumes on the same scene"
+    assert errors == []
+
+
+def test_no_tour_for_other_worlds(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, "?region=ehrendingen")
+        loaded(page)
+        page.wait_for_timeout(2000)
+        state = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert state["on"] is False and state["tracks"] is False, state
+    assert errors == []
+
+
+def test_reduced_motion_holds_a_fixed_shot(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, motion="reduce")
+        loaded(page)
+        go(page, "train")
+        first = page.evaluate("() => window.__mm.attract().pos")
+        page.wait_for_timeout(1500)
+        later = page.evaluate("() => window.__mm.attract().pos")
+        b.close()
+    moved = max(abs(a - bb) for a, bb in zip(first, later))
+    assert moved < 0.01, f"the camera holds its shot with prefers-reduced-motion: {first} -> {later}"
+    assert errors == []
+
+
+def test_ctrl_y_on_the_menu_shows_1952_and_the_tour_steps_aside(server):
+    """Ctrl+Y on the start screen still shows 1952 behind the menu with the Ente; the tour stops and stays away until
+    the next run, so it never switches the layer back under the player."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=120000)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        page.wait_for_timeout(3000)
+        held = page.evaluate("() => ({ attract: window.__mm.attract(), era: window.__mm.era().on, car: window.__mm.carsel().id })")
+        page.click("#cruisebtn")
+        page.wait_for_timeout(300)
+        page.evaluate("() => window.__mm.toMenu()")
+        page.wait_for_function(TOURING, timeout=120000)
+        back = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert held["attract"]["on"] is False and held["attract"]["vehicles"] == 0, held
+    assert held["era"] is True and held["car"] == "duck", held
+    assert back["on"] is True, f"the tour comes back after the next run: {back}"
+    assert errors == []

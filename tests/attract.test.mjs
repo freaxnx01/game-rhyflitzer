@@ -1,0 +1,195 @@
+// #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep } from '../attract.js';
+
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
+const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
+const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
+
+// one step per frame: run the scheduler until it hands back an action, so a test reads the next decision, not a null frame
+function nextAction(state, ctx, dt = 0.1, frames = 400) {
+  let at = state;
+  for (let i = 0; i < frames; i++) {
+    const got = stepOn(at, dt, ctx);
+    at = got.state;
+    if (got.action) return got;
+  }
+  throw new Error('the scheduler handed back no action');
+}
+
+test('ATTRACT_SCENES_EightScenesOfTheSpec_IdsLayersAndLengths', () => {
+  assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
+  for (const s of ATTRACT_SCENES) {
+    assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
+    assert.ok(['modern', 'future', '1952'].includes(s.layer), `${s.id}: ${s.layer}`);
+    assert.ok(typeof s.vehicle === 'string' && s.vehicle, `${s.id}: ${s.vehicle}`);
+  }
+  const thanks = ATTRACT_SCENES.find((s) => s.id === 'postauto-thanks');
+  assert.equal(thanks.hook, 'thanks');
+  assert.ok(thanks.seconds >= ATTRACT_TIMING.thanksSeconds + 1, `${thanks.seconds} s is too short for the rear display`);
+  assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === 'future').map((s) => s.id), ['cablecar-future']);
+  assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === '1952').map((s) => s.id), ['duck-1952']);
+});
+
+test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
+  const order = attractOrder(ATTRACT_SCENES);
+  assert.deepEqual(order.map((s) => s.id).sort(), [...SCENE_IDS].sort());
+  const layers = order.map((s) => s.layer);
+  assert.deepEqual([...new Set(layers)], ['modern', 'future', '1952']);
+  let changes = 0;
+  for (let i = 0; i < layers.length; i++) if (layers[i] !== layers[(i + 1) % layers.length]) changes++;   // around the loop, the wrap back to the first scene included
+  assert.equal(changes, 3);
+  const modern = order.filter((s) => s.layer === 'modern').map((s) => s.id);
+  assert.deepEqual(modern, ATTRACT_SCENES.filter((s) => s.layer === 'modern').map((s) => s.id));   // the list order holds inside a group
+});
+
+test('attractInit_FreshState_DipOnTheFirstSceneOfTheOrder', () => {
+  const state = attractInit(ATTRACT_SCENES);
+  assert.deepEqual(state.order.map((s) => s.id), attractOrder(ATTRACT_SCENES).map((s) => s.id));
+  assert.equal(state.index, 0);
+  assert.equal(state.phase, 'dip');
+  assert.equal(state.t, 0);
+  assert.equal(state.skipped.size, 0);
+});
+
+test('attractStep_DipStart_PlacesTheNextScene', () => {
+  const got = stepOn(attractInit(ATTRACT_SCENES), 0.016, ctxOf(false));
+  assert.equal(got.action.type, 'place');
+  assert.equal(got.action.scene.id, attractOrder(ATTRACT_SCENES)[0].id);
+  assert.equal(got.state.phase, 'dip');
+});
+
+test('attractStep_ShortDipOrNotReady_NoPlayYet', () => {
+  const placed = stepOn(attractInit(ATTRACT_SCENES), 0, ctxOf(true)).state;
+  const early = stepOn(placed, 0.4, ctxOf(true));
+  assert.equal(early.action, null);
+  assert.equal(early.state.phase, 'dip');
+  const notReady = stepOn(early.state, 0.6, ctxOf(false));           // past minDip, but the scene is not placed yet
+  assert.equal(notReady.action, null);
+  assert.equal(notReady.state.phase, 'dip');
+});
+
+test('attractStep_ReadyAfterMinDip_PlaysTheScene', () => {
+  const placed = stepOn(attractInit(ATTRACT_SCENES), 0, ctxOf(true)).state;
+  const played = stepOn(placed, ATTRACT_TIMING.minDip + 0.1, ctxOf(true));
+  assert.equal(played.action.type, 'play');
+  assert.equal(played.action.scene.id, placed.order[0].id);
+  assert.equal(played.state.phase, 'play');
+  assert.equal(played.state.t, 0);
+});
+
+test('attractStep_SceneNotRunnable_SkipsItAndPlacesTheNextInTheSameDip', () => {
+  const ctx = ctxOf(true, (scene) => scene.id !== 'planes-rhine');
+  let state = attractInit(ATTRACT_SCENES);
+  const order = state.order.map((s) => s.id);
+  const planes = order.indexOf('planes-rhine');
+  state = { ...state, index: planes };
+  const skip = stepOn(state, 0, ctx);
+  assert.deepEqual([skip.action.type, skip.action.scene.id], ['skip', 'planes-rhine']);
+  assert.equal(skip.state.phase, 'dip');
+  assert.ok(skip.state.skipped.has('planes-rhine'));
+  const place = stepOn(skip.state, 0, ctx);
+  assert.deepEqual([place.action.type, place.action.scene.id], ['place', order[planes + 1]]);
+});
+
+test('attractStep_SkippedScene_TriedAgainInTheNextLoop', () => {
+  let missing = true;
+  const ctx = { ready: true, runnable: (scene) => scene.id !== 'planes-rhine' || !missing };
+  let state = attractInit(ATTRACT_SCENES);
+  const seen = [];
+  const plays = () => seen.filter((s) => s.startsWith('play:')).length;
+  while (plays() < state.order.length * 2 - 1) {
+    const got = nextAction(state, ctx);
+    state = got.state;
+    if (got.action.type !== 'place') seen.push(`${got.action.type}:${got.action.scene.id}`);
+    if (got.action.type === 'play' && got.action.scene.id === 'duck-1952') missing = false;   // the glTF arrives while the first loop ends
+  }
+  const firstLoop = seen.slice(0, seen.indexOf('play:duck-1952') + 1);
+  assert.ok(firstLoop.includes('skip:planes-rhine'), firstLoop);                       // loop 1: the scene cannot run
+  assert.ok(!firstLoop.includes('play:planes-rhine'), firstLoop);
+  assert.ok(seen.includes('play:planes-rhine'), seen);                                 // loop 2: asked again and played
+  assert.equal(seen.filter((s) => s === 'skip:planes-rhine').length, 1, seen);
+});
+
+test('attractStep_SceneOver_WrapsToTheFirstSceneOfTheOrder', () => {
+  const ctx = ctxOf(true);
+  let state = attractInit(ATTRACT_SCENES);
+  const ids = [];
+  for (let i = 0; i < state.order.length + 1; i++) {
+    const place = nextAction(state, ctx);
+    const play = nextAction(place.state, ctx);
+    assert.equal(play.action.type, 'play');
+    ids.push(play.action.scene.id);
+    state = play.state;
+    let over = stepOn(state, play.action.scene.seconds + 0.1, ctx);   // the scene runs out
+    assert.equal(over.state.phase, 'dip');
+    state = over.state;
+  }
+  assert.deepEqual(ids.slice(0, -1), state.order.map((s) => s.id));
+  assert.equal(ids[ids.length - 1], state.order[0].id);
+});
+
+test('attractStep_SceneRunning_StaysInPlayUntilItsSecondsAreUp', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds;
+  const mid = stepOn(state, seconds - 1, ctx);
+  assert.equal(mid.action, null);
+  assert.equal(mid.state.phase, 'play');
+  assert.equal(mid.state.index, 0);
+});
+
+// ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
+import { readFileSync } from 'node:fs';
+import { parseCamPath, buildTrack } from '../campath.js';
+
+const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
+const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+
+test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
+  assert.equal(TRACKS.format, 'rhyflitzer-attract');
+  assert.equal(TRACKS.version, 1);
+  assert.equal(TRACKS.region, 'hochrhein');
+  assert.deepEqual(Object.keys(TRACKS.scenes).sort(), [...SCENE_IDS].sort());
+});
+
+test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
+  for (const scene of ATTRACT_SCENES) {
+    const entry = TRACKS.scenes[scene.id];
+    assert.ok(entry.camera, `${scene.id}: no camera`);
+    const paths = pathsOf(entry);
+    const followsCabin = scene.vehicle === 'cablecar';   // the cable car scene follows one of the line's own cabins: a follow rule and no path of its own
+    assert.ok(paths.length >= 1 || followsCabin, `${scene.id}: no campath at all`);
+    for (const [key, raw] of paths) {
+      const read = parseCamPath(raw);
+      assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
+      assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
+    }
+    if (entry.camera.follow) {
+      assert.ok(entry.vehicle || followsCabin, `${scene.id}: a follow camera needs a vehicle to follow`);
+      for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
+    }
+  }
+});
+
+test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
+  for (const scene of ATTRACT_SCENES) {
+    for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
+      const track = buildTrack(parseCamPath(raw).path);
+      assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
+      assert.ok(Math.abs(track.duration - scene.seconds) < 0.01, `${scene.id}.${key}: ${track.duration} s, the scene lasts ${scene.seconds} s`);
+    }
+  }
+});
+
+test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40 };
+  for (const scene of ATTRACT_SCENES) {
+    const raw = TRACKS.scenes[scene.id].vehicle;
+    if (!raw) continue;
+    const track = buildTrack(parseCamPath(raw).path), metres = track.segs.reduce((sum, s) => sum + s.len, 0);
+    assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
+    assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
+  }
+});

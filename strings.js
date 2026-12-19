@@ -58,6 +58,7 @@ const en = {
   errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
+  sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
   blurbOsm: 'Roads, the Rhine, houses and landmarks from OpenStreetMap, terrain from swisstopo. Timer starts when you move.',
   worldOsm: (roads, buildings, sources) => `World: OpenStreetMap · ${roads} roads · ${buildings} buildings · ${sources}`,
   worldHand: 'World: traced by hand (no data/world_hochrhein.json)',
@@ -267,6 +268,7 @@ const en = {
   // #1686: one board at each planned Rhine crossing -- the plan it comes from, and that the position is only approximate
   crossingBoardA: 'Rhine bridge Sisseln · planned, cantonal structure plan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · position approximate',
   crossingBoardB: 'Rhine crossing Stein–Bad Säckingen · buses, bikes and pedestrians only · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · planned, position approximate',
+  infoAdvent: 'Have a lovely Advent season',   // #2126: the Advent page of the Sisseln info boards
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -1211,6 +1213,7 @@ const de = {
   errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
+  sourcesLink: 'Quellen',
   blurbOsm: 'Strassen, Rhein, Häuser und Wahrzeichen aus OpenStreetMap, Gelände von swisstopo. Die Zeit läuft, sobald Du fährst.',
   worldOsm: (roads, buildings, sources) => `Welt: OpenStreetMap · ${roads} Strassen · ${buildings} Gebäude · ${sources}`,
   worldHand: 'Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)',
@@ -1418,6 +1421,7 @@ const de = {
   // #1686
   crossingBoardA: 'Rheinbrücke Sisseln · geplant, kantonaler Richtplan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · Lage geschätzt',
   crossingBoardB: 'Rheinquerung Stein–Bad Säckingen · nur Bus, Velo und Fussgänger · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · geplant, Lage geschätzt',
+  infoAdvent: 'Wir wünschen eine schöne Adventszeit',   // #2126
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
