@@ -37,7 +37,8 @@ permissions:           # pull-requests/issues write: the Visual-tests PR comment
 
 concurrency:
   # #1566: a dispatch on one pool does not cancel a dispatch of the same branch on the other pool
-  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}
+  # #2222: a dispatch that names tests gets its own group, so two batches do not cancel each other
+  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}${{ github.event_name == 'workflow_dispatch' && inputs.tests != '' && format('-run{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -173,6 +174,7 @@ jobs:
         id: split
         env:
           GPU: ${{ steps.runner.outputs.gpu }}
+          TESTS: ${{ inputs.tests }}
         run: |
           target=0
           if [ "$GPU" = true ]; then MAX_SHARDS=$MAX_SHARDS_GPU; target=$SHARD_TARGET_MIN; fi
@@ -181,7 +183,9 @@ jobs:
             python -m pytest --collect-only -q $(cat "$RUNNER_TEMP/selected.txt") | grep '::' > ids.txt || true
           fi
           count=$(grep -c . ids.txt || true)
-          shards=$(python tests/shard_plan.py count ids.txt --max "$MAX_SHARDS" --target-min "$target" --min-tests "$TESTS_PER_SHARD")
+          min_tests=$TESTS_PER_SHARD
+          [ -n "$TESTS" ] && min_tests=1   # #2222: named tests are few and slow, the time target decides
+          shards=$(python tests/shard_plan.py count ids.txt --max "$MAX_SHARDS" --target-min "$target" --min-tests "$min_tests")
           if [ "$shards" -gt 0 ]; then python tests/shard_plan.py split ids.txt "$shards" shards --summary "$GITHUB_STEP_SUMMARY"; fi
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "shards=$(python -c "import json, sys; print(json.dumps(list(range(int(sys.argv[1])))))" "$shards")" >> "$GITHUB_OUTPUT"
@@ -203,7 +207,8 @@ jobs:
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
     # taken by the GPU runners (Linux and Windows; a pull_request: Linux only) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
     # #1486: under host load a PR shard ran 30 min three times in a row (all tests green), so PRs get 45 min headroom
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all) && 150 || 45 }}
+    # #2222: a dispatch with named tests gets the full-run limit, its slow tests do not fit 45 min
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all || inputs.tests != '') && 150 || 45 }}
     env:
       GPU: ${{ needs.plan.outputs.gpu }}
     defaults:
