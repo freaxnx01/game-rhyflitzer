@@ -9,6 +9,7 @@ READY = "() => window.__mm && window.__mm.future && document.querySelector('#wor
 MODES_OPEN = "() => !document.querySelector('#futurebtn').disabled"
 T = 240000
 BACHEM = "async () => (await import('./future.js')).BACHEM"
+ARROW = "async () => (await import('./tourarrow.js')).TOUR_ARROW"   # #2179: the arrow's look-ahead along the road route
 
 
 def boot(p, server, query="", locale="en-US"):
@@ -25,7 +26,7 @@ def boot(p, server, query="", locale="en-US"):
 def start_cruise(page):
     """The car only drives during a run, so the collision checks need one."""
     page.wait_for_function(MODES_OPEN, timeout=T)
-    page.click("#cruisebtn")
+    page.click("#cruisebtn", timeout=T)   # the menu renders the attract tour behind it (#2071), so a click waits as long as every other step
     page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
 
 
@@ -86,7 +87,7 @@ TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
 
 def start_tour(page):
     page.wait_for_function(MODES_OPEN, timeout=T)
-    page.click("#futurebtn")
+    page.click("#futurebtn", timeout=T)
     page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
     # the first frame of the tour is what sets its target; a headless renderer draws under 1 fps, so reading
     # __mm.tour() straight after the click can still see the state from before the start
@@ -114,10 +115,11 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, "?mode=future")
         tour = page.evaluate(TOUR)
+        arrow = page.evaluate(ARROW)
         start_tour(page)
         begin = page.evaluate("""() => ({ ...window.__mm.car(), future: window.__mm.future().on, tour: window.__mm.tour(),
             line: document.querySelector('#tl .mode').textContent, pips: document.querySelector('#pips').children.length,
-            clock: getComputedStyle(document.querySelector('#tr')).display })""")
+            clock: getComputedStyle(document.querySelector('#tr')).display, dist: document.querySelector('#dist').textContent })""")
         hints = [arrive(page, tour["stations"][0], 1)]
         toast1 = page.evaluate("() => window.__mm.toast().text")
         hints.append(arrive(page, tour["stations"][1], 2))
@@ -129,16 +131,22 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         page.evaluate("([x, z]) => window.__mm.place(x + 3, z, 0)", [across["foot"]["car"]["x"], across["foot"]["car"]["z"]])
         page.keyboard.press("KeyZ")                                           # walk to the car and get in
         page.wait_for_function("() => !window.__mm.foot().on", timeout=T)
+        # getting in happens in the key handler, the arrow swings over on the tour's next frame -- under 1 fps that is later
+        page.wait_for_function("([x, z]) => { const g = window.__mm.tour().goal; return g && Math.hypot(g.x - x, g.z - z) < 1; }",
+                               arg=[tour["stations"][3]["x"], tour["stations"][3]["z"]], timeout=T)
         in_car = page.evaluate("() => window.__mm.tour()")
         hints.append(arrive(page, tour["stations"][3], 4))                   # #1752/#2112: the planned Rhine bridge Sisseln, the last stop
         toast4 = page.evaluate("() => window.__mm.toast().text")
         done = page.evaluate("() => window.__mm.tour()")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
-        result = page.evaluate("""() => ({ text: document.querySelector('#result').textContent,
-            link: document.querySelector('#result a')?.href, focus: document.activeElement.id,
-            future: window.__mm.future().on })""")
-        page.click("#tourmenubtn")
+        result = page.evaluate("""() => { const btn = document.querySelector('#tourmenubtn').getBoundingClientRect();
+            return { text: document.querySelector('#result').textContent,
+                link: document.querySelector('#result a')?.href, focus: document.activeElement.id,
+                future: window.__mm.future().on,
+                slot: getComputedStyle(document.querySelector('#result').parentElement).opacity,
+                hit: document.elementFromPoint(btn.x + btn.width / 2, btn.y + btn.height / 2)?.id }; }""")
+        page.click("#tourmenubtn", timeout=T)
         page.wait_for_function("() => document.querySelector('#result').hidden", timeout=T)
         after = page.evaluate("() => ({ future: window.__mm.future(), overlay: !document.querySelector('#overlay').hidden })")
         keys = page.evaluate("() => Object.keys(localStorage)")
@@ -147,7 +155,12 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert begin["future"] is True, begin
     assert math.hypot(begin["x"] - tour["start"]["x"], begin["z"] - tour["start"]["z"]) < 3, begin
     assert begin["tour"]["station"] == 0 and begin["tour"]["of"] == 4, begin
-    assert math.hypot(begin["tour"]["target"]["x"] - tour["stations"][0]["x"], begin["tour"]["target"]["z"] - tour["stations"][0]["z"]) < 1, begin
+    assert math.hypot(begin["tour"]["goal"]["x"] - tour["stations"][0]["x"], begin["tour"]["goal"]["z"] - tour["stations"][0]["z"]) < 1, begin   # the marker stands on station 1
+    # #2179: the arrow aims a look-ahead along the road route, not straight at the station across the fields ...
+    aim = math.hypot(begin["tour"]["target"]["x"] - begin["x"], begin["tour"]["target"]["z"] - begin["z"])
+    assert begin["tour"]["target"]["label"] == "Station 1/4" and arrow["lookM"] - 8 < aim < arrow["lookM"] + 3, (aim, begin)
+    beeline = math.hypot(tour["start"]["x"] - tour["stations"][0]["x"], tour["start"]["z"] - tour["stations"][0]["z"])
+    assert int(begin["dist"].split()[0]) > beeline + 50, (beeline, begin)   # ... and the HUD counts the road to drive, which is longer
     assert begin["line"] == "Sisslerfeld tomorrow · Hochrhein" and begin["pips"] == 4 and begin["clock"] == "none", begin
     assert "Südspange" in hints[0]["hint"], hints                            # tourHintSuedspange
     assert 8.5 < hints[0]["hintIn"] <= 10, hints                             # #2109: short text, close to the old 10 s
@@ -169,6 +182,7 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert "The buildings in this tour are imagined, not official plans." in result["text"], result
     assert "plattform-sisslerfeld.com" in result["text"] and result["link"] == "https://www.plattform-sisslerfeld.com/", result
     assert "Back to main menu" in result["text"] and result["focus"] == "tourmenubtn", result
+    assert result["slot"] == "1" and result["hit"] == "tourmenubtn", result   # #2256: the attract layout left the closing screen invisible and its button under the logo
     assert after["overlay"] is True and after["future"]["on"] is False and after["future"]["visible"] is False, after
     assert after["future"]["signsVisible"] == 4 and after["future"]["solidsOn"] == 0, after
     assert not any("future" in k.lower() for k in keys), keys                # the future state is never stored
@@ -216,10 +230,10 @@ def test_during_the_tour_ctrl_y_stays_today_and_end_tour_restores_the_present(se
         page.wait_for_function("() => window.__mm.pause().on", timeout=T)
         shown = page.evaluate("() => Object.fromEntries(['pauserestart', 'pausemenu', 'pausetutorial', 'pausetour'].map(i => [i, !document.getElementById(i).hidden]))")
         label = page.text_content("#pausetour")
-        page.click("#pausetour")
+        page.click("#pausetour", timeout=T)
         page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=T)
         after = page.evaluate("() => ({ ...window.__mm.future(), abandon: !document.querySelector('#abandon').hidden })")
-        page.click("#cruisebtn")
+        page.click("#cruisebtn", timeout=T)
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
         page.keyboard.press("Control+y")
         cruise = page.evaluate("() => window.__mm.future()")

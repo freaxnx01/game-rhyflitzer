@@ -15,6 +15,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-19 09:50` Das **Zeitreise**-Paar (**1952** und **Zukunft**) im Startmenü hängt nicht mehr tiefer als die anderen Knöpfe der ersten Reihe.
   - en: The **time travel** pair (**1952** and **Future**) in the start menu no longer hangs lower than the other buttons in the first row.
 
+- `2026-12-19 09:20` Das **Ergebnis** am Ende einer Fahrt ist wieder zu sehen und anzuklicken: seit dem neuen Startbildschirm blieb der Textkasten im Menü unsichtbar, die **Zeit**, der Rekord und das **Schlussbild der Zukunftstour** mit dem Knopf *Zurück zum Hauptmenü* lagen durchsichtig hinter dem Titel.
+  - en: The **result** at the end of a run shows and clicks again: since the new start screen the menu's text box stayed invisible, so the **time**, the record and the **future tour's closing screen** with its *Back to main menu* button sat see-through behind the title.
+
 - `2026-12-18 23:32` Auf der **Rheinbrücke** der Zukunftstour wirst du nicht mehr aufgefordert, eine **Pontonbrücke** zu bauen.
   - en: On the **Rhine bridge** of the Future tour you are no longer asked to build a **pontoon bridge**.
 
