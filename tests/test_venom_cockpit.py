@@ -15,11 +15,14 @@ from test_venom_flight import CAM_STEP, CUB_STAND, VENOM_AT, board_at, needs_wor
 PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
              " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h }; }")
 PLATE_SHOWN = "() => !document.getElementById('planeplate').hidden"   # hud() un-hides it on a real frame, which a slow renderer may owe us
+# the two classes a camera-path flight sets for a clean frame (game.js): HUD off, and the toast with it. Only the
+# screenshots want this -- the plate the assertions read is measured before it goes on.
+CLEAN_FRAME = "() => document.body.classList.add('hud-off', 'campath-play')"
 
 # the reflector glass's own top edge in NDC y: the pane is 0.24 m tall, leaning back 22 degrees, centred 0.05 m over the
-# eye line 0.62 m ahead (jetcockpit.js), so its top corner sits 0.161 m up at 0.575 m ahead -- NDC 0.47. The plate has to
+# eye line 0.77 m ahead (jetcockpit.js), so its top corner sits 0.161 m up at 0.725 m ahead -- NDC 0.37. The plate has to
 # stay over that, not merely over the reticle row cockpitNdc() reports as `sight`.
-SIGHT_GLASS_TOP = 0.47
+SIGHT_GLASS_TOP = 0.37
 
 
 def to_cockpit(page):
@@ -52,6 +55,8 @@ def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp
         cam = page.evaluate("() => window.__mm.cam()")
         page.wait_for_function(PLATE_SHOWN, timeout=120000)
         plate = page.evaluate(PLATE_NDC)
+        page.evaluate(CLEAN_FRAME)                                 # the HUD and the camera toast out of the way, as campath does
+        page.evaluate(CAM_STEP, 2)
         page.screenshot(path=str(tmp_path / "venom-cockpit-level.png"))
         plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=120, throttle=0.6, roll=30 * math.pi / 180)
         page.evaluate(CAM_STEP, 3)

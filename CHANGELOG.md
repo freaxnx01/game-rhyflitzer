@@ -46,6 +46,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 11:00` Die **Venom** hat ein **Cockpit**: in der Sitzansicht (<kbd>C</kbd>) sitzt du hinter einem dunklen **Instrumentenbrett** mit vier Rundinstrumenten — Fahrt bis 1000 km/h, Höhe, Schub und Kompass —, davor ein **Reflexvisier** mit Ring und Punkt auf dem Horizont, darüber der **Kabinendachbügel** mit der schrägen Frontscheibe, und voraus läuft die **Rumpfnase** bis zur Spitze. Die Höhenanzeige rückt dabei in das Himmelsband unter den Bügel.
+  - en: The **Venom** has a **cockpit**: in the seat view (<kbd>C</kbd>) you sit behind a dark **instrument panel** with four round dials — airspeed up to 1000 km/h, altitude, thrust and compass —, a **reflector gunsight** with its ring and dot on the horizon ahead of it, the **canopy bow** with the raked windscreen above, and the **nose** running out to its point in front. The altitude plate moves into the sky band under the bow.
+
 - `2026-12-19 18:35` Die Debug-Anzeige hat eine Zeile **Build**: Spielversion und wann sie veröffentlicht wurde, z.B. „build v0.48.2 · 2026-12-19 18:10“. So siehst Du, ob das Gerät schon den neusten Stand hat.
   - en: The debug panel has a **build** line: the game version and when it was deployed, e.g. “build v0.48.2 · 2026-12-19 18:10”, so you can tell whether a device runs the latest version.
 

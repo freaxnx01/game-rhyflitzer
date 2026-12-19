@@ -34,16 +34,18 @@ export function cockpitAt(eye) {
   const flat = (dx, dy) => [X(dx), Y(dy)];   // a probe point on the centre line, which cockpitNdc projects at z 0
   const sides = (make) => [-1, 1].map(make);
   // the canopy's own corners: the windscreen foot on the hood, the bow over the eye, the rail's rear end behind the seat
-  const foot = (s) => at(0.95, -0.19, s * 0.33), bowEnd = (s) => at(0.50, 0.20, s * 0.34), railEnd = (s) => at(-1.00, 0.20, s * 0.34);
-  const sillEnd = (s) => at(-1.00, -0.19, s * 0.33);
+  const foot = (s) => at(1.13, -0.21, s * 0.33), bowEnd = (s) => at(0.50, 0.20, s * 0.34), railEnd = (s) => at(-0.75, 0.20, s * 0.34);
+  const sillEnd = (s) => at(-0.75, -0.21, s * 0.33);
   return {
-    panel: box(0.80, 0.95, -0.62, -0.26, 0.62),          // its face at x0 looks at the pilot; the top is 0.26 under the eye line
-    glare: box(0.55, 0.95, -0.26, -0.215, 0.66),         // the glareshield over the panel
-    hood: box(0.90, 0.97, -0.215, -0.19, 0.66),          // its front edge raised into an anti-glare hood -- the windscreen's foot
+    // the panel face sits where the Cub's does, a good arm's length out: nearer the eye the four dials would slide off
+    // the bottom edge of the picture, since the camera's 62 degrees drop a given height faster the closer it is
+    panel: box(0.95, 1.12, -0.62, -0.28, 0.62),          // its face at x0 looks at the pilot; the top is 0.28 under the eye line
+    glare: box(0.70, 1.12, -0.28, -0.235, 0.66),         // the glareshield over the panel
+    hood: box(1.06, 1.13, -0.235, -0.21, 0.66),          // its front edge raised into an anti-glare hood -- the windscreen's foot
     sight: {
-      housing: box(0.56, 0.74, -0.22, -0.13, 0.16),      // the gunsight's body, kept under the horizon band
-      glass: { at: at(0.62, 0.05), h: 0.24, w: 0.22, tilt: 22 },   // the reflector, leaning back towards the pilot
-      reticle: { at: at(0.60, 0.05), r: 0.045 },         // the ring and dot it throws, right on the horizon in level flight
+      housing: box(0.71, 0.89, -0.24, -0.15, 0.16),      // the gunsight's body, kept under the horizon band
+      glass: { at: at(0.77, 0.05), h: 0.24, w: 0.22, tilt: 22 },   // the reflector, leaning back towards the pilot
+      reticle: { at: at(0.75, 0.05), r: 0.045 },         // the ring and dot it throws, right on the horizon in level flight
     },
     bow: [bowEnd(-1), bowEnd(1)],                        // the windscreen's top rail, across the cabin over the eye
     posts: sides(s => [foot(s), bowEnd(s)]),             // the raked windscreen posts
@@ -52,22 +54,22 @@ export function cockpitAt(eye) {
     arch: [railEnd(-1), railEnd(1)],                     // the canopy's rear arch
     screen: [foot(-1), bowEnd(-1), bowEnd(1), foot(1)],  // the one raked flat windscreen pane
     quarters: sides(s => [bowEnd(s), railEnd(s), sillEnd(s), foot(s)]),   // the side quarter lights
-    walls: sides(s => side(-1.00, 0.95, -0.42, -0.19, s * 0.30, s * 0.34)),   // the cockpit wall under each sill
-    consoles: sides(s => side(-0.30, 0.80, -0.62, -0.42, s * 0.22, s * 0.34)),
+    walls: sides(s => side(-0.75, 1.12, -0.44, -0.21, s * 0.30, s * 0.34)),   // the cockpit wall under each sill
+    consoles: sides(s => side(-0.30, 0.95, -0.62, -0.44, s * 0.22, s * 0.34)),
     seat: box(-0.52, -0.36, -0.72, 0.02, 0.44),
     headrest: box(-0.50, -0.34, 0.02, 0.22, 0.26),
-    floor: box(-0.60, 0.95, -0.95, -0.88, 0.66),
+    floor: box(-0.60, 1.12, -0.95, -0.88, 0.66),
     // the pod's top deck in place of the hidden airframe, from the glareshield out to the nose: low and narrow, the same
     // licence the Cub's cowl takes (cubshape.js), so the nose ends just under the horizon instead of far below it
-    noseDeck: { x0: X(0.95), x1: X(2.75), y0: Y(-0.70), top: [Y(-0.26), Y(-0.36)], w: [0.66, 0.22] },
+    noseDeck: { x0: X(1.12), x1: X(2.75), y0: Y(-0.70), top: [Y(-0.28), Y(-0.36)], w: [0.66, 0.22] },
     // one wing top per side, its outboard end carried back by the real wing's sweep (venom.js: the leading edge goes
     // back 1.5 m over the 5.85 m half span, so 0.68 m over these 2.65 m), so a look sideways sees a wing
     wingTops: sides(s => ({ ...side(-3.00, -0.50, -0.80, -0.74, s * 0.35, s * 3.00), sweep: 0.68 })),
-    gauges: DIALS.map(([k, z]) => ({ k, x: X(0.80), y: Y(-0.40), z: eye.z + z, r: DIAL_R })),
+    gauges: DIALS.map(([k, z]) => ({ k, x: X(0.95), y: Y(-0.42), z: eye.z + z, r: DIAL_R })),
     barR: 0.025,
     // what __mm.cockpitNdc() projects (game.js), as [x, y] on the centre line of the jet's frame: the panel's top edge,
     // the bow, the gunsight's reflector and the far end of the nose deck
-    probe: { panelTop: flat(0.80, -0.26), topRail: flat(0.50, 0.20), sight: flat(0.62, 0.05), noseEnd: flat(2.75, -0.36) },
+    probe: { panelTop: flat(0.95, -0.28), topRail: flat(0.50, 0.20), sight: flat(0.77, 0.05), noseEnd: flat(2.75, -0.36) },
   };
 }
 
