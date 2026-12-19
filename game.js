@@ -2369,7 +2369,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (ROAD_BAKED) console.info(`roads: baked (marks ${ROAD_BAKED.marks.length}, discs ${ROAD_BAKED.discs.length})`);
   else console.warn(`roads: built live: ${ROAD_BAKE_REASON}`);
   let roadMarkRuns = 0, roadMarkVerts = 0, roadDiscLive = 0;
-  const roadMarkSample = [], roadDiscSample = [];
+  const roadMarkSample = [], roadDiscSample = [], roadMarkMeshes = [];
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
     const mats = {}, geos = {}, geosModern = {};
     // #2240: RB.markingRuns does not run on the baked path -- stripData (hochrhein-roadbuild.js) expands each record straight into geometry
@@ -2379,8 +2379,9 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     for (const { key, spec } of keys) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
     roadMarkRuns = runs.length;
     runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(data.pos.slice(0, 18)); });
-    for (const key in geos) if (geos[key].length) marks.add(new THREE.Mesh(mergeGeometries(geos[key], false), mats[key]));
-    for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(new THREE.Mesh(mergeGeometries(geosModern[key], false), mats[key])); }   // #530: a modern road's markings belong to the time layer
+    const markMesh = (list, key) => { const m = new THREE.Mesh(mergeGeometries(list, false), mats[key]); roadMarkMeshes.push(m); return m; };
+    for (const key in geos) if (geos[key].length) marks.add(markMesh(geos[key], key));
+    for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(markMesh(geosModern[key], key)); }   // #530: a modern road's markings belong to the time layer
   }
   if (!L) for (const r of ROADS) for (const p of r.pts) disc(p[0], p[1], r.w / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff'));
   // #1044: no end cap or junction disc where a bank road meets a road deck over a road cut: its hw + 0.3 radius reaches back under the deck,
@@ -2402,6 +2403,8 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   });
   window.__mm.roadBake = () => ({ source: ROAD_BAKED ? 'baked' : 'live', reason: ROAD_BAKE_REASON, key: ROAD_BAKED ? ROAD_BAKED.header.key : null,
     marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscs.length, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
+  // #2240: every marking vertex (the merged meshes in build order) as base64 float32 xyz, for the baked-vs-live test
+  window.__mm.roadMarkPositions = () => { const parts = roadMarkMeshes.map((m) => { const a = m.geometry.attributes.position.array; return new Uint8Array(a.buffer, a.byteOffset, a.byteLength); }); let s = ''; for (const u of parts) for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
   if (!L) for (let a = 0; a < ROADS.length; a++) for (let b = a + 1; b < ROADS.length; b++) if (!(L && (ROADS[a].bridge || ROADS[b].bridge))) for (let i = 0; i < ROADS[a].pts.length - 1; i++) for (let j = 0; j < ROADS[b].pts.length - 1; j++) { const [x1, y1] = ROADS[a].pts[i], [x2, y2] = ROADS[a].pts[i + 1], [x3, y3] = ROADS[b].pts[j], [x4, y4] = ROADS[b].pts[j + 1]; const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-6) continue; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den, u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den; if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) disc(x1 + t * (x2 - x1), y1 + t * (y2 - y1), Math.max(ROADS[a].w, ROADS[b].w) / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff')); }
   await loadStage('bridges');
   // bridges: the stone hero model on one straight span (deck, parapets, piers) -- the hand layout's Fridolinsbrücke and the OSM one while
