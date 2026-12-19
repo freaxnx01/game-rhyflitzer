@@ -8,6 +8,7 @@
 - Gebäude- und Wohnungsregister (GWR) © BFS, Open Data (freie Nutzung, Quellenangabe Pflicht) (https://public.madd.bfs.admin.ch/ag.zip)
 - Fahrplandaten (GTFS) © opentransportdata.swiss (https://opentransportdata.swiss), Nutzungsbedingungen https://opentransportdata.swiss/en/terms-of-use/, Quellenangabe Pflicht
 - Copernicus DEM GLO-30 (https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), free licence: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+- Weather data by Open-Meteo.com (https://open-meteo.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): the Schupfart windsock's live wind reading, fetched straight from the browser every 10 minutes while the plane is in the world, so the player's own IP reaches Open-Meteo
 - Helicopter handling, banking, chase camera and rotor-load sound adapted from slop-newyork (https://github.com/mrdoob/slop-newyork) © 2026 Mr.doob, MIT licence (https://github.com/mrdoob/slop-newyork/blob/main/LICENSE): code only, no assets; adapted code is marked in heli.js, sound.js and index.html
 - Music (#735), files and licences in `assets/music/`:
   - „Cool Rider" by Emmraan, https://pixabay.com/music/rock-cool-rider-243777/, Pixabay Content License
