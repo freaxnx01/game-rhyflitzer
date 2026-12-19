@@ -220,6 +220,11 @@ test('loadLine: seconds with one decimal, a dash while the world is still loadin
   assert.equal(loadLine(980), 'load 1.0 s');
   assert.equal(loadLine(null), 'load –');
 });
+test('loadLine: the four slowest stages follow the total, slowest first, in seconds', () => {
+  const stages = { start: 2100, map: 400, terrain: 3800, ground: 9120, markings: 1600, paint: 31040 };
+  assert.equal(loadLine(70200, stages), 'load 70.2 s · paint 31.0 · ground 9.1 · terrain 3.8 · start 2.1');
+  assert.equal(loadLine(980, {}), 'load 1.0 s');
+});
 test('glRendererName: unmasked name first, then RENDERER, null when nothing usable', () => {
   const ext = { UNMASKED_RENDERER_WEBGL: 0x9246 };
   const gl = (extension, values) => ({ RENDERER: 0x1F01, getExtension: n => n === 'WEBGL_debug_renderer_info' ? extension : null, getParameter: p => values[p] });
