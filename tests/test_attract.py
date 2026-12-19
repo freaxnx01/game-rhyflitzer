@@ -115,6 +115,25 @@ def test_both_planes_fly_the_rhine_scene(server):
     assert errors == []
 
 
+def test_train_scene_hides_the_parked_loco(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "train")
+        during = page.evaluate("() => window.__mm.attract()")
+        go(page, "postauto-thanks")
+        after_scene = page.evaluate("() => window.__mm.attract()")
+        go(page, "train")
+        page.click("#cruisebtn")                  # the tour stops mid-scene
+        page.wait_for_timeout(500)
+        after_stop = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert during["locoShown"] is False, "the parked loco is out of the train shot"
+    assert after_scene["locoShown"] is True, "and back once another scene plays"
+    assert after_stop["locoShown"] is True, "and back when the tour stops mid-scene"
+    assert errors == []
+
+
 def test_missing_gltf_skips_scene(server):
     with sync_playwright() as p:
         b, page, errors, logs = boot(p, server)
