@@ -263,7 +263,7 @@ def test_jet_dial_plume_and_chase_distance(server):
 
     assert abs(chase_d - 22.75) < 0.6, chase_d
 
-    assert plume == {"glow": True, "len": 5}, plume
+    assert plume == {"glow": True, "len": 2.6}, plume   # #2145: the outer cone is now 2.6 m so its tip ends ahead of the tailplane
     assert off["flame"] is False and off["plume"]["glow"] is False, off
 
     assert out_hud["labels"] == road_labels, out_hud["labels"]

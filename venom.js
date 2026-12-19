@@ -16,6 +16,7 @@ export const VENOM = {
   fin: { x: -4.2, chord: 1.1, y0: 2.6, y1: 3.4, t: 0.08, flash: 0.5 },
   tailplane: { x: -4.3, chord: 0.95, span: 3.7, y: 3.05, t: 0.08 },
   fence: { z: 3.6, len: 1.2, h: 0.12 }, stubs: { z: [3.0, 4.2], size: [0.35, 0.2, 0.12] }, roundel: { z: 4.0, size: 1.1 },
+  flame: { outer: { len: 2.6 }, core: { len: 1.5 } },   // #2145: nitro cones short enough to end ahead of the tailplane even at the top of the flicker (scale.y 1.2)
   gear: { wheelY: 1.45, nose: { x: 3.5, r: 0.22 }, main: { x: -0.2, z: 1.7, r: 0.3 } },
   mount: { r0: 0.16, r1: 0.1, noseFoot: 2.9, funnel: { r: 0.45, h: 0.4 }, pile: { r: 0.9, h: 0.35 }, sink: 0.3 },
   plaque: { x: 6.4, post: 0.9, w: 0.6, h: 0.42, tilt: 35 },
