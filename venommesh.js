@@ -80,7 +80,7 @@ function airframe(cfg) {
   add(wing, C.body);
   for (const side of [-1, 1]) {
     const F = cfg.fence, zf = side * F.z;
-    add(box(F.len, F.h, 0.04, leadingAt(zf, cfg) - F.len / 2, W.y + W.t / 2 + F.h / 2, zf), C.yellow);
+    add(box(F.len, F.h, 0.04, leadingAt(zf, cfg) - F.len / 2, W.y + W.t / 2 + F.h / 2, zf), C.body);
     for (const z of cfg.stubs.z) { const [sw, sh, sd] = cfg.stubs.size, zs = side * z; add(box(sw, sh, sd, leadingAt(zs, cfg) - 0.6, W.y - W.t / 2 - sh / 2, zs), C.yellow); }
   }
 
@@ -280,12 +280,12 @@ export function buildVenom(cfg = VENOM) {
   return group;
 }
 
-// #1946 / #2015: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft, plus a glow sprite
+// #1946 / #2015 / #2145: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft, plus a glow sprite
 // for the chase/near/drone views where the cones are seen end-on. The cone's axis is y, so a quarter turn about z
-// points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length. The plume runs
-// past the booms' end (x -4.5) and the tailplane (x -4.3) so it shows from the side and the drone; from astern it is
-// end-on, which is what the glow is for.
-const FLAME = { outer: { r: 0.40, len: 5.0, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.22, len: 2.8, colour: 0x6ab8ff, opacity: 0.95 } };
+// points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length. The plume ends ahead
+// of the tailplane (x -4.3) even at the top of the flicker (scale.y 1.2), so it no longer seems to strike the tail; from
+// astern it is end-on, which is what the glow is for.
+const FLAME = { outer: { r: 0.40, len: VENOM.flame.outer.len, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.22, len: VENOM.flame.core.len, colour: 0x6ab8ff, opacity: 0.95 } };
 const GLOW = { size: 2.2, aft: 0.4 };
 
 // a 64x64 radial gradient, built once -- the twin is built once per page, so there is nothing to cache per instance

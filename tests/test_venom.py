@@ -84,3 +84,46 @@ def test_venom_lettering_sits_on_the_tail_booms(server):
     assert len(d) >= 90, len(d)   # two shells of 9 x 5 vertices, non-indexed
     assert all(0.005 <= e <= 0.02 for e in d), (min(d), max(d))
     assert not errors, errors
+
+
+@needs_world
+def test_venom_fences_are_airframe_grey_and_stubs_yellow(server):
+    """#2145: the upper-wing fences are in the airframe colour; the under-wing pylon stubs stay yellow."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        d = page.evaluate("""async () => {
+          const m = await import('/venommesh.js'), v = await import('/venom.js'), THREE = await import('three');
+          const geo = m.buildVenom(v.VENOM).children[0].geometry, pos = geo.attributes.position, col = geo.attributes.color, out = {fence: [], stub: []};
+          const grey = new THREE.Color(v.VENOM.colours.body), yellow = new THREE.Color(v.VENOM.colours.yellow);
+          const W = v.VENOM.wing, F = v.VENOM.fence, zs = v.VENOM.stubs.z;
+          for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), az = Math.abs(pos.getZ(i));
+            const c = [col.getX(i), col.getY(i), col.getZ(i)];
+            if (Math.abs(az - F.z) < 0.1 && y > W.y + W.t / 2 + 0.02) out.fence.push(c);
+            if ((Math.abs(az - zs[0]) < 0.1 || Math.abs(az - zs[1]) < 0.1) && y < W.y - W.t / 2) out.stub.push(c);
+          }
+          return {fence: out.fence, stub: out.stub, grey: [grey.r, grey.g, grey.b], yellow: [yellow.r, yellow.g, yellow.b]};
+        }""")
+        b.close()
+    assert len(d["fence"]) >= 8, d["fence"]
+    for c in d["fence"]:
+        assert all(abs(c[k] - d["grey"][k]) < 1e-3 for k in range(3)), (c, d["grey"])
+    assert len(d["stub"]) >= 8, d["stub"]
+    for c in d["stub"]:
+        assert all(abs(c[k] - d["yellow"][k]) < 1e-3 for k in range(3)), (c, d["yellow"])
+    assert not errors, errors
+
+
+@needs_world
+def test_venom_flame_tip_ends_before_the_tailplane(server):
+    """#2145: the outer flame's aft tip, even at the top of the flicker (scale.y 1.2), lies forward of x -4.0 in the jet frame."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        d = page.evaluate("""async () => {
+          const m = await import('/venommesh.js'), v = await import('/venom.js');
+          const g = m.buildVenomJet(v.VENOM), outer = g.getObjectByName('jetflame-outer'), glow = g.getObjectByName('jetflame-glow');
+          return {height: outer.geometry.parameters.height, x: outer.parent.position.x, glow: !!glow};
+        }""")
+        b.close()
+    assert d["glow"], d
+    assert d["x"] - d["height"] * 1.2 > -4.0, d
+    assert not errors, errors
