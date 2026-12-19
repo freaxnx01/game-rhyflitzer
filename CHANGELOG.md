@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Fixed
 
+- `2026-12-19 09:50` Das **Zeitreise**-Paar (**1952** und **Zukunft**) im Startmenü hängt nicht mehr tiefer als die anderen Knöpfe der ersten Reihe.
+  - en: The **time travel** pair (**1952** and **Future**) in the start menu no longer hangs lower than the other buttons in the first row.
+
 - `2026-12-18 23:32` Auf der **Rheinbrücke** der Zukunftstour wirst du nicht mehr aufgefordert, eine **Pontonbrücke** zu bauen.
   - en: On the **Rhine bridge** of the Future tour you are no longer asked to build a **pontoon bridge**.
 

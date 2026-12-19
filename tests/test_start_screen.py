@@ -227,6 +227,26 @@ def test_youtube_link_sits_in_the_bar_without_making_the_phone_bar_taller(server
 
 
 @pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+def test_timegroup_pair_shares_the_first_rows_baseline(server, locale):
+    """#2261: the ZEITREISE/Time travel label above #timegroup used to grow the pair taller than the other first-row
+    buttons, so the row's shared cross size grew with it and 1952/Future hung ~20px below HERUMFAHREN and friends.
+    The label now floats above instead, so 1952 and Future's bottom edge matches the row's other buttons."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=(1920, 1080), locale=locale)
+        got = page.evaluate("""() => {
+            const cruise = document.getElementById('cruisebtn').getBoundingClientRect().bottom;
+            const pair = [...document.querySelectorAll('#timegroup .btn')].map(el => el.getBoundingClientRect().bottom);
+            const lbl = document.getElementById('timelbl').getBoundingClientRect();
+            const era = document.getElementById('erabtn').getBoundingClientRect();
+            return { cruise, pair, lblBottom: lbl.bottom, eraTop: era.top };
+        }""")
+        b.close()
+    assert all(abs(bottom - got["cruise"]) < 1 for bottom in got["pair"]), got
+    assert got["lblBottom"] <= got["eraTop"], got   # the label sits above the pair, not pushing it down
+    assert errors == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
 @pytest.mark.parametrize("viewport", [(1280, 720), (390, 844)])
 def test_hover_text_slot_keeps_its_height(server, locale, viewport):
     """#2070: the hover/focus text above the bar used to switch height per button, so the bar jumped up and down as you
