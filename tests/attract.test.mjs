@@ -1,7 +1,7 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep, rollAt } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, snapToGround } from '../attract.js';
 
 const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
@@ -202,6 +202,39 @@ test('rollAt_BetweenKeys_EasesAndHitsTheMiddle', () => {
 test('rollAt_SignChange_PassesThroughZero', () => {
   const keys = [[0, 40], [1, -40]];
   assert.ok(Math.abs(rollAt(keys, 0.5)) < 1e-9);
+});
+
+// ---------- the tour cars stand on the road (#2251) ----------
+
+test('ATTRACT_ON_ROAD_ExactlyTheFourCarKinds', () => {
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['car', 'duck', 'postauto', 'sportscar']);
+});
+
+test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
+  const p = snapToGround({ x: 5, y: 13, z: 7, yaw: 0, pitch: 0.3 }, () => 10.8);
+  assert.equal(p.y, 10.8);
+  assert.equal(p.pitch, 0);
+  assert.deepEqual([p.x, p.z, p.yaw], [5, 7, 0]);   // the authored place and heading are untouched
+});
+
+test('snapToGround_RisingAlongHeading_NoseUpByTheBodyRule', () => {
+  // 0.1 m rise per metre along +x, heading east (yaw 0)
+  const p = snapToGround({ x: 0, y: 5, z: 0, yaw: 0, pitch: 0 }, (x) => 10 + 0.1 * x);
+  assert.ok(Math.abs(p.y - 10) < 1e-9);
+  assert.ok(Math.abs(p.pitch - Math.atan(0.1) * 0.8) < 1e-9);
+});
+
+test('snapToGround_KerbStepOverOneMetreAhead_IgnoredLikeThePlayerCar', () => {
+  const p = snapToGround({ x: 0, y: 5, z: 0, yaw: 0, pitch: 0 }, (x) => (x > 1 ? 14 : 10));
+  assert.equal(p.y, 10);
+  assert.equal(p.pitch, 0);
+});
+
+test('snapToGround_PassesTheAuthoredYAsTheDeckHintAndTheSnappedYForTheNeighbours', () => {
+  const hints = [];
+  snapToGround({ x: 0, y: 11.8, z: 0, yaw: 0, pitch: 0 }, (x, z, y) => { hints.push(y); return 11; });
+  assert.equal(hints[0], 11.8);
+  assert.deepEqual(hints.slice(1), [11, 11]);
 });
 
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
