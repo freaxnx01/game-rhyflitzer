@@ -26,8 +26,16 @@ At (x -876.5, z 1118), on the Rütistrasse (w31970306, t 47 of 49 m):
 
 Checked in Node without a browser (`loadHochrheinNode({ fitN: 4 })`, 13 s): terrain at z 1108..1124 along the Rütistrasse goes from 13.87 (1118) to 16.02, and the whole run matches the 2ad0e6f3 floors (15.62 flat, 15.70 / 15.78 / 15.86 / 16.02 / 16.18 at 1114/1115/1116/1118/1120, 15.91 at 1122).
 
+## Second cause (measured on PR#2292, 2026-12-19)
+With the `onRamp` bound the limit test is still red: max 17.2458 at z 1071 (steps 0.59). The same c512aa6f change reaches the Rütistrasse a second way: `matchTwinDecks` also ramps the through A3 carriageway w137276560 (`TWIN_MATCHED`: deck 51687867 end 0, 21.39 -> 21.70), whose ramp reaches z 1073-1086 of the Rütistrasse (d 8.8-18.5, `outer` 19.5). Those points lie inside the walled arm of the road cut under the A3 deck (`inWalledArm` true along z 1068-1090) and no ramped road carries them (`own` empty), so `fitCutRoads` took the branch `if (!own.length || inWalledArm(x, z)) return roadFitAt(c, ...)` with `c = all`: the Rütistrasse's own fit digs the terrain to 15.00 / 14.17 at z 1073 / 1075 (mesh 17.17, fit -3.00), 1.4 m under the cut floor, and `ribbonLift` spikes the ribbon to 17.25 at the cliff (z 1071-1072). Pre-#1328 (`c` = `CUT_FIT_ROADS` only) the fit there was 0.
+
+Fix: in a walled arm without a ramped carriageway, `fitCutRoads` takes only `CUT_FIT_ROADS` (what it took before a ramp could reach the point), not every fitted road. Measured (Node, fitN 4, every 32 m cell at three points, 882,672 samples): one sample changes against PR#2292 head, by 0.005 m; the Rütistrasse profile z 1060-1140 peaks at 16.49 (browser: 16.55, limit test passes); `test_rutistrasse_portal` and `tests/test_kaistenberg_decks.py` (steps at most 0.059) stay green; the Blumenrainweg and Zürcherstrasse cells do not move.
+
+Rejected, measured: dropping `RAMPED.set` from `matchTwinDecks` cures the Rütistrasse (peak 16.49, `test_deck_seats_stay` passes at (21.507, 21.170), (21.168, 21.493)) but breaks #1328: `test_kaistenberg_decks.py` fails (step 1.888 m at across0) and 26 samples move (Zürcherstrasse up to 4.9 m, Kaistenberg up to 4.7 m). Restricting the "all roads take part" branch to lifted decks' ramps fails the same way (26 samples). `test_deck_seats_stay` (red on main too, (21.798, 21.884), (21.884, 21.802); PR#2292 head and this fix (21.572, 21.422), (21.421, 21.566) against (21.5, 21.21), (21.1, 21.49)) stays red: it is #1328's seat match raising the Rütistrasse pair, a separate issue, not edited here.
+
 ## Acceptance
 - The failing test is green, limit 17.0 unchanged.
 - A Node test pins `fitCutRoads` = 0 and terrain 15.5-16.5 at (-876.5, 1118).
 - The committed bakes match the live build again.
-- Other A3 deck tests stay green: `test_deck_seats_stay`, `test_rutistrasse_portal`, `test_kaistenberg_decks.py`.
+- Other A3 deck tests stay green: `test_rutistrasse_portal`, `test_kaistenberg_decks.py`. `test_deck_seats_stay` is red on main already and stays out of scope (see above).
+- The world fingerprint is re-recorded (the terrain moved).
