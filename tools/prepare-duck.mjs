@@ -51,21 +51,22 @@ const LAMP_HEAD_NODES = /^\*1_Glass Basic Grey/;
 // a part turns with a tyre when its centre is near the tyre's axis and inside the tyre, and it does not reach past the rim
 const WHEEL_REACH = { axial: 0.20, radial: 0.30, span: 0.40 };
 // colours are linear factors; nothing fully metallic, so the car still reads where the style has no sky map
+// the SketchUp panels are single faces, many facing inward: single-sided they vanish (#2130)
 const ROLES = {
-  Body: { base: [1, 1, 1, 1], metal: 0, rough: 0.35, extras: { paint: true } },   // white: the game colours it (charcoal by default)
-  Canvas: { base: [0.42, 0.41, 0.37, 1], metal: 0, rough: 0.95 },                 // the roll-back cloth roof
-  Steel: { base: [0.35, 0.35, 0.36, 1], metal: 0.5, rough: 0.35 },                // the ribbed bumpers, the grille, the chassis
-  Chrome: { base: [0.55, 0.55, 0.56, 1], metal: 0.5, rough: 0.3 },
-  Trim: { base: [0.03, 0.03, 0.032, 1], metal: 0, rough: 0.6 },
-  Black: { base: [0.012, 0.012, 0.012, 1], metal: 0, rough: 0.8 },
-  Interior: { base: [0.03, 0.03, 0.03, 1], metal: 0, rough: 0.85 },
-  Seat: { base: [0.28, 0.2, 0.14, 1], metal: 0, rough: 0.9 },
-  Rubber: { base: [0.02, 0.02, 0.02, 1], metal: 0, rough: 0.9 },
-  Amber: { base: [0.6, 0.22, 0.02, 1], metal: 0, rough: 0.2 },                    // the indicator glass
+  Body: { base: [1, 1, 1, 1], metal: 0, rough: 0.35, doubleSided: true, extras: { paint: true } },   // white: the game colours it (charcoal by default)
+  Canvas: { base: [0.42, 0.41, 0.37, 1], metal: 0, rough: 0.95, doubleSided: true },                 // the roll-back cloth roof
+  Steel: { base: [0.35, 0.35, 0.36, 1], metal: 0.5, rough: 0.35, doubleSided: true },                // the ribbed bumpers, the grille, the chassis
+  Chrome: { base: [0.55, 0.55, 0.56, 1], metal: 0.5, rough: 0.3, doubleSided: true },
+  Trim: { base: [0.03, 0.03, 0.032, 1], metal: 0, rough: 0.6, doubleSided: true },
+  Black: { base: [0.012, 0.012, 0.012, 1], metal: 0, rough: 0.8, doubleSided: true },
+  Interior: { base: [0.03, 0.03, 0.03, 1], metal: 0, rough: 0.85, doubleSided: true },
+  Seat: { base: [0.28, 0.2, 0.14, 1], metal: 0, rough: 0.9, doubleSided: true },
+  Rubber: { base: [0.02, 0.02, 0.02, 1], metal: 0, rough: 0.9, doubleSided: true },
+  Amber: { base: [0.6, 0.22, 0.02, 1], metal: 0, rough: 0.2, doubleSided: true },                    // the indicator glass
   Glass: { base: [0.05, 0.07, 0.09, 0.2], metal: 0, rough: 0.05, alpha: true, doubleSided: true, extras: { glass: true } },
   // the compact's lamp colours (carMats.lampHead / lampTail) as linear factors, as in prepare-hatchback.mjs
-  LampHead: { base: [0.807, 0.807, 0.807, 1], metal: 0, rough: 0.12, emissive: [1, 0.922, 0.631], extras: { lamp: 'head' } },
-  LampTail: { base: [0.352, 0.009, 0.005, 1], metal: 0, rough: 0.15, emissive: [0.745, 0.032, 0.026], extras: { lamp: 'tail' } },
+  LampHead: { base: [0.807, 0.807, 0.807, 1], metal: 0, rough: 0.12, doubleSided: true, emissive: [1, 0.922, 0.631], extras: { lamp: 'head' } },
+  LampTail: { base: [0.352, 0.009, 0.005, 1], metal: 0, rough: 0.15, doubleSided: true, emissive: [0.745, 0.032, 0.026], extras: { lamp: 'tail' } },
 };
 
 const [, , input, output] = process.argv;

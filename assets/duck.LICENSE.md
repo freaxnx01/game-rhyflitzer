@@ -17,5 +17,5 @@ the original work's title as the licence requires.
 - The single wing mirror on the left door removed: it had no twin and reached 13 cm past the body side.
 - The two cameras (`Active Camera`, `sketchup camera`) removed.
 - Simplified from 207,307 to 30,747 triangles with meshoptimizer; the wheels keep a larger share so they stay round. Normals rebuilt, smooth below a 40° crease angle.
-- The five tiling textures and the twenty-four SketchUp materials replaced by thirteen plain role materials of similar colours; the body is one white paint material the game colours (charcoal by default), the head and tail lamps and the glass got game roles.
+- The five tiling textures and the twenty-four SketchUp materials replaced by thirteen plain role materials of similar colours; the body is one white paint material the game colours (charcoal by default), the head and tail lamps and the glass got game roles. All materials are double-sided, as in the original, because its panels are single faces.
 - Compressed with `EXT_meshopt_compression`.
