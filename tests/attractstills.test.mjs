@@ -24,6 +24,11 @@ test('stillsShown_Hochrhein_TrueAndFalseForEveryOtherWorld', () => {
   assert.equal(stillsShown(undefined), false);
 });
 
+test('stillsShown_LightProfile_FalseSoWeakDevicesBuildWithoutStillsOrTour', () => {
+  assert.equal(stillsShown('hochrhein', 'light'), false);
+  assert.equal(stillsShown('hochrhein', 'full'), true);
+});
+
 test('stillAt_Start_FirstStillFullyOpaque', () => {
   assert.deepEqual(stillAt(0, 6), { index: 0, next: 1, fade: 0 });
 });

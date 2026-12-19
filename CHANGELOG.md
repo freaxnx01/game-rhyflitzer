@@ -58,6 +58,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-19 13:49` Mit der Grafik **leicht** (schwache Geräte) zeigt das Laden nur den Ladebalken, ohne **Bilder aus dem Spiel**, und hinter dem Menü steht ein ruhiges Bild statt der **Rundfahrt**: Das spart Speicher und Rechenzeit.
+  - en: With **light** graphics (weak devices) loading shows only the progress bar, without the **pictures from the game**, and the menu sits on a still frame instead of the **tour**: this saves memory and computing time.
+
 - `2026-12-19 09:01` Das **Sissler Wappen** auf den Infostelen am Dorfeingang ist jetzt **originalgetreu** gezeichnet: grüner Schild, der weisse Rhein mit der einmündenden Sissle und oben links das dreizackige **Fischspeereisen**.
   - en: The **Sisseln coat of arms** on the info steles at the village entrance is now drawn **true to the original**: a green shield, the white Rhine with the Sissle flowing into it and the three-pronged **fish spear head** in the upper left.
 

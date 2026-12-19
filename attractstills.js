@@ -17,8 +17,10 @@ export const ATTRACT_STILLS = [
   { src: 'assets/attract/cablecar-future.webp', from: { x: 0, y: -2, scale: 1.18 }, to: { x: 1, y: 1, scale: 1.06 } },
 ];
 
-// The stills are Hochrhein pictures, so they show only while the Hochrhein world is the one being built.
-export const stillsShown = (regionId) => regionId === 'hochrhein';
+// The stills are Hochrhein pictures, so they show only while the Hochrhein world is the one being built. The light
+// profile (weak devices) skips them and the tour behind the menu: a 3 GB tablet loads with its heap nearly full, and the
+// tour ran there at 8 fps (#2200).
+export const stillsShown = (regionId, profile) => regionId === 'hochrhein' && profile !== 'light';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
