@@ -104,6 +104,41 @@ def test_postauto_scene_shows_thanks(server):
     assert errors == []
 
 
+CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952"]
+SISSELN_DECK = (1287.5, 1326.9)                  # x of the two abutments of the Sisseln bridge (road 52453787)
+ON_ROAD = """() => {
+  const out = [];
+  for (let t = 0; t <= 7.0001; t += 0.5) {       // the shortest of the car scenes; attractDraw clamps to the track anyway
+    const s = window.__mm.attractDraw(t);
+    const [x, y, z] = s.pos;
+    out.push({ t, x, y, z, pitch: s.rot[2], ground: window.__mm.ground(x, z, y), terrain: window.__mm.terrainAt(x, z) });
+  }
+  return out;
+}"""
+
+
+def test_car_scenes_stand_on_the_road(server):
+    """#2251: a tour car stands on whatever the player's car would stand on there -- the Sisseln bridge deck included,
+    not the river bed under it. The full world, as the roads and the deck only exist there."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        samples = {}
+        for scene in CAR_SCENES:
+            go(page, scene)
+            samples[scene] = page.evaluate(ON_ROAD)
+        b.close()
+    for scene, taken in samples.items():
+        assert len(taken) >= 14, f"{scene}: only {len(taken)} samples"
+        worst = max(taken, key=lambda s: abs(s["y"] - s["ground"]))
+        assert abs(worst["y"] - worst["ground"]) < 0.05, f"{scene} floats at {worst['t']} s: {worst}"
+    deck = [s for s in samples["sisseln-car"] if SISSELN_DECK[0] < s["x"] < SISSELN_DECK[1]]
+    assert len(deck) >= 2, f"the Sisseln shot crosses the bridge: {[s['x'] for s in samples['sisseln-car']]}"
+    lowest = min(s["y"] - s["terrain"] for s in deck)
+    assert lowest > 2, f"over the bridge the car stands on the deck, not in the river: {lowest:.2f} m over the bed"
+    assert errors == []
+
+
 def test_cub_flies_the_rhine_scene_alone(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server)
