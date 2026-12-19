@@ -206,7 +206,7 @@ test('rollAt_SignChange_PassesThroughZero', () => {
 
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
-import { parseCamPath, buildTrack } from '../campath.js';
+import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
@@ -248,7 +248,7 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
 });
 
 test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
-  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40 };
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120 };
   for (const scene of ATTRACT_SCENES) {
     const raw = TRACKS.scenes[scene.id].vehicle;
     if (!raw) continue;
@@ -256,4 +256,46 @@ test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
     assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
     assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
   }
+});
+
+const VENOM = () => TRACKS.scenes['venom-action'];
+
+test('attractTracks_VenomAction_SideCameraThatAimsAtTheVehicle', () => {
+  const entry = VENOM();
+  assert.ok(!entry.camera.follow, 'a follow camera keeps the jet at one height in the picture');
+  assert.equal(entry.camera.aim, 'vehicle');
+  assert.ok(parseCamPath(entry.camera).path, 'the camera is a campath');
+});
+
+test('attractTracks_VenomAction_PitchRunsThroughAFullLoopWithoutAJump', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  let previous = sampleTrack(track, 0).pitch, top = previous, lowest = Infinity;
+  for (let t = 0.05; t <= track.duration + 1e-9; t += 0.05) {
+    const at = sampleTrack(track, Math.min(t, track.duration));
+    assert.ok(Math.abs(at.pitch - previous) < 20 * Math.PI / 180, `pitch jumps at ${t.toFixed(2)} s`);   // no wrap-around
+    previous = at.pitch; top = Math.max(top, at.pitch);
+    if (t > 1.8 && t < 4.8) lowest = Math.min(lowest, at.y);
+  }
+  assert.ok(top >= 2 * Math.PI - 0.1, `the loop turns the nose through ${(top * 180 / Math.PI).toFixed(0)} degrees only`);
+  assert.ok(lowest >= 60, `the loop dips to y ${lowest.toFixed(1)}`);
+});
+
+test('attractTracks_VenomAction_LoopPeaksWellAboveTheApproach', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  const ys = Array.from({ length: 161 }, (_, i) => sampleTrack(track, i * 0.05).y);
+  assert.ok(Math.max(...ys) - ys[0] >= 80);
+});
+
+test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
+  const keys = VENOM().roll, scene = ATTRACT_SCENES.find((s) => s.id === 'venom-action');
+  const fade = ATTRACT_TIMING.fadeOut ?? 0.6;   // #2249 adds fadeOut; 0.6 s is its value
+  assert.ok(keys.length >= 4, 'the wings rock more than once');
+  assert.ok(keys[keys.length - 1][0] <= scene.seconds - fade, 'the last roll key is inside the fade-out');
+  assert.equal(rollAt(keys, scene.seconds - fade), 0, 'the wings are level again when the fade starts');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 30, 'the rocking is big enough to see from the side');
+  assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
+});
+
+test('attractTracks_PlanesRhine_FliesOnlyTheCub', () => {
+  assert.equal(TRACKS.scenes['planes-rhine'].vehicle2, undefined);
 });
