@@ -4,7 +4,7 @@
 A windsock at the Schupfart airfield that shows the real current wind (direction, m/s), a short wind readout in the plane HUD, and take-off into the wind.
 
 ## Wind source
-Open-Meteo `https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms` (checked 2026-12-19: HTTP 200, `access-control-allow-origin: *`, no key, units m/s and degrees). Free for non-commercial use, which the game is ([[game stays non-commercial]]); the data needs attribution ("Weather data by Open-Meteo.com", CC BY 4.0) in `CREDITS.md` and the About page. The player's IP reaches Open-Meteo: state it in the About text.
+Open-Meteo `https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms` (checked 2026-12-19: HTTP 200, `access-control-allow-origin: *`, no key, units m/s and degrees). Free for non-commercial use, which the game is; the data needs attribution ("Weather data by Open-Meteo.com", CC BY 4.0) in `CREDITS.md` and the About page. The player's IP reaches Open-Meteo: state it in the About text.
 `wind_direction_10m` is the direction the wind blows FROM, in degrees clockwise from north. World axes: x east, z south, so the unit vector the wind blows TOWARDS is `(-sin d, +cos d)` for `d` in radians.
 
 ## Behaviour
