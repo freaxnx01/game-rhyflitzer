@@ -117,7 +117,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep, rollAt, parkedTourVisible } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -10666,9 +10666,16 @@ const trackOf = (raw) => (raw ? buildTrack(parseCamPath(raw).path) : null);
 // the pose along a vehicle track at second t. The authored yaw is the heading, as everywhere in the game: forward is
 // (cos yaw, sin yaw), and a mesh carries it as rotation.y = -yaw.
 function poseAlong(track, t) { const at = sampleTrack(track, Math.min(t, track.duration)); return { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch }; }
+/* #2251: a car scene drives on the road, so its pose comes down onto whatever the player's car would stand on there
+   (WV.groundAt, the same query stepCar uses) and its nose follows the slope; the authored y stays the hint that picks
+   the Sisseln bridge deck over the river bed. Planes, helicopter, train and cable car keep their authored pose. */
+const attractPose = (track, t) => {
+  const pose = poseAlong(track, t);
+  return ATTRACT_ON_ROAD.has(ATTRACT.scene?.vehicle) ? snapToGround(pose, WV.groundAt) : pose;
+};
 function drawAttractScene(t, dt = 0) {
-  const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? poseAlong(ATTRACT.track, t) : null;
-  const poses = [lead, ATTRACT.track2 ? poseAlong(ATTRACT.track2, t) : null];
+  const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? attractPose(ATTRACT.track, t) : null;
+  const poses = [lead, ATTRACT.track2 ? attractPose(ATTRACT.track2, t) : null];
   for (const [i, v] of ATTRACT.vehicles.entries()) {
     const pose = poses[i] ?? lead;
     if (!pose) continue;
@@ -10695,13 +10702,13 @@ function aimAttractCamera(t, lead) {
   const at = reducedMotion() ? 0 : t;
   if (ATTRACT.camTrack) {
     const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration));
-    const target = ATTRACT.aim && lead ? (reducedMotion() ? poseAlong(ATTRACT.track, 0) : lead) : null;   // #2254: look at the jet, not along the camera's own path
+    const target = ATTRACT.aim && lead ? (reducedMotion() ? attractPose(ATTRACT.track, 0) : lead) : null;   // #2254: look at the jet, not along the camera's own path
     placeAttractCamera(c, target ? { x: target.x, y: target.y + 1, z: target.z } : c.look);
     return;
   }
   if (!ATTRACT.follow || !lead) return;
   if (ATTRACT.cabin && !ATTRACT.cabin.fixed) ATTRACT.cabin.fixed = lead;   // the pose of the first frame, for a reduced-motion shot
-  const pose = reducedMotion() ? (ATTRACT.cabin ? ATTRACT.cabin.fixed : poseAlong(ATTRACT.track, 0)) : lead, f = ATTRACT.follow;
+  const pose = reducedMotion() ? (ATTRACT.cabin ? ATTRACT.cabin.fixed : attractPose(ATTRACT.track, 0)) : lead, f = ATTRACT.follow;
   const fx = Math.cos(pose.yaw), fz = Math.sin(pose.yaw);
   const eye = { x: pose.x - fx * f.back - fz * f.side, y: pose.y + f.up, z: pose.z - fz * f.back + fx * f.side };
   placeAttractCamera(eye, { x: pose.x, y: pose.y + f.look, z: pose.z });
@@ -10756,7 +10763,7 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null });
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null });
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;
