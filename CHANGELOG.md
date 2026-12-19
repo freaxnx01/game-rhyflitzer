@@ -20,6 +20,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+  - en: The **cars** of the start-menu tour drive in the **right-hand lane** and stand on the **road** instead of floating over it — on the Sisseln bridge they follow the deck.
+>>>>>>> 725e09df (docs(changelog): tour cars on the right and on the road (#2251))
 - `2026-12-19 20:59` Im **Intro** fahren die **Ente** und der **Mazda** nicht mehr durcheinander durch: die Fahrzeuge früherer Szenen bleiben nicht mehr auf der Strasse stehen.
   - en: In the **Intro** the **Ente** and the **Mazda** no longer drive through each other: vehicles of earlier scenes no longer stay parked on the road.
 
