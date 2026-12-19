@@ -20,6 +20,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 21:50` Die **Autos** der Rundfahrt im Startmenü fahren auf der **rechten Spur** und stehen auf der **Strasse**, statt darüber zu schweben — auf der Sisseler Brücke folgen sie dem Brückendeck.
+  - en: The **cars** of the start-menu tour drive in the **right-hand lane** and stand on the **road** instead of floating over it — on the Sisseln bridge they follow the deck.
+
 - `2026-12-19 19:40` In der **Intro** fährt die **Tour-Lok** nicht mehr durch die **geparkte Lok**: sie ist aus dem Bild, solange die Zugszene läuft.
   - en: In the **Intro**, the **tour loco** no longer drives through the **parked loco**: it is out of the shot while the train scene runs.
 
