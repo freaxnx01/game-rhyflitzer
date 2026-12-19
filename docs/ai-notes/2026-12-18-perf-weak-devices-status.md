@@ -39,11 +39,16 @@ Latest per-stage measurement: https://github.com/freaxnx01/game-rhyflitzer/issue
 
 Bake files: full 4.45 MB, light 3.05 MB raw (budget 5 MB per profile, maintainer). `terrain` stays ~3.3 s because the cut network (`fitRoads` / `ARMS`) still runs live — maintainer: decide after measuring (now measured).
 
+## Night 2026-12-19: road bake part 2
+
+Spec `docs/superpowers/specs/2026-12-19-road-bake-design.md`. Merged: #2234 (PR#2236, surfTriAt grid candidates), #2239 (PR#2243, road stage in Node), #2240 (PR#2245, baked markings + discs, both profiles). GPU browser now full ~29 s, light ~21.5 s. Transferred bake size full 2.89 MB, light 2.51 MB (GitHub Pages gzips .bin — the 5 MB budget is transferred size).
+
+Regression gate before each bake merge: 14 files (list in the spec). 5 reds are pre-existing (#2242) + one flaky drive test. Filed: #2246 (ribbons on baked terrain up to ~7.5 cm off nobake). PR#2245's first bake was wrong (codec drift up to 1.74 m) — caught by the gate, fixed before merge.
+
 ## In flight
 
-- Nothing in the pipeline. Bake steps 1–3 are merged (light total 3.75 MB, full 4.45 MB of 5 MB).
-- #2217 Zürich PoC touch controls (filed, needs-enrichment; belongs to the webgpu session).
-- **Next:** maintainer measures Rhyflitzer on the Tab A8 (was ~80 s), then picks the next lever: bake the cut network (`ARMS`, `terrain` still ~3 s; full budget nearly full), bake markings (5–6 s), or the other #2200 levers below.
+- Nothing in the pipeline. Next: tablet measurement (was ~55 s), then part 3 (road ribbons + `ARMS`) or frame rate.
+- #2217 Zürich PoC touch controls (webgpu session).
 
 ## Tablet facts (2026-12-18)
 
