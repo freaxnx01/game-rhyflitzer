@@ -233,11 +233,11 @@ const en = {
   tutStepNitro: (how) => `Hold ${how} for nitro, one second`,
   tutStepJump: (how) => `Press ${how}, type “Plattform” and pick Plattform Sisslerfeld`,
   tutStepGetOut: (how) => `Get out with ${how}`,
-  tutStepClimb: (how) => `Walk with ${how} through the door and up the stair onto the deck, or press E at the door to jump up`,   // #701
+  tutStepClimb: (how) => `Walk with ${how} through the door and up the stair onto the deck, or press {E} at the door to jump up`,   // #701
   tutStepClimbTouch: (how) => `Walk with ${how} through the door and up the stair onto the deck, or tap the button at the door to jump up`,
   tutStepPhoto: (how) => `Face the DSM chimney (follow the arrow) and take a photo with ${how}`,
   tutStepGetIn: (how) => `Walk back to your car and get in with ${how}`,
-  tutStepDown: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or press E at the stair to jump down. To look around: click and move the mouse`,
+  tutStepDown: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or press {E} at the stair to jump down. To look around: click and move the mouse`,
   tutStepDownTouch: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or tap the button at the stair to jump down. To look around: swipe across the picture`,
   tutStairTarget: 'Stair down',
   tutNeedCar: (how) => `Get back in the car first: ${how}`,
@@ -1392,11 +1392,11 @@ const de = {
   tutStepNitro: (how) => `Halte ${how} gedrückt für Nitro, eine Sekunde lang`,
   tutStepJump: (how) => `Drück ${how}, tipp „Plattform“ und wähl Plattform Sisslerfeld`,
   tutStepGetOut: (how) => `Steig aus mit ${how}`,
-  tutStepClimb: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder drück E an der Tür, um hinaufzuspringen`,   // #701
+  tutStepClimb: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder drück {E} an der Tür, um hinaufzuspringen`,   // #701
   tutStepClimbTouch: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder tipp an der Tür auf die Taste, um hinaufzuspringen`,
   tutStepPhoto: (how) => `Schau zum DSM-Kamin (folge dem Pfeil) und mach ein Foto mit ${how}`,
   tutStepGetIn: (how) => `Geh zurück zu Deinem Auto und steig ein mit ${how}`,
-  tutStepDown: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder drück E an der Treppe, um hinunterzuspringen. Zum Umschauen: klicken und die Maus bewegen`,
+  tutStepDown: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder drück {E} an der Treppe, um hinunterzuspringen. Zum Umschauen: klicken und die Maus bewegen`,
   tutStepDownTouch: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder tipp an der Treppe auf die Taste, um hinunterzuspringen. Zum Umschauen: übers Bild wischen`,
   tutStairTarget: 'Treppe hinunter',
   tutNeedCar: (how) => `Steig zuerst wieder ins Auto: ${how}`,

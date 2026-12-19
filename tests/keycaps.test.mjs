@@ -1,7 +1,7 @@
 // #700: key caps as key graphics -- a cap token as <kbd> HTML
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { capKeys, capsRow, capsCross } from '../keycaps.js';
+import { capKeys, capsRow, capsCross, capsInline, stripCaps } from '../keycaps.js';
 
 test('capKeys_Clusters_SplitIntoFourKeys', () => {
   assert.deepEqual(capKeys('WASD'), ['W', 'A', 'S', 'D']);
@@ -31,4 +31,31 @@ test('capsCross_SingleKey_FallsBackToTheRow', () => {
 
 test('capsRow_MarkupInTheLabel_IsEscaped', () => {
   assert.equal(capsRow('<b>&'), '<span class="caps"><kbd>&lt;b&gt;&amp;</kbd></span>');
+});
+
+// #2301: a {KEY} token inside a plain string is rendered as a key cap, same as howHtml's keys
+test('capsInline_BraceToken_BecomesACap', () => {
+  assert.equal(capsInline('press {E} now'), 'press ' + capsRow('E') + ' now');
+});
+
+test('capsInline_SurroundingMarkup_IsEscaped', () => {
+  const html = capsInline('a <b> {E}');
+  assert.ok(html.includes('&lt;b&gt;'));
+  assert.equal((html.match(/<kbd>/g) || []).length, 1);
+});
+
+test('capsInline_NoTokens_IsJustEscaped', () => {
+  assert.equal(capsInline('no keys'), 'no keys');
+});
+
+test('capsInline_UnmatchedBrace_StaysLiteral', () => {
+  assert.equal(capsInline('{ open'), '{ open');
+});
+
+test('capsInline_MarkupInsideTheToken_IsEscapedInTheCap', () => {
+  assert.equal(capsInline('{<x>}'), capsRow('<x>'));
+});
+
+test('stripCaps_BraceToken_LeavesThePlainKey', () => {
+  assert.equal(stripCaps('press {E} now'), 'press E now');
 });

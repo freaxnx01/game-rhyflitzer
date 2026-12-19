@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-19 22:59` Im **Tutorial** wird die <kbd>E</kbd>-Taste bei der Treppe (hoch und runter) jetzt als **Taste** dargestellt, genau wie die Pfeiltasten.
+  - en: In the **tutorial**, the <kbd>E</kbd> key at the stair (up and down) is now drawn as a **key cap**, just like the arrow keys.
+
 - `2026-12-19 22:55` In der Kabine der **Seilbahn** sagt die Tour schon beim Einsteigen, wie man sich **umschaut** (Maus, oder Wischen auf Touch).
   - en: In the cable car's cabin the tour now tells you right away how to **look around** (mouse, or swipe on touch).
 

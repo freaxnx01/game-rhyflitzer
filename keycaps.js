@@ -21,3 +21,18 @@ export function capsCross(cap) {
   if (keys.length !== 4) return capsRow(cap);
   return `<span class="caps cross">${keys.map(kbd).join('')}</span>`;
 }
+
+// #2301: a {KEY} token inside an otherwise plain string -- every other key the text names gets the same cap
+// treatment as the key bar, not just the one passed in through howHtml's own argument.
+const CAP_TOKEN = /\{([^{}]+)\}/g;
+
+export function capsInline(text) {
+  let html = '', last = 0;
+  for (const m of text.matchAll(CAP_TOKEN)) {
+    html += esc(text.slice(last, m.index)) + capsRow(m[1]);
+    last = m.index + m[0].length;
+  }
+  return html + esc(text.slice(last));
+}
+
+export const stripCaps = (text) => text.replace(CAP_TOKEN, '$1');
