@@ -22,3 +22,18 @@ test('onRamp (#1774): the Rütistrasse keeps its pre-#1328 floor under the A3', 
     assert.ok(Math.abs(h - floor) <= 0.35, `terrain at (${x.toFixed(2)}, ${z}) should be ${floor} ± 0.35, got ${h}`);
   }
 });
+
+test('fitCutRoads (#1774): the Rütistrasse does not dig a trench in the A3 cut\'s walled arm', async () => {
+  const { HW } = await loadHochrheinNode({ fitN: 4 });
+  let prev = null;
+  for (let z = 1072; z <= 1090; z++) {
+    const x = -871 - ((z - 1071.3) / 49) * 5.8;
+    const h = HW.terrain.terrainH(x, z);
+    assert.ok(h >= 15.5 && h <= 16.6, `terrain at (${x.toFixed(2)}, ${z}) should be 15.5-16.6, got ${h}`);
+    if (prev !== null) {
+      const step = Math.abs(h - prev);
+      assert.ok(step <= 0.2, `terrain step at z=${z} should be <= 0.2, got ${step}`);
+    }
+    prev = h;
+  }
+});
