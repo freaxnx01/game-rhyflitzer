@@ -687,10 +687,15 @@ if (!NO_BAKE) {
 if (BAKED) console.info(`terrain patches: baked (cut ${BAKED.cut.length}, fit ${BAKED.fit.length})`);
 else console.warn(`terrain patches: built live: ${BAKE_REASON}`);
 const PATCHES = runTerrainPatches(PREP, BAKED);
+// #2275: the fields/roads stages only ever need BAKED's key (to chain their own bake's staleness check against it) --
+// keep that, drop the decoded cut/fit cell arrays runTerrainPatches has already applied, so no closure below keeps
+// them reachable for the rest of the session
+const BAKED_KEY = BAKED ? BAKED.header.key : null;
+BAKED = null;
 window.__mm.terrainPatches = () => {
   const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
   const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));
-  return { source: BAKED ? 'baked' : 'live', key: BAKED ? BAKED.header.key : BAKE_KEY, cut: CUT_CELLS.size, fit: FIT_CELLS.size,
+  return { source: BAKED_KEY ? 'baked' : 'live', key: BAKED_KEY || BAKE_KEY, cut: CUT_CELLS.size, fit: FIT_CELLS.size,
     keysHash: fnv1a(new TextEncoder().encode(cutKeys.join(',') + '|' + fitKeys.join(','))), sample: { cut: sampleOf(cutKeys, CUT_CELLS), fit: sampleOf(fitKeys, FIT_CELLS) } };
 };
 const ROAD_CUT_DECKS = new Set(ROAD_CUTS.filter((c) => c.depth > 0).map((c) => c.deck));   // #1044: the road decks a kept road cut runs under
@@ -890,9 +895,17 @@ function cellGeo(tris, colAt, flip = false) {
 // #2240: a RingGeometry(0, r, seg, 3) oriented and placed flat at (x, z), heights not set yet -- the live and baked
 // disc paths share it, then each sets p's y its own way before finishDisc
 function ringGeo(x, z, r, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; }
-// #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
+// #2240: discTris(g): one flat [x, y, z] x 3 per triangle, every corner expanded -- kept only for the bake-vs-live
+// debug sample (game.js ~2498), which wants a self-contained snapshot cheap to diff, not for DISC_GRID storage.
 function discTris(g) { const p = g.attributes.position; return Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); }
-function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, tris: discTris(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+// #2275: a RingGeometry's index never depends on its radius/translation, only its vertex count (seg + 1) * 4 (phiSegments
+// is always 3 here) -- one shared Uint16Array per vertex count, read off the first disc of that size and reused by
+// every other disc the same size, instead of every disc keeping its own copy of the same 252 numbers.
+const RING_INDEX_CACHE = new Map();
+function ringIndex(g) { const n = g.attributes.position.count; let idx = RING_INDEX_CACHE.get(n); if (!idx) RING_INDEX_CACHE.set(n, idx = Uint16Array.from(g.index.array)); return idx; }
+// #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
+// #2275: stored compactly -- 60 vertex positions (verts, Float64: the heights must stay bit-identical to the live build) plus the shared index, not 756 expanded doubles
+function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
 function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } finishDisc(g, x, z, r, role, c); }
 
 // ---------- placement bookkeeping ----------
@@ -1020,7 +1033,7 @@ function stepAdvent(dt) {
 document.getElementById('adventx').onclick = closeAdvent;
 document.getElementById('adventgrid').addEventListener('click', (e) => { const b = e.target.closest('button[data-day]'); if (b) adventOpenDoor(+b.dataset.day); });
 addEventListener('gg-langchange', () => { if (ADV.open) renderAdvent(); giftChipKey = ''; renderGiftChips(); });   // #1727: the chips' names follow the language too
-window.__mm.deckEndDiscDrops = () => ROAD_DECKS.flatMap((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].map((e) => { let drop = 0, n = 0; for (const d of gridQuery(DISC_GRID, e[0], e[1], 1)) { if (Math.hypot(d.x - e[0], d.z - e[1]) > 0.5) continue; for (let k = 0; k < d.tris.length; k += 3) { const [vx, vy, vz] = [d.tris[k], d.tris[k + 1], d.tris[k + 2]], on = nearestOnPolyline(b.r.pts, vx, vz); if (on.d <= b.hw && on.t > 0 && on.t < b.len) { n++; drop = Math.max(drop, bridgeSurfaceAt(b, on.t) - vy); } } } return { id: b.r.id, end: e, drop, n }; }));   // #1327 test hook: how far a road disc at a deck end hangs below that deck where it is under the deck
+window.__mm.deckEndDiscDrops = () => ROAD_DECKS.flatMap((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].map((e) => { let drop = 0, n = 0; for (const d of gridQuery(DISC_GRID, e[0], e[1], 1)) { if (Math.hypot(d.x - e[0], d.z - e[1]) > 0.5) continue; for (let k = 0; k < d.verts.length; k += 3) { const [vx, vy, vz] = [d.verts[k], d.verts[k + 1], d.verts[k + 2]], on = nearestOnPolyline(b.r.pts, vx, vz); if (on.d <= b.hw && on.t > 0 && on.t < b.len) { n++; drop = Math.max(drop, bridgeSurfaceAt(b, on.t) - vy); } } } return { id: b.r.id, end: e, drop, n }; }));   // #1327 test hook: how far a road disc at a deck end hangs below that deck where it is under the deck -- #2275: d.verts (unique vertices), not d.tris (every triangle corner, repeated)
 const PLASTER = ['#e9dfc8', '#e5cfa8', '#d9c2a0', '#f0e6d6', '#d8c9b8', '#e8d3b0', '#cdb894', '#f2e0c0', '#dfe3d8', '#e6d4c4'];
 const ROOFS = ['#8a3a2a', '#7a3f30', '#9a4a34', '#6e3a30', '#5a4a48', '#8a5a3a'].map(h => SNOW ? snowMix(h, K.roof) : h);
 function house(x, z, rot, w, d, floors, style) { const b = terrainH(x, z), h = floors * 3 + 0.4, wc = col(PLASTER[Math.floor(rr(0, PLASTER.length))]), rc = col(ROOFS[Math.floor(rr(0, ROOFS.length))]); box(w, h + 3, d, x, b - 3, z, rot, wc, rnd() < 0.5 ? 'wall' : 'wallDoor', [4, 3], 3.1); const rh = style === 'oldtown' ? Math.min(w, d) * 0.55 : Math.min(w, d) * 0.4; if (w >= d) gable(w, d, b + h, rh, x, z, rot, rc, wc); else gable(d, w, b + h, rh, x, z, rot + Math.PI / 2, rc, wc); addOBB(x, z, w, d, rot, b + h); }
@@ -2434,19 +2447,22 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #2212: the baked light-profile field ground, loaded only against the terrain bake above (C4) -- any other case
   // (full profile, terrain built live, no depot cut, a missing/stale/undecodable file) drapes fields live (G5)
   let FIELD_BAKED = null, FIELD_BAKE_REASON = null;
-  if (!BAKED) FIELD_BAKE_REASON = 'terrain built live';
+  if (!BAKED_KEY) FIELD_BAKE_REASON = 'terrain built live';
   else if (GFX.fieldRefine) FIELD_BAKE_REASON = 'profile refines fields';
   else if (!DEPOT_ON) FIELD_BAKE_REASON = 'no depot cut (not the bundled Hochrhein world)';
   else {
     const buf = await FIELD_FETCH; if (!buf) FIELD_BAKE_REASON = 'fetch failed';
-    else { try { const decoded = decodeFieldBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED.header.key) FIELD_BAKED = decoded; else FIELD_BAKE_REASON = 'terrain key mismatch'; }
+    else { try { const decoded = decodeFieldBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED_KEY) FIELD_BAKED = decoded; else FIELD_BAKE_REASON = 'terrain key mismatch'; }
       catch (e) { FIELD_BAKE_REASON = `decode failed (${e.message})`; } }
   }
   if (FIELD_BAKED) console.info(`fields: baked (today ${FIELD_BAKED.lists[0].size}, 1952 ${FIELD_BAKED.lists[1].size})`);
   else console.warn(`fields: built live: ${FIELD_BAKE_REASON}`);
   if (L && L.fields.length) fieldMeshes(L.fields, 'fields', FIELD_BANDS, FIELD_BAKED?.lists[0]);
   if (L && L.eraFields && L.eraFields.length) { ERA_PAST = true; fieldMeshes(L.eraFields, 'eraFields', [], FIELD_BAKED?.lists[1]); ERA_PAST = false; }   // #530: the 1952 strips, shown only by Ctrl+Y
-  window.__mm.fieldBake = () => ({ source: FIELD_BAKED ? 'baked' : 'live', reason: FIELD_BAKE_REASON, live: FIELD_BAKE_LIVE, sample: FIELD_BAKE_SAMPLE });
+  // #2275: fieldMeshes just above is the last read of the decoded lists -- keep only whether it was the baked path, not the lists themselves
+  const FIELD_BAKE_SOURCE = FIELD_BAKED ? 'baked' : 'live';
+  FIELD_BAKED = null;
+  window.__mm.fieldBake = () => ({ source: FIELD_BAKE_SOURCE, reason: FIELD_BAKE_REASON, live: FIELD_BAKE_LIVE, sample: FIELD_BAKE_SAMPLE });
   ROLE_SEAL.seal(PART_LAYERS, ['grass', 'meadow', 'water']);   // #2150: complete after the ground stage (130 MB of parts)
   await loadStage('roads', { roads: L ? ROADS.length : 0 });
   // roads
@@ -2457,9 +2473,9 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // case (terrain built live, a missing/stale/undecodable file, a profile or key mismatch) builds them live (G5)
   let ROAD_BAKED = null, ROAD_BAKE_REASON = NO_BAKE ? 'disabled by ?nobake=1' : null;
   if (!NO_BAKE) {
-    if (!BAKED) ROAD_BAKE_REASON = 'terrain built live';
+    if (!BAKED_KEY) ROAD_BAKE_REASON = 'terrain built live';
     else { const buf = await ROAD_FETCH; if (!buf) ROAD_BAKE_REASON = 'fetch failed';
-      else { try { const decoded = decodeRoadBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED.header.key && decoded.header.profile === GFX.profile) ROAD_BAKED = decoded; else ROAD_BAKE_REASON = 'terrain key mismatch'; }
+      else { try { const decoded = decodeRoadBake(new Uint8Array(buf)); if (decoded.header.terrainKey === BAKED_KEY && decoded.header.profile === GFX.profile) ROAD_BAKED = decoded; else ROAD_BAKE_REASON = 'terrain key mismatch'; }
         catch (e) { ROAD_BAKE_REASON = `decode failed (${e.message})`; } }
     }
   }
@@ -2498,8 +2514,13 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     if (i % 500 === 0) roadDiscSample.push(discTris(g));
     ERA_COLLECT = false;
   });
-  window.__mm.roadBake = () => ({ source: ROAD_BAKED ? 'baked' : 'live', reason: ROAD_BAKE_REASON, key: ROAD_BAKED ? ROAD_BAKED.header.key : null,
-    marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscs.length, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
+  // #2275: roadDiscs is ROAD_BAKED.discs itself on the baked path -- keep only the count and the two header
+  // fields the test hook reports, so nothing here still reaches the decoded marks/discs (with their y/left/right/
+  // hl/hr/cum/dist) once this stage is done with them
+  const roadDiscCount = roadDiscs.length, ROAD_BAKE_SOURCE = ROAD_BAKED ? 'baked' : 'live', ROAD_BAKED_KEY = ROAD_BAKED ? ROAD_BAKED.header.key : null;
+  ROAD_BAKED = null;
+  window.__mm.roadBake = () => ({ source: ROAD_BAKE_SOURCE, reason: ROAD_BAKE_REASON, key: ROAD_BAKED_KEY,
+    marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
   // #2240: every marking vertex (the merged meshes in build order) as base64 float32 xyz, for the baked-vs-live test
   window.__mm.roadMarkPositions = () => { const parts = roadMarkMeshes.map((m) => { const a = m.geometry.attributes.position.array; return new Uint8Array(a.buffer, a.byteOffset, a.byteLength); }); let s = ''; for (const u of parts) for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
   if (!L) for (let a = 0; a < ROADS.length; a++) for (let b = a + 1; b < ROADS.length; b++) if (!(L && (ROADS[a].bridge || ROADS[b].bridge))) for (let i = 0; i < ROADS[a].pts.length - 1; i++) for (let j = 0; j < ROADS[b].pts.length - 1; j++) { const [x1, y1] = ROADS[a].pts[i], [x2, y2] = ROADS[a].pts[i + 1], [x3, y3] = ROADS[b].pts[j], [x4, y4] = ROADS[b].pts[j + 1]; const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-6) continue; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den, u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den; if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) disc(x1 + t * (x2 - x1), y1 + t * (y2 - y1), Math.max(ROADS[a].w, ROADS[b].w) / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff')); }

@@ -2,7 +2,7 @@
    world build drapes over the terrain, the heights they answer, and the roundabouts drawn so far.
    Pure: no three.js, no DOM. game.js's world build fills the registries this returns; every surface height a game
    system asks for comes out of here through WV. */
-import { makeGrid, gridAddSegment, gridQuery, blendSurfaces, trisHeightAt } from './world.js';
+import { makeGrid, gridAddSegment, gridQuery, blendSurfaces, ringHeightAt } from './world.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // a copy of game.js's own helper: the module has to answer streamNameAt without it, and an import of that name would
@@ -30,7 +30,7 @@ export function createSurfaces({ terrainH, eraOn }) {
   const roadTopH = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z));
   // #273: junction and road-end discs (roadPlain): drawn coarser than the roads under them, so the car drives on the drawn disc
   const DISC_GRID = makeGrid(32);
-  function discSurfH(x, z) { let h = -Infinity; for (const d of gridQuery(DISC_GRID, x, z, 0)) if (!(d.modern && eraOn()) && ((x - d.x) ** 2 + (z - d.z) ** 2 <= d.r * d.r)) h = Math.max(h, trisHeightAt(d.tris, x, z)); return h; }
+  function discSurfH(x, z) { let h = -Infinity; for (const d of gridQuery(DISC_GRID, x, z, 0)) if (!(d.modern && eraOn()) && ((x - d.x) ** 2 + (z - d.z) ** 2 <= d.r * d.r)) h = Math.max(h, ringHeightAt(d.verts, d.index, x, z)); return h; }
   function streamH(x, z) { return surfH(STREAM_GRID, x, z); }
   function streamNameAt(x, z) { for (const { sf, i } of gridQuery(STREAM_GRID, x, z, 1)) { if (sf.name && segDist(x, z, ...sf.pts[i], ...sf.pts[i + 1]) <= sf.hw) return sf.name; } return ''; }
   // #273: where along segment i of pts (x, z) projects, 0 at its start and 1 at its end
