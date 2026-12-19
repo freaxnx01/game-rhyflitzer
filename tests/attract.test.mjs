@@ -213,6 +213,8 @@ test('parkedTourVisible_BuiltCloneOrBorrowedOnGround_StrictFalse', () => {
 
 test('parkedTourVisible_BorrowedWhileFlying_True', () => {
   assert.equal(parkedTourVisible(true, true), true);
+});
+
 // ---------- the tour cars stand on the road (#2251) ----------
 
 test('ATTRACT_ON_ROAD_ExactlyTheFourCarKinds', () => {

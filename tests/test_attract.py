@@ -105,7 +105,10 @@ def test_postauto_scene_shows_thanks(server):
 
 
 CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952"]
-SISSELN_DECK = (1287.5, 1326.9)                  # x of the two abutments of the Sisseln bridge (road 52453787)
+# x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
+# the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
+# correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
+SISSELN_DECK = (1292.0, 1316.0)
 ON_ROAD = """() => {
   const out = [];
   for (let t = 0; t <= 7.0001; t += 0.5) {       // the shortest of the car scenes; attractDraw clamps to the track anyway
