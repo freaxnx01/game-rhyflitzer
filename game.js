@@ -116,7 +116,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep, rollAt } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -10396,7 +10396,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
@@ -10531,10 +10531,18 @@ function buildTourCar(id, paintId) {
   return g;
 }
 function addTourVehicle(node) { node.rotation.order = 'YZX'; node.visible = false; ATTRACT.group.add(node); return { node }; }
+// #2254: the Venom as it looks in the air -- gear in, afterburner lit (the flame is flickered in drawAttractScene)
+function buildTourVenom() {
+  const jet = buildVenomJet();
+  jet.userData.gear.visible = false;
+  jet.userData.flame.visible = true;
+  return jet;
+}
 function buildTourVehicles(scene) {
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
   if (scene.vehicle === 'heli') return [{ node: heli, borrowed: true, rotor: true }];   // the parked helicopter is idle on the menu: borrowed, not copied
-  if (scene.vehicle === 'planes') return [addTourVehicle(buildCub()), addTourVehicle(buildVenomJet())];
+  if (scene.vehicle === 'planes') return [addTourVehicle(buildCub())];
+  if (scene.vehicle === 'venom') return [addTourVehicle(buildTourVenom())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
   return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle], ATTRACT_PAINTS[scene.vehicle]))];
@@ -10561,6 +10569,7 @@ function hideAttractVehicles() {
   if (ATTRACT.parkedLoco) { ATTRACT.parkedLoco.visible = true; ATTRACT.parkedLoco = null; }   // #2250: the parked loco is back in the world
   for (const v of ATTRACT.vehicles) v.node.visible = v.borrowed && FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
   ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
+  ATTRACT.roll = null; ATTRACT.aim = false;
 }
 // the tour is over: every mesh it built is gone, so nothing of it is left in the player's world
 function freeAttractVehicles() {
@@ -10583,6 +10592,7 @@ function placeAttractScene(scene) {
   ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
   ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
   ATTRACT.follow = entry.camera.follow ?? null;
+  ATTRACT.roll = entry.roll ?? null; ATTRACT.aim = entry.camera.aim === 'vehicle';
   ATTRACT.cabin = scene.vehicle === 'cablecar' ? pickTourCabin() : null;
   ATTRACT.vehicles = tourVehiclesFor(scene);
   ATTRACT.t = 0;
@@ -10609,7 +10619,10 @@ function drawAttractScene(t, dt = 0) {
     const pose = poses[i] ?? lead;
     if (!pose) continue;
     v.node.position.set(pose.x, pose.y, pose.z);
-    v.node.rotation.set(0, -pose.yaw, pose.pitch);
+    const roll = i === 0 ? rollAt(ATTRACT.roll, t) : 0;   // #2254: only the lead vehicle rocks; no keys, no roll
+    v.node.rotation.set(roll, -pose.yaw, pose.pitch);
+    const flame = v.node.userData.flame;
+    if (flame?.visible) flame.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // as showPlaneFlame flickers it
     if (v.rotor) rotor.rotation.y += dt * ROTOR_SPIN;   // the blades keep turning while the helicopter flies its track
     if (v.node.userData.prop) v.node.userData.prop.rotation.x += dt * PROP_SPIN;   // #1430: the Super Cub's propeller, as drawPlane spins it
     const rolls = v.node.userData.rolls;
@@ -10626,7 +10639,12 @@ const trackSpeed = (track) => (track ? track.segs.reduce((sum, s) => sum + s.len
    With prefers-reduced-motion the shot is fixed: the camera is placed once, for the vehicle's first pose. */
 function aimAttractCamera(t, lead) {
   const at = reducedMotion() ? 0 : t;
-  if (ATTRACT.camTrack) { const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration)); placeAttractCamera(c, c.look); return; }
+  if (ATTRACT.camTrack) {
+    const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration));
+    const target = ATTRACT.aim && lead ? (reducedMotion() ? poseAlong(ATTRACT.track, 0) : lead) : null;   // #2254: look at the jet, not along the camera's own path
+    placeAttractCamera(c, target ? { x: target.x, y: target.y + 1, z: target.z } : c.look);
+    return;
+  }
   if (!ATTRACT.follow || !lead) return;
   if (ATTRACT.cabin && !ATTRACT.cabin.fixed) ATTRACT.cabin.fixed = lead;   // the pose of the first frame, for a reduced-motion shot
   const pose = reducedMotion() ? (ATTRACT.cabin ? ATTRACT.cabin.fixed : poseAlong(ATTRACT.track, 0)) : lead, f = ATTRACT.follow;
@@ -10684,7 +10702,13 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null });
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null });
+// poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
+window.__mm.attractDraw = (t) => {
+  if (!ATTRACT.on || !ATTRACT.scene) return null;
+  drawAttractScene(t);
+  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
+};
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
 // jumps the running tour to one scene, so a test or a capture run can ask for the one it wants
 window.__mm.attractGo = (id) => {
