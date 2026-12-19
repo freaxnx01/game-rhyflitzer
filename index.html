@@ -265,11 +265,10 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #attractstills img.shown{opacity:1}
 #attractstills img.ken{animation:attract-ken 4s linear forwards}
 @keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
-/* the dip to black between two tour scenes: the cut is instant, so the layer switch and the vehicle placement that
-   follow it in the same frame are never seen; lifting it fades the next scene in */
-#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s ease-out}
-#attractdip.on{opacity:1;transition:none}
-#attractdip.on.soft{transition:opacity .6s ease-in}   /* the first dip of a visit fades in, over the stills' own fade-out */
+/* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
+   that happen in the black are never seen as a cut; lifting it fades the next scene in */
+#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
+#attractdip.on{opacity:1;transition:opacity .6s ease-in}
 /* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
    through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a
    button is hovered or focused by keyboard (.live); the logo yields height on short screens; the credits are one line. */

@@ -10435,7 +10435,6 @@ function startAttract() {
   ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0; ATTRACT.failed.clear();
   wantTourModels();
   car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
-  $('attractdip').classList.add('soft');   // the first dip fades in, so the stills' own fade-out is not cut off
   setAttractDip(true);
   console.info('Attract tour: started, black until the first scene is placed.');
 }
@@ -10450,7 +10449,7 @@ function stopAttract() {
   setAttractDip(false);
   console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
 }
-function setAttractDip(on) { const dip = $('attractdip'); dip.classList.toggle('on', on); if (!on) dip.classList.remove('soft'); }
+function setAttractDip(on) { $('attractdip').classList.toggle('on', on); }
 
 /* the layer a scene needs, without anything the player would feel: no Ente swapped under them, no toast, no road
    placement, and never a started run. toggleEra and setFuture both assume a running game; this is the tour's path
@@ -10637,7 +10636,7 @@ function stepAttractScene(dt) {
   ATTRACT.state = state;
   if (action) runAttractAction(action);
   setAttractDip(state.phase !== 'play');
-  if (state.phase !== 'play' || !ATTRACT.scene) return;
+  if ((state.phase !== 'play' && state.phase !== 'out') || !ATTRACT.scene) return;
   ATTRACT.t += dt;
   drawAttractScene(ATTRACT.t, dt);
 }
