@@ -117,7 +117,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep, rollAt } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep, rollAt, parkedTourVisible } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -10621,7 +10621,7 @@ function buildTourBus() {
 // between two scenes: the one that just ran goes out of sight, its meshes stay in the cache
 function hideAttractVehicles() {
   if (ATTRACT.parkedLoco) { ATTRACT.parkedLoco.visible = true; ATTRACT.parkedLoco = null; }   // #2250: the parked loco is back in the world
-  for (const v of ATTRACT.vehicles) v.node.visible = v.borrowed && FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
+  for (const v of ATTRACT.vehicles) v.node.visible = parkedTourVisible(v.borrowed, FLY.on);   // #2253: a real false -- an undefined node is still drawn; the helicopter is the player's again (leaveVehicleSwap restores it the same way)
   ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
   ATTRACT.roll = null; ATTRACT.aim = false;
 }
@@ -10764,6 +10764,7 @@ window.__mm.attractDraw = (t) => {
   return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
 };
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
+window.__mm.attractNodes = () => ATTRACT.group.children.map((n) => n.visible);   // #2253: the raw visible value of every cached tour vehicle (undefined is drawn by three.js), read-only for the test
 // jumps the running tour to one scene, so a test or a capture run can ask for the one it wants
 window.__mm.attractGo = (id) => {
   const scene = attractScene(id);
