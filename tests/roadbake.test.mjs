@@ -61,6 +61,18 @@ test('encodeRoadBake/decodeRoadBake: round-trips 2 marking records + 2 disc reco
   }
 });
 
+// a real marking run has up to ~1000 samples; each delta is rounded to the cm, so it must be taken against the previous
+// *decoded* sample -- against the exact one the rounding errors add up along the run (1.7 m on the full bake's longest run)
+test('encodeRoadBake/decodeRoadBake: a long run does not drift (every sample within 0.5 cm, dist within 0.5 mm)', () => {
+  const n = 1500, step = 4.0049, run = { keyIndex: 0, modern: false, tileLen: 0.2, left: [], right: [], hl: [], hr: [], dist: [] };
+  for (let k = 0; k < n; k++) { run.left.push([10 + k * step, 20 + k * 0.0049]); run.right.push([11 + k * step, 20.0049 * k]); run.hl.push(5 + k * 0.0049); run.hr.push(5.0149 + k * 0.0049); run.dist.push(k * step); }
+  const { marks: [got] } = decodeRoadBake(encodeRoadBake({ terrainKey: 'abcd-1234-n2-v1', profile: 'light', keys: KEYS, marks: [run], discs: [] }));
+  for (let k = 0; k < n; k++) {
+    for (const [a, b] of [[got.left[k][0], run.left[k][0]], [got.left[k][1], run.left[k][1]], [got.right[k][0], run.right[k][0]], [got.right[k][1], run.right[k][1]], [got.hl[k], run.hl[k]], [got.hr[k], run.hr[k]]]) assert.ok(Math.abs(a - b) <= 0.005 + 1e-9, `sample ${k}: ${a} vs ${b}`);
+    assert.ok(Math.abs(got.dist[k] - run.dist[k]) <= 0.0005 + 1e-9, `dist ${k}: ${got.dist[k]} vs ${run.dist[k]}`);
+  }
+});
+
 test('decodeRoadBake: a version mismatch throws', () => {
   const header = { format: 'RPB1', version: ROAD_BAKE_VERSION + 1, key: 'k-r99', terrainKey: 'k', profile: 'light', keys: [], tile: 500, marks: { tiles: [], count: 0 }, discs: { tiles: [], count: 0 } };
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
