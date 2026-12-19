@@ -1694,9 +1694,7 @@ function arriveAcrossRhine() {
   TOUR_RUN.rideDone = true; CABLE.ride = cableRideIdle();   // the cabin is back in the valley and cannot be boarded again (rideDone), the walker stands on the top station's floor
   const after = TOUR_DEF.stations[TOUR_RUN.i - 1].afterRide;
   parkCarAt([after.x, after.z, after.th], WV.groundAt(after.x, after.z, -Infinity));
-  const text = tr('tourHintDrueben');
-  TOUR_RUN.hintIn = tourHintSeconds(text);
-  renderTourHint(text);
+  renderTourHint(toCarHint());   // #2195: stays until the walker boards -- stepTour keeps rendering it every frame, no timer
 }
 function futureBuild(tour) {
   if (!tour) return;   // no tour, no future content: a generated world and the other regions stay as they are
@@ -5701,7 +5699,9 @@ function getOut() {
 function getIn() {
   if (LIFT_RIDE.busy) return;
   if (carReach(P.x, P.z, parked()) > WALKER.enterReach) { toast(tr('footTooFar')); return; }
+  const wasToCar = R.mode === 'future' && TOUR_RUN.rideDone && !TOUR_RUN.gotInCar && !!FOOT.car;   // #2195: boarding the car parked after the ride, the first time
   const c = FOOT.car; endFoot(); P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; P.vx = P.vz = P.vy = 0; toast(tr('footIn'));
+  if (wasToCar) { TOUR_RUN.gotInCar = true; TOUR_RUN.hintIn = tourHintSeconds(tr('tourHintDrueben')); }   // the way-east-then-south line now shows for its normal time
 }
 // off before the pointer is let go, so the unlock event does not pause (see the pointerlockchange listener)
 function endFoot() { if (!FOOT.on) return; endRide(); CABLE.ride = cableRideIdle();   // #516: R, J, the beam and the Testhub all end a ride here (A10); #581: the cable car's too -- its cabin is back in the valley
@@ -6768,7 +6768,7 @@ const TOUR_DEF = tourFor(REGION), FUTURE_ON = !!TOUR_DEF && VIEWPOINTS.length > 
 const TUT_COARSE = matchMedia('(pointer:coarse)').matches;
 const tutorialDoneStored = () => { try { return tutorialDoneFrom(localStorage.getItem(TUT_KEY)); } catch (e) { return true; } };   // storage blocked: never nag
 let TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 };
-let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, route: null, s: 0, sincePlan: 0, legKey: -1 };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows; #2179: route/s/sincePlan/legKey track the road-following arrow
+let TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, gotInCar: false, route: null, s: 0, sincePlan: 0, legKey: -1 };   // #582: the stations reached so far; here, before the first pip render can read it; #1751: the seconds the last station's hint still shows; #2179: route/s/sincePlan/legKey track the road-following arrow; #2195: gotInCar guards the way-to-the-car hint firing once
 function startTutorialRun() { TUT_RUN = { st: tutorialStart(stepsFor(TUT_COARSE), TUT_DEF ? TUT_DEF.cps.length : 0), endIn: 0 }; LAST_JUMP = null; tutMark.visible = false; $('tuthint').textContent = ''; }
 // #530: in 1952 the Plattform (its subject, the DSM chimney) is not offered; the run is over when every offered viewpoint is shot
 const viewOffered = () => offeredCount(VIEWPOINTS, ERA.on), viewShotOffered = () => VIEWPOINTS.filter((v, i) => VIEW_RUN.shot[i] && eraShown(v, ERA.on)).length, viewSkip = () => offeredMask(VIEWPOINTS, VIEW_RUN.shot, ERA.on);
@@ -6942,6 +6942,8 @@ const howHtml = (how) => how.via !== 'key' ? esc(tr(how.via === 'button' ? 'tutB
 const howText = (how) => !how ? '' : how.via === 'key' ? how.cap : tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label));
 const seilbahnHint = () => tr('tourHintSeilbahn', howText(howTo({ context: 'car', action: 'getOut' }, TUT_COARSE)), TUT_COARSE ? tr('tourBoardTouch') : 'E');
 const stationHint = (st) => st.hint === 'tourHintSeilbahn' ? seilbahnHint() : tr(st.hint);
+// #2195: after the ride, the way to the parked car and the key to board it -- stays until the walker is in, unlike the timed station hints
+const toCarHint = () => tr('tourToCar', howText(howTo({ context: 'foot', action: 'getIn' }, TUT_COARSE)));
 function tutorialHintHtml(h) { const parts = tr(h.key, HOW_MARK, h.n, h.of).split(HOW_MARK); return parts.length > 1 && h.how ? esc(parts[0]) + howHtml(h.how) + esc(parts.slice(1).join('')) : esc(parts.join('')); }
 function renderTutorialHint() { const el = $('tuthint'), html = tutorialHintHtml(tutorialHint(TUT_RUN.st, FOOT.on, TUT_COARSE, tutOnTop())); if (el.dataset.html === html && el.textContent !== '') return; el.dataset.html = html; el.innerHTML = html; }   // written only on a change (aria-live); a cleared banner is written again
 function finishTutorial() { markTutorialDone(); R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'tutorial' }; R.target = null; tutMark.visible = false; $('tuthint').textContent = tr('tutResultNext'); toastBig(tr('tutDoneBig')); TUT_RUN.endIn = TUT.endS; }
@@ -6951,7 +6953,7 @@ function quitTutorial() { markTutorialDone(); toMainMenu(); }   // #534: End tut
 // #582: the guided tour of „Sisslerfeld morgen" -- like the tutorial's checkpoints: one station at a time, driving only, no clock, no score.
 // Arriving shows the station's hint for a while (#1751), then the drive-to line; at the cable-car station the hint stays until the player
 // boards, the ride crosses the Rhine, and the walker continues on foot to the car (#2112); the closing text comes only off the last station's checkpoint. Nothing is stored (not played-through).
-function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, route: null, s: 0, sincePlan: 0, legKey: -1 }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again; #2179: reset the road-following arrow's route
+function startTourRun() { TOUR_RUN = { i: 0, endIn: 0, hintIn: 0, rideDone: false, gotInCar: false, route: null, s: 0, sincePlan: 0, legKey: -1 }; resetRibbon(); }   // #1958: a new tour shows the opening ribbon whole again; #2179: reset the road-following arrow's route
 // #2179: the aim point for the tour arrow -- along a road route when driving, the beeline otherwise. Plans with
 // planGoals on a station change and when off the route, at most every TOUR_ARROW.replanGapS; a goal with no graph
 // snap within TOUR_ARROW.graphM or a failed plan falls back to the beeline (route = null), re-trying every replanGapS.
@@ -6981,14 +6983,17 @@ function stepTour(dt) {
   if (tourAwaitsRide(TOUR_DEF, TOUR_RUN.i - 1, TOUR_RUN.rideDone)) { stepTourRide(n); return; }
   const st = TOUR_DEF.stations[TOUR_RUN.i];
   if (!FLY.on && !PLANE.on && (!FOOT.on || st.awaitsRide) && Math.hypot(st.x - P.x, st.z - P.z) < FUTURE_TOUR.cpRadius) { arriveAtStation(st, n); return; }   // a missed station just stays the target; #2112: the cable-car station counts on foot too
-  const toCar = FOOT.on && TOUR_RUN.rideDone && FOOT.car;   // #2112: across the Rhine on foot, the car comes first, then the next station
+  const toCar = FOOT.on && TOUR_RUN.rideDone && !TOUR_RUN.gotInCar && FOOT.car;   // #2112: across the Rhine on foot, the car comes first, then the next station; #2195: only until boarded once -- a later getOut elsewhere must not re-show it
   const goal = toCar ? FOOT.car : st;
   const tutLabel = toCar ? tr('tutCarTarget') : tr('tourTarget', TOUR_RUN.i + 1, n);
   const aim = tourAim(goal, dt);   // #2179: the arrow follows the road, not the beeline
   R.target = { x: aim.x, z: aim.z, i: -2, tutLabel, dist: aim.left };
-  const hint = tourLegHint(TOUR_RUN.i, TOUR_RUN.hintIn);   // #1751: the station's hint for tourHintSeconds, then where to next
-  const prev = hint >= 0 ? TOUR_DEF.stations[hint] : null;   // #2112: after the ride, this leg's "just reached" text is the across-the-Rhine hint, not the cable-car station's own
-  renderTourHint(!prev ? tr('tourDriveTo', TOUR_RUN.i + 1, n) : prev.awaitsRide ? tr('tourHintDrueben') : stationHint(prev));   // each frame, so a language switch follows; written only on a change
+  if (toCar) renderTourHint(toCarHint());   // #2195: every frame, no timer -- it stays (or comes back) until the walker boards
+  else {
+    const hint = tourLegHint(TOUR_RUN.i, TOUR_RUN.hintIn);   // #1751: the station's hint for tourHintSeconds, then where to next
+    const prev = hint >= 0 ? TOUR_DEF.stations[hint] : null;   // #2112: after the ride, this leg's "just reached" text is the across-the-Rhine hint, not the cable-car station's own
+    renderTourHint(!prev ? tr('tourDriveTo', TOUR_RUN.i + 1, n) : prev.awaitsRide ? tr('tourHintDrueben') : stationHint(prev));   // each frame, so a language switch follows; written only on a change
+  }
   tutMark.visible = true; tutMark.position.set(goal.x, WV.groundAt(goal.x, goal.z), goal.z);   // the 3D marker stays on the station, not the aim point
 }
 function arriveAtStation(st, n) {
