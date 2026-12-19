@@ -169,6 +169,28 @@ These were settled by the designer, not the maintainer; check them while reading
 - **Drift test:** if the light profile's live build runs in ≤ 40 s in Node, CI rebuilds it and compares every cell; otherwise
   CI checks the keys and `bake_terrain.mjs --check` holds the value comparison (C6).
 
+## Step 3 builder decisions (2026-12-18, #2212 enrichment)
+
+- **Light only** (maintainer): terrain already takes 4.45 MB (full) / 3.05 MB (light) of the 5 MB raw budget. Full keeps
+  building its fields live (`fieldRefine` on); light's path is triangulate -> `subdivideTris` -> `cutRect` -> `meshLift`.
+- **Measured (C7, Node, light, `pipeline/hochrhein-node.mjs` + `drapeField`):** today's 4188 parcels: 305,124 points,
+  261,322 used vertices, 361,024 triangles; 1952: 101 parcels, 4938 vertices, 6412 triangles. Drape time 2.0 s, of which
+  `meshLift` 1.47 s, `subdivideTris` 0.26 s, triangulate 0.07 s, terrain reads 0.05 s, `cutRect` 0.02 s.
+- **Store heights only, recompute the topology.** Full vertices + indices would be ~3.8 MB (light total ~6.9 MB, over
+  budget). The 2D topology (triangulate, subdivide, cutRect) needs no terrain and costs ~0.35 s; the bake stores only the
+  final height (`h + up`) of every point as int16 cm from the parcel's minimum: ~0.70 MB raw (0.45 MB gzip) for both lists,
+  light total ~3.75 MB. Saves the `meshLift` share (~1.5 s Node); the light `ground` <= 2.5 s target (G2) is likely missed,
+  the PR reports the measured time.
+- **Triangulator:** three.js r187's `ShapeUtils.triangulateShape` is mapbox earcut 3.0.2 (`src/extras/lib/earcut.js`) plus
+  one pop of a closing duplicate point per ring. That file is vendored (`vendor/earcut/`, ISC) and wrapped in
+  `triangulate.js`; the browser switches to it too, so browser and Node run one code. Probe: identical triangles on all
+  4289 parcels (today + 1952) against three r187.
+- **Both lists** (today + 1952): the 1952 list adds ~12 KB.
+- **Per-parcel guard:** each record stores its point count; a parcel whose live topology has a different count is draped
+  live (counted, one warning). The whole section is used only with the terrain bake it names (C4) and in light.
+- **Format FPB1**, `data/bake_hochrhein_light_fields.bin`, records grouped by the 500 m tile of the ring centroid.
+  Own script `pipeline/bake_fields.mjs [--check]` and own drift test (a second light Node load in CI, ~16 s).
+
 ## Order and issues
 
 Three issues under #2200, dispatched one after the other through the pipeline (Sonnet unless a step needs architecture work):

@@ -3,15 +3,57 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
 
-const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time
+const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
+const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
 
 test('pageIndex_EverySixSeconds_NextPageAndWraps', () => {
-  assert.equal(pageIndex(0), 0);
-  assert.equal(pageIndex(5.99), 0);
-  assert.equal(pageIndex(6), 1);
-  assert.equal(pageIndex(6 * PAGES.length), 0);
+  assert.equal(pageIndex(0, SUMMER), 0);
+  assert.equal(pageIndex(5.99, SUMMER), 0);
+  assert.equal(pageIndex(6, SUMMER), 1);
+  assert.equal(pageIndex(6 * PAGES.length, SUMMER), 0);
+});
+
+// #2126: the Advent page runs from the first Sunday of Advent -- the 4th Sunday before 25 December -- to 24 December
+test('firstAdvent_FourthSundayBeforeChristmas_ThreeYears', () => {
+  assert.deepEqual(firstAdvent(2026), new Date(2026, 10, 29));
+  assert.deepEqual(firstAdvent(2027), new Date(2027, 10, 28));
+  assert.deepEqual(firstAdvent(2028), new Date(2028, 11, 3));
+});
+
+test('inAdvent_FromFirstAdventThroughChristmasEve', () => {
+  assert.equal(inAdvent(new Date(2026, 10, 29, 0, 0)), true);
+  assert.equal(inAdvent(new Date(2026, 11, 24, 23, 0)), true);
+  assert.equal(inAdvent(new Date(2026, 11, 25, 0, 1)), false);
+  assert.equal(inAdvent(new Date(2026, 10, 28)), false);
+  assert.equal(inAdvent(new Date(2027, 0, 3)), false);
+});
+
+test('adventWeek_OneToFourInsideZeroOutside', () => {
+  assert.equal(adventWeek(new Date(2026, 10, 29)), 1);
+  assert.equal(adventWeek(new Date(2026, 11, 5, 23, 59)), 1);
+  assert.equal(adventWeek(new Date(2026, 11, 6)), 2);
+  assert.equal(adventWeek(new Date(2026, 11, 20)), 4);
+  assert.equal(adventWeek(new Date(2026, 11, 24, 23, 0)), 4);
+  assert.equal(adventWeek(new Date(2026, 6, 1)), 0);
+});
+
+test('pagesFor_AdventPageAppendedOnlyInAdvent', () => {
+  const advent = pagesFor(new Date(2026, 11, 18));
+  assert.equal(advent.length, 5);
+  assert.equal(advent[4].kind, 'advent');
+  assert.deepEqual(advent.slice(0, 4), PAGES);
+  assert.equal(pagesFor(SUMMER).length, 4);
+});
+
+test('pageIndex_AdventPageOnlyReachedInAdvent', () => {
+  assert.equal(pageIndex(4 * 6 + 0.1, new Date(2026, 11, 18)), 4);
+  assert.equal(pageIndex(4 * 6 + 0.1, SUMMER), 0);
+});
+
+test('pageLines_AdventPage_DrawnByTheArtModule', () => {
+  assert.deepEqual(pageLines(4, new Date(2026, 11, 18)), []);
 });
 
 test('pageLines_ClockPage_SwissWeekdayDateAndTime', () => {
@@ -26,10 +68,15 @@ test('pageLines_TextPages_ExactCopy', () => {
 });
 
 test('boardKey_StaticWithinPageClockPerMinute', () => {
-  assert.equal(boardKey(0, D), '0');
-  assert.equal(boardKey(0, new Date(2026, 11, 8, 21, 0)), '0');
-  assert.equal(boardKey(1, D), '1:20:15');
+  assert.equal(boardKey(0, D), '5:0');
+  assert.equal(boardKey(0, new Date(2026, 11, 8, 21, 0)), '5:0');
+  assert.equal(boardKey(1, D), '5:1:20:15');
   assert.notEqual(boardKey(1, D), boardKey(1, new Date(2026, 11, 8, 20, 16)));
+});
+
+// the page count is in the key, so a board redraws the moment the Advent page appears or goes
+test('boardKey_PageCountInTheKey_RedrawsWhenAdventComesAndGoes', () => {
+  assert.notEqual(boardKey(0, new Date(2026, 11, 18)), boardKey(0, new Date(2026, 11, 26)));
 });
 
 test('boardYaw_FaceTurnsAgainstApproach_BothBoards', () => {
@@ -39,19 +86,64 @@ test('boardYaw_FaceTurnsAgainstApproach_BothBoards', () => {
   }
 });
 
-test('pageColors_ClockWhiteOthersAmber', () => {
+test('pageColors_ClockWhiteOthersAmberAdventWarm', () => {
   assert.deepEqual(pageColors('clock'), { bg: '#050607', fg: '#f2f2f2' });
   assert.deepEqual(pageColors('welcome'), { bg: '#050607', fg: '#ffb000' });
   assert.deepEqual(pageColors('notice'), { bg: '#050607', fg: '#ffb000' });
+  assert.deepEqual(pageColors('advent'), { bg: '#7a1f1f', fg: '#ffe7a3' });
 });
 
-test('BOARD_HousingAndPageTiming', () => {
-  assert.deepEqual(BOARD, { w: 2.0, h: 1.2, y: 2.4, depth: 0.15, posts: 0.8, tex: { w: 512, h: 256 }, page: 6 });
+test('BOARD_ScreenCanvasAndPageTiming', () => {
+  assert.deepEqual(BOARD, { tex: { w: 480, h: 320 }, page: 6 });
   assert.deepEqual(INFO_BOARDS.map((b) => b.id), ['west', 'east']);
 });
 
-// data guard: both feet stand right of the Hauptstrasse, 1.0-1.5 m off the asphalt (spec A1, A2). A world rebuild
-// that moves the road fails this instead of leaving a board in a field.
+// #2126: the stele from the maintainer's video -- 2.9 m tall, 1.2 m wide, 0.3 m deep, on a low plinth, with the
+// 1.5 x 1.0 m screen hanging on its upper half and sticking out half its width past the road-side edge
+test('STELE_AND_SCREEN_MatchTheRealBoard', () => {
+  assert.deepEqual(STELE, { h: 2.9, w: 1.2, d: 0.3, plinthH: 0.15, plinthPad: 0.08 });
+  assert.deepEqual(SCREEN, { w: 1.5, h: 1.0, d: 0.12, topDrop: 0.4, overhang: 0.75 });
+  assert.ok(SCREEN.topDrop + SCREEN.h < STELE.h / 2 + STELE.h / 2, 'the screen fits on the slab');
+  assert.equal(BOARD.tex.w / BOARD.tex.h, SCREEN.w / SCREEN.h, 'the LED canvas has the screen aspect');
+});
+
+// #2126: the maintainer measured both boards on 2026-12-18 (WGS84 -> LV95 -> game frame); the measured spot wins
+const MEASURED = { west: { x: 1343.0, z: -146.6 }, east: { x: 2058.1, z: -310.6 } };
+test('INFO_BOARDS_StandAtTheMaintainerMeasurements_2026_12_18', () => {
+  for (const b of INFO_BOARDS) {
+    const m = MEASURED[b.id];
+    assert.ok(Math.hypot(b.x - m.x, b.z - m.z) <= 1.0, `${b.id}: ${Math.hypot(b.x - m.x, b.z - m.z)} m off`);
+  }
+});
+
+// #2126: the screen hangs on the side nearer the road, and a board too close to the asphalt is pushed straight off it
+const SOUTH_ROAD = { x: 0, z: -5, halfWidth: 3.75 };   // a board at the origin driving +x, the asphalt 1.25 m to its -z
+const AT_ORIGIN = { id: 'probe', x: 0, z: 0, approach: [1, 0] };
+const toRoad = (p, road) => Math.hypot(p.x - road.x, p.z - road.z);
+
+test('placeBoard_ScreenHangsOnTheRoadSide', () => {
+  const placed = placeBoard(AT_ORIGIN, SOUTH_ROAD);
+  assert.equal(placed.screenSide, -1);
+  assert.ok(toRoad(placed.screenEnd, SOUTH_ROAD) < toRoad(placed.foot, SOUTH_ROAD), 'the screen end reaches towards the road');
+});
+
+test('placeBoard_PushedOffTheAsphaltUntilTheScreenEdgeClears', () => {
+  const placed = placeBoard(AT_ORIGIN, SOUTH_ROAD);
+  // the screen reaches 1.35 m past the stele centre: 5 - 1.35 = 3.65 m from the centreline, 0.4 m short of 3.75 + 0.3
+  assert.ok(Math.abs(placed.shift - 0.4) < 1e-9, `shift ${placed.shift}`);
+  assert.ok(Math.abs(placed.foot.x) < 1e-9 && Math.abs(placed.foot.z - 0.4) < 1e-9, JSON.stringify(placed.foot));
+  assert.ok(toRoad(placed.screenEnd, SOUTH_ROAD) - SOUTH_ROAD.halfWidth >= CLEAR.screen - 1e-9);
+});
+
+test('placeBoard_FarFromTheRoad_StaysAtTheMeasuredSpot', () => {
+  const placed = placeBoard(AT_ORIGIN, { x: 0, z: -20, halfWidth: 3.75 });
+  assert.equal(placed.shift, 0);
+  assert.deepEqual(placed.foot, { x: 0, z: 0 });
+});
+
+// data guard: both measured feet stand right of the Hauptstrasse and beside its asphalt. A world rebuild that moves
+// the road fails this instead of leaving a board in a field. #2126 replaced the #750 "1.0-1.5 m off the asphalt"
+// placement rule: the feet are now measured from reality, and the builder keeps the clearance (tests/test_info_boards.py).
 const WORLD = new URL('../data/world_hochrhein.json', import.meta.url);
 test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.existsSync(WORLD) && 'run pipeline/osm.py build first' }, () => {
   const W = JSON.parse(fs.readFileSync(WORLD, 'utf8'));
@@ -60,9 +152,17 @@ test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.exist
   for (const b of INFO_BOARDS) {
     const foot = nearest(b.x, b.z);
     assert.equal(foot.r.n, 'Hauptstrasse', b.id);
-    assert.ok(foot.edge >= 1.0 && foot.edge <= 1.5, `${b.id}: edge distance ${foot.edge}`);
+    assert.ok(foot.edge > 0 && foot.edge <= 6.0, `${b.id}: edge distance ${foot.edge}`);
     // right of travel: n = (-approach.z, approach.x)
     const side = (b.x - foot.p[0]) * -b.approach[1] + (b.z - foot.p[1]) * b.approach[0];
     assert.ok(side > 0, `${b.id}: ${side} m left of travel`);
+
+    // #2126: after the clearance push both the plinth and the screen are off the asphalt, and the board has not
+    // wandered more than a metre from the spot the maintainer measured
+    const placed = placeBoard(b, { x: foot.p[0], z: foot.p[1], halfWidth: foot.r.w / 2 });
+    const screenEdge = nearest(placed.screenEnd.x, placed.screenEnd.z).edge;
+    assert.ok(screenEdge >= CLEAR.screen - 1e-9, `${b.id}: screen edge ${screenEdge} m off the asphalt`);
+    assert.ok(nearest(placed.foot.x, placed.foot.z).edge - (STELE.w / 2 + STELE.plinthPad) >= CLEAR.plinth - 1e-9, b.id);
+    assert.ok(Math.hypot(placed.foot.x - b.x, placed.foot.z - b.z) <= 1.0, `${b.id}: pushed ${placed.shift} m`);
   }
 });

@@ -11,10 +11,10 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
   reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
   // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
-  vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 4,
-  // #2174: one continuous roll-rate model — slew-limited aileron → roll rate with inertia → bank as the integral.
+  vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,   // #2224: 2.2 rad/s = 126°/s, what a Super Cub rolls at
+  // #2174/#2224: one continuous roll-rate model — slew-limited aileron → acceleration-limited roll rate → bank as the integral.
   // A tap tilts and latches; a hold ramps the rate up smoothly and rolls past rollHoldS at the soft limit; release levels.
-  aileronSlew: 8, rollRateMax: 1.4, rollInertia: 20, recoverRate: 2, latchRate: 0.2, bankKp: 3,
+  aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
   rudderYaw: 0.35 };   // #2134: the rudder's flat yaw rate (rad/s) in the air
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
@@ -36,6 +36,7 @@ const unit = (value) => clamp(value, -1, 1);
 const settle = (value, target, rate, dt) => value + (target - value) * Math.min(1, rate * dt);
 const approach = (value, target, maxStep) => value + clamp(target - value, -maxStep, maxStep);
 const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };   // #2174: the soft bank limit's scale
+const lerp = (a, b, t) => a + (b - a) * t;   // #2224: the blend from the banked rate into the roll-through spin
 
 // #1955: flight-sim stick -- Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D · ←/→ bank
 // #2134: Q/E rudder -- yaw the nose left/right while held (springs back, no latch)
@@ -107,35 +108,38 @@ function nextHold(s, input, stalled, dt, cfg) {
   const full = input.bankTo === undefined && Math.abs(input.bank) >= 0.9 && (spinning || input.bank * wrap(s.roll) >= 0.9 * cfg.rollMax || rolling(s, cfg));
   return full && !stalled && !looping(s, cfg) ? (s.hold ?? 0) + dt : 0;
 }
-// #2174: one continuous roll-rate model. The aileron is a slew-limited command (the edge turn steers it proportionally
-// towards bankTo·rollMax), the roll rate follows it with inertia, and the bank angle is the integral of the rate.
-// Inside the free zone |roll| ≤ rollMax the rate target is aileron·rollRateMax, scaled down by a soft limit so it
-// runs out at the edge; a key held rollHoldS at the limit (from vRoll) breaks through to aileron·rollSpin with the
-// limit off; with no key the bank is latched in the free zone, but a roll released mid-way (past the limit or still
-// coasting) springs back to level at recoverRate. A loop levels the wings and resets the rate and aileron.
+// #2174/#2224: one continuous roll-rate model. The aileron is a slew-limited command (the edge turn steers it
+// proportionally towards bankTo·rollMax), the roll rate follows the rate the aileron asks for with a bounded
+// acceleration (rollAccel, the plane's roll inertia plus its aerodynamic roll damping), and the bank angle is the
+// integral of the rate. Because every step of the rate goes through that limit, nothing downstream of it can jerk --
+// neither the break-through nor a release, however abruptly the target itself changes.
+// A loop levels the wings and resets the rate and aileron.
 function nextRollState(s, input, hold, stalled, dt, cfg) {
   if (looping(s, cfg)) return { roll: settle(wrap(s.roll), 0, cfg.rollRate, dt), rollRate: 0, aileron: 0 };
   const roll = wrap(s.roll);
-  const aileron0 = s.aileron ?? 0;
   const bankInput = input.bankTo !== undefined
     ? clamp(cfg.bankKp * (input.bankTo * cfg.rollMax - roll) / cfg.rollMax, -1, 1)
     : input.bank;
-  const aileron = approach(aileron0, bankInput, cfg.aileronSlew * dt);
-  const absR = Math.abs(roll);
+  const aileron = approach(s.aileron ?? 0, bankInput, cfg.aileronSlew * dt);
   const rate0 = s.rollRate ?? 0;
-  const breakthrough = hold >= cfg.rollHoldS && aileron !== 0 && s.v >= (cfg.vRoll ?? Infinity);
-  let target;
-  if (breakthrough) {
-    target = aileron * cfg.rollSpin;
-  } else if (Math.abs(aileron) < 0.01 && (absR > cfg.rollMax || Math.abs(rate0) > cfg.latchRate)) {
-    target = -clamp(roll / cfg.rollMax, -1, 1) * cfg.recoverRate;   // released mid-roll: spring to level by the shortest way
-  } else {
-    const outward = aileron !== 0 && Math.sign(aileron) === Math.sign(roll);
-    const soft = outward ? 1 - smoothstep(cfg.rollMax - 0.15, cfg.rollMax, absR) : 1;
-    target = aileron * cfg.rollRateMax * soft;
-  }
-  const rollRate = settle(rate0, target, cfg.rollInertia, dt);
+  const rollRate = approach(rate0, rollRateTarget(roll, aileron, rate0, hold, s.v, cfg), cfg.rollAccel * dt);
   return { roll: wrap(roll + rollRate * dt), rollRate, aileron };
+}
+
+// the roll rate the aileron asks for. Inside the free zone |roll| ≤ rollMax it is aileron·rollRateMax, tapered to 0
+// over the last softBand before the edge so the bank runs out there; a key held rollHoldS at the limit (from vRoll)
+// blends that over spinRampS into aileron·rollSpin, so the plane keeps rolling right through. With no aileron a bank
+// past the limit -- or one already on its way back -- levels itself by the shortest way at recoverRate, while a bank
+// inside the free zone that is still rolling outwards stays where it is (a tap tilts and the tilt is kept).
+function rollRateTarget(roll, aileron, rate0, hold, v, cfg) {
+  const absR = Math.abs(roll);
+  if (Math.abs(aileron) < 0.01) {
+    const levelling = absR > cfg.rollMax || (rate0 !== 0 && Math.sign(rate0) !== Math.sign(roll));
+    return levelling ? -clamp(roll / cfg.rollMax, -1, 1) * cfg.recoverRate : 0;
+  }
+  const soft = Math.sign(aileron) === Math.sign(roll) ? 1 - smoothstep(cfg.rollMax - cfg.softBand, cfg.rollMax, absR) : 1;
+  const spin = v >= (cfg.vRoll ?? Infinity) ? smoothstep(cfg.rollHoldS, cfg.rollHoldS + cfg.spinRampS, hold) : 0;
+  return lerp(aileron * cfg.rollRateMax * soft, aileron * cfg.rollSpin, spin);
 }
 
 function stepAir(s0, input, throttle, dt, ground, cfg) {

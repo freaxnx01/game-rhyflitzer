@@ -1702,6 +1702,44 @@ test('surfTriAt reads the drawn diagonal, not the bilinear centre', () => {
   assert.equal(surfTriAt(TWIST, 2, 2.5), null);                 // 2.5 m off the centre line, hw 2: not on the strip
 });
 
+// #2234: an explicit empty candidate list means "no segment nearby" -- unlike today, where a third argument is ignored
+test('surfTriAt with an explicit empty candidate list finds nothing, even on the strip', () => {
+  assert.equal(surfTriAt(TWIST, 2, 0, []), null);
+});
+
+// #2234: surfTriAt(sf, x, z, cand) with cand = SURF_GRID's own candidate segments must equal the unrestricted full scan,
+// exactly, for a bent strip, a strip clipped by `lim` (paired carriageway), and a strip with an exact tie between segments
+const BENT = { pts: [[0, 0], [10, 0], [10, 10]], hw: 2, hl: [0, 1, 2], hr: [0.5, 1.5, 2.5] };
+const LIMITED = { pts: [[0, 0], [10, 0], [20, 0]], hw: 3, hl: [0, 1, 2], hr: [0, 1, 2], lim: { l: [1, 1, 3], r: [3, 3, 1] } };
+const TIED = { pts: [[0, 0], [5, 0], [5, 5]], hw: 3, hl: [0, 1, 2], hr: [0, 1, 2] };
+
+function candFor(g, sf, x, z) {
+  const idx = [];
+  for (const hit of gridQuery(g, x, z, 1)) if (hit.sf === sf) idx.push(hit.i);
+  return idx.sort((a, b) => a - b);
+}
+
+test('surfTriAt: an exact tie between two segments (both nearest points at the shared corner) resolves the same way with candidates as with the full scan (#2234)', () => {
+  const g = makeGrid(32);
+  for (let i = 0; i < TIED.pts.length - 1; i++) gridAddSegment(g, ...TIED.pts[i], ...TIED.pts[i + 1], TIED.hw + 1, { sf: TIED, i });
+  const x = 7, z = -1;   // outside both segments' own span, equidistant from the shared corner (5, 0): sqrt(5) either way
+  const cand = candFor(g, TIED, x, z);
+  assert.ok(cand.length >= 2, `expected both segments as candidates, got ${JSON.stringify(cand)}`);
+  assert.equal(surfTriAt(TIED, x, z, cand), surfTriAt(TIED, x, z));
+});
+
+test('surfTriAt(sf, x, z, cand) from SURF_GRID-style candidates matches the full scan exactly, for 2000 random points around 3 kinds of strip (#2234)', () => {
+  const g = makeGrid(32), strips = [BENT, LIMITED, TIED];
+  for (const sf of strips) for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(g, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i });
+  const next = rng(2234);
+  for (let k = 0; k < 2000; k++) {
+    const sf = strips[k % strips.length];
+    const x = -5 + next() * 30, z = -5 + next() * 20;
+    const cand = candFor(g, sf, x, z);
+    assert.equal(surfTriAt(sf, x, z, cand), surfTriAt(sf, x, z), `strip ${strips.indexOf(sf)} at ${x}, ${z}`);
+  }
+});
+
 test('surfFolds adds the diagonal crossing, so a line between its points stays on the drawn strip', () => {
   const line = surfFolds(TWIST, [[0, 0], [4, 0]]);
   assert.deepEqual(line.map(([x, z]) => [+x.toFixed(6), +z.toFixed(6)]), [[0, 0], [2, 0], [4, 0]]);

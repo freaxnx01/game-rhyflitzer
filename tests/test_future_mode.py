@@ -176,6 +176,20 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
     assert errors == []
 
 
+def test_no_pontoon_prompt_at_the_rhine_bank_during_the_future_tour(server):
+    """#2194: the Sisseln bridge of the tour is already there, so U must not offer to build a pontoon at its bank --
+    unlike #1683 (the cable car), this is gated on the tour itself (R.mode === 'future' && R.state === 'armed'),
+    not on where the car stands."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, "?mode=future")
+        start_tour(page)
+        page.evaluate("() => window.__mm.place(1352, -420, 0)")   # the Sisseln end of the planned Rhine bridge
+        at_bank = page.evaluate("() => window.__mm.pontoon()")
+        b.close()
+    assert at_bank["prompt"] is None, at_bank
+    assert errors == []
+
+
 def test_a_station_hint_goes_after_its_time_and_the_drive_to_line_follows(server):
     # #1751: the station text shows on arrival, not all the way to the next station
     with sync_playwright() as p:

@@ -1,0 +1,105 @@
+// #2239: the road stage maths, moved verbatim from game.js so Node can build and bake it
+import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns } from './world.js';
+
+function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
+
+export { resample };
+
+// #2240: the mitred strip's quad expansion -- ribbonData's own last loop, pulled out so the pipeline bake (baked
+// markings/discs) and the live build expand the same vertex data into geometry. No closure: pure arrays in, pos/nrm/uv out.
+export function stripData(left, right, hl, hr, dist, tileLen) {
+  const L = left.length, pos = [], uv = [], nrm = [];
+  for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
+  return { pos, nrm, uv };
+}
+
+export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
+  const terrainH = HW.terrain.terrainH;
+  const SURF_GRID = HW.surfaces.surfGrid, registerSurface = HW.surfaces.registerSurface, roadSurfH = HW.surfaces.roadSurfH, roadTopH = HW.surfaces.roadTopH;
+  const onBridge = HW.bridges.onBridge;
+  const ROAD_GRID = HW.roads.roadGrid;
+  const { DUAL_PAIRS, DUAL_ENDS, DECK_BESIDE, TAPER_ENDS, drawnHw, ROAD_DECKS, DUAL_DRAWN, seatGenericEnds, seatApproachEnds, fillTlmDecks, profileWeight, rampWeight, yieldBaseH } = PREP;
+
+  function ribbonData(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip = null) { // mitred polyline strip, shared vertices at joints; hFn: lay it on another surface
+    // hFn(p, t): t is the arc length of p's vertex along the centre line, undefined for a point inside a quad (the lift's probes)
+    // clip(p, nx, nz, t) -> { l, r } (#1231): the most the drawn strip reaches either side of p (t: its arc length); the surface (userData.surf) stays full width
+    const clean = dropRepeats(src), pts = onTerrain || hFn ? resample(clean, 4) : clean; const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
+    const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
+    // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
+    // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
+    // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.
+    const lim = clip ? { l: [], r: [], ext: [] } : null;
+    if (clip) for (let i = 0; i < L; i++) { const p = pts[i], [nx, nz] = ns[i], sc = scs[i], c = clip(p, nx, nz, dist[i]), l = Math.min(sc, c.l * sc / hw), r = Math.min(sc, c.r * sc / hw); left[i] = [p[0] - nx * l, p[1] - nz * l]; right[i] = [p[0] + nx * r, p[1] + nz * r]; lim.l.push(Math.min(hw, c.l)); lim.r.push(Math.min(hw, c.r)); lim.ext.push([l, r, sc]); }
+    // edge heights; on terrain, #290: lift both ends of a quad by the most the ground rises over its drawn triangles anywhere
+    // across and along it (a fold between the edges, or the quad's own twist), so the strip stays on top
+    const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
+    if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
+    let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
+    const { pos, nrm, uv } = stripData(left, right, hl, hr, dist, tileLen);
+    return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
+  }
+  // #290: a marking laid on the highest drawn road strip under it -- its own road's and any strip overlapping it (a parallel
+  // carriageway) -- with every fold of those strips as a vertex, so it never dips under the drawn road between its points
+  const MARK_EMPTY = [];
+  function markData(run, spec, sf) {
+    if (!sf) return ribbonData(run, spec.w / 2, 0.03, spec.dash + spec.gap, true);
+    // a strip counts only where it really covers a point of the run -- a road passing a metre away carries no part of this marking
+    const strips = new Set([sf]); for (const p of run) for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) if (segDist(p[0], p[1], ...o.pts[i], ...o.pts[i + 1]) <= o.hw) strips.add(o);
+    let line = run; for (const s of strips) line = surfFolds(s, line);
+    // past the end of every strip (an outer bend's mitre reaches further than the road's half width) there is no drawn road: the terrain carries it
+    // #2234: SURF_GRID already knows which segments can be nearest a point (padded by hw + 1), so surfTriAt need not scan every segment of a strip
+    const h = (p) => {
+      const near = new Map(); for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) (near.get(o) ?? near.set(o, []).get(o)).push(i);
+      let y = -Infinity; for (const s of strips) { const c = near.get(s); const v = surfTriAt(s, p[0], p[1], c ? c.sort((a, b) => a - b) : MARK_EMPTY); if (v !== null && v > y) y = v; }
+      return y > -Infinity ? y : terrainH(p[0], p[1]);
+    };
+    return ribbonData(line, spec.w / 2, 0.03, spec.dash + spec.gap, false, h);
+  }
+  // #1152: a profiled road's height at p, blended to the draped terrain in yield zones. The station is ribbonGeo's own arc
+  // length where it has one: a nearest-point search snaps a hairpin ramp's edge points to the branch coming back beside it
+  // (8.5 m out on the A3 slip road w25015881), where the strip's station is unambiguous.
+  // #1231: a paired carriageway's height is the shared crossfall (dualProfileH), off its axis by the point's distance to it
+  // #1247: the yield blend goes to the ground before the fit (unfittedH): road − fitted ground = w·sag ≥ 0
+  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = Math.max(profileWeight(p[0], p[1]), rampWeight(r, s)); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * yieldBaseH(p[0], p[1]); }; }
+  const dualClipFn = (r) => { const mates = DUAL_PAIRS.get(r) || DECK_BESIDE.get(r) ? [...(DUAL_PAIRS.get(r) ?? []), ...(DECK_BESIDE.get(r) ?? [])] : null; return mates ? (p, nx, nz) => dualClip(r, mates, p[0], p[1], nx, nz) : null; };
+  // the drawn reach: a paired carriageway's share of the gap and (#1231) a tapered way's narrowing, whichever is less
+  const roadClipFn = (r) => { const dual = onProfile(r) ? dualClipFn(r) : null, taper = TAPER_ENDS.has(r); if (!dual && !taper) return null;
+    return (p, nx, nz, t) => { const c = dual ? dual(p, nx, nz) : { l: Infinity, r: Infinity }, h = taper ? drawnHw(r, t) : Infinity; return { l: Math.min(c.l, h), r: Math.min(c.r, h) }; }; };
+  const onProfile = (r) => !!r.zp && !!L && !NO_PROFILE;
+  // #1044: no end cap or junction disc where a bank road meets a road deck over a road cut: its hw + 0.3 radius reaches back under the deck,
+  // and its coarse rings, draped from the bank down into the trough, stood as road-grey spikes beside the lower road (and lifted the car)
+  // #1327: the same for every generic road deck end (the A3 near Stein): half the disc dropped ~6 m to the slope as a grey slab on the hill
+  const overCut = (p) => ROAD_DECKS.some((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].some((e) => Math.hypot(p[0] - e[0], p[1] - e[1]) <= 0.5));
+  // #1231: the pipeline sizes a junction disc on the widest way there; a way that narrows at that node counts with its end width
+  function junctionR(x, z, r0) {
+    let hw = -Infinity; for (const { r, i } of gridQuery(ROAD_GRID, x, z, 1)) { if (r.bridge || segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) > 0.5) continue;
+      const n = r.pts.length, end = Math.hypot(x - r.pts[0][0], z - r.pts[0][1]) <= 0.5 ? 0 : Math.hypot(x - r.pts[n - 1][0], z - r.pts[n - 1][1]) <= 0.5 ? polylineLength(r.pts) : null;
+      hw = Math.max(hw, end === null ? r.w / 2 : drawnHw(r, end)); }
+    return hw > -Infinity ? Math.min(r0, hw + 0.3) : r0;
+  }
+  // #530: a junction disc that touches no old road goes with the new roads
+  const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
+  const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
+
+  // #2302 + #2314: emit(r, d) draws the ribbon (game.js) before the surface is registered, as ribbon() did
+  function buildRoadSurfaces(ROADS, emit) { const ROAD_SURF = new Map();
+    for (const r of ROADS) if (!(L && r.bridge)) { const d = ribbonData(r.pts, r.w / 2, 0.04, r.tex === 'motorway' ? 12 : 8, true, onProfile(r) ? roadHeightFn(r) : null, roadClipFn(r)); emit(r, d);
+      if (d.drawn) DUAL_DRAWN.set(r.id, d.drawn); const sf = d.surf; sf.modern = !!r.modern; ROAD_SURF.set(r, registerSurface(sf)); }
+    return ROAD_SURF; }
+  // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
+  function seatDecks() { if (L) { seatGenericEnds(roadTopH); seatApproachEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); } }
+  // #2318-2325: keys in first-seen order, also all-buried ones (same material/mesh order as today)
+  function markingRuns(ROADS, ROAD_SURF) { const keys = [], seen = new Set(), runs = [];
+    const buried = ([x, z]) => { const ob = onBridge(x, z, 1e4); return !!ob && !!ob.b.approach; };   // #290: an abutment (#78) buries its bank road
+    for (const r of ROADS) if (!r.bridge) for (const { pts, spec } of markLines(r, roadClipFn(r))) {
+      const key = spec.color + spec.dash + spec.gap; if (!seen.has(key)) { seen.add(key); keys.push({ key, spec }); }
+      const sf = ROAD_SURF.get(r);
+      for (const run of keptRuns(resample(dropRepeats(pts), 4), (p) => !buried(p))) runs.push({ key, modern: !!r.modern, data: markData(run, spec, sf) }); }
+    return { keys, runs }; }
+  // { x, z, r, modern } in build order
+  function endDiscs(ROADS) { const out = []; if (L) for (const r of ROADS) if (!r.bridge) { const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) out.push({ x: p[0], z: p[1], r: drawnHw(r, t) + 0.3, modern: !!r.modern }); } return out; }
+  function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
+
+  return { ribbonData, markData, discY, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
+}

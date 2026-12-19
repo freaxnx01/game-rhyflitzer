@@ -10,6 +10,11 @@
 !/data/timetable_hochrhein.json
 !/data/bake_hochrhein_full_terrain.bin
 !/data/bake_hochrhein_light_terrain.bin
+!/data/bake_hochrhein_light_fields.bin
+!/data/bake_hochrhein_full_roads.bin
+!/data/bake_hochrhein_light_roads.bin
+# hand-authored, not pipeline output: the attract tour's scene tracks (#2071)
+!/data/attract-hochrhein.json
 __pycache__/
 
 # local git worktrees (see CLAUDE.md "Git Worktrees")
