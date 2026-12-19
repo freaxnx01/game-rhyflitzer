@@ -282,3 +282,13 @@ test('caveLookK_AtTheOpeningAndAtTheHardSwitches_IsDayAndFullCave', () => {
   assert.equal(caveLookK(10), 0, 'standing 10 m in, the scene is still the day (the opening stays bright)');
   assert.equal(caveLookK(CAVE_SWITCH_OUT), 1); assert.equal(caveLookK(CAVE_SWITCH_IN), 1);   // the forest/shadow switches happen behind a full fade
 });
+// #1319: the opening's brightness (not k itself) must step evenly -- a k curve that eases smoothly in k-space can still bunch
+// brightness change into a narrow band of depths, which reads as a cut in the picture even though k itself has no jump
+test('caveLookK_ModelledOpeningBrightness_StepsEvenlyEvery2m', () => {
+  const lum = k => 106.7 * Math.exp(-2.4 * k);
+  for (let d = 8; d <= 40; d += 0.25) {
+    const k0 = caveLookK(d), k2 = caveLookK(d + 2);
+    assert.ok(Math.abs(lum(k2) - lum(k0)) <= 13, `brightness step at ${d}: ${Math.abs(lum(k2) - lum(k0))}`);
+    assert.ok(Math.abs(k2 - k0) <= 0.18, `k step at ${d}: ${Math.abs(k2 - k0)}`);
+  }
+});
