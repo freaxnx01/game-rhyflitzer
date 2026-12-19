@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VENOM, ATLAS, podRadius, wingOutline, mountPosts, tileUV, boomRadius, boomSurfacePoint } from './venom.js';
 import { JET_LIFT } from './jet.js';   // #1946: how far the flying twin's airframe is sunk inside its group, so the wheels roll on the origin
+import { buildJetCockpit } from './venomcockpit.js';   // #2132: what the seat view draws around the eye
 
 const PROUD = 0.01;        // how far a decal stands off the surface it is painted on
 const SEG = 12;            // segments round a pod, a boom, a tank or a post
@@ -349,14 +350,19 @@ export function buildVenomJet(cfg = VENOM) {
   const paint = new THREE.Mesh(mergePaint(decals(cfg)), paintMaterial());
   paint.name = 'venomjet-paint';
   const flame = jetFlame(cfg);
-  const cockpit = new THREE.Group();   // #1946: phase 1's cockpit view is the bare seat view -- nothing drawn in place of the exterior
+  // #1946 phase 1 left this group empty -- the cockpit view was the bare seat view. #2132 fills it: the drawn cabin,
+  // its panes and the four needles, in the group's own frame (not the sunk `frame`), where JET_EYE is measured.
+  const cockpit = new THREE.Group();
   cockpit.name = 'venomjet-cockpit';
   cockpit.visible = false;
+  const cabin = buildJetCockpit(cfg);
+  cockpit.add(cabin.group);
   frame.add(body, bay, paint, flame);
   group.add(frame, cockpit);
   group.userData.role = 'venomjet';
   group.userData.flame = flame;
   group.userData.cockpit = cockpit;
+  group.userData.needles = cabin.needles;   // #2132: the four dials tickCockpit turns (planemesh.js)
   group.userData.gear = bay;   // #1994: game.js toggles bay.visible with gearDown()
   group.userData.aroundEye = [body, paint];   // what showCockpit (planemesh.js) takes away in the seat view
   group.userData.tris = tris(body.geometry) + tris(gear.geometry) + tris(paint.geometry);

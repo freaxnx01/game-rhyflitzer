@@ -3,7 +3,8 @@
 // `node --test tests/jet.test.mjs`. venommesh.js builds the flying twin, game.js wires the mode up.
 // Spec: docs/superpowers/specs/2026-12-12-venom-jet-flight-design.md
 import { PLANE, STAND, RUNWAY, PLANE_CAMS, PLANE_SIDE, runwayFrame } from './plane.js';
-import { CUB_EYE } from './cubshape.js';
+import { CUB_EYE, COCKPIT, ROOF, GAUGE } from './cubshape.js';   // #2132: the Cub's own dial scale and the cabin edges cockpitNdc probes
+import { JET_GAUGE, cockpitAt } from './jetcockpit.js';          // #2132: the jet's dial scale and its cockpit numbers
 import { VENOM, podRadius } from './venom.js';
 
 // 10.5 / 0.06 = 175 m/s top speed (3.5x the Cub's 50), 262 m/s with the afterburner's 1.5x thrust. yawV is new in
@@ -49,9 +50,17 @@ export function gearDown(wasDown, ground, agl, cfg = GEAR) {
   return wasDown ? agl <= cfg.up : agl < cfg.down;
 }
 
+// #2132: where __mm.cockpitNdc() reads each aircraft's cabin off, as [x, y] in the aircraft's own frame. The Cub's four
+// have been the same points since #1866/#1927: the glareshield's rear top edge, the windshield's top rail, the cowl's
+// end, the glareshield's front edge and the first dial's top.
+const CUB_GAUGE = COCKPIT.gauges[0];
+const CUB_PROBE = { panelTop: [0.55, 1.42], topRail: [0.5, ROOF], cowlEnd: [2, 1.36], shieldFront: [1.0, 1.42], gaugeTop: [CUB_GAUGE.x, CUB_GAUGE.y + CUB_GAUGE.r] };
+const JET_PROBE = cockpitAt(JET_EYE).probe;
+
 // what PLANE.kind picks: the flight config, the stand a fresh aircraft starts on, the camera configs, the side view and
 // the pilot's eye. `board` is where E boards it from -- the Cub has none, it is boarded at its own stand.
+// #2132: `gauge` is the dial table gaugeAngles reads the needles off, `probe` the points cockpitNdc projects.
 export const FLYERS = {
-  cub: { cfg: PLANE, stand: STAND, cams: PLANE_CAMS, side: PLANE_SIDE, eye: CUB_EYE },
-  venom: { cfg: JET, stand: JET_STAND, cams: JET_CAMS, side: JET_SIDE, eye: JET_EYE, board: { x: VENOM.at[0], z: VENOM.at[1] } },
+  cub: { cfg: PLANE, stand: STAND, cams: PLANE_CAMS, side: PLANE_SIDE, eye: CUB_EYE, gauge: GAUGE, probe: CUB_PROBE },
+  venom: { cfg: JET, stand: JET_STAND, cams: JET_CAMS, side: JET_SIDE, eye: JET_EYE, board: { x: VENOM.at[0], z: VENOM.at[1] }, gauge: JET_GAUGE, probe: JET_PROBE },
 };

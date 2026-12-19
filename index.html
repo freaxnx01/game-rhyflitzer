@@ -445,6 +445,7 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #speedplate{display:none}
 #planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
 #planeplate.cockpit{bottom:auto;top:70%}   /* #1927: in the Cub's cockpit view the plate sits on the black glareshield (NDC -0.32..-0.48), clear of the four dials under it */
+#planeplate.cockpit.jet{bottom:auto;top:18%}   /* #2132: in the Venom's cockpit the glareshield carries the gunsight, so the plate goes into the sky band under the canopy's bow -- 18% is NDC 0.64, below the bow (0.67) and well above the reflector glass (up to 0.47) */
 #planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
