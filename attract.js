@@ -16,8 +16,10 @@ export const ATTRACT_SCENES = [
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
+// fadeOut: the last stretch of a scene's own seconds spent fading to black, before the dip (#2249); the dip CSS fades
+// both ways over the same duration.
 // thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
-export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4 };
+export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4, fadeOut: 0.6 };
 
 const LAYER_GROUPS = ['modern', 'future', '1952'];   // one loop switches layers three times, the wrap back to modern included
 
@@ -35,11 +37,13 @@ const advance = (state, index) => ({ ...state, index, skipped: index === 0 ? new
 // one frame of the scheduler. ctx = { ready, runnable(scene) }: `ready` is the game's word that the current scene is
 // placed (layer switched, vehicles there), `runnable` whether a scene can run at all right now.
 // -> { state, action }, action = null | { type: 'place' | 'play' | 'skip', scene }
+// phase 'play' -> 'out' at scene.seconds - fadeOut (the dip starts fading in, vehicle and camera keep moving),
+// 'out' -> 'dip' at scene.seconds (the fade has finished, the next scene can be placed in the black).
 export function attractStep(state, dt, ctx) {
   const scene = state.order[state.index];
   const t = state.t + dt;
-  if (state.phase === 'play') {
-    if (t < scene.seconds) return { state: { ...state, t }, action: null };
+  if (state.phase === 'play' || state.phase === 'out') {
+    if (t < scene.seconds) return { state: { ...state, t, phase: t >= scene.seconds - ATTRACT_TIMING.fadeOut ? 'out' : 'play' }, action: null };
     const next = (state.index + 1) % state.order.length;
     return { state: { ...advance(state, next), phase: 'dip', t: 0, placed: false }, action: null };
   }

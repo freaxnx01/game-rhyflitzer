@@ -71,6 +71,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-19 19:42` Die **Übergänge** zwischen den Szenen im **Intro** werden **weich**: statt eines Schnitts auf Schwarz blendet der Bildschirm jetzt aus und wieder ein.
+  - en: The **transitions** between scenes in the **Intro** are now **soft**: instead of a cut to black, the screen now fades out and back in.
+
 - `2026-12-19 16:48` Die **Debug-Anzeige** bleibt eingeschaltet, wenn Du die Seite neu lädst: das Spiel merkt sich den Schalter in den Einstellungen (und <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
   - en: The **debug panel** stays on when you reload the page: the game remembers the switch in Settings (and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
 

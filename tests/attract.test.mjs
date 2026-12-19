@@ -140,6 +140,48 @@ test('attractStep_SceneRunning_StaysInPlayUntilItsSecondsAreUp', () => {
   assert.equal(mid.state.index, 0);
 });
 
+test('attractStep_SceneRunning_StaysInPlayUntilTheFadeOutStarts', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds;
+  const stillPlaying = stepOn(state, seconds - ATTRACT_TIMING.fadeOut - 0.1, ctx);
+  assert.equal(stillPlaying.action, null);
+  assert.equal(stillPlaying.state.phase, 'play');
+});
+
+test('attractStep_SceneTail_EntersOutPhaseForTheFadeOut', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds, index = state.index;
+  const at = seconds - ATTRACT_TIMING.fadeOut + 0.05;
+  const out = stepOn(state, at, ctx);
+  assert.equal(out.action, null);
+  assert.equal(out.state.phase, 'out');
+  assert.equal(out.state.index, index);
+  assert.ok(Math.abs(out.state.t - at) < 1e-9, out.state.t);
+});
+
+test('attractStep_OutPhase_DipAfterTheSceneSeconds', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds, index = state.index, orderLength = state.order.length;
+  const out = stepOn(state, seconds - ATTRACT_TIMING.fadeOut + 0.05, ctx);
+  const over = stepOn(out.state, ATTRACT_TIMING.fadeOut + 0.1, ctx);
+  assert.equal(over.state.phase, 'dip');
+  assert.equal(over.state.t, 0);
+  assert.equal(over.state.placed, false);
+  assert.equal(over.state.index, (index + 1) % orderLength);
+});
+
+test('ATTRACT_TIMING_FadeOut_MatchesTheDipCss', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const rule = html.match(/#attractdip\.on\s*\{[^}]*\}/);
+  assert.ok(rule, 'no #attractdip.on rule found');
+  const transition = rule[0].match(/transition:\s*opacity\s*([\d.]+)s/);
+  assert.ok(transition, `no opacity transition duration in: ${rule[0]}`);
+  assert.equal(Number(transition[1]), ATTRACT_TIMING.fadeOut);
+});
+
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack } from '../campath.js';
