@@ -294,7 +294,7 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
-.foot p{margin:0}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
+.foot p{margin:0}#loadtime{flex-basis:100%;font-size:12px;color:var(--steel-l);opacity:.7}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
 /* #2071: the credits are one line, "Sources ▸", that opens in place */
 .sources{flex-basis:100%}.sources summary{display:inline-block;padding:2px 10px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;letter-spacing:1px;color:var(--steel-l);background:rgba(20,23,29,.75);border:2px solid #4a515e}
 .sources summary::-webkit-details-marker{display:none}.sources summary::after{content:" \25B8"}.sources[open] summary::after{content:" \25BE"}
@@ -885,6 +885,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       </div>
     </div>
     <div class="foot">
+      <p id="loadtime" hidden></p>
       <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
       <details id="sources" class="sources">   <!-- #2071: the credits fold to one line so the attract tour behind the menu has room; one click opens them, the attribution stays reachable -->
