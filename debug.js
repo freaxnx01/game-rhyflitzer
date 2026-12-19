@@ -6,6 +6,10 @@ export function debugFromQuery(search) {
   const p = new URLSearchParams(search);
   return p.has('debug') && !OFF.has(p.get('debug').toLowerCase());
 }
+// whether the panel opens on load: ?debug / ?debug=0 decide for this load, otherwise the remembered choice ('1' / '0')
+export function debugAtStart(search, stored) {
+  return new URLSearchParams(search).has('debug') ? debugFromQuery(search) : stored === '1';
+}
 
 // the game frame is LV95 shifted to the world origin, x east, z south (pipeline/geo.py Frame.lv95_to_game)
 export function gameToLv95(origin, x, z) {
