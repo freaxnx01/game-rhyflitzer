@@ -313,6 +313,15 @@ test('attractTracks_VenomAction_RollRocksSlowlyAndSmoothly', () => {
   assert.equal(deg(7.4), 0);
 });
 
+test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
+  const jet = buildTrack(parseCamPath(VENOM().vehicle).path), eye = buildTrack(parseCamPath(VENOM().camera).path);
+  for (let t = 0; t <= 8; t += 0.05) {
+    const a = sampleTrack(jet, t), b = sampleTrack(eye, t);
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    assert.ok(d >= 25 && d <= 62, `${t.toFixed(2)} s: ${d.toFixed(0)} m from the jet`);
+  }
+});
+
 test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
   for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
   assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
