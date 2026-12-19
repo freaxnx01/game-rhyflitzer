@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -138,6 +138,7 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapeField, drapeFieldBaked } from './fielddrape.js';   // #2210: bake step 1; #2212: drapeFieldBaked, bake step 3
+import { buildPatches } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
@@ -810,6 +811,12 @@ function fieldGeo(tris, cx, cz, dir, base) {
 // #2212: fieldMeshes' own baked-path bookkeeping, read by window.__mm.fieldBake -- never added to window.__mm.counts
 let FIELD_BAKE_LIVE = 0;
 const FIELD_BAKE_SAMPLE = { fields: [], eraFields: [] };
+// #2285 (A1): the baked record's flat uint16 coarse earcut triangles (FPB3), as triangulate's [[a, b, c]...]
+function bakedCoarse(rec) {
+  if (!rec || !rec.coarse.length) return null;
+  const coarse = []; for (let k = 0; k < rec.coarse.length; k += 3) coarse.push([rec.coarse[k], rec.coarse[k + 1], rec.coarse[k + 2]]);
+  return coarse;
+}
 function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: today's strips and the 1952 ones share the builder
   const t0 = performance.now();
   const counts = { n: 0, tris: 0, lwb: 0, osm: 0 };
@@ -819,7 +826,7 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     let d;
-    if (baked) { const r = drapeFieldBaked(f, baked.get(idx), opts); d = r.d; if (r.live) live++; }
+    if (baked) { const rec = baked.get(idx); const r = drapeFieldBaked(f, rec && rec.y, opts, bakedCoarse(rec)); d = r.d; if (r.live) live++; }
     else d = drapeField(f, opts);
     if (!d) return;
     const { draped, cx, cz } = d;
@@ -2406,37 +2413,28 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // leaves the coarse edge and a slit opens. Same or finer neighbours, grid-border sides and the shared corners stay as they are.
   // (a cave cell is in CUT_CELLS, so it counts as CUT_N: it is drawn through cellTris and no patch snaps to it)
   const cellRes = (i, j) => { const k = i + ',' + j; return CUT_CELLS.has(k) ? CUT_N : FIT_CELLS.has(k) ? FIT_N : 1; };
-  const snapSeams = (q, cArr, i, j, n) => {
-    const x0 = TGRID.x0 + i * TGRID.dx, z0 = TGRID.z0 + j * TGRID.dz, eps = 1e-3;
-    for (const [di, dj, along, edge, at] of [[-1, 0, 'z', 'x', x0], [1, 0, 'z', 'x', x0 + TGRID.dx], [0, -1, 'x', 'z', z0], [0, 1, 'x', 'z', z0 + TGRID.dz]]) {
-      const i2 = i + di, j2 = j + dj;
-      if (i2 < 0 || j2 < 0 || i2 >= TGRID.nx || j2 >= TGRID.nz) continue;
-      const res = cellRes(i2, j2); if (res >= n) continue;
-      const side = []; for (let v = 0; v < q.count; v++) if (Math.abs((edge === 'x' ? q.getX(v) : q.getZ(v)) - at) < eps) side.push(v);
-      side.sort((a, b) => (along === 'x' ? q.getX(a) - q.getX(b) : q.getZ(a) - q.getZ(b)));
-      const step = n / res, ys = snapSeamEdge(side.map(v => q.getY(v)), step), cs = [0, 1, 2].map(c => snapSeamEdge(side.map(v => cArr[v * 3 + c]), step));
-      side.forEach((v, k) => { q.setY(v, ys[k]); for (let c = 0; c < 3; c++) cArr[v * 3 + c] = cs[c][k]; });
-    }
-  };
-  const patchGeo = (i, j, n, flips = null) => {
-    const p = new THREE.PlaneGeometry(TGRID.dx, TGRID.dz, n, n);
-    // #1265: a flipped sub-cell is drawn split along a-c, as patchH reads it (PlaneGeometry splits b-d: a b d, b c d)
-    if (flips) { const idx = p.index.array; for (let b = 0; b < n; b++) for (let k = 0; k < n; k++) if (flips[b * n + k]) { const a = k + (n + 1) * b, c = a + n + 2; idx.set([a, a + n + 1, c, a, c, a + 1], (b * n + k) * 6); } }
-    p.rotateX(-Math.PI / 2); p.translate(TGRID.x0 + (i + 0.5) * TGRID.dx, 0, TGRID.z0 + (j + 0.5) * TGRID.dz);
-    const q = p.attributes.position, uv = p.attributes.uv, cArr = new Float32Array(q.count * 3);
-    for (let v = 0; v < q.count; v++) { const x = q.getX(v), z = q.getZ(v), { h, c } = groundVertex(x, z); q.setY(v, h); uv.setXY(v, (x - TGRID.x0) / 20, (TGRID.z0 + GD - z) / 20); cArr[v * 3] = c.r; cArr[v * 3 + 1] = c.g; cArr[v * 3 + 2] = c.b; }
-    snapSeams(q, cArr, i, j, n);
-    p.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); p.computeVertexNormals(); return p;
-  };
+  // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
+  // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
+  const patchCellList = [];
   for (const key of CUT_CELLS.keys()) {
     const [i, j] = key.split(',').map(Number), cave = caveCells.has(key);
     const g = cave ? cellGeo(cellTris(i, j, terrainH, () => true, () => true), groundCol) : null;
     if (g) { HIDE.floorTris += g.attributes.position.count / 3; parts.grass.push(g); continue; }
-    parts.grass.push(patchGeo(i, j, CUT_N, CUT_FLIPS.get(key)));
+    patchCellList.push({ i, j, n: CUT_N });
   }
-  for (const key of FIT_CELLS.keys()) {   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
-    const [i, j] = key.split(',').map(Number);
-    parts.grass.push(patchGeo(i, j, FIT_N));
+  for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
+  if (patchCellList.length) {
+    const { position, normal, uv, color, index } = buildPatches(patchCellList, {
+      grid: TGRID, groundVertex, cellRes,
+      flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    parts.grass.push(g);
   }
   if (HIDE) { // #102: the hill's own surface back over the roofed part (lid, into grass) and a dark copy under it, wound to face down (ceiling, into stone)
     // #201: the ceiling is ceilingH (tunnels capped at 12 m, rooms the hill's underside, the lobby 14 m)
