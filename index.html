@@ -288,9 +288,9 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #ytbtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;text-decoration:none;text-transform:none}#ytbtn b{color:#ff0033}   /* the freax.games channel; the NFZ article names only rhyflitzer.ch */
 .bar .row:not(.secondary) .btn{min-width:180px}
 /* #1969: one Time travel item -- a small label over the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
-#timegroup{display:flex;flex-direction:column;align-self:flex-end;gap:4px}#timegroup[hidden]{display:none}
-#timelbl{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173: the pair shrinks to its text, the label centres over it, and both buttons clear the bar baseline */
+#timegroup{position:relative;align-self:flex-end}#timegroup[hidden]{display:none}
+#timelbl{position:absolute;left:0;right:0;bottom:100%;margin-bottom:4px;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
+.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173/#2261: the label floats above the pair instead of sitting in flow, so it no longer grows #timegroup past the other buttons' height and skews the row's shared baseline */
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
@@ -417,7 +417,7 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
   .edition i{width:28px}.edition span{font-size:15px;padding:4px 10px}
   .mid{padding:12px 12px 10px}.slot{padding:8px 10px}.slot p{font-size:15px}#sticker{display:none}
   .bar{position:sticky;bottom:0;padding:10px 12px}
-  .bar .row:not(.secondary){display:grid;grid-template-columns:1fr 1fr;gap:8px}.bar .row:not(.secondary) .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}#cruisebtn{grid-column:1/-1}#viewbtn:not([hidden])~#carbtn{grid-column:1/-1}#tutorialbtn:not([hidden])~#carbtn{grid-column:auto}#mpbtn{grid-column:1/-1}#timegroup{grid-column:1/-1}   /* #1969: the Time travel pair gets a row of its own */   /* #551: cruise spans the full first row, trial/blitz/hunt/car keep their 2x2; #508: hunt + view share a row, the car button gets the full next row; #534: tutorial + car share the last row */
+  .bar .row:not(.secondary){display:grid;grid-template-columns:1fr 1fr;gap:8px}.bar .row:not(.secondary) .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}#cruisebtn{grid-column:1/-1}#viewbtn:not([hidden])~#carbtn{grid-column:1/-1}#tutorialbtn:not([hidden])~#carbtn{grid-column:auto}#mpbtn{grid-column:1/-1}#timegroup{grid-column:1/-1;position:static;display:flex;flex-direction:column;gap:4px}#timelbl{position:static;margin-bottom:0}   /* #1969: the Time travel pair gets a row of its own, so the label can sit in flow above it like before #2261 */   /* #551: cruise spans the full first row, trial/blitz/hunt/car keep their 2x2; #508: hunt + view share a row, the car button gets the full next row; #534: tutorial + car share the last row */
   .bar .row.secondary{gap:8px}#worldbtn{flex-basis:calc(100% - 128px)}.bar .row.secondary #ytbtn{flex:0 0 120px;justify-content:center}   /* the link shares the World row, the bar keeps its two rows (#1071) */.bar .row.secondary .btn{flex:1;padding:0 8px;font-size:15px}
   .bar .row.secondary{column-gap:4px}.bar .row.secondary .sw-btn{gap:3px;padding:0 2px;border-width:2px;font-size:14px}   /* #1061: label + 44 px track still fit the second row beside Style, About and Settings (#1071 keeps the bar at two rows) */
   .foot{padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}#blurb{font-size:13px}
