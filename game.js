@@ -578,7 +578,7 @@ function parseMMH(buf) {
    Hochrhein pictures, so only the Hochrhein world shows them (never a generated world on ?world=). */
 const STILLS = { timer: null, t0: 0, shown: -1 };
 function startAttractStills() {
-  if (!stillsShown(REGION.id) || WORLD_ID) return;
+  if (!stillsShown(REGION.id, GFX.profile) || WORLD_ID) return;
   const box = document.getElementById('attractstills'), layers = [...box.querySelectorAll('img')];
   console.info('Showing the game stills while the world is built.');
   for (const [i, img] of layers.entries()) img.src = ATTRACT_STILLS[i % ATTRACT_STILLS.length].src;
@@ -10345,7 +10345,7 @@ const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
 
 // the tracks, fetched once and never awaited: without them attractWanted stays false and the menu keeps today's static frame
-if (stillsShown(REGION.id) && !WORLD_ID) {
+if (stillsShown(REGION.id, GFX.profile) && !WORLD_ID) {
   console.info('Loading the attract tour tracks from', ATTRACT_URL);
   fetch(ATTRACT_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
     .then((json) => { ATTRACT.tracks = json; console.info(`Attract tour tracks loaded: ${Object.keys(json.scenes).length} scenes.`); })
