@@ -2158,6 +2158,8 @@ function stepInfoBoards(dt) {
   drawPage(INFOBOARDS.canvas.getContext('2d'), page, date);
   INFOBOARDS.tex.needsUpdate = true;
 }
+// #2126: the Advent page carries translated text, so a language switch forces the next step to redraw
+addEventListener('gg-langchange', () => { if (INFOBOARDS) INFOBOARDS.key = null; });
 // #2126: the Advent page is painted by infoboardart.js, every other page is LED text
 function drawPage(g, page, date) {
   const { width, height } = INFOBOARDS.canvas, kind = pagesFor(date)[page].kind;

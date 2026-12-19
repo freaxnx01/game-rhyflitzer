@@ -52,6 +52,8 @@ def test_info_boards_stand_at_both_ends_and_page_on_the_game_clock(server):
         assert page.evaluate("() => window.__mm.infoBoards(0).redraws") == r0   # same key: no redraw
         s2 = page.evaluate("() => window.__mm.infoBoards(6.05)")
         assert s2["page"] == (p0 + 1) % s["pages"] and s2["redraws"] == r0 + 1   # #2126: the page count follows the date
+        page.evaluate("() => window.ggSetLang(window.GG_LANG === 'en' ? 'de' : 'en')")   # #2126: the Advent text is translated,
+        assert page.evaluate("() => window.__mm.infoBoards(0).redraws") == r0 + 2      # so a language switch redraws the screen
         assert errors == []
         b.close()
 
