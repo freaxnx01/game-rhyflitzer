@@ -2,7 +2,7 @@
 // change to world_hochrhein.json, terrain_hochrhein.mmh, the light terrain bake or the field code that isn't
 // re-baked (node pipeline/bake_fields.mjs) fails this, instead of silently shipping a stale .bin the browser falls
 // back from (G5 hides that from the player, not from CI).
-// #2285 (A1): the bake now also carries each parcel's topology (pts/tris, FPB2) -- the browser's baked path trusts it
+// #2285 (A1): the bake now also carries each parcel's coarse earcut triangles (FPB3) -- the browser's baked path trusts it
 // without recomputing fieldTopology, so a stale topology (e.g. a FIELD_EDGE/triangulate change left unbaked) would
 // otherwise ship silently as long as the point count happens to still match (A4's guard only checks the count).
 import { test } from 'node:test';
@@ -29,8 +29,7 @@ test('field bake drift: the committed light field bake matches the live build an
     for (const [k, rec] of f) {
       const cr = c.get(k);
       assert.ok(within(rec.y, cr.y), `${STALE} (list ${list} index ${k} heights differ by more than 0.01 m)`);
-      assert.ok(within(rec.pts, cr.pts, 1e-3), `${STALE} (list ${list} index ${k} topology points differ)`);
-      assert.deepEqual(Array.from(rec.tris), Array.from(cr.tris), `${STALE} (list ${list} index ${k} topology triangles differ)`);
+      assert.deepEqual(Array.from(rec.coarse), Array.from(cr.coarse), `${STALE} (list ${list} index ${k} coarse triangles differ)`);
     }
   }
 });

@@ -9,9 +9,9 @@ import { checkFields } from '../pipeline/bake_fields.mjs';
 import { encodeFieldBake } from '../fieldbake.js';
 
 const terrainKey = 'aaaa-bbbb-n2-v1';
-const PTS = [[0, 0], [1, 0], [1, 1]], TRIS = [[0, 1, 2]];
-function baked(value, key = terrainKey, pts = PTS, tris = TRIS) {
-  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1, value + 0.2]), pts, tris }];
+const COARSE = [[0, 1, 2]];
+function baked(value, key = terrainKey, coarse = COARSE) {
+  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1, value + 0.2]), coarse }];
   return { terrainKey: key, encoded: encodeFieldBake({ terrainKey: key, profile: 'light', records }) };
 }
 
@@ -47,16 +47,8 @@ test('checkFields: true when a value differs by less than 0.01 m', () => {
   assert.equal(checkFields(baked(10.005), path), true);
 });
 
-test('checkFields: false when the baked topology points drift (#2285: a stale bake must not ship silently)', () => {
+test('checkFields: false when the baked coarse triangles drift (#2285: a stale bake must not ship silently)', () => {
   const path = join(dir, 'fields.bin');
   writeFileSync(path, baked(10).encoded);
-  const moved = [[0, 0], [1, 0], [1, 1.5]];   // same point count, different coordinates
-  assert.equal(checkFields(baked(10, terrainKey, moved), path), false);
-});
-
-test('checkFields: false when the baked topology triangles drift', () => {
-  const path = join(dir, 'fields.bin');
-  writeFileSync(path, baked(10).encoded);
-  const otherTris = [[0, 2, 1]];   // same points, different winding/index order
-  assert.equal(checkFields(baked(10, terrainKey, PTS, otherTris), path), false);
+  assert.equal(checkFields(baked(10, terrainKey, [[0, 2, 1]]), path), false);   // same count, different order
 });

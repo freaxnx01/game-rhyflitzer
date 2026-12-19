@@ -809,12 +809,11 @@ function fieldGeo(tris, cx, cz, dir, base) {
 // #2212: fieldMeshes' own baked-path bookkeeping, read by window.__mm.fieldBake -- never added to window.__mm.counts
 let FIELD_BAKE_LIVE = 0;
 const FIELD_BAKE_SAMPLE = { fields: [], eraFields: [] };
-// #2285 (A1): the baked record's flat pts/tris (FPB2), expanded to fieldTopology's [[x, z]...]/[[a, b, c]...] shape
-function bakedTopo(rec) {
-  if (!rec || !rec.pts.length) return null;
-  const pts = []; for (let k = 0; k < rec.pts.length; k += 2) pts.push([rec.pts[k], rec.pts[k + 1]]);
-  const tris = []; for (let k = 0; k < rec.tris.length; k += 3) tris.push([rec.tris[k], rec.tris[k + 1], rec.tris[k + 2]]);
-  return { pts, tris };
+// #2285 (A1): the baked record's flat uint16 coarse earcut triangles (FPB3), as triangulate's [[a, b, c]...]
+function bakedCoarse(rec) {
+  if (!rec || !rec.coarse.length) return null;
+  const coarse = []; for (let k = 0; k < rec.coarse.length; k += 3) coarse.push([rec.coarse[k], rec.coarse[k + 1], rec.coarse[k + 2]]);
+  return coarse;
 }
 function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: today's strips and the 1952 ones share the builder
   const t0 = performance.now();
@@ -825,7 +824,7 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     let d;
-    if (baked) { const rec = baked.get(idx); const r = drapeFieldBaked(f, rec && rec.y, opts, bakedTopo(rec)); d = r.d; if (r.live) live++; }
+    if (baked) { const rec = baked.get(idx); const r = drapeFieldBaked(f, rec && rec.y, opts, bakedCoarse(rec)); d = r.d; if (r.live) live++; }
     else d = drapeField(f, opts);
     if (!d) return;
     const { draped, cx, cz } = d;
