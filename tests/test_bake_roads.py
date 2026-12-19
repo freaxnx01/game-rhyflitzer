@@ -94,5 +94,6 @@ def test_baked_roads_match_live(server, gfx):
             for x, y in zip(a, b):
                 assert abs(x - y) <= 0.01, (kind, x, y)
 
+    assert len(baked["markPos"]) > 0, "no marking vertices read"
     worst, at = max_diff(baked["markPos"], same_terrain["markPos"])
     assert worst <= 0.01, f"baked marking vertex {at} is {worst:.3f} m off the live build on the same terrain"
