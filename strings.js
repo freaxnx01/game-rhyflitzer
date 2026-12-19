@@ -58,6 +58,7 @@ const en = {
   errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
+  sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
   blurbOsm: 'Roads, the Rhine, houses and landmarks from OpenStreetMap, terrain from swisstopo. Timer starts when you move.',
   worldOsm: (roads, buildings, sources) => `World: OpenStreetMap · ${roads} roads · ${buildings} buildings · ${sources}`,
   worldHand: 'World: traced by hand (no data/world_hochrhein.json)',
@@ -1212,6 +1213,7 @@ const de = {
   errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
+  sourcesLink: 'Quellen',
   blurbOsm: 'Strassen, Rhein, Häuser und Wahrzeichen aus OpenStreetMap, Gelände von swisstopo. Die Zeit läuft, sobald Du fährst.',
   worldOsm: (roads, buildings, sources) => `Welt: OpenStreetMap · ${roads} Strassen · ${buildings} Gebäude · ${sources}`,
   worldHand: 'Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)',

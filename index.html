@@ -208,7 +208,9 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #br.full{left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:20}#br.full #map{width:min(92vw,calc((100vh - 80px) * 2));height:auto}
 /* #346 "Sunset Steel": the start screen is full-bleed over the live scene; the mockup's sky stops carry alpha, so the
    scene shows through and the title still reads as sunset over whatever sky the current style renders. */
-#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 55%,rgba(10,8,20,.55)),linear-gradient(180deg,rgba(26,18,54,.78),rgba(90,38,71,.62) 35%,rgba(200,83,47,.45) 62%,rgba(240,147,60,.35) 80%,rgba(247,198,94,.3))}
+/* #2071: the stops are lighter than the original mockup's, so the attract tour behind the menu stays visible; the
+   buttons, the slot and the tags carry their own opaque backgrounds, so they read over any scene. */
+#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}
 #overlay[hidden]{display:none}
 .panel{max-width:640px;width:100%;background:linear-gradient(#3a404b,#23272f);border:5px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);box-shadow:8px 8px 0 var(--ink);padding:26px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .panel h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(40px,8vw,72px);line-height:.9;color:var(--sun);transform:skewX(-8deg);text-shadow:4px 4px 0 #c24a00,8px 8px 0 var(--ink);text-wrap:balance}
@@ -252,6 +254,33 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #loadmsg{margin:0;font-size:19px;font-weight:600;line-height:1.35;min-height:2.7em}
 .loadbar{height:12px;margin:12px 0 8px;background:#2a2e38;border:2px solid var(--ink)}.loadbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--burnt),var(--sun));transition:width .3s}
 #loadstep{margin:0;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#8d96a3}
+/* #2071 attract mode. The stills run behind the load box while the Hochrhein world is built -- the canvas is still
+   blank then, so these are real screenshots of the game. Two <img> layers crossfade; the Ken Burns pan is a CSS
+   transform, so it keeps running on the compositor while the synchronous world build blocks the main thread.
+   Both blocks sit before .start in the markup, so they cover the canvas and the overlay's gradient, and the menu
+   (logo, slot, load box, steel bar) still paints on top of them. */
+#attractstills{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none}
+#attractstills.on{display:block}
+#attractstills img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s linear;will-change:transform,opacity}
+#attractstills img.shown{opacity:1}
+#attractstills img.ken{animation:attract-ken 4s linear forwards}
+@keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
+/* the dip to black between two tour scenes: the cut is instant, so the layer switch and the vehicle placement that
+   follow it in the same frame are never seen; lifting it fades the next scene in */
+#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s ease-out}
+#attractdip.on{opacity:1;transition:none}
+#attractdip.on.soft{transition:opacity .6s ease-in}   /* the first dip of a visit fades in, over the stills' own fade-out */
+/* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
+   through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a
+   button is hovered or focused by keyboard (.live); the logo yields height on short screens; the credits are one line. */
+#overlay.touring .start h1{font-size:clamp(48px,min(11vw,14vh),150px)}
+#overlay.touring .mid{padding:0 32px;flex:1 1 0;min-height:0}
+#overlay.touring .slot{position:absolute;left:32px;bottom:12px;z-index:1;opacity:0;pointer-events:none;transition:opacity .15s}
+#overlay.touring .slot.live{opacity:1}
+#overlay.touring .bar{background:linear-gradient(rgba(102,112,126,.42),rgba(35,39,47,.3));box-shadow:none;border-top-color:rgba(158,167,179,.6)}
+#overlay.touring .foot{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+@media (prefers-reduced-motion:reduce){#overlay.touring .slot{transition:none}}
+@media (prefers-reduced-motion:reduce){#attractstills img.ken{animation:none;transform:scale(1.04)}}
 #sticker{position:absolute;right:10%;bottom:30%;max-width:260px;padding:12px 18px;transform:rotate(-7deg);background:var(--sun);border:5px solid var(--charcoal);box-shadow:8px 8px 0 var(--charcoal);color:var(--charcoal);font-size:20px;font-weight:800;font-style:italic;line-height:1.05;text-transform:uppercase;text-align:center}#sticker[hidden]{display:none}
 .bar{padding:18px 32px 14px;background:linear-gradient(#66707e,#3a404b 40%,#23272f);border-top:5px solid #9ea7b3;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
 .bar .row{justify-content:center;gap:16px}.bar .row.secondary{margin-top:12px;gap:10px}
@@ -266,6 +295,12 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
 .foot p{margin:0}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
+/* #2071: the credits are one line, "Sources ▸", that opens in place */
+.sources{flex-basis:100%}.sources summary{display:inline-block;padding:2px 10px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;letter-spacing:1px;color:var(--steel-l);background:rgba(20,23,29,.75);border:2px solid #4a515e}
+.sources summary::-webkit-details-marker{display:none}.sources summary::after{content:" \25B8"}.sources[open] summary::after{content:" \25BE"}
+.sources summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.sources[open]>p{padding:6px 10px;background:rgba(20,23,29,.82)}.sources[open]>p:first-of-type{margin-top:6px}
+.mmhline{flex-basis:100%;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
@@ -795,6 +830,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 <!-- #346 "Sunset Steel" start screen (title mockup A): full-bleed, no card. One text slot under the logo carries the
      error state, the result and the mode text of whichever mode has focus or hover; the steel bar is 4 + 2 buttons. -->
 <div id="overlay" class="loading">
+  <!-- #2071 attract mode: the loading stills and the dip between two tour scenes, both behind the menu itself -->
+  <div id="attractstills" aria-hidden="true"><img alt=""><img alt=""></div>
+  <div id="attractdip" aria-hidden="true"></div>
   <div class="start">
     <div class="tags">
       <div class="sub">Map Madness · <span id="subversion"></span></div>
@@ -849,8 +887,11 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div class="foot">
       <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
-      <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
-      <p class="status"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>
+      <details id="sources" class="sources">   <!-- #2071: the credits fold to one line so the attract tour behind the menu has room; one click opens them, the attribution stays reachable -->
+        <summary data-i18n="sourcesLink">Sources</summary>
+        <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
+      </details>
+      <p class="status mmhline"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>   <!-- #2071: outside the fold, one line: the terrain state stays in view (full credits in the fold and in About) -->
     </div>
   </div>
 </div>

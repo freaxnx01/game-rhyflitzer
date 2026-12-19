@@ -1,0 +1,56 @@
+// attract.js (#2071): the attract tour behind the main menu -- which scenes there are, in which order they play and
+// when the scheduler places, plays or skips one. Pure: no DOM, no three.js (node --test imports it, game.js owns the
+// side effects -- tour vehicles, camera, layer switches).
+// A scene is { id, vehicle, layer, seconds, hook? }. The layer names the world layer the scene needs; the hook is the
+// one extra thing a scene asks the game for (the Postauto's rear display).
+
+export const ATTRACT_SCENES = [
+  { id: 'sisseln-car', vehicle: 'car', layer: 'modern', seconds: 7 },
+  { id: 'postauto-thanks', vehicle: 'postauto', layer: 'modern', seconds: 8, hook: 'thanks' },
+  { id: 'planes-rhine', vehicle: 'planes', layer: 'modern', seconds: 8 },
+  { id: 'heli-holzbruecke', vehicle: 'heli', layer: 'modern', seconds: 7 },
+  { id: 'train', vehicle: 'train', layer: 'modern', seconds: 7 },
+  { id: 'cablecar-future', vehicle: 'cablecar', layer: 'future', seconds: 7 },
+  { id: 'duck-1952', vehicle: 'duck', layer: '1952', seconds: 7 },
+  { id: 'sportscar-country', vehicle: 'sportscar', layer: 'modern', seconds: 7 },
+];
+
+// minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
+// thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
+export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4 };
+
+const LAYER_GROUPS = ['modern', 'future', '1952'];   // one loop switches layers three times, the wrap back to modern included
+
+// the playback order: the layer groups in turn, the list order kept inside each group
+export function attractOrder(scenes) {
+  return LAYER_GROUPS.flatMap((layer) => scenes.filter((s) => s.layer === layer));
+}
+
+export function attractInit(scenes) {
+  return { order: attractOrder(scenes), index: 0, phase: 'dip', t: 0, placed: false, skipped: new Set() };
+}
+
+const advance = (state, index) => ({ ...state, index, skipped: index === 0 ? new Set() : state.skipped });   // a new loop asks the skipped scenes again
+
+// one frame of the scheduler. ctx = { ready, runnable(scene) }: `ready` is the game's word that the current scene is
+// placed (layer switched, vehicles there), `runnable` whether a scene can run at all right now.
+// -> { state, action }, action = null | { type: 'place' | 'play' | 'skip', scene }
+export function attractStep(state, dt, ctx) {
+  const scene = state.order[state.index];
+  const t = state.t + dt;
+  if (state.phase === 'play') {
+    if (t < scene.seconds) return { state: { ...state, t }, action: null };
+    const next = (state.index + 1) % state.order.length;
+    return { state: { ...advance(state, next), phase: 'dip', t: 0, placed: false }, action: null };
+  }
+  if (!state.placed) {
+    if (!ctx.runnable(scene)) {
+      const next = (state.index + 1) % state.order.length;
+      const skipped = new Set([...state.skipped, scene.id]);
+      return { state: { ...advance({ ...state, skipped }, next), t }, action: { type: 'skip', scene } };
+    }
+    return { state: { ...state, t, placed: true }, action: { type: 'place', scene } };
+  }
+  if (t < ATTRACT_TIMING.minDip || !ctx.ready) return { state: { ...state, t }, action: null };
+  return { state: { ...state, phase: 'play', t: 0 }, action: { type: 'play', scene } };
+}
