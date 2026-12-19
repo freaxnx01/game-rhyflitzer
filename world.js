@@ -1562,6 +1562,22 @@ export function trisHeightAt(tris, x, z) {
   return h;
 }
 
+// #2275: trisHeightAt's twin for a triangle list stored as shared vertices (flat [x, y, z] per vertex) plus a
+// shared index (the triangle corners, 3 per triangle) instead of every corner expanded -- same arithmetic in the
+// same order, so it returns the same double for the same geometry.
+export function ringHeightAt(verts, index, x, z) {
+  let h = -Infinity;
+  for (let k = 0; k < index.length; k += 3) {
+    const ia = index[k] * 3, ib = index[k + 1] * 3, ic = index[k + 2] * 3;
+    const ax = verts[ia], ay = verts[ia + 1], az = verts[ia + 2], bx = verts[ib], by = verts[ib + 1], bz = verts[ib + 2], cx = verts[ic], cy = verts[ic + 1], cz = verts[ic + 2], det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(det) < 1e-12) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, w = 1 - u - v;
+    if (u < -1e-9 || v < -1e-9 || w < -1e-9) continue;
+    h = Math.max(h, u * ay + v * by + w * cy);
+  }
+  return h;
+}
+
 // #290: how far to lift each vertex of a draped strip so its drawn triangles stay on or over hAt([x, z]) everywhere on it.
 // Per quad (A/B = left/right at i, D/C at i + 1, drawn as (A,B,C) and (A,C,D) like ribbonGeo emits them) a lattice at most
 // `across` m apart across and `along` m along, edges included; both ends of the quad take its worst excess. Lifting a quad's
