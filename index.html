@@ -529,6 +529,7 @@ body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,b
 #pause,#abandon,#studio{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.55);padding:16px;box-sizing:border-box;overflow:auto}
 #pause[hidden],#abandon[hidden],#studio[hidden]{display:none}
 #pause .panel,#abandon .panel,#studio .panel{max-width:420px}
+#studio h1{font-size:clamp(26px,9vw,38px);overflow-wrap:anywhere}
 #studiolist{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;text-align:left;font-size:20px}
 #studiolist label{display:flex;align-items:center;gap:10px;cursor:pointer}
 #studiolist input{width:22px;height:22px;accent-color:var(--sun);margin:0}
