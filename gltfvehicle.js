@@ -91,6 +91,15 @@ export function floorFaces(pos, index, floor) {
   return out;
 }
 
+// #2130: the Ente's panels are single faces, many facing inward; opt-in double-sided keeps them visible (the source
+// had doubleSided on all 24 materials; the derived file keeps it only on Glass). Not blanket: blanket double-sided
+// hid the bus's yellow (#723). Fails fast when the flag is set but the model has no materials to apply it to.
+export function doubleSidedMaterials(def, mats) {
+  if (!def.gltf?.doubleSided) return [];
+  if (!mats.length) throw new Error('gltfvehicle: doubleSided set but no materials to apply it to');
+  return mats.filter((m) => !m.glass).map((m) => m.name);
+}
+
 // parts that turn all the time about their node's local x axis (the mixer's drum): def.spin [{ node, rate rad/s }];
 // fails fast when the model lacks a named node
 export function spinPlan(def, nodeNames) {
