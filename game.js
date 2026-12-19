@@ -16,7 +16,8 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
-import { ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1866: the cabin roof and the gauge scales; #1927: the gauge positions (#1946: the pilot's eye now comes from the flyer table)
+import { parseWind, intoWindEnd, endPose, sockPose, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind
+import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -71,9 +72,10 @@ import { buildWheel, setWheelAngle, ferrisTriangles, setWheelLights, buildFirewo
 import { RIDE as RIDE_CFG, toWheel, fromWheel, rideIdle, rideBegin, rideStep, rideAngle, rideFeet, rideAction, lowestGondola, gondolaPose, eyeShift, clockOffset } from './ferrisride.js';   // #516
 import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt, ringSpawn, spokeSigns, RING, EXIT, spokeColour, darkAlphaAt, bandAlphaAt, spokeDarkAt, ringNumberSign, RING2_STYLE } from './underground.js';
 import { translate } from './strings.js';
+import { pickSaying, sayingDue, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
-import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf } from './carselect.js';
+import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf, DEFAULT_CHOICE } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
@@ -115,7 +117,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractInit, attractStep, rollAt } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -932,6 +934,23 @@ const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
 const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub)
+// #2183: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a limp sock, no HUD line); sock is the mesh's own eased pose (wind.js sockPose), group its THREE.Group once built
+const WIND = { cur: null, sock: { yaw: 0, droop: 1, flutter: 0, t: 0 }, group: null, yawPivot: null, droopPivot: null };
+const WIND_URL = 'https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms';
+// fetched once the world is ready, then every 10 min; never blocks, never throws -- any failure (and no multiplayer
+// session, where every client refreshing its own clock would be pointless noise) just keeps the last good reading
+async function refreshWind() {
+  if (!PLANE_ON || NET.session) return;
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch(WIND_URL, { signal: ctrl.signal });
+    const wind = parseWind(await res.json());
+    if (wind) WIND.cur = wind;
+  } catch (e) { console.warn('Could not refresh the Schupfart wind reading; keeping the last value.', e); }
+  finally { clearTimeout(timer); }
+}
+window.__mm.wind = () => WIND.cur;   // #2183 test hook: the last good reading (null before the first fetch/offline), read-only
+window.__mm.setWind = (w) => { WIND.cur = w; };   // #2183 test hook: force a reading, for a deterministic takeoff/HUD test
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -2856,7 +2875,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
-  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world
+  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world; #2183: the windsock's first reading, then every 10 min
   if (L && L.parking.length) parkingMeshes(L.parking);
   if (L && L.stations.length) stationMeshes(L.stations);   // #1619: a generated world's railway stations
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
@@ -5140,11 +5159,13 @@ function repaintBusLed(g, trip, thanks = null) {
   g.userData.led = text;
 }
 // frees the cloned display material and its texture, the blinker geometry and material -- never the shared glTF geometry
-// (userData.sharedGeo) or materials (SHARED_CAR_MATS, like freeCar: the clone shares them with the cached scene, the player's bus and every other Postauto)
+// (userData.sharedGeo) or materials (SHARED_CAR_MATS, like freeCar: the clone shares them with the cached scene, the player's bus and every other Postauto).
+// #2252: a tour copy (userData.tourOwn, from paintTourClone) is cloned from a shared material too, so its map is the
+// cached scene's texture -- disposing it would force a re-upload for the player's car; only the material itself is the copy's own.
 function disposePostautoMesh(g) {
   const mats = new Set();
   g.traverse((o) => { if (!o.userData.sharedGeo) o.geometry?.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && !SHARED_CAR_MATS.has(m)) mats.add(m); });
-  for (const m of mats) { m.map?.dispose(); m.dispose(); }
+  for (const m of mats) { if (!m.userData.tourOwn) m.map?.dispose(); m.dispose(); }
 }
 // steps the fleet on the wall clock, re-syncing every second and re-placing everything after a clock jump
 function stepPostauto(dt) {
@@ -5438,7 +5459,7 @@ const currentRoom = () => ROOM.layouts && ROOM.layouts[roomIndex(WV.levels.id)];
 const belowRoof = () => isRingLevel(WV.levels.id) || WV.levels.ceilingAt(P.x, P.z) !== null;   // #361: the ring, its spokes and a room's portal tunnel have no sky
 const flyZone = () => LIFT_RIDE.busy ? 'lift' : WV.levels.isSurface() ? (WV.roofedAt(P.x, P.z) ? 'roofed' : 'open') : belowRoof() ? 'tunnel' : 'room';
 function takeOff() { if (!flyAllowed(WV.levels.id, flyZone())) { toast(tr('hideoutNoSky')); return; }   // #102: no sky under the hill
-  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, WV.heliGroundAt(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; toast(tr('heliOn')); }
+  stopAuto('reset'); const s = heliStart(P.x, P.z, P.y, P.th, WV.heliGroundAt(P.x, P.z)); FLY.on = true; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.cam = null; P.vx = P.vz = P.vy = 0; P.splash = 0; if (R.state === 'racing' || R.state === 'armed') R.flown = true; say('heliTakeoff') || toast(tr('heliOn')); }
 function land() { if (!WV.levels.isSurface()) { P.safe = [P.x, P.z, P.th]; resetCar(); toast(tr('heliLanded')); return; }   // the room: down onto its floor right here
   const spot = landingSpot(nearestJumpable(P.x, P.z)); if (!spot) { toast(tr('heliNoRoad')); return; } P.safe = [spot.x, spot.z, spot.th]; resetCar(); toast(tr('heliLanded')); }
 // #202 on foot (Z): FOOT is the walker's state and P is the walker (so map, compass and HUD follow, as for the helicopter);
@@ -5679,6 +5700,7 @@ function finishTurn() {
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
   const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  if (Math.abs(vBefore) < 0.5 && Math.abs(r.state.v) >= 0.5) say('locoDeparture');   // #2139: the speed crossing 0.5 m/s upward from rest
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
   for (const ev of r.events) {
     if (ev.type === 'trackEnd') toast(tr('trackEnd'), TOAST_S.event);
@@ -6598,9 +6620,9 @@ function stepCar(dt) {
   // in the water: everything is relative to the surface (wl), which is 0 on the hand path and the chunk level (Rhine above the Säckingen weir ~5.5 m) on the OSM path
   const gh2 = WV.groundAt(P.x, P.z, P.y), wl = WV.waterLevelAt(P.x, P.z, P.y);
   if (RAMP && !air && crossesLip(RAMP, P.x - P.vx * dt, P.z - P.vz * dt, P.x, P.z)) P.vy = Math.max(P.vy, rampKick(P.vx));   // #969: the Sprungschanze throws the car up at its lip; `air` is the frame-start flag, so only a car driving on the ramp
-  // toast(tr('fishes')): the Midtown Madness homage, in the game language (#9). #101: no reset -- the car sinks onto the bed (gh2, see WV.groundAt)
+  // say('water'): the Midtown Madness homage, in the game language (#9, #2139). #101: no reset -- the car sinks onto the bed (gh2, see WV.groundAt)
   // at UW.sink, braked by the water, and once down it lies on the bed and follows it down AND up (the shelf back to the shore)
-  if (wl !== null) { if (P.splash === 0) { SFX.splash(); P.hinted = false; } const was = P.splash; P.splash += dt; P.vy = 0; if (P.y > gh2 + 0.15) { const k = Math.exp(-UW.drag * dt); P.vx *= k; P.vz *= k; P.y = Math.max(P.y - UW.sink * dt, gh2); } else P.y = gh2; if (was < 0.35 && P.splash >= 0.35) toast(tr('fishes'), TOAST_S.event); if (!P.hinted && P.splash >= UW.hintAt) { P.hinted = true; toast(tr('underwaterHint'), TOAST_S.event); } }
+  if (wl !== null) { if (P.splash === 0) { SFX.splash(); P.hinted = false; } const was = P.splash; P.splash += dt; P.vy = 0; if (P.y > gh2 + 0.15) { const k = Math.exp(-UW.drag * dt); P.vx *= k; P.vz *= k; P.y = Math.max(P.y - UW.sink * dt, gh2); } else P.y = gh2; if (was < 0.35 && P.splash >= 0.35) say('water'); if (!P.hinted && P.splash >= UW.hintAt) { P.hinted = true; toast(tr('underwaterHint'), TOAST_S.event); } }
   else { P.splash = 0; P.vy -= 22 * gravityScale({ moon: Math.max(SURP.moon, NET.session ? 0 : GIFT.moon) }) * dt; P.y += P.vy * dt; if (P.y <= gh2) { landHit(P.vy); P.y = gh2; const bx = P.x - P.vx * dt, bz = P.z - P.vz * dt, lift = gh2 - WV.groundAt(bx, bz, P.y); const kerb = launchVy(lift, dt, false) > 0 && (isKerb(stepSamples(bx, bz, P.x, P.z).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(P.x - bx, P.z - bz)) || isEdge(stepSamples(P.x, P.z, P.x + 2 * P.vx * dt, P.z + 2 * P.vz * dt).map(([sx, sz]) => WV.groundAt(sx, sz, P.y)), Math.hypot(2 * P.vx * dt, 2 * P.vz * dt)));   // #902: sampled only when it would launch; the edge look-ahead is two frame-paths (the slope's micro-launch can float the car that far past its last grounded frame); snap = stepCar's 0.6 window below
   P.vy = L && lift > 1 ? 0 : launchVy(lift, dt, kerb); } else if (P.y - gh2 < 0.6 && P.vy <= 0.5) { landHit(P.vy); P.y = gh2; P.vy = 0; }  /* #971: the snap used to swallow the fall speed */ if (WV.levels.isSurface() && !dead && roadDist(P.x, P.z) < 0 && !WV.bridgeAt(P.x, P.z, P.y) && !air) P.safe = [P.x, P.z, P.th]; }   // OSM: a ground step over 1 m is a kerb or a deck edge, not a jump; #902: a kerb (a rise steeper than 1:2 over 0.25 m) is stepped onto, not launched from, and a rise that ends in a small edge drop (within the 0.6 snap window, not a real jump) rolls onto the lower ground instead of launching; #105: a wreck does not move the safe spot (the new car comes to the last road position, not wherever the wreck rolled)
   if (KNOCK) { const sl = KNOCK.step(); if (sl) { P.vx *= 1 - sl; P.vz *= 1 - sl; } }   // #415: knocked-over props go first, so their colliders are off for this step
@@ -6667,7 +6689,10 @@ function planeCamera(dt, s, snap) {
   // physics tick's "was it down" input and erase the memory the moment the cockpit view is picked mid-hysteresis-band.
   const bay = PLANE.group?.userData.gear;
   if (bay) bay.visible = v.eye ? false : PLANE.gear;
-  $('planeplate').classList.toggle('cockpit', !!v.eye && PLANE.kind === 'cub');   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials; #1946: the jet draws no dials to clear
+  // #1927: in the cockpit the plate moves up onto the glareshield, off the dials. #2132: the Venom draws its own cockpit
+  // now, so it moves too -- `jet` picks the band under the canopy's bow for it, clear of the panel and the gunsight.
+  $('planeplate').classList.toggle('cockpit', !!v.eye);
+  $('planeplate').classList.toggle('jet', !!v.eye && PLANE.kind === 'venom');
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
@@ -6807,6 +6832,20 @@ function toastBig(text, secs = TOAST_S.surprise) { $('toast').classList.remove('
 function gameToastShown() { const t = $('toast'); return t.classList.contains('show') && !t.classList.contains('radio'); }   // a toast that is not the radio's own display is up
 function radioShow(text) { $('toast').classList.remove('big'); $('toast').classList.add('radio'); $('toast').textContent = text; showToast(RADIO_SHOW_S); }   // #735: no HUD widget of its own; any later toast replaces it
 window.__mm.toast = () => ({ text: $('toast').textContent, shown: $('toast').classList.contains('show'), left: toastT });
+const SAYING_LAST = {};   // occasion -> { at, index }
+// #2139: shows one saying of the occasion as a toast; true when it showed one, so `say(x) || toast(tr(old))` falls back
+function say(occasion) {
+  const rules = SAYING_RULES[occasion], last = SAYING_LAST[occasion];
+  if (!rules || (rules.solo && (NET.session || STUDIO.run))) return false;
+  const now = performance.now();
+  if (!sayingDue(rules, last ? last.at : null, now)) return false;
+  const pick = pickSaying(occasion, window.GG_LANG, Math.random, last ? last.index : -1);
+  if (!pick) return false;
+  SAYING_LAST[occasion] = { at: now, index: pick.index };
+  toast(pick.text, TOAST_S.event);
+  return true;
+}
+window.__mm.say = say;
 function fadeToast(dt) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); } }   // also while paused (review of #90)
 // #167: a generated world without a race has no checkpoints to drive: the surprise hunt is its only run
 const RACELESS = !!REGION.generated && !REGION.race;
@@ -8989,6 +9028,30 @@ function runwayMaterial() {
   if (m.map) m.color.copy(groundCol(WV.heightAt(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
   return m;
 }
+// #2183: the cone mesh alone, local +x pointing downwind at rest (yaw/droop are two parent pivots, see buildWindsock) --
+// orange/white rings as vertex colours, open at the mouth (no cap there, the tip is already a single point)
+function sockConeMesh(length = 2.2, r0 = 0.32, rings = 5) {
+  const geo = new THREE.ConeGeometry(r0, length, 14, rings, true);
+  const pos = geo.attributes.position, n = pos.count, colors = new Float32Array(n * 3), orange = col('#e8752c'), white = col('#f2f2ee');
+  for (let i = 0; i < n; i++) { const t = clamp((pos.getY(i) + length / 2) / length, 0, 1), c = Math.floor(t * rings) % 2 ? white : orange; colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.rotateZ(-Math.PI / 2); geo.translate(length / 2, 0, 0);   // mouth (the open, wide end) at the local origin, tip at +x
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true;
+  return m;
+}
+// the pole + sock beside the runway centre, 22 m off the centreline; yawPivot turns to face downwind (rotation.y = -yaw,
+// drawPlane's own convention), droopPivot tilts the sock down from horizontal as the wind dies (rotation.z)
+function buildWindsock() {
+  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, len = Math.hypot(bx - ax, bz - az);
+  const nx = -(bz - az) / len, nz = (bx - ax) / len, mx = (ax + bx) / 2 + nx * 22, mz = (az + bz) / 2 + nz * 22, poleH = 6;
+  const g = new THREE.Group(); g.position.set(mx, WV.heightAt(mx, mz), mz);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, poleH, 8), new THREE.MeshLambertMaterial({ color: 0xc8c4bc }));
+  pole.position.y = poleH / 2; pole.castShadow = true;
+  WIND.yawPivot = new THREE.Group(); WIND.droopPivot = new THREE.Group();
+  WIND.yawPivot.position.y = poleH; WIND.droopPivot.add(sockConeMesh()); WIND.yawPivot.add(WIND.droopPivot);
+  g.add(pole, WIND.yawPivot); WIND.group = g;
+  ERA.group.add(g);   // #530: not there in 1952, like the plane itself
+}
 function buildPlane() {
   if (PLANE.group) return;
   // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
@@ -8997,6 +9060,14 @@ function buildPlane() {
   PLANE.group = PLANE.groups.cub = buildCub(); PLANE.marks = buildRunwayMarks((x, z) => WV.heightAt(x, z), (x, z) => [(x - WV.grid.x0) / 20, (WV.grid.z0 + WV.grid.GD - z) / 20], stripMat);
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
   drawPlane(planeStart(PLANE_STAND, WV.heightAt(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
+  buildWindsock();
+}
+// #2183: eases the sock towards the live reading every frame it exists; a limp, still sock before the first fetch/offline (wind.js's own defaults, WIND.cur null)
+function stepWindsock(dt) {
+  if (!WIND.yawPivot) return;
+  WIND.sock = sockPose(WIND.cur, WIND.sock, dt);
+  WIND.yawPivot.rotation.y = -WIND.sock.yaw;
+  WIND.droopPivot.rotation.z = -WIND.sock.droop * Math.PI / 2 + WIND.sock.flutter;
 }
 function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
@@ -9015,7 +9086,10 @@ function jetNear() {
 }
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
   const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
-function planeToStand() { const { stand, cfg } = flyer(); PLANE.st = planeStart(stand, planeGround(stand.x, stand.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
+// #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
+// itself, so it rolls the strip's full length into the wind; the Venom's own stand (on the strip already) is unchanged
+function planeStartPose() { if (PLANE.kind !== 'cub') return flyer().stand; return endPose(RUNWAY, intoWindEnd(RUNWAY, WIND.cur)); }
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
@@ -9056,7 +9130,9 @@ function stepPlaneMode(dt) {
   const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
+  const wasBoost = PLANE.boost;
   PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
+  if (PLANE.boost && !wasBoost && PLANE.kind === 'venom') say('venomBurner');   // #2139
   const cfg = flyer().cfg;
   const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));
   PLANE.st = s;
@@ -9064,9 +9140,13 @@ function stepPlaneMode(dt) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
     PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th), cfg);
     if (PLANE.last === 'crash') { planeCrash(); return; }
-    if (PLANE.last === 'hard') toast(tr('planeHard')); else toast(tr('planeLanded'));
+    if (PLANE.last === 'hard') toast(tr('planeHard'));   // #2139: the Cub's good landing says something, the Venom keeps the old toast
+    else if (PLANE.kind === 'cub') say('cubLanding') || toast(tr('planeLanded'));
+    else toast(tr('planeLanded'));
   }
+  const airBefore = PLANE.airT;
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
+  if (airBefore < PLANE_HOP && PLANE.airT >= PLANE_HOP) say(PLANE.kind === 'venom' ? 'venomTakeoff' : 'cubTakeoff');   // #2139
   PLANE.hitT = Math.max(0, PLANE.hitT - dt);
   const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y, cfg);
   if (hit) {
@@ -9084,10 +9164,12 @@ function stepPlaneMode(dt) {
   syncPlaneP();
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
-  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }));
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
-function stepPlanePlate() { const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)); el.classList.toggle('stall', s.stalled); }
+function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
+  const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return; const wind = WIND.cur ? ` · ${windText(WIND.cur, window.GG_LANG)}` : '';   // #2183: appended only once a reading has come in
+  el.textContent = tr('planeAlt', heliAltitude(s.y, planeGround(s.x, s.z)).agl, Math.round(s.throttle * 100)) + wind; el.classList.toggle('stall', s.stalled); }
 // #1948 / #2015 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the
 // flame shows and whether the HUD row does. plume is the jet's afterburner plume only -- the Cub's flame is a bare
 // mesh with no 'jetflame-*' children, so it reports { glow: false, len: null }.
@@ -9125,15 +9207,16 @@ function drawnMeshes(o) {
   if (!o.visible) return 0;
   return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
 }
-// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail, the
-// cowl's end, the glareshield's front edge and the dials' top as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+// #1866: where the cabin's edges land in the picture as NDC y (-1 the bottom of the picture, +1 the top), so a test can
+// assert the layout without reading pixels. #2132: which edges those are is the boarded aircraft's own business -- the
+// Cub names its glareshield, top rail, cowl end, glareshield front and dial top, the Venom its panel top, bow, gunsight
+// and nose end (jet.js FLYERS.probe).
 window.__mm.cockpitNdc = () => {
   const g = PLANE.group;
   if (!g) return null;
   g.updateMatrixWorld(true);
   const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
-  const gauge = COCKPIT.gauges[0];
-  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36), shieldFront: ndc(1.0, 1.42), gaugeTop: ndc(gauge.x, gauge.y + gauge.r) };   // #1927: the glareshield's front edge and the dials' top, the band the plate sits in
+  return Object.fromEntries(Object.entries(flyer().probe).map(([k, [x, y]]) => [k, ndc(x, y)]));   // #2132: whichever points the boarded aircraft names (jet.js FLYERS)
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));
@@ -10365,10 +10448,11 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
+const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint };   // #2252: the tour Mazda and E-Type always wear their factory paint; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
 
@@ -10411,7 +10495,6 @@ function startAttract() {
   ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0; ATTRACT.failed.clear();
   wantTourModels();
   car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
-  $('attractdip').classList.add('soft');   // the first dip fades in, so the stills' own fade-out is not cut off
   setAttractDip(true);
   console.info('Attract tour: started, black until the first scene is placed.');
 }
@@ -10426,7 +10509,7 @@ function stopAttract() {
   setAttractDip(false);
   console.info('Attract tour: stopped, no tour vehicle and the modern layer back.');
 }
-function setAttractDip(on) { const dip = $('attractdip'); dip.classList.toggle('on', on); if (!on) dip.classList.remove('soft'); }
+function setAttractDip(on) { $('attractdip').classList.toggle('on', on); }
 
 /* the layer a scene needs, without anything the player would feel: no Ente swapped under them, no toast, no road
    placement, and never a started run. toggleEra and setFuture both assume a running game; this is the tour's path
@@ -10471,23 +10554,50 @@ function failAttractScene(scene, err) {
 const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' ? true : !!entry.vehicle?.points?.length);
 
 // ---------- the tour's vehicles ----------
+// #2252: GLTF_CARS[id].scene.clone(true) shares materials with the cached scene, so a repaint has to land on the
+// tour's own copy -- never the shared one, which is also the player's car. One copy per shared material (a Map, so
+// a material used by several meshes stays one copy), pushed to CAR_ENV_MATS so buildCarEnv keeps its envMap valid.
+function paintTourClone(root, paintId) {
+  const p = PAINTS.find((x) => x.id === paintId);
+  if (!p) return;
+  const copies = new Map();
+  const copyOf = (m) => {
+    let c = copies.get(m);
+    if (!c) { c = m.clone(); c.userData.tourOwn = true; paintMaterial(c, p); CAR_ENV_MATS.push(c); copies.set(m, c); }
+    return c;
+  };
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (Array.isArray(o.material)) o.material = o.material.map((m) => (m.userData?.paint ? copyOf(m) : m));
+    else if (o.material.userData?.paint) o.material = copyOf(o.material);
+  });
+}
 // a clone of a cached car model: shared geometry and materials, its own wheel roll groups. Deliberately not
 // buildGltfVehicle -- that one writes the player's globals (the nitro flames, the blinkers, GLTF_LAMPS).
-function buildTourCar(id) {
+function buildTourCar(id, paintId) {
   const g = new THREE.Group(); g.rotation.order = 'YZX';
   const root = GLTF_CARS[id].scene.clone(true);
+  paintTourClone(root, paintId);
   g.add(root); g.scale.setScalar(VEHICLES[id].scale);
   g.userData.rolls = wheelRollGroups(root); g.userData.wheelR = VEHICLES[id].wheelR; g.userData.spin = 0;
   return g;
 }
 function addTourVehicle(node) { node.rotation.order = 'YZX'; node.visible = false; ATTRACT.group.add(node); return { node }; }
+// #2254: the Venom as it looks in the air -- gear in, afterburner lit (the flame is flickered in drawAttractScene)
+function buildTourVenom() {
+  const jet = buildVenomJet();
+  jet.userData.gear.visible = false;
+  jet.userData.flame.visible = true;
+  return jet;
+}
 function buildTourVehicles(scene) {
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
   if (scene.vehicle === 'heli') return [{ node: heli, borrowed: true, rotor: true }];   // the parked helicopter is idle on the menu: borrowed, not copied
-  if (scene.vehicle === 'planes') return [addTourVehicle(buildCub()), addTourVehicle(buildVenomJet())];
+  if (scene.vehicle === 'planes') return [addTourVehicle(buildCub())];
+  if (scene.vehicle === 'venom') return [addTourVehicle(buildTourVenom())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
-  return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle]))];
+  return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle], ATTRACT_PAINTS[scene.vehicle]))];
 }
 // built once per scene and kept for as long as the tour runs, so a loop round costs no rebuild -- the Venom's decal
 // atlas alone would otherwise be drawn again every time its scene comes up
@@ -10508,8 +10618,10 @@ function buildTourBus() {
 }
 // between two scenes: the one that just ran goes out of sight, its meshes stay in the cache
 function hideAttractVehicles() {
+  if (ATTRACT.parkedLoco) { ATTRACT.parkedLoco.visible = true; ATTRACT.parkedLoco = null; }   // #2250: the parked loco is back in the world
   for (const v of ATTRACT.vehicles) v.node.visible = v.borrowed && FLY.on;   // the helicopter is the player's again (leaveVehicleSwap restores it the same way)
   ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
+  ATTRACT.roll = null; ATTRACT.aim = false;
 }
 // the tour is over: every mesh it built is gone, so nothing of it is left in the player's world
 function freeAttractVehicles() {
@@ -10517,6 +10629,7 @@ function freeAttractVehicles() {
   for (const made of ATTRACT.built.values()) for (const v of made) {
     if (v.borrowed) continue;
     ATTRACT.group.remove(v.node);
+    v.node.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.userData?.tourOwn) { const i = CAR_ENV_MATS.indexOf(m); if (i >= 0) CAR_ENV_MATS.splice(i, 1); } });   // #2252: paintTourClone's own copies, never the shared glTF ones
     disposePostautoMesh(v.node);   // the same rule for every clone: its own geometry and materials go, the shared glTF ones stay
   }
   ATTRACT.built.clear();
@@ -10525,11 +10638,13 @@ function freeAttractVehicles() {
 // ---------- placing and playing one scene ----------
 function placeAttractScene(scene) {
   hideAttractVehicles();
+  if (scene.vehicle === 'train' && TRAIN.mesh) { TRAIN.mesh.visible = false; ATTRACT.parkedLoco = TRAIN.mesh; console.info('Attract tour: the parked loco is hidden while the train scene runs.'); }   // #2250: the tour loco drives the same rails
   setTourLayer(scene.layer);
   const entry = ATTRACT.tracks.scenes[scene.id];
   ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
   ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
   ATTRACT.follow = entry.camera.follow ?? null;
+  ATTRACT.roll = entry.roll ?? null; ATTRACT.aim = entry.camera.aim === 'vehicle';
   ATTRACT.cabin = scene.vehicle === 'cablecar' ? pickTourCabin() : null;
   ATTRACT.vehicles = tourVehiclesFor(scene);
   ATTRACT.t = 0;
@@ -10556,7 +10671,10 @@ function drawAttractScene(t, dt = 0) {
     const pose = poses[i] ?? lead;
     if (!pose) continue;
     v.node.position.set(pose.x, pose.y, pose.z);
-    v.node.rotation.set(0, -pose.yaw, pose.pitch);
+    const roll = i === 0 ? rollAt(ATTRACT.roll, t) : 0;   // #2254: only the lead vehicle rocks; no keys, no roll
+    v.node.rotation.set(roll, -pose.yaw, pose.pitch);
+    const flame = v.node.userData.flame;
+    if (flame?.visible) flame.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // as showPlaneFlame flickers it
     if (v.rotor) rotor.rotation.y += dt * ROTOR_SPIN;   // the blades keep turning while the helicopter flies its track
     if (v.node.userData.prop) v.node.userData.prop.rotation.x += dt * PROP_SPIN;   // #1430: the Super Cub's propeller, as drawPlane spins it
     const rolls = v.node.userData.rolls;
@@ -10573,7 +10691,12 @@ const trackSpeed = (track) => (track ? track.segs.reduce((sum, s) => sum + s.len
    With prefers-reduced-motion the shot is fixed: the camera is placed once, for the vehicle's first pose. */
 function aimAttractCamera(t, lead) {
   const at = reducedMotion() ? 0 : t;
-  if (ATTRACT.camTrack) { const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration)); placeAttractCamera(c, c.look); return; }
+  if (ATTRACT.camTrack) {
+    const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration));
+    const target = ATTRACT.aim && lead ? (reducedMotion() ? poseAlong(ATTRACT.track, 0) : lead) : null;   // #2254: look at the jet, not along the camera's own path
+    placeAttractCamera(c, target ? { x: target.x, y: target.y + 1, z: target.z } : c.look);
+    return;
+  }
   if (!ATTRACT.follow || !lead) return;
   if (ATTRACT.cabin && !ATTRACT.cabin.fixed) ATTRACT.cabin.fixed = lead;   // the pose of the first frame, for a reduced-motion shot
   const pose = reducedMotion() ? (ATTRACT.cabin ? ATTRACT.cabin.fixed : poseAlong(ATTRACT.track, 0)) : lead, f = ATTRACT.follow;
@@ -10613,7 +10736,7 @@ function stepAttractScene(dt) {
   ATTRACT.state = state;
   if (action) runAttractAction(action);
   setAttractDip(state.phase !== 'play');
-  if (state.phase !== 'play' || !ATTRACT.scene) return;
+  if ((state.phase !== 'play' && state.phase !== 'out') || !ATTRACT.scene) return;
   ATTRACT.t += dt;
   drawAttractScene(ATTRACT.t, dt);
 }
@@ -10631,7 +10754,13 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray() });
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null });
+// poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
+window.__mm.attractDraw = (t) => {
+  if (!ATTRACT.on || !ATTRACT.scene) return null;
+  drawAttractScene(t);
+  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
+};
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
 // jumps the running tour to one scene, so a test or a capture run can ask for the one it wants
 window.__mm.attractGo = (id) => {
@@ -10921,7 +11050,7 @@ function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(l
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
   syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
@@ -10986,6 +11115,7 @@ setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.i
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => STATS.play.input(performance.now()), { passive: true, capture: true });   // #1365: input keeps the play clock running
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
 endLoading();
+if (PLANE_ON) { refreshWind(); setInterval(refreshWind, 600000); }   // #2183: the Schupfart wind, once the world is ready -- not in the world build, which runs above `const NET` (refreshWind reads NET.session)
 if (GFX.reason === 'crash') toast(tr('gfxCrashHint'), 8);   // #2146: the previous load never cleared mm.worldLoading
 // #735/#841: the menu track now starts during loading; armMenu adopts it. Without a gesture during loading the first input after it still arms, as before; tick() follows run start / end and the SRF 3 watchdog
 addEventListener('pointerdown', () => RADIO.armMenu(), { once: true });

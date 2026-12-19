@@ -17,6 +17,9 @@ WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 VENOM_AT = (-1020.0, 4700.0)
 CUB_STAND = (-1112.0, 4676.0)
 RUNWAY_A, RUNWAY_B = (-1523.8, 4700.6), (-1014.3, 4556.7)
+# #2132: what the seat view draws now that the Venom has a cockpit -- the opaque cabin, the one glass mesh carrying every
+# pane, the gunsight's reticle and the four needles. The exterior, the gear and the afterburner are all hidden from it.
+COCKPIT_CALLS = 7
 needs_world = pytest.mark.skipif(
     not WORLD.exists() or "flugplatzSchupfart" not in json.loads(WORLD.read_text(encoding="utf-8"))["anchors"]["landmarks"],
     reason="world without the Schupfart airfield (#47)")
@@ -88,7 +91,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         boarded = plane(page)
         display = page.evaluate("() => window.__mm.venom()")
 
-        # C cycles the five views; the seat view hides the exterior, so the jet draws nothing of itself
+        # C cycles the five views; the seat view hides the exterior and draws the cockpit instead (#2132)
         views = []
         for _ in range(5):
             page.evaluate(CAM_STEP, 2)
@@ -131,7 +134,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert math.hypot(boarded["x"] - RUNWAY_B[0], boarded["z"] - RUNWAY_B[1]) < 40, boarded
 
     assert [v["view"] for v in views] == ["chase", "near", "cockpit", "drone", "side"], views
-    assert views[2]["cockpit"] and views[2]["drawCalls"] == 0, views[2]
+    assert views[2]["cockpit"] and views[2]["drawCalls"] == COCKPIT_CALLS, views[2]
     assert views[0]["drawCalls"] == 3 and views[3]["drawCalls"] == 3, views  # #1994: +1 for the gear, down on the stand
     assert back_to_chase == "chase", back_to_chase
 
@@ -152,6 +155,26 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert cub["on"] and cub["kind"] == "cub", cub
     assert cub_voice["prop"]["gain"] > 0, cub_voice["prop"]
     assert cub_voice["jet"]["whineGain"] == 0 and cub_voice["jet"]["roarGain"] == 0, cub_voice["jet"]
+    assert not errors, errors
+
+
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_venom(server):
+    """#2278: in the jet too, Gear and Trip are hidden; Damage stays."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
+        action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert action == "board", action
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
     assert not errors, errors
 
 
@@ -206,7 +229,7 @@ def test_the_venom_folds_its_gear_in_flight(server):
     assert seat_climbing["cockpit"] and seat_climbing["gear"] is False, seat_climbing
     assert chase_climbing["view"] == "chase" and chase_climbing["gear"] is True, chase_climbing
     assert high["gear"] is False, high
-    assert seat["cockpit"] and seat["drawCalls"] == 0, seat
+    assert seat["cockpit"] and seat["drawCalls"] == COCKPIT_CALLS, seat
     assert chase_high["view"] == "chase" and chase_high["gear"] is False and chase_high["drawCalls"] == 2, chase_high
     assert low_from_up["gear"] is False, low_from_up        # 12 m: between 10 and 15, it keeps its state
     assert near_ground["gear"] is True, near_ground

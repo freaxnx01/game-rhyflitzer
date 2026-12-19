@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STRINGS, translate } from '../strings.js';
+import { pickSaying } from '../sayings.js';
 
 const render = (v) => (typeof v === 'function' ? v(...Array(v.length).fill('x')) : v);
 
@@ -38,11 +39,11 @@ test('German strings use Swiss spelling (no sharp s)', () => {
   for (const [key, value] of Object.entries(STRINGS.de)) assert.ok(!render(value).includes('ß'), key);
 });
 
-test('translate picks the language, falls back to English, then to the key', () => {
-  assert.equal(translate('de', 'fishes'), 'Grüss mir die Fische!');
-  assert.equal(translate('en', 'fishes'), 'Sleep with the fishes!');
-  assert.equal(translate('fr', 'fishes'), 'Sleep with the fishes!');
-  assert.equal(translate(undefined, 'fishes'), 'Sleep with the fishes!');
+test('translate falls back to English, then to the key; the water saying moved to sayings.js (#2139)', () => {
+  assert.equal(pickSaying('water', 'de', () => 0, -1).text, 'Grüss mir die Fische!');
+  assert.equal(pickSaying('water', 'en', () => 0, -1).text, 'Sleep with the fishes!');
+  assert.equal(pickSaying('water', 'fr', () => 0, -1).text, 'Sleep with the fishes!');
+  assert.equal(pickSaying('water', undefined, () => 0, -1).text, 'Sleep with the fishes!');
   assert.equal(translate('de', 'no-such-key'), 'no-such-key');
 });
 

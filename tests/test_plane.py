@@ -10,11 +10,23 @@ from playwright.sync_api import sync_playwright
 
 WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 MMH_ROUTE = "**/data/terrain_hochrhein.mmh"
+WIND_ROUTE = "https://api.open-meteo.com/**"   # #2183: blocked in every plane test below, so a real reading never makes the takeoff end non-deterministic
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 STAND = (-1112.0, 4676.0)
 RUNWAY_A, RUNWAY_B = (-1523.8, 4700.6), (-1014.3, 4556.7)
 needs_world = pytest.mark.skipif(not WORLD.exists() or "flugplatzSchupfart" not in json.loads(WORLD.read_text(encoding="utf-8"))["anchors"]["landmarks"],
                                  reason="world without the Schupfart airfield (#47)")
+
+
+# #2183: with no wind reading (WIND_ROUTE blocked below) boarding always picks runway end 07 (the calm tie-break) --
+# the threshold 25 m in from RUNWAY_A, facing along the strip towards RUNWAY_B
+def _runway_unit():
+    ln = math.hypot(RUNWAY_B[0] - RUNWAY_A[0], RUNWAY_B[1] - RUNWAY_A[1])
+    return (RUNWAY_B[0] - RUNWAY_A[0]) / ln, (RUNWAY_B[1] - RUNWAY_A[1]) / ln
+
+
+_UX, _UZ = _runway_unit()
+THRESHOLD_07 = (RUNWAY_A[0] + _UX * 25, RUNWAY_A[1] + _UZ * 25)
 
 
 def open_page(p, server, errors=None):
@@ -23,6 +35,7 @@ def open_page(p, server, errors=None):
     if errors is not None:
         page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))
     page.goto(f"{server}/index.html?advent=0")
     page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn", timeout=180000)
@@ -68,7 +81,9 @@ def test_j_lands_beside_the_plane_and_e_boards_it(server):
     assert pl["shown"] is True
     assert pl["drawCalls"] <= 5
     assert math.hypot(pl["car"]["x"] - c["x"], pl["car"]["z"] - c["z"]) < 0.01, "the car stays parked where it was"
-    assert math.hypot(pl["x"] - STAND[0], pl["z"] - STAND[1]) < 0.5, "the player sits in the plane on its stand"
+    # #2183: no wind reading (blocked by WIND_ROUTE) -- boarding puts the Cub on the 07 threshold, not the apron stand
+    assert math.hypot(pl["x"] - THRESHOLD_07[0], pl["z"] - THRESHOLD_07[1]) < 0.5, pl
+    assert abs(pl["th"] - HEADING_07) < 1e-6, pl
     assert errors == []
 
 
@@ -156,7 +171,8 @@ def test_a_soft_touchdown_on_the_strip_lands_and_off_it_crashes_back_to_the_stan
     assert crashed["last"] == "crash", crashed
     assert crashed["crashes"] == before + 1
     assert crashed["on"] is True
-    assert math.hypot(crashed["x"] - STAND[0], crashed["z"] - STAND[1]) < 2, crashed
+    # #2183: a crash puts it back on the 07 threshold too (the same wind-driven start boarding uses), not the apron stand
+    assert math.hypot(crashed["x"] - THRESHOLD_07[0], crashed["z"] - THRESHOLD_07[1]) < 2, crashed
     assert errors == []
 
 
@@ -180,6 +196,34 @@ def test_e_on_the_stand_gets_out_into_the_parked_car(server):
     assert still_in is True
     assert out["on"] is False
     assert math.hypot(c["x"] - parked["x"], c["z"] - parked["z"]) < 0.01, (c, parked)
+
+
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_cub_and_come_back_in_the_car(server):
+    """#2278: Gear and Trip are car readouts; Damage and Altitude stay."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
+        page.evaluate(FRAMES)
+        in_car = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        board(page)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        plane_sim(page, 1, ["Space"])
+        page.keyboard.press("KeyR")                   # back to the stand, stopped (as the stand test)
+        page.keyboard.press("KeyE")
+        page.wait_for_function("() => !document.body.classList.contains('planeflight')")
+        page.evaluate(FRAMES)
+        back = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert in_car == {"gearplate": True, "tripplate": True, "dmgplate": True}, in_car
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
+    assert back == in_car, back
 
 
 @needs_world

@@ -2,7 +2,7 @@
  "format": "rhyflitzer-attract",
  "version": 1,
  "region": "hochrhein",
- "note": "#2071 attract tour: one entry per scene of attract.js. Vehicle and camera paths are rhyflitzer-campath v1 in world metres (x east, z south, y up); a camera may instead be a follow rule (back/side metres behind and beside the vehicle, up metres over it, look metres over it to aim at). The per-point dt is the scene's own clock: they add up to the scene's seconds in ATTRACT_SCENES.",
+ "note": "#2071 attract tour: one entry per scene of attract.js. Vehicle and camera paths are rhyflitzer-campath v1 in world metres (x east, z south, y up); a camera may instead be a follow rule (back/side metres behind and beside the vehicle, up metres over it, look metres over it to aim at). The per-point dt is the scene's own clock: they add up to the scene's seconds in ATTRACT_SCENES. A scene may carry `roll` keyframes ([seconds, degrees], for the lead vehicle) and a camera path with `aim: \"vehicle\"` (the camera looks at the lead vehicle instead of along its own path).",
  "scenes": {
   "sisseln-car": {
    "vehicle": {
@@ -145,46 +145,6 @@
      }
     ]
    },
-   "vehicle2": {
-    "format": "rhyflitzer-campath",
-    "version": 1,
-    "region": "hochrhein",
-    "speed": 8,
-    "ease": 0.0,
-    "points": [
-     {
-      "x": 1210,
-      "y": 67,
-      "z": -452,
-      "yaw": -176.8,
-      "pitch": 0.0
-     },
-     {
-      "x": 1120,
-      "y": 67,
-      "z": -457,
-      "yaw": -176.2,
-      "pitch": -0.6,
-      "dt": 2.7
-     },
-     {
-      "x": 1030,
-      "y": 66,
-      "z": -463,
-      "yaw": -175.6,
-      "pitch": 0.0,
-      "dt": 2.7
-     },
-     {
-      "x": 940,
-      "y": 66,
-      "z": -470,
-      "yaw": -175.6,
-      "pitch": 0.0,
-      "dt": 2.6
-     }
-    ]
-   },
    "camera": {
     "follow": {
      "back": 40,
@@ -192,6 +152,43 @@
      "side": 23,
      "look": 2.0
     }
+   }
+  },
+  "venom-action": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     { "x": 1170,   "y": 62,    "z": -490, "yaw": 180, "pitch": 0 },
+     { "x": 1000,   "y": 62,    "z": -490, "yaw": 180, "pitch": 0,   "dt": 1.8 },
+     { "x": 965.1,  "y": 75.2,  "z": -490, "yaw": 180, "pitch": 45,  "dt": 0.375 },
+     { "x": 948.8,  "y": 107.0, "z": -490, "yaw": 180, "pitch": 90,  "dt": 0.375 },
+     { "x": 958.8,  "y": 138.8, "z": -490, "yaw": 180, "pitch": 135, "dt": 0.375 },
+     { "x": 987.5,  "y": 152.0, "z": -490, "yaw": 180, "pitch": 180, "dt": 0.375 },
+     { "x": 1016.2, "y": 138.8, "z": -490, "yaw": 180, "pitch": 225, "dt": 0.375 },
+     { "x": 1026.2, "y": 107.0, "z": -490, "yaw": 180, "pitch": 270, "dt": 0.375 },
+     { "x": 1009.9, "y": 75.2,  "z": -490, "yaw": 180, "pitch": 315, "dt": 0.375 },
+     { "x": 975.0,  "y": 62.0,  "z": -490, "yaw": 180, "pitch": 360, "dt": 0.375 },
+     { "x": 862,    "y": 66,    "z": -490, "yaw": 180, "pitch": 364, "dt": 1.2 },
+     { "x": 749,    "y": 71,    "z": -490, "yaw": 180, "pitch": 365, "dt": 1.2 },
+     { "x": 674,    "y": 76,    "z": -490, "yaw": 180, "pitch": 366, "dt": 0.8 }
+    ]
+   },
+   "roll": [[4.7, 0], [5.15, 40], [5.75, -40], [6.35, 30], [6.8, -20], [7.2, 0]],
+   "camera": {
+    "aim": "vehicle",
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     { "x": 960, "y": 107, "z": -380, "yaw": -90, "pitch": 0 },
+     { "x": 800, "y": 107, "z": -380, "yaw": -90, "pitch": 0, "dt": 8.0 }
+    ]
    }
   },
   "heli-holzbruecke": {

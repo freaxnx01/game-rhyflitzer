@@ -104,14 +104,58 @@ def test_postauto_scene_shows_thanks(server):
     assert errors == []
 
 
-def test_both_planes_fly_the_rhine_scene(server):
+def test_cub_flies_the_rhine_scene_alone(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server)
         loaded(page)
         go(page, "planes-rhine")
         state = page.evaluate("() => window.__mm.attract()")
         b.close()
-    assert state["vehicles"] == 2, f"the Super Cub and the Venom are both out: {state}"
+    assert state["vehicles"] == 1, f"the Super Cub flies alone: {state}"
+    assert errors == []
+
+
+def test_venom_scene_loops_rocks_and_clears_the_ground(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "venom-action")
+        state = page.evaluate("() => window.__mm.attract()")
+        samples = [page.evaluate(f"() => window.__mm.attractDraw({t})") for t in (0.5, 3.3, 5.75, 7.2)]
+        clearance = page.evaluate("""() => {
+            let worst = Infinity;
+            for (let t = 0; t <= 8; t += 0.5) {
+                const s = window.__mm.attractDraw(t);
+                worst = Math.min(worst, s.cam[1] - window.__mm.terrainAt(s.cam[0], s.cam[2]), s.pos[1] - window.__mm.terrainAt(s.pos[0], s.pos[2]));
+            }
+            return worst;
+        }""")
+        b.close()
+    assert state["vehicles"] == 1 and state["flame"] is True and state["gear"] is False, state
+    assert abs(samples[1]["rot"][2]) > 2.5, f"upside down at the top of the loop: {samples[1]}"      # pitch past 143 degrees at 3.3 s
+    assert abs(samples[2]["rot"][0]) > 0.5, f"banked while rocking: {samples[2]}"                      # roll over 29 degrees at 5.75 s
+    assert abs(samples[3]["rot"][0]) < 0.05, f"level again at 7.2 s: {samples[3]}"
+    assert abs(samples[0]["rot"][0]) < 0.05
+    assert clearance >= 10, f"the camera or the jet is {clearance:.1f} m above the ground at its lowest"
+    assert errors == []
+
+
+def test_train_scene_hides_the_parked_loco(server):
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "train")
+        during = page.evaluate("() => window.__mm.attract()")
+        go(page, "postauto-thanks")
+        after_scene = page.evaluate("() => window.__mm.attract()")
+        go(page, "train")
+        page.click("#cruisebtn")                  # the tour stops mid-scene
+        page.wait_for_timeout(500)
+        after_stop = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert during["locoShown"] is False, "the parked loco is out of the train shot"
+    assert after_scene["locoShown"] is True, "and back once another scene plays"
+    assert after_stop["locoShown"] is True, "and back when the tour stops mid-scene"
     assert errors == []
 
 

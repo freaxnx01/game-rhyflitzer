@@ -10,11 +10,32 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+### Added
+
+- `2026-12-19 20:42` Das **Intro** hat eine neue Szene: Der **Venom** fliegt einen **Looping** vor einer seitlichen Kamera und wackelt beim Wegfliegen mit den Flügeln. Die Cub fliegt jetzt allein den Rhein entlang.
+  - en: The **Intro** has a new scene: the **Venom** flies a **loop** past a side camera and then rocks its wings as it flies off. The Cub flies the Rhine alone.
+
+- `2026-12-19 10:41` Beim Start sagt jemand etwas: der **Super Cub** und der **Venom**-Jet beim Abheben und Landen, der Venom beim **Nachbrenner** (<kbd>N</kbd>), der **Helikopter** beim Start und die **Dampflok** bei der Abfahrt — je ein zufälliger Spruch aus einer kleinen Liste, auf Deutsch oder Englisch je nach Spracheinstellung.
+  - en: Something gets said on start-off: the **Super Cub** and the **Venom** jet on take-off and landing, the Venom on the **afterburner** (<kbd>N</kbd>), the **helicopter** on take-off and the **steam loco** on departure — a random pick from a short list each time, in German or English depending on the language setting.
+
 ### Fixed
 
+- `2026-12-19 19:40` In der **Intro** fährt die **Tour-Lok** nicht mehr durch die **geparkte Lok**: sie ist aus dem Bild, solange die Zugszene läuft.
+  - en: In the **Intro**, the **tour loco** no longer drives through the **parked loco**: it is out of the shot while the train scene runs.
+
+- `2026-12-19 20:05` Während die Welt lädt, sind **1952**, **Zukunft** und der **Musik**-Schalter im Startmenü nicht mehr sichtbar und anklickbar über dem Ladebild; das Label **Zeitreise** ist weg (die Buttons bleiben für Screenreader angekündigt).
+  - en: While the world loads, **1952**, **Future** and the **Music** switch in the start menu no longer show through, and are no longer clickable over, the loading intro; the **Time travel** label is gone (the buttons stay announced for screen readers).
+
+- `2026-12-19 19:45` Der **Mazda** im **Intro** ist immer **dunkelblau** und der **E-Type** immer britisch-rennsportgrün, egal welche Farbe Du gewählt hast.
+  - en: The **Mazda** in the **Intro** is always **dark blue** and the **E-Type** always British racing green, whatever paint you picked.
+
+- `2026-12-19 19:41` Im **Videostudio** passt die Überschrift jetzt ins Fenster und läuft nicht mehr über den Rand.
+  - en: In the **video studio** the title now fits inside the window instead of running past its edge.
 - `2026-12-19 19:15` Die **Flügelleisten** der **Venom** sind jetzt **grau** wie die Airframe-Farbe (nur die **Stummel** unter dem Flügel bleiben gelb), und ihre **Flamme** endet vor dem **Leitwerk**, statt es von der Seite und der Drohne scheinbar zu treffen.
   - en: The **Venom**'s **wing fences** are now **grey** like the airframe colour (only the **pylon stubs** under the wing stay yellow), and its **flame** ends before the **tailplane** instead of seeming to strike it from the side and the drone view.
 
+- `2026-12-19 18:59` Im **Flugzeug** (Super Cub und Venom) blendet das Cockpit-HUD die Auto-Anzeigen **Gang** und **Trip** aus; im Auto sind sie wieder da.
+  - en: In the **plane** (Super Cub and Venom) the HUD hides the car readouts **Gear** and **Trip**; they are back in the car.
 - `2026-12-19 14:55` Die **Hochrheinbahn** auf der deutschen Seite hat wieder **Gleise** über die ganze Karte, auch am **Bahnhof Bad Säckingen**.
 - `2026-12-19 13:46` Nach der **Seilbahnfahrt** in „Sisslerfeld morgen" bleibt der Tour-Hinweis sichtbar, bis Du im **Auto** sitzt: er nennt jetzt auch die Taste zum Einsteigen (<kbd>Z</kbd>).
   - en: After the **cable car** ride in „Sisslerfeld morgen" the tour hint stays visible until you're in the **car**: it now also names the key to get in (<kbd>Z</kbd>).
@@ -38,6 +59,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: The **Time travel** group in the start menu lays out cleanly: the **ZEITREISE** label sits centred over **1952** and **Future**, and both buttons have padding again — before, the label hung left and **ZUKUNFT** touched the edge.
 
 ### Added
+
+- `2026-12-19 09:53` Am Flugplatz Schupfart steht jetzt ein **Windsack**, der den echten, aktuellen Wind zeigt (Open-Meteo); die Super Cub startet beim Einsteigen auf der Schwelle der Piste **gegen den Wind**, und das Cockpit-HUD zeigt z. B. „Wind 3 m/s aus 240°".
+  - en: A **windsock** now stands at Flugplatz Schupfart, showing the real, live wind (Open-Meteo); the Super Cub starts on the runway threshold **into the wind** when you board it, and the cockpit HUD shows e.g. "Wind 3 m/s from 240°".
+
+- `2026-12-19 11:00` Die **Venom** hat ein **Cockpit**: in der Sitzansicht (<kbd>C</kbd>) sitzt du hinter einem dunklen **Instrumentenbrett** mit vier Rundinstrumenten — Fahrt bis 1000 km/h, Höhe, Schub und Kompass —, davor ein **Reflexvisier** mit Ring und Punkt auf dem Horizont, darüber der **Kabinendachbügel** mit der schrägen Frontscheibe, und voraus läuft die **Rumpfnase** bis zur Spitze. Die Höhenanzeige rückt dabei in das Himmelsband unter den Bügel.
+  - en: The **Venom** has a **cockpit**: in the seat view (<kbd>C</kbd>) you sit behind a dark **instrument panel** with four round dials — airspeed up to 1000 km/h, altitude, thrust and compass —, a **reflector gunsight** with its ring and dot on the horizon ahead of it, the **canopy bow** with the raked windscreen above, and the **nose** running out to its point in front. The altitude plate moves into the sky band under the bow.
 
 - `2026-12-19 18:35` Die Debug-Anzeige hat eine Zeile **Build**: Spielversion und wann sie veröffentlicht wurde, z.B. „build v0.48.2 · 2026-12-19 18:10“. So siehst Du, ob das Gerät schon den neusten Stand hat.
   - en: The debug panel has a **build** line: the game version and when it was deployed, e.g. “build v0.48.2 · 2026-12-19 18:10”, so you can tell whether a device runs the latest version.
@@ -70,6 +97,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: **Light graphics** for tablets and older devices: iPads and low-memory devices start with it, and if loading breaks off, the next start switches to it by itself. Change it in Settings → **Graphics**.
 
 ### Changed
+
+- `2026-12-19 19:42` Die **Übergänge** zwischen den Szenen im **Intro** werden **weich**: statt eines Schnitts auf Schwarz blendet der Bildschirm jetzt aus und wieder ein.
+  - en: The **transitions** between scenes in the **Intro** are now **soft**: instead of a cut to black, the screen now fades out and back in.
 
 - `2026-12-19 16:48` Die **Debug-Anzeige** bleibt eingeschaltet, wenn Du die Seite neu lädst: das Spiel merkt sich den Schalter in den Einstellungen (und <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
   - en: The **debug panel** stays on when you reload the page: the game remembers the switch in Settings (and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).

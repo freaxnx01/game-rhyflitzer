@@ -265,11 +265,14 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #attractstills img.shown{opacity:1}
 #attractstills img.ken{animation:attract-ken 4s linear forwards}
 @keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
-/* the dip to black between two tour scenes: the cut is instant, so the layer switch and the vehicle placement that
-   follow it in the same frame are never seen; lifting it fades the next scene in */
-#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s ease-out}
-#attractdip.on{opacity:1;transition:none}
-#attractdip.on.soft{transition:opacity .6s ease-in}   /* the first dip of a visit fades in, over the stills' own fade-out */
+/* #2288: the stills are position:absolute and paint over the bar's own non-positioned content, but #timegroup (#2261)
+   and the music switch's .sw-track are position:relative, so they paint on top of the stills instead -- 1952, Zukunft
+   and the music toggle floated visibly over the loading screen. Hide the bar outright while the stills are on. */
+#overlay:has(#attractstills.on) .bar{visibility:hidden}
+/* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
+   that happen in the black are never seen as a cut; lifting it fades the next scene in */
+#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
+#attractdip.on{opacity:1;transition:opacity .6s ease-in}
 /* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
    through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a
    button is hovered or focused by keyboard (.live); the logo yields height on short screens; the credits are one line. */
@@ -290,10 +293,9 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none}   /* #1076 */
 #ytbtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;text-decoration:none;text-transform:none}#ytbtn b{color:#ff0033}   /* the freax.games channel; the NFZ article names only rhyflitzer.ch */
 .bar .row:not(.secondary) .btn{min-width:180px}
-/* #1969: one Time travel item -- a small label over the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
-#timegroup{position:relative;align-self:flex-end}#timegroup[hidden]{display:none}
-#timelbl{position:absolute;left:0;right:0;bottom:100%;margin-bottom:4px;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173/#2261: the label floats above the pair instead of sitting in flow, so it no longer grows #timegroup past the other buttons' height and skews the row's shared baseline */
+/* #1969: one Time travel item -- the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
+#timegroup{align-self:flex-end}#timegroup[hidden]{display:none}
+.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173/#2261: no label to grow #timegroup past the other buttons' height and skew the row's shared baseline */
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
@@ -420,7 +422,7 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
   .edition i{width:28px}.edition span{font-size:15px;padding:4px 10px}
   .mid{padding:12px 12px 10px}.slot{padding:8px 10px}.slot p{font-size:15px}#sticker{display:none}
   .bar{position:sticky;bottom:0;padding:10px 12px}
-  .bar .row:not(.secondary){display:grid;grid-template-columns:1fr 1fr;gap:8px}.bar .row:not(.secondary) .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}#cruisebtn{grid-column:1/-1}#viewbtn:not([hidden])~#carbtn{grid-column:1/-1}#tutorialbtn:not([hidden])~#carbtn{grid-column:auto}#mpbtn{grid-column:1/-1}#timegroup{grid-column:1/-1;position:static;display:flex;flex-direction:column;gap:4px}#timelbl{position:static;margin-bottom:0}   /* #1969: the Time travel pair gets a row of its own, so the label can sit in flow above it like before #2261 */   /* #551: cruise spans the full first row, trial/blitz/hunt/car keep their 2x2; #508: hunt + view share a row, the car button gets the full next row; #534: tutorial + car share the last row */
+  .bar .row:not(.secondary){display:grid;grid-template-columns:1fr 1fr;gap:8px}.bar .row:not(.secondary) .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}#cruisebtn{grid-column:1/-1}#viewbtn:not([hidden])~#carbtn{grid-column:1/-1}#tutorialbtn:not([hidden])~#carbtn{grid-column:auto}#mpbtn{grid-column:1/-1}#timegroup{grid-column:1/-1}   /* #1969: the Time travel pair gets a row of its own */   /* #551: cruise spans the full first row, trial/blitz/hunt/car keep their 2x2; #508: hunt + view share a row, the car button gets the full next row; #534: tutorial + car share the last row */
   .bar .row.secondary{gap:8px}#worldbtn{flex-basis:calc(100% - 128px)}.bar .row.secondary #ytbtn{flex:0 0 120px;justify-content:center}   /* the link shares the World row, the bar keeps its two rows (#1071) */.bar .row.secondary .btn{flex:1;padding:0 8px;font-size:15px}
   .bar .row.secondary{column-gap:4px}.bar .row.secondary .sw-btn{gap:3px;padding:0 2px;border-width:2px;font-size:14px}   /* #1061: label + 44 px track still fit the second row beside Style, About and Settings (#1071 keeps the bar at two rows) */
   .foot{padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}#blurb{font-size:13px}
@@ -445,9 +447,11 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #speedplate{display:none}
 #planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
 #planeplate.cockpit{bottom:auto;top:70%}   /* #1927: in the Cub's cockpit view the plate sits on the black glareshield (NDC -0.32..-0.48), clear of the four dials under it */
+#planeplate.cockpit.jet{bottom:auto;top:18%}   /* #2132: in the Venom's cockpit the glareshield carries the gunsight, so the plate goes into the sky band under the canopy's bow -- 18% is NDC 0.64, below the bow (0.67) and well above the reflector glass (up to 0.37) */
 #planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
+body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
    on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
    is set in the (pointer:coarse) block below, not by a negated query: `not (pointer:coarse)` is Media Queries 4
@@ -529,6 +533,7 @@ body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,b
 #pause,#abandon,#studio{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.55);padding:16px;box-sizing:border-box;overflow:auto}
 #pause[hidden],#abandon[hidden],#studio[hidden]{display:none}
 #pause .panel,#abandon .panel,#studio .panel{max-width:420px}
+#studio h1{font-size:clamp(26px,9vw,38px);overflow-wrap:anywhere}
 #studiolist{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;text-align:left;font-size:20px}
 #studiolist label{display:flex;align-items:center;gap:10px;cursor:pointer}
 #studiolist input{width:22px;height:22px;accent-color:var(--sun);margin:0}
@@ -866,8 +871,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="huntbtn" class="btn" type="button" disabled data-i18n="hunt">Surprise hunt</button>
         <button id="viewbtn" class="btn" type="button" disabled data-i18n="view">Viewpoints</button>
         <button id="tutorialbtn" class="btn" type="button" disabled data-i18n="tutorial">Tutorial</button>
-        <div id="timegroup" role="group" aria-labelledby="timelbl">
-          <span id="timelbl" data-i18n="timeTravel">Time travel</span>
+        <div id="timegroup" role="group" data-i18n-aria="timeTravel" aria-label="Time travel">
           <div class="row">
             <button id="erabtn" class="btn" type="button" disabled data-i18n="era1952">1952</button>
             <button id="futurebtn" class="btn" type="button" disabled data-i18n="futureShort">Future</button>
@@ -1021,7 +1025,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <dt data-i18n="aboutMusic"></dt>
         <dd><small data-i18n="creditMusicCoolRider"></small><small data-i18n="creditMusicNeonAfterglow"></small><small data-i18n="creditMusicCalifornia"></small><small data-i18n="creditMusicMelrose"></small><small data-i18n="creditMusicMenu"></small><small data-i18n="creditSrf3"></small><small data-i18n="creditArgovia"></small></dd>
         <dt data-i18n="aboutData"></dt>
-        <dd><a data-link="osm" data-i18n="aboutOsm"></a><br><a data-link="swisstopo" data-i18n="aboutSwisstopo"></a><br><a data-link="lgl" data-i18n="aboutLgl"></a><br><a data-link="agis" data-i18n="aboutAgis"></a><br><a data-link="gwr" data-i18n="aboutGwr"></a><br><a data-link="mapillary" data-i18n="aboutMapillary"></a><br><a data-link="hist" data-i18n="aboutHist"></a><br><a data-link="copernicus" data-i18n="aboutCopernicus"></a><br><a data-link="otd" data-i18n="aboutTimetable"></a></dd>
+        <dd><a data-link="osm" data-i18n="aboutOsm"></a><br><a data-link="swisstopo" data-i18n="aboutSwisstopo"></a><br><a data-link="lgl" data-i18n="aboutLgl"></a><br><a data-link="agis" data-i18n="aboutAgis"></a><br><a data-link="gwr" data-i18n="aboutGwr"></a><br><a data-link="mapillary" data-i18n="aboutMapillary"></a><br><a data-link="hist" data-i18n="aboutHist"></a><br><a data-link="copernicus" data-i18n="aboutCopernicus"></a><br><a data-link="otd" data-i18n="aboutTimetable"></a><br><a data-link="openMeteo" data-i18n="aboutOpenMeteo"></a></dd>
         <dt>Plattform Sisslerfeld</dt>
         <dd><a data-link="plattform" data-i18n="creditPlattform"></a></dd>
         <dt data-i18n="aboutFuture"></dt>

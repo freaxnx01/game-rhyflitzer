@@ -27,6 +27,15 @@ be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
 
+## Sayings (#2139)
+
+The DE/EN list of sayings shown as a toast on take-off/departure (and the Rhine water homage) lives in `sayings.js`
+(`SAYINGS`, pure, no DOM) — adding a saying is one line. `SAYING_RULES` sets each occasion's cooldown (`coolS`) and
+whether it is suppressed in multiplayer/the video studio (`solo`). `game.js`'s `say(occasion)` picks one with
+`pickSaying`, enforces the cooldown with `sayingDue`, and shows it with the existing `toast()`. A new occasion needs
+an entry in both `SAYINGS` and `SAYING_RULES`, plus a `say('<occasion>')` call at its trigger — fall back to the old
+toast with `say(x) || toast(tr(oldKey))` where one existed before.
+
 ## GPU browser (#304)
 
 An always-on Chromium on a real GPU (AMD Vega 11, an LXC on cirrus-pve) that the Python tests and
