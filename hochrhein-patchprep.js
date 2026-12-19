@@ -193,7 +193,10 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
     // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
     const c = all.some(({ f }) => onRamp(f, x, z)) ? all : all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)); if (!c.length) return 0;
     const own = c.filter(({ f }) => onRamp(f, x, z) && nearestOnPolyline(f.pts, x, z).d <= f.hw + 1);   // the carriageway itself: with FIT_MARGIN (6 m) it took the Zürcherstrasse's edge
-    if (!own.length || inWalledArm(x, z)) return roadFitAt(c, x, z, m, FIT_MARGIN);
+    // #1774: inside a road cut's walled arm with no ramped carriageway there, the ground is the cut's, so a ramp's reach
+    // does not make every fitted road dig it (the Rütistrasse's own fit, 1.4-3.2 m under the cut floor at z 1073-1086)
+    const walled = inWalledArm(x, z), base = !own.length && walled ? all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)) : c;
+    if (!own.length || walled) return base.length ? roadFitAt(base, x, z, m, FIT_MARGIN) : 0;
     return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m, besideLowerRoads(all, x, z) - m); }
   // the embankment's cap from the other roads near it: each one's profile, flat to 1 m past its edge, then a 1:FIT.bank bank up --
   // the Blumenrainweg runs 8 m beside the A3's west pair, 6 m under it, and the ramp's 4 m fit cells sloped over it
