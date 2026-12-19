@@ -4,16 +4,18 @@
 // Pure: no three.js, no DOM -- a cell's own geometry never needs to exist as an object, only its numbers do.
 import { snapSeamEdge } from './world.js';
 
-// one cell's own (n + 1)^2 vertices, in PlaneGeometry's iy-outer/ix-inner order; the position math is
-// PlaneGeometry(dx, dz, n, n) -> rotateX(-PI/2) -> translate(x0 + (i + 0.5) * dx, 0, z0 + (j + 0.5) * dz) simplified:
-// rotateX(-PI/2)'s matrix sends (x, y, 0) to (x, ~0, y) exactly for the z component (sin(-PI/2) = -1 exactly in
-// IEEE 754), and y is about to be overwritten by groundVertex's height anyway, so only x and z need reproducing.
+// one cell's own (n + 1)^2 vertices, in PlaneGeometry's iy-outer/ix-inner order. The x and z go through the same
+// float32 roundings as PlaneGeometry(dx, dz, n, n) -> rotateX(-PI/2) -> translate(cell centre): the plane's own x / -y
+// are stored as float32, rotateX(-PI/2) maps (x, -y, 0) to (x, ~0, y) exactly (sin(-PI/2) = -1 in IEEE 754), and the
+// translate adds the centre and stores float32 again. groundVertex is sampled at those float32 x, z (patchGeo read
+// them back with getX / getZ), so the heights match it bit for bit; y itself is overwritten by the height.
 function cellVertices(grid, i, j, n, groundVertex) {
-  const x0 = grid.x0 + i * grid.dx, z0 = grid.z0 + j * grid.dz, W = n + 1, count = W * W;
+  const f32 = Math.fround, W = n + 1, count = W * W;
+  const sw = grid.dx / n, sh = grid.dz / n, cx = grid.x0 + (i + 0.5) * grid.dx, cz = grid.z0 + (j + 0.5) * grid.dz;
   const position = new Float32Array(count * 3), uv = new Float32Array(count * 2), color = new Float32Array(count * 3);
   for (let iy = 0; iy <= n; iy++) {
     for (let ix = 0; ix <= n; ix++) {
-      const v = iy * W + ix, x = x0 + ix * grid.dx / n, z = z0 + iy * grid.dz / n;
+      const v = iy * W + ix, x = f32(f32(ix * sw - grid.dx / 2) + cx), z = f32(f32(iy * sh - grid.dz / 2) + cz);
       const { h, c } = groundVertex(x, z);
       position[v * 3] = x; position[v * 3 + 1] = h; position[v * 3 + 2] = z;
       uv[v * 2] = (x - grid.x0) / 20; uv[v * 2 + 1] = (grid.z0 + grid.GD - z) / 20;
@@ -54,7 +56,8 @@ function snapCellSeams(grid, i, j, n, position, color, cellRes) {
 }
 
 // three r187's BufferGeometry.computeVertexNormals, indexed branch: per-triangle area-weighted face normals summed
-// at each corner, then normalized (0 if a vertex touches no triangle, as Vector3.normalize() does on a zero vector)
+// at each corner (rounded to float32 after every add, as setXYZ does), then normalized the way Vector3.normalize()
+// does it: multiplied by 1 / Math.sqrt(x*x + y*y + z*z), or left as is for a zero vector
 function cellNormals(position, index) {
   const normal = new Float32Array(position.length);
   for (let t = 0; t < index.length; t += 3) {
@@ -65,8 +68,8 @@ function cellNormals(position, index) {
     for (const v of [vA, vB, vC]) { normal[v * 3] += nx; normal[v * 3 + 1] += ny; normal[v * 3 + 2] += nz; }
   }
   for (let v = 0; v < normal.length; v += 3) {
-    const len = Math.hypot(normal[v], normal[v + 1], normal[v + 2]) || 1;
-    normal[v] /= len; normal[v + 1] /= len; normal[v + 2] /= len;
+    const x = normal[v], y = normal[v + 1], z = normal[v + 2], inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    normal[v] = x * inv; normal[v + 1] = y * inv; normal[v + 2] = z * inv;
   }
   return normal;
 }

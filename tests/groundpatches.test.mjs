@@ -35,14 +35,17 @@ function rotateXThenTranslate(position, theta, tx, ty, tz) {
   const c = Math.cos(theta), s = Math.sin(theta);
   // Matrix4.makeRotationX row-major (n11..n44), elements column-major: e[0]=1,e[4]=0,e[8]=0,e[12]=0,
   // e[1]=0,e[5]=c,e[9]=-s,e[13]=0, e[2]=0,e[6]=s,e[10]=c,e[14]=0
-  const out = position.slice();
+  // two separate BufferGeometry calls, each storing its result in the Float32 position attribute: rotateX, then
+  // translate -- the float32 rounding in between is what makes a real world coordinate differ from a one-step f64 sum
+  const out = Float32Array.from(position);
   for (let i = 0; i < out.length; i += 3) {
     const x = out[i], y = out[i + 1], z = out[i + 2];
-    out[i] = x + tx;
-    out[i + 1] = (c * y - s * z) + ty;
-    out[i + 2] = (s * y + c * z) + tz;
+    out[i] = 1 * x + 0 * y + 0 * z + 0;
+    out[i + 1] = 0 * x + c * y + -s * z + 0;
+    out[i + 2] = 0 * x + s * y + c * z + 0;
   }
-  return out;
+  for (let i = 0; i < out.length; i += 3) { out[i] += tx; out[i + 1] += ty; out[i + 2] += tz; }
+  return Array.from(out);
 }
 
 // three r187 BufferGeometry.computeVertexNormals, indexed branch -- a literal port. normalAttribute is a
@@ -63,8 +66,9 @@ function referenceNormals(position, index) {
     for (const v of [vA, vB, vC]) { normal[v * 3] += nx; normal[v * 3 + 1] += ny; normal[v * 3 + 2] += nz; }
   }
   for (let v = 0; v < normal.length; v += 3) {
-    const len = Math.hypot(normal[v], normal[v + 1], normal[v + 2]) || 1;
-    normal[v] /= len; normal[v + 1] /= len; normal[v + 2] /= len;
+    // Vector3.normalize(): divideScalar(length() || 1) = multiplyScalar(1 / (Math.sqrt(x*x + y*y + z*z) || 1))
+    const x = normal[v], y = normal[v + 1], z = normal[v + 2], inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    normal[v] = x * inv; normal[v + 1] = y * inv; normal[v + 2] = z * inv;
   }
   return normal;
 }
@@ -115,10 +119,12 @@ function referenceMerge(patches) {
 // a 4x4-cell grid: a CUT cell (n = 4, with flips) at (0, 0), a FIT cell (n = 2) at (1, 0) beside it (coarser: res 2 <
 // the cut cell's n 4, so the cut cell's right edge snaps to it) and at (0, 1) below the cut cell (also coarser: the
 // grid-default res 1 < 4, so the cut cell's bottom edge also snaps) -- every other cell defaults to res 1 (no patch)
-const GRID = { x0: 0, z0: 0, dx: 4, dz: 4, nx: 4, nz: 4, GD: 16 };
+// real-world-like coordinates (an origin far from 0, a cell size that is no power of two), so every float32 rounding
+// of patchGeo's path shows -- a grid at 0 with dx = 4 hid the missing roundings that moved the world fingerprint
+const GRID = { x0: -3517.3, z0: 1288.71, dx: 20.3, dz: 20.3, nx: 4, nz: 4, GD: 81.2 };
 const CUT_N = 4, FIT_N = 2;
 function cellRes(i, j) { if (i === 0 && j === 0) return CUT_N; if (i === 1 && j === 0) return FIT_N; return 1; }
-function groundVertex(x, z) { return { h: Math.sin(x * 0.31) + Math.cos(z * 0.23) * 0.5, c: { r: (x + 10) / 40, g: (z + 10) / 40, b: 0.5 } }; }
+function groundVertex(x, z) { return { h: Math.sin(x * 31.7) * 3 + Math.cos(z * 23.3) * 0.5, c: { r: (x + 10) / 40, g: (z + 10) / 40, b: 0.5 } }; }
 const FLIPS = new Uint8Array(CUT_N * CUT_N); FLIPS[0] = 1; FLIPS[CUT_N * CUT_N - 1] = 1;
 function flipsFor(i, j) { return (i === 0 && j === 0) ? FLIPS : null; }
 
