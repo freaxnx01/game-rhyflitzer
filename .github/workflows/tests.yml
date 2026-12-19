@@ -140,10 +140,11 @@ jobs:
       # #369: the homelab GPU runners take runs from this repo's own branches only. A fork PR never reaches them: it
       # stays on ubuntu-latest. The runners keep nothing between jobs and can't reach the LAN (mydocker-compose,
       # services/gh-runner-gpu); agent-workflow#548 records why this public repo may use them for tests.
-      # #1566: that holds for the Linux pool only. The Windows runners are persistent (nothing is cleaned between jobs) and sit
-      # on a personal PC in the LAN, and a PR's code is untrusted, so a pull_request takes the ephemeral Linux runners only.
-      # The nightly runs main's own code (a person chose it), so like a manual workflow_dispatch it uses Linux and Windows and gets
-      # the faster Windows shards (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
+      # #1566: the Windows runners are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN. A
+      # same-repo PR is pushed by the maintainer or the maintainer's own pipeline only (a fork PR never gets here, see above),
+      # so since 2026-12-19 it uses Linux and Windows like the nightly and a manual workflow_dispatch: the Linux pool alone was
+      # the bottleneck, and gpu-cirrus shares its host with the dev box and the local GPU browser. Faster Windows shards too
+      # (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
       - name: Pick the runners
         id: runner
         env:
@@ -161,8 +162,7 @@ jobs:
           if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = linux ]; then labels='["self-hosted","gpu-browser","Linux"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = windows ]; then labels='["self-hosted","gpu-windows"]'   # #1566: one pool, to compare
-          elif [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
-          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted
+          else labels='["self-hosted","gpu-browser"]'; fi   # #1566: Linux and Windows share gpu-browser (nightly, dispatch, same-repo PR)
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests
@@ -205,7 +205,7 @@ jobs:
     if: needs.plan.outputs.count != '0'
     runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
-    # taken by the GPU runners (Linux and Windows; a pull_request: Linux only) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
+    # taken by the GPU runners (Linux and Windows) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
     # #1486: under host load a PR shard ran 30 min three times in a row (all tests green), so PRs get 45 min headroom
     # #2222: a dispatch with named tests gets the full-run limit, its slow tests do not fit 45 min
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all || inputs.tests != '') && 150 || 45 }}
