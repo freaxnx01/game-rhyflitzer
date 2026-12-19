@@ -192,6 +192,7 @@ def test_the_car_gauges_hide_in_the_cub_and_come_back_in_the_car(server):
     """#2278: Gear and Trip are car readouts; Damage and Altitude stay."""
     with sync_playwright() as p:
         b, page = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
         page.evaluate(FRAMES)
         in_car = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
         board(page)

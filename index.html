@@ -448,6 +448,7 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
+body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
    on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
    is set in the (pointer:coarse) block below, not by a negated query: `not (pointer:coarse)` is Media Queries 4
