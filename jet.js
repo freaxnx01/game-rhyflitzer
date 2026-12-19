@@ -50,7 +50,7 @@ export function gearDown(wasDown, ground, agl, cfg = GEAR) {
   return wasDown ? agl <= cfg.up : agl < cfg.down;
 }
 
-// #2132: where __mm.cockpitNdc() reads each aircraft's cabin off, as [x, y] in the aircraft's own frame. The Cub's four
+// #2132: where __mm.cockpitNdc() reads each aircraft's cabin off, as [x, y] in the aircraft's own frame. The Cub's five
 // have been the same points since #1866/#1927: the glareshield's rear top edge, the windshield's top rail, the cowl's
 // end, the glareshield's front edge and the first dial's top.
 const CUB_GAUGE = COCKPIT.gauges[0];

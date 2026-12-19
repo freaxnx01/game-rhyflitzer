@@ -57,7 +57,8 @@ function redline(g, hex) {
 
 // the opaque cabin, one vertex-coloured geometry: the dark panel with its four dials and the airspeed redline, the black
 // glareshield with the anti-glare hood on its front edge, the gunsight's housing, the low nose deck out to the pod's
-// nose, the two swept wing tops, and the seat, consoles, walls and floor a look around finds
+// nose, the two swept wing tops, the canopy's frame bars round the glass, and the seat, consoles, walls and floor a
+// look around finds
 function cabin(c, colours) {
   const { panel, glare, hood, sight, noseDeck, wingTops, walls, consoles, seat, headrest, floor, gauges, bow, posts, rails, sills, arch, barR } = c;
   const airspeed = gauges.find(g => g.k === 'airspeed');
