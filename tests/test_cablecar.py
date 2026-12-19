@@ -88,6 +88,8 @@ def test_the_board_speaks_german(server):
 TOUR = "async () => (await import('./future.js')).TOUR_DEFS.hochrhein"
 HINT_EN = "Get out with Z, walk to the cabin and press E to ride across the Rhine."
 END_EN = "The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway."
+CABIN_HINT_EN = "Click once, then move the mouse to look around. Esc pauses."   # #2302
+CABIN_HINT_DE = "Klick einmal, dann schau mit der Maus umher. Esc pausiert."   # #2302
 
 
 # #581: the HUD as the player sees it -- the key bar's text, which panels take space on screen, the tour's hint line
@@ -197,7 +199,7 @@ def test_the_ride_over_the_rhine_continues_the_tour(server):
     assert "walk" not in riding_hud["keybar"] and "get in" not in riding_hud["keybar"] and "jump" not in riding_hud["keybar"], riding_hud   # no on-foot keys in a cabin
     assert "Esc" in riding_hud["keybar"] and "pause" in riding_hud["keybar"] and "look around with the mouse" in riding_hud["keybar"], riding_hud
     assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False, riding_hud
-    assert riding_hud["hint"] == "", riding_hud                              # the station's "get out" hint is done with
+    assert riding_hud["hint"] == CABIN_HINT_EN, riding_hud                   # #2302: how to look around, shown from boarding
     for v in views:
         ok, near = seat_view_clear(v, c)
         assert ok, (near, v["scenicMin"], v["eye"], v["own"])
@@ -287,7 +289,7 @@ def test_end_tour_mid_ride_restores_today(server):
     assert riding["phase"] == "riding" and riding["foot"]["on"] is True, riding
     assert "gehen" not in riding_hud["keybar"] and "einsteigen" not in riding_hud["keybar"], riding_hud
     assert "Pause" in riding_hud["keybar"] and "mit der Maus umschauen" in riding_hud["keybar"], riding_hud
-    assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False and riding_hud["hint"] == "", riding_hud
+    assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False and riding_hud["hint"] == CABIN_HINT_DE, riding_hud   # #2302
     assert after["cable"]["visible"] is False and after["cable"]["solidsOn"] == 0 and after["cable"]["phase"] == "waiting", after
     assert after["foot"] is False and after["future"] is False, after       # not left standing in a cabin
     assert "Gesamtheitliche Betrachtung eines ÖV-Systems in Hochlage Sisslerfeld" in credits and "Keine Seilbahn über den Rhein" in credits, credits   # About: both sources

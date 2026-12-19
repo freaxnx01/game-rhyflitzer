@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-19 22:55` In der Kabine der **Seilbahn** sagt die Tour schon beim Einsteigen, wie man sich **umschaut** (Maus, oder Wischen auf Touch).
+  - en: In the cable car's cabin the tour now tells you right away how to **look around** (mouse, or swipe on touch).
+
 - `2026-12-19 20:42` Das **Intro** hat eine neue Szene: Der **Venom** fliegt einen **Looping** vor einer seitlichen Kamera und wackelt beim Wegfliegen mit den Flügeln. Die Cub fliegt jetzt allein den Rhein entlang.
   - en: The **Intro** has a new scene: the **Venom** flies a **loop** past a side camera and then rocks its wings as it flies off. The Cub flies the Rhine alone.
 
