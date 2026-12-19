@@ -1,0 +1,42 @@
+// #2252: the tour Mazda (and the tour E-Type) always wear their factory paint, never the player's choice.
+// Source-level checks only (game.js is not importable standalone) -- see the design doc for why.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PAINTS, DEFAULT_CHOICE } from '../carselect.js';
+
+const GAME = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+const ETYPE = readFileSync(new URL('../etype.js', import.meta.url), 'utf8');
+
+test('attractPaint_FactoryPaint_IsNavy', () => {
+  assert.equal(DEFAULT_CHOICE.paint, 'navy');
+  const navy = PAINTS.find((p) => p.id === 'navy');
+  assert.equal(navy?.hex, '#1b2d5e');
+});
+
+test('attractPaint_ETypeFactoryPaint_IsBrg', () => {
+  const line = GAME.split('\n').find((l) => l.includes('ATTRACT_PAINTS') && l.includes('sportscar'));
+  assert.ok(line, 'no ATTRACT_PAINTS line with a sportscar entry');
+  assert.match(line, /sportscar:\s*VEHICLES\[ATTRACT_CARS\.sportscar\]\.defaultPaint/);
+  assert.match(ETYPE, /defaultPaint:\s*'brg'/);
+  assert.ok(PAINTS.some((p) => p.id === 'brg'));
+});
+
+test('buildTourCar_MazdaScene_RepaintsItsOwnCopies', () => {
+  assert.match(GAME, /\bATTRACT_PAINTS\b/);
+  const paintTourClone = GAME.match(/function paintTourClone\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(paintTourClone, 'no paintTourClone function found');
+  assert.match(paintTourClone[0], /paintMaterial\(/);
+  assert.match(paintTourClone[0], /\.clone\(\)/);
+  assert.match(GAME, /buildTourVehicles[\s\S]*?ATTRACT_PAINTS\[/);
+});
+
+test('freeAttractVehicles_TourOwnMaterials_LeaveTheEnvList', () => {
+  const freeAttractVehicles = GAME.match(/function freeAttractVehicles\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(freeAttractVehicles, 'no freeAttractVehicles function found');
+  assert.match(freeAttractVehicles[0], /tourOwn/);
+  assert.match(freeAttractVehicles[0], /CAR_ENV_MATS/);
+  const disposePostautoMesh = GAME.match(/function disposePostautoMesh\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(disposePostautoMesh, 'no disposePostautoMesh function found');
+  assert.match(disposePostautoMesh[0], /tourOwn[\s\S]*?map\?\.dispose/);
+});

@@ -74,7 +74,7 @@ import { translate } from './strings.js';
 import { pickSaying, sayingDue, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
-import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf } from './carselect.js';
+import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf, DEFAULT_CHOICE } from './carselect.js';
 import { beamSpot } from './beam.js';
 import { BLITZ, tick as blitzTick, addBonus as blitzBonus, isTimeUp as blitzTimeUp, rankFor as blitzRank, isNewBest as blitzNewBest } from './blitz.js';
 import { nitroLimited, nitroModeFrom, fullTank, stepTank, addKnockBonus, knockDelta, NITRO_STORE } from './nitro.js';   // #657: the limited nitro tank — pure rules
@@ -5143,11 +5143,13 @@ function repaintBusLed(g, trip, thanks = null) {
   g.userData.led = text;
 }
 // frees the cloned display material and its texture, the blinker geometry and material -- never the shared glTF geometry
-// (userData.sharedGeo) or materials (SHARED_CAR_MATS, like freeCar: the clone shares them with the cached scene, the player's bus and every other Postauto)
+// (userData.sharedGeo) or materials (SHARED_CAR_MATS, like freeCar: the clone shares them with the cached scene, the player's bus and every other Postauto).
+// #2252: a tour copy (userData.tourOwn, from paintTourClone) is cloned from a shared material too, so its map is the
+// cached scene's texture -- disposing it would force a re-upload for the player's car; only the material itself is the copy's own.
 function disposePostautoMesh(g) {
   const mats = new Set();
   g.traverse((o) => { if (!o.userData.sharedGeo) o.geometry?.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && !SHARED_CAR_MATS.has(m)) mats.add(m); });
-  for (const m of mats) { m.map?.dispose(); m.dispose(); }
+  for (const m of mats) { if (!m.userData.tourOwn) m.map?.dispose(); m.dispose(); }
 }
 // steps the fleet on the wall clock, re-syncing every second and re-placing everything after a clock jump
 function stepPostauto(dt) {
@@ -10398,6 +10400,7 @@ const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new 
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
+const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint };   // #2252: the tour Mazda and E-Type always wear their factory paint; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
 
@@ -10499,11 +10502,30 @@ function failAttractScene(scene, err) {
 const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' ? true : !!entry.vehicle?.points?.length);
 
 // ---------- the tour's vehicles ----------
+// #2252: GLTF_CARS[id].scene.clone(true) shares materials with the cached scene, so a repaint has to land on the
+// tour's own copy -- never the shared one, which is also the player's car. One copy per shared material (a Map, so
+// a material used by several meshes stays one copy), pushed to CAR_ENV_MATS so buildCarEnv keeps its envMap valid.
+function paintTourClone(root, paintId) {
+  const p = PAINTS.find((x) => x.id === paintId);
+  if (!p) return;
+  const copies = new Map();
+  const copyOf = (m) => {
+    let c = copies.get(m);
+    if (!c) { c = m.clone(); c.userData.tourOwn = true; paintMaterial(c, p); CAR_ENV_MATS.push(c); copies.set(m, c); }
+    return c;
+  };
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (Array.isArray(o.material)) o.material = o.material.map((m) => (m.userData?.paint ? copyOf(m) : m));
+    else if (o.material.userData?.paint) o.material = copyOf(o.material);
+  });
+}
 // a clone of a cached car model: shared geometry and materials, its own wheel roll groups. Deliberately not
 // buildGltfVehicle -- that one writes the player's globals (the nitro flames, the blinkers, GLTF_LAMPS).
-function buildTourCar(id) {
+function buildTourCar(id, paintId) {
   const g = new THREE.Group(); g.rotation.order = 'YZX';
   const root = GLTF_CARS[id].scene.clone(true);
+  paintTourClone(root, paintId);
   g.add(root); g.scale.setScalar(VEHICLES[id].scale);
   g.userData.rolls = wheelRollGroups(root); g.userData.wheelR = VEHICLES[id].wheelR; g.userData.spin = 0;
   return g;
@@ -10515,7 +10537,7 @@ function buildTourVehicles(scene) {
   if (scene.vehicle === 'planes') return [addTourVehicle(buildCub()), addTourVehicle(buildVenomJet())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
-  return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle]))];
+  return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle], ATTRACT_PAINTS[scene.vehicle]))];
 }
 // built once per scene and kept for as long as the tour runs, so a loop round costs no rebuild -- the Venom's decal
 // atlas alone would otherwise be drawn again every time its scene comes up
@@ -10545,6 +10567,7 @@ function freeAttractVehicles() {
   for (const made of ATTRACT.built.values()) for (const v of made) {
     if (v.borrowed) continue;
     ATTRACT.group.remove(v.node);
+    v.node.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (m.userData?.tourOwn) { const i = CAR_ENV_MATS.indexOf(m); if (i >= 0) CAR_ENV_MATS.splice(i, 1); } });   // #2252: paintTourClone's own copies, never the shared glTF ones
     disposePostautoMesh(v.node);   // the same rule for every clone: its own geometry and materials go, the shared glTF ones stay
   }
   ATTRACT.built.clear();
