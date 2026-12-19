@@ -140,6 +140,8 @@ def test_the_tour_leads_through_its_stations_and_ends_back_in_today(server):
         done = page.evaluate("() => window.__mm.tour()")
         page.evaluate("() => window.__mm.tourSetEndIn(0.01)")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden && !document.querySelector('#result').hidden", timeout=T)
+        # #2256: the slot fades in over .15 s -- a fast browser reads the opacity below mid-transition otherwise
+        page.wait_for_function("() => getComputedStyle(document.querySelector('#result').parentElement).opacity === '1'", timeout=T)
         result = page.evaluate("""() => { const btn = document.querySelector('#tourmenubtn').getBoundingClientRect();
             return { text: document.querySelector('#result').textContent,
                 link: document.querySelector('#result a')?.href, focus: document.activeElement.id,
