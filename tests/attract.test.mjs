@@ -296,6 +296,9 @@ test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
   assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
 });
 
-test('attractTracks_PlanesRhine_FliesOnlyTheCub', () => {
-  assert.equal(TRACKS.scenes['planes-rhine'].vehicle2, undefined);
+test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
+  for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
+  assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
+  assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
 });
