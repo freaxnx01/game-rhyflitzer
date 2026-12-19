@@ -104,6 +104,14 @@ export function loadLine(ms, stages = {}) {
   return [`load ${secs(ms)} s`, ...slowest.map(([name, t]) => `${name} ${secs(t)}`)].join(' · ');
 }
 
+// which deploy is running: the version and the deploy time (version.js's Last-Modified, which Pages sets on every deploy)
+const pad2 = n => String(n).padStart(2, '0');
+export function buildLine(version, lastModified) {
+  const at = lastModified ? new Date(lastModified) : null;
+  const when = at && !isNaN(at) ? `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}` : '–';
+  return `build v${version} · ${when}`;
+}
+
 // #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
 const ratio = r => String(+r.toFixed(2));
 export function screenLine(width, height, dpr, renderRatio) { return `screen ${width} × ${height} · ratio ${ratio(dpr)} · render ${ratio(renderRatio)}`; }
@@ -132,7 +140,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad'], ['build ', 'dbgLabBuild']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;

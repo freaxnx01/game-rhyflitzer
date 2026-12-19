@@ -36,6 +36,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 18:35` Die Debug-Anzeige hat eine Zeile **Build**: Spielversion und wann sie veröffentlicht wurde, z.B. „build v0.48.2 · 2026-12-19 18:10“. So siehst Du, ob das Gerät schon den neusten Stand hat.
+  - en: The debug panel has a **build** line: the game version and when it was deployed, e.g. “build v0.48.2 · 2026-12-19 18:10”, so you can tell whether a device runs the latest version.
+
 - `2026-12-19 11:29` Die Debug-Zeile **load** nennt nach der Gesamtzeit die **vier langsamsten Ladeschritte**, z.B. „load 70.2 s · paint 31.0 · ground 9.1 · …“.
   - en: The debug line **load** lists the **four slowest loading steps** after the total, e.g. “load 70.2 s · paint 31.0 · ground 9.1 · …”.
 
