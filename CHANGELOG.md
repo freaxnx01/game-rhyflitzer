@@ -26,6 +26,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 21:08` Die **Rütistrasse** in Stein senkt sich hinter dem **A3**-Deck nicht mehr in die Erde und hebt sich danach nicht mehr einen Meter über den Rasen: der Graben und die Schwelle hinter dem Autobahndeck sind weg. Auch vor dem Deck fällt die Strasse nicht mehr in einen **Graben**.
+  - en: The **Rütistrasse** in Stein no longer dips into the ground behind the **A3** deck and then rises a metre over the grass: the trench and the hump behind the motorway deck are gone. The road also no longer drops into a **trench** before the deck.
+
 - `2026-12-19 21:08` Die **Rütistrasse** in Stein senkt sich hinter dem **A3**-Deck nicht mehr in die Erde und hebt sich danach nicht mehr einen Meter über den Rasen: der Graben und die Schwelle hinter dem Autobahndeck sind weg.
   - en: The **Rütistrasse** in Stein no longer dips into the ground behind the **A3** deck and then rises a metre over the grass: the trench and the hump behind the motorway deck are gone.
 - `2026-12-19 21:50` Die **Autos** der Rundfahrt im Startmenü fahren auf der **rechten Spur** und stehen auf der **Strasse**, statt darüber zu schweben — auf der Sisseler Brücke folgen sie dem Brückendeck.
