@@ -1,11 +1,14 @@
 // #2211: the terrain stage (hochrhein-load.js + hochrhein-world.js + hochrhein-patchprep.js) in plain Node, from the
 // published data files -- the base the step 2b bake (#2215) and its drift test build on.
+// #2239: `baked`/`roads` extend it to the road stage (hochrhein-roadbuild.js), for the road bake part of the pipeline.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadHochrheinData } from '../hochrhein-load.js';
 import { createHochrheinWorld } from '../hochrhein-world.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from '../hochrhein-patchprep.js';
+import { makeRoadBuild } from '../hochrhein-roadbuild.js';
 import { decodeMmh2 } from '../mmh2.js';
+import { bakeKey, decodeTerrainBake } from '../terrainbake.js';
 import { REGIONS } from '../regions.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -22,12 +25,14 @@ async function nodeFetch(url) {
 }
 
 /**
- * The whole `terrain` stage, in Node, for one region.
+ * The whole `terrain` stage, in Node, for one region, optionally extended to the road stage.
  * @param {object} opts
  * @param {number} [opts.fitN]  #2146: the terrain's fit lattice density, 4 (full) or 2 (light)
- * @returns {Promise<object>} `{ HDATA, HW, HIDE, PREP, PATCHES }`
+ * @param {boolean} [opts.baked]  #2239: decode the committed terrain bake for this fitN instead of a live build
+ * @param {boolean} [opts.roads]  #2239: also build the road surfaces and seat the decks (hochrhein-roadbuild.js)
+ * @returns {Promise<object>} `{ HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF }`
  */
-export async function loadHochrheinNode({ fitN } = {}) {
+export async function loadHochrheinNode({ fitN, baked = false, roads = false } = {}) {
   const HDATA = await loadHochrheinData({
     search: '', href: 'http://localhost/', regions: REGIONS,
     idbGet: async () => null, parseMmh: (b) => decodeMmh2(new Uint8Array(b)), fetch: nodeFetch,
@@ -45,6 +50,27 @@ export async function loadHochrheinNode({ fitN } = {}) {
   HIDE = makeHide({ L, REAL, REGION, meshH, found: false });   // found (localStorage) is never read by the patch code (terrainpatch.js reads only HIDE.cuts)
   const ROADS = L ? L.roads : [];
   const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist });
-  const PATCHES = runTerrainPatches(PREP);
-  return { HDATA, HW, HIDE, PREP, PATCHES };
+  let BAKED = null;
+  if (baked) {   // #2239: as game.js's own bake load -- a key mismatch is a stale bake, never silently rebuilt live
+    const profile = fitN === 4 ? 'full' : 'light';
+    const decoded = decodeTerrainBake(new Uint8Array(readFileSync(ROOT + `data/bake_hochrhein_${profile}_terrain.bin`)));
+    const key = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });
+    if (decoded.header.key !== key) throw new Error(`terrain bake key mismatch (bake ${decoded.header.key}, expected ${key})`);
+    BAKED = decoded;
+  }
+  const PATCHES = runTerrainPatches(PREP, BAKED);
+  let RB = null, ROAD_SURF = null;
+  if (roads) {
+    RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });
+    ROAD_SURF = RB.buildRoadSurfaces(L.roads, () => {});
+    RB.seatDecks();
+  }
+  return { HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF };
+}
+
+// #2239: three's RingGeometry(0, r, seg, 3) layout after disc()'s rotate/translate, for Node height sampling only
+export function ringXZ(x, z, r, seg = 14) {
+  const pts = [];
+  for (let j = 0; j <= 3; j++) { const rho = j * r / 3; for (let i = 0; i <= seg; i++) { const a = i / seg * 2 * Math.PI; pts.push([x + rho * Math.cos(a), z - rho * Math.sin(a)]); } }
+  return pts;
 }

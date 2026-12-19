@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, markLines, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, roadProfileH, PROFILE_STEP, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualProfileH, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, snapSeamEdge, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS } from './world.js';
 import { debugFromQuery, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -30,6 +30,7 @@ import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // 
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
+import { resample, makeRoadBuild } from './hochrhein-roadbuild.js';   // #2239
 import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
@@ -656,9 +657,10 @@ if (L) { ROADS = L.roads; BRIDGES = []; }
 const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
 const HIDE = makeHide({ L, REAL, REGION, meshH, found: (() => { try { return localStorage.getItem(HIDEOUT.key) === '1'; } catch (e) { return false; } })() });
 const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist });
-const { ROAD_CUTS, ROAD_DECKS, DUAL_PAIRS, DUAL_ENDS, DECK_BESIDE, TAPER_ENDS, drawnHw, seatGenericEnds, seatApproachEnds, fillTlmDecks, roadsFrom,
+const { ROAD_CUTS, ROAD_DECKS, DUAL_PAIRS, roadsFrom,
   STONE_AXIS, DECK_TWINS, WALL_SLACK, PATCH_BLEED, cutDepth, WALLS, SLOPES, onBank, CUTS, GRADE_CUTS, switchUnder, ARMS, FIT_STATS, DUAL_DRAWN,
-  profileWeight, gradedH, FINE_BANKS, rampWeight, yieldBaseH, uncutH, TWIN_MATCHED } = PREP;
+  profileWeight, gradedH, FINE_BANKS, uncutH, TWIN_MATCHED } = PREP;
+const RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });   // #2239: the road stage maths (hochrhein-roadbuild.js)
 window.__mm = { layout: L ? 'osm' : 'hand', camView: 0, counts: L ? { roads: L.roads.length, buildings: L.buildings.length, water: L.water.length } : {}, physMs: 0 };
 window.__mm.region = REGION.id;
 window.__mm.world = GEN ? { id: WORLD_ID, from: GEN.from, name: REGION.name } : null;   // #167
@@ -765,7 +767,6 @@ function hipped(w, d, h0, rh, x, z, rot, roofC) {
   }
   rawGeo(pos, nrm, uv, rot, x, z, roofC, 'roof');
 }
-function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
 function waterPolys() {
   for (const w of L.water) {
     const y = (REAL ? w.level : 0) + 0.06, all = w.rings.flat();
@@ -823,42 +824,18 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   window.__mm.counts[countsKey] = counts;
 }
 function ribbon(src, hw, y, role, c, tileLen = 8, onTerrain = false, hFn = null, clip = null) { const g = ribbonGeo(src, hw, y, tileLen, onTerrain, hFn, clip); colorize(g, c); push(role, g); return g; }
-function ribbonGeo(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip = null) { // mitred polyline strip, shared vertices at joints; hFn: lay it on another surface
-  // hFn(p, t): t is the arc length of p's vertex along the centre line, undefined for a point inside a quad (the lift's probes)
-  // clip(p, nx, nz, t) -> { l, r } (#1231): the most the drawn strip reaches either side of p (t: its arc length); the surface (userData.surf) stays full width
-  const clean = dropRepeats(src), pts = onTerrain || hFn ? resample(clean, 4) : clean; const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
-  const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
-  // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
-  // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
-  // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.
-  const lim = clip ? { l: [], r: [], ext: [] } : null;
-  if (clip) for (let i = 0; i < L; i++) { const p = pts[i], [nx, nz] = ns[i], sc = scs[i], c = clip(p, nx, nz, dist[i]), l = Math.min(sc, c.l * sc / hw), r = Math.min(sc, c.r * sc / hw); left[i] = [p[0] - nx * l, p[1] - nz * l]; right[i] = [p[0] + nx * r, p[1] + nz * r]; lim.l.push(Math.min(hw, c.l)); lim.r.push(Math.min(hw, c.r)); lim.ext.push([l, r, sc]); }
-  // edge heights; on terrain, #290: lift both ends of a quad by the most the ground rises over its drawn triangles anywhere
-  // across and along it (a fold between the edges, or the quad's own twist), so the strip stays on top
-  const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
-  if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
-  let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
-  const pos = [], uv = [], nrm = []; for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.userData.surf = { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }; if (lim) g.userData.drawn = { l: left, r: right, hl, hr }; return g;
+function ribbonGeo(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip = null) { return geoOf(RB.ribbonData(src, hw, y, tileLen, onTerrain, hFn, clip)); }
+// #2239: a ribbonData/markData result (hochrhein-roadbuild.js) as a drawable BufferGeometry -- ribbonGeo's old last line
+function geoOf(d) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+  g.userData.surf = d.surf;
+  if (d.drawn) g.userData.drawn = d.drawn;
+  return g;
 }
-// #290: a marking laid on the highest drawn road strip under it -- its own road's and any strip overlapping it (a parallel
-// carriageway) -- with every fold of those strips as a vertex, so it never dips under the drawn road between its points
-const MARK_EMPTY = [];
-function markGeo(run, spec, sf) {
-  if (!sf) return ribbonGeo(run, spec.w / 2, 0.03, spec.dash + spec.gap, true);
-  // a strip counts only where it really covers a point of the run -- a road passing a metre away carries no part of this marking
-  const strips = new Set([sf]); for (const p of run) for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) if (segDist(p[0], p[1], ...o.pts[i], ...o.pts[i + 1]) <= o.hw) strips.add(o);
-  let line = run; for (const s of strips) line = surfFolds(s, line);
-  // past the end of every strip (an outer bend's mitre reaches further than the road's half width) there is no drawn road: the terrain carries it
-  // #2234: SURF_GRID already knows which segments can be nearest a point (padded by hw + 1), so surfTriAt need not scan every segment of a strip
-  const h = (p) => {
-    const near = new Map(); for (const { sf: o, i } of gridQuery(SURF_GRID, p[0], p[1], 1)) (near.get(o) ?? near.set(o, []).get(o)).push(i);
-    let y = -Infinity; for (const s of strips) { const c = near.get(s); const v = surfTriAt(s, p[0], p[1], c ? c.sort((a, b) => a - b) : MARK_EMPTY); if (v !== null && v > y) y = v; }
-    return y > -Infinity ? y : terrainH(p[0], p[1]);
-  };
-  return ribbonGeo(line, spec.w / 2, 0.03, spec.dash + spec.gap, false, h);
-}
+function markGeo(run, spec, sf) { return geoOf(RB.markData(run, spec, sf)); }
 function strip(pts, w, y, role, c, tileLen = 8, hFn = null) { const pos = [], uv = [], nrm = []; let dist = 0; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); const nx = -dz / L * w / 2, nz = dx / L * w / 2; const segs = hFn ? Math.ceil(L / 5) : 1; for (let s = 0; s < segs; s++) { const t0 = s / segs, t1 = (s + 1) / segs; const ax = x0 + dx * t0, az = z0 + dz * t0, bx = x0 + dx * t1, bz = z0 + dz * t1; const ya = hFn ? hFn(ax, az) + y : y, yb = hFn ? hFn(bx, bz) + y : y; const d0 = dist + L * t0, d1 = dist + L * t1; const A = [ax - nx, ya, az - nz], B = [ax + nx, ya, az + nz], C = [bx + nx, yb, bz + nz], D = [bx - nx, yb, bz - nz]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } uv.push(0, d0 / tileLen, 1, d0 / tileLen, 1, d1 / tileLen, 0, d0 / tileLen, 1, d1 / tileLen, 0, d1 / tileLen); } dist += L; } return rawGeo(pos, nrm, uv, 0, 0, 0, c, role); }
 // #201: a 16 m terrain cell as triangles ([x, y, z] x 3) in 4 m sub-blocks: a sub-block whose 5 x 5 samples (1 m apart) all
 // pass `whole` and whose surface hAt is planar over them is 2 triangles, else it is the 1 m grid, keeping each triangle whose
@@ -895,7 +872,7 @@ function cellGeo(tris, colAt, flip = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); g.computeVertexNormals();
   return g;
 }
-function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01)); } if (role === 'roadPlain') { const tris = Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, tris, modern: ERA_COLLECT }); } const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+function disc(x, z, r, y, role, c, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } if (role === 'roadPlain') { const tris = Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, tris, modern: ERA_COLLECT }); } const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
 
 // ---------- placement bookkeeping ----------
 const OBB = [];
@@ -2359,30 +2336,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   ROLE_SEAL.seal(PART_LAYERS, ['grass', 'meadow', 'water']);   // #2150: complete after the ground stage (130 MB of parts)
   await loadStage('roads', { roads: L ? ROADS.length : 0 });
   // roads
-  const ROAD_SURF = new Map();
-  // #1152: a profiled road's height at p, blended to the draped terrain in yield zones. The station is ribbonGeo's own arc
-  // length where it has one: a nearest-point search snaps a hairpin ramp's edge points to the branch coming back beside it
-  // (8.5 m out on the A3 slip road w25015881), where the strip's station is unambiguous.
-  // #1231: a paired carriageway's height is the shared crossfall (dualProfileH), off its axis by the point's distance to it
-  // #1247: the yield blend goes to the ground before the fit (unfittedH): road − fitted ground = w·sag ≥ 0
-  function roadHeightFn(r) { const pts = dropRepeats(r.pts), mates = DUAL_PAIRS.get(r); return (p, t) => { const n = t === undefined ? nearestOnPolyline(pts, p[0], p[1]) : null, s = n ? n.t : t, w = Math.max(profileWeight(p[0], p[1]), rampWeight(r, s)); let y = roadProfileH(r, s); if (mates) { const c = n ? null : pointAtLength(pts, s); y = dualProfileH(r, mates, p[0], p[1], s, n ? n.d : Math.hypot(p[0] - c[0], p[1] - c[1]), DUAL_ENDS); } return w >= 1 ? y : w * y + (1 - w) * yieldBaseH(p[0], p[1]); }; }
-  const dualClipFn = (r) => { const mates = DUAL_PAIRS.get(r) || DECK_BESIDE.get(r) ? [...(DUAL_PAIRS.get(r) ?? []), ...(DECK_BESIDE.get(r) ?? [])] : null; return mates ? (p, nx, nz) => dualClip(r, mates, p[0], p[1], nx, nz) : null; };
-  // the drawn reach: a paired carriageway's share of the gap and (#1231) a tapered way's narrowing, whichever is less
-  const roadClipFn = (r) => { const dual = onProfile(r) ? dualClipFn(r) : null, taper = TAPER_ENDS.has(r); if (!dual && !taper) return null;
-    return (p, nx, nz, t) => { const c = dual ? dual(p, nx, nz) : { l: Infinity, r: Infinity }, h = taper ? drawnHw(r, t) : Infinity; return { l: Math.min(c.l, h), r: Math.min(c.r, h) }; }; };
-  const onProfile = (r) => !!r.zp && !!L && !NO_PROFILE;
-  for (const r of ROADS) if (!(L && r.bridge)) { ERA_COLLECT = !!r.modern; let sf = ribbon(r.pts, r.w / 2, 0.04, r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', col('#ffffff'), r.tex === 'motorway' ? 12 : 8, true, onProfile(r) ? roadHeightFn(r) : null, roadClipFn(r)).userData; if (sf.drawn) DUAL_DRAWN.set(r.id, sf.drawn); sf = sf.surf; sf.modern = ERA_COLLECT; ERA_COLLECT = false; ROAD_SURF.set(r, registerSurface(sf)); }   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
-  if (L) { seatGenericEnds(roadTopH); seatApproachEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); }   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
+  const ROAD_SURF = RB.buildRoadSurfaces(ROADS, (r, d) => { ERA_COLLECT = !!r.modern; const g = geoOf(d); colorize(g, col('#ffffff')); push(r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', g); ERA_COLLECT = false; });   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
+  RB.seatDecks();   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
   await loadStage('markings');
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
     const mats = {}, geos = {}, geosModern = {};
-    const buried = ([x, z]) => { const ob = onBridge(x, z, 1e4); return !!ob && !!ob.b.approach; };   // #290: an abutment (#78) buries its bank road
-    for (const r of ROADS) if (!r.bridge) for (const { pts, spec } of markLines(r, roadClipFn(r))) {
-      const key = spec.color + spec.dash + spec.gap;
-      if (!mats[key]) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
-      const sf = ROAD_SURF.get(r);
-      for (const run of keptRuns(resample(dropRepeats(pts), 4), (p) => !buried(p))) (r.modern ? geosModern : geos)[key].push(markGeo(run, spec, sf));
-    }
+    const { keys, runs } = RB.markingRuns(ROADS, ROAD_SURF);
+    for (const { key, spec } of keys) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
+    for (const { key, modern, data } of runs) (modern ? geosModern : geos)[key].push(geoOf(data));
     for (const key in geos) if (geos[key].length) marks.add(new THREE.Mesh(mergeGeometries(geos[key], false), mats[key]));
     for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(new THREE.Mesh(mergeGeometries(geosModern[key], false), mats[key])); }   // #530: a modern road's markings belong to the time layer
   }
@@ -2390,18 +2351,10 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #1044: no end cap or junction disc where a bank road meets a road deck over a road cut: its hw + 0.3 radius reaches back under the deck,
   // and its coarse rings, draped from the bank down into the trough, stood as road-grey spikes beside the lower road (and lifted the car)
   // #1327: the same for every generic road deck end (the A3 near Stein): half the disc dropped ~6 m to the slope as a grey slab on the hill
-  const overCut = (p) => ROAD_DECKS.some((b) => [b.r.pts[0], b.r.pts[b.r.pts.length - 1]].some((e) => Math.hypot(p[0] - e[0], p[1] - e[1]) <= 0.5));
-  if (L) for (const r of ROADS) if (!r.bridge) { ERA_COLLECT = !!r.modern; const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) disc(p[0], p[1], drawnHw(r, t) + 0.3, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
+  for (const d of RB.endDiscs(ROADS)) { ERA_COLLECT = d.modern; disc(d.x, d.z, d.r, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
   // #1231: the pipeline sizes a junction disc on the widest way there; a way that narrows at that node counts with its end width
-  function junctionR(x, z, r0) {
-    let hw = -Infinity; for (const { r, i } of gridQuery(ROAD_GRID, x, z, 1)) { if (r.bridge || segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) > 0.5) continue;
-      const n = r.pts.length, end = Math.hypot(x - r.pts[0][0], z - r.pts[0][1]) <= 0.5 ? 0 : Math.hypot(x - r.pts[n - 1][0], z - r.pts[n - 1][1]) <= 0.5 ? polylineLength(r.pts) : null;
-      hw = Math.max(hw, end === null ? r.w / 2 : drawnHw(r, end)); }
-    return hw > -Infinity ? Math.min(r0, hw + 0.3) : r0;
-  }
   // #530: a junction disc that touches no old road goes with the new roads
-  const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
-  if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); ERA_COLLECT = !oldRoadNear(x, z, r); disc(x, z, r, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
+  for (const d of RB.junctionDiscs()) { ERA_COLLECT = d.modern; disc(d.x, d.z, d.r, 0.05, 'roadPlain', col('#ffffff')); ERA_COLLECT = false; }
   if (!L) for (let a = 0; a < ROADS.length; a++) for (let b = a + 1; b < ROADS.length; b++) if (!(L && (ROADS[a].bridge || ROADS[b].bridge))) for (let i = 0; i < ROADS[a].pts.length - 1; i++) for (let j = 0; j < ROADS[b].pts.length - 1; j++) { const [x1, y1] = ROADS[a].pts[i], [x2, y2] = ROADS[a].pts[i + 1], [x3, y3] = ROADS[b].pts[j], [x4, y4] = ROADS[b].pts[j + 1]; const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-6) continue; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den, u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den; if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) disc(x1 + t * (x2 - x1), y1 + t * (y2 - y1), Math.max(ROADS[a].w, ROADS[b].w) / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff')); }
   await loadStage('bridges');
   // bridges: the stone hero model on one straight span (deck, parapets, piers) -- the hand layout's Fridolinsbrücke and the OSM one while
