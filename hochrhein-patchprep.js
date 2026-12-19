@@ -185,8 +185,9 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // #1272: within a ramped road's carriageway (RAMPED, from a lifted deck end) the ground is its embankment, whatever lies lower beside it,
   // unless a road cut's walls retain the point (the Zürcherstrasse beside the A3 stays in its trough)
   const RAMPED = new Map();   // road -> the ends (true: its start) that ramp up to a lifted deck
-  // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km)
-  function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const t = nearestOnPolyline(f.pts, x, z).t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
+  // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km).
+  // #1774: a point beyond the road's own fit reach is not on its ramp, however near the road's end it is (the Rütistrasse 28.3 m from the A3 pair's bank road took the ramp's fit and dug 3.4 m)
+  function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const n = nearestOnPolyline(f.pts, x, z); if (n.d > f.outer) return false; const t = n.t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
   function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const all = [...gridQuery(FIT_GRID, x, z, 0.5)];
     // where a ramp reaches, every fitted road takes part (lowest wins): a road passing under the deck end keeps its ground, not the
     // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
