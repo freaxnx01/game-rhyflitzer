@@ -1,9 +1,9 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep, rollAt } from '../attract.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -18,7 +18,7 @@ function nextAction(state, ctx, dt = 0.1, frames = 400) {
   throw new Error('the scheduler handed back no action');
 }
 
-test('ATTRACT_SCENES_EightScenesOfTheSpec_IdsLayersAndLengths', () => {
+test('ATTRACT_SCENES_NineScenesOfTheSpec_IdsLayersAndLengths', () => {
   assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
   for (const s of ATTRACT_SCENES) {
     assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
@@ -182,9 +182,31 @@ test('ATTRACT_TIMING_FadeOut_MatchesTheDipCss', () => {
   assert.equal(Number(transition[1]), ATTRACT_TIMING.fadeOut);
 });
 
+test('rollAt_NoKeys_IsZero', () => {
+  assert.equal(rollAt(null, 3), 0);
+  assert.equal(rollAt([], 3), 0);
+});
+
+test('rollAt_BeforeFirstAndAfterLastKey_HoldsThatKey', () => {
+  const keys = [[1, 0], [2, 40]];
+  assert.equal(rollAt(keys, 0), 0);
+  assert.ok(Math.abs(rollAt(keys, 9) - 40 * Math.PI / 180) < 1e-9);
+});
+
+test('rollAt_BetweenKeys_EasesAndHitsTheMiddle', () => {
+  const keys = [[0, 0], [2, 40]];
+  assert.ok(Math.abs(rollAt(keys, 1) - 20 * Math.PI / 180) < 1e-9);   // smoothstep is 0.5 in the middle
+  assert.ok(rollAt(keys, 0.2) < 0.1 * 40 * Math.PI / 180 + 1e-9);     // eased: slow start
+});
+
+test('rollAt_SignChange_PassesThroughZero', () => {
+  const keys = [[0, 40], [1, -40]];
+  assert.ok(Math.abs(rollAt(keys, 0.5)) < 1e-9);
+});
+
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
-import { parseCamPath, buildTrack } from '../campath.js';
+import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
@@ -226,7 +248,7 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
 });
 
 test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
-  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40 };
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120 };
   for (const scene of ATTRACT_SCENES) {
     const raw = TRACKS.scenes[scene.id].vehicle;
     if (!raw) continue;
@@ -234,4 +256,46 @@ test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
     assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
     assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
   }
+});
+
+const VENOM = () => TRACKS.scenes['venom-action'];
+
+test('attractTracks_VenomAction_SideCameraThatAimsAtTheVehicle', () => {
+  const entry = VENOM();
+  assert.ok(!entry.camera.follow, 'a follow camera keeps the jet at one height in the picture');
+  assert.equal(entry.camera.aim, 'vehicle');
+  assert.ok(parseCamPath(entry.camera).path, 'the camera is a campath');
+});
+
+test('attractTracks_VenomAction_PitchRunsThroughAFullLoopWithoutAJump', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  let previous = sampleTrack(track, 0).pitch, top = previous, lowest = Infinity;
+  for (let t = 0.05; t <= track.duration + 1e-9; t += 0.05) {
+    const at = sampleTrack(track, Math.min(t, track.duration));
+    assert.ok(Math.abs(at.pitch - previous) < 20 * Math.PI / 180, `pitch jumps at ${t.toFixed(2)} s`);   // no wrap-around
+    previous = at.pitch; top = Math.max(top, at.pitch);
+    if (t > 1.8 && t < 4.8) lowest = Math.min(lowest, at.y);
+  }
+  assert.ok(top >= 2 * Math.PI - 0.1, `the loop turns the nose through ${(top * 180 / Math.PI).toFixed(0)} degrees only`);
+  assert.ok(lowest >= 60, `the loop dips to y ${lowest.toFixed(1)}`);
+});
+
+test('attractTracks_VenomAction_LoopPeaksWellAboveTheApproach', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  const ys = Array.from({ length: 161 }, (_, i) => sampleTrack(track, i * 0.05).y);
+  assert.ok(Math.max(...ys) - ys[0] >= 80);
+});
+
+test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
+  const keys = VENOM().roll, scene = ATTRACT_SCENES.find((s) => s.id === 'venom-action');
+  const fade = ATTRACT_TIMING.fadeOut ?? 0.6;   // #2249 adds fadeOut; 0.6 s is its value
+  assert.ok(keys.length >= 4, 'the wings rock more than once');
+  assert.ok(keys[keys.length - 1][0] <= scene.seconds - fade, 'the last roll key is inside the fade-out');
+  assert.equal(rollAt(keys, scene.seconds - fade), 0, 'the wings are level again when the fade starts');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 30, 'the rocking is big enough to see from the side');
+  assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
+});
+
+test('attractTracks_PlanesRhine_FliesOnlyTheCub', () => {
+  assert.equal(TRACKS.scenes['planes-rhine'].vehicle2, undefined);
 });
