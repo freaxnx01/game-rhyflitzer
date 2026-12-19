@@ -224,7 +224,10 @@ def test_rail_bridges_over_laufenburgerstrasse(world):
     assert len(near) == 2 and all(b["layer"] == 1 for b in near), near
     # #42's game-made decks over the Südspange cutting are not OSM bridges: they are checked in test_suedspange_*
     cut = shapely.union_all([shapely.LineString(g["pts"]).buffer(g["hw"] + 24 + 0.5) for g in world["grades"]])
-    assert 8 <= len([b for b in world["railBridges"] if not shapely.LineString(b["pts"]).within(cut)]) <= 18
+    osm = [b for b in world["railBridges"] if not shapely.LineString(b["pts"]).within(cut)]
+    german = [b for b in osm if max(z for _, z in b["pts"]) < 42]      # #1421: the Hochrheinbahn on the German bank
+    assert 8 <= len(osm) - len(german) <= 18
+    assert 6 <= len(german) <= 14, len(german)
     # no bridge piece left in rail; compare segments, since plain track between two bridges has only bridge end points
     seg = lambda line: {frozenset((tuple(a), tuple(b))) for a, b in zip(line, line[1:])}
     bridge_segs = set().union(*(seg(b["pts"]) for b in world["railBridges"]))

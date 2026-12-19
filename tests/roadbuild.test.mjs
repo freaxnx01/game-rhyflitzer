@@ -28,7 +28,7 @@ test('roadbuild: Node road surfaces give the fingerprint\'s roadTopH at every pr
     closeTo(HW.surfaces.roadTopH(x, z), row.roadTopH, `roadTopH at point/${i}`);
     if (row.roadTopH !== row.terrainH) onRoad++;
   }
-  assert.equal(onRoad, 93);
+  assert.equal(onRoad, 99); // 93 + 6 probe points where the #1421 German-bank track crosses a road
 });
 
 // #2239: the road topology (ROAD_SURF, marking keys/runs, end and junction discs) comes from L.roads/L.junctions alone,
