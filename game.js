@@ -16,7 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
-import { ROOF, COCKPIT, gaugeAngles } from './cubshape.js';   // #1866: the cabin roof and the gauge scales; #1927: the gauge positions (#1946: the pilot's eye now comes from the flyer table)
+import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
@@ -6671,7 +6671,10 @@ function planeCamera(dt, s, snap) {
   // physics tick's "was it down" input and erase the memory the moment the cockpit view is picked mid-hysteresis-band.
   const bay = PLANE.group?.userData.gear;
   if (bay) bay.visible = v.eye ? false : PLANE.gear;
-  $('planeplate').classList.toggle('cockpit', !!v.eye && PLANE.kind === 'cub');   // #1927: in the cockpit the plate moves up onto the glareshield, off the dials; #1946: the jet draws no dials to clear
+  // #1927: in the cockpit the plate moves up onto the glareshield, off the dials. #2132: the Venom draws its own cockpit
+  // now, so it moves too -- `jet` picks the band under the canopy's bow for it, clear of the panel and the gunsight.
+  $('planeplate').classList.toggle('cockpit', !!v.eye);
+  $('planeplate').classList.toggle('jet', !!v.eye && PLANE.kind === 'venom');
   setCameraNear(v.eye ? CAM_NEAR.cockpit : CAM_NEAR.out);   // #1866: close enough to draw the cabin around the eye
   if (v.eye) { planeEyeCamera(s); lookApply(); return; }   // #1700: the drag-to-look offset, after the branch's lookAt (the bank rides in camera.up), before stepCamera's camTail
   camera.up.set(0, 1, 0);   // only the cockpit rolls the camera with the plane; every other view keeps the horizon level
@@ -9108,7 +9111,7 @@ function stepPlaneMode(dt) {
   syncPlaneP();
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
-  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }));
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
 }
 // #1430: height over the ground and throttle while in the plane, red in a stall; hidden everywhere else
 function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
@@ -9150,15 +9153,16 @@ function drawnMeshes(o) {
   if (!o.visible) return 0;
   return (o.isMesh ? 1 : 0) + o.children.reduce((n, c) => n + drawnMeshes(c), 0);
 }
-// #1866: where the cabin's edges land in the picture -- the glareshield's rear top edge, the windshield's top rail, the
-// cowl's end, the glareshield's front edge and the dials' top as NDC y (-1 the bottom of the picture, +1 the top), so a test can assert the layout without reading pixels
+// #1866: where the cabin's edges land in the picture as NDC y (-1 the bottom of the picture, +1 the top), so a test can
+// assert the layout without reading pixels. #2132: which edges those are is the boarded aircraft's own business -- the
+// Cub names its glareshield, top rail, cowl end, glareshield front and dial top, the Venom its panel top, bow, gunsight
+// and nose end (jet.js FLYERS.probe).
 window.__mm.cockpitNdc = () => {
   const g = PLANE.group;
   if (!g) return null;
   g.updateMatrixWorld(true);
   const ndc = (x, y) => g.localToWorld(new THREE.Vector3(x, y, 0)).project(camera).y;
-  const gauge = COCKPIT.gauges[0];
-  return { panelTop: ndc(0.55, 1.42), topRail: ndc(0.5, ROOF), cowlEnd: ndc(2, 1.36), shieldFront: ndc(1.0, 1.42), gaugeTop: ndc(gauge.x, gauge.y + gauge.r) };   // #1927: the glareshield's front edge and the dials' top, the band the plate sits in
+  return Object.fromEntries(Object.entries(flyer().probe).map(([k, [x, y]]) => [k, ndc(x, y)]));   // #2132: whichever points the boarded aircraft names (jet.js FLYERS)
 };
 // #1677: the mown strip for the tests -- its lane shades, whether it shares the meadow's grass map, and its colour
 window.__mm.runway = () => { const s = PLANE.marks?.userData.strip; if (!s) return null; const c = s.geometry.attributes.color, sh = []; for (let i = 0; i < c.count; i++) sh.push(c.getX(i));

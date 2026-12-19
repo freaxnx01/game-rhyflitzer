@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JET, JET_LIFT, JET_STAND, JET_EYE, JET_CAMS, JET_SIDE, FLYERS, standOnRunway, GEAR, gearDown } from '../jet.js';
 import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane, touchdown, looping, rolling } from '../plane.js';
-import { CUB_EYE } from '../cubshape.js';
+import { CUB_EYE, GAUGE } from '../cubshape.js';
+import { JET_GAUGE, cockpitAt } from '../jetcockpit.js';
 import { VENOM } from '../venom.js';
 
 const DT = 1 / 60;
@@ -117,6 +118,19 @@ test('FLYERS: the Cub row is the Cub\'s own constants, the Venom row is boarded 
   assert.equal(FLYERS.venom.side, JET_SIDE);
   assert.equal(FLYERS.venom.eye, JET_EYE);
   assert.deepEqual(FLYERS.venom.board, { x: VENOM.at[0], z: VENOM.at[1] });
+});
+
+// #2132: each row also carries the dial table its needles are read off and the cabin points cockpitNdc projects
+test('FLYERS: the Cub reads its own dials, the Venom the jet scale, and both name the points cockpitNdc probes', () => {
+  assert.equal(FLYERS.cub.gauge, GAUGE);
+  assert.equal(FLYERS.venom.gauge, JET_GAUGE);
+  assert.deepEqual(Object.keys(FLYERS.cub.probe), ['panelTop', 'topRail', 'cowlEnd', 'shieldFront', 'gaugeTop']);
+  assert.deepEqual(Object.keys(FLYERS.venom.probe), ['panelTop', 'topRail', 'sight', 'noseEnd']);
+  for (const row of Object.values(FLYERS)) for (const [k, p] of Object.entries(row.probe)) {
+    assert.equal(p.length, 2, `${k} is an [x, y] pair`);
+    assert.ok(p.every(Number.isFinite), `${k} is a pair of numbers`);
+  }
+  assert.deepEqual(FLYERS.venom.probe, cockpitAt(JET_EYE).probe, 'the jet\'s come from its cockpit numbers, eye and all');
 });
 
 test('gearDown_OnTheGround_AlwaysDown', () => {
