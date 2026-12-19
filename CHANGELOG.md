@@ -17,6 +17,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 20:05` Während die Welt lädt, sind **1952**, **Zukunft** und der **Musik**-Schalter im Startmenü nicht mehr sichtbar und anklickbar über dem Ladebild; das Label **Zeitreise** ist weg (die Buttons bleiben für Screenreader angekündigt).
+  - en: While the world loads, **1952**, **Future** and the **Music** switch in the start menu no longer show through, and are no longer clickable over, the loading intro; the **Time travel** label is gone (the buttons stay announced for screen readers).
+
 - `2026-12-19 19:45` Der **Mazda** im **Intro** ist immer **dunkelblau** und der **E-Type** immer britisch-rennsportgrün, egal welche Farbe Du gewählt hast.
   - en: The **Mazda** in the **Intro** is always **dark blue** and the **E-Type** always British racing green, whatever paint you picked.
 
