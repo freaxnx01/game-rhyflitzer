@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine } from '../debug.js';
+import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -124,8 +124,8 @@ test('lineLabelKey: one label key per panel line, by prefix; null for anything e
   const p = { x: 1234.54, z: -253.26, E: 2641015.9, N: 1267040.3, lat: 47.552843, lon: 7.983451 };
   const lines = [...positionLines(p, 312.44, 86.6), ...buildingLines({ id: 171822634, t: '22.8 m +1.2 dsm' }), sizeLine({ l: 4.66, w: 2.18, h: 1.55 }), ...mapLines(9440, 4392),
     fpsLine(59.6, 16.78), gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), ...memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }),
-    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU'), gfxLine('light', 'crash', 4, 1), loadLine(43217)];
-  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice', 'dbgLabGfx', 'dbgLabLoad']);
+    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU'), gfxLine('light', 'crash', 4, 1), loadLine(43217), buildLine('0.48.2', null)];
+  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice', 'dbgLabGfx', 'dbgLabLoad', 'dbgLabBuild']);
   const bare = [...positionLines({ x: 1, z: 2, E: null, N: null, lat: null, lon: null }, 0, 0), ...buildingLines(undefined)];
   assert.deepEqual(bare.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabBldg']);
   for (const other of ['', 'xyz', 'LV9', 'something else', 'building 1']) assert.equal(lineLabelKey(other), null, other);
@@ -248,4 +248,12 @@ test('debugAtStart: the query wins, otherwise the remembered choice', () => {
   assert.equal(debugAtStart('?debug', '0'), true);
   assert.equal(debugAtStart('?debug=0', '1'), false);
   assert.equal(debugAtStart('?gfx=light', '1'), true);
+});
+
+// which deploy is running: the version and the time Pages served version.js from (its Last-Modified), in local time
+test('buildLine: version and deploy time in local time, a dash while unknown', () => {
+  const at = new Date(2026, 11, 19, 18, 10, 24);
+  assert.equal(buildLine('0.48.2', at.toUTCString()), 'build v0.48.2 · 2026-12-19 18:10');
+  assert.equal(buildLine('0.48.2', null), 'build v0.48.2 · –');
+  assert.equal(buildLine('0.48.2', 'not a date'), 'build v0.48.2 · –');
 });
