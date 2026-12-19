@@ -3,6 +3,7 @@
 // side effects -- tour vehicles, camera, layer switches).
 // A scene is { id, vehicle, layer, seconds, hook? }. The layer names the world layer the scene needs; the hook is the
 // one extra thing a scene asks the game for (the Postauto's rear display).
+import { BODY_PITCH, bodySlope } from './bodypitch.js';
 
 export const ATTRACT_SCENES = [
   { id: 'sisseln-car', vehicle: 'car', layer: 'modern', seconds: 7 },
@@ -21,6 +22,20 @@ export const ATTRACT_SCENES = [
 // both ways over the same duration.
 // thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
 export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4, fadeOut: 0.6 };
+
+// #2251: the vehicle kinds that drive on the road. Their pose is snapped to the ground, so the authored y of such a
+// track is only the hint that picks a bridge deck over the river bed -- everything else keeps its authored pose.
+export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto']);
+
+// pose = { x, y, z, yaw, pitch } (radians) -> the same pose standing on groundAt, nose along the slope like the player
+// car (game.js stepCar: 0.8 * atan(slope), with bodySlope dropping a kerb or deck-edge sample). The authored y goes in
+// as the height hint of the centre sample; the two neighbours ask from the snapped height, so a deck stays one deck.
+export function snapToGround(pose, groundAt) {
+  const reach = BODY_PITCH.reach, fx = Math.cos(pose.yaw), fz = Math.sin(pose.yaw);
+  const y = groundAt(pose.x, pose.z, pose.y);
+  const slope = bodySlope(y, groundAt(pose.x + fx * reach, pose.z + fz * reach, y), groundAt(pose.x - fx * reach, pose.z - fz * reach, y), reach);
+  return { ...pose, y, pitch: Math.atan(slope) * 0.8 };
+}
 
 const LAYER_GROUPS = ['modern', 'future', '1952'];   // one loop switches layers three times, the wrap back to modern included
 
