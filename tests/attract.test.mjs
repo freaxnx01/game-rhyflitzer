@@ -1,9 +1,9 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep, rollAt } from '../attract.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -18,7 +18,7 @@ function nextAction(state, ctx, dt = 0.1, frames = 400) {
   throw new Error('the scheduler handed back no action');
 }
 
-test('ATTRACT_SCENES_EightScenesOfTheSpec_IdsLayersAndLengths', () => {
+test('ATTRACT_SCENES_NineScenesOfTheSpec_IdsLayersAndLengths', () => {
   assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
   for (const s of ATTRACT_SCENES) {
     assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
@@ -180,6 +180,28 @@ test('ATTRACT_TIMING_FadeOut_MatchesTheDipCss', () => {
   const transition = rule[0].match(/transition:\s*opacity\s*([\d.]+)s/);
   assert.ok(transition, `no opacity transition duration in: ${rule[0]}`);
   assert.equal(Number(transition[1]), ATTRACT_TIMING.fadeOut);
+});
+
+test('rollAt_NoKeys_IsZero', () => {
+  assert.equal(rollAt(null, 3), 0);
+  assert.equal(rollAt([], 3), 0);
+});
+
+test('rollAt_BeforeFirstAndAfterLastKey_HoldsThatKey', () => {
+  const keys = [[1, 0], [2, 40]];
+  assert.equal(rollAt(keys, 0), 0);
+  assert.ok(Math.abs(rollAt(keys, 9) - 40 * Math.PI / 180) < 1e-9);
+});
+
+test('rollAt_BetweenKeys_EasesAndHitsTheMiddle', () => {
+  const keys = [[0, 0], [2, 40]];
+  assert.ok(Math.abs(rollAt(keys, 1) - 20 * Math.PI / 180) < 1e-9);   // smoothstep is 0.5 in the middle
+  assert.ok(rollAt(keys, 0.2) < 0.1 * 40 * Math.PI / 180 + 1e-9);     // eased: slow start
+});
+
+test('rollAt_SignChange_PassesThroughZero', () => {
+  const keys = [[0, 40], [1, -40]];
+  assert.ok(Math.abs(rollAt(keys, 0.5)) < 1e-9);
 });
 
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------

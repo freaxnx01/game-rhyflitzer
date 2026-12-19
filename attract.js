@@ -8,6 +8,7 @@ export const ATTRACT_SCENES = [
   { id: 'sisseln-car', vehicle: 'car', layer: 'modern', seconds: 7 },
   { id: 'postauto-thanks', vehicle: 'postauto', layer: 'modern', seconds: 8, hook: 'thanks' },
   { id: 'planes-rhine', vehicle: 'planes', layer: 'modern', seconds: 8 },
+  { id: 'venom-action', vehicle: 'venom', layer: 'modern', seconds: 8 },
   { id: 'heli-holzbruecke', vehicle: 'heli', layer: 'modern', seconds: 7 },
   { id: 'train', vehicle: 'train', layer: 'modern', seconds: 7 },
   { id: 'cablecar-future', vehicle: 'cablecar', layer: 'future', seconds: 7 },
@@ -26,6 +27,21 @@ const LAYER_GROUPS = ['modern', 'future', '1952'];   // one loop switches layers
 // the playback order: the layer groups in turn, the list order kept inside each group
 export function attractOrder(scenes) {
   return LAYER_GROUPS.flatMap((layer) => scenes.filter((s) => s.layer === layer));
+}
+
+// #2254: the roll of a scripted manoeuvre at second t, in radians. keys = [[seconds, degrees], ...] sorted by seconds;
+// held at the first and last key, smoothstep in between. No keys, no roll.
+export function rollAt(keys, t) {
+  if (!keys?.length) return 0;
+  const rad = (deg) => deg * Math.PI / 180;
+  if (t <= keys[0][0]) return rad(keys[0][1]);
+  for (let i = 1; i < keys.length; i++) {
+    const [t0, a0] = keys[i - 1], [t1, a1] = keys[i];
+    if (t > t1) continue;
+    const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))), s = u * u * (3 - 2 * u);
+    return rad(a0 + (a1 - a0) * s);
+  }
+  return rad(keys[keys.length - 1][1]);
 }
 
 export function attractInit(scenes) {
