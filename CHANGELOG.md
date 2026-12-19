@@ -17,6 +17,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 19:45` Der **Mazda** im **Intro** ist immer **dunkelblau** und der **E-Type** immer britisch-rennsportgrün, egal welche Farbe Du gewählt hast.
+  - en: The **Mazda** in the **Intro** is always **dark blue** and the **E-Type** always British racing green, whatever paint you picked.
+
 - `2026-12-19 19:41` Im **Videostudio** passt die Überschrift jetzt ins Fenster und läuft nicht mehr über den Rand.
   - en: In the **video studio** the title now fits inside the window instead of running past its edge.
 - `2026-12-19 19:15` Die **Flügelleisten** der **Venom** sind jetzt **grau** wie die Airframe-Farbe (nur die **Stummel** unter dem Flügel bleiben gelb), und ihre **Flamme** endet vor dem **Leitwerk**, statt es von der Seite und der Drohne scheinbar zu treffen.
