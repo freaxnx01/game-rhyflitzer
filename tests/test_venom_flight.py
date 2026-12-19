@@ -155,6 +155,25 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert not errors, errors
 
 
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_venom(server):
+    """#2278: in the jet too, Gear and Trip are hidden; Damage stays."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert action == "board", action
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
+    assert not errors, errors
+
+
 @needs_world
 def test_the_venom_folds_its_gear_in_flight(server):
     """#1994: the flying twin's gear is down on the stand, retracts above 15 m AGL, keeps its state between 10 and
