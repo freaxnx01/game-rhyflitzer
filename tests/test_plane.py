@@ -182,6 +182,33 @@ def test_e_on_the_stand_gets_out_into_the_parked_car(server):
     assert math.hypot(c["x"] - parked["x"], c["z"] - parked["z"]) < 0.01, (c, parked)
 
 
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_cub_and_come_back_in_the_car(server):
+    """#2278: Gear and Trip are car readouts; Damage and Altitude stay."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        page.evaluate(FRAMES)
+        in_car = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        board(page)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        plane_sim(page, 1, ["Space"])
+        page.keyboard.press("KeyR")                   # back to the stand, stopped (as the stand test)
+        page.keyboard.press("KeyE")
+        page.wait_for_function("() => !document.body.classList.contains('planeflight')")
+        page.evaluate(FRAMES)
+        back = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert in_car == {"gearplate": True, "tripplate": True, "dmgplate": True}, in_car
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
+    assert back == in_car, back
+
+
 @needs_world
 def test_a_run_with_the_plane_is_not_counted(server):
     with sync_playwright() as p:
