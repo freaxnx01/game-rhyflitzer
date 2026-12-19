@@ -2877,7 +2877,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
-  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) { buildPlane(); refreshWind(); setInterval(refreshWind, 600000); } if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world; #2183: the windsock's first reading, then every 10 min
+  if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world; #2183: the windsock's first reading, then every 10 min
   if (L && L.parking.length) parkingMeshes(L.parking);
   if (L && L.stations.length) stationMeshes(L.stations);   // #1619: a generated world's railway stations
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
@@ -11091,6 +11091,7 @@ setInterval(() => { const now = performance.now(); STATS.vehicle.update(CHOICE.i
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => STATS.play.input(performance.now()), { passive: true, capture: true });   // #1365: input keeps the play clock running
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
 endLoading();
+if (PLANE_ON) { refreshWind(); setInterval(refreshWind, 600000); }   // #2183: the Schupfart wind, once the world is ready -- not in the world build, which runs above `const NET` (refreshWind reads NET.session)
 if (GFX.reason === 'crash') toast(tr('gfxCrashHint'), 8);   // #2146: the previous load never cleared mm.worldLoading
 // #735/#841: the menu track now starts during loading; armMenu adopts it. Without a gesture during loading the first input after it still arms, as before; tick() follows run start / end and the SRF 3 watchdog
 addEventListener('pointerdown', () => RADIO.armMenu(), { once: true });
