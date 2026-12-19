@@ -91,6 +91,9 @@ export function gfxLine(profile, reason, deviceMemory, pixelRatio) {
   return `gfx: ${profile} (${reason}) · RAM ${ram} · px ${pixelRatio}`;
 }
 
+// the world's load time since the page was opened (null while it still loads), so a tablet run needs no stopwatch
+export function loadLine(ms) { return ms == null ? 'load –' : `load ${(ms / 1000).toFixed(1)} s`; }
+
 // #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
 const ratio = r => String(+r.toFixed(2));
 export function screenLine(width, height, dpr, renderRatio) { return `screen ${width} × ${height} · ratio ${ratio(dpr)} · render ${ratio(renderRatio)}`; }

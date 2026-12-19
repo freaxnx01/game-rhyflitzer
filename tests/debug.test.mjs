@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine } from '../debug.js';
+import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -213,6 +213,12 @@ test('deviceLine: CPU cores and GPU name, n/a when unknown, long names cut', () 
 test('gfxLine: profile, reason, RAM and pixel ratio; RAM unknown where the browser reports none', () => {
   assert.equal(gfxLine('light', 'crash', 4, 1), 'gfx: light (crash) · RAM ≈ 4 GB · px 1');
   assert.equal(gfxLine('full', 'default', undefined, 2), 'gfx: full (default) · RAM unknown · px 2');
+});
+// the world's load time since the page was opened, so a tablet run needs no stopwatch
+test('loadLine: seconds with one decimal, a dash while the world is still loading', () => {
+  assert.equal(loadLine(43217), 'load 43.2 s');
+  assert.equal(loadLine(980), 'load 1.0 s');
+  assert.equal(loadLine(null), 'load –');
 });
 test('glRendererName: unmasked name first, then RENDERER, null when nothing usable', () => {
   const ext = { UNMASKED_RENDERER_WEBGL: 0x9246 };

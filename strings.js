@@ -951,6 +951,7 @@ const en = {
   // ---- loading screen (loading.js): one line per build stage, counts as formatted strings when the world file has them ----
   loadTitle: 'Building the world',
   loadStep: (step, of) => `Step ${step} of ${of}`,
+  loadedIn: (s) => `Loaded in ${s} s`,
   load_map: 'Fetching the map from OpenStreetMap …',
   load_terrain: 'Piling up the hills (swisstopo measured every one) …',
   load_ground: 'Filling the Rhine, mowing the meadows …',
@@ -2100,6 +2101,7 @@ const de = {
   // ---- Ladebildschirm (loading.js) ----
   loadTitle: 'Die Welt wird gebaut',
   loadStep: (step, of) => `Schritt ${step} von ${of}`,
+  loadedIn: (s) => `Geladen in ${s} s`,
   load_map: 'Karte bei OpenStreetMap abholen …',
   load_terrain: 'Hügel aufschütten (swisstopo hat jeden nachgemessen) …',
   load_ground: 'Rhein einfüllen, Wiesen mähen …',

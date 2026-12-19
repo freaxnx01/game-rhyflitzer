@@ -23,6 +23,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 09:10` Unten im **Startmenü** steht klein, wie lange das Laden gedauert hat („Geladen in 43.6 s“), und im Debug-Panel die Zeile **load**: Messen ohne Stoppuhr.
+  - en: The **start menu** shows in small print how long loading took (“Loaded in 43.6 s”), and the debug panel has a **load** line: measuring without a stopwatch.
+
 - `2026-12-19 00:04` Der **Startbildschirm** zeigt jetzt das Spiel: während die Welt gebaut wird, laufen hinter dem Ladebalken **Bilder aus dem Spiel**, danach eine **Rundfahrt** durch acht Szenen — ein Auto durch Sisseln, das Postauto mit „Vielen Dank!" auf der Heckanzeige, beide Flugzeuge über dem Rhein, der Helikopter an der Holzbrücke, der Zug, die Seilbahn in der Zukunft, die Ente von 1952 und ein Sportwagen auf der Landstrasse. Ein Klick auf einen Modus startet wie immer.
   - en: The **start screen** now shows the game: while the world is built, **pictures from the game** run behind the loading bar, and after that a **tour** through eight scenes — a car through Sisseln, the Postauto with "Thank you!" on its rear display, both planes over the Rhine, the helicopter at the Holzbrücke, the train, the cable car in the future, the Ente of 1952 and a sports car on a country road. Clicking a mode starts it as always.
 
