@@ -111,3 +111,14 @@ Download: + ~0.5–1.5 MB transferred per profile (to be measured).
 - Module boundaries and names; whether markings and discs share one file.
 - Quantisation origins and per-vertex layout, chosen by measured size and decode cost.
 - Whether `DISC_GRID`'s `tris` are rebuilt from the decoded geometry or stored.
+
+## Step 2 — measured and decided at enrichment (#2240, 2026-12-19)
+
+- Node, #2243 branch, both profiles alike: 3 marking keys (`white33`, `yellow33`, `white10`), 1073 runs, 373,308 vertices
+  (non-indexed, 6 per quad) = 63,291 strip samples; 10,310 discs (7,192 ends + 3,118 junctions) × **60** vertices
+  (`RingGeometry(0, r, 14, 3)` has 4 × 15, not ~43).
+- Markings are stored as **strip samples** (left/right xz, both edge heights, arc length), expanded in the browser by the
+  same function `ribbonData` uses for its quads — lossless for the final vertices, 6× fewer values. Discs: centre/radius f32,
+  `yRef` + 60 int16 cm offsets.
+- Projected: ~2.2 MB raw / ~0.54 MB gzip per profile → full ≈ 3.0 MB, light ≈ 2.6 MB transferred with all bakes (≤ 5 MB).
+- Plan: `docs/superpowers/plans/2026-12-19-road-bake-step2-markings-discs.md`.
