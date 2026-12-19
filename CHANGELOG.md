@@ -64,6 +64,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-19 16:48` Die **Debug-Anzeige** bleibt eingeschaltet, wenn Du die Seite neu lädst: das Spiel merkt sich den Schalter in den Einstellungen (und <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
+  - en: The **debug panel** stays on when you reload the page: the game remembers the switch in Settings (and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
+
 - `2026-12-19 13:49` Mit der Grafik **leicht** (schwache Geräte) zeigt das Laden nur den Ladebalken, ohne **Bilder aus dem Spiel**, und hinter dem Menü steht ein ruhiges Bild statt der **Rundfahrt**: Das spart Speicher und Rechenzeit.
   - en: With **light** graphics (weak devices) loading shows only the progress bar, without the **pictures from the game**, and the menu sits on a still frame instead of the **tour**: this saves memory and computing time.
 

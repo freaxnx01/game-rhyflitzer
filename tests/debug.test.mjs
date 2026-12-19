@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine } from '../debug.js';
+import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -238,4 +238,14 @@ test('glRendererName: unmasked name first, then RENDERER, null when nothing usab
 test('dbgFoldBtn_bothLanguages_translated', () => {
   assert.equal(translate('en', 'dbgFoldBtn'), 'Show or hide the debug values');
   assert.equal(translate('de', 'dbgFoldBtn'), 'Debug-Werte ein- oder ausblenden');
+});
+
+// the panel remembers the player's last choice (Settings switch, Ctrl+D / F3); ?debug / ?debug=0 still win for one load
+test('debugAtStart: the query wins, otherwise the remembered choice', () => {
+  assert.equal(debugAtStart('', '1'), true);
+  assert.equal(debugAtStart('', '0'), false);
+  assert.equal(debugAtStart('', null), false);
+  assert.equal(debugAtStart('?debug', '0'), true);
+  assert.equal(debugAtStart('?debug=0', '1'), false);
+  assert.equal(debugAtStart('?gfx=light', '1'), true);
 });
