@@ -23,6 +23,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 11:29` Die Debug-Zeile **load** nennt nach der Gesamtzeit die **vier langsamsten Ladeschritte**, z.B. „load 70.2 s · paint 31.0 · ground 9.1 · …“.
+  - en: The debug line **load** lists the **four slowest loading steps** after the total, e.g. “load 70.2 s · paint 31.0 · ground 9.1 · …”.
+
 - `2026-12-19 09:10` Unten im **Startmenü** steht klein, wie lange das Laden gedauert hat („Geladen in 43.6 s“), und im Debug-Panel die Zeile **load**: Messen ohne Stoppuhr.
   - en: The **start menu** shows in small print how long loading took (“Loaded in 43.6 s”), and the debug panel has a **load** line: measuring without a stopwatch.
 

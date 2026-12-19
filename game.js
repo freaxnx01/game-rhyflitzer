@@ -234,7 +234,7 @@ applyStaticStrings();
 // the loading screen (loading.js): each stage shows its line and moves the bar, then yields one drawn frame, because the building
 // between two stages is synchronous and the browser would not paint before it ends. counts: numbers for the line (roads, houses, ...)
 const LOAD_NUM = new Intl.NumberFormat(numberLocale(window.GG_LANG, navigator.language)), LOAD_LOG = { stage: null, t: performance.now() };
-const LOAD_DONE = { ms: null }, LOAD_SECS = new Intl.NumberFormat(numberLocale(window.GG_LANG, navigator.language), { minimumFractionDigits: 1, maximumFractionDigits: 1 });   // the load time since the page was opened, shown small on the start screen
+const LOAD_DONE = { ms: null, stages: {} }, LOAD_SECS = new Intl.NumberFormat(numberLocale(window.GG_LANG, navigator.language), { minimumFractionDigits: 1, maximumFractionDigits: 1 });   // the load time since the page was opened, shown small on the start screen
 const LOAD_COUNTS = {};   // #695: the formatted counts each stage showed, for About
 async function loadStage(stage, counts = {}) {
   if (window.__loadStageHook) await window.__loadStageHook(stage);   // #2150: tools/load_peak.py reads the heap here
@@ -245,10 +245,11 @@ async function loadStage(stage, counts = {}) {
   document.getElementById('loadmsg').textContent = tr(`load_${stage}`, shown);
   document.getElementById('loadfill').style.width = `${Math.round(fraction * 100)}%`;
   document.getElementById('loadstep').textContent = tr('loadStep', step, of);
+  if (!LOAD_LOG.stage) LOAD_DONE.stages.start = Math.round(performance.now());   // page, scripts and modules before the first stage
   Object.assign(LOAD_LOG, { stage, t: performance.now() });
   await nextPaint();
 }
-function logStageDone() { if (LOAD_LOG.stage) console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${Math.round(performance.now() - LOAD_LOG.t)} ms.`); }
+function logStageDone() { if (!LOAD_LOG.stage) return; const ms = Math.round(performance.now() - LOAD_LOG.t); LOAD_DONE.stages[LOAD_LOG.stage] = ms; console.info(`Building the world: the ${LOAD_LOG.stage} stage took ${ms} ms.`); }
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
 function showLoadTime() { const el = document.getElementById('loadtime'); if (LOAD_DONE.ms == null) return; el.textContent = tr('loadedIn', LOAD_SECS.format(LOAD_DONE.ms / 1000)); el.hidden = false; }
@@ -10013,7 +10014,7 @@ debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
-debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms)]);   // #2146: the active graphics profile and why
+debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages)]);   // #2146: the active graphics profile and why
 window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });
 if (debugFromQuery(location.search)) toggleDebug();
 // #106 Navi panel: the turn arrow, the stepped distance and the instruction, all from navi.js's description

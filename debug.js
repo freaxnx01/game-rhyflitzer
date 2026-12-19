@@ -91,8 +91,14 @@ export function gfxLine(profile, reason, deviceMemory, pixelRatio) {
   return `gfx: ${profile} (${reason}) · RAM ${ram} · px ${pixelRatio}`;
 }
 
-// the world's load time since the page was opened (null while it still loads), so a tablet run needs no stopwatch
-export function loadLine(ms) { return ms == null ? 'load –' : `load ${(ms / 1000).toFixed(1)} s`; }
+// the world's load time since the page was opened (null while it still loads), so a tablet run needs no stopwatch; the four
+// slowest stages (ms by name) follow, so a weak device shows where its time went
+const secs = ms => (ms / 1000).toFixed(1);
+export function loadLine(ms, stages = {}) {
+  if (ms == null) return 'load –';
+  const slowest = Object.entries(stages).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return [`load ${secs(ms)} s`, ...slowest.map(([name, t]) => `${name} ${secs(t)}`)].join(' · ');
+}
 
 // #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
 const ratio = r => String(+r.toFixed(2));
