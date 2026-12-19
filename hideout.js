@@ -182,9 +182,17 @@ export function caveSwitch(depth, wasOn) { return depth >= CAVE_SWITCH_IN || (wa
 // #379: the cave look as one continuous function of the depth (no hysteresis needed, nothing to flicker): the day up to
 // CAVE_LOOK_FADE[0] m past the portal (the opening seen from there stays daylight), the full cave look from CAVE_LOOK_FADE[1] m on --
 // before CAVE_SWITCH_OUT, so the hard switches happen with the picture already fully faded. Light, fog, sky, the hall's lamps and
-// the portal's veil all follow it.
+// the portal's veil all follow it. #1319: k is eased so the opening's brightness (about exp(-CAVE_LOOK_LUM_EXP * k)) moves evenly
+// across the fade, not k itself -- an even k curve still let brightness bunch up mid-fade, reading as a cut in the picture.
 export const CAVE_LOOK_FADE = [12, 36];
-export function caveLookK(depth, fade = CAVE_LOOK_FADE) { const t = Math.min(1, Math.max(0, (depth - fade[0]) / (fade[1] - fade[0]))); return t * t * (3 - 2 * t); }
+const CAVE_LOOK_LUM_EXP = 2.4;
+export function caveLookK(depth, fade = CAVE_LOOK_FADE) {
+  const t = Math.min(1, Math.max(0, (depth - fade[0]) / (fade[1] - fade[0])));
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const s = t * t * (3 - 2 * t);
+  return Math.min(1, -Math.log(1 - (1 - Math.exp(-CAVE_LOOK_LUM_EXP)) * s) / CAVE_LOOK_LUM_EXP);
+}
 export function caveDepth(x, z, portal, h = HIDEOUT, u = TUNNEL) {
   const { s, d } = axisCoords(x, z, h);
   return d <= h.hw + u.margin + u.wall / 2 && s >= portal && s <= h.length - cavernR(h, u) ? s - portal : Infinity;
