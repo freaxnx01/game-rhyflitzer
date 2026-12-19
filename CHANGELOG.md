@@ -26,6 +26,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 11:29` Die Debug-Zeile **load** nennt nach der Gesamtzeit die **vier langsamsten Ladeschritte**, z.B. „load 70.2 s · paint 31.0 · ground 9.1 · …“.
+  - en: The debug line **load** lists the **four slowest loading steps** after the total, e.g. “load 70.2 s · paint 31.0 · ground 9.1 · …”.
+
+- `2026-12-19 09:10` Unten im **Startmenü** steht klein, wie lange das Laden gedauert hat („Geladen in 43.6 s“), und im Debug-Panel die Zeile **load**: Messen ohne Stoppuhr.
+  - en: The **start menu** shows in small print how long loading took (“Loaded in 43.6 s”), and the debug panel has a **load** line: measuring without a stopwatch.
+
 - `2026-12-19 00:04` Der **Startbildschirm** zeigt jetzt das Spiel: während die Welt gebaut wird, laufen hinter dem Ladebalken **Bilder aus dem Spiel**, danach eine **Rundfahrt** durch acht Szenen — ein Auto durch Sisseln, das Postauto mit „Vielen Dank!" auf der Heckanzeige, beide Flugzeuge über dem Rhein, der Helikopter an der Holzbrücke, der Zug, die Seilbahn in der Zukunft, die Ente von 1952 und ein Sportwagen auf der Landstrasse. Ein Klick auf einen Modus startet wie immer.
   - en: The **start screen** now shows the game: while the world is built, **pictures from the game** run behind the loading bar, and after that a **tour** through eight scenes — a car through Sisseln, the Postauto with "Thank you!" on its rear display, both planes over the Rhine, the helicopter at the Holzbrücke, the train, the cable car in the future, the Ente of 1952 and a sports car on a country road. Clicking a mode starts it as always.
 
@@ -48,6 +54,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: **Light graphics** for tablets and older devices: iPads and low-memory devices start with it, and if loading breaks off, the next start switches to it by itself. Change it in Settings → **Graphics**.
 
 ### Changed
+
+- `2026-12-19 09:01` Das **Sissler Wappen** auf den Infostelen am Dorfeingang ist jetzt **originalgetreu** gezeichnet: grüner Schild, der weisse Rhein mit der einmündenden Sissle und oben links das dreizackige **Fischspeereisen**.
+  - en: The **Sisseln coat of arms** on the info steles at the village entrance is now drawn **true to the original**: a green shield, the white Rhine with the Sissle flowing into it and the three-pronged **fish spear head** in the upper left.
 
 - `2026-12-19 03:22` Die **Strassenmarkierungen** und **Kreuzungsscheiben** kommen jetzt **vorgebacken** aus der Pipeline: die Welt lädt einige Sekunden schneller, besonders auf schwachen Tablets.
   - en: Road **markings** and **junction discs** now come **pre-baked** from the pipeline: the world loads a few seconds faster, especially on weaker tablets.

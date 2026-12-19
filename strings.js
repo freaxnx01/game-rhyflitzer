@@ -428,6 +428,7 @@ const en = {
   dbgLabScreen: 'screen',
   dbgLabDevice: 'device',
   dbgLabGfx: 'graphics',
+  dbgLabLoad: 'load',
   dbgLegendBtn: 'Explain the debug values',
   dbgFoldBtn: 'Show or hide the debug values',
   dbgJumpLabel: 'Hideout',
@@ -469,7 +470,7 @@ const en = {
   dbgPaBack: 'Back to car',
   dbgPaGone: 'Postauto left the map',
   paThanks: 'Thank you!',   // #800
-  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br>Click the panel to copy all lines.',
+  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br><b>load</b> seconds from opening the page until the world was built, then its four slowest steps<br>Click the panel to copy all lines.',
   boundsOn: 'Gemeinde boundaries on',
   boundsOff: 'Gemeinde boundaries off',
   boundsNoData: 'Gemeinde boundaries: no data',
@@ -951,6 +952,7 @@ const en = {
   // ---- loading screen (loading.js): one line per build stage, counts as formatted strings when the world file has them ----
   loadTitle: 'Building the world',
   loadStep: (step, of) => `Step ${step} of ${of}`,
+  loadedIn: (s) => `Loaded in ${s} s`,
   load_map: 'Fetching the map from OpenStreetMap …',
   load_terrain: 'Piling up the hills (swisstopo measured every one) …',
   load_ground: 'Filling the Rhine, mowing the meadows …',
@@ -1580,6 +1582,7 @@ const de = {
   dbgLabScreen: 'Bildschirm',
   dbgLabDevice: 'Gerät',
   dbgLabGfx: 'Grafik',
+  dbgLabLoad: 'Laden',
   dbgLegendBtn: 'Debug-Werte erklären',
   dbgFoldBtn: 'Debug-Werte ein- oder ausblenden',
   dbgJumpLabel: 'Höhle',
@@ -1621,7 +1624,7 @@ const de = {
   dbgPaBack: 'Zurück zum Auto',
   dbgPaGone: 'Das Postauto hat die Karte verlassen',
   paThanks: 'Vielen Dank!',   // #800
-  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br>Ein Klick aufs Panel kopiert alle Zeilen.',
+  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br><b>Laden</b> Sekunden vom Öffnen der Seite, bis die Welt gebaut war, danach die vier langsamsten Schritte<br>Ein Klick aufs Panel kopiert alle Zeilen.',
   boundsOn: 'Gemeindegrenzen an',
   boundsOff: 'Gemeindegrenzen aus',
   boundsNoData: 'Gemeindegrenzen: keine Daten',
@@ -2100,6 +2103,7 @@ const de = {
   // ---- Ladebildschirm (loading.js) ----
   loadTitle: 'Die Welt wird gebaut',
   loadStep: (step, of) => `Schritt ${step} von ${of}`,
+  loadedIn: (s) => `Geladen in ${s} s`,
   load_map: 'Karte bei OpenStreetMap abholen …',
   load_terrain: 'Hügel aufschütten (swisstopo hat jeden nachgemessen) …',
   load_ground: 'Rhein einfüllen, Wiesen mähen …',

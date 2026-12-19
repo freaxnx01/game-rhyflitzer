@@ -10,15 +10,15 @@ const METHODS = ['save', 'restore', 'translate', 'rotate', 'scale', 'beginPath',
 const PROPS = ['fillStyle', 'strokeStyle', 'font', 'textAlign', 'textBaseline', 'lineWidth', 'globalAlpha', 'lineCap', 'lineJoin'];
 
 function fakeContext() {
-  const calls = [], sets = [];
+  const calls = [], sets = [], steps = [];        // steps: calls and sets in the order they happened
   const g = {
-    calls, sets,
+    calls, sets, steps,
     measureText: (s) => { calls.push({ name: 'measureText', args: [s] }); return { width: s.length * 9 }; },
   };
-  for (const name of METHODS) g[name] = (...args) => calls.push({ name, args });
+  for (const name of METHODS) g[name] = (...args) => { calls.push({ name, args }); steps.push({ name, args }); };
   for (const prop of PROPS) {
     let value;
-    Object.defineProperty(g, prop, { get: () => value, set: (v) => { value = v; sets.push({ prop, value: v }); } });
+    Object.defineProperty(g, prop, { get: () => value, set: (v) => { value = v; sets.push({ prop, value: v }); steps.push({ prop, value: v }); } });
   }
   return g;
 }
@@ -41,6 +41,20 @@ test('drawSteleFront_WelcomeArmsAndOneVerticalLine', () => {
   assert.ok(texts(g).includes('Gemeinde'));
   assert.equal(count(g, 'rotate'), 1, 'exactly one turn, for the vertical greeting');
   assert.ok(count(g, 'fillRect') >= 1, 'the grey ground of the face');
+});
+
+test('drawSteleFront_ArmsCarryTwoRiversAndTheSpearHead', () => {
+  const g = fakeContext();
+  drawSteleFront(g, STELE_TEX.w, STELE_TEX.h);
+  const arms = g.steps.slice(0, g.steps.findIndex((s) => s.name === 'fillText'));   // drawn before any lettering
+  let fill = null, white = 0;
+  for (const step of arms) {
+    if (step.prop === 'fillStyle') fill = step.value;
+    if (step.name === 'fill' && fill === '#ffffff') white++;
+  }
+  assert.equal(white, 3, 'the Rhine, the Sissle and the fish spear head are the white charges');
+  const circles = arms.filter((c) => c.name === 'arc' && c.args[4] - c.args[3] === Math.PI * 2);
+  assert.equal(circles.length, 3, 'the three rivet holes of the spear socket');
 });
 
 test('drawSteleBack_SaysGoodbye', () => {

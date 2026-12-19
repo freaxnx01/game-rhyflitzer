@@ -2,11 +2,13 @@
 // video (docs/ai-notes/feedback/2026-12-15-info-boards/). Recognisable but simplified: the coat of arms, the lettering
 // and the wave are drawn, never a photo. Pure apart from the 2D context it is handed -- no DOM, no three.js.
 
-export const STELE_TEX = { w: 256, h: 620 };   // px for one 1.2 x 2.9 m face
+// px for one 1.2 x 2.9 m face. Kept under 512 x 512 px in area: above that Chromium moves a 2D canvas to the GPU, and
+// the GPU browser the screenshots are taken on then blanks the whole canvas at the first path fill.
+export const STELE_TEX = { w: 320, h: 775 };
 export const FLAME = '#ffcc33';                // only the lit Advent candles wear it, so counting them is counting flames
 
-const METAL = '#a8adb4', INK = '#3b4047', WHITE = '#ffffff';
-const SHIELD_GREEN = '#4f9c43', WAVE_LIGHT = '#5fb8e6', WAVE_DARK = '#1f7ab8';
+const METAL = '#a8adb4', INK = '#3b4047', WHITE = '#ffffff', BLACK = '#111111';
+const SHIELD_GREEN = '#0f9a47', WAVE_LIGHT = '#5fb8e6', WAVE_DARK = '#1f7ab8';
 const WREATH = '#2f6b33', WREATH_DARK = '#1d4a22', CANDLE = '#c8372d';
 const font = (px) => `700 ${Math.round(px)}px sans-serif`;
 
@@ -17,40 +19,82 @@ function fittedFont(g, text, px, run) {
   if (width > run) g.font = font(px * run / width);
 }
 
-// the municipal arms as the video shows them: a green shield, a white river running up from the lower left, and the
-// three-pronged fish spear crossing it, its head in the upper left
-function drawArms(g, x, y, w, h) {
-  g.save();
+// The municipal arms, redrawn from the blazon: "In Grün weisser Schräglinksfluss mit Einmündung vom linken Schildfuss
+// her, im rechten Obereck schräg gestelltes dreizackiges weisses Fischspeereisen". Heraldic left and right are the
+// bearer's, so the Rhine falls from the upper right, the Sissle joins it from the lower right and the spear head sits
+// upper left. Outlines in shield units, (0,0) the upper left corner and (1,1) the lower right one.
+const RHINE = [
+  [0.81, -0.06], [0.79, 0.04], [0.74, 0.12], [0.68, 0.17], [0.60, 0.215], [0.535, 0.27], [0.495, 0.345], [0.455, 0.415],
+  [0.39, 0.455], [0.30, 0.49], [0.23, 0.53], [0.19, 0.60], [0.15, 0.66], [0.06, 0.71], [-0.08, 0.76],   // far bank
+  [0.10, 0.96], [0.18, 0.87], [0.28, 0.83], [0.34, 0.77], [0.37, 0.69], [0.43, 0.63], [0.50, 0.59], [0.55, 0.555],
+  [0.635, 0.48], [0.67, 0.41], [0.73, 0.36], [0.80, 0.335], [0.87, 0.30], [0.92, 0.24], [0.95, 0.18], [1.08, 0.08],
+  [1.08, -0.06],
+];
+const SISSLE = [
+  [0.50, 0.50], [0.55, 0.555], [0.58, 0.61], [0.64, 0.64], [0.69, 0.675], [0.72, 0.74], [0.78, 0.77], [0.82, 0.82],
+  [0.87, 0.90], [1.02, 0.86], [0.93, 0.76], [0.89, 0.69], [0.83, 0.665], [0.79, 0.615], [0.75, 0.56], [0.68, 0.53],
+  [0.635, 0.48], [0.60, 0.42],
+];
+// one half of the fish spear head, from the socket's end round to the tip of the middle prong: [along the prongs,
+// across them], in shield widths from the middle of the cross bar. The other half is its mirror image.
+const SPEAR_HALF = [
+  [-0.20, 0.034], [-0.03, 0.034], [-0.03, 0.19], [0.03, 0.19], [0.03, 0.163], [0.185, 0.163], [0.185, 0.195],
+  [0.28, 0.14], [0.185, 0.085], [0.185, 0.117], [0.075, 0.117], [0.045, 0.10], [0.035, 0.07], [0.045, 0.04],
+  [0.075, 0.023], [0.185, 0.023], [0.185, 0.055], [0.28, 0],
+];
+const SPEAR_HOLES = [-0.165, -0.125, -0.085];      // the three rivet holes along the socket
+
+// a closed, rounded outline: it runs through the middle of every side and bends at the points
+function tracePath(g, points) {
+  const mid = (i) => {
+    const a = points[i % points.length], b = points[(i + 1) % points.length];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
   g.beginPath();
-  g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h * 0.55);
-  g.quadraticCurveTo(x + w, y + h, x + w / 2, y + h);
-  g.quadraticCurveTo(x, y + h, x, y + h * 0.55);
+  g.moveTo(...mid(points.length - 1));
+  points.forEach((p, i) => g.quadraticCurveTo(p[0], p[1], ...mid(i)));
   g.closePath();
-  g.fillStyle = SHIELD_GREEN; g.fill();
-  g.clip();                                        // everything below stays inside the shield
-  g.strokeStyle = WHITE; g.lineCap = 'butt'; g.lineWidth = h * 0.11;
-  g.beginPath();
-  g.moveTo(x - w * 0.1, y + h * 0.95);
-  g.quadraticCurveTo(x + w * 0.5, y + h * 0.52, x + w * 1.1, y + h * 0.42);
-  g.stroke();
-  drawFishSpear(g, x + w * 0.22, y + h * 0.18, x + w * 0.78, y + h * 0.95, h * 0.09);
-  g.restore();
 }
 
-// a shaft from its three-pronged head to its butt. The prongs are turned in arithmetic, not with ctx.rotate, so a
-// face keeps its single turn for the vertical greeting.
-function drawFishSpear(g, headX, headY, buttX, buttY, width) {
-  const len = Math.hypot(buttX - headX, buttY - headY);
-  const dx = (buttX - headX) / len, dy = (buttY - headY) / len;
-  g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = width;
-  g.beginPath(); g.moveTo(headX, headY); g.lineTo(buttX, buttY); g.stroke();
-  g.lineWidth = width * 0.8;
-  for (const a of [-0.5, 0.5]) {                   // the outer prongs; the middle one is the shaft's own tip
-    const px = -dx * Math.cos(a) + dy * Math.sin(a), py = -dx * Math.sin(a) - dy * Math.cos(a);
-    g.beginPath();
-    g.moveTo(headX + dx * len * 0.16, headY + dy * len * 0.16);
-    g.lineTo(headX + dx * len * 0.16 + px * len * 0.22, headY + dy * len * 0.16 + py * len * 0.22);
-    g.stroke();
+function traceShield(g, x, y, w, h) {
+  g.beginPath();
+  g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h - w / 2);
+  g.arc(x + w / 2, y + h - w / 2, w / 2, 0, Math.PI);   // the round foot of the shield
+  g.closePath();
+}
+
+function drawArms(g, x, y, w, h) {
+  const outline = w * 0.022;
+  g.save();
+  traceShield(g, x, y, w, h);
+  g.fillStyle = SHIELD_GREEN; g.fill();
+  g.clip();                                        // everything below stays inside the shield
+  const rivers = [RHINE, SISSLE].map((bank) => bank.map(([u, v]) => [x + u * w, y + v * h]));
+  g.lineJoin = 'round'; g.strokeStyle = BLACK; g.lineWidth = outline * 2;   // its inner half ends up under the white
+  for (const river of rivers) { tracePath(g, river); g.stroke(); }
+  g.fillStyle = WHITE;
+  for (const river of rivers) { tracePath(g, river); g.fill(); }
+  drawFishSpearHead(g, x + w * 0.215, y + h * 0.178, w, outline);
+  g.restore();
+  g.lineJoin = 'round'; g.strokeStyle = BLACK; g.lineWidth = outline * 2;
+  traceShield(g, x, y, w, h); g.stroke();
+}
+
+// the head alone, no shaft: its socket to the upper left, three barbed prongs to the lower right. It is turned in
+// arithmetic, not with ctx.rotate, so a face keeps its single turn for the vertical greeting.
+function drawFishSpearHead(g, cx, cy, size, outline) {
+  const turn = Math.SQRT1_2;                       // 45 degrees
+  const place = ([along, across]) => [cx + (along + across) * turn * size, cy + (along - across) * turn * size];
+  const mirrored = SPEAR_HALF.slice(0, -1).reverse().map(([along, across]) => [along, -across]);
+  g.beginPath();
+  [...SPEAR_HALF, ...mirrored].map(place).forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+  g.closePath();
+  g.fillStyle = WHITE; g.fill();
+  g.strokeStyle = BLACK; g.lineWidth = outline * 0.5; g.stroke();
+  g.fillStyle = BLACK;
+  for (const along of SPEAR_HOLES) {
+    const [px, py] = place([along, 0]);
+    g.beginPath(); g.arc(px, py, size * 0.013, 0, Math.PI * 2); g.fill();
   }
 }
 
@@ -76,7 +120,7 @@ function drawWave(g, w, h) {
 // which is the near edge of the front face and the far edge of the back face.
 function drawFace(g, w, h, greeting, left) {
   g.fillStyle = METAL; g.fillRect(0, 0, w, h);
-  const armsW = w * 0.24, armsH = armsW * 1.2;
+  const armsW = w * 0.24, armsH = armsW * 1.125;
   drawArms(g, left ? w * 0.07 : w * 0.69, h * 0.025, armsW, armsH);
 
   g.fillStyle = INK; g.textBaseline = 'middle';
