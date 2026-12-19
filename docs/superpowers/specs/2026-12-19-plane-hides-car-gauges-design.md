@@ -40,7 +40,7 @@ car they show again.
 - **A3** [high] The flag is `PLANE.on`, toggled as a body class in the per-frame plane HUD step.
   Rejected: setting it in the board / leave functions. `game.js:9071` already runs every frame while flying and
   `stepCable()` (`game.js:1671`) does the same, so no exit path can leave it stuck.
-- **A4** [med] Hidden car-only readouts: the gear plate and the trip plate (with its total line). Rejected: keeping the
+- **A4** [confirmed] (2026-12-19: "Hide it too") Hidden car-only readouts: the gear plate and the trip plate (with its total line). Rejected: keeping the
   trip plate. `P.trip` only accumulates from the parked car's velocity (`game.js:6570`), so it would show a stale value.
 - **A5** [med] The damage plate stays: it shows the plane's own damage (`game.js:10101`, `PLANE.on ? PLANE.dmg : P.dmg`).
 - **A6** [med] The helicopter (`FLY.on`) and the train are not changed; the issue says planes only. The train

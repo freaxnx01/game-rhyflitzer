@@ -43,8 +43,8 @@ Split by decision of 2026-12-19: hiding the car gauges (gear etc.) is #2278. Thi
 - **A6** [high] Gating is `PLANE.kind === 'venom'` (`game.js:6651` already uses `PLANE.kind`; `FLYERS` in `jet.js:54`). Rejected: a new flyer-table field, for one boolean.
 - **A7** [high] The altitude in m ü. M. is not duplicated in the plate: `showAltitude()` already draws it for every vehicle (`game.js:10126`).
 - **A8** [med] G-force is derived from the velocity change per fixed step, smoothed, not read from the flight model (the model has no g value: `stepAir`, `plane.js:150-166`). Rejected: 1 / cos(roll) alone, which misses pull-ups and loops.
-- **A9** [med] Vertical speed is whole m/s with a sign; heading is shown as degrees only, no letters. Rejected: cardinal points (`headingText`, `hudfade.js:57`), noise next to `HDG`.
-- **A10** [med] Two lines, labels `HDG` / `VS` en and `Kurs` / `Steigen` de. Rejected: one nowrap line with five values (about 40 characters of Bungee at 18 px, wider than a phone).
+- **A9** [confirmed] (2026-12-19: "Two lines, short labels") Vertical speed is whole m/s with a sign; heading is shown as degrees only, no letters. Rejected: cardinal points (`headingText`, `hudfade.js:57`), noise next to `HDG`.
+- **A10** [confirmed] (2026-12-19: "Two lines, short labels") Two lines, labels `HDG` / `VS` en and `Kurs` / `Steigen` de. Rejected: one nowrap line with five values (about 40 characters of Bungee at 18 px, wider than a phone).
 - **A11** [med] The two-line plate still clears the panel and the sight in the cockpit view at #2132's `top: 14%`: about 60 px tall, the bow starts at NDC 0.5 (25 % from the top). Checked in the browser test by rectangle, not assumed.
 
 ## Consequences
