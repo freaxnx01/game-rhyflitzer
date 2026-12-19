@@ -17,6 +17,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 21:08` Die **Rütistrasse** in Stein senkt sich hinter dem **A3**-Deck nicht mehr in die Erde und hebt sich danach nicht mehr einen Meter über den Rasen: der Graben und die Schwelle hinter dem Autobahndeck sind weg.
+  - en: The **Rütistrasse** in Stein no longer dips into the ground behind the **A3** deck and then rises a metre over the grass: the trench and the hump behind the motorway deck are gone.
 - `2026-12-19 19:41` Im **Videostudio** passt die Überschrift jetzt ins Fenster und läuft nicht mehr über den Rand.
   - en: In the **video studio** the title now fits inside the window instead of running past its edge.
 - `2026-12-19 19:15` Die **Flügelleisten** der **Venom** sind jetzt **grau** wie die Airframe-Farbe (nur die **Stummel** unter dem Flügel bleiben gelb), und ihre **Flamme** endet vor dem **Leitwerk**, statt es von der Seite und der Drohne scheinbar zu treffen.
