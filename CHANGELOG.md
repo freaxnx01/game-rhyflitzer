@@ -12,6 +12,7 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Fixed
 
+- `2026-12-19 14:55` Die **Hochrheinbahn** auf der deutschen Seite hat wieder **Gleise** über die ganze Karte, auch am **Bahnhof Bad Säckingen**.
 - `2026-12-19 13:46` Nach der **Seilbahnfahrt** in „Sisslerfeld morgen" bleibt der Tour-Hinweis sichtbar, bis Du im **Auto** sitzt: er nennt jetzt auch die Taste zum Einsteigen (<kbd>Z</kbd>).
   - en: After the **cable car** ride in „Sisslerfeld morgen" the tour hint stays visible until you're in the **car**: it now also names the key to get in (<kbd>Z</kbd>).
 
