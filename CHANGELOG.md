@@ -54,6 +54,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-19 09:53` Am Flugplatz Schupfart steht jetzt ein **Windsack**, der den echten, aktuellen Wind zeigt (Open-Meteo); die Super Cub startet beim Einsteigen auf der Schwelle der Piste **gegen den Wind**, und das Cockpit-HUD zeigt z. B. „Wind 3 m/s aus 240°".
+  - en: A **windsock** now stands at Flugplatz Schupfart, showing the real, live wind (Open-Meteo); the Super Cub starts on the runway threshold **into the wind** when you board it, and the cockpit HUD shows e.g. "Wind 3 m/s from 240°".
+
 - `2026-12-19 11:00` Die **Venom** hat ein **Cockpit**: in der Sitzansicht (<kbd>C</kbd>) sitzt du hinter einem dunklen **Instrumentenbrett** mit vier Rundinstrumenten — Fahrt bis 1000 km/h, Höhe, Schub und Kompass —, davor ein **Reflexvisier** mit Ring und Punkt auf dem Horizont, darüber der **Kabinendachbügel** mit der schrägen Frontscheibe, und voraus läuft die **Rumpfnase** bis zur Spitze. Die Höhenanzeige rückt dabei in das Himmelsband unter den Bügel.
   - en: The **Venom** has a **cockpit**: in the seat view (<kbd>C</kbd>) you sit behind a dark **instrument panel** with four round dials — airspeed up to 1000 km/h, altitude, thrust and compass —, a **reflector gunsight** with its ring and dot on the horizon ahead of it, the **canopy bow** with the raked windscreen above, and the **nose** running out to its point in front. The altitude plate moves into the sky band under the bow.
 

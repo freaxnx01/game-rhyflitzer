@@ -8,14 +8,13 @@ from functools import lru_cache
 import pytest
 from playwright.sync_api import sync_playwright
 
-from test_plane import ARGS, FRAMES, WORLD, board, needs_world, plane, plane_pose, plane_sim
+from test_plane import ARGS, FRAMES, THRESHOLD_07, WIND_ROUTE, WORLD, board, needs_world, plane, plane_pose, plane_sim
 
 BOUNDS = {"x0": -4396, "x1": 4484, "z0": -2116, "z1": 5356}   # plane.js BOUNDS: past it the plane turns home by itself
 CELL = 100          # m: the obstacle lookup grid
 FREE = 8            # m from a road's centreline that must be free of anything solid (the plane's hitMargin is 3 m)
 SOLID_PROPS = ("lamp", "hydrant")   # game.js PROP_SOLID: the only street props with a collider
 APART = 12          # m: no second road may reach this close to the narrow road, or a miss would land on it instead
-STAND = (-1112.0, 4676.0)
 
 
 # the measured terrain is loaded here, unlike in test_plane: a road's own height decides whether a glide reaches
@@ -25,6 +24,7 @@ def open_page(p, server, errors=None):
     page = b.new_page(viewport={"width": 1280, "height": 720})
     if errors is not None:
         page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))   # #2183: no live reading -- a deterministic 07 takeoff
     page.goto(f"{server}/index.html?advent=0")
     page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=600000)
     page.click("#startbtn", timeout=180000)
@@ -217,7 +217,7 @@ def test_a_touchdown_across_the_motorway_crashes_back_to_the_stand(server):
         b.close()
     assert crashed["last"] == "crash", crashed
     assert crashed["crashes"] == 1
-    assert math.hypot(crashed["x"] - STAND[0], crashed["z"] - STAND[1]) < 2, crashed
+    assert math.hypot(crashed["x"] - THRESHOLD_07[0], crashed["z"] - THRESHOLD_07[1]) < 2, crashed
 
 
 @needs_world
@@ -255,4 +255,4 @@ def test_a_lamp_damages_the_flying_plane_and_a_building_still_crashes_it(server)
     assert hit["ground"] is False, hit
     assert bar == round(hit["dmg"] * 100), (bar, hit)      # the damage bar shows the plane's own damage
     assert wall["last"] == "crash", wall
-    assert math.hypot(wall["x"] - STAND[0], wall["z"] - STAND[1]) < 2, wall
+    assert math.hypot(wall["x"] - THRESHOLD_07[0], wall["z"] - THRESHOLD_07[1]) < 2, wall

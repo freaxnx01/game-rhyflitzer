@@ -24,6 +24,7 @@ export const ABOUT_LINKS = Object.freeze({
   argovia: 'https://www.argovia.ch/',   // #1723
   agis: 'https://geodienste.ch/services/lwb_nutzungsflaechen',   // #506: the Aargau farm parcels
   copernicus: 'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',   // #593: the horizon backdrop
+  openMeteo: 'https://open-meteo.com/',   // #2183: the Schupfart windsock's live wind
   plattform: 'https://www.plattform-sisslerfeld.com/',
   privacy: 'https://github.com/freaxnx01/game-rhyflitzer#datenschutz--privacy',   // #538
   threejs: 'https://threejs.org/',
