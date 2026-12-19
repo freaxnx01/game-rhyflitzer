@@ -46,6 +46,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-19 09:01` Das **Sissler Wappen** auf den Infostelen am Dorfeingang ist jetzt **originalgetreu** gezeichnet: grüner Schild, der weisse Rhein mit der einmündenden Sissle und oben links das dreizackige **Fischspeereisen**.
+  - en: The **Sisseln coat of arms** on the info steles at the village entrance is now drawn **true to the original**: a green shield, the white Rhine with the Sissle flowing into it and the three-pronged **fish spear head** in the upper left.
+
 - `2026-12-19 03:22` Die **Strassenmarkierungen** und **Kreuzungsscheiben** kommen jetzt **vorgebacken** aus der Pipeline: die Welt lädt einige Sekunden schneller, besonders auf schwachen Tablets.
   - en: Road **markings** and **junction discs** now come **pre-baked** from the pipeline: the world loads a few seconds faster, especially on weaker tablets.
 - `2026-12-19 00:33` Die **Infotafeln** am Dorfeingang und -ausgang von **Sisseln** sehen jetzt aus wie in echt: hohe **Stele** mit Wappen, „Herzlich willkommen“ und blauer Welle, der **Bildschirm** seitlich zur Strasse; in der Adventszeit mit **Adventskranz**.
