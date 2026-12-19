@@ -29,3 +29,29 @@ test('roadbuild: Node road surfaces give the fingerprint\'s roadTopH at every pr
   }
   assert.equal(onRoad, 93);
 });
+
+// #2239: the road topology (ROAD_SURF, marking keys/runs, end and junction discs) comes from L.roads/L.junctions alone,
+// not the terrain fit lattice -- fitN 4 (full) and fitN 2 (light) give the same counts, measured against the first run
+const ROAD_COUNTS = { roadSurfSize: 3667, keysLength: 3, runsModern: 29, runsPlain: 1044, sumPos: 1119924, endsLength: 7192, junctionsLength: 3118 };
+
+for (const fitN of [4, 2]) {
+  test(`roadbuild: Node road-stage counts match the recorded constants (fitN ${fitN}, baked terrain)`, async () => {
+    const { HDATA, HW, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true });
+    const L = HDATA.layout;
+    const { keys, runs } = RB.markingRuns(L.roads, ROAD_SURF);
+    const ends = RB.endDiscs(L.roads), junctions = RB.junctionDiscs();
+    assert.equal(ROAD_SURF.size, ROAD_COUNTS.roadSurfSize);
+    assert.equal(keys.length, ROAD_COUNTS.keysLength);
+    assert.equal(runs.filter((r) => r.modern).length, ROAD_COUNTS.runsModern);
+    assert.equal(runs.filter((r) => !r.modern).length, ROAD_COUNTS.runsPlain);
+    assert.equal(runs.reduce((s, r) => s + r.data.pos.length, 0), ROAD_COUNTS.sumPos);
+    assert.equal(ends.length, ROAD_COUNTS.endsLength);
+    assert.equal(junctions.length, ROAD_COUNTS.junctionsLength);
+    // every ringXZ point of every disc has a finite discY(x, z, 0.05) >= terrainH + 0.05 - 1e-9
+    for (const d of [...ends, ...junctions]) for (const [x, z] of ringXZ(d.x, d.z, d.r)) {
+      const y = RB.discY(x, z, 0.05);
+      assert.ok(Number.isFinite(y), `discY at (${x}, ${z})`);
+      assert.ok(y >= HW.terrain.terrainH(x, z) + 0.05 - 1e-9, `discY at (${x}, ${z}) below terrainH + 0.05`);
+    }
+  });
+}
