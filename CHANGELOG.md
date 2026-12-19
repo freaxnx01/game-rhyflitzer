@@ -45,6 +45,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-19 03:22` Die **Strassenmarkierungen** und **Kreuzungsscheiben** kommen jetzt **vorgebacken** aus der Pipeline: die Welt lädt einige Sekunden schneller, besonders auf schwachen Tablets.
   - en: Road **markings** and **junction discs** now come **pre-baked** from the pipeline: the world loads a few seconds faster, especially on weaker tablets.
+- `2026-12-19 00:33` Die **Infotafeln** am Dorfeingang und -ausgang von **Sisseln** sehen jetzt aus wie in echt: hohe **Stele** mit Wappen, „Herzlich willkommen“ und blauer Welle, der **Bildschirm** seitlich zur Strasse; in der Adventszeit mit **Adventskranz**.
+  - en: The **info boards** at the entrance and exit of **Sisseln** now look like the real ones: a tall **stele** with the coat of arms, "Herzlich willkommen" and the blue wave, the **screen** hanging out sideways towards the road; in Advent with an **Advent wreath**.
 - `2026-12-18 23:49` Die **Strassenmarkierungen** sind beim Laden schneller gebaut: das Spiel ist **gut eine Sekunde früher** fahrbereit.
   - en: The **road markings** are built faster while loading: the game is driveable **over a second sooner**.
 - `2026-12-18 22:52` Im **leichten Grafikprofil** lädt die Welt schneller: die **Felder** liegen fertig berechnet bei, statt beim Start dem Gelände angepasst zu werden.

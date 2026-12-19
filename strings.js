@@ -268,6 +268,7 @@ const en = {
   // #1686: one board at each planned Rhine crossing -- the plan it comes from, and that the position is only approximate
   crossingBoardA: 'Rhine bridge Sisseln · planned, cantonal structure plan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · position approximate',
   crossingBoardB: 'Rhine crossing Stein–Bad Säckingen · buses, bikes and pedestrians only · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · planned, position approximate',
+  infoAdvent: 'Have a lovely Advent season',   // #2126: the Advent page of the Sisseln info boards
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
@@ -1420,6 +1421,7 @@ const de = {
   // #1686
   crossingBoardA: 'Rheinbrücke Sisseln · geplant, kantonaler Richtplan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · Lage geschätzt',
   crossingBoardB: 'Rheinquerung Stein–Bad Säckingen · nur Bus, Velo und Fussgänger · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · geplant, Lage geschätzt',
+  infoAdvent: 'Wir wünschen eine schöne Adventszeit',   // #2126
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,

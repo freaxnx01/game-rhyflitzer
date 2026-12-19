@@ -88,7 +88,8 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors } from './infoboard.js';   // #750
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, pageIndex, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126
+import { STELE_TEX, drawSteleFront, drawSteleBack, drawSteleSide, drawAdventPage } from './infoboardart.js';   // #2126
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -2148,41 +2149,76 @@ function drawInfoPage(g, w, h, lines, colors) {
   if (widest > w * 0.9) { size *= (w * 0.9) / widest; g.font = font(size); }
   lines.forEach((line, i) => g.fillText(line, w / 2, h * (i + 0.5) / lines.length));
 }
-// #750: the two LCD boards at the village entrance and exit, on one shared canvas -- both show the same page
+// #2126: one painted face, drawn once and shared by both steles
+function steleTexture(w, h, draw) {
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+  draw(canvas.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return new THREE.MeshLambertMaterial({ map: tex });
+}
+// #2126: the nearest road centreline point and its half width, for the clearance push in placeBoard
+function nearestRoadFor(x, z) {
+  let best = null;
+  for (const { r, i } of WV.roadSegmentsNear(x, z, 40)) {
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const u = L2 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0;
+    const px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz);
+    if (!best || d - r.w / 2 < best.edge) best = { x: px, z: pz, halfWidth: r.w / 2, edge: d - r.w / 2 };
+  }
+  return best;
+}
+// #750, #2126: the two info steles at the village entrance and exit, on one shared LED canvas -- both show the same page
 let INFOBOARDS = null;
 function infoBoardsBuild() {
+  console.info('Sisseln info boards: building the two steles at the measured feet.');
   const canvas = document.createElement('canvas'); canvas.width = BOARD.tex.w; canvas.height = BOARD.tex.h;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), housingMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
-  const faceMat = new THREE.MeshBasicMaterial({ map: tex });         // unlit: the LEDs make their own light
-  const top = poleTop({ shape: 'rect', y: BOARD.y, h: BOARD.h }, POLE_R, 0.05);   // #822: the posts end under the housing top
+  const metal = new THREE.MeshLambertMaterial({ color: 0xa8adb4 }), concrete = new THREE.MeshLambertMaterial({ color: 0xbdb9ae });
+  const front = steleTexture(STELE_TEX.w, STELE_TEX.h, drawSteleFront), back = steleTexture(STELE_TEX.w, STELE_TEX.h, drawSteleBack);
+  const side = steleTexture(Math.round(STELE_TEX.h * STELE.d / STELE.h), STELE_TEX.h, drawSteleSide);
+  const slabMats = [side, side, metal, metal, front, back];          // +x -x narrow sides, +y -y plain, +z front, -z back
+  const ledMat = new THREE.MeshBasicMaterial({ map: tex });           // unlit: the LEDs make their own light
+  const screenMats = [metal, metal, metal, metal, ledMat, metal];     // only the road-facing side is a screen
+  const screenY = STELE.plinthH + STELE.h - SCREEN.topDrop - SCREEN.h / 2;
   const boards = INFO_BOARDS.map((b) => {
+    const placed = placeBoard(b, nearestRoadFor(b.x, b.z));
     const g = new THREE.Group();
-    for (const sd of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(POLE_R, POLE_R, top, 8), steel);
-      post.position.set(sd * BOARD.posts, top / 2, -BOARD.depth / 2 - POLE_R); g.add(post);
-    }
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(BOARD.w, BOARD.h, BOARD.depth), housingMat); housing.position.y = BOARD.y; g.add(housing);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w - 0.1, BOARD.h - 0.1), faceMat); face.position.set(0, BOARD.y, BOARD.depth / 2 + 0.005); g.add(face);
-    g.position.set(b.x, terrainH(b.x, b.z), b.z); g.rotation.y = boardYaw(b);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(STELE.w + 2 * STELE.plinthPad, STELE.plinthH, STELE.d + 2 * STELE.plinthPad), concrete);
+    plinth.position.y = STELE.plinthH / 2; g.add(plinth);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(STELE.w, STELE.h, STELE.d), slabMats);
+    slab.position.y = STELE.plinthH + STELE.h / 2; slab.castShadow = true; g.add(slab);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(SCREEN.w, SCREEN.h, SCREEN.d), screenMats);
+    screen.position.set(placed.screenSide * (STELE.w / 2 + SCREEN.overhang - SCREEN.w / 2), screenY, STELE.d / 2 + SCREEN.d / 2);
+    screen.castShadow = true; g.add(screen);
+    g.position.set(placed.foot.x, terrainH(placed.foot.x, placed.foot.z), placed.foot.z); g.rotation.y = placed.yaw;
     (ERA_COLLECT ? ERA.group : signs).add(g);                        // #1240: not there in 1952
-    return { id: b.id, x: b.x, z: b.z, yaw: g.rotation.y };
+    if (placed.shift) console.info(`Sisseln info boards: the ${b.id} stele moved ${placed.shift.toFixed(2)} m off the asphalt.`);
+    return { id: b.id, x: placed.foot.x, z: placed.foot.z, yaw: placed.yaw, group: g, foot: placed.foot, screenSide: placed.screenSide, screenEnd: placed.screenEnd };
   });
   INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, boards };
   drawInfoPage(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
   tex.needsUpdate = true;                                            // the welcome page once, so the face is never blank
+  console.info(`Sisseln info boards: ${boards.map((b) => `${b.id} at ${b.x.toFixed(1)} / ${b.z.toFixed(1)}`).join(', ')}.`);
 }
 // #750: per frame; the page clock runs on the game clock and the canvas is redrawn only when the shown key changes --
 // on a page change, and once a minute while the clock page shows
 function stepInfoBoards(dt) {
   if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
   INFOBOARDS.t += dt;
-  const page = pageIndex(INFOBOARDS.t), key = boardKey(page, new Date());
+  const date = new Date(), page = pageIndex(INFOBOARDS.t, date), key = boardKey(page, date);
   INFOBOARDS.page = page;
   if (key === INFOBOARDS.key) return;
   INFOBOARDS.key = key; INFOBOARDS.redraws++;
-  drawInfoPage(INFOBOARDS.canvas.getContext('2d'), INFOBOARDS.canvas.width, INFOBOARDS.canvas.height, pageLines(page, new Date()), pageColors(PAGES[page].kind));
+  drawPage(INFOBOARDS.canvas.getContext('2d'), page, date);
   INFOBOARDS.tex.needsUpdate = true;
+}
+// #2126: the Advent page carries translated text, so a language switch forces the next step to redraw
+addEventListener('gg-langchange', () => { if (INFOBOARDS) INFOBOARDS.key = null; });
+// #2126: the Advent page is painted by infoboardart.js, every other page is LED text
+function drawPage(g, page, date) {
+  const { width, height } = INFOBOARDS.canvas, kind = pagesFor(date)[page].kind;
+  if (kind === 'advent') drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind));
+  else drawInfoPage(g, width, height, pageLines(page, date), pageColors(kind));
 }
 
 // street-name decals and place-name signs (built as separate meshes)
@@ -5972,7 +6008,14 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
-window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards, page: INFOBOARDS.page, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date()).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date
+// #2126: what a test needs of one stele -- where it really stands, which way its screen hangs, and whether it is on screen at all
+function infoBoardProbe(b) {
+  let shown = true; for (let o = b.group; o; o = o.parent) if (!o.visible) shown = false;
+  const corner = (sx, sz) => { const v = new THREE.Vector3(sx * (STELE.w / 2 + STELE.plinthPad), 0, sz * (STELE.d / 2 + STELE.plinthPad)); b.group.localToWorld(v); return { x: v.x, z: v.z }; };
+  return { id: b.id, x: b.x, z: b.z, yaw: b.yaw, foot: b.foot, screenSide: b.screenSide, screenEnd: b.screenEnd, meshes: b.group.children.length, shown,
+    plinth: [corner(-1, -1), corner(-1, 1), corner(1, -1), corner(1, 1)] };
+}
 window.__mm.postauto = () => ({ ready: POSTAUTO.ready, clock: postautoClock(), model: gltfState('bus'), follow: POSTAUTO.follow,   // #500: read-only, for the test; #707: the followed bus key and the panel's DOM state
   floor: gltfState('bus') === 'ready' ? { faces: GLTF_CARS.bus.floorFaces, shellSide: GLTF_CARS.bus.mats.all.find((m) => m.name === 'Plain_7')?.side ?? null } : null,   // #709: the floor copy; the shell stays THREE.FrontSide = 0 (#723)
   voices: SFX.state().busVoices,
