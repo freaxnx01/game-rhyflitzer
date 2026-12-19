@@ -1,7 +1,7 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep, rollAt } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible } from '../attract.js';
 
 const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
@@ -202,6 +202,17 @@ test('rollAt_BetweenKeys_EasesAndHitsTheMiddle', () => {
 test('rollAt_SignChange_PassesThroughZero', () => {
   const keys = [[0, 40], [1, -40]];
   assert.ok(Math.abs(rollAt(keys, 0.5)) < 1e-9);
+});
+
+test('parkedTourVisible_BuiltCloneOrBorrowedOnGround_StrictFalse', () => {
+  // #2253: three.js skips a node only when visible === false -- undefined is drawn
+  assert.equal(parkedTourVisible(undefined, false), false);
+  assert.equal(parkedTourVisible(undefined, true), false);
+  assert.equal(parkedTourVisible(true, false), false);
+});
+
+test('parkedTourVisible_BorrowedWhileFlying_True', () => {
+  assert.equal(parkedTourVisible(true, true), true);
 });
 
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
