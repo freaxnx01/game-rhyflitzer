@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Fixed
 
+- `2026-12-19 09:09` Im **Videostudio** passt die Überschrift jetzt ins Fenster und läuft nicht mehr über den Rand.
+  - en: In the **video studio** the title now fits inside the window instead of running past its edge.
 - `2026-12-19 19:15` Die **Flügelleisten** der **Venom** sind jetzt **grau** wie die Airframe-Farbe (nur die **Stummel** unter dem Flügel bleiben gelb), und ihre **Flamme** endet vor dem **Leitwerk**, statt es von der Seite und der Drohne scheinbar zu treffen.
   - en: The **Venom**'s **wing fences** are now **grey** like the airframe colour (only the **pylon stubs** under the wing stay yellow), and its **flame** ends before the **tailplane** instead of seeming to strike it from the side and the drone view.
 
