@@ -53,10 +53,14 @@ export function drapeField(f, opts) {
 
 // #2212: like drapeField, but takes the baked lift `y` (one float per topology point, in topology order) instead of
 // computing it live -- `live` tells the caller whether it actually used `y` (A4: a point-count mismatch drapes live)
-export function drapeFieldBaked(f, y, opts) {
-  const topo = fieldTopology(f, opts);
-  if (!topo) return { d: null, live: false };
-  const { pts, tris } = topo;
+// #2285 (A1): an optional baked `topo` (`{ pts: [[x, z]...], tris: [[a, b, c]...] }`, FPB2) skips fieldTopology
+// entirely when it still matches `y`'s point count -- the cost Task 1 removes from the browser's ground stage. A
+// topo that doesn't match (stale data) falls back to recomputing it live, same as having no topo at all.
+export function drapeFieldBaked(f, y, opts, topo = null) {
+  if (topo && y && topo.pts.length === y.length) return { d: drapedFrom(f, topo.pts, topo.tris, y), live: false };
+  const liveTopo = fieldTopology(f, opts);
+  if (!liveTopo) return { d: null, live: false };
+  const { pts, tris } = liveTopo;
   if (!y || y.length !== pts.length) return { d: drapeField(f, opts), live: true };
   return { d: drapedFrom(f, pts, tris, y), live: false };
 }

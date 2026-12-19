@@ -31,3 +31,22 @@ test('drapeFieldBaked with no topology (e.g. an empty ring) returns { d: null, l
   const empty = { ring: [], holes: [] };
   assert.deepEqual(drapeFieldBaked(empty, null, opts), { d: null, live: false });
 });
+
+test('drapeFieldBaked with a matching baked topo skips fieldTopology and gives the same draped as drapeField', () => {
+  const { pts, tris } = fieldTopology(f, opts);
+  const y = liftField(pts, tris, terrainH);
+  // a bogus triangulate: if the baked topo were ignored, this would blow up or change the result
+  const trap = { ...opts, triangulate: () => { throw new Error('fieldTopology should not run when a matching topo is given'); } };
+  const { d, live } = drapeFieldBaked(f, y, trap, { pts, tris });
+  assert.equal(live, false);
+  assert.deepEqual(d, drapeField(f, opts));
+});
+
+test('drapeFieldBaked with a baked topo whose point count no longer matches y falls back to a live fieldTopology', () => {
+  const { pts, tris } = fieldTopology(f, opts);
+  const y = liftField(pts, tris, terrainH);
+  const staleTopo = { pts: pts.slice(0, -1), tris };   // one point short: stale data drift
+  const { d, live } = drapeFieldBaked(f, y, opts, staleTopo);
+  assert.equal(live, false);   // the recomputed topology's point count still matches y, so the baked y is reused
+  assert.deepEqual(d, drapeField(f, opts));
+});
