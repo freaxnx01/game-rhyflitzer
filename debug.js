@@ -122,7 +122,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;

@@ -124,8 +124,8 @@ test('lineLabelKey: one label key per panel line, by prefix; null for anything e
   const p = { x: 1234.54, z: -253.26, E: 2641015.9, N: 1267040.3, lat: 47.552843, lon: 7.983451 };
   const lines = [...positionLines(p, 312.44, 86.6), ...buildingLines({ id: 171822634, t: '22.8 m +1.2 dsm' }), sizeLine({ l: 4.66, w: 2.18, h: 1.55 }), ...mapLines(9440, 4392),
     fpsLine(59.6, 16.78), gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), ...memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }),
-    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU'), gfxLine('light', 'crash', 4, 1)];
-  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice', 'dbgLabGfx']);
+    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU'), gfxLine('light', 'crash', 4, 1), loadLine(43217)];
+  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice', 'dbgLabGfx', 'dbgLabLoad']);
   const bare = [...positionLines({ x: 1, z: 2, E: null, N: null, lat: null, lon: null }, 0, 0), ...buildingLines(undefined)];
   assert.deepEqual(bare.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabBldg']);
   for (const other of ['', 'xyz', 'LV9', 'something else', 'building 1']) assert.equal(lineLabelKey(other), null, other);
