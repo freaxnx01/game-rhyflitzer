@@ -165,6 +165,7 @@ def test_the_car_gauges_hide_in_the_venom(server):
     """#2278: in the jet too, Gear and Trip are hidden; Damage stays."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
         action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
         page.wait_for_function("() => document.body.classList.contains('planeflight')")
         flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
