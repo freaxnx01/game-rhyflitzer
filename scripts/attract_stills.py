@@ -10,6 +10,8 @@ exactly what the live tour shows a second later -- re-run it after a graphics ch
 
 A SwiftShader capture is flat and dark compared with the real renderer. Say so in the PR when the stills were taken
 without a GPU browser, so the operator can re-take them.
+
+plane-rhine is skipped unless --all is given: it is hand-framed, see HAND_FRAMED.
 """
 import argparse
 import base64
@@ -38,6 +40,10 @@ SHOTS = [
     ("ente-1952", "duck-1952", 3.5),
     ("cablecar-future", "cablecar-future", 3.5),
 ]
+
+# Hand-framed stills (framed by hand on the GPU browser, #2308: plane in the lower third, clear of the load box) — the
+# tour scene cannot frame their subject off-centre, so a re-run must not put the centred plane back. --all re-takes them too.
+HAND_FRAMED = {"plane-rhine"}
 
 
 def serve():
@@ -71,7 +77,10 @@ def grab(page, scene_id, seconds, png):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--width", type=int, default=1280, help="stored width in pixels (default 1280)")
+    ap.add_argument("--all", action="store_true",
+                    help="also re-take the hand-framed stills, which puts the centred plane back")
     args = ap.parse_args()
+    shots = [s for s in SHOTS if args.all or s[0] not in HAND_FRAMED]
     OUT.mkdir(parents=True, exist_ok=True)
     endpoint = os.environ.get("PW_CDP_ENDPOINT")
     httpd, server = serve()
@@ -84,13 +93,13 @@ def main():
             page.goto(f"{server}/index.html")
             page.wait_for_function(READY, timeout=600000)
             page.wait_for_function("() => window.__mm.attract().on", timeout=60000)
-            for name, scene_id, seconds in SHOTS:
+            for name, scene_id, seconds in shots:
                 print(f"Taking {name} from the {scene_id} scene …")
                 grab(page, scene_id, seconds, OUT / f"{name}.png")
             browser.close()
     finally:
         httpd.shutdown()
-    for name, _, _ in SHOTS:
+    for name, _, _ in shots:
         png, webp = OUT / f"{name}.png", OUT / f"{name}.webp"
         subprocess.run(["cwebp", "-q", "78", "-resize", str(args.width), "0", str(png), "-o", str(webp)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
