@@ -2,6 +2,7 @@
 #2126: they are steles -- the plinth and the screen keep their clearance from the asphalt and the screen hangs
 towards the road. Slow (Playwright): foreground."""
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -96,5 +97,20 @@ def test_steles_are_gone_in_1952_and_their_page_clock_stops(server):
             s2 = page.evaluate("() => window.__mm.infoBoards(6.05)")
             assert s2["redraws"] == r0
             assert all(not x["shown"] for x in s2["boards"]), "a stele is still on screen in 1952"
+        assert errors == []
+        b.close()
+
+
+@needs_world
+def test_a_car_cannot_drive_through_a_stele(server):
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        for board in page.evaluate("() => window.__mm.infoBoards(0).boards"):
+            fx, fz, yaw = board["foot"]["x"], board["foot"]["z"], board["yaw"]
+            dx, dz = -math.sin(yaw), -math.cos(yaw)               # towards the LED face, along the road
+            sx, sz = fx - dx * 12, fz - dz * 12
+            r = page.evaluate(f"() => window.__mm.sim({sx}, {sz}, {math.atan2(dz, dx)}, 10, 2)")
+            past = (r["x"] - fx) * dx + (r["z"] - fz) * dz
+            assert past < 0, f"the car drove through the {board['id']} stele: {past:.2f} m past its foot"
         assert errors == []
         b.close()

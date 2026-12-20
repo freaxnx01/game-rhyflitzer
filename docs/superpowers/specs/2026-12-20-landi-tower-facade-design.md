@@ -10,40 +10,53 @@ The user's Street View screenshot (Bahnhofstrasse, Eiken, July 2022, camera at 4
 
 What the picture shows:
 
-- **Two volumes** side by side along the long (north–south) axis. The **silo block** on the south is lower, with a pipe **railing on its roof**. The **head tower** on the north is taller and narrower and carries the small head house.
 - **Weathered cast concrete**, light grey-beige, with dark **vertical rain streaks** and faint horizontal formwork lines.
-- A **corrugated metal canopy** over the loading lane on the east face of the head tower, about a third of the way up. It is a wide flat roof on a dark steel frame, cantilevered out several metres.
-- A **ribbed light-grey metal cladding strip**: a tall vertical band on the east face of the silo block, where it meets the head tower.
-- **Small dark windows** in irregular groups in the upper half of the head tower, and a row of larger windows plus a door on the ground floor under the canopy.
-- A small **concrete platform with a railing** on the silo block at about 6 m.
-- The green "Landi" lettering on the silo block. It **stays off**: `docs/07-brands-and-permissions.md` records the tower as "no lettering" (#81), and nothing here changes that.
+- A **corrugated metal canopy** over the loading lane on the east face of the north part, cantilevered out several metres on a dark steel frame, with two storeys of ground-floor windows and a door under it.
+- A **ribbed light-grey metal cladding** on the narrow part between the two blocks.
+- **Small dark windows** in irregular groups in the upper half of the north block.
+- A small **concrete platform with a railing** low on the south block's east face, and a pipe **railing on the south block's roof**.
+- The green "Landi" lettering on the south block. It **stays off**: `docs/07-brands-and-permissions.md` records the tower as "no lettering" (#81), and nothing here changes that.
+
+## Measured layout (swissSURFACE3D 2020, 0.5 m)
+
+The proportions come from the swissSURFACE3D tile 2641-1266, which is in the local cache, sampled on a 1 m grid in the tower's frame. Taking swissBUILDINGS3D was the first idea, but its Eiken tile is not cached, and parsing it takes ~4.5 GB and 20 min. The DSM gives the same heights. The OSM footprint (w197688923) has the same wide–narrow–wide outline: its notch is the recessed middle.
+
+From north to south, with heights over the ground (304.4 m):
+
+| Part | Length | Depth | Height |
+|---|---|---|---|
+| North block | 15.0 m (43.5 %) | full 12.6 m | ~53 m, with a 6 m wide **core** rising to ~57 m over its southern 11 m, and a small roof house on it |
+| Middle (recessed) | 7.0 m (20 %) | ~7 m (55 %), centred | ~56 m |
+| South block | 12.9 m (rest) | full 12.6 m | ~57 m |
+| Canopy | along the north block | 7 m out from the east face | deck at ~7 m |
+
+The DSM puts the whole tower about 11 m further north than the OSM footprint (z 600–635 vs 610–646). The game places everything from OSM, so the tower **keeps its anchor**: only the proportions are taken from the DSM. The offset is noted separately, not fixed here.
 
 ## Design
 
-A pure module **`silotower.js`** describes the tower as a list of parts in the tower's local frame. Each part is a box: centre `u` (along the long axis, +u = south), `v` (across, +v = east), base height `y`, size `lu × lv × h`, and a role. `game.js` `siloTower` only maps the parts onto the existing `box()` helper, with the tower's rotation. The proportions live in one place and can be unit-tested without a browser.
+A pure module **`silotower.js`** describes the tower as a list of parts in the tower's local frame. Each part is a box: centre `u` (along the long axis, +u = south), `v` (across, +v = east), base height `y`, size `lu × lv × h`, a role and a colour. `game.js` `siloTower` only maps the parts onto the existing `box()` helper, with the tower's rotation, through `siloToWorld`. The proportions live in one place and can be unit-tested without a browser. The anchor gives `w = 35.4`, `d = 12.6`, `h = 56`. The heights are `h − 3` (north block), `h` (middle, core) and `h + 1` (south block).
 
-Proportions (the OSM footprint `w = 35.4`, `d = 12.6`, `h = 56` stay the outer bounds):
-
-| Part | Where | Size |
+| Part | Where | Role |
 |---|---|---|
-| Silo block | south 62 % of `w` | full `d`, `h − 6` (50 m) tall |
-| Head tower | north 38 % of `w` | `d − 2` deep, centred, full `h` |
-| Head house | on the head tower | today's 9 × 2.5 m box |
-| Roof railing | silo block roof edge | 1.1 m posts plus a top rail, all 4 sides |
-| Canopy | east face of the head tower, deck at 14 m | head-tower length + 2 m, projecting 9 m, 0.4 m deck plus a 0.5 m dark edge beam |
-| Cladding strip | east face of the silo block, its north 4 m | 0.3 m proud, from 2 m to `h − 8` |
-| Platform | east face of the silo block, deck at 6 m | 6 × 2.2 m, 0.3 m deck, 1.1 m railing |
-| Windows | head tower, east and west faces | thin dark boxes 0.06 m proud: 3 groups of 2–4 small windows (1.4 × 0.7 m) between 24 m and 48 m, plus 4 ground-floor windows (2.0 × 1.4 m) and 1 door (1.2 × 2.4 m) on the east face under the canopy |
+| North block | north 43.5 % of `w`, full `d`, `h − 3` | `silo` |
+| Core | 6 m wide, centred on the north block, from 4 m south of its north end to the middle, up to `h` | `silo` |
+| Roof house | 4 × 3 × 2 m on the core | `silo` |
+| Middle | next 20 % of `w`, `0.55 d` deep, centred, `h` | `ribMetal` |
+| South block | the rest of `w`, full `d`, `h + 1` | `silo` |
+| Roof railing | south block roof edge, 1.1 m | `rail` |
+| Canopy | east of the north block: deck at 7 m, 7 m out, the block's length; dark edge beam | `ribMetal`, `rail` |
+| Platform | south block east face, deck at 4.5 m, 6 × 2.2 m, railing | `silo`, `rail` |
+| Windows | north block, east and west faces: 5 groups of small windows (1.4 × 0.7 m) between 24 m and 48 m. Under the canopy: 4 ground-floor windows (2.0 × 1.4 m), 4 first-floor windows at 4 m and a door | `rail` |
 
 The window layout is a fixed table in `silotower.js`, so the same tower is drawn every time, with no `rr()` call.
 
 **Materials, as new roles** in both `STYLES`:
 
-- `silo`: `TEX.silo`, cast concrete `#bdb8ac` with formwork lines every 2.5 m and dark vertical rain streaks, drawn with a local LCG (seed 2358, the `TEX.concrete` pattern) so the world seed does not move. It is tiled over 8 × 8 m, so the streaks don't repeat every storey. Smooth style: flat `#bdb8ac`.
-- `ribMetal`: `TEX.ribMetal`, plain light-grey corrugation (`#cfd3d6` with 2 px darker ribs every 8 px). It is used for the cladding strip and the canopy deck. Smooth style: flat `#cfd3d6`.
-- Windows, door, the canopy edge beam and the railings use the existing **`rail`** role with a dark vertex colour (`#2b2f36` / `#3a3f47`). `rail` keeps vertex colours in both styles, so no third role is needed.
+- `silo`: `TEX.silo`, cast concrete `#bdb8ac` with formwork lines every 2.5 m and dark vertical rain streaks, drawn with a local LCG (seed 2358, the `TEX.concrete` pattern) so the world seed does not move. It is tiled over 8 × 8 m. Smooth style: flat `#bdb8ac`.
+- `ribMetal`: `TEX.ribMetal`, plain light-grey corrugation (`#cfd3d6`, ribs every 8 px). It covers the middle part and the canopy deck. Smooth style: flat `#cfd3d6`.
+- Windows, door, the canopy beam and the railings use the existing **`rail`** role with dark vertex colours.
 
-Collision stays as it is: one `addOBB` over the whole footprint at full height. The canopy and the platform do not collide, because they are above car height.
+Collision stays as it is: one `addOBB` over the whole footprint at full height. The canopy and the platform do not collide.
 
 ## Out of scope
 
@@ -53,5 +66,5 @@ Collision stays as it is: one `addOBB` over the whole footprint at full height. 
 
 ## Testing
 
-- `tests/silotower.test.mjs` (node): the parts stay inside the footprint (except the canopy and the platform, which project east), the head tower is the tallest part and reaches exactly `h`, the silo block is `h − 6`, the canopy deck is at 14 m, every part has a known role, and two calls return identical parts.
-- `tests/test_landi_tower.py` (Playwright): the tower still counts once and stops the car. The west-wall ray now expects the role **`silo`** instead of `stone`, because the material change is the point of this issue. Rays from 20 m east of the head tower, swept from 13 to 15 m, hit the canopy (`ribMetal` deck or `rail` edge beam).
+- `tests/silotower.test.mjs` (node): the three blocks fill the footprint length, the heights are `h − 3` / `h` / `h + 1`, the middle is `0.55 d` deep, the canopy deck is at 7 m on the east side of the north block, every part has a known role and colour, and two calls return identical parts.
+- `tests/test_landi_tower.py` (Playwright): the tower still counts once and stops the car. The west-wall ray is aimed at the south block's centre and now expects the role **`silo`** instead of `stone`, because the material change is the point of this issue. A west ray at the middle expects `ribMetal`. Rays from 20 m east of the north block, swept from 6 to 8 m, hit the canopy (`ribMetal` deck or `rail` edge beam).

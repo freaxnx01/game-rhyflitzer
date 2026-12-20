@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 21:58` Der **LANDI-Turm** in Eiken sieht jetzt aus wie das echte Vorbild: zwei Blöcke aus bewittertem **Ortbeton**, verbunden durch einen schmalen Teil mit Verkleidung aus Rippenblech, ein Wellblech-**Ladevordach** über der Zufahrt, eine kleine Plattform, ein Dachgeländer und seine kleinen Fenster.
+  - en: The **LANDI tower** in Eiken now looks like the real one: two blocks of weathered **cast concrete** joined by a narrow part clad in ribbed metal, a corrugated **loading canopy** over the lane, a small platform, a roof railing and its small windows.
 - `2026-12-20 19:41` Auf **schwachen Geräten** lädt die Welt schneller: **Bäume**, **Häuser**, Parkplätze und Bushaltestellen sind schneller gebaut, und die restlichen **Shader** werden erst hinter dem Startmenü vorbereitet.
   - en: On **slow devices** the world loads faster: **trees**, **houses**, car parks and bus stops are built faster, and the remaining **shaders** are prepared behind the start menu.
 - `2026-12-20 19:27` Auf **schwachen Geräten** lädt die Welt schneller: **Strassen**, **Markierungen**, **Brücken**, **Bahnlinie** und **Rhein** sind in rund der Hälfte der Zeit gebaut.
@@ -60,6 +62,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.
+  - en: In Sisseln you can no longer drive through the **info steles** at the village entrances or the pole of the **smiley speed display**: they are now **solid** like houses and fences.
+- `2026-12-20 21:32` Die **Bild-für-Bild-Aufnahme** (Videostudio) hält das Spiel zwischen zwei Bildern wieder an.
+  - en: The **frame-by-frame capture** (video studio) holds the game between two frames again.
 - `2026-12-20 18:05` Im **Intro** bleibt das **letzte Ladebild** stehen, bis die **erste Szene** läuft, und blendet dann einmal in sie über — kein Schwarz und kein harter Schnitt mehr dazwischen.
   - en: In the **Intro** the **last loading still** now stays on screen until the **first scene** is running, then crossfades into it once — no black and no hard cut in between.
 - `2026-12-20 14:50` Die **Ladebilder** beim Aufbau der Welt **überholen** sich nicht mehr: jedes Bild blendet vollständig ins nächste über, der Reihe nach, auch wenn ein Ladeschritt lange dauert.
