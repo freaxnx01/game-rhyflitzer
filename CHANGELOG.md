@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 19:23` Auf **schwachen Geräten** lädt die Welt schneller: **Boden**, **Felder** und Wiesen sind in etwa der halben Zeit gebaut, und die Welt sieht genau gleich aus.
+  - en: On **slow devices** the world loads faster: the **ground**, **fields** and meadows are built in about half the time, and the world looks exactly the same.
+
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 

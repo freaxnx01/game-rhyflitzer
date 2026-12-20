@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { snapSeamEdge } from '../world.js';
-import { buildPatches } from '../groundpatches.js';
+import { buildPatches, groundPlaneArrays } from '../groundpatches.js';
 
 // three r187 PlaneGeometry(width, height, widthSegments, heightSegments): vertices/uvs/indices in iy-outer/ix-inner
 // order -- ported verbatim (PlaneGeometry.js constructor)
@@ -156,4 +156,19 @@ test('buildPatches (#2200): groundInto writing into an out object gives the same
   const a = buildPatches(CELLS, { grid: GRID, groundVertex, cellRes, flipsFor });
   const b = buildPatches(CELLS, { grid: GRID, groundInto, cellRes, flipsFor });
   for (const k of ['position', 'normal', 'uv', 'color', 'index']) assert.deepEqual(Array.from(b[k]), Array.from(a[k]), k);
+});
+
+test('groundPlaneArrays (#2200) matches PlaneGeometry(GW, GD, nx, nz) -> rotateX(-PI/2) -> translate, uv scaled per tile', () => {
+  const G = { x0: -4688.660478663165, z0: -2349.79941922077, nx: 7, nz: 5, GW: 7 * 16, GD: 5 * 16 };
+  // three r187 PlaneGeometry with separate x/y segment counts (PlaneGeometry.js constructor), then the two moves
+  const position = [], uv = [], index = [], W = G.nx + 1;
+  for (let iy = 0; iy <= G.nz; iy++) for (let ix = 0; ix <= G.nx; ix++) { position.push(ix * (G.GW / G.nx) - G.GW / 2, -(iy * (G.GD / G.nz) - G.GD / 2), 0); uv.push(ix / G.nx, 1 - (iy / G.nz)); }
+  for (let iy = 0; iy < G.nz; iy++) for (let ix = 0; ix < G.nx; ix++) { const a = ix + W * iy, b = ix + W * (iy + 1), c = (ix + 1) + W * (iy + 1), d = (ix + 1) + W * iy; index.push(a, b, d, b, c, d); }
+  const moved = Float32Array.from(rotateXThenTranslate(position, -Math.PI / 2, G.x0 + G.GW / 2, 0, G.z0 + G.GD / 2));
+  const u32 = Float32Array.from(uv), wantUv = new Float32Array(u32.length);
+  for (let i = 0; i < u32.length; i += 2) { wantUv[i] = u32[i] * G.GW / 20; wantUv[i + 1] = u32[i + 1] * G.GD / 20; }
+  const got = groundPlaneArrays(G);
+  for (let i = 0; i < moved.length; i += 3) { assert.equal(got.position[i], moved[i]); assert.equal(got.position[i + 2], moved[i + 2]); }
+  assert.deepEqual(Array.from(got.uv), Array.from(wantUv));
+  assert.deepEqual(Array.from(got.index), index);
 });

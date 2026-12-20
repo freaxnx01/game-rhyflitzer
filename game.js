@@ -138,8 +138,8 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
-import { buildPatches } from './groundpatches.js';
-import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays
+import { buildPatches, groundPlaneArrays } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
+import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
@@ -2492,8 +2492,12 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
 // ---------- build the world ----------
 {
   await loadStage('ground');
-  const { GW, GD } = TGRID;
-  const ground = new THREE.PlaneGeometry(GW, GD, TGRID.nx, TGRID.nz); ground.rotateX(-Math.PI / 2); ground.translate(TGRID.x0 + GW / 2, 0, TGRID.z0 + GD / 2);
+  // #2200: PlaneGeometry(GW, GD, nx, nz) -> rotateX(-PI/2) -> translate, bit for bit, built on plain arrays (groundpatches.js)
+  const ground = new THREE.BufferGeometry(), plane = groundPlaneArrays(TGRID);
+  ground.setIndex(new THREE.BufferAttribute(plane.index, 1));
+  ground.setAttribute('position', new THREE.BufferAttribute(plane.position, 3));
+  ground.setAttribute('normal', new THREE.BufferAttribute(plane.normal, 3));
+  ground.setAttribute('uv', new THREE.BufferAttribute(plane.uv, 2));
   const BED_COL = col('#8c7b5a');   // #101: the sandy riverbed
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
@@ -2508,11 +2512,11 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     if (FOREST.inside(x, z)) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
     o.h = h; o.r = r; o.g = g; o.b = b;
   };
-  { // #2200: straight on the arrays (no getX/setY per vertex), and three's computeVertexNormals on them (normals.js)
-    const pa = ground.attributes.position.array, ua = ground.attributes.uv.array, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
-    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; ua[i * 2] = ua[i * 2] * GW / 20; ua[i * 2 + 1] = ua[i * 2 + 1] * GD / 20; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
+  { // #2200: straight on the arrays (no getX/setY per vertex; groundPlaneArrays already scaled the uv), and three's computeVertexNormals on them (normals.js)
+    const pa = plane.position, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
+    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
     ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
-    const na = ground.attributes.normal.array; na.fill(0); vertexNormals(pa, ground.index.array, na);
+    vertexNormals(pa, plane.index, plane.normal);
   }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
     const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;

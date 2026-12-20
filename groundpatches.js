@@ -108,3 +108,32 @@ export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, f
   }
   return out;
 }
+
+/**
+ * #2200: the ground plane's arrays without a three.js PlaneGeometry + rotateX(-PI/2) + translate -- the same float32
+ * roundings as that chain (see cellVertices: x = f32(f32(ix * dx - GW / 2) + x0 + GW / 2), z likewise), its uv
+ * (f32(ix / nx), f32(1 - iy / nz)) already scaled by the caller's tile (u * GW / 20, v * GD / 20, as game.js did on the
+ * attribute), its (a, b, d) / (b, c, d) index and a zero normal array (game.js recomputes the normals after the heights).
+ * y is left 0 for the caller's heights.
+ * @param {{ x0: number, z0: number, nx: number, nz: number, GW: number, GD: number }} grid
+ * @returns {{ position: Float32Array, normal: Float32Array, uv: Float32Array, index: Uint32Array }}
+ */
+export function groundPlaneArrays({ x0, z0, nx, nz, GW, GD }, tile = 20) {
+  const f32 = Math.fround, W = nx + 1, count = W * (nz + 1), sw = GW / nx, sh = GD / nz, tx = x0 + GW / 2, tz = z0 + GD / 2;
+  const position = new Float32Array(count * 3), uv = new Float32Array(count * 2), index = new Uint32Array(nx * nz * 6);
+  for (let iy = 0; iy <= nz; iy++) {
+    const z = f32(f32(iy * sh - GD / 2) + tz), v = f32(f32(1 - iy / nz) * GD / tile);
+    for (let ix = 0; ix <= nx; ix++) {
+      const k = iy * W + ix;
+      position[k * 3] = f32(ix * sw - GW / 2) + tx; position[k * 3 + 2] = z;
+      uv[k * 2] = f32(ix / nx) * GW / tile; uv[k * 2 + 1] = v;
+    }
+  }
+  for (let iy = 0, o = 0; iy < nz; iy++) {
+    for (let ix = 0; ix < nx; ix++, o += 6) {
+      const a = ix + W * iy, b = a + W, c = b + 1, d = a + 1;
+      index[o] = a; index[o + 1] = b; index[o + 2] = d; index[o + 3] = b; index[o + 4] = c; index[o + 5] = d;
+    }
+  }
+  return { position, normal: new Float32Array(count * 3), uv, index };
+}
