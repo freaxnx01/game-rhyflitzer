@@ -775,7 +775,7 @@ const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
 function push(role, geo, owned = false) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index && !owned ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
-function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
+function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g, true); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
 const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
@@ -1235,7 +1235,7 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   const nx = -(kf.b[1] - kf.a[1]) / L, nz = (kf.b[0] - kf.a[0]) / L;
   g.rotateY(-rot + k * Math.PI / 2);
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
-  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
+  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g, true);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
   HOUSE_DOORS.set(b.id, door); FACADE_LAYOUT.set(b.id, layout); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
@@ -1326,6 +1326,17 @@ function wallQuads(walls, base, h, c, role, tile, below = 2, eave = null) {
 // shared-vertex indexed grid -- the split costs about as little as a soup that duplicated every row. Roles outside
 // AO_ROLES keep exactly the single quad of before with a shade of 1. UVs stay linear in u and y, so the tile mapping
 // is the unsplit wall's at every point.
+// #2200: the AO walls' arrays are views into shared 256 KB slabs instead of one small ArrayBuffer each -- tens of
+// thousands of walls, every one merged into its role (which copies) and then garbage; a slab goes once its walls are
+const SLAB = { buf: null, off: 0, size: 1 << 18 };
+function slabCopy(Type, src, n) {
+  const bytes = (n * Type.BYTES_PER_ELEMENT + 3) & ~3;
+  if (!SLAB.buf || SLAB.off + bytes > SLAB.size) { SLAB.buf = new ArrayBuffer(SLAB.size); SLAB.off = 0; }
+  const out = new Type(SLAB.buf, SLAB.off, n); SLAB.off += bytes;
+  for (let i = 0; i < n; i++) out[i] = src[i];
+  return out;
+}
+const AO_WALL_SCRATCH = { pos: new Float32Array(60), nrm: new Float32Array(60), uv: new Float32Array(40), colr: new Float32Array(60), ridx: new Int32Array(20), cbase: new Int32Array(4), idx: new Uint16Array(72) };   // wallColumns <= 4 cuts, wallRows 5 rows
 function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
   const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L2, nz = (b[0] - a[0]) / L2;
   if (!AO_ROLES.has(role)) {
@@ -1334,10 +1345,9 @@ function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
       [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
       [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
   }
-  // #2200: written straight into typed arrays (at most 4 columns x 5 rows) and pushed without push()'s defensive clone --
-  // the geometry is this call's own; values, order and the Uint16 index are exactly the old JS-array build's
-  const ts = wallColumns(L2, ca, cb), nc = ts.length, cap = nc * 5, pos = new Float32Array(cap * 3), nrm = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), colr = new Float32Array(cap * 3);
-  const ridx = new Int32Array(nc * 5), cbase = new Int32Array(nc); let nv = 0;
+  // #2200: written into scratch arrays (at most 4 columns x 5 rows), copied out once and pushed without push()'s defensive
+  // clone -- the geometry is this call's own; values, order and the Uint16 index are exactly the old JS-array build's
+  const ts = wallColumns(L2, ca, cb), nc = ts.length, { pos, nrm, uv, colr, ridx, cbase, idx } = AO_WALL_SCRATCH; let nv = 0;
   for (let j = 0; j < nc; j++) {
     const t = ts[j], x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z), corner = (j === 0 && ca) || (j === nc - 1 && cb);
     const rows = wallRows(y0, y1, g, eave); let nu = 0, last = 0;   // nu: the distinct rows; ridx: the row's index among them
@@ -1345,24 +1355,24 @@ function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
       if (k > 0 && rows[k] <= last + 1e-9) { ridx[j * 5 + k] = ridx[j * 5 + k - 1]; continue; }
       ridx[j * 5 + k] = nu++; last = rows[k];
       const y = rows[k], sh = wallShade(y, g, eave, corner), v = nv++;
-      pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nrm[v * 3] = nx; nrm[v * 3 + 2] = nz; uv[v * 2] = u0 + t / tile[0]; uv[v * 2 + 1] = v0 + (y - y0) / tile[1]; colr[v * 3] = c.r * sh; colr[v * 3 + 1] = c.g * sh; colr[v * 3 + 2] = c.b * sh;
+      pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nrm[v * 3] = nx; nrm[v * 3 + 1] = 0; nrm[v * 3 + 2] = nz; uv[v * 2] = u0 + t / tile[0]; uv[v * 2 + 1] = v0 + (y - y0) / tile[1]; colr[v * 3] = c.r * sh; colr[v * 3 + 1] = c.g * sh; colr[v * 3 + 2] = c.b * sh;
       if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (sh === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, sh); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, sh); if (sh < 1 && corner) AO_REC.corners++; }
       if (sh < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, sh);
     }
     cbase[j] = nv - nu;
   }
-  const idx = new Uint16Array((nc - 1) * 4 * 6); let ni = 0;
+  let ni = 0;
   for (let j = 0; j < nc - 1; j++) for (let k = 0; k < 4; k++) {
     const a0 = cbase[j] + ridx[j * 5 + k], a1 = cbase[j] + ridx[j * 5 + k + 1], b0 = cbase[j + 1] + ridx[(j + 1) * 5 + k], b1 = cbase[j + 1] + ridx[(j + 1) * 5 + k + 1];
     if (a0 === a1 && b0 === b1) continue;   // the band is empty on both columns
     idx[ni++] = a0; idx[ni++] = b0; idx[ni++] = b1; idx[ni++] = a0; idx[ni++] = b1; idx[ni++] = a1;   // where one column's band is empty the second triangle just degenerates
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(nv === cap ? pos : pos.slice(0, nv * 3), 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nv === cap ? nrm : nrm.slice(0, nv * 3), 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(nv === cap ? uv : uv.slice(0, nv * 2), 2));
-  geo.setAttribute('color', new THREE.BufferAttribute(nv === cap ? colr : colr.slice(0, nv * 3), 3));
-  geo.setIndex(new THREE.BufferAttribute(ni === idx.length ? idx : idx.slice(0, ni), 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(slabCopy(Float32Array, pos, nv * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(slabCopy(Float32Array, nrm, nv * 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(slabCopy(Float32Array, uv, nv * 2), 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(slabCopy(Float32Array, colr, nv * 3), 3));
+  geo.setIndex(new THREE.BufferAttribute(slabCopy(Uint16Array, idx, ni), 1));
   push(role, geo, true);
   return geo;
 }
@@ -1410,7 +1420,7 @@ function contactStrip(ring) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
   geo.setIndex(idx);
-  push('contactShade', geo);
+  push('contactShade', geo, true);   // #2200: its own geometry, no defensive clone
   if (AO_REC) AO_REC.stripVerts += 2 * M;
 }
 // #410: a glass pane at local u spanning v0..v1 (side of a porch), facing +u; and one at local v spanning u0..u1 (street face)
