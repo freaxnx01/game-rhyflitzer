@@ -1,5 +1,6 @@
 """#2071 attract mode: the stills while the world is built, and the live tour behind the main menu.
 Slow (Playwright): run in the foreground, only this file."""
+import math
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -355,6 +356,32 @@ def test_car_scenes_stand_on_the_road(server):
     lowest = min(s["y"] - s["terrain"] for s in deck)
     assert lowest > 2, f"over the bridge the car stands on the deck, not in the river: {lowest:.2f} m over the bed"
     assert errors == []
+
+
+# #2316: the Plattform Sisslerfeld orbit -- the tower stands at (304.8, 427.1), the camera path stays within 20 m of it
+# (a 16 m radius) and sweeps half a round, so it moves well over 20 m between t = 0 and t = 7.
+PLATTFORM_TOWER = (304.8, 427.1)
+
+
+def test_plattform_orbit_scene_runs(server):
+    """#2316: the plattform-orbit scene runs with no vehicle at all -- the platform is the subject -- and is never
+    marked failed. The full world, as the tower is a landmark of the real layout."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "plattform-orbit")
+        state = page.evaluate("() => window.__mm.attract()")
+        cam = {t: page.evaluate(f"() => window.__mm.attractDraw({t})")["cam"] for t in (0, 7)}
+        b.close()
+    assert state["scene"] == "plattform-orbit", state
+    assert state["vehicles"] == 0, f"no vehicle in the orbit shot: {state}"
+    assert state["failed"] == [], "the orbit scene is never marked failed"
+    assert errors == []
+    moved = math.hypot(cam[0][0] - cam[7][0], cam[0][2] - cam[7][2])
+    assert moved > 20, f"the camera floats half a round, {moved:.1f} m in 7 s"
+    for t, pos in cam.items():
+        near = math.hypot(pos[0] - PLATTFORM_TOWER[0], pos[2] - PLATTFORM_TOWER[1])
+        assert near < 20, f"the camera stays near the tower at t = {t}: {pos}"
 
 
 def test_cub_flies_the_rhine_scene_alone(server):
