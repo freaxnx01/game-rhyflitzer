@@ -156,6 +156,45 @@ test('stepPlane: a stall past 1.5π mid-loop falls out via the pitch - TAU branc
   assert.equal(s.roll, 0);
 });
 
+// #2340: fallOut's fold used to have no lower bound (only Math.min(pitch, pitchMax)) -- deep in the back of a loop,
+// close to 1.5π, the fold comes out close to -π/2, well past the new 70° dive floor. It now floors there too.
+test('stepPlane: a stall deep in the back of a loop falls out no steeper than pitchDownMax', () => {
+  const s0 = air({ v: 10, pitch: 4.6 });   // v below vStall: an immediate stall; the back branch, close to 1.5π
+  const s = stepPlane(s0, IDLE, DT, 0);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch >= -PLANE.pitchDownMax - 1e-9, `fell out no steeper than the floor: ${s.pitch}`);
+});
+
+// #2340: the Venom inherits the same floor (JET.pitchDownMax via ...PLANE)
+test('stepPlane: the JET falls out no steeper than its own pitchDownMax too', () => {
+  const s0 = air({ v: 20, pitch: 4.6 });   // below JET.vStall (32): an immediate stall
+  const s = stepPlane(s0, IDLE, DT, 0, JET);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch >= -JET.pitchDownMax - 1e-9, `fell out no steeper than the floor: ${s.pitch}`);
+});
+
+// #2340: a dive into the ground is still the existing crash -- no new exploit from the deeper dive
+test('stepPlane: a steep dive into the ground is still the existing crash', () => {
+  let s = air({ v: 30, throttle: 0.5, y: 100 });
+  let landed = null;
+  for (let i = 0; i < 20 * 60 && !landed; i++) {
+    const was = s.ground;
+    s = stepPlane(s, PUSH, DT, 0);
+    if (!was && s.ground) landed = s;
+  }
+  assert.ok(landed, 'reached the ground');
+  assert.equal(touchdown(landed, true), 'crash');
+});
+
+// #2340: a dive recovered in time pulls back above noseMin before any ground contact -- nothing new here, the
+// existing pitchRate just needed enough held pull-up time to climb out of the deeper dive
+test('stepPlane: a dive recovered in time pulls back above noseMin, never touching down', () => {
+  let s = run(air({ v: 30, throttle: 0.5, y: 300 }), PUSH, 1);
+  s = run(s, PULL, 2);
+  assert.equal(s.ground, false, 'never touched down');
+  assert.ok(s.pitch > PLANE.noseMin, `recovered above noseMin: ${s.pitch}`);
+});
+
 // #2339: a stall in a rolled loop still falls out wings level -- even with the roll key held, fallOut zeroes the roll.
 test('stepPlane: a stall on its back in a rolled loop falls out wings level, heading flipped', () => {
   const heavy = { ...PLANE, gravPath: 5 };
@@ -385,6 +424,7 @@ test('touchdown: soft lands, firm is hard, steep, banked or off the strip crashe
   assert.equal(touchdown(down({ vy: -1.5, pitch: -0.2 }), true), 'crash');
   assert.equal(touchdown(down({ vy: -1.5 }), false), 'crash');
   assert.equal(touchdown(down({ vy: -1, pitch: 2 }), true), 'crash');   // #1939: touching down inside a loop
+  assert.equal(touchdown(down({ vy: -1, pitch: -1.2 }), true), 'crash');   // #2340: a steep dive is still a crash
 });
 
 // #1868: every road is a strip -- a 100 m segment of width w along +x from the origin
