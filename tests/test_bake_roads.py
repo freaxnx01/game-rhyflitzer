@@ -1,12 +1,20 @@
-"""#2240: the baked road markings and discs load in the browser and match the live build (road bake step 2).
+"""#2240 + #2327 (A2): the baked road ribbon heights, markings and discs load in the browser and match the live
+build (road bake step 2, step 3).
 
-A normal load (either profile) uses the bake (window.__mm.roadBake().source === 'baked', discs.live === 0);
-&nobake=1 forces the live build (source === 'live'). Both must agree on the mark/disc counts and the sampled
-positions (every 50th mark record's first 6 vertices, every 500th disc's tris), within 0.01 m.
+A normal load (either profile) uses the bake (window.__mm.roadBake().source === 'baked', ribbons.live === 0,
+discs.live === 0); &nobake=1 forces the live build (source === 'live'). Both must agree on the mark/disc counts and
+the sampled positions (every 50th mark record's first 6 vertices, every 500th disc's tris), within 0.01 m.
 
 Every marking vertex of the baked load is also compared, in order, against a live build on the same baked terrain
-(the road bake's fetch blocked, so the markings fall back to live): within 0.01 m. Not against &nobake=1: there the
-terrain itself is built live, and the live terrain differs from the baked one under the markings by up to ~0.14 m.
+(the road bake's fetch blocked, so markings and ribbon heights fall back to live): within 0.01 m. Not against
+&nobake=1: there the terrain itself is built live, and the live terrain differs from the baked one under the
+markings by up to ~0.14 m. The drawn road geometry (position sums, per role) is compared the same way, against the
+same-terrain build, not &nobake=1, for the same reason -- within 0.01 m, same as the rest of this module, not
+exact equality: Node and Chromium take the same height formula to very slightly different float64 results
+(tests/roadbuild.test.mjs documents ~8e-7 m, sub-micrometre), which on rare occasion lands a value on opposite
+sides of a float32 rounding boundary -- confirmed once in 3667 roads' worth of vertices (a 0.001 digest-sum
+difference, i.e. a single float32 ULP on one vertex). A real road-stage bug would move a sum by orders of
+magnitude more than that.
 
 Slow (Playwright, several page loads): run in the foreground.
 """
@@ -47,10 +55,18 @@ def open_page(p, server, query, block_road_bake=False):
     return b, page
 
 
+ROAD_ROLES = ["motorway", "gravel", "roadOsm", "road"]
+
+
 def load_road_bake(p, server, query, block_road_bake=False):
     br, page = open_page(p, server, query, block_road_bake)
     out = page.evaluate("() => window.__mm.roadBake()")
     out["markPos"] = array("f", base64.b64decode(page.evaluate("() => window.__mm.roadMarkPositions()")))
+    out["roadGeomDigest"] = page.evaluate(
+        "(roles) => { const keys = window.__mm.roleDigestKeys(roles); const all = window.__mm.geometryDigest();"
+        " const out = {}; for (const k of keys) out[k] = all[k]; return out; }",
+        ROAD_ROLES,
+    )
     errors = list(page.errors)
     br.close()
     return out, errors
@@ -80,9 +96,22 @@ def test_baked_roads_match_live(server, gfx):
         assert errors == [], errors
 
     assert baked["source"] == "baked", baked
+    assert baked["ribbons"]["live"] == 0, baked
     assert baked["discs"]["live"] == 0, baked
     assert live["source"] == "live", live
     assert same_terrain["source"] == "live" and same_terrain["reason"] == "fetch failed", same_terrain
+
+    # #2327 (A2): the baked ribbon heights drive buildRoadSurfaces directly, so the drawn road geometry matches a
+    # live build on the same (baked) terrain -- see the module docstring for why this is compared against
+    # same_terrain (not &nobake=1) and within 0.01 m (not exact equality).
+    baked_digest, live_digest = baked["roadGeomDigest"], same_terrain["roadGeomDigest"]
+    assert baked_digest, "no road role geometry found"
+    assert set(baked_digest) == set(live_digest), (sorted(baked_digest), sorted(live_digest))
+    for key in baked_digest:
+        a, b = baked_digest[key], live_digest[key]
+        assert a[0] == b[0], f"{key}: vertex count differs ({a[0]} vs {b[0]})"
+        for x, y in zip(a[1:], b[1:]):
+            assert abs(x - y) <= 0.01, f"{key}: digest sum differs by {abs(x - y):.4f} (baked={x}, same_terrain={y})"
 
     assert baked["marks"]["runs"] == live["marks"]["runs"], (baked, live)
     assert baked["marks"]["verts"] == live["marks"]["verts"], (baked, live)

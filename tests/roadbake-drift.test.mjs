@@ -7,23 +7,30 @@ import { readFileSync } from 'node:fs';
 import { bakeRoads, fileFor } from '../pipeline/bake_roads.mjs';
 import { decodeRoadBake } from '../roadbake.js';
 import { loadHochrheinNode } from '../pipeline/hochrhein-node.mjs';
+import { ribbonFrame, ribbonHeights } from '../hochrhein-roadbuild.js';
 
 const STALE = 'road bake is stale: run node pipeline/bake_roads.mjs';
 const within = (a, b, eps = 0.01) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps);
 
 // #2240 (A2, Task 2): the ribbons section stores each road's pre-extension edge heights (hochrhein-roadbuild.js's
 // ribbonHeights) as float32 -- exactly Math.fround of the live build, no cm quantisation like marks/discs. This is
-// the bake step itself, not the drift check against a committed file (below).
+// the bake step itself, not the drift check against a committed file (below). Computed directly per road
+// (ribbonFrame/ribbonHeights), not read back out of PREP.DUAL_DRAWN/ROAD_SURF by r.id -- an OSM way routinely
+// splits into several L.roads entries sharing the same id (confirmed: ~180 ids repeat), so r.id cannot key a
+// per-road lookup there either.
 for (const [fitN, profile] of [[4, 'full'], [2, 'light']]) {
   test(`bakeRoads (#2240 A2, Task 2): ribbon heights (${profile}) are Math.fround of the live buildRoadSurfaces output, for every road`, async () => {
     const { encoded } = await bakeRoads(profile);
     const { ribbons } = decodeRoadBake(encoded);
 
-    const { HDATA, PREP, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true });
+    const { HDATA, HW, RB } = await loadHochrheinNode({ fitN, baked: true, roads: true });
+    const terrainH = HW.terrain.terrainH;
     let i = 0;
     for (const r of HDATA.layout.roads) if (!r.bridge) {
-      const drawn = PREP.DUAL_DRAWN.get(r.id), sf = ROAD_SURF.get(r);
-      const liveHl = drawn ? drawn.hl : sf.hl, liveHr = drawn ? drawn.hr : sf.hr;
+      const hFn = RB.onProfile(r) ? RB.roadHeightFn(r) : null;
+      const hAt = (p, t) => hFn ? hFn(p, t) + 0.04 : terrainH(p[0], p[1]) + 0.04;
+      const frame = ribbonFrame(r.pts, r.w / 2, true, RB.roadClipFn(r));
+      const { hl: liveHl, hr: liveHr } = ribbonHeights(frame, hAt, true);
       const rec = ribbons[i];
       assert.equal(rec.n, liveHl.length, `road ${r.id} sample count`);
       for (let k = 0; k < rec.n; k++) {

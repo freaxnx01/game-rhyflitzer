@@ -10,6 +10,7 @@ import { gzipSync } from 'node:zlib';
 import { loadHochrheinNode, ringXZ } from './hochrhein-node.mjs';
 import { bakeKey } from '../terrainbake.js';
 import { encodeRoadBake, decodeRoadBake } from '../roadbake.js';
+import { ribbonFrame, ribbonHeights } from '../hochrhein-roadbuild.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RERUN = 're-run node pipeline/bake_roads.mjs';
@@ -49,14 +50,19 @@ function bakeDiscList(list, RB) {
 }
 
 // #2240 (A2, Task 2): the roads stage's own ribbonHeights output for every non-bridge road, in buildRoadSurfaces's
-// iteration order -- the clipped (#1231 dual carriageway / taper) roads' pre-extension heights live in
-// PREP.DUAL_DRAWN (set by buildRoadSurfaces whenever a road has a clip), an unclipped road's in its own
-// ROAD_SURF entry (ribbonFinish returns shl === hl / shr === hr when there is no lim to extend)
-function captureRibbons(L, PREP, ROAD_SURF) {
+// iteration order. Recomputed directly from each road's own geometry/profile closures (ribbonFrame/ribbonHeights,
+// the same calls buildRoadSurfaces itself makes) -- *not* read back out of PREP.DUAL_DRAWN/ROAD_SURF by r.id: an
+// OSM way routinely splits into several L.roads entries that all keep the original way's id (confirmed: ~180 ids
+// repeat, up to 12 times), so r.id cannot key a per-road lookup. Reading the live build's own keyed state this way
+// silently cross-wired unrelated roads that happened to share an id (6 of 3667, caught by Task 3's per-road
+// `rec.n !== frame.left.length` guard before it could matter: the wrong-length record just fell back live).
+function captureRibbons(L, RB, terrainH) {
   const ribbons = [];
   for (const r of L.roads) if (!r.bridge) {
-    const drawn = PREP.DUAL_DRAWN.get(r.id), sf = ROAD_SURF.get(r);
-    const hl = drawn ? drawn.hl : sf.hl, hr = drawn ? drawn.hr : sf.hr;
+    const hFn = RB.onProfile(r) ? RB.roadHeightFn(r) : null;
+    const hAt = (p, t) => hFn ? hFn(p, t) + 0.04 : terrainH(p[0], p[1]) + 0.04;
+    const frame = ribbonFrame(r.pts, r.w / 2, true, RB.roadClipFn(r));
+    const { hl, hr } = ribbonHeights(frame, hAt, true);
     ribbons.push({ n: hl.length, hl: Float32Array.from(hl, Math.fround), hr: Float32Array.from(hr, Math.fround) });
   }
   return ribbons;
@@ -68,7 +74,7 @@ export async function bakeRoads(profile) {
 
   // pass 1: live build, only to capture each road's pre-extension edge heights for the bake (ribbons below)
   const live = await loadHochrheinNode({ fitN, baked: true, roads: true });
-  const ribbons = captureRibbons(live.HDATA.layout, live.PREP, live.ROAD_SURF);
+  const ribbons = captureRibbons(live.HDATA.layout, live.RB, live.HW.terrain.terrainH);
 
   // pass 2 (#2240 A2): rebuild with the just-quantised (float32) heights, so the baked markings/discs match what
   // the browser will decode -- not the raw float64 live heights. A road whose live frame sample count no longer
