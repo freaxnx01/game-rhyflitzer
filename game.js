@@ -11005,6 +11005,7 @@ function buildTourCar(id, paintId) {
   paintTourClone(root, paintId);
   g.add(root); g.scale.setScalar(VEHICLES[id].scale);
   g.userData.rolls = wheelRollGroups(root); g.userData.wheelR = VEHICLES[id].wheelR; g.userData.spin = 0;
+  if (VEHICLES[id].trailer) g.userData.trailer = rigTrailer(root, VEHICLES[id]);   // #2318 (A8): the tour tanker's trailer wheels roll, like the player's truck's
   return g;
 }
 function addTourVehicle(node) { node.rotation.order = 'YZX'; node.visible = false; ATTRACT.group.add(node); return { node }; }
@@ -11127,6 +11128,7 @@ function drawAttractScene(t, dt = 0) {
     if (!rolls) continue;
     v.node.userData.spin = stepWheelSpin(v.node.userData.spin, trackSpeed(ATTRACT.track), v.node.userData.wheelR, dt);
     for (const roll of rolls) roll.rotation.z = v.node.userData.spin;
+    if (v.node.userData.trailer) swingTrailer(v.node.userData.trailer, trackSpeed(ATTRACT.track), 0, dt);   // #2318: yawRate 0 on the straight -- the trailer stays in line and only its trailer_wheel_* nodes spin
   }
   aimAttractCamera(t, lead);
 }
@@ -11200,7 +11202,7 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null, trailerWheel: ATTRACT.vehicles[0]?.node.userData.trailer?.wheels[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, #2318: the tour tanker's trailer-wheel angle, both read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;

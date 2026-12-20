@@ -41,6 +41,18 @@ test('freeAttractVehicles_TourOwnMaterials_LeaveTheEnvList', () => {
   assert.match(disposePostautoMesh[0], /tourOwn[\s\S]*?map\?\.dispose/);
 });
 
+// #2318 (A8): the tour tanker's drawbar trailer rides the player's trailer rig, so its trailer_wheel_* nodes roll too --
+// standing wheels would show from the side-on camera. yawRate 0 on the straight track: the trailer stays in line.
+test('buildTourCar_TrailerVehicle_RigsAndSwingsTheTourTrailer', () => {
+  const build = GAME.match(/function buildTourCar[\s\S]*?\nfunction /);
+  assert.ok(build, 'no buildTourCar function found');
+  assert.match(build[0], /g\.userData\.trailer = rigTrailer\(root, VEHICLES\[id\]\)/);
+  const draw = GAME.match(/function drawAttractScene[\s\S]*?\nfunction /);
+  assert.ok(draw, 'no drawAttractScene function found');
+  assert.match(draw[0], /swingTrailer\(v\.node\.userData\.trailer/);
+  assert.match(GAME, /trailerWheel: ATTRACT\.vehicles\[0\]\?\.node\.userData\.trailer/, 'the attract hook reads the tour trailer wheel, as locoWheel does for the loco');
+});
+
 // #2318: the tanker scene maps to the tanker model (wantTourModels then fetches assets/tanker.glb), and it keeps its
 // fixed livery -- no ATTRACT_PAINTS entry, so paintTourClone leaves the clone's own materials alone.
 test('attractCars_TankerScene_MapsToTheTankerModel_KeepsTheFixedLivery', () => {
