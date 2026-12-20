@@ -8,6 +8,7 @@ import { tubeTopUnder, tubeTopAt, footAtOf, wallColumns, clipFoot } from '../poc
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { buildingPlan } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { footprintSamples } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { drawnBuildings } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
 
 // A straight road tube along x, z 0, floor 100, half-width 5 (w = 10).
@@ -114,6 +115,37 @@ test('milchbuckTile_clipsFourBuildingsAtTubeTop', () => {
     assert.ok(plan, `${id}: no plan`);
     assert.ok(plan.foot >= tubeTop - 1e-9, `${id}: foot ${plan.foot} under the tube top ${tubeTop}`);
     assert.ok(plan.foot < plan.eaves, `${id}: foot ${plan.foot} not under the eaves ${plan.eaves}`);
+  }
+});
+
+test('milchbuckTile_planCarriesTheFootPerPoint', () => {
+  const { buildings } = drawnBuildings(milchbuckData.buildings);
+  const tubes = new Map();
+  for (const id of MILCHBUCK_BUILDINGS) {
+    const building = buildings.find((b) => b.id === id);
+    assert.ok(building, `${id} not drawn`);
+    const tubeTop = tubeTopUnder(building.ring, world.heightAt, world.tunnels);
+    const plan = buildingPlan(building, { ground: world.heightAt, tubeTop, tunnels: world.tunnels });
+    assert.ok(plan, `${id}: no plan`);
+    // #2108: plan.foot keeps its meaning -- the highest foot of the building, clipFoot of the unclipped plinth
+    assert.equal(plan.foot, clipFoot(plan.plinth, tubeTop), `${id}: plan.foot is no longer clipFoot(plan.plinth, tubeTop)`);
+    assert.ok(plan.walls.some((w) => w.overTube), `${id}: no wall runs over the tube`);
+    let inside = 0;
+    let outside = 0;
+    for (const [x, z] of footprintSamples(building.ring, 1)) {
+      const hit = world.tunnels.at(x, z);
+      const top = tubeTopAt(x, z, world.heightAt, world.tunnels, tubes);
+      if (hit && hit.tunnel.kind === 'road') {
+        inside++;
+        // over the tube corridor the foot stands on the tube's drawn top
+        assert.ok(plan.footAt(x, z) >= top - 1e-9, `${id}: foot ${plan.footAt(x, z)} at ${x},${z} under the tube top ${top}`);
+      } else {
+        outside++;
+        // beside it the foot is the plinth: no gap worth a name over the drawn ground (measured before: up to 4.78 m)
+        assert.ok(plan.footAt(x, z) - world.heightAt(x, z) <= 0.3, `${id}: foot ${plan.footAt(x, z)} floats ${(plan.footAt(x, z) - world.heightAt(x, z)).toFixed(2)} m over the ground at ${x},${z}`);
+      }
+    }
+    assert.ok(inside > 0 && outside > 0, `${id}: ${inside} samples in, ${outside} out -- need both sides of the corridor edge`);
   }
 });
 
