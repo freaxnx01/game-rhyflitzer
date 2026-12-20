@@ -33,9 +33,10 @@ async function nodeFetch(url) {
  * @param {function} [opts.heightsFor]  #2240 (A2): passed straight through to buildRoadSurfaces -- the pipeline
  *   bake's own second pass (bake_roads.mjs), rebuilding ROAD_SURF from the just-quantised ribbon heights so marks/
  *   discs are baked against what the browser will decode, not the live build's raw heights
+ * @param {object} [opts.fine]  #2200: passed straight through to prepareTerrainInputs -- the fine bake's get/record hooks
  * @returns {Promise<object>} `{ HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF }`
  */
-export async function loadHochrheinNode({ fitN, baked = false, roads = false, heightsFor = null } = {}) {
+export async function loadHochrheinNode({ fitN, baked = false, roads = false, heightsFor = null, fine = null } = {}) {
   const HDATA = await loadHochrheinData({
     search: '', href: 'http://localhost/', regions: REGIONS,
     idbGet: async () => null, parseMmh: (b) => decodeMmh2(new Uint8Array(b)), fetch: nodeFetch,
@@ -52,7 +53,7 @@ export async function loadHochrheinNode({ fitN, baked = false, roads = false, he
   const NO_PROFILE = !REAL;
   HIDE = makeHide({ L, REAL, REGION, meshH, found: false });   // found (localStorage) is never read by the patch code (terrainpatch.js reads only HIDE.cuts)
   const ROADS = L ? L.roads : [];
-  const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist });
+  const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist, fine });
   let BAKED = null;
   if (baked) {   // #2239: as game.js's own bake load -- a key mismatch is a stale bake, never silently rebuilt live
     const profile = fitN === 4 ? 'full' : 'light';

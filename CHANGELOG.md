@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 19:25` Auf **schwachen Geräten** lädt die Welt schneller: das **Gelände** unter Brücken und Unterführungen ist rund dreimal so schnell vorbereitet, die Welt bleibt dabei genau gleich.
+  - en: On **slow devices** the world loads faster: the **terrain** under bridges and underpasses is prepared about three times as fast, and the world stays exactly the same.
 - `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).
   - en: In the **debug panel** the „load“ line on weak devices also shows how many seconds after the menu the **far houses** were done („far +23.5“).
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.

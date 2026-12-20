@@ -32,7 +32,7 @@ import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, pac
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
 import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData
-import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
+import { bakeKey, decodeTerrainBake, fnv1a, fineBakeKey, decodeFineBake } from './terrainbake.js';   // #2215: the baked terrain patches; #2200: the fine cells
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
 import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
@@ -654,6 +654,7 @@ const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null)
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? fetch('./data/bake_hochrhein_light_fine.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
 const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
@@ -687,7 +688,18 @@ const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestI
 if (L) { ROADS = L.roads; BRIDGES = []; }
 const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
 const HIDE = makeHide({ L, REAL, REGION, meshH, found: (() => { try { return localStorage.getItem(HIDEOUT.key) === '1'; } catch (e) { return false; } })() });
-const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist });
+// #2200: the fine bake answers the fine cells prepareTerrainInputs would draw (exactly: the same floats), keyed on the terrain
+// bake's key for these hashes; any cell it lacks, or no/stale/undecodable file at all, is drawn live
+const FINE = await (async () => {
+  if (!FINE_FETCH || !L || !REAL || NO_PROFILE || !HDATA.worldHash || !HDATA.terrainHash) return null;
+  const buf = await FINE_FETCH; if (!buf) return null;
+  try { const fb = decodeFineBake(new Uint8Array(buf)), want = fineBakeKey(bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN: GFX.fitN }));
+    if (fb.header.key !== want) { console.warn(`fine cells: built live: key mismatch (bake ${fb.header.key}, expected ${want})`); return null; }
+    const stats = { baked: 0, live: 0 };
+    return { stats, get: (call, key) => { const p = fb.get(call, key); stats[p ? 'baked' : 'live']++; return p; } };
+  } catch (e) { console.warn(`fine cells: built live: decode failed (${e.message})`); return null; }
+})();
+const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist, fine: FINE });
 const { ROAD_CUTS, ROAD_DECKS, DUAL_PAIRS, roadsFrom,
   STONE_AXIS, DECK_TWINS, WALL_SLACK, PATCH_BLEED, cutDepth, WALLS, SLOPES, onBank, CUTS, GRADE_CUTS, switchUnder, ARMS, FIT_STATS, DUAL_DRAWN,
   profileWeight, gradedH, FINE_BANKS, uncutH, TWIN_MATCHED } = PREP;
@@ -717,6 +729,7 @@ const PATCHES = runTerrainPatches(PREP, BAKED);
 // them reachable for the rest of the session
 const BAKED_KEY = BAKED ? BAKED.header.key : null;
 BAKED = null;
+window.__mm.fineBake = FINE ? FINE.stats : null;   // #2200: { baked, live } fine cells, null when the fine bake was not used
 window.__mm.terrainPatches = () => {
   const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
   const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));

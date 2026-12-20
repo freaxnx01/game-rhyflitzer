@@ -137,3 +137,60 @@ export function decodeTerrainBake(u8) {
   }
   return { header, cut, fit };
 }
+
+// #2200: the fine bake (TFB1) -- the 1 m fine patches prepareTerrainInputs draws around the stone chain's banks and the TLM rail ends
+// (addFineCentres) before any cut exists. Those cells are read (terrainH) while the decks are seated, long before the terrain bake
+// replaces them, so they are stored exactly: float32 as computed, no cm rounding. Grouped by addFineCentres call, in its cell order.
+// The floats are stored byte-plane by byte-plane (all first bytes, then all second ...), which gzips to about two thirds.
+export const FINE_BAKE_VERSION = 1;   // bump by hand on any change to what addFineCentres/patchGround compute before the cuts
+const FINE_MAGIC = 'TFB1';
+
+/** The staleness key: the terrain bake's own key, chained (as roadBakeKey). */
+export function fineBakeKey(terrainKey) { return `${terrainKey}-f${FINE_BAKE_VERSION}`; }
+
+/**
+ * Encodes the fine cells as TFB1.
+ * @param {object} opts
+ * @param {string} opts.key  `fineBakeKey(...)`
+ * @param {string} opts.profile
+ * @param {number} opts.CUT_N
+ * @param {{key: string, p: Float32Array}[][]} opts.calls  per addFineCentres call, its cells in order
+ * @returns {Uint8Array}
+ */
+export function encodeFineBake({ key, profile, CUT_N, calls }) {
+  const n = (CUT_N + 1) ** 2, count = calls.reduce((s, c) => s + c.length, 0), all = new Float32Array(count * n);
+  let o = 0;
+  for (const call of calls) for (const { p } of call) { if (p.length !== n) throw new Error('terrainbake: fine cell length mismatch'); assertFinite(p); all.set(p, o); o += n; }
+  const raw = new Uint8Array(all.buffer), N = all.length, body = new Uint8Array(raw.length);
+  for (let k = 0; k < N; k++) for (let b = 0; b < 4; b++) body[b * N + k] = raw[k * 4 + b];
+  const header = { format: FINE_MAGIC, version: FINE_BAKE_VERSION, key, profile, CUT_N, calls: calls.map((c) => c.map((r) => r.key)) };
+  const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+  const out = new Uint8Array(8 + headerBytes.length + body.length);
+  out.set(new TextEncoder().encode(FINE_MAGIC), 0);
+  new DataView(out.buffer).setUint32(4, headerBytes.length, true);
+  out.set(headerBytes, 8); out.set(body, 8 + headerBytes.length);
+  return out;
+}
+
+/**
+ * Decodes a TFB1 buffer.
+ * @param {Uint8Array} u8
+ * @returns {{ header: object, get: function(number, string): (Float32Array|undefined) }}  get(call, key): a fresh copy of that
+ *   call's cell, undefined where the bake has none (the caller builds that one live)
+ */
+export function decodeFineBake(u8) {
+  if (u8.byteLength < 8) throw new Error('terrainbake: truncated header');
+  if (new TextDecoder().decode(u8.subarray(0, 4)) !== FINE_MAGIC) throw new Error('terrainbake: bad magic');
+  const headerLen = new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(4, true);
+  if (8 + headerLen > u8.byteLength) throw new Error('terrainbake: truncated header');
+  const header = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + headerLen)));
+  if (header.format !== FINE_MAGIC || header.version !== FINE_BAKE_VERSION) throw new Error('terrainbake: bad version');
+  const n = (header.CUT_N + 1) ** 2, count = header.calls.reduce((s, c) => s + c.length, 0), N = count * n;
+  if (8 + headerLen + N * 4 !== u8.byteLength) throw new Error('terrainbake: fine body length mismatch');
+  const body = u8.subarray(8 + headerLen), all = new Float32Array(N), raw = new Uint8Array(all.buffer);
+  for (let k = 0; k < N; k++) for (let b = 0; b < 4; b++) raw[k * 4 + b] = body[b * N + k];
+  const index = header.calls.map(() => new Map());
+  let o = 0;
+  header.calls.forEach((keys, c) => { for (const key of keys) { index[c].set(key, o); o += n; } });
+  return { header, get(call, key) { const at = index[call]?.get(key); return at === undefined ? undefined : all.slice(at, at + n); } };
+}

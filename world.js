@@ -201,6 +201,21 @@ export function pointAtCum(pts, cum, t) {
   return [ax + (bx - ax) * u, az + (bz - az) * u];
 }
 
+// #2200: pointAtCum for a caller stepping forward along pts: the segment search resumes where the last call ended (and restarts if t
+// goes back), so a walk costs one pass -- the same first segment whose end reaches t, so bit-identical to pointAtLength
+export function cumWalker(pts, cum) {
+  const n = pts.length; let seg = 0, last = -Infinity;
+  return (t) => {
+    if (t <= 0) return pts[0].slice();
+    if (!(cum[n - 1] >= t)) return pts[n - 1].slice();
+    if (t < last) seg = 0;
+    last = t;
+    while (!(cum[seg + 1] >= t)) seg++;
+    const [ax, az] = pts[seg], [bx, bz] = pts[seg + 1], L = Math.hypot(bx - ax, bz - az), u = L ? (t - cum[seg]) / L : 0;
+    return [ax + (bx - ax) * u, az + (bz - az) * u];
+  };
+}
+
 function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
   if (Math.abs(den) < 1e-9) return null;
@@ -732,8 +747,8 @@ export function snapSeamEdge(values, step) {
 export function fitMargin(n, cell = MESH_CELL) { return cell / n * Math.SQRT2 + 0.5; }
 export function fitRoad(r, h0, margin) {
   const pts = dropRepeats(r.pts), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const len = cum[cum.length - 1], h = (t) => roadProfileH(r, t); let maxGap = 0;
-  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = pointAtCum(pts, cum, s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
+  const len = cum[cum.length - 1], h = (t) => roadProfileH(r, t), at = cumWalker(pts, cum); let maxGap = 0;
+  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = at(s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
   const hw = r.w / 2; return { pts, hw, cum, h, len, outer: hw + margin + Math.min(FIT.bank * (maxGap + 0.5), FIT.maxBank) };
 }
 // one road's change at distance d from its axis, station t. The flat band (d <= hw + margin) is always exactly at the
@@ -812,7 +827,8 @@ export function dualPartners(roads) {
     if (A === B) continue;
     const reach = (A.r.w + B.r.w) / 2 + DUAL.fade;
     if (A.box[0] > B.box[2] + reach || B.box[0] > A.box[2] + reach || A.box[1] > B.box[3] + reach || B.box[1] > A.box[3] + reach) continue;
-    for (let s = 0; s <= A.len; s += 8) { const [x, z] = pointAtCum(A.r.pts, A.cum, s), n = partnerFoot(A.r, s, B.r, x, z, A.cum, B.cum); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
+    const at = cumWalker(A.r.pts, A.cum);
+    for (let s = 0; s <= A.len; s += 8) { const [x, z] = at(s), n = partnerFoot(A.r, s, B.r, x, z, A.cum, B.cum); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
   }
   return out;
 }

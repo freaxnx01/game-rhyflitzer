@@ -12,7 +12,9 @@ export function makeHide({ L, REAL, REGION, meshH, found }) {
   return L && REAL && REGION.id === 'hochrhein' ? { ...caveCuts(meshH), portal: portalS(meshH), found, walls: 0, lamps: 0, lidTris: 0, floorTris: 0, lidCells: new Set(), floor: null, ring: {}, rooms: null, lights: [] } : null;
 }
 
-export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist }) {
+// #2200: fine = { get(call, key), record(call, key, p) } (both optional): get answers a fine cell from the fine bake (terrainbake.js
+// decodeFineBake) instead of drawing it, record sees every fine cell as it is set (the pipeline's bake_terrain.mjs)
+export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist, fine = null }) {
   const HT = HW.terrain, HB = HW.bridges, HR = HW.roads;
   const TGRID = HT.grid, CUT_N = HT.CUT_N, CUT_CELLS = HT.cutCells, CUT_BASE = HT.cutBase, CUT_FLIPS = HT.cutFlips, FIT_N = HT.FIT_N, FIT_CELLS = HT.fitCells;
   const terrainH = HT.terrainH, meshH = HT.meshH, baseH = HT.baseH, unfittedH = HT.unfittedH;
@@ -272,11 +274,13 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // #1196: a centre is { x, z, inner, outer, ground } -- the stone chain's banks (48/72, r 16) and the TLM rail deck ends (16/28, r 4)
   const FINE_BANKS = [];
   const FINE_KEYS = new Set();
+  let FINE_CALL = 0;   // #2200: the fine bake groups its cells by addFineCentres call
   function addFineCentres(centres, r) {
-    const fresh = centres.map((c) => ({ ...c, ground: smoothedGround(baseH, [c.x - c.outer, c.z - c.outer, c.x + c.outer, c.z + c.outer], r) }));
+    const call = FINE_CALL++, fresh = centres.map((c) => ({ ...c, ground: smoothedGround(baseH, [c.x - c.outer, c.z - c.outer, c.x + c.outer, c.z + c.outer], r) }));
     FINE_BANKS.push(...fresh);
-    for (const [i, j] of fineCells(fresh, TGRID)) { const key = i + ',' + j; FINE_KEYS.add(key); CUT_BASE.delete(key); CUT_CELLS.set(key, cellHeights(i, j, TGRID, CUT_N, patchGround)); CUT_FLIPS.delete(key); }
+    for (const [i, j] of fineCells(fresh, TGRID)) { const key = i + ',' + j; FINE_KEYS.add(key); CUT_BASE.delete(key); CUT_CELLS.set(key, fineCell(call, i, j, key)); CUT_FLIPS.delete(key); }
   }
+  function fineCell(call, i, j, key) { const p = fine?.get?.(call, key) ?? cellHeights(i, j, TGRID, CUT_N, patchGround); fine?.record?.(call, key, p); return p; }
   // the centre that weighs most at (x, z) supplies the ground (the nearest, where a bank and a rail end overlap, would not match the weight)
   // #1234: in one pass with its weight (fineWeight's max over all centres); a centre `outer` or more away on an axis weighs 0 and is skipped
   let FINE_IDX = null;
