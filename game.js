@@ -2405,11 +2405,15 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   const groundVertex = (x, z) => { const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null; return wl === null ? { h, c: groundCol(h, x, z) } : { h: Math.min(h, wl - bedDepth(rd)), c: BED_COL }; };
   { const p = ground.attributes.position, uv = ground.attributes.uv, cArr = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const { h, c } = groundVertex(x, z); p.setY(i, h); uv.setXY(i, uv.getX(i) * GW / 20, uv.getY(i) * GD / 20); cArr[i * 3] = c.r; cArr[i * 3 + 1] = c.g; cArr[i * 3 + 2] = c.b; } ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); ground.computeVertexNormals(); }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const p = ground.attributes.position, idx = ground.index.array, keep = [];
+    const pa = ground.attributes.position.array, idx = ground.index.array, keep = [];
+    // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
+    const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
+    for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
     for (let k = 0; k < idx.length; k += 3) {
-      const cx = (p.getX(idx[k]) + p.getX(idx[k + 1]) + p.getX(idx[k + 2])) / 3, cz = (p.getZ(idx[k]) + p.getZ(idx[k + 1]) + p.getZ(idx[k + 2])) / 3;
-      const key = Math.floor((cx - TGRID.x0) / TGRID.dx) + ',' + Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (!CUT_CELLS.has(key) && !FIT_CELLS.has(key)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+      const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
+      const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
+      const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
+      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
     }
     ground.setIndex(keep);
   }
