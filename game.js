@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -773,7 +773,7 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function push(role, geo, owned = false) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index && !owned ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -952,8 +952,8 @@ function addSolid(o) { const e = o.hw + o.hd; gridAdd(OBB_GRID, o.x - e, o.z - e
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
 // distance to the nearest railway centre line (trees and fields keep off the track)
 let RAIL_GRID = null;   // built on first use (RAIL_PTS is defined further down)
-function railDist(x, z) { if (!RAIL_GRID) { RAIL_GRID = makeGrid(64); for (const pts of (L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS])) for (let i = 0; i < pts.length - 1; i++) gridAddSegment(RAIL_GRID, ...pts[i], ...pts[i + 1], 12, [pts[i], pts[i + 1]]); } let m = 1e9; for (const [a, b] of gridQuery(RAIL_GRID, x, z, 1)) m = Math.min(m, segDist(x, z, ...a, ...b)); return m; }
-function roadDist(x, z, reach = 32) { let m = 1e9; for (const { r, i } of gridQuery(ROAD_GRID, x, z, reach)) m = Math.min(m, segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) - r.w / 2); return m; }
+function railDist(x, z) { if (!RAIL_GRID) { RAIL_GRID = makeGrid(64); for (const pts of (L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS])) for (let i = 0; i < pts.length - 1; i++) gridAddSegment(RAIL_GRID, ...pts[i], ...pts[i + 1], 12, [pts[i], pts[i + 1]]); } let m = 1e9; for (const [a, b] of gridItems(RAIL_GRID, x, z, 1)) m = Math.min(m, segDist(x, z, a[0], a[1], b[0], b[1])); return m; }
+function roadDist(x, z, reach = 32) { let m = 1e9; for (const { r, i } of gridItems(ROAD_GRID, x, z, reach)) { const a = r.pts[i], b = r.pts[i + 1]; m = Math.min(m, segDist(x, z, a[0], a[1], b[0], b[1]) - r.w / 2); } return m; }
 const YARD = L ? yardFor(REGION.id) : null;   // #415: the Crash-Platz keeps trees, fields and houses out
 const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: the ostrich paddock, Hochrhein world only (as DEPOT_S)
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
@@ -987,7 +987,7 @@ const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).ge
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
 const flyer = () => FLYERS[PLANE.kind];   // #1946: the boarded aircraft's own config, stand, cameras, side view and pilot's eye
-function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
+function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridItems(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of CPS) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(FINISH.x - x, FINISH.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 // #1422: the Christmas tree with the Advent calendar. GIFT = the running gifts in seconds (never saved: a reload ends them); ADV = the tree's meshes and the dialog.
 let GIFT = { ...ZERO_GIFT };
@@ -1334,32 +1334,36 @@ function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
       [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
       [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
   }
-  const pos = [], nrm = [], uv = [], colr = [], idx = [];
-  const cols = wallColumns(L2, ca, cb).map((t, j, all) => {
-    const x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z);
-    const rows = wallRows(y0, y1, g, eave), ur = [], ridx = [];   // ur: the distinct rows; ridx: the row's index in ur
+  // #2200: written straight into typed arrays (at most 4 columns x 5 rows) and pushed without push()'s defensive clone --
+  // the geometry is this call's own; values, order and the Uint16 index are exactly the old JS-array build's
+  const ts = wallColumns(L2, ca, cb), nc = ts.length, cap = nc * 5, pos = new Float32Array(cap * 3), nrm = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), colr = new Float32Array(cap * 3);
+  const ridx = new Int32Array(nc * 5), cbase = new Int32Array(nc); let nv = 0;
+  for (let j = 0; j < nc; j++) {
+    const t = ts[j], x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z), corner = (j === 0 && ca) || (j === nc - 1 && cb);
+    const rows = wallRows(y0, y1, g, eave); let nu = 0, last = 0;   // nu: the distinct rows; ridx: the row's index among them
     for (let k = 0; k < rows.length; k++) {
-      if (k > 0 && rows[k] <= ur[ur.length - 1] + 1e-9) { ridx.push(ridx[ridx.length - 1]); continue; }
-      ridx.push(ur.length); ur.push(rows[k]);
-      const y = rows[k], s = wallShade(y, g, eave, (j === 0 && ca) || (j === all.length - 1 && cb));
-      pos.push(x, y, z); nrm.push(nx, 0, nz); uv.push(u0 + t / tile[0], v0 + (y - y0) / tile[1]); colr.push(c.r * s, c.g * s, c.b * s);
-      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (s === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, s); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, s); if (s < 1 && ((j === 0 && ca) || (j === all.length - 1 && cb))) AO_REC.corners++; }
-      if (s < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, s);
+      if (k > 0 && rows[k] <= last + 1e-9) { ridx[j * 5 + k] = ridx[j * 5 + k - 1]; continue; }
+      ridx[j * 5 + k] = nu++; last = rows[k];
+      const y = rows[k], sh = wallShade(y, g, eave, corner), v = nv++;
+      pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nrm[v * 3] = nx; nrm[v * 3 + 2] = nz; uv[v * 2] = u0 + t / tile[0]; uv[v * 2 + 1] = v0 + (y - y0) / tile[1]; colr[v * 3] = c.r * sh; colr[v * 3 + 1] = c.g * sh; colr[v * 3 + 2] = c.b * sh;
+      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (sh === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, sh); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, sh); if (sh < 1 && corner) AO_REC.corners++; }
+      if (sh < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, sh);
     }
-    return { ridx, base: pos.length / 3 - ur.length };
-  });
-  for (let j = 0; j < cols.length - 1; j++) for (let k = 0; k < 4; k++) {
-    const A = cols[j], B = cols[j + 1], a0 = A.base + A.ridx[k], a1 = A.base + A.ridx[k + 1], b0 = B.base + B.ridx[k], b1 = B.base + B.ridx[k + 1];
+    cbase[j] = nv - nu;
+  }
+  const idx = new Uint16Array((nc - 1) * 4 * 6); let ni = 0;
+  for (let j = 0; j < nc - 1; j++) for (let k = 0; k < 4; k++) {
+    const a0 = cbase[j] + ridx[j * 5 + k], a1 = cbase[j] + ridx[j * 5 + k + 1], b0 = cbase[j + 1] + ridx[(j + 1) * 5 + k], b1 = cbase[j + 1] + ridx[(j + 1) * 5 + k + 1];
     if (a0 === a1 && b0 === b1) continue;   // the band is empty on both columns
-    idx.push(a0, b0, b1, a0, b1, a1);   // where one column's band is empty the second triangle just degenerates
+    idx[ni++] = a0; idx[ni++] = b0; idx[ni++] = b1; idx[ni++] = a0; idx[ni++] = b1; idx[ni++] = a1;   // where one column's band is empty the second triangle just degenerates
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-  geo.setIndex(idx);
-  push(role, geo);
+  geo.setAttribute('position', new THREE.BufferAttribute(nv === cap ? pos : pos.slice(0, nv * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nv === cap ? nrm : nrm.slice(0, nv * 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(nv === cap ? uv : uv.slice(0, nv * 2), 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(nv === cap ? colr : colr.slice(0, nv * 3), 3));
+  geo.setIndex(new THREE.BufferAttribute(ni === idx.length ? idx : idx.slice(0, ni), 1));
+  push(role, geo, true);
   return geo;
 }
 // #1366: the contact strip -- a AO.stripW-wide band around a footprint, black with alpha AO.ground at the wall fading

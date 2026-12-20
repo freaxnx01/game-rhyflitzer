@@ -46,7 +46,11 @@ function edgeDist(x, z) {
 }
 
 // pad > 0: also true within pad m of the fence line; pad < 0: true only that far inside; pad 0: the plain even-odd test
+// #2200: a point more than pad (+1e-6) off the paddock's box is outside it and off its fence -- the trees ask ~20 000 times
+const PADDOCK_BOX = [Math.min(...PADDOCK.map((p) => p[0])), Math.min(...PADDOCK.map((p) => p[1])), Math.max(...PADDOCK.map((p) => p[0])), Math.max(...PADDOCK.map((p) => p[1]))];
 export function inPaddock(x, z, pad = 0) {
+  const m = Math.max(0, pad) + 1e-6;
+  if (x < PADDOCK_BOX[0] - m || x > PADDOCK_BOX[2] + m || z < PADDOCK_BOX[1] - m || z > PADDOCK_BOX[3] + m) return false;
   const inside = inPoly(PADDOCK, x, z);
   if (pad === 0) return inside;
   if (pad < 0) return inside && edgeDist(x, z) >= -pad;
