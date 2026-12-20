@@ -26,8 +26,6 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=Fals
     if not full_world:
         page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
-    if init_script:
-        page.add_init_script(init_script)
     page.goto(f"{server}/index.html{query}")
     return b, page, errors, logs
 
