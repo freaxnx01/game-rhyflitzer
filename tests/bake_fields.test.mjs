@@ -9,8 +9,9 @@ import { checkFields } from '../pipeline/bake_fields.mjs';
 import { encodeFieldBake } from '../fieldbake.js';
 
 const terrainKey = 'aaaa-bbbb-n2-v1';
-function baked(value, key = terrainKey) {
-  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1]) }];
+const COARSE = [[0, 1, 2]];
+function baked(value, key = terrainKey, coarse = COARSE) {
+  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1, value + 0.2]), coarse }];
   return { terrainKey: key, encoded: encodeFieldBake({ terrainKey: key, profile: 'light', records }) };
 }
 
@@ -44,4 +45,10 @@ test('checkFields: true when a value differs by less than 0.01 m', () => {
   const path = join(dir, 'fields.bin');
   writeFileSync(path, baked(10).encoded);
   assert.equal(checkFields(baked(10.005), path), true);
+});
+
+test('checkFields: false when the baked coarse triangles drift (#2285: a stale bake must not ship silently)', () => {
+  const path = join(dir, 'fields.bin');
+  writeFileSync(path, baked(10).encoded);
+  assert.equal(checkFields(baked(10, terrainKey, [[0, 2, 1]]), path), false);   // same count, different order
 });

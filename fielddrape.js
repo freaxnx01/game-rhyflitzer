@@ -14,14 +14,20 @@ import { subdivideTris, cutRect, refineDraped, meshLift } from './world.js';
 // spec -- 0.25/6 costs 1.03 M triangles for nothing at the Staffelweg, 0.2/4 runs the page out of memory.
 export const FIELD_LIFT = 0.02, FIELD_EDGE = 48, FIELD_TOL = 0.3, FIELD_MIN_EDGE = 8, FIELD_STEP = 4;
 
-// #2212: the cheap 2D part -- triangulate, split long edges, cut the depot's slab out. Same on the live and baked
-// path, so the bake can store only the lift (A1) and the browser can recompute this in place of fetching it.
-export function fieldTopology(f, { triangulate, depotRect }) {
-  const coarse = triangulate(f.ring, f.holes || []); if (!coarse.length) return null;
+// #2285 (A1): the cheap deterministic part after earcut -- split long edges, cut the depot's slab out -- from the
+// coarse earcut triangles (index triples into [ring, ...holes].flat()). The browser runs it on the baked coarse
+// triangles, the live path on triangulate's output: same code, so bit-identical pts/tris and the baked y lines up.
+export function topologyFrom(f, coarse, { depotRect }) {
+  if (!coarse.length) return null;
   let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
   if (depotRect) ({ pts, tris } = cutRect(pts, tris, depotRect));   // #1409: keep off the depot's slab
   if (!tris.length) return null;
   return { pts, tris };
+}
+
+// #2212: the 2D part -- triangulate (earcut, the expensive step), then topologyFrom. Same on the live and baked path.
+export function fieldTopology(f, opts) {
+  return topologyFrom(f, opts.triangulate(f.ring, f.holes || []), opts);
 }
 
 // #2212: the live-only cost the bake skips -- each point's final world y (terrain height + FIELD_LIFT + meshLift's rise)
@@ -53,8 +59,10 @@ export function drapeField(f, opts) {
 
 // #2212: like drapeField, but takes the baked lift `y` (one float per topology point, in topology order) instead of
 // computing it live -- `live` tells the caller whether it actually used `y` (A4: a point-count mismatch drapes live)
-export function drapeFieldBaked(f, y, opts) {
-  const topo = fieldTopology(f, opts);
+// #2285 (A1): optional baked `coarse` earcut triangles ([[a, b, c]...], FPB3) replace the triangulate call; the rest of
+// fieldTopology is recomputed from them. Stale coarse data that no longer matches y's point count falls back to live.
+export function drapeFieldBaked(f, y, opts, coarse = null) {
+  const topo = coarse ? topologyFrom(f, coarse, opts) : fieldTopology(f, opts);
   if (!topo) return { d: null, live: false };
   const { pts, tris } = topo;
   if (!y || y.length !== pts.length) return { d: drapeField(f, opts), live: true };
