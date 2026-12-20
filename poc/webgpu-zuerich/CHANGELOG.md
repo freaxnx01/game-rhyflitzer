@@ -26,6 +26,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
+  - en: The city's pedestrian crossings now have **zebra stripes**: white bars across the carriageway, on the same ground as the street — in a cutting too — but not on bridges or in tunnels.
 - `2026-12-21 00:06` Oben rechts öffnet ein **Button** — oder die Taste <kbd>G</kbd> — **Google Street View** an der Position und in der Blickrichtung des Autos (beim Fliegen die der Kamera), in einem eigenen Tab, den jeder weitere Druck aktualisiert: um die gerenderte Szene mit der echten Strasse zu vergleichen.
   - en: Top right a **button** — or the key <kbd>G</kbd> — opens **Google Street View** at the car's position and heading (the camera's while flying), in one tab that every further press updates: to compare the rendered scene with the real street.
 - `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
