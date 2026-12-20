@@ -1,0 +1,34 @@
+# Re-runs the pipeline's AI review on an existing pipeline PR (agent-workflow #844, v2.12.0),
+# e.g. when the implement run failed after it opened the PR. The PR must be a draft:
+#   gh pr ready N --undo && gh workflow run agent-review.yml -f pr-number=N
+# Lane inputs, runner and allowlist mirror agent.yml.
+name: Agent review
+on:
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Pipeline PR to review again (its current head)
+        required: true
+        type: number
+
+# The union of agent-review.yml's job permissions; less fails the run at startup_failure.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    uses: freaxnx01/agent-workflow/.github/workflows/agent-review.yml@v2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      PIPELINE_APP_ID: ${{ secrets.PIPELINE_APP_ID }}
+      PIPELINE_APP_PRIVATE_KEY: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
+    with:
+      pr-number: ${{ inputs.pr-number }}
+      runner-labels: '["ubuntu-latest"]'
+      pipeline-ref: v2
+      review-model: claude-sonnet-5
+      ai-review-ai-merge: true
+      ai-review-human-merge: true
+      pipeline-author-allowlist: freaxnx01-pipeline[bot]
