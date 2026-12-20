@@ -109,6 +109,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-20 02:32` Die **Strassen** laden schneller: ihre Randhöhen kommen jetzt **vorgebacken** aus der Pipeline statt beim Start im Browser berechnet zu werden, besonders auf schwachen Tablets spürbar. Die Strasse sieht exakt gleich aus.
+  - en: **Roads** load faster: their edge heights now come **pre-baked** from the pipeline instead of being computed in the browser at start, especially on weaker tablets. The road looks exactly the same.
+
 - `2026-12-19 19:42` Die **Übergänge** zwischen den Szenen im **Intro** werden **weich**: statt eines Schnitts auf Schwarz blendet der Bildschirm jetzt aus und wieder ein.
   - en: The **transitions** between scenes in the **Intro** are now **soft**: instead of a cut to black, the screen now fades out and back in.
 

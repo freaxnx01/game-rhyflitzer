@@ -57,9 +57,9 @@
 
 **Files:** Modify `game.js` (~2484–2540: the roads stage, `roadBake()` hook). Test: `tests/test_bake_roads.py`.
 
-- [ ] **Step 1: failing browser test** in `tests/test_bake_roads.py`: `roadBake()` reports `ribbons: { n, live }` with `live == 0` on a normal load and `source == 'live'` with `?nobake=1`; the road roles' `geometryDigest` entries (`window.__mm.geometryDigest`) are **equal** between baked and `?nobake=1` (bit-identical drawn geometry), for `gfx=light` (and `full` if baked).
-- [ ] **Step 2:** pass `heightsFor` from the decoded bake (only when the header key and profile match, as for marks); a record whose `n` differs from `frame.pts.length` → `null` (live) and counted in `ribbons.live`.
-- [ ] **Step 3:** run `tests/test_bake_roads.py`, `tests/test_world_fingerprint.py` (must pass unchanged), `tests/test_dual_carriageway.py`, `tests/test_junction_taper.py`, `tests/test_suedspange.py`. Commit + push.
+- [x] **Step 1: failing browser test** in `tests/test_bake_roads.py`: `roadBake()` reports `ribbons: { n, live }` with `live == 0` on a normal load and `source == 'live'` with `?nobake=1`; the road roles' `geometryDigest` entries (`window.__mm.geometryDigest`) are **equal** between baked and `?nobake=1` (bit-identical drawn geometry), for `gfx=light` (and `full` if baked).
+- [x] **Step 2:** pass `heightsFor` from the decoded bake (only when the header key and profile match, as for marks); a record whose `n` differs from `frame.pts.length` → `null` (live) and counted in `ribbons.live`.
+- [x] **Step 3:** run `tests/test_bake_roads.py`, `tests/test_world_fingerprint.py` (must pass unchanged), `tests/test_dual_carriageway.py`, `tests/test_junction_taper.py`, `tests/test_suedspange.py`. Commit + push.
 
 ### Task 4: measure and report
 
