@@ -2431,7 +2431,7 @@ function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT &&
 // RNG draws (skipped by count) and pushes its solid, so trees, props and every later draw see the single pass's world;
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
-const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0 };
+const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null };
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
@@ -3313,9 +3313,9 @@ function finishStage2() {
   const before = new Set(MESH_SETS.flatMap(([, , set2]) => Object.values(set2)));
   takeStage2();
   for (const [, , set2] of MESH_SETS) for (const role in set2) if (!before.has(set2[role])) styleRoleMesh(set2[role], STYLES[styleKey]);
-  STAGE2.pending = false; STAGE2.houses = [];
+  STAGE2.pending = false; STAGE2.houses = []; STAGE2.doneMs = Math.round(performance.now());   // the debug panel's load line shows it after the menu
   paintMapShade(); MAPBASE.ver++; renderModeButtons();
-  console.info(`Building the world: stage 2 built the far houses in ${Math.round(STAGE2.ms)} ms of slices, done after ${Math.round(performance.now())} ms.`);
+  console.info(`Building the world: stage 2 built the far houses in ${Math.round(STAGE2.ms)} ms of slices, done after ${STAGE2.doneMs} ms.`);
 }
 const stage1Twin = (m) => { for (const [, set, set2] of MESH_SETS) if (set2[m.userData.role] === m) return set[m.userData.role] || null; return null; };
 const sceneMeshes = () => { const shown = MESH_SETS.filter(([, , , parent]) => parent === scene || parent.visible); return [...shown.flatMap(([, set]) => Object.values(set)), ...shown.flatMap(([, , set2]) => Object.values(set2))]; };   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band; #2338: and each shown layer's stage-2 meshes   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band
@@ -10408,7 +10408,7 @@ debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
-debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
+debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
 const BUILD_AT = { modified: null };   // version.js's Last-Modified: the deploy time of the running build (force-cache: the copy this page loaded, not a newer deploy)
 fetch('./version.js', { method: 'HEAD', cache: 'force-cache' }).then((r) => { BUILD_AT.modified = r.headers.get('last-modified'); }).catch(() => {});   // #2146: the active graphics profile and why
 window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });

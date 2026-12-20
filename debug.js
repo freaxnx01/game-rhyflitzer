@@ -96,12 +96,14 @@ export function gfxLine(profile, reason, deviceMemory, pixelRatio) {
 }
 
 // the world's load time since the page was opened (null while it still loads), so a tablet run needs no stopwatch; the four
-// slowest stages (ms by name) follow, so a weak device shows where its time went
+// slowest stages (ms by name) follow, so a weak device shows where its time went. farMs (#2200 B3): when the far houses
+// built after the menu were done (null while they still build, undefined when there is no such stage), shown after the menu
 const secs = ms => (ms / 1000).toFixed(1);
-export function loadLine(ms, stages = {}) {
+export function loadLine(ms, stages = {}, farMs) {
   if (ms == null) return 'load –';
   const slowest = Object.entries(stages).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  return [`load ${secs(ms)} s`, ...slowest.map(([name, t]) => `${name} ${secs(t)}`)].join(' · ');
+  const far = farMs === undefined ? [] : [`far ${farMs === null ? '…' : `+${secs(farMs - ms)}`}`];
+  return [`load ${secs(ms)} s`, ...far, ...slowest.map(([name, t]) => `${name} ${secs(t)}`)].join(' · ');
 }
 
 // which deploy is running: the version and the deploy time (version.js's Last-Modified, which Pages sets on every deploy)
