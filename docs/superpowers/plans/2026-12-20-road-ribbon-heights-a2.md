@@ -49,9 +49,9 @@
 
 **Interfaces (produces):** decoded bake gains `ribbons: Map<roadIndex, { n, hl: Float32Array, hr: Float32Array }>` (`roadIndex` = index in `L.roads` as `buildRoadSurfaces` iterates it; `n` = sample count).
 
-- [ ] **Step 1: failing tests:** round-trip of a ribbon record (heights equal as float32, `n` exact); an RPB1 buffer is rejected with the same error path as a bad magic; bake test: for every light road, baked `hl/hr` equal `Math.fround` of the live `ribbonHeights` output.
-- [ ] **Step 2:** implement; in `bake_roads.mjs` compute heights live, then **rebuild the road stage with `heightsFor` reading the just-encoded-and-decoded heights** and compute marks/discs from that `ROAD_SURF` (so marks see the browser's surfaces). `--check` compares heights within 0.01 m plus the existing checks.
-- [ ] **Step 3:** `node pipeline/bake_roads.mjs` regenerates; `--check` exits 0; print raw/gzip sizes and the light total (terrain + fields + roads).
+- [x] **Step 1: failing tests:** round-trip of a ribbon record (heights equal as float32, `n` exact); an RPB1 buffer is rejected with the same error path as a bad magic; bake test: for every light road, baked `hl/hr` equal `Math.fround` of the live `ribbonHeights` output.
+- [x] **Step 2:** implement; in `bake_roads.mjs` compute heights live, then **rebuild the road stage with `heightsFor` reading the just-encoded-and-decoded heights** and compute marks/discs from that `ROAD_SURF` (so marks see the browser's surfaces). `--check` compares heights within 0.01 m plus the existing checks.
+- [x] **Step 3:** `node pipeline/bake_roads.mjs` regenerates; `--check` exits 0; print raw/gzip sizes and the light total (terrain + fields + roads).
 
 ### Task 3: the browser uses the baked heights
 
