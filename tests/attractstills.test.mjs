@@ -1,7 +1,7 @@
 // #2071: the stills that run behind the load box while the Hochrhein world is built. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from '../attractstills.js';
+import { ATTRACT_STILLS, STILL_SECONDS, STILL_FADE, STILL_GRACE, stillsShown, stillAdvance } from '../attractstills.js';
 
 test('ATTRACT_STILLS_SixPicturesOfTheSpec_WebpSourcesAndAKenBurnsMove', () => {
   assert.equal(ATTRACT_STILLS.length, 6);
@@ -41,19 +41,37 @@ test('stillsShown_LightProfile_FalseSoWeakDevicesBuildWithoutStillsOrTour', () =
   assert.equal(stillsShown('hochrhein', 'full'), true);
 });
 
-test('stillAt_Start_FirstStillFullyOpaque', () => {
-  assert.deepEqual(stillAt(0, 6), { index: 0, next: 1, fade: 0 });
+test('stillAdvance_HeldShorterThanASlot_False', () => {
+  assert.equal(stillAdvance({ changedAt: 0, outgoingDone: true }, 3.9), false);
 });
 
-test('stillAt_HalfwayThroughTheCrossfade_FadeIsAHalf', () => {
-  assert.equal(stillAt(3.5, 6).fade, 0.5);
-  assert.equal(stillAt(2.9, 6).fade, 0);                   // the crossfade is the last second only
-  assert.equal(stillAt(STILL_SECONDS - 0.001, 6).fade > 0.99, true);
+test('stillAdvance_SlotOverAndFadeDone_True', () => {
+  assert.equal(stillAdvance({ changedAt: 0, outgoingDone: true }, 4.0), true);
 });
 
-test('stillAt_PastTheLastStill_WrapsToTheFirst', () => {
-  assert.equal(stillAt(24, 6).index, 0);
-  assert.deepEqual(stillAt(4, 6), { index: 1, next: 2, fade: 0 });
-  assert.deepEqual(stillAt(20, 6), { index: 5, next: 0, fade: 0 });   // the last still fades back into the first
-  assert.equal(stillAt(1000, 6).index < 6, true);
+test('stillAdvance_SlotOverButFadeNotSeen_FalseUntilTheGrace', () => {
+  const state = { changedAt: 0, outgoingDone: false };
+  assert.equal(stillAdvance(state, 4.5), false);
+  assert.equal(stillAdvance(state, 6.9), false);
+  assert.equal(stillAdvance(state, STILL_SECONDS + STILL_FADE + STILL_GRACE), true);
+});
+
+test('stillAdvance_AfterA22SecondBlock_OneStepOnly', () => {
+  const ticks = [];
+  for (let t = 0; t <= 2; t += 0.1) ticks.push(t);          // ticks run normally before the block
+  for (let t = 24; t <= 30; t += 0.1) ticks.push(t);        // the main thread is blocked from ~2 s to 24 s (22 s), then ticks resume
+  let state = { changedAt: 0, outgoingDone: true };
+  let step = 0;
+  const seen = [0];
+  let resumed = false;
+  for (const now of ticks) {
+    if (!resumed && now >= 24) { state.outgoingDone = true; resumed = true; }   // the delayed transitionend fires on the first tick after the block
+    if (stillAdvance(state, now)) {
+      step++;
+      seen.push(step);
+      state = { changedAt: now, outgoingDone: step === 1 };
+    }
+  }
+  assert.deepEqual(seen, [0, 1, 2]);
+  for (const s of seen) assert.equal(s % 6, s, 'never skipped, so step never exceeds the picture count here');
 });

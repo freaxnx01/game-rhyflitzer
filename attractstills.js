@@ -1,10 +1,11 @@
 // attractstills.js (#2071): the pictures that run behind the load box while the Hochrhein world is built -- which
-// pictures, where each one pans to, and which of them is on screen at a given moment.
+// pictures, where each one pans to, and when the next one is due.
 // Pure: no DOM (node --test imports it); game.js swaps the <img> sources and the classes.
 // The pictures are real screenshots from the game, taken on the GPU browser; re-take them by hand after big graphics changes.
 
 export const STILL_SECONDS = 4;     // how long one still is on screen, crossfade included
 export const STILL_FADE = 1;        // the crossfade into the next one, at the end of those seconds
+export const STILL_GRACE = 2;       // #2306: extra time to wait for a slow transitionend before moving on without it
 
 // from -> to is the Ken Burns move: x/y in per cent of the picture, scale as a factor. Each picture drifts its own way,
 // so the sequence never looks like one long zoom.
@@ -22,12 +23,12 @@ export const ATTRACT_STILLS = [
 // tour ran there at 8 fps (#2200).
 export const stillsShown = (regionId, profile) => regionId === 'hochrhein' && profile !== 'light';
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-
-// the slideshow at second t: which picture is on screen, which one comes next and how far the crossfade between them is
-export function stillAt(t, count, seconds = STILL_SECONDS) {
-  const cycle = count * seconds;
-  const inCycle = ((t % cycle) + cycle) % cycle;
-  const index = Math.floor(inCycle / seconds);
-  return { index, next: (index + 1) % count, fade: clamp01((inCycle - index * seconds - (seconds - STILL_FADE)) / STILL_FADE) };
+// #2306: whether the current still's slot is over and it is time to step to the next one. A step is due once it has
+// been held for `seconds`; it still waits for the outgoing picture's crossfade to be seen (outgoingDone) unless that
+// takes longer than the grace period -- a block that froze the main thread past the fade's own duration already made
+// the fade invisible, so there is nothing left to wait for.
+export function stillAdvance({ changedAt, outgoingDone }, now, seconds = STILL_SECONDS) {
+  const held = now - changedAt;
+  if (held < seconds) return false;
+  return outgoingDone || held >= seconds + STILL_FADE + STILL_GRACE;
 }
