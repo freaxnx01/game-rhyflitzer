@@ -118,7 +118,7 @@ import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
-import { ATTRACT_STILLS, STILL_SECONDS, stillsShown, stillAt } from './attractstills.js';   // #2071: the game stills while the world is built
+import { ATTRACT_STILLS, stillsShown, stillAdvance } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
@@ -577,10 +577,11 @@ function parseMMH(buf) {
 /* #2071: the stills behind the load box. The world is built synchronously from here on and the canvas stays blank
    until endLoading(), so these screenshots of the game are what the player watches meanwhile. They are started
    before the world file is fetched and never awaited, so they cost the download nothing; the crossfade and the Ken
-   Burns pan are CSS, so they keep running on the compositor while the build blocks the main thread, and the timer
-   below only swaps sources -- it reads an absolute elapsed time, so a long blocking stage never desynchronises it.
+   Burns pan are CSS, so they keep running on the compositor while the build blocks the main thread. The timer below
+   reads the step state (stillAdvance, #2306) and waits for the fade to have been seen, so a long blocking stage
+   steps at most once per tick instead of jumping the index by however many slots it covered.
    Hochrhein pictures, so only the Hochrhein world shows them (never a generated world on ?world=). */
-const STILLS = { timer: null, t0: 0, shown: -1 };
+const STILLS = { timer: null, step: -1, changedAt: 0, outgoingDone: true, layers: [], onEnd: [null, null] };
 function startAttractStills() {
   if (!stillsShown(REGION.id, GFX.profile) || WORLD_ID) return;
   const box = document.getElementById('attractstills'), layers = [...box.querySelectorAll('img')];
@@ -588,33 +589,52 @@ function startAttractStills() {
   for (const [i, img] of layers.entries()) img.src = ATTRACT_STILLS[i % ATTRACT_STILLS.length].src;
   box.classList.add('on');
   document.getElementById('overlay').classList.add('touring');   // the menu's tour layout (text slot on demand, lighter bar, credits folded; index.html) from the first frame on: switching it later moved the buttons under the player's pointer
-  STILLS.t0 = performance.now();
-  STILLS.timer = setInterval(() => drawAttractStills(layers), 100);
-  drawAttractStills(layers);
+  STILLS.layers = layers;
+  STILLS.timer = setInterval(drawAttractStills, 100);
+  drawAttractStills();
 }
-// one slideshow frame: the picture on screen gets the front layer, the next one waits on the back layer, and the
-// crossfade is the front layer's own opacity transition
-function drawAttractStills(layers) {
-  const { index, next } = stillAt((performance.now() - STILLS.t0) / 1000, ATTRACT_STILLS.length, STILL_SECONDS);
-  if (index === STILLS.shown) return;
-  STILLS.shown = index;
-  const front = layers[index % 2], back = layers[(index + 1) % 2];
-  showStill(front, ATTRACT_STILLS[index]);
-  retireStill(back, ATTRACT_STILLS[next]);
+// one slideshow tick: steps at most once, and only once the current still's slot is over (stillAdvance) -- never
+// skips, so a block that covered several slots just means the current picture was on screen longer than usual
+function drawAttractStills() {
+  const now = performance.now() / 1000;
+  if (STILLS.step >= 0 && !stillAdvance(STILLS, now)) return;
+  advanceStill(now);
+}
+// the picture on screen gets the front layer, the next one waits on the back layer, and the crossfade is the front
+// layer's own opacity transition
+function advanceStill(now) {
+  STILLS.step++;
+  STILLS.changedAt = now;
+  const count = ATTRACT_STILLS.length;
+  const front = STILLS.layers[STILLS.step % 2], back = STILLS.layers[(STILLS.step + 1) % 2];
+  showStill(front, ATTRACT_STILLS[STILLS.step % count]);
+  retireStill(back, ATTRACT_STILLS[(STILLS.step + 1) % count], STILLS.step);
+  STILLS.outgoingDone = STILLS.step === 0;   // nothing leaves the back layer on the very first step
 }
 // the outgoing layer fades out first with its picture and pan intact; only then it is cleared and handed the next
-// picture -- swapping the source or dropping the pan mid-fade showed as a jump on the picture that was leaving
-function retireStill(img, next) {
-  const settle = () => { if (!STILLS.timer) return; img.classList.remove('ken'); img.src = next.src; };   // a finished build has cleared the layers already
-  if (!img.classList.contains('shown')) { settle(); return; }
+// picture -- swapping the source or dropping the pan mid-fade showed as a jump on the picture that was leaving.
+// The handler is tied to the step that registered it, so a stale one from a layer that has since been reused for
+// the next picture (because the main thread was blocked past its own transitionend, #2306) can no longer fire on it.
+function retireStill(img, next, step) {
+  const i = STILLS.layers.indexOf(img);
+  img.removeEventListener('transitionend', STILLS.onEnd[i]);
+  STILLS.onEnd[i] = null;
+  if (!img.classList.contains('shown')) { img.src = next.src; return; }   // nothing was shown on this layer yet
   img.classList.remove('shown');
+  const settle = (e) => {
+    if (e.target !== img || e.propertyName !== 'opacity' || !STILLS.timer || step !== STILLS.step) return;
+    img.classList.remove('ken'); img.src = next.src; STILLS.outgoingDone = true;
+  };
+  STILLS.onEnd[i] = settle;
   img.addEventListener('transitionend', settle, { once: true });
 }
 function showStill(img, still) {
+  img.classList.remove('shown', 'ken');
+  img.style.transition = 'none'; void img.offsetWidth; img.style.transition = '';   // a stale computed opacity can no longer make the incoming picture pop in instead of fading
   for (const [key, value] of [['fx', still.from.x], ['fy', still.from.y], ['tx', still.to.x], ['ty', still.to.y]]) img.style.setProperty(`--${key}`, `${value}%`);
   img.style.setProperty('--fs', String(still.from.scale)); img.style.setProperty('--ts', String(still.to.scale));
   img.src = still.src;
-  img.classList.remove('ken'); void img.offsetWidth;   // restart the pan for this picture: a removed animation only replays after a reflow
+  void img.offsetWidth;   // restart the pan for this picture: a removed animation only replays after a reflow
   img.classList.add('shown', 'ken');
 }
 function stopAttractStills() {
@@ -622,7 +642,7 @@ function stopAttractStills() {
   clearInterval(STILLS.timer); STILLS.timer = null;
   console.info('The world is built: the game stills fade out.');
   const box = document.getElementById('attractstills');
-  for (const img of box.querySelectorAll('img')) img.classList.remove('shown');
+  for (const [i, img] of [...box.querySelectorAll('img')].entries()) { img.removeEventListener('transitionend', STILLS.onEnd[i]); img.classList.remove('shown'); }
   setTimeout(() => { box.classList.remove('on'); for (const img of box.querySelectorAll('img')) img.removeAttribute('src'); }, 1000);   // after the crossfade out, so the pictures are not decoded any more
 }
 startAttractStills();
