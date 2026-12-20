@@ -563,6 +563,56 @@
      "look": 1.8
     }
    }
+  },
+  "harvester-field": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 880.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0
+     },
+     {
+      "x": 870.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.0
+     },
+     {
+      "x": 857.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.5
+     },
+     {
+      "x": 844.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.5
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": -17,
+     "up": 4.5,
+     "side": 9,
+     "look": 2
+    }
+   }
   }
  }
 }
