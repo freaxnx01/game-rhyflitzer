@@ -1,19 +1,51 @@
 // Pure helpers for the OSM world (no three.js, no DOM): spatial grid, water distance field,
 // water levels, polyline tools, world file -> layout. Unit-tested with `node --test tests/`.
 
-export function makeGrid(cell = 32) { return { cell, m: new Map() }; }
+// #2200: each cell is kept twice -- `m` under the "i,j" string key (read directly by the PoCs and tests) and `n` under a
+// numeric key, with the min corner (i0, j0) of the cell rectangle each item was added over. The queries read `n`: no
+// string building per cell, and the repeats drop without hashing -- an item spans a rectangle of cells, so the first cell
+// of the query (i-major, then j) that holds it is (max(qi0, i0), max(qj0, j0)), and it is listed there only. gridQuery
+// answers the old Set, same items in the same order (an item added over two rectangles is listed at the first cell of
+// either -- where the old Set first met it -- and the Set drops the second). gridItems answers that list as a plain
+// array without the Set, for the hot loops that take a min or an any over it: such an item may come twice there.
+// `m` is built on first read (and rebuilt after a new cell), so a grid only the queries read never builds its strings
+export function makeGrid(cell = 32) {
+  return { cell, n: new Map(), sm: null, get m() { if (!this.sm) { this.sm = new Map(); for (const e of this.n.values()) this.sm.set(gk(e.i, e.j), e.a); } return this.sm; } };
+}
 const gk = (i, j) => i + ',' + j;
+const nk = (i, j) => (i > -16384 && i < 16384 && j > -32768 && j < 32768 ? i * 65536 + j : gk(i, j));
 export function gridAdd(g, x0, z0, x1, z1, item) {
-  const c = g.cell;
-  for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) {
-    const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item);
+  const c = g.cell, i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    if (!g.n) { const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item); continue; }   // a grid built without makeGrid
+    const k = nk(i, j); let e = g.n.get(k);
+    if (!e) { e = { a: [], ij: [], i, j }; g.n.set(k, e); g.sm = null; }
+    e.a.push(item); e.ij.push(i0, j0);
   }
 }
 export function gridAddSegment(g, ax, az, bx, bz, pad, item) { gridAdd(g, Math.min(ax, bx) - pad, Math.min(az, bz) - pad, Math.max(ax, bx) + pad, Math.max(az, bz) + pad, item); }
-export function gridQuery(g, x, z, r) {
+function gridQueryLegacy(g, x, z, r) {   // a grid built without makeGrid: the string-keyed cells only
   const c = g.cell, out = new Set();
-  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
-    const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it);
+  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it); }
+  return out;
+}
+export function gridQuery(g, x, z, r) {
+  if (!g.n) return gridQueryLegacy(g, x, z, r);
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = new Set();
+  for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.add(a[k]); }
+  }
+  return out;
+}
+export function gridItems(g, x, z, r) {
+  if (!g.n) return [...gridQueryLegacy(g, x, z, r)];
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = [];
+  for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.push(a[k]); }
   }
   return out;
 }
@@ -41,7 +73,7 @@ export function terrainGrid(sdf) {
   return { GW: nx * MESH_CELL, GD: nz * MESH_CELL, nx, nz, x0: sdf.x0, z0: sdf.z0, dx: MESH_CELL, dz: MESH_CELL, h: null };
 }
 
-function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const pi = r[i], pj = r[j], zi = pi[1], zj = pj[1]; if ((zi > z) !== (zj > z)) { const xi = pi[0]; if (x < (pj[0] - xi) * (z - zi) / (zj - zi) + xi) c = !c; } } return c; }
 export function waterIndex(water) {
   const items = water.map(w => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of w.rings[0]) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { w, bb: [a, b, c, d] }; });
   // #2200: the items whose box reaches each WATER_CELL cell, in list order -- a query tests only its cell's list, so the
@@ -66,13 +98,20 @@ function ringDist(r, x, z) {
 }
 export function parkingIndex(lots) {
   const items = lots.map(l => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of l.ring) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { rings: [l.ring, ...(l.holes || [])], bb: [a, b, c, d] }; });
+  // #2200: a grid of the lots' boxes padded by PAD, so a query with r <= PAD reads the lots of its own cell only (the
+  // trees ask ~20 000 times); a larger r scans them all. Any lot rejecting the spot rejects it, so the order is free.
+  const PAD = 16, grid = makeGrid(64);
+  for (const it of items) gridAdd(grid, it.bb[0] - PAD, it.bb[1] - PAD, it.bb[2] + PAD, it.bb[3] + PAD, it);
+  const blocks = (it, x, z, r) => {
+    const { rings, bb } = it;
+    if (x < bb[0] - r || x > bb[2] + r || z < bb[1] - r || z > bb[3] + r) return false;
+    if (inRing(rings[0], x, z)) { let hole = false; for (let h = 1; h < rings.length; h++) if (inRing(rings[h], x, z)) { hole = true; break; } if (!hole) return true; }
+    for (const ring of rings) if (ringDist(ring, x, z) < r) return true;
+    return false;
+  };
   return {
     clear(x, z, r = 0) {
-      for (const { rings, bb } of items) {
-        if (x < bb[0] - r || x > bb[2] + r || z < bb[1] - r || z > bb[3] + r) continue;
-        if (inRing(rings[0], x, z) && !rings.slice(1).some(h => inRing(h, x, z))) return false;
-        if (rings.some(ring => ringDist(ring, x, z) < r)) return false;
-      }
+      for (const it of (r <= PAD ? gridItems(grid, x, z, 0) : items)) if (blocks(it, x, z, r)) return false;
       return true;
     },
   };
@@ -1521,7 +1560,9 @@ export function villageRing(boundaries, name, tol = 1) {
   const ring = chainLines(boundaries.filter(b => b.names.includes(name)).map(b => b.pts), same);
   return ring && ring.length > 3 && same(ring[0], ring.at(-1)) ? ring : null;
 }
-export function outsideRing(ring, x, z) { return !!ring && !inRing(ring, x, z); }
+const RING_BOX = new WeakMap();   // #2200: a point off a ring's box (1e-6 slack) is never inside it -- skips the edge walk
+function ringBox(ring) { let b = RING_BOX.get(ring); if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of ring) { if (p[0] < b[0]) b[0] = p[0]; if (p[1] < b[1]) b[1] = p[1]; if (p[0] > b[2]) b[2] = p[0]; if (p[1] > b[3]) b[3] = p[1]; } b[0] -= 1e-6; b[1] -= 1e-6; b[2] += 1e-6; b[3] += 1e-6; RING_BOX.set(ring, b); } return b; }
+export function outsideRing(ring, x, z) { if (!ring) return false; const b = ringBox(ring); return x < b[0] || x > b[2] || z < b[1] || z > b[3] || !inRing(ring, x, z); }
 // #397: the ring of the first wood that contains the point (the Fridolinsinsel is an OSM wood), or null
 export function ringAround(forests, pt) { return forests.find(f => inRing(f.ring, pt[0], pt[1]))?.ring ?? null; }
 // #397: the OLD national border (the Talweg of 1808). There is no data source for it; this is an APPROXIMATION from the press reports

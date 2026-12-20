@@ -14,7 +14,7 @@ const IDENT = /^[A-Za-z_$][\w$]*/;
    is a direct world query -- #1802. Not a member (`deps.terrainH`) and not an object key (`terrainH: …`), both of which
    are how the root modules take the query as a dependency. */
 const DIRECT_QUERY = /(?<![.\w])(terrainH|groundH|surfaceGroundH|meshH|waterLevelAt|openWaterAt|onBridge|skyGroundH|lidGround|heliGround|roofedAt|ceilingH|roadTopH|roadSurfH|riverDist|nearestRoadPoint)\b(?!\s*:)/;
-const DIRECT_WORLD = [DIRECT_QUERY, /gridQuery\(\s*(?:ROAD_GRID|OBB_GRID)/, /(?<![.\w])LEVELS\./, /(?<![.\w])TGRID\./];
+const DIRECT_WORLD = [DIRECT_QUERY, /grid(?:Query|Items)\(\s*(?:ROAD_GRID|OBB_GRID)/, /(?<![.\w])LEVELS\./, /(?<![.\w])TGRID\./];
 
 // the names an `import { a, b as c } from '…'` statement binds (`c`, not `b`)
 function importedNames(source) {

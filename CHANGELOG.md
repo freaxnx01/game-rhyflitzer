@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 19:41` Auf **schwachen Geräten** lädt die Welt schneller: **Bäume**, **Häuser**, Parkplätze und Bushaltestellen sind schneller gebaut, und die restlichen **Shader** werden erst hinter dem Startmenü vorbereitet.
+  - en: On **slow devices** the world loads faster: **trees**, **houses**, car parks and bus stops are built faster, and the remaining **shaders** are prepared behind the start menu.
 - `2026-12-20 19:27` Auf **schwachen Geräten** lädt die Welt schneller: **Strassen**, **Markierungen**, **Brücken**, **Bahnlinie** und **Rhein** sind in rund der Hälfte der Zeit gebaut.
   - en: On **slow devices** the world loads faster: the **roads**, **markings**, **bridges**, **railway** and **Rhine** are built in about half the time.
 - `2026-12-20 19:25` Auf **schwachen Geräten** lädt die Welt schneller: das **Gelände** unter Brücken und Unterführungen ist rund dreimal so schnell vorbereitet, die Welt bleibt dabei genau gleich.
