@@ -87,3 +87,14 @@ def test_far_houses_in_stage2_draw_the_same_world(server):
     assert state["unstyled"] == []
     for name in single:
         assert_same_world(name, split[name], single[name])
+
+
+def test_debug_load_line_times_the_far_houses(server):
+    """#2200 B3: the debug panel's load line shows when the far houses were done, as seconds after the menu, so a tablet
+    run needs no stopwatch for the wait until the other modes unlock."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server, "&stage2=radius&debug")
+        page.wait_for_function("() => /far \\+\\d+\\.\\d/.test(document.getElementById('debugtext').innerText)", timeout=60000)
+        line = next(l for l in page.inner_text("#debugtext").split("\n") if l.startswith("load "))
+        b.close()
+    assert " · far +" in line

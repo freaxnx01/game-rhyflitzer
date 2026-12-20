@@ -225,6 +225,13 @@ test('loadLine: the four slowest stages follow the total, slowest first, in seco
   assert.equal(loadLine(70200, stages), 'load 70.2 s · paint 31.0 · ground 9.1 · terrain 3.8 · start 2.1');
   assert.equal(loadLine(980, {}), 'load 1.0 s');
 });
+// #2200 B3: on light the far houses build after the menu; their finish time after it, so a tablet run needs no stopwatch there either
+test('loadLine: the far houses follow the total as +seconds after the menu, a dots while they still build', () => {
+  assert.equal(loadLine(48800, { ground: 9700 }, 72300), 'load 48.8 s · far +23.5 · ground 9.7');
+  assert.equal(loadLine(48800, { ground: 9700 }, null), 'load 48.8 s · far … · ground 9.7');
+  assert.equal(loadLine(48800, { ground: 9700 }), 'load 48.8 s · ground 9.7');
+  assert.equal(loadLine(null, {}, null), 'load –');
+});
 test('glRendererName: unmasked name first, then RENDERER, null when nothing usable', () => {
   const ext = { UNMASKED_RENDERER_WEBGL: 0x9246 };
   const gl = (extension, values) => ({ RENDERER: 0x1F01, getExtension: n => n === 'WEBGL_debug_renderer_info' ? extension : null, getParameter: p => values[p] });
