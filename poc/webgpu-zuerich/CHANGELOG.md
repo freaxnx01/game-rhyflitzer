@@ -24,6 +24,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-21 00:06` Oben rechts öffnet ein **Button** — oder die Taste <kbd>G</kbd> — **Google Street View** an der Position und in der Blickrichtung des Autos (beim Fliegen die der Kamera), in einem eigenen Tab, den jeder weitere Druck aktualisiert: um die gerenderte Szene mit der echten Strasse zu vergleichen.
+  - en: Top right a **button** — or the key <kbd>G</kbd> — opens **Google Street View** at the car's position and heading (the camera's while flying), in one tab that every further press updates: to compare the rendered scene with the real street.
 - `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
   - en: The **patrol** now reports **street lamps that stand on the road**.
 - `2026-12-13 15:33` Die grosse **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) lässt sich mit gedrückter **linker Maustaste verschieben**, und sie bleibt beim **Zoomen scharf**: Strassen, Wasser und Grün werden in Bildschirmauflösung neu gezeichnet statt vergrössert.
