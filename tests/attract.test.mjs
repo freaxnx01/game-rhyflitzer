@@ -381,3 +381,31 @@ test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
   assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
   assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
 });
+
+// ---------- the Plattform Sisslerfeld orbit (#2316) ----------
+// The tower stands at (304.8, 427.1); the ground there was measured once in the browser (window.__mm.ground) as G.
+const PLATTFORM = { x: 304.8, z: 427.1, ground: 20.5 };
+const angleOf = (p) => Math.atan2(p.z - PLATTFORM.z, p.x - PLATTFORM.x) * 180 / Math.PI;   // seen from the tower, [-180, 180]
+const shortTurn = (deg) => ((deg % 360) + 540) % 360 - 180;
+
+test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () => {
+  const entry = TRACKS.scenes['plattform-orbit'];
+  assert.ok(entry, 'no plattform-orbit entry');
+  assert.ok(entry.camera, 'no camera');
+  assert.equal(entry.vehicle, undefined, 'the platform is the subject, no vehicle');
+  const read = parseCamPath(entry.camera);
+  assert.ok(read.path, read.error);
+  const track = buildTrack(read.path), points = read.path.points;
+  assert.equal(points.length, 7, 'seven waypoints, 30 degrees apart');
+  for (const p of points) {
+    const d = Math.hypot(p.x - PLATTFORM.x, p.z - PLATTFORM.z);
+    assert.ok(Math.abs(d - 16) <= 0.5, `${d.toFixed(2)} m from the tower, not the 16 m orbit`);
+    const eye = p.y - PLATTFORM.ground;
+    assert.ok(eye >= 3 && eye <= 9, `${eye.toFixed(1)} m over the ground is no eye height`);
+    const yawToTower = Math.atan2(PLATTFORM.z - p.z, PLATTFORM.x - p.x) * 180 / Math.PI;
+    assert.ok(Math.abs(shortTurn(p.yaw - yawToTower)) <= 3, `yaw ${p.yaw} does not look at the tower (${yawToTower.toFixed(1)})`);
+  }
+  const sweep = (angleOf(points[points.length - 1]) - angleOf(points[0]) + 360) % 360;
+  assert.ok(Math.abs(sweep - 180) <= 5, `the orbit sweeps ${sweep.toFixed(1)} degrees, not half a round`);
+  assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
+});
