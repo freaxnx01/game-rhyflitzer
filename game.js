@@ -130,7 +130,7 @@ import { SEEN_KEY, NEW_MODES, seenFrom, markSeen, isNew, dayKey } from './newlab
 import { FADED, createFader, resetFader, sample, phase, phases, createKeybar, keybarPhase, visibleInMode, headingText } from './hudfade.js';   // #773
 import { clampCentre, zoomAt } from './mapzoom.js';   // #843
 import { backingScale, needsRebuild, blitSrc, bboxOverlap } from './mapcrisp.js';   // #1063
-import { capsRow, capsCross, capsInline } from './keycaps.js';   // #700
+import { capsRow, capsCross, capsInline, stripCaps } from './keycaps.js';   // #700; #2311: stripCaps
 import { bindStick, TOUCH_LOOK, touchFaded } from './touch.js';   // #535 phase 2
 import { TRAIN_CFG, buildTrackGraph, nearestOnGraph, stepTrain, poseAt, trainInput, nextSwitch, distToEnd, chuffEmit, trainKeyAction, divergingApproaches, TURNTABLE, onTurntable, turnAngle, turnedState } from './train.js';   // #462, #496
 import { LOCO, wheelTurn, rodOffset } from './loco.js';
@@ -5635,7 +5635,7 @@ function stepEnter() {
   const near = FOOT.on && !cableRiding() ? nearestEntrance(eraEnterables(), WV.levels.id, P.x, P.z, GLOW_RANGE) : null;   // #581: no door prompt from the cable car's cabin
   HUD.enter = enterPrompt(near) && near;
   const hop = platHop();
-  if ((HUD.enter || hop) && !HUD.enterShown && $('toast').textContent === tr('footOut')) { toastT = 0; $('toast').classList.remove('show'); }   // #445, #783: the on-foot hint sits right under either prompt and would crowd it
+  if ((HUD.enter || hop) && !HUD.enterShown && $('toast').textContent === stripCaps(tr('footOut'))) { toastT = 0; $('toast').classList.remove('show'); }   // #445, #783: the on-foot hint sits right under either prompt and would crowd it; #2311: the toast is now HTML, so compare against the stripped text
   if (hop) { $('prompt').textContent = tr(hop === 'up' ? 'hopUpPrompt' : 'hopDownPrompt'); HUD.enterShown = true; return; }   // #701: the shortcut's prompt wins over the plain "Enter"
   if (HUD.enter) { $('prompt').textContent = tr('enterPrompt'); HUD.enterShown = true; }   // #411: written every frame, so the pontoon wipe cannot eat it
   else if (INT.prompt) { $('prompt').textContent = INT.prompt; }
@@ -5735,7 +5735,7 @@ function getOut() {
   P.x = spot.x; P.z = spot.z; P.y = WV.groundAt(spot.x, spot.z, car0.y + 1); P.vx = P.vz = P.vy = 0;
   if (R.state === 'racing' || R.state === 'armed') R.walked = true;
   HINT_CARD.sess = hintEvent(HINT_CARD.sess, 'footOut');   // #1093: the walker's own hint waits for the first time out of the car
-  toast(tr('footOut'));
+  toastHtml(capsInline(tr('footOut')));   // #2311: Z as a key cap, like the tutorial hint
 }
 function getIn() {
   if (LIFT_RIDE.busy) return;
@@ -6996,9 +6996,10 @@ function placeTutMark(st) { const c = tutorialStepId(st) === 'checkpoints' && TU
 const HOW_MARK = '\^A';
 const howHtml = (how) => how.via !== 'key' ? esc(tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label)))
   : how.cap === 'WASD' ? `${capsCross('WASD')} ${esc(tr('tutOr'))} ${capsCross('Arrows')}` : capsRow(how.cap);
-// #1682: the cable-car station names the keys, the touch layout its buttons -- same helper as the tutorial, plain text (renderTourHint uses textContent)
-const howText = (how) => !how ? '' : how.via === 'key' ? how.cap : tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label));
-const seilbahnHint = () => tr('tourHintSeilbahn', howText(howTo({ context: 'car', action: 'getOut' }, TUT_COARSE)), TUT_COARSE ? tr('tourBoardTouch') : 'E');
+// #1682: the cable-car station names the keys, the touch layout its buttons -- same helper as the tutorial; #2311: a key comes back as a
+// {cap} token, drawn as a key cap by capsInline (renderTourHint); a touch button/menu label stays plain, there is no key to cap
+const howText = (how) => !how ? '' : how.via === 'key' ? `{${how.cap}}` : tr(how.via === 'button' ? 'tutButton' : 'tutMenu', tr(how.label));
+const seilbahnHint = () => tr('tourHintSeilbahn', howText(howTo({ context: 'car', action: 'getOut' }, TUT_COARSE)), TUT_COARSE ? tr('tourBoardTouch') : '{E}');
 const stationHint = (st) => st.hint === 'tourHintSeilbahn' ? seilbahnHint() : tr(st.hint);
 // #2195: after the ride, the way to the parked car and the key to board it -- stays until the walker is in, unlike the timed station hints
 const toCarHint = () => tr('tourToCar', howText(howTo({ context: 'foot', action: 'getIn' }, TUT_COARSE)));
@@ -7057,7 +7058,7 @@ function stepTour(dt) {
 function arriveAtStation(st, n) {
   TOUR_RUN.i++; R.done = TOUR_RUN.i; updatePips(); SFX.checkpoint(); toast(tr('tourStationOk', TOUR_RUN.i, n), TUT.toastS);
   const text = stationHint(st);   // #2109: the rendered text decides how long it shows
-  TOUR_RUN.hintIn = tourHintSeconds(text);
+  TOUR_RUN.hintIn = tourHintSeconds(stripCaps(text));   // #2311: the reading-time estimate counts the key's letter, not its {brace} token
   renderTourHint(text);
   if (tourDone(TOUR_DEF, TOUR_RUN.i - 1)) finishTour();   // #2112: only the last station (by checkpoint) ends the tour now
 }
@@ -7069,7 +7070,7 @@ function stepTourRide(n) {
   R.target = { x: v.x, z: v.z, i: -2, tutLabel: tr('tourTarget', TOUR_RUN.i, n) };
   tutMark.visible = true; tutMark.position.set(v.x, WV.groundAt(v.x, v.z), v.z);
 }
-function renderTourHint(text) { const el = $('tuthint'); if (el.textContent !== text) el.textContent = text; }   // aria-live: no rewrite of an unchanged hint
+function renderTourHint(text) { const el = $('tuthint'), html = capsInline(text); if (el.dataset.html === html && el.textContent !== '') return; el.dataset.html = html; el.innerHTML = html; }   // #2311: keys as caps, like the tutorial hint; written only on a change (aria-live) -- a cleared hint is written again
 function finishTour() { R.state = 'finished'; SFX.finish(); trackModeEnd('finished'); R.last = { mode: 'future' }; R.target = null; tutMark.visible = false; TOUR_RUN.endIn = Math.max(TUT.endS, TOUR_RUN.hintIn); }   // #2112: the last station's long hint stays readable for the end pause
 function showTourResult() { TOUR_RUN.endIn = 0; if (R.state !== 'finished' || R.mode !== 'future') return; endFoot(); $('tuthint').textContent = ''; $('result').hidden = false; renderOverlay(); $('overlay').hidden = false; $('tourmenubtn').focus(); }
 function tourEndHtml() { return `<small>${esc(tr('tourEndTitle'))}</small><span class="tourend">${esc(tr('tourEndText'))}<br>${esc(tr('tourEndCableCar'))}<br>${esc(tr('tourEndMore'))} <a href="${ABOUT_LINKS.plattform}" target="_blank" rel="noopener">plattform-sisslerfeld.com</a><br><button id="tourmenubtn" class="btn" type="button">${esc(tr('tourBackToMenu'))}</button></span>`; }

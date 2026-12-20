@@ -329,7 +329,7 @@ const en = {
   newCar: 'New car!',
   heliLanded: 'Landed',
   heliNoRoad: 'No road below to land on',
-  footOut: 'On foot · Z gets back in · click to look with the mouse',
+  footOut: 'On foot · {Z} gets back in · click to look with the mouse',   // #2311: {Z} is drawn as a key cap (capsInline)
   footIn: 'Back in the car',
   footHover: 'Hovering · Space up, Shift down',
   footWalk: 'Walking',
@@ -1488,7 +1488,7 @@ const de = {
   newCar: 'Neues Auto!',
   heliLanded: 'Gelandet',
   heliNoRoad: 'Keine Strasse unten zum Landen',
-  footOut: 'Zu Fuss · Z steigt wieder ein · klicken, um mit der Maus zu schauen',
+  footOut: 'Zu Fuss · {Z} steigt wieder ein · klicken, um mit der Maus zu schauen',   // #2311: {Z} is drawn as a key cap (capsInline)
   footIn: 'Wieder im Auto',
   footHover: 'Schweben · Leertaste hoch, Shift runter',
   footWalk: 'Gehen',

@@ -56,6 +56,7 @@ def test_z_gets_out_and_back_in_next_to_the_car(server):
         page.wait_for_function("() => Math.abs(window.__mm.foot().cam.y - window.__mm.foot().y - 1.7) < 0.05", timeout=120000)   # the eye has eased down
         out_cam = foot(page)
         out_toast = toast(page)
+        out_toast_kbd = page.evaluate("() => [...document.querySelectorAll('#toast kbd')].map(e => e.textContent)")   # #2311
         walked = foot_sim(page, 3, ["KeyS"])   # walk backwards, away from the car's side
         press_z(page)
         far = {"foot": foot(page)["on"], "toast": toast(page)}
@@ -76,6 +77,7 @@ def test_z_gets_out_and_back_in_next_to_the_car(server):
     assert out_cam["carVisible"] is True, out_cam
     assert abs(out_cam["cam"]["y"] - out_cam["y"] - 1.7) < 0.05, out_cam    # first person at eye height
     assert "Z" in out_toast, out_toast
+    assert out_toast_kbd == ["Z"], out_toast_kbd                         # #2311: the get-back-in key draws as a cap
     assert abs(walked["carMesh"]["x"] - x) < 0.01, walked                   # the car stayed where it stopped
     assert far["foot"] is True and ("car" in far["toast"] or "Auto" in far["toast"]), far
     assert back["on"] is False and abs(back["x"] - x) < 0.01 and abs(back["z"] - z) < 0.01, back
