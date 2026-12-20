@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bearingDeg } from '../poc/webgpu-zuerich/js/zuerich-map-math.js';
 import { debugPosition } from '../debug.js';
-import { streetViewTarget, STREETVIEW_KEY, isStreetViewKey } from '../poc/webgpu-zuerich/js/zuerich-streetview.js';
+import { streetViewTarget, STREETVIEW_KEY, isStreetViewKey, streetViewStrings, currentLang } from '../poc/webgpu-zuerich/js/zuerich-streetview.js';
 
 const ORIGIN = { E: 2683000, N: 1248000 };
 const PANO = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=';
@@ -61,4 +61,30 @@ test('isStreetViewKey_modifiedHeldOrOtherKeys_false', () => {
 
 test('STREETVIEW_KEY_isG', () => {
   assert.equal(STREETVIEW_KEY, 'KeyG');
+});
+
+test('streetViewStrings_deAndEn_buttonTitleHintNoPositionNoneEmpty', () => {
+  for (const lang of ['de', 'en']) {
+    const strings = streetViewStrings(lang);
+    for (const key of ['button', 'title', 'hint', 'noPosition']) {
+      assert.equal(typeof strings[key], 'string', `${lang}.${key}`);
+      assert.ok(strings[key].length > 0, `${lang}.${key}`);
+    }
+  }
+});
+
+test('streetViewStrings_unknownLanguage_fallsBackToEn', () => {
+  assert.deepEqual(streetViewStrings('fr'), streetViewStrings('en'));
+});
+
+test('currentLang_readsWindowGgLang_enWithoutIt', () => {
+  assert.equal(currentLang(), 'en');
+  globalThis.window = { GG_LANG: 'de' };
+  try {
+    assert.equal(currentLang(), 'de');
+    assert.equal(currentLang.call(null), 'de');
+  } finally {
+    delete globalThis.window;
+  }
+  assert.equal(currentLang(), 'en');
 });
