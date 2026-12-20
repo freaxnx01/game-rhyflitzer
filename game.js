@@ -1006,7 +1006,7 @@ const WIND = { cur: null, at: 0, sock: { yaw: 0, droop: 1, flutter: 0, t: 0 }, s
 // #2330: declared up here, not beside their builders -- buildPlane runs during the world build, before those later lines (TDZ)
 const SOCK_CFG = { length: 3.5, mouthR: 0.45, tipR: 0.29, radialSegments: 12, bandsCount: 5, segsPerBand: 4, orange: '#e8541c', white: '#f2f2ee' };
 const WIND_BOARD = { w: 3.0, h: 1.6, baseH: 1.3, texW: 1024, texH: 546 };
-const WIND_BOARD_FONTS = [[800, 0.24, 0.36], [700, 0.19, 0.72]];   // per line: weight, size and centre height as parts of the face height
+const WIND_BOARD_FONTS = [[800, 0.19, 0.36], [700, 0.17, 0.7]];   // per line: weight, size and centre height as parts of the face height
 const windBoardFont = (i, h, px = Math.round(h * WIND_BOARD_FONTS[i][1])) => `${WIND_BOARD_FONTS[i][0]} ${px}px "Barlow Condensed", sans-serif`;
 const WIND_URL = 'https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms';
 // fetched once the world is ready, then every 10 min; never blocks, never throws -- any failure (and no multiplayer
