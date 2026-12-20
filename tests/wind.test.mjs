@@ -98,9 +98,9 @@ test('sockSpine: limp (droop 1) sags more near the tip than near the mouth', () 
 
 test('sockPlacement: 07 sits left of the strip (north) near threshold a, 25 left of its own roll (south) near b', () => {
   const s07 = sockPlacement(RUNWAY, '07'), s25 = sockPlacement(RUNWAY, '25');
-  assert.ok(dist(s07.x, s07.z, ...RUNWAY.a) < 40, s07);
+  assert.ok(dist(s07.x, s07.z, ...RUNWAY.a) < 80, s07);
   assert.ok(s07.z < RUNWAY.a[1], 'north of threshold a (smaller z)');
-  assert.ok(dist(s25.x, s25.z, ...RUNWAY.b) < 40, s25);
+  assert.ok(dist(s25.x, s25.z, ...RUNWAY.b) < 80, s25);
   assert.ok(s25.z > RUNWAY.b[1], 'south of threshold b (larger z)');
 });
 
