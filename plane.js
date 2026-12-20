@@ -113,16 +113,20 @@ function nextHold(s, input, stalled, dt, cfg) {
 // acceleration (rollAccel, the plane's roll inertia plus its aerodynamic roll damping), and the bank angle is the
 // integral of the rate. Because every step of the rate goes through that limit, nothing downstream of it can jerk --
 // neither the break-through nor a release, however abruptly the target itself changes.
-// A loop levels the wings and resets the rate and aileron.
+// #2339: in a loop the same model runs as a free roll -- bankTo is dropped (it would steer a loop to a flat bank
+// target), and rollRateTarget takes free = true so the aileron alone rolls at rollSpin, with no soft band and no
+// rollHoldS hold. The loop path (nextPitch, stepAir) does not read roll, so a rolled loop stays in its vertical plane.
 function nextRollState(s, input, hold, stalled, dt, cfg) {
-  if (looping(s, cfg)) return { roll: settle(wrap(s.roll), 0, cfg.rollRate, dt), rollRate: 0, aileron: 0 };
+  const inLoop = looping(s, cfg);
   const roll = wrap(s.roll);
-  const bankInput = input.bankTo !== undefined
-    ? clamp(cfg.bankKp * (input.bankTo * cfg.rollMax - roll) / cfg.rollMax, -1, 1)
-    : input.bank;
+  const bankInput = inLoop
+    ? input.bank
+    : input.bankTo !== undefined
+      ? clamp(cfg.bankKp * (input.bankTo * cfg.rollMax - roll) / cfg.rollMax, -1, 1)
+      : input.bank;
   const aileron = approach(s.aileron ?? 0, bankInput, cfg.aileronSlew * dt);
   const rate0 = s.rollRate ?? 0;
-  const rollRate = approach(rate0, rollRateTarget(roll, aileron, rate0, hold, s.v, cfg), cfg.rollAccel * dt);
+  const rollRate = approach(rate0, rollRateTarget(roll, aileron, rate0, hold, s.v, cfg, inLoop), cfg.rollAccel * dt);
   return { roll: wrap(roll + rollRate * dt), rollRate, aileron };
 }
 
@@ -131,12 +135,15 @@ function nextRollState(s, input, hold, stalled, dt, cfg) {
 // blends that over spinRampS into aileron·rollSpin, so the plane keeps rolling right through. With no aileron a bank
 // past the limit -- or one already on its way back -- levels itself by the shortest way at recoverRate, while a bank
 // inside the free zone that is still rolling outwards stays where it is (a tap tilts and the tilt is kept).
-function rollRateTarget(roll, aileron, rate0, hold, v, cfg) {
+// #2339: free = true (a loop) rolls at aileron·rollSpin with no soft band and no vRoll/hold gate, so a held key in a
+// loop is a free roll and a release levels by the same no-aileron rule as outside a loop.
+function rollRateTarget(roll, aileron, rate0, hold, v, cfg, free = false) {
   const absR = Math.abs(roll);
   if (Math.abs(aileron) < 0.01) {
     const levelling = absR > cfg.rollMax || (rate0 !== 0 && Math.sign(rate0) !== Math.sign(roll));
     return levelling ? -clamp(roll / cfg.rollMax, -1, 1) * cfg.recoverRate : 0;
   }
+  if (free) return aileron * cfg.rollSpin;
   const soft = Math.sign(aileron) === Math.sign(roll) ? 1 - smoothstep(cfg.rollMax - cfg.softBand, cfg.rollMax, absR) : 1;
   const spin = v >= (cfg.vRoll ?? Infinity) ? smoothstep(cfg.rollHoldS, cfg.rollHoldS + cfg.spinRampS, hold) : 0;
   return lerp(aileron * cfg.rollRateMax * soft, aileron * cfg.rollSpin, spin);
