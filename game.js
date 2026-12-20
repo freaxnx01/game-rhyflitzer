@@ -204,7 +204,7 @@ import { yardFor, yardProps, yardStart, inYard, yardEntry, yardTyreStacks } from
 import { OSTRICH, inPaddock, fencePosts, makeFlock, stepFlock } from './ostriches.js';   // #846: the Straussenfarm Sisseln's ostrich paddock
 import { ENTERABLE_INFO, GLOW_RANGE, glowStrength, glowAnchor, exitSpot, jumpRowsFor, enterableEntries, visibleEnterables, nearestEntrance, enterPrompt } from './enterables.js';   // #409
 import { createSimClock, simClockNow, simClockSetStepped, simClockAdvance } from './simclock.js';   // #875
-import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestKey } from './worldprobe.js';   // #1803: the world fingerprint
+import { probeGrid, probeYs, probeRow, bridgeRef, positionSums, arraySum, digestKey, digestAdd, digestOf } from './worldprobe.js';   // #1803: the world fingerprint
 import { sm, fbm } from './hochrhein-terrain.js';   // #1807: the heuristic forest line and the hand-traced hills read these (#1802)
 import { loadHochrheinWorldFile, loadHochrheinTerrain } from './hochrhein-load.js';   // #1813: the region, its world file and the measured terrain (#1802)
 import { createHochrheinWorld } from './hochrhein-world.js';   // #1813: the six parts of the world wired together, and the WorldView over them (#1802)
@@ -629,6 +629,7 @@ const HFILE = await loadHochrheinWorldFile({ search: location.search, href: loca
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
 await loadStage('terrain');
+const STAGE2_FLAG = new URLSearchParams(location.search).get('stage2') === 'houses' ? 'houses' : null;   // #2338: ?stage2=houses builds the whole houses stage into the stage-2 meshes -- the B1 check that two meshes per role draw the same world
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
@@ -743,11 +744,14 @@ const PRESENT = { group: new THREE.Group(), mesh: {} };
 const partsCleared = {}; let CLEARED_COLLECT = false;
 const CLEARED = { group: new THREE.Group(), mesh: {} };
 const PART_LAYERS = [parts, partsModern, partsPast, partsFuture, partsPresent, partsCleared];   // #2150: the six part maps, for ROLE_SEAL
+const STAGE2_PARTS = new Map(PART_LAYERS.map((l) => [l, {}])); let STAGE2_COLLECT = false;   // #2338: each layer's stage-2 twin; never sealed early, merged by takeStage2
+const ROLE_ORDER = new Map(PART_LAYERS.map((l) => [l, []]));   // #2338: each layer's roles in first-push order over both stages -- the order a single pass merges them in, for the digest keys
+function noteRole(layer, role) { if (!(role in layer) && !(role in STAGE2_PARTS.get(layer))) ROLE_ORDER.get(layer).push(role); }   // #2338: call before a role's first list lands in a layer (push does; so do the two direct assignments)
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts; assertOpen(layer[role], role); (layer[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -2409,7 +2413,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     }
     ground.setIndex(keep);
   }
-  parts.grass = [ground];
+  noteRole(parts, 'grass'); parts.grass = [ground];
   // #201: the cells of the cave system (the hall alone is 450 of the 1 m patches' 512 triangles each): drawn through cellTris,
   // which keeps a 4 m sub-block that is wholly flat floor or wholly lid at 2 triangles
   const caveCells = new Set(); if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), TGRID)) caveCells.add(i + ',' + j);
@@ -2464,7 +2468,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (!L) {
     for (const s of [-1, 1]) ribbon(offsetPolyline(RIVER.pts, s * (RIVER.hw + 7)), 7, 0.03, 'gravel', col('#c8bca4'), 12, true);   // #101: a gravel strip per bank, draped, so the bed shows between them
     const waterGeo = ribbon(RIVER.pts, RIVER.hw, 0.06, 'water', col('#ffffff'), 60);
-    parts.current = [ribbon(RIVER.pts, RIVER.hw - 6, 0.08, 'currentTmp', col('#ffffff'), 90)]; delete parts.currentTmp;
+    noteRole(parts, 'current'); parts.current = [ribbon(RIVER.pts, RIVER.hw - 6, 0.08, 'currentTmp', col('#ffffff'), 90)]; delete parts.currentTmp;
   }
   if (L) waterPolys();
   // #2212: the baked light-profile field ground, loaded only against the terrain bake above (C4) -- any other case
@@ -2856,6 +2860,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     window.__mm.counts.ramp = 1; window.__mm.counts.rampPosts = posts.length; }
   ROLE_SEAL.seal(PART_LAYERS, ['roadOsm', 'rail', 'retaining', 'motorway']);   // #2150: complete after the bridges
   await loadStage('houses', { houses: L ? L.buildings.length : 0 });
+  STAGE2_COLLECT = STAGE2_FLAG === 'houses';   // #2338
   if (!L) { // hand-traced buildings and landmarks; the OSM world places its own below
   for (const [px, py, rot, name] of [[447, 945, -0.14, 'Bahnhof Stein-Säckingen'], [1690, 770, -0.1, 'Bahnhof Sisseln']]) { const [x, z] = W(px, py); stationAt(x, z, rot, name); }
   smileKreisel(1435, 450);
@@ -2888,6 +2893,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   for (const c of CH_LM) if (c.rect) { const [x, z, w, d, rot] = c.rect; eraBuild(x, z, () => pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(terrainH(x, z) + 3, c.top) })); }   // #1969: outside Sisseln the rect goes off in 1952, like its model
   if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
+  STAGE2_COLLECT = false;
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world; #2183: the windsock's first reading, then every 10 min
   if (L && L.parking.length) parkingMeshes(L.parking);
@@ -3220,7 +3226,14 @@ for (const role in partsFuture) { const m = ROLE_SEAL.take(partsFuture, role); F
 for (const role in partsPresent) { const m = ROLE_SEAL.take(partsPresent, role); PRESENT.group.add(m); PRESENT.mesh[role] = m; }   // #1754: what a planned crossing clears -- shown exactly while both time layers are off
 for (const role in partsCleared) { const m = ROLE_SEAL.take(partsCleared, role); CLEARED.group.add(m); CLEARED.mesh[role] = m; }   // #2111: the field pieces a planned crossing's band covers -- shown until the future is on
 ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA.past, FUTURE.group, PRESENT.group, CLEARED.group);
-const sceneMeshes = () => [...Object.values(MESH), ...(ERA.group.visible ? Object.values(ERA.mesh) : []), ...(ERA.past.visible ? Object.values(ERA.pastMesh) : []), ...(FUTURE.group.visible ? Object.values(FUTURE.mesh) : []), ...(PRESENT.group.visible ? Object.values(PRESENT.mesh) : []), ...(CLEARED.group.visible ? Object.values(CLEARED.mesh) : [])];   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band
+// #2338: stage 2 -- a second mesh per role and layer, taken after stage 1's so those keep their order and digest keys. The
+// ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
+const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
+const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
+function takeStage2() { for (const [layer, , set2, parent] of MESH_SETS) { const l2 = STAGE2_PARTS.get(layer); for (const role in l2) { const m = ROLE_SEAL.take(l2, role); m.userData.stage2 = true; parent.add(m); set2[role] = m; } } }
+takeStage2();
+const stage1Twin = (m) => { for (const [, set, set2] of MESH_SETS) if (set2[m.userData.role] === m) return set[m.userData.role] || null; return null; };
+const sceneMeshes = () => { const shown = MESH_SETS.filter(([, , , parent]) => parent === scene || parent.visible); return [...shown.flatMap(([, set]) => Object.values(set)), ...shown.flatMap(([, , set2]) => Object.values(set2))]; };   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band; #2338: and each shown layer's stage-2 meshes   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
   const on = INT.modern ? ERA.group : scene;   // #1241: the permanent meshes of a modern building go with its shell into the time layer
   INT.housing = new THREE.Mesh(INT.housingGeo, new THREE.MeshBasicMaterial()); INT.housing.userData.role = 'plasterWhite'; on.add(INT.housing);
@@ -3898,7 +3911,7 @@ const STYLES = {
 };
 let styleKey = 'original';
 const shadowsOn = (St) => St.shadows && GFX.shadows;   // #2203: the light profile drops the shadow map in every style
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [MESH, ERA.mesh, ERA.pastMesh, FUTURE.mesh, PRESENT.mesh, CLEARED.mesh]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = shadowsOn(St); sun.castShadow = shadowsOn(St); sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [...MESH_SETS.map((m) => m[1]), ...MESH_SETS.map((m) => m[2])]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = shadowsOn(St); sun.castShadow = shadowsOn(St); sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; TREES_ON.bill = bill; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill && f.tier !== 'gone';   /* #2203: a culled tile stays hidden even once trees are switched back on */ if (solid && f.tier === 'fine' && !f.fine) f.fine = fineTile(f);   /* a tile can reach 'fine' while the billboard style was on, which never builds it (#2203's stepTreeLod guard) */ for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -6283,7 +6296,7 @@ window.__mm.nearestSolid = (x, z) => { let best = null, bd = Infinity; for (cons
 // water vs drawn ground at a point: is the water surface above the ground mesh there (visible) or under it?
 // from above, is water the first thing seen at these points (not grass or a field), and is the car wet there? Bridges and roads are skipped
 window.__mm.roles = () => [...new Set([...Object.keys(MESH), ...Object.keys(ERA.mesh)])];
-window.__mm.roleVertexColors = (role) => (MESH[role] || ERA.mesh[role])?.material.vertexColors;   // #855: Smooth keeps the Plattform's timber colours
+window.__mm.roleVertexColors = (role) => (MESH[role] || ERA.mesh[role] || MESH2[role] || ERA.mesh2[role])?.material.vertexColors;   // #855: Smooth keeps the Plattform's timber colours
 window.__mm.aoBuilding = (id) => AO_BUILD.get(id) || null;   // #1366: the baked-AO record of an OSM building ({ footMin, eaveMin, corners, flatShare, stripVerts }), null when unknown
 window.__mm.aoRoleMin = (role) => AO_ROLE_MIN.get(role) ?? 1;   // #1366: the lowest wall shade built for a role; 1 where no AO runs (roofs, the parapet)
 window.__mm.ao = () => ({ AO, meshes: [['today', MESH, null], ['modern', ERA.mesh, ERA.group], ['past', ERA.pastMesh, ERA.past]].flatMap(([layer, set, group]) => set.contactShade ? [{ layer, verts: set.contactShade.geometry.userData.gpu.verts, visible: set.contactShade.visible && (!group || group.visible), materialVisible: set.contactShade.material.visible }] : []) });   // #1366: the contact strip meshes, one per era layer
@@ -6351,25 +6364,49 @@ window.__mm.worldProbe = () => {
   for (const [x, z] of points) for (const y of probeYs(WV.heightAt(x, z))) rows.push(probeAt(x, z, y, lists));
   return { points, rows };
 };
-function positionDigest(o, seen) {
+function positionDigest(o, acc) {
   const p = o.geometry.attributes.position, il = p.isInterleavedBufferAttribute;
   const sums = il ? positionSums(p.data.array, p.data.stride, p.count, p.offset, p.itemSize) : positionSums(p.array, p.itemSize, p.count);
-  return [digestKey(seen, o), digestEntry(p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined)];
+  return digestAdd(acc, p.count, sums, o.isInstancedMesh ? arraySum(o.instanceMatrix.array) : undefined);
+}
+// every built object's digest key; #2338: the role meshes of a layer are keyed as one block in the single pass's merge
+// order (ROLE_ORDER), a stage-2 mesh sharing its stage-1 twin's key -- its sums add into that entry, as one merged mesh
+function digestKeys() {
+  const keys = new Map(), seen = new Map(), traffic = new Set(), roleLayer = new Map();   // #1836: the Postautos drive to a timetable -- traffic, not the built world
+  POSTAUTO.group.traverse((o) => traffic.add(o)); ATTRACT.group?.traverse((o) => traffic.add(o));   /* #2071: the menu tour's vehicles come and go like traffic */
+  for (const ms of MESH_SETS) for (const set of [ms[1], ms[2]]) for (const r in set) roleLayer.set(set[r], ms);
+  scene.traverse((o) => {
+    if (traffic.has(o) || keys.has(o) || !(o.geometry && o.geometry.attributes && o.geometry.attributes.position)) return;
+    const ms = roleLayer.get(o);
+    if (!ms) { keys.set(o, digestKey(seen, o)); return; }
+    for (const r of ROLE_ORDER.get(ms[0])) { const pair = [ms[1][r], ms[2][r]].filter(Boolean); if (!pair.length) continue; const k = digestKey(seen, pair[0]); for (const m of pair) keys.set(m, k); }
+  });
+  return keys;
 }
 window.__mm.geometryDigest = () => {
-  const out = {}, seen = new Map(), traffic = new Set();   // #1836: the Postautos drive to a timetable -- traffic, not the built world
-  POSTAUTO.group.traverse((o) => traffic.add(o)); ATTRACT.group?.traverse((o) => traffic.add(o));   /* #2071: the menu tour's vehicles come and go like traffic */
-  scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const [k, v] = positionDigest(o, seen); out[k] = v; } });
-  return out;
+  const acc = {};
+  for (const [o, k] of digestKeys()) acc[k] = positionDigest(o, acc[k]);
+  return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, digestOf(a)]));
+};
+// #2338: the digest over triangle corners instead of stored vertices -- the same for a role merged indexed or not, so a
+// stage split that flips mergeRole's indexed choice still shows the same drawn triangles
+window.__mm.cornerDigest = () => {
+  const acc = {};
+  for (const [o, k] of digestKeys()) { const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count, sums = [0, 0, 0]; for (let i = 0; i < n; i++) { const v = ix ? ix.getX(i) : i; sums[0] += p.getX(v); sums[1] += p.getY(v); sums[2] += p.getZ(v); } acc[k] = digestAdd(acc[k], n, sums); }
+  return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, digestOf(a)]));
 };
 // #1943: the geometryDigest keys of the role meshes named in `roles` -- which fingerprint entries a field change may move
 window.__mm.roleDigestKeys = (roles) => {
-  const seen = new Map(), keys = new Map(), traffic = new Set();
-  POSTAUTO.group.traverse((o) => traffic.add(o)); ATTRACT.group?.traverse((o) => traffic.add(o));   /* #2071: the menu tour's vehicles come and go like traffic */
-  scene.traverse((o) => { if (traffic.has(o)) return; if (o.geometry && o.geometry.attributes && o.geometry.attributes.position) keys.set(o, digestKey(seen, o)); });
-  const out = [];
-  for (const r of roles) for (const m of [MESH[r], ERA.mesh[r], ERA.pastMesh[r], FUTURE.mesh[r], CLEARED.mesh[r]]) { const k = m && keys.get(m); if (k) out.push(k); }
+  const keys = digestKeys(), out = [];
+  for (const r of roles) for (const m of [MESH[r], ERA.mesh[r], ERA.pastMesh[r], FUTURE.mesh[r], CLEARED.mesh[r], MESH2[r], ERA.mesh2[r], ERA.pastMesh2[r], FUTURE.mesh2[r], CLEARED.mesh2[r]]) { const k = m && keys.get(m); if (k && !out.includes(k)) out.push(k); }
   return out;
+};
+// #2338: the stage-2 state -- the flag, how many stage-2 role meshes there are, and the roles of those not wearing the
+// current look (material kind and shading against a fresh one of the style's)
+window.__mm.stage2 = () => {
+  const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
+  const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
+  return { flag: STAGE2_FLAG, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
 // stepped frame grabbed after it shows them in the same phase on every run
@@ -6487,7 +6524,7 @@ function worldPositions(mesh) {
   return out;
 }
 function rolesTopAt(roles) {
-  const meshes = roles.flatMap((r) => [MESH[r], ERA.mesh[r]]).filter(Boolean);
+  const meshes = roles.flatMap((r) => [MESH[r], ERA.mesh[r], MESH2[r], ERA.mesh2[r]]).filter(Boolean);
   const indexes = meshes.map((m) => triangleIndex(worldPositions(m), m.geometry.index?.array ?? null));
   return (x, z) => indexes.reduce((top, i) => { const y = topAt(i, x, z); return y !== null && (top === null || y > top) ? y : top; }, null);
 }
