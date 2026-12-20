@@ -194,23 +194,30 @@ function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, sin: Math.abs(den) / (Math.hypot(rx, rz) * Math.hypot(sx, sz)) } : null;
 }
 
+// #2200: a box test first (a road, then a road segment, against the bridge's box CROSS_PAD m wide) skips the pairs that
+// cannot meet; the arc lengths are summed in the same order as before, so the crossings come out bit-identical
+const CROSS_PAD = 1;
+const boxesMeet = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 export function railRoadCrossings(roads, railBridges) {
-  const out = [];
+  const out = [], roadBoxes = roads.map((r) => (r.bridge ? null : polylineBox(r.pts, 0)));
   railBridges.forEach((rb, bridge) => {
-    for (const road of roads) {
-      if (road.bridge || (road.layer ?? 0) >= rb.layer) continue;
+    const box = polylineBox(rb.pts, CROSS_PAD), lbs = [], tbs = [];
+    let tb = 0;
+    for (let j = 0; j < rb.pts.length - 1; j++) { const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], lb = Math.hypot(dx - cx, dz - cz); lbs.push(lb); tbs.push(tb); tb += lb; }
+    roads.forEach((road, k) => {
+      if (road.bridge || (road.layer ?? 0) >= rb.layer || !boxesMeet(roadBoxes[k], box)) return;
       let ta = 0;
       for (let i = 0; i < road.pts.length - 1; i++) {
         const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1], la = Math.hypot(bx - ax, bz - az);
-        let tb = 0;
-        for (let j = 0; j < rb.pts.length - 1; j++) {
-          const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], lb = Math.hypot(dx - cx, dz - cz), h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
-          if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: tb + lb * h.v, sin: h.sin });
-          tb += lb;
+        if (Math.max(ax, bx) >= box[0] && Math.min(ax, bx) <= box[2] && Math.max(az, bz) >= box[1] && Math.min(az, bz) <= box[3]) {
+          for (let j = 0; j < rb.pts.length - 1; j++) {
+            const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
+            if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: tbs[j] + lbs[j] * h.v, sin: h.sin });
+          }
         }
         ta += la;
       }
-    }
+    });
   });
   return out;
 }

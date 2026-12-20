@@ -40,7 +40,22 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // end heights need terrainH (REAL is parsed above); filled before anything calls groundH
   let STONE_AXIS = null;   // #78: the stone chain's deck line, bank point -> bank point, once the chain is a two-bank crossing
   // #78: roads (no bridges, none in skip) with an endpoint within 0.5 m of p, each oriented away from p
-  const roadsFrom = (p, skip) => { const out = []; for (const r of ROADS) { if (r.bridge || skip.has(r)) continue; const a = r.pts[0], e = r.pts[r.pts.length - 1]; if (Math.hypot(a[0] - p[0], a[1] - p[1]) <= 0.5) out.push({ r, pts: r.pts }); else if (Math.hypot(e[0] - p[0], e[1] - p[1]) <= 0.5) out.push({ r, pts: [...r.pts].reverse() }); } return out; };
+  // #2200: the candidates come from a 1 m grid of the road ends (rebuilt if ROADS grows), in ROADS order, so the result is the full scan's
+  const ENDS = new Map(); let ENDS_FOR = -1;
+  const endCell = (x, z) => Math.floor(x) + ',' + Math.floor(z);
+  function endIndex() {
+    if (ENDS_FOR === ROADS.length) return ENDS;
+    ENDS.clear(); ENDS_FOR = ROADS.length;
+    ROADS.forEach((r, k) => { for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) { const c = endCell(q[0], q[1]); let a = ENDS.get(c); if (!a) ENDS.set(c, a = []); if (a[a.length - 1] !== k) a.push(k); } });
+    return ENDS;
+  }
+  function roadsNear(p) {
+    const idx = endIndex(), ks = [], cx = Math.floor(p[0]), cz = Math.floor(p[1]);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) { const a = idx.get(i + ',' + j); if (a) for (const k of a) ks.push(k); }
+    if (ks.length > 1) ks.sort((a, b) => a - b);
+    return ks.filter((k, n) => n === 0 || k !== ks[n - 1]).map((k) => ROADS[k]);
+  }
+  const roadsFrom = (p, skip) => { const out = []; for (const r of roadsNear(p)) { if (r.bridge || skip.has(r)) continue; const a = r.pts[0], e = r.pts[r.pts.length - 1]; if (Math.hypot(a[0] - p[0], a[1] - p[1]) <= 0.5) out.push({ r, pts: r.pts }); else if (Math.hypot(e[0] - p[0], e[1] - p[1]) <= 0.5) out.push({ r, pts: [...r.pts].reverse() }); } return out; };
   const sampleH = (pts, step = 1, h = terrainH) => { const n = Math.floor(polylineLength(pts) / step), hs = []; for (let k = 0; k <= n; k++) { const q = cutPolyline(pts, k * step), [x, z] = q[q.length - 1]; hs.push(h(x, z)); } return hs; };
   // #78: height of the bank an open end sits under: the mean over its roads of the terrain at the bank top, walking on (first continuation) up to 60 m
   function bankHeight(ends) { const tops = []; for (const p of ends) for (const first of roadsFrom(p, new Set())) { let pts = first.pts; const seen = new Set([first.r]); while (polylineLength(pts) < 60) { const on = roadsFrom(pts[pts.length - 1], seen)[0]; if (!on) break; seen.add(on.r); pts = [...pts, ...on.pts.slice(1)]; } const hs = sampleH(cutPolyline(pts, 60)); tops.push(hs[bankTop(hs)]); } return tops.length ? tops.reduce((s, h) => s + h, 0) / tops.length : null; }
