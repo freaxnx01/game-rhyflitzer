@@ -278,7 +278,8 @@ await loadStage('map');
 
 // ---------- helpers ----------
 let seed = 4334;
-const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+let RND_N = 0;   // #2200 B3: draws so far -- stage 2 checks each deferred house drew what osmDraws predicted
+const rnd = () => { RND_N++; seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const rr = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const col = (h) => new THREE.Color(h);
@@ -629,7 +630,7 @@ const HFILE = await loadHochrheinWorldFile({ search: location.search, href: loca
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
 await loadStage('terrain');
-const STAGE2_FLAG = new URLSearchParams(location.search).get('stage2') === 'houses' ? 'houses' : null;   // #2338: ?stage2=houses builds the whole houses stage into the stage-2 meshes -- the B1 check that two meshes per role draw the same world
+const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null))(new URLSearchParams(location.search).get('stage2'));   // #2338: ?stage2=houses builds the whole houses stage into the stage-2 meshes -- the B1 check that two meshes per role draw the same world; #2200 B3: ?stage2=radius / off force the two-stage build on / off
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
@@ -745,8 +746,9 @@ const partsCleared = {}; let CLEARED_COLLECT = false;
 const CLEARED = { group: new THREE.Group(), mesh: {} };
 const PART_LAYERS = [parts, partsModern, partsPast, partsFuture, partsPresent, partsCleared];   // #2150: the six part maps, for ROLE_SEAL
 const STAGE2_PARTS = new Map(PART_LAYERS.map((l) => [l, {}])); let STAGE2_COLLECT = false;   // #2338: each layer's stage-2 twin; never sealed early, merged by takeStage2
-const ROLE_ORDER = new Map(PART_LAYERS.map((l) => [l, []]));   // #2338: each layer's roles in first-push order over both stages -- the order a single pass merges them in, for the digest keys
-function noteRole(layer, role) { if (!(role in layer) && !(role in STAGE2_PARTS.get(layer))) ROLE_ORDER.get(layer).push(role); }   // #2338: call before a role's first list lands in a layer (push does; so do the two direct assignments)
+let STAGE2_SOLIDS = null;   // #2200 B3: while a deferred house builds, the solids stage 1 pushed for it -- its pushOBB calls are checked against them, not pushed again
+const ROLE_ORDER = new Map(PART_LAYERS.map((l) => [l, new Map()])), ROLE_TICK = { n: 0, at: null, sub: 0 };   // role -> the build step of its first push; a deferred house pushes at the step stage 1 reserved for it (ROLE_TICK.at)   // #2338: each layer's roles in first-push order over both stages -- the order a single pass merges them in, for the digest keys
+function noteRole(layer, role) { const m = ROLE_ORDER.get(layer), k = ROLE_TICK.at === null ? ROLE_TICK.n++ : ROLE_TICK.at + (ROLE_TICK.sub++) * 1e-6; if (!m.has(role) || k < m.get(role)) m.set(role, k); }   // #2338: call before a role's first list lands in a layer (push does; so do the two direct assignments)
 const UWS = { on: false };   // #101: true while the camera is under the water surface (setUnderwater switches the look)
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
@@ -924,7 +926,7 @@ function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); 
 // ---------- placement bookkeeping ----------
 const OBB = [];
 function addOBB(x, z, w, d, rot, h) { pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h }); }
-function pushOBB(o) { if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } if (PRESENT_COLLECT) { o.present = true; FUTURE.presentSolids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one; #1754: a cleared one stands now and goes off with the future
+function pushOBB(o) { if (STAGE2_SOLIDS) { checkStage2Solid(o); return; } if (ERA_COLLECT) { o.modern = true; ERA.solids.push(o); } if (ERA_PAST) { o.past = true; o.off = true; ERA.pastSolids.push(o); } if (FUTURE_COLLECT) { o.future = true; o.off = true; FUTURE.solids.push(o); } if (PRESENT_COLLECT) { o.present = true; FUTURE.presentSolids.push(o); } OBB.push(o); addSolid(o); }   // #530: a past (1952-only) solid starts off, Ctrl+Y switches it on; #582: so does a future-only one; #1754: a cleared one stands now and goes off with the future
 // solid for the car, the helicopter floor and the camera, but not a building: not in OBB, so not on the minimap (#131 trees)
 function addSolid(o) { const e = o.hw + o.hd; gridAdd(OBB_GRID, o.x - e, o.z - e, o.x + e, o.z + e, o); }
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
@@ -1238,6 +1240,17 @@ function osmBuilding(b) {
   AO_BUILD.set(b.id, { footMin: AO_REC.footMin, eaveMin: AO_REC.eaveMin, corners: AO_REC.corners, flatShare: AO_REC.verts ? AO_REC.flat / AO_REC.verts : 1, stripVerts: AO_REC.stripVerts });
   AO_REC = null;
   return r;   // the wrap adds no draw and no rr()/rnd(): the seeded sequence is osmBuildingDraw's, unchanged
+}
+// #2200 B3: what osmBuildingDraw draws from the seeded RNG and which solid it pushes, without building anything -- the
+// two-stage build defers a far house's geometry but keeps its draws and its solid in stage 1, in the single pass's order.
+// Landmarks and the Bodenacker six never defer (stageTwoHouse), so only the two plain branches are mirrored here.
+const osmPitched = (b) => PITCHED.has(b.roof) && !(b.hsrc === 'dsm' && b.rh < 0.6);
+const osmDraws = (b) => (osmPitched(b) ? 3 : 1);   // pitched: wall colour, roof colour, door coin; flat: the wall colour
+function osmSolid(b) {
+  const [cx, cz, w, d, rot] = b.rect; let base = Infinity; for (const [x, z] of b.ring) base = Math.min(base, terrainH(x, z));
+  if (osmPitched(b)) { const h = b.hsrc === 'dsm' ? b.h : Math.max(1, Math.round(b.h / 3)) * 3 + 0.4; return { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true }; }
+  const wallH = flatRoofLevels(b.ring, Math.max(b.h, 3), terrainH).top - base;
+  return { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true };
 }
 function osmBuildingDraw(b) {
   const [cx, cz, w, d, rot] = b.rect; let base = Infinity; for (const [x, z] of b.ring) base = Math.min(base, terrainH(x, z));
@@ -2392,6 +2405,22 @@ function mergeRole(list) {
   return g;
 }
 function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
+// #530: modern buildings collect into the time layer; #1754: one in a planned crossing's lane into the present layer
+function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); const r = build(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; return r; }
+// #2200 B3: the two-stage build (light). An OSM house further than STAGE2_R from the start is deferred: stage 1 keeps its
+// RNG draws (skipped by count) and pushes its solid, so trees, props and every later draw see the single pass's world;
+// stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
+const STAGE2_R = 1500;
+const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0 };
+const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
+function deferHouse(b) {
+  const solid = osmSolid(b); pushOBBDeferred(b, solid);
+  STAGE2.houses.push({ b, seed, solids: [solid], tick: ROLE_TICK.n++ });
+  for (let i = osmDraws(b); i > 0; i--) rnd();
+  STAGE2.pending = true; STAGE2.total++;
+}
+function pushOBBDeferred(b, solid) { ERA_COLLECT = !!b.modern; PRESENT_COLLECT = crossingClears(b); pushOBB(solid); ERA_COLLECT = PRESENT_COLLECT = false; if (solid.ring) BUILDING_TOP.set(b.id, solid.h); }
+function checkStage2Solid(o) { const pre = STAGE2_SOLIDS.shift(); if (!pre || ['x', 'z', 'hw', 'hd', 'c', 's', 'h'].some((k) => pre[k] !== o[k]) || !pre.ring !== !o.ring) STAGE2.mismatch++; }
 const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list); freeCpuCopy(m); return m; });   // #2150
 // ---------- build the world ----------
 {
@@ -2895,7 +2924,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
   for (const c of CH_LM) if (c.rect) { const [x, z, w, d, rot] = c.rect; eraBuild(x, z, () => pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(terrainH(x, z) + 3, c.top) })); }   // #1969: outside Sisseln the rect goes off in 1952, like its model
-  if (L) for (const b of L.buildings) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); osmBuilding(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
+  if (L) for (const b of L.buildings) { if (stageTwoHouse(b)) deferHouse(b); else osmHouse(b, osmBuilding); }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   STAGE2_COLLECT = false;
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
@@ -3234,8 +3263,40 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
-function takeStage2() { for (const [layer, , set2, parent] of MESH_SETS) { const l2 = STAGE2_PARTS.get(layer); for (const role in l2) { const m = ROLE_SEAL.take(l2, role); m.userData.stage2 = true; parent.add(m); set2[role] = m; } } }
+const BLOCK_AT = new Map();   // #2338: where each layer's role block starts among its parent's children (fixed at the first take)
+function takeStage2() {
+  for (const ms of MESH_SETS) {
+    const [layer, set, set2, parent] = ms, l2 = STAGE2_PARTS.get(layer);
+    if (!BLOCK_AT.has(ms)) { const first = Object.values(set)[0]; BLOCK_AT.set(ms, first ? parent.children.indexOf(first) : parent.children.length); }
+    for (const role in l2) {
+      const m = ROLE_SEAL.take(l2, role), at = BLOCK_AT.get(ms) + Object.keys(set).length + Object.keys(set2).length;
+      m.userData.stage2 = true; parent.add(m); parent.children.splice(parent.children.indexOf(m), 1); parent.children.splice(at, 0, m); set2[role] = m;   // into the role block, where a single pass has it, not after what joined the parent since
+    }
+  }
+}
 takeStage2();
+// #2200 B3: stage 2 -- the deferred houses, a slice per frame (loop), each from the seed it had in stage 1; the seed the
+// game runs on is put back after every slice. The last slice merges the stage-2 meshes, styles them and unlocks the modes.
+function stage2Slice(ms) {
+  const t0 = performance.now(), keep = seed;
+  STAGE2_COLLECT = true;
+  while (STAGE2.next < STAGE2.houses.length && performance.now() - t0 < ms) {
+    const h = STAGE2.houses[STAGE2.next++], n0 = RND_N; seed = h.seed; STAGE2_SOLIDS = h.solids; ROLE_TICK.at = h.tick; ROLE_TICK.sub = 0;
+    osmHouse(h.b, osmBuilding);
+    if (RND_N - n0 !== osmDraws(h.b) || STAGE2_SOLIDS.length) STAGE2.mismatch++;
+    STAGE2_SOLIDS = null; ROLE_TICK.at = null;
+  }
+  STAGE2_COLLECT = false; seed = keep; STAGE2.ms += performance.now() - t0;
+  if (STAGE2.next === STAGE2.houses.length) finishStage2();
+}
+function finishStage2() {
+  const before = new Set(MESH_SETS.flatMap(([, , set2]) => Object.values(set2)));
+  takeStage2();
+  for (const [, , set2] of MESH_SETS) for (const role in set2) if (!before.has(set2[role])) styleRoleMesh(set2[role], STYLES[styleKey]);
+  STAGE2.pending = false; STAGE2.houses = [];
+  paintMapShade(); MAPBASE.ver++; renderModeButtons();
+  console.info(`Building the world: stage 2 built the far houses in ${Math.round(STAGE2.ms)} ms of slices, done after ${Math.round(performance.now())} ms.`);
+}
 const stage1Twin = (m) => { for (const [, set, set2] of MESH_SETS) if (set2[m.userData.role] === m) return set[m.userData.role] || null; return null; };
 const sceneMeshes = () => { const shown = MESH_SETS.filter(([, , , parent]) => parent === scene || parent.visible); return [...shown.flatMap(([, set]) => Object.values(set)), ...shown.flatMap(([, , set2]) => Object.values(set2))]; };   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band; #2338: and each shown layer's stage-2 meshes   // #530: what a ray sees -- the merged meshes, plus the 1952 layer's while it is shown; #582: and the future layer's; #1754: and what a planned crossing clears; #2111: and the field pieces in its band
 if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own meshes so the interior can hide them; applyStyle sets the material
@@ -3917,7 +3978,8 @@ const STYLES = {
 };
 let styleKey = 'original';
 const shadowsOn = (St) => St.shadows && GFX.shadows;   // #2203: the light profile drops the shadow map in every style
-function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [...MESH_SETS.map((m) => m[1]), ...MESH_SETS.map((m) => m[2])]) for (const role in set) { set[role].material.dispose?.(); set[role].material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = set[role].material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } } if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = shadowsOn(St); sun.castShadow = shadowsOn(St); sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
+function styleRoleMesh(mesh, St) { const role = mesh.userData.role; mesh.material.dispose?.(); mesh.material = St.mat(role); const off = depthOffsetFor(role); if (off !== null) { const m = mesh.material; m.polygonOffset = true; m.polygonOffsetFactor = off; m.polygonOffsetUnits = off; } }
+function applyStyle(k) { styleKey = k; const St = STYLES[k]; for (const set of [...MESH_SETS.map((m) => m[1]), ...MESH_SETS.map((m) => m[2])]) for (const role in set) styleRoleMesh(set[role], St); if (PLANE.marks) { const s = PLANE.marks.userData.strip; s.material.dispose(); s.material = runwayMaterial(); }   /* #1677: the mown strip follows the style like the meadow it lies on */ if (INT.housing) { INT.housing.material.dispose?.(); INT.housing.material = St.mat('plasterWhite'); } treeBill.material = St.mat('tree'); { const fm = St.mat('tree'); for (const f of FOREST_MESHES) f.bill.material = fm; for (const m of PRESENT_TREES.bills) m.material = fm;   /* #1686 */ } treesVisible(!CAVE_MODE.on); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); scene.fog = St.fog(); probe.visible = k === 'original'; ambient(HEMI_SKY.dry, 0x6a5a40, St.hemi, 1); sun.intensity = St.sunI; renderer.shadowMap.enabled = shadowsOn(St); sun.castShadow = shadowsOn(St); sun.shadow.radius = St.shadowRadius; renderer.toneMapping = St.tone; renderer.setPixelRatio(GFX.pixelRatio ?? St.pixel); buildCarEnv(St); for (const m of [carMats.body, carMats.steel]) { m.flatShading = k === 'smooth'; m.needsUpdate = true; } setUnderwater(UWS.on); if (CAVE_MODE.on || CAVE_MODE.k > 0) setCave(CAVE_MODE.on, CAVE_MODE.k); if (!WV.levels.isSurface()) setBelowLook(belowKind(WV.levels.id)); renderStyleName(); resize(); }
 // #201: the trees per style, or none (cave mode: the forest stands on the hill over the hall, which does not exist down there)
 function treesVisible(on) { on = on && WV.levels.isSurface(); const St = STYLES[styleKey], bill = on && St.trees === 'bill', solid = on && St.trees === 'cone'; TREES_ON.solid = solid; TREES_ON.bill = bill; treeBill.visible = bill; for (const m of PRESENT_TREES.bills) m.visible = bill; for (const im of PRESENT_TREES.solids) im.visible = solid;   /* #1686 */ for (const im of TREE_SOLID) im.visible = solid; for (const f of FOREST_MESHES) { f.bill.visible = bill && f.tier !== 'gone';   /* #2203: a culled tile stays hidden even once trees are switched back on */ if (solid && f.tier === 'fine' && !f.fine) f.fine = fineTile(f);   /* a tile can reach 'fine' while the billboard style was on, which never builds it (#2203's stepTreeLod guard) */ for (const im of f.coarse) im.visible = solid && f.tier === 'coarse'; if (f.fine) for (const im of f.fine) im.visible = solid && f.tier === 'fine'; } }
 // #201: under the hill -- near-black fog and sky, the hall's interior drawn, cool hemisphere light, the sun as a faint top
@@ -6389,7 +6451,7 @@ function digestKeys() {
     if (traffic.has(o) || keys.has(o) || !(o.geometry && o.geometry.attributes && o.geometry.attributes.position)) return;
     const ms = roleLayer.get(o);
     if (!ms) { keys.set(o, digestKey(seen, o)); return; }
-    for (const r of ROLE_ORDER.get(ms[0])) { const pair = [ms[1][r], ms[2][r]].filter(Boolean); if (!pair.length) continue; const k = digestKey(seen, pair[0]); for (const m of pair) keys.set(m, k); }
+    for (const [r] of [...ROLE_ORDER.get(ms[0])].sort((a, b) => a[1] - b[1])) { const pair = [ms[1][r], ms[2][r]].filter(Boolean); if (!pair.length) continue; const k = digestKey(seen, pair[0]); for (const m of pair) keys.set(m, k); }
   });
   return keys;
 }
@@ -6416,7 +6478,7 @@ window.__mm.roleDigestKeys = (roles) => {
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
-  return { flag: STAGE2_FLAG, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
+  return { flag: STAGE2_FLAG, mode: STAGE2.mode, pending: STAGE2.pending, deferred: STAGE2.total, mismatch: STAGE2.mismatch, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
 // stepped frame grabbed after it shows them in the same phase on every run
@@ -7214,7 +7276,7 @@ function renderOverlay() { const done = R.state === 'finished', blitz = R.mode =
 const delivResultHtml = (last) => `<small>${tr('delivShiftDone')}</small>${last.score}<small>${tr('delivResult', last.delivered, last.total)}<br>${last.rec ? `${tr('delivNewBest')} · ` : ''}${tr('delivBest', last.best)}</small>`;
 // #561: a glTF car picked by URL or stored choice is still loading: the start waits like the car select's Race! (#236: no swap mid-race)
 let MODES_BLOCKED = true;   // #2071: the start focus follows the buttons coming free, not every model that loads (the tour's arrive later)
-function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)), freed = MODES_BLOCKED && !blocked; MODES_BLOCKED = blocked; for (const id of Object.keys(MODE_BTN)) $(id).disabled = blocked; $('deliverybtn').disabled = blocked || !L; $('deliverybtn').title = L ? '' : tr('deliveryNeedsWorld');   /* #107: the hand-traced layout has no addresses */ if (freed) refocusStart(); }
+function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)), freed = MODES_BLOCKED && !blocked; MODES_BLOCKED = blocked; const wait = STAGE2.pending; for (const id of Object.keys(MODE_BTN)) { const locked = wait && id !== 'cruisebtn'; $(id).disabled = blocked || locked; $(id).classList.toggle('stage2wait', locked); if (locked) $(id).title = tr('stage2Wait'); else if ($(id).title === tr('stage2Wait')) $(id).title = ''; } $('deliverybtn').disabled = blocked || !L || wait; $('deliverybtn').title = !L ? tr('deliveryNeedsWorld') : wait ? tr('stage2Wait') : ''; $('mpbtn').disabled = wait; $('mpbtn').title = wait ? tr('stage2Wait') : '';   /* #2200 B3: until stage 2 has built the far houses, only Cruise starts */   /* #107: the hand-traced layout has no addresses */ if (freed) refocusStart(); }
 // the start car's model can finish loading after the boot's focusStart, which then hit a disabled button and left the focus on the body
 function refocusStart() { if (document.activeElement !== document.body || $('overlay').hidden || matchMedia('(pointer:coarse)').matches) return; focusStart(); }
 // #508: one frame per viewpoint, photo or empty; DOM calls only, the stored strings never reach innerHTML
@@ -11193,7 +11255,7 @@ window.__mm.patrol = {
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
-function loop(now) { if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4)));   // #2200 B3: behind the menu a long slice, while driving a quarter of the last frame if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }

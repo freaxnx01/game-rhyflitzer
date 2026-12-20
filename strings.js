@@ -1033,6 +1033,7 @@ const en = {
   // ---- delivery mode (#107) ----
   startDelivery: 'Delivery',
   deliveryNeedsWorld: 'Delivery needs the OSM world',
+  stage2Wait: 'The far houses are still being built – Cruise is ready, this unlocks in a moment',
   keyDelivery: 'delivery: pizza to a street address, with the Navi (Delivery on the start screen)',
   modeDelivery: (r) => `Delivery · ${r}`,
   deliveryIntro: 'Five orders from the pizzeria. The Navi leads to the address, the clock runs, and every crash squashes the pizza.',
@@ -2187,6 +2188,7 @@ const de = {
   // ---- Ausliefern (#107) ----
   startDelivery: 'Ausliefern',
   deliveryNeedsWorld: 'Ausliefern braucht die OSM-Welt',
+  stage2Wait: 'Die fernen Häuser werden noch gebaut – Cruise geht schon, das hier gleich',
   keyDelivery: 'Ausliefern: Pizza zu einer Adresse, mit Navi (Ausliefern im Startbildschirm)',
   modeDelivery: (r) => `Ausliefern · ${r}`,
   deliveryIntro: 'Fünf Bestellungen ab der Pizzeria. Das Navi führt zur Adresse, die Zeit läuft, und jeder Crash drückt die Pizza platt.',

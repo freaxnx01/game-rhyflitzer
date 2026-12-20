@@ -33,6 +33,7 @@ def start_ready(hook="sim"):
     """JS predicate: the world is loaded and the start car is ready. #840 keeps the start bar disabled while the
     default glTF car (#830) loads, so '#worldstatus has text' alone lets a test press a disabled button."""
     return ("() => window.__mm && window.__mm." + hook + " && document.querySelector('#worldstatus')?.textContent"
+            " && !window.__mm.stage2?.().pending"   # #2200 B3: the world is complete only once stage 2 has built the far houses
             " && (() => { const id = window.__mm.carsel?.().id, d = id && window.__mm.vehicles?.()[id];"
             " return !!d && (!d.gltf || ['ready', 'failed'].includes(window.__mm.gltfVehicle(d.gltf.id).state)); })()")
 
