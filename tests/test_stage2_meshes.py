@@ -67,3 +67,23 @@ def test_houses_in_stage2_draw_the_same_world(server):
         assert_same_world(name, split[name], single[name])
     # the look switch reaches every stage-2 mesh
     assert smooth["unstyled"] == [] and original["unstyled"] == []
+
+
+def test_far_houses_in_stage2_draw_the_same_world(server):
+    """#2200 B3: ?stage2=radius defers the OSM houses beyond 1.5 km to stage 2 (built after the menu shows, a slice per
+    frame); once it is done the world is the single pass's, every deferred house drew its predicted RNG count and
+    pushed the solid stage 1 had pushed for it (mismatch 0)."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        single = three_states(page)
+        b.close()
+        b, page = open_world(p, server, "&stage2=radius")
+        state = page.evaluate("() => window.__mm.stage2()")
+        split = three_states(page)
+        errors = page.errors
+        b.close()
+    assert errors == []
+    assert state["mode"] == "radius" and not state["pending"] and state["deferred"] > 1000 and state["mismatch"] == 0
+    assert state["unstyled"] == []
+    for name in single:
+        assert_same_world(name, split[name], single[name])
