@@ -9,7 +9,7 @@ export const STILL_FADE = 1;        // the crossfade into the next one, at the e
 // from -> to is the Ken Burns move: x/y in per cent of the picture, scale as a factor. Each picture drifts its own way,
 // so the sequence never looks like one long zoom.
 export const ATTRACT_STILLS = [
-  { src: 'assets/attract/plane-rhine.webp', from: { x: -2, y: 0, scale: 1.08 }, to: { x: 2, y: -1, scale: 1.16 } },
+  { src: 'assets/attract/plane-rhine.webp', from: { x: 0, y: 0, scale: 1.06 }, to: { x: 0, y: 1, scale: 1.14 } },
   { src: 'assets/attract/heli-holzbruecke.webp', from: { x: 2, y: -1, scale: 1.16 }, to: { x: -2, y: 1, scale: 1.06 } },
   { src: 'assets/attract/train.webp', from: { x: 0, y: 1, scale: 1.06 }, to: { x: 0, y: -2, scale: 1.18 } },
   { src: 'assets/attract/postauto-sisseln.webp', from: { x: 3, y: 0, scale: 1.14 }, to: { x: -3, y: 0, scale: 1.08 } },
