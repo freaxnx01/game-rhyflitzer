@@ -22,7 +22,8 @@ export function createSurfaces({ terrainH, eraOn }) {
   // drawn road surfaces (draped roads, the kreisel ring): the car drives on these, not on the terrain under them
   const SURF_GRID = makeGrid(32);
   const STREAM_GRID = makeGrid(32);   // centre-line streams (the Sissle): water draped on the ground, see streamH
-  function registerSurface(sf, grid = SURF_GRID) { for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(grid, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i }); return sf; }
+  // #2200: q is surfH's visit stamp (see below), set on the item itself so a query allocates no Set
+  function registerSurface(sf, grid = SURF_GRID) { for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(grid, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i, q: 0 }); return sf; }
   // interpolated with the strip's own split into triangles (A,B,C) and (A,C,D), A/B = left/right at i, D/C at i + 1
   function roadSurfH(x, z) { return surfH(SURF_GRID, x, z); }
   // #227: the ground a car on a road actually drives on -- the drawn ribbon where there is one (it lies up to 0.3 m over the bare
@@ -38,6 +39,17 @@ export function createSurfaces({ terrainH, eraOn }) {
   // a point past a segment's end and before the next one's start (the outer side of a bend, or a joint itself in rounding) lies on
   // the strip's mitred corner: it takes the joint's heights
   // hits (a debug collector, #1152): every strip this reads and its height there, so a test can tell a road's own ribbon from one drawn over it
-  function surfH(grid, x, z, hits = null) { const near = []; for (const { sf, i } of gridQuery(grid, x, z, 1)) { if (sf.modern && eraOn()) continue; const [ax, az] = sf.pts[i], [bx, bz] = sf.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue; const s = ((x - ax) * dx + (z - az) * dz) / L2; if (s < 0 ? !(i > 0 && segS(sf.pts, i - 1, x, z) > 1) : s > 1 && !(i < sf.pts.length - 2 && segS(sf.pts, i + 1, x, z) < 0)) continue; const t = clamp(s, 0, 1), side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); if (Math.abs(side) > sf.hw + 0.3 || (sf.lim && (side < -Math.max(sf.lim.l[i], sf.lim.l[i + 1]) - 0.3 || side > Math.max(sf.lim.r[i], sf.lim.r[i + 1]) + 0.3))) continue; const f = clamp((side / sf.hw + 1) / 2, 0, 1), hA = sf.hl[i], hB = sf.hr[i], hC = sf.hr[i + 1], hD = sf.hl[i + 1]; const v = f >= t ? hA + (hB - hA) * (f - t) + (hC - hA) * t : hA + (hC - hA) * f + (hD - hA) * (t - f); if (hits) hits.push({ sf, h: v }); const reach = Math.min(sf.hw, sf.lim ? (side < 0 ? Math.max(sf.lim.l[i], sf.lim.l[i + 1]) : Math.max(sf.lim.r[i], sf.lim.r[i + 1])) : sf.hw), len = Math.sqrt(L2); near.push({ h: v, room: Math.min(reach + 0.3 - Math.abs(side), i === 0 ? s * len : Infinity, i === sf.pts.length - 2 ? (1 - s) * len : Infinity) }); } return blendSurfaces(near); }
+  // #2200: gridQuery(grid, x, z, 1)'s walk without its Set -- the same cells in the same order, each item taken at its first
+  // sighting (stamped with this query's number), so the strips reach blendSurfaces in the order they always did
+  let stamp = 0;
+  function surfH(grid, x, z, hits = null) {
+    const near = [], c = grid.cell, q = ++stamp;
+    for (let ci = Math.floor((x - 1) / c); ci <= Math.floor((x + 1) / c); ci++) for (let cj = Math.floor((z - 1) / c); cj <= Math.floor((z + 1) / c); cj++) {
+      const a = grid.m.get(ci + ',' + cj); if (!a) continue;
+      for (const it of a) { if (it.q === q) continue; it.q = q; surfHit(it.sf, it.i, x, z, near, hits); }
+    }
+    return blendSurfaces(near);
+  }
+  function surfHit(sf, i, x, z, near, hits) { if (sf.modern && eraOn()) return; const [ax, az] = sf.pts[i], [bx, bz] = sf.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) return; const s = ((x - ax) * dx + (z - az) * dz) / L2; if (s < 0 ? !(i > 0 && segS(sf.pts, i - 1, x, z) > 1) : s > 1 && !(i < sf.pts.length - 2 && segS(sf.pts, i + 1, x, z) < 0)) return; const t = clamp(s, 0, 1), side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2); if (Math.abs(side) > sf.hw + 0.3 || (sf.lim && (side < -Math.max(sf.lim.l[i], sf.lim.l[i + 1]) - 0.3 || side > Math.max(sf.lim.r[i], sf.lim.r[i + 1]) + 0.3))) return; const f = clamp((side / sf.hw + 1) / 2, 0, 1), hA = sf.hl[i], hB = sf.hr[i], hC = sf.hr[i + 1], hD = sf.hl[i + 1]; const v = f >= t ? hA + (hB - hA) * (f - t) + (hC - hA) * t : hA + (hC - hA) * f + (hD - hA) * (t - f); if (hits) hits.push({ sf, h: v }); const reach = Math.min(sf.hw, sf.lim ? (side < 0 ? Math.max(sf.lim.l[i], sf.lim.l[i + 1]) : Math.max(sf.lim.r[i], sf.lim.r[i + 1])) : sf.hw), len = Math.sqrt(L2); near.push({ h: v, room: Math.min(reach + 0.3 - Math.abs(side), i === 0 ? s * len : Infinity, i === sf.pts.length - 2 ? (1 - s) * len : Infinity) }); }
   return { kreisel: KREISEL, surfGrid: SURF_GRID, streamGrid: STREAM_GRID, discGrid: DISC_GRID, registerSurface, surfH, roadSurfH, roadTopH, discSurfH, streamH, streamNameAt, segS };
 }

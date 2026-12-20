@@ -65,6 +65,7 @@ ROAD_ROLES = ["motorway", "gravel", "roadOsm", "road"]
 def load_road_bake(p, server, query, block_road_bake=False, road_bake_body=None):
     br, page = open_page(p, server, query, block_road_bake, road_bake_body)
     out = page.evaluate("() => window.__mm.roadBake()")
+    out["lines"] = page.evaluate("() => ({ rail: window.__mm.railBake(), bound: window.__mm.boundBake() })")   # #2200
     out["markPos"] = array("f", base64.b64decode(page.evaluate("() => window.__mm.roadMarkPositions()")))
     out["roadGeomDigest"] = page.evaluate(
         "(roles) => { const keys = window.__mm.roleDigestKeys(roles); const all = window.__mm.geometryDigest();"
@@ -162,6 +163,10 @@ def test_baked_roads_match_live(server, gfx):
     assert baked["discs"]["live"] == 0, baked
     assert live["source"] == "live", live
     assert same_terrain["source"] == "live" and same_terrain["reason"] == "fetch failed", same_terrain
+    # #2200: the rail and Gemeinde boundary lines take their baked heights, every one of them; the live builds none
+    for kind in ("rail", "bound"):
+        assert baked["lines"][kind]["baked"] and baked["lines"][kind]["live"] == 0 and baked["lines"][kind]["n"] > 0, baked["lines"]
+        assert not live["lines"][kind]["baked"] and not same_terrain["lines"][kind]["baked"], (live["lines"], same_terrain["lines"])
 
     # #2327 (A2): the baked ribbon heights drive buildRoadSurfaces directly, so the drawn road geometry matches a
     # live build on the same (baked) terrain -- see the module docstring for why this is compared against

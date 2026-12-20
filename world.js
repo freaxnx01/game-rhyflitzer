@@ -44,9 +44,15 @@ export function terrainGrid(sdf) {
 function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 export function waterIndex(water) {
   const items = water.map(w => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of w.rings[0]) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { w, bb: [a, b, c, d] }; });
-  return { levelAt(x, z) { for (const { w, bb } of items) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.level; } return null; },
-    nameAt(x, z) { for (const { w, bb } of items) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.name || ''; } return ''; } };
+  // #2200: the items whose box reaches each WATER_CELL cell, in list order -- a query tests only its cell's list, so the
+  // first hit is the same item the full scan finds (every item it skips fails the box test anyway)
+  const cells = new Map(), key = (i, j) => i * 65536 + j, none = [];
+  items.forEach((it) => { const [a, b, c, d] = it.bb; for (let i = Math.floor(a / WATER_CELL); i <= Math.floor(c / WATER_CELL); i++) for (let j = Math.floor(b / WATER_CELL); j <= Math.floor(d / WATER_CELL); j++) { const k = key(i, j); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(it); } });
+  const near = (x, z) => cells.get(key(Math.floor(x / WATER_CELL), Math.floor(z / WATER_CELL))) ?? none;
+  return { levelAt(x, z) { for (const { w, bb } of near(x, z)) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.level; } return null; },
+    nameAt(x, z) { for (const { w, bb } of near(x, z)) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.name || ''; } return ''; } };
 }
+const WATER_CELL = 128;
 
 // car parks (#72): is a disc (a tree's footprint) clear of every lot surface? holes are islands, not car park
 function ringDist(r, x, z) {

@@ -65,7 +65,7 @@ export async function loadHochrheinNode({ fitN, baked = false, roads = false, he
   const PATCHES = runTerrainPatches(PREP, BAKED);
   let RB = null, ROAD_SURF = null;
   if (roads) {
-    RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });
+    RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist });
     ROAD_SURF = RB.buildRoadSurfaces(L.roads, () => {}, heightsFor);
     RB.seatDecks();
   }
