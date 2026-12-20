@@ -57,7 +57,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { FLYERS, gearDown } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
+import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
@@ -9355,8 +9355,13 @@ function jetNear() {
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
   const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 // #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
-// itself, so it rolls the strip's full length into the wind; the Venom's own stand (on the strip already) is unchanged
-function planeStartPose() { if (PLANE.kind !== 'cub') return flyer().stand; return endPose(RUNWAY, intoWindEnd(RUNWAY, WIND.cur)); }
+// itself, so it rolls the strip's full length into the wind; #2376: so does the Venom, JET_INSET in from that end --
+// with no wind reading (or calm) it keeps its east-end stand
+function planeStartPose() {
+  const end = intoWindEnd(RUNWAY, WIND.cur);
+  if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
+  return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
+}
 function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra

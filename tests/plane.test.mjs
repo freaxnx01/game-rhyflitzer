@@ -19,7 +19,7 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
-    vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
+    vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
     aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
     rudderYaw: 0.35 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate; #2340: pitchDownMax, the 70° dive floor
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
@@ -29,12 +29,14 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
 
 const PULL = { ...IDLE, pitch: 1 };   // #1955: ↓ / S held = pitch +1 = nose up
 
-// #1939: a held pull at or above vLoop is a committed loop that comes out level on the entry heading
+// #1939: a held pull at or above vLoop flies a loop that comes out level on the entry heading; #2374: only while held
+const LOOP_IN_S = 0.5 + PLANE.loopHoldS + 0.2;   // #2373: up to pitchMax, the hold at the stop, then past it
 test('stepPlane: from vLoop a held pull flies a full loop and comes out level, heading unchanged', () => {
-  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 0.6);
+  let s = run(air({ v: 48, throttle: 1 }), PULL, LOOP_IN_S);   // #2373: the held climb at pitchMax costs speed, so a loop wants a fast start
   assert.ok(looping(s), `loop started: pitch ${s.pitch}`);
   let top = 0, minV = Infinity;
-  for (let i = 0; i < 7 * 60; i++) { s = stepPlane(s, IDLE, DT, 0); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }
+  for (let i = 0; i < 7 * 60 && (top < 1.5 * Math.PI || looping(s)); i++) { s = stepPlane(s, PULL, DT, 0); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }
+  s = run(s, IDLE, 0.5);
   assert.ok(top > 1.5 * Math.PI, `went over the top: ${top}`);
   assert.ok(minV > PLANE.vStall, `never stalled: ${minV}`);
   assert.ok(!looping(s) && Math.abs(s.pitch) <= PLANE.pitchMax, `out of the loop: ${s.pitch}`);
@@ -42,10 +44,44 @@ test('stepPlane: from vLoop a held pull flies a full loop and comes out level, h
   assert.equal(s.stalled, false);
 });
 
-test('stepPlane: the loop is committed -- letting go mid-loop does not stop it', () => {
-  let s = run(air({ v: 40, throttle: 0.6 }), PULL, 1.5);
-  s = run(s, IDLE, 1.5);
-  assert.ok(s.pitch > Math.PI / 2, `on its back: ${s.pitch}`);
+// #2373: a climb is a climb -- the pull sits at pitchMax for loopHoldS before it becomes a loop
+test('stepPlane: a pull shorter than loopHoldS at the stop climbs at pitchMax and does not loop', () => {
+  const s = run(air({ v: 45, throttle: 1 }), PULL, 0.5 + PLANE.loopHoldS - 0.3);
+  assert.ok(!looping(s) && Math.abs(s.pitch - PLANE.pitchMax) < 1e-9, `climbing, not looping: ${s.pitch}`);
+  assert.ok(s.pull > 0 && s.pull < PLANE.loopHoldS, `pull counting: ${s.pull}`);
+});
+
+test('stepPlane: easing off the pull resets the hold, so the next climb starts from zero', () => {
+  const s = run(run(air({ v: 45, throttle: 1 }), PULL, 1.2), IDLE, 0.1);
+  assert.equal(s.pull, 0);
+});
+
+// #2374: letting go leaves the loop -- on its back the plane turns round and half-rolls upright, flying on normally
+test('stepPlane: letting go on its back leaves the loop and half-rolls upright on the reversed heading', () => {
+  const s0 = air({ v: 40, pitch: 2.4 });   // past the top, on its back
+  const out = stepPlane(s0, IDLE, DT, 0);
+  assert.ok(!looping(out) && out.leaving, `leaving: ${out.pitch}`);
+  close(out.th, Math.PI, 1e-9, 'heading turned round');
+  assert.ok(Math.abs(out.roll) > 3, `still on its back for now: ${out.roll}`);
+  const s = run(out, IDLE, 5);
+  assert.ok(Math.abs(s.roll) < 0.05 && s.pitch <= PLANE.pitchMax && !s.leaving, `upright: roll ${s.roll}, pitch ${s.pitch}`);
+});
+
+test('stepPlane: a bank key on its back leaves the loop and the key itself rolls it upright, then banks', () => {
+  for (const [key, side] of [[ROLL_R, 1], [ROLL_L, -1]]) {
+    const out = stepPlane(air({ v: 40, pitch: 2.4 }), key, DT, 0);
+    assert.ok(!looping(out), `left the loop: ${out.pitch}`);
+    const s = run(out, key, 4);
+    assert.ok(!rolling(s) && Math.sign(s.roll) === side && Math.abs(s.roll) <= PLANE.rollMax + 1e-9, `upright and banked to the key's side: ${s.roll}`);
+  }
+});
+
+test('stepPlane: letting go in the climbing quarter brings the nose down to pitchMax, no snap', () => {
+  const s0 = air({ v: 45, pitch: 1.0 });
+  const out = stepPlane(s0, IDLE, DT, 0);
+  assert.ok(!looping(out) && out.pitch > 0.9, `no snap: ${out.pitch}`);
+  const s = run(out, IDLE, 2);
+  assert.ok(s.pitch <= PLANE.pitchMax + 1e-9 && !s.leaving, `nose down, normal flight: ${s.pitch}`);
 });
 
 test('stepPlane: below vLoop the pull stays clamped at pitchMax, as before', () => {
@@ -111,9 +147,9 @@ test('stepPlane: a nose-up climb still moves exactly v*dt horizontally, unchange
   close(dx, next.v * DT, 1e-9, 'nose-up horizontal move unchanged');
 });
 
-test('stepPlane: in a loop the plane moves back over the top and ignores the bank', () => {
+test('stepPlane: in a loop the plane moves back over the top', () => {
   const s0 = air({ v: 38, pitch: Math.PI * 0.9 });
-  const s = stepPlane(s0, { ...IDLE, bank: 1 }, DT, 0);
+  const s = stepPlane(s0, PULL, DT, 0);
   assert.ok(s.x < s0.x, `backwards over the top: ${s.x}`);
   assert.equal(s.th, s0.th);
 });
@@ -128,7 +164,7 @@ test('stepPlane: a cfg without vLoop never loops', () => {
 test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings level, stalled', () => {
   const heavy = { ...PLANE, gravPath: 3 };
   let s = air({ v: 38, throttle: 0, pitch: 1.2 });
-  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, PULL, DT, 0, heavy);   // #2374: the pull held, so the loop runs
   assert.equal(s.stalled, true);
   assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
   assert.equal(s.roll, 0);
@@ -137,7 +173,7 @@ test('stepPlane: a stall mid-loop falls out -- pitch back under pitchMax, wings 
 test('stepPlane: a stall while inverted mid-loop falls out -- heading flips by π too', () => {
   const heavy = { ...PLANE, gravPath: 5 };
   let s = air({ v: 30, throttle: 0, pitch: 2.0 });   // > π/2: already past the top, on its back
-  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, PULL, DT, 0, heavy);
   assert.equal(s.stalled, true);
   assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
   close(s.th, Math.PI, 1e-9, 'heading flipped');
@@ -195,11 +231,11 @@ test('stepPlane: a dive recovered in time pulls back above noseMin, never touchi
   assert.ok(s.pitch > PLANE.noseMin, `recovered above noseMin: ${s.pitch}`);
 });
 
-// #2339: a stall in a rolled loop still falls out wings level -- even with the roll key held, fallOut zeroes the roll.
+// a stall in a rolled loop still falls out wings level -- fallOut zeroes the roll
 test('stepPlane: a stall on its back in a rolled loop falls out wings level, heading flipped', () => {
   const heavy = { ...PLANE, gravPath: 5 };
-  let s = air({ v: 30, throttle: 0, pitch: 2.0, roll: 2 });   // on its back, rolled, the key held
-  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, ROLL_R, DT, 0, heavy);
+  let s = air({ v: 30, throttle: 0, pitch: 2.0, roll: 2 });   // on its back, rolled, the pull held
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, PULL, DT, 0, heavy);
   assert.equal(s.stalled, true);
   close(s.th, Math.PI, 1e-6, 'heading flipped');
   assert.ok(Math.abs(s.roll) < 0.05, `wings levelled by fallOut: ${s.roll}`);
@@ -261,48 +297,24 @@ test('stepPlane: a pull while rolling is ignored (no loop out of a roll)', () =>
   assert.ok(!looping(s), `pitch ${s.pitch}`);
 });
 
-// #2339: left/right rolls the plane during a loop -- the loop itself keeps running, only the roll changes.
-test('stepPlane: in a loop a held → rolls, a held ← mirrors it', () => {
-  const r = run(air({ v: 40, pitch: 1 }), ROLL_R, 1);
-  assert.ok(r.roll > 0.3, `rolled right in the loop: ${r.roll}`);
-  assert.ok(r.rollRate > 0, `rolling: ${r.rollRate}`);
-  const l = run(air({ v: 40, pitch: 1 }), ROLL_L, 1);
-  assert.ok(l.roll < -0.3, `rolled left in the loop: ${l.roll}`);
-  assert.ok(l.rollRate < 0, `rolling: ${l.rollRate}`);
+// #2374 (replaces #2339's roll inside the loop): left/right leaves the loop -- in the climbing quarter the plane banks
+// on the way out, and the JET does the same
+test('stepPlane: a bank key in the climbing quarter leaves the loop and banks that way', () => {
+  const s = run(air({ v: 45, pitch: 1.0 }), ROLL_R, 1);
+  assert.ok(!looping(s) && s.roll > 0.3, `left the loop, banked right: pitch ${s.pitch}, roll ${s.roll}`);
 });
 
-test('stepPlane: held in a loop the roll wraps past rollMax and stays within (-π, π]', () => {
-  let s = air({ v: 40, pitch: 1 }), peak = 0;
-  for (let i = 0; i < 3 * 60; i++) { s = stepPlane(s, ROLL_R, DT, 0); peak = Math.max(peak, Math.abs(s.roll)); }
-  assert.ok(peak > PLANE.rollMax, `passed rollMax: peak ${peak}`);
-  assert.ok(Math.abs(s.roll) <= Math.PI + 1e-9, `wrapped: ${s.roll}`);
+test('stepPlane: in a loop bankTo (the edge turn) does not roll the plane or end the loop', () => {
+  const s = run(air({ v: 40, pitch: 1, roll: 0 }), { ...PULL, bankTo: 1 }, 1);
+  assert.ok(looping(s) && Math.abs(s.roll) < 0.05, `bankTo ignored in a loop: ${s.roll}`);
 });
 
-test('stepPlane: in a loop the roll does not change the pitch, the path or the heading', () => {
-  const idle = run(air({ v: 40, pitch: 1 }), IDLE, 1);
-  const rolled = run(air({ v: 40, pitch: 1 }), ROLL_R, 1);
-  close(rolled.pitch, idle.pitch, 1e-9, 'pitch (the same loopRate step)');
-  close(rolled.th, idle.th, 1e-9, 'heading');
-  close(rolled.x, idle.x, 1e-9, 'x');
-  close(rolled.z, idle.z, 1e-9, 'z');
-});
-
-test('stepPlane: in a loop a released roll past rollMax levels by the shortest way, a small tilt stays', () => {
-  const back = run(run(air({ v: 40, pitch: 1, roll: 2 }), IDLE, 3));
-  assert.ok(Math.abs(back.roll) < 0.05, `past the limit it levelled: ${back.roll}`);
-  const small = run(air({ v: 40, pitch: 1, roll: 0.3 }), IDLE, 3);
-  assert.ok(Math.abs(small.roll - 0.3) < 0.05, `a tilt inside the free zone stays: ${small.roll}`);
-});
-
-test('stepPlane: in a loop bankTo (the edge turn) does not roll the plane', () => {
-  const s = run(air({ v: 40, pitch: 1, roll: 0 }), { ...IDLE, bankTo: 1 }, 1);
-  assert.ok(Math.abs(s.roll) < 0.05, `bankTo ignored in a loop: ${s.roll}`);
-});
-
-test('stepPlane: the JET rolls in a loop too', () => {
-  let s = air({ v: 80, pitch: 1 });
-  for (let i = 0; i < 60; i++) s = stepPlane(s, ROLL_R, DT, 0, JET);
-  assert.ok(s.roll > 0.3, `the jet rolled in a loop: ${s.roll}`);
+test('stepPlane: the JET leaves a loop on a bank key too', () => {
+  const s = run(air({ v: 80, pitch: 1 }), ROLL_R, 1, 0);
+  let j = air({ v: 80, pitch: 1 });
+  for (let i = 0; i < 60; i++) j = stepPlane(j, ROLL_R, DT, 0, JET);
+  assert.ok(!looping(j, JET) && j.roll > 0.3, `the jet left the loop, banked: ${j.roll}`);
+  assert.ok(!looping(s));
 });
 
 test('planeInput (#1955): Space/Alt throttle, ↓/S nose up, ↑/W nose down, A/D bank, touch unchanged, all clamped', () => {

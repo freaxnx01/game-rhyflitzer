@@ -12,6 +12,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 23:38` **Looping** mit beiden Fliegern: Er beginnt erst, wenn Du <kbd>S</kbd>/<kbd>↓</kbd> etwa **1,5 Sekunden** am Anschlag hältst, vorher steigst Du nur. Und er läuft nur, solange Du ziehst: **Loslassen** oder <kbd>A</kbd>/<kbd>D</kbd> bzw. <kbd>←</kbd>/<kbd>→</kbd> beendet ihn, auf dem Rücken dreht sich der Flieger mit einer halben Rolle wieder aufrecht.
+  - en: **Loops** in both planes: one starts only once you hold <kbd>S</kbd>/<kbd>↓</kbd> at the stop for about **1.5 seconds** — before that you just climb. And it lasts only while you pull: **letting go** or <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> ends it; on its back the plane rights itself with a half roll.
+- `2026-12-20 23:38` Der **Venom** steht beim Einsteigen jetzt wie die Super Cub am Pistenende **gegen den Wind**.
+  - en: Boarding the **Venom** now puts it on the runway end **into the wind**, like the Super Cub.
 - `2026-12-20 21:58` Der **LANDI-Turm** in Eiken sieht jetzt aus wie das echte Vorbild: zwei Blöcke aus bewittertem **Ortbeton**, verbunden durch einen schmalen Teil mit Verkleidung aus Rippenblech, ein Wellblech-**Ladevordach** über der Zufahrt, eine kleine Plattform, ein Dachgeländer und seine kleinen Fenster.
   - en: The **LANDI tower** in Eiken now looks like the real one: two blocks of weathered **cast concrete** joined by a narrow part clad in ribbed metal, a corrugated **loading canopy** over the lane, a small platform, a roof railing and its small windows.
 - `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).

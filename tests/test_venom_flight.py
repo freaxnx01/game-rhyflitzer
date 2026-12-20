@@ -12,6 +12,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from test_carselect import ARGS, MMH_ROUTE, wait_frames
+from test_plane import WIND_ROUTE
 
 WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 VENOM_AT = (-1020.0, 4700.0)
@@ -33,6 +34,7 @@ def open_page(p, server):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))   # #2376: no live wind, so the Venom boards on its east-end stand
     page.goto(f"{server}/index.html?advent=0")
     page.wait_for_function("() => window.__mm && window.__mm.sim && window.__mm.venom && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn", timeout=180000)
