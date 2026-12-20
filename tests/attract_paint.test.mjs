@@ -1,4 +1,4 @@
-// #2252: the tour Mazda (and the tour E-Type) always wear their factory paint, never the player's choice.
+// #2252: the tour Mazda, E-Type and harvester always wear their factory paint, never the player's choice.
 // Source-level checks only (game.js is not importable standalone) -- see the design doc for why.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import { PAINTS, DEFAULT_CHOICE } from '../carselect.js';
 
 const GAME = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
 const ETYPE = readFileSync(new URL('../etype.js', import.meta.url), 'utf8');
+const HARVESTER = readFileSync(new URL('../harvester.js', import.meta.url), 'utf8');
 
 test('attractPaint_FactoryPaint_IsNavy', () => {
   assert.equal(DEFAULT_CHOICE.paint, 'navy');
@@ -20,6 +21,15 @@ test('attractPaint_ETypeFactoryPaint_IsBrg', () => {
   assert.match(line, /sportscar:\s*VEHICLES\[ATTRACT_CARS\.sportscar\]\.defaultPaint/);
   assert.match(ETYPE, /defaultPaint:\s*'brg'/);
   assert.ok(PAINTS.some((p) => p.id === 'brg'));
+});
+
+test('attractPaint_HarvesterFactoryPaint_IsMeadow', () => {
+  const line = GAME.split('\n').find((l) => l.includes('ATTRACT_PAINTS') && l.includes('harvester'));
+  assert.ok(line, 'no ATTRACT_PAINTS line with a harvester entry');
+  assert.match(line, /harvester:\s*VEHICLES\[ATTRACT_CARS\.harvester\]\.defaultPaint/);
+  assert.match(HARVESTER, /defaultPaint:\s*'meadow'/);
+  assert.ok(PAINTS.some((p) => p.id === 'meadow'));
+  assert.match(GAME, /ATTRACT_CARS\s*=\s*\{[^}]*harvester:\s*'harvester'/);
 });
 
 test('buildTourCar_MazdaScene_RepaintsItsOwnCopies', () => {
