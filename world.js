@@ -187,6 +187,20 @@ export function pointAtLength(pts, t) {
   return pts[pts.length - 1].slice();
 }
 
+// #2200: the running arc lengths of pts, summed as pointAtLength sums them (cum[i] = length up to point i)
+export function polylineCum(pts) { const cum = new Float64Array(pts.length); for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return cum; }
+// #2200: pointAtLength with the arc lengths given (polylineCum): a binary search for the first segment whose end reaches t, the
+// one the linear scan stops at -- bit-identical to it
+export function pointAtCum(pts, cum, t) {
+  const n = pts.length;
+  if (t <= 0) return pts[0].slice();
+  if (!(cum[n - 1] >= t)) return pts[n - 1].slice();
+  let lo = 0, hi = n - 2;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m + 1] >= t) hi = m; else lo = m + 1; }
+  const [ax, az] = pts[lo], [bx, bz] = pts[lo + 1], L = Math.hypot(bx - ax, bz - az), u = L ? (t - cum[lo]) / L : 0;
+  return [ax + (bx - ax) * u, az + (bz - az) * u];
+}
+
 function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
   if (Math.abs(den) < 1e-9) return null;
@@ -194,30 +208,30 @@ function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, sin: Math.abs(den) / (Math.hypot(rx, rz) * Math.hypot(sx, sz)) } : null;
 }
 
-// #2200: a box test first (a road, then a road segment, against the bridge's box CROSS_PAD m wide) skips the pairs that
-// cannot meet; the arc lengths are summed in the same order as before, so the crossings come out bit-identical
-const CROSS_PAD = 1;
-const boxesMeet = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+// #2200: the road segments come from a grid (CROSS_CELL m) over the bridge's box, CROSS_PAD m wide, in road and segment order,
+// and the arc lengths are summed as before (polylineCum), so the crossings come out bit-identical to the full scan
+const CROSS_PAD = 1, CROSS_CELL = 64, CROSS_SEG = 1 << 20;   // a candidate is road * CROSS_SEG + segment
 export function railRoadCrossings(roads, railBridges) {
-  const out = [], roadBoxes = roads.map((r) => (r.bridge ? null : polylineBox(r.pts, 0)));
+  const out = [], grid = new Map(), cums = roads.map((r) => (r.bridge ? null : polylineCum(r.pts))), cell = (v) => Math.floor(v / CROSS_CELL);
+  roads.forEach((road, k) => { if (road.bridge) return; const p = road.pts;
+    for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1];
+      for (let gi = cell(Math.min(ax, bx)); gi <= cell(Math.max(ax, bx)); gi++) for (let gj = cell(Math.min(az, bz)); gj <= cell(Math.max(az, bz)); gj++) {
+        const key = gi + ',' + gj; let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(k * CROSS_SEG + i); } } });
   railBridges.forEach((rb, bridge) => {
-    const box = polylineBox(rb.pts, CROSS_PAD), lbs = [], tbs = [];
-    let tb = 0;
-    for (let j = 0; j < rb.pts.length - 1; j++) { const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], lb = Math.hypot(dx - cx, dz - cz); lbs.push(lb); tbs.push(tb); tb += lb; }
-    roads.forEach((road, k) => {
-      if (road.bridge || (road.layer ?? 0) >= rb.layer || !boxesMeet(roadBoxes[k], box)) return;
-      let ta = 0;
-      for (let i = 0; i < road.pts.length - 1; i++) {
-        const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1], la = Math.hypot(bx - ax, bz - az);
-        if (Math.max(ax, bx) >= box[0] && Math.min(ax, bx) <= box[2] && Math.max(az, bz) >= box[1] && Math.min(az, bz) <= box[3]) {
-          for (let j = 0; j < rb.pts.length - 1; j++) {
-            const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
-            if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: tbs[j] + lbs[j] * h.v, sin: h.sin });
-          }
-        }
-        ta += la;
+    const box = polylineBox(rb.pts, CROSS_PAD), cumB = polylineCum(rb.pts), seen = new Set();
+    for (let gi = cell(box[0]); gi <= cell(box[2]); gi++) for (let gj = cell(box[1]); gj <= cell(box[3]); gj++) { const a = grid.get(gi + ',' + gj); if (a) for (const c of a) seen.add(c); }
+    const cands = [...seen].sort((p, q) => p - q);
+    for (const c of cands) {
+      const k = Math.floor(c / CROSS_SEG), i = c - k * CROSS_SEG, road = roads[k];
+      if ((road.layer ?? 0) >= rb.layer) continue;
+      const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1];
+      if (Math.max(ax, bx) < box[0] || Math.min(ax, bx) > box[2] || Math.max(az, bz) < box[1] || Math.min(az, bz) > box[3]) continue;
+      const la = Math.hypot(bx - ax, bz - az), ta = cums[k][i];
+      for (let j = 0; j < rb.pts.length - 1; j++) {
+        const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
+        if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: cumB[j] + Math.hypot(dx - cx, dz - cz) * h.v, sin: h.sin });
       }
-    });
+    }
   });
   return out;
 }
@@ -391,7 +405,8 @@ export function armTail(a, roadway, len, junctions, u = UNDERPASS) {
     if (a.stop?.[k] !== 'ground') return 0;
     const room = Math.max(0, dir < 0 ? a.t : len - a.t), r = a.reach[k];
     let limit = Math.min(TLM_TAIL_MAX, room - r);
-    for (const [jx, jz] of junctions) { const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
+    const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
+    for (const [jx, jz] of junctions) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
     let t = 0;
     while (t < limit && cutFloor(a, r + t, u) < roadway(dir * (r + t)) - 1e-9) t++;
     return Math.max(0, Math.min(t, limit));
@@ -405,7 +420,8 @@ export function armNodes(a, junctions, len) {
     out.push({ x, z, s, end });
   };
   add(...a.pts[0], -a.t, true); add(...a.pts[a.pts.length - 1], len - a.t, true);
-  for (const [jx, jz] of junctions) { const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
+  const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
+  for (const [jx, jz] of junctions) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
   return out;
 }
 const sameStreet = (a, b) => a.id === b.id || (!!a.n && a.n === b.n);
@@ -442,6 +458,9 @@ function continuedFloor(a, pts, t, floor, u) {
 // #120: every road piece meeting the cut (or one of its arms) at a node below the ground descends with it: an arm anchored
 // there, starting at the floor of the road it leaves and ramping back up at u.grade (same street) or u.sideGrade. Breadth-
 // first, each piece once. What cannot take an arm becomes a cap point for capFloor.
+// #2200: a road's box 0.6 m wide (the reach a node touches it within), per pts array -- rebuilt only if the array's length changes
+const TOUCH_BOXES = new WeakMap();
+function touchBox(pts) { let c = TOUCH_BOXES.get(pts); if (!c || c.len !== pts.length) TOUCH_BOXES.set(pts, c = { box: polylineBox(pts, 0.6), len: pts.length }); return c.box; }
 export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = false) {
   const arms = [], caps = [], used = new Set([cut.road]), queue = [{ a: cut, rise0: 0 }];
   while (queue.length) {
@@ -449,7 +468,7 @@ export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = 
     for (const nd of armNodes(a, junctions, polylineLength(a.pts))) {
       const floor = cutFloor(a, nd.s, u), g = ground(nd.x, nd.z), rise = rise0 + floor - a.f0;
       if (floor >= g - 0.05) continue;
-      const touch = roads.filter((o) => o !== a.road && nearestOnPolyline(o.pts, nd.x, nd.z).d < 0.6), open = touch.filter((o) => !o.bridge && (o.layer ?? 0) === 0);
+      const touch = roads.filter((o) => o !== a.road && !outsideBox(touchBox(o.pts), nd.x, nd.z) && nearestOnPolyline(o.pts, nd.x, nd.z).d < 0.6), open = touch.filter((o) => !o.bridge && (o.layer ?? 0) === 0);
       if (open.length < touch.length) caps.push({ x: nd.x, z: nd.z, rise, ground: g, kind: 'bridge' });
       else if (nd.end && !open.length) caps.push({ x: nd.x, z: nd.z, rise, ground: g, kind: 'dead' });
       for (const o of open) {
@@ -681,7 +700,7 @@ export function fitMargin(n, cell = MESH_CELL) { return cell / n * Math.SQRT2 + 
 export function fitRoad(r, h0, margin) {
   const pts = dropRepeats(r.pts), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const len = cum[cum.length - 1], h = (t) => roadProfileH(r, t); let maxGap = 0;
-  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = pointAtLength(pts, s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
+  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = pointAtCum(pts, cum, s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
   const hw = r.w / 2; return { pts, hw, cum, h, len, outer: hw + margin + Math.min(FIT.bank * (maxGap + 0.5), FIT.maxBank) };
 }
 // one road's change at distance d from its axis, station t. The flat band (d <= hw + margin) is always exactly at the
@@ -732,21 +751,21 @@ export function deckTwins(roads) {
   return { decks, ground };
 }
 const DUAL_LEN = new WeakMap(), dualLen = (r) => { let l = DUAL_LEN.get(r); if (l === undefined) DUAL_LEN.set(r, l = polylineLength(r.pts)); return l; };   // the fit asks per lattice vertex
-function axisDir(pts, t) { const a = pointAtLength(pts, Math.max(0, t - 1)), b = pointAtLength(pts, t + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+function axisDir(pts, t, cum = null) { const at = (q) => (cum ? pointAtCum(pts, cum, q) : pointAtLength(pts, q)), a = at(Math.max(0, t - 1)), b = at(t + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
 // b seen from the point (x, z) on a's axis at station s: its nearest point, or null where b is past its end or not parallel
-function partnerFoot(a, s, b, x, z) {
+function partnerFoot(a, s, b, x, z, cumA = null, cumB = null) {   // cumA/cumB (#2200): a's and b's polylineCum, if the caller has them
   if (pastEnd(b.pts, x, z) !== 0) return null;
-  const n = nearestOnPolyline(b.pts, x, z), da = axisDir(a.pts, s), db = axisDir(b.pts, n.t);
+  const n = nearestOnPolyline(b.pts, x, z), da = axisDir(a.pts, s, cumA), db = axisDir(b.pts, n.t, cumB);
   return da[0] * db[0] + da[1] * db[1] <= -DUAL.cos ? n : null;
 }
 export function dualPartners(roads) {
-  const cand = roads.filter(dualable).map((r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return { r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], len: polylineLength(r.pts) }; });
+  const cand = roads.filter(dualable).map((r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return { r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], len: polylineLength(r.pts), cum: polylineCum(r.pts) }; });
   const out = new Map(), add = (a, b) => { if (!out.has(a)) out.set(a, []); if (!out.get(a).includes(b)) out.get(a).push(b); };
   for (const A of cand) for (const B of cand) {
     if (A === B) continue;
     const reach = (A.r.w + B.r.w) / 2 + DUAL.fade;
     if (A.box[0] > B.box[2] + reach || B.box[0] > A.box[2] + reach || A.box[1] > B.box[3] + reach || B.box[1] > A.box[3] + reach) continue;
-    for (let s = 0; s <= A.len; s += 8) { const [x, z] = pointAtLength(A.r.pts, s), n = partnerFoot(A.r, s, B.r, x, z); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
+    for (let s = 0; s <= A.len; s += 8) { const [x, z] = pointAtCum(A.r.pts, A.cum, s), n = partnerFoot(A.r, s, B.r, x, z, A.cum, B.cum); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
   }
   return out;
 }
