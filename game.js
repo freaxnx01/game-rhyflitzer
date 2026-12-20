@@ -939,6 +939,9 @@ const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
 // the airfield's wind board (buildWindBoard)
 const WIND = { cur: null, at: 0, sock: { yaw: 0, droop: 1, flutter: 0, t: 0 }, socks: [], board: null };
+// #2330: declared up here, not beside their builders -- buildPlane runs during the world build, before those later lines (TDZ)
+const SOCK_CFG = { length: 3.5, mouthR: 0.45, tipR: 0.29, radialSegments: 12, bandsCount: 5, segsPerBand: 4, orange: '#e8541c', white: '#f2f2ee' };
+const WIND_BOARD = { w: 3.0, h: 1.6, baseH: 1.3, texW: 1024, texH: 546 };
 const WIND_URL = 'https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms';
 // fetched once the world is ready, then every 10 min; never blocks, never throws -- any failure (and no multiplayer
 // session, where every client refreshing its own clock would be pointless noise) just keeps the last good reading
@@ -9043,7 +9046,6 @@ function runwayMaterial() {
 // #2330: the banded open tube -- 5 hard-edged bands (orange-red/white/orange-red/white/orange-red), tapering slightly
 // from the mouth to the open tip, local +x pointing downwind at rest (yawPivot is the parent that turns to face it).
 // Built once per sock with a fixed topology; stepWindsock only rewrites each ring's height (sockSpineUpdate).
-const SOCK_CFG = { length: 3.5, mouthR: 0.45, tipR: 0.29, radialSegments: 12, bandsCount: 5, segsPerBand: 4, orange: '#e8541c', white: '#f2f2ee' };
 // one layer per sample point, each band's own 0..segsPerBand points -- the shared t between band k's last point and
 // band k+1's first point duplicates the ring (same position, two colours), which is exactly the hard-edged seam
 function sockLayers(cfg) {
@@ -9112,7 +9114,6 @@ function buildPlane() {
   buildWindsock();
   buildWindBoard();
 }
-const WIND_BOARD = { w: 3.0, h: 1.6, baseH: 1.3, texW: 1024, texH: 546 };
 // #2330: two posts and a text face at boardPlacement, facing the stand; redrawWindBoard paints the current lines on
 // it (speedDisplayBuild's pattern -- one canvas, redrawn only when the shown text changes)
 function buildWindBoard() {
