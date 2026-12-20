@@ -150,3 +150,10 @@ test('buildPatches: two fit cells next to each other, same resolution, neither s
   assert.deepEqual(Array.from(got.index), Array.from(want.index));
   assert.deepEqual(Array.from(got.normal), Array.from(want.normal));
 });
+
+test('buildPatches (#2200): groundInto writing into an out object gives the same arrays as groundVertex', () => {
+  const groundInto = (x, z, o) => { const { h, c } = groundVertex(x, z); o.h = h; o.r = c.r; o.g = c.g; o.b = c.b; };
+  const a = buildPatches(CELLS, { grid: GRID, groundVertex, cellRes, flipsFor });
+  const b = buildPatches(CELLS, { grid: GRID, groundInto, cellRes, flipsFor });
+  for (const k of ['position', 'normal', 'uv', 'color', 'index']) assert.deepEqual(Array.from(b[k]), Array.from(a[k]), k);
+});

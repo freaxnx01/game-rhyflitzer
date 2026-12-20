@@ -2,6 +2,7 @@
 // #2212: split into topology (triangulate + cut, shared by the live and baked paths), the lift (meshLift, live-only
 // cost the bake skips) and the draped triangles (shared again) -- drapeField and drapeFieldBaked compose them.
 import { subdivideTris, cutRect, refineDraped, meshLift } from './world.js';
+import { vertexNormals } from './normals.js';
 
 // #506: the real parcels, draped on the terrain. Kept 1 m off every road by the pipeline (world_fields), so a ray from a
 // road can never hit one; meshLift keeps each triangle over the terrain folds between its vertices (no grass patches on a field).
@@ -38,7 +39,7 @@ export function liftField(pts, tris, terrainH) {
 
 // #2212: the drawable triangles from a topology and its points' final heights -- shared by the live and baked path
 export function drapedFrom(f, pts, tris, y) {
-  let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
+  const { cx, cz } = ringCentroid(f);
   const draped = tris.map(([a, b, c]) => {
     let [ib, ic] = [b, c];
     const A = pts[a], B = pts[b], C = pts[c];
@@ -48,13 +49,34 @@ export function drapedFrom(f, pts, tris, y) {
   return { draped, cx, cz };
 }
 
-// #2210: one parcel's draped triangles, or null. triangulate([x, z] ring, holes) -> index triples
-export function drapeField(f, opts) {
+// the parcel's ring centroid -- the origin of its uv (fieldUV)
+export function ringCentroid(f) {
+  let cx = 0, cz = 0; for (const [x, z] of f.ring) { cx += x; cz += z; } cx /= f.ring.length; cz /= f.ring.length;
+  return { cx, cz };
+}
+
+// #2200: one parcel's topology and final heights ({ pts, tris, y }), or null -- drapeField without the draped triangles
+export function surfaceLive(f, opts) {
   const { terrainH, refine } = opts;
   const topo = fieldTopology(f, opts); if (!topo) return null;
   let { pts, tris } = topo;
   if (refine) ({ pts, tris } = refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP));   // #1943: follow the ground; #2146: skipped in the light profile
-  return drapedFrom(f, pts, tris, liftField(pts, tris, terrainH));
+  return { pts, tris, y: liftField(pts, tris, terrainH) };
+}
+
+// #2200: drapeFieldBaked without the draped triangles -- { s: { pts, tris, y } or null, live }
+export function surfaceBaked(f, y, opts, coarse = null) {
+  const topo = coarse ? topologyFrom(f, coarse, opts) : fieldTopology(f, opts);
+  if (!topo) return { s: null, live: false };
+  const { pts, tris } = topo;
+  if (!y || y.length !== pts.length) return { s: surfaceLive(f, opts), live: true };
+  return { s: { pts, tris, y }, live: false };
+}
+
+// #2210: one parcel's draped triangles, or null. triangulate([x, z] ring, holes) -> index triples
+export function drapeField(f, opts) {
+  const s = surfaceLive(f, opts);
+  return s && drapedFrom(f, s.pts, s.tris, s.y);
 }
 
 // #2212: like drapeField, but takes the baked lift `y` (one float per topology point, in topology order) instead of
@@ -62,9 +84,47 @@ export function drapeField(f, opts) {
 // #2285 (A1): optional baked `coarse` earcut triangles ([[a, b, c]...], FPB3) replace the triangulate call; the rest of
 // fieldTopology is recomputed from them. Stale coarse data that no longer matches y's point count falls back to live.
 export function drapeFieldBaked(f, y, opts, coarse = null) {
-  const topo = coarse ? topologyFrom(f, coarse, opts) : fieldTopology(f, opts);
-  if (!topo) return { d: null, live: false };
-  const { pts, tris } = topo;
-  if (!y || y.length !== pts.length) return { d: drapeField(f, opts), live: true };
-  return { d: drapedFrom(f, pts, tris, y), live: false };
+  const { s, live } = surfaceBaked(f, y, opts, coarse);
+  return { d: s && drapedFrom(f, s.pts, s.tris, s.y), live };
+}
+
+// #2200: true when no crossing band's box can touch the parcel (the box of all its points misses every band's box),
+// so splitByBands would hand back every triangle as outside, unchanged -- the parcel can skip it
+export function bandsMiss(pts, bands) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return bands.every(({ a, b, hw }) => x1 <= Math.min(a[0], b[0]) - hw || x0 >= Math.max(a[0], b[0]) + hw
+    || z1 <= Math.min(a[1], b[1]) - hw || z0 >= Math.max(a[1], b[1]) + hw);
+}
+
+/**
+ * #2200: a parcel's drawable arrays straight from its topology -- bit-identical to game.js's
+ * fieldGeo(drapedFrom(...).draped, ...) (weldTris' first-use vertex order, fieldUV, the colour, three's
+ * computeVertexNormals), without the draped triangle arrays or a three.js geometry.
+ * @param {number[][]} pts  [x, z] per topology point
+ * @param {number[][]} tris  [a, b, c] per triangle
+ * @param {ArrayLike<number>} y  each point's final height
+ * @returns {{ position: Float32Array, normal: Float32Array, uv: Float32Array, color: Float32Array, index: Uint32Array }}
+ */
+export function fieldArrays(pts, tris, y, cx, cz, dir, base, tile = 20) {
+  const vertexOf = new Int32Array(pts.length).fill(-1), order = [], index = new Uint32Array(tris.length * 3);
+  for (let t = 0; t < tris.length; t++) {
+    const [a, b, c] = tris[t], A = pts[a], B = pts[b], C = pts[c];
+    const flip = (B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0;   // face up (+y), as drapedFrom
+    const corners = [a, flip ? c : b, flip ? b : c];
+    for (let k = 0; k < 3; k++) {
+      const id = corners[k];
+      if (vertexOf[id] < 0) { vertexOf[id] = order.length; order.push(id); }
+      index[t * 3 + k] = vertexOf[id];
+    }
+  }
+  const n = order.length, position = new Float32Array(n * 3), uv = new Float32Array(n * 2), color = new Float32Array(n * 3);
+  const cs = Math.cos(dir), sn = Math.sin(dir);
+  for (let v = 0; v < n; v++) {
+    const id = order[v], x = pts[id][0], z = pts[id][1], dx = x - cx, dz = z - cz;
+    position[v * 3] = x; position[v * 3 + 1] = y[id]; position[v * 3 + 2] = z;
+    uv[v * 2] = (dx * cs + dz * sn) / tile; uv[v * 2 + 1] = (-dx * sn + dz * cs) / tile;   // world.js fieldUV, inlined
+    color[v * 3] = base.r; color[v * 3 + 1] = base.g; color[v * 3 + 2] = base.b;
+  }
+  return { position, normal: vertexNormals(position, index, new Float32Array(n * 3)), uv, color, index };
 }

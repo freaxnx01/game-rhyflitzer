@@ -1119,20 +1119,35 @@ export function facingFace(x, z, rot, w, d, road) {
 
 // car parks (#40): split triangles at their longest edge until no edge is longer than maxEdge, so a lot draped on the
 // terrain follows it; midpoints are shared between neighbours. pts: [[x, z]], tris: [[i, j, k]] (winding kept)
+// #2200: a flat stack of index triples and numeric midpoint keys -- the same pops, the same longest edge (the first of
+// (a, b), (b, c), (c, a) that is strictly longest) and the same midpoint order as the array-per-triangle version.
+// Lengths are compared on their squares and Math.hypot only decides when two squares (or a square and maxEdge^2) lie
+// within 1e-9 of each other -- far wider than either rounding, so every decision is the one Math.hypot makes.
+const SUB_EPS = 1e-9;
 export function subdivideTris(pts, tris, maxEdge) {
-  const out = pts.slice(), done = [], todo = tris.map(t => t.slice()), mid = new Map();
-  const len = (a, b) => Math.hypot(out[a][0] - out[b][0], out[a][1] - out[b][1]);
+  const out = pts.slice(), done = [], todo = [], mid = new Map(), xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+  for (const t of tris) todo.push(t[0], t[1], t[2]);
+  const max2 = maxEdge * maxEdge;
+  const sq = (a, b) => { const dx = xs[a] - xs[b], dz = zs[a] - zs[b]; return dx * dx + dz * dz; };
+  const len = (a, b) => Math.hypot(xs[a] - xs[b], zs[a] - zs[b]);
+  // Math.hypot(edge a-b) > Math.hypot(edge c-d), given their squares sab and scd
+  const longer = (sab, scd, a, b, c, d) => (sab > scd * (1 + SUB_EPS) ? true : sab < scd * (1 - SUB_EPS) ? false : len(a, b) > len(c, d));
   const midpoint = (a, b) => {
-    const key = a < b ? `${a},${b}` : `${b},${a}`;
-    if (!mid.has(key)) { out.push([(out[a][0] + out[b][0]) / 2, (out[a][1] + out[b][1]) / 2]); mid.set(key, out.length - 1); }
-    return mid.get(key);
+    const key = a < b ? a * 67108864 + b : b * 67108864 + a;
+    let m = mid.get(key);
+    if (m === undefined) { const x = (xs[a] + xs[b]) / 2, z = (zs[a] + zs[b]) / 2; out.push([x, z]); xs.push(x); zs.push(z); m = out.length - 1; mid.set(key, m); }
+    return m;
   };
   while (todo.length) {
-    const [a, b, c] = todo.pop();
-    const [p, q, r] = [[a, b, c], [b, c, a], [c, a, b]].reduce((best, e) => len(e[0], e[1]) > len(best[0], best[1]) ? e : best);
-    if (len(p, q) <= maxEdge) { done.push([a, b, c]); continue; }
+    const c = todo.pop(), b = todo.pop(), a = todo.pop();
+    const s0 = sq(a, b), s1 = sq(b, c), s2 = sq(c, a), sMax = Math.max(s0, s1, s2);
+    if (sMax < max2 * (1 - SUB_EPS)) { done.push([a, b, c]); continue; }   // no edge can reach maxEdge: the split edge does not matter
+    let p = a, q = b, r = c, sL = s0;
+    if (longer(s1, sL, b, c, p, q)) { p = b; q = c; r = a; sL = s1; }
+    if (longer(s2, sL, c, a, p, q)) { p = c; q = a; r = b; sL = s2; }
+    if (sL > max2 * (1 + SUB_EPS) ? false : len(p, q) <= maxEdge) { done.push([a, b, c]); continue; }
     const m = midpoint(p, q);
-    todo.push([p, m, r], [m, q, r]);
+    todo.push(p, m, r, m, q, r);
   }
   return { pts: out, tris: done };
 }

@@ -137,8 +137,9 @@ import { LOCO, wheelTurn, rodOffset } from './loco.js';
 import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
-import { drapeField, drapeFieldBaked } from './fielddrape.js';   // #2210: bake step 1; #2212: drapeFieldBaked, bake step 3
-import { buildPatches } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays
+import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
+import { buildPatches } from './groundpatches.js';
+import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
@@ -773,7 +774,8 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function push(role, geo) { pushOwn(role, geo.index ? geo.clone() : geo); }
+function pushOwn(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo); }   // #2200: pushOwn keeps a geometry nobody else holds (no clone); #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -823,6 +825,7 @@ function waterPolys() {
 // #2111: only the Hochrhein world with a tour has the crossings; never the 1952 strips (fieldMeshes' second caller)
 const FIELD_BANDS = L && !REGION.generated && tourFor(REGION) ? RHINE_CROSSINGS.flatMap((c) => crossingFieldBands(c)) : [];
 // #2111: one parcel's triangles ([[x, y, z] x 3]) as a drawable geometry -- the attributes are the same as before the split
+// (#2200: only a parcel a crossing band touches still goes this way; the rest take fieldArrays, bit-identical)
 function fieldGeo(tris, cx, cz, dir, base) {
   const { pos, index } = weldTris(tris), uv = [], colr = [];   // #2147: shared corners, so the merged role is stored indexed
   for (let i = 0; i < pos.length; i += 3) { uv.push(...fieldUV(pos[i], pos[i + 2], cx, cz, dir)); colr.push(base.r, base.g, base.b); }
@@ -832,6 +835,16 @@ function fieldGeo(tris, cx, cz, dir, base) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.setIndex(index);
   g.computeVertexNormals();
+  return g;
+}
+// #2200: fieldArrays' typed arrays as a drawable geometry, without copying them -- attributes in fieldGeo's order
+function arraysGeo({ position, normal, uv, color, index }) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
 // #2212: fieldMeshes' own baked-path bookkeeping, read by window.__mm.fieldBake -- never added to window.__mm.counts
@@ -851,18 +864,21 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   let live = 0;
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
-    let d;
-    if (baked) { const rec = baked.get(idx); const r = drapeFieldBaked(f, rec && rec.y, opts, bakedCoarse(rec)); d = r.d; if (r.live) live++; }
-    else d = drapeField(f, opts);
-    if (!d) return;
-    const { draped, cx, cz } = d;
-    if (idx % 100 === 0 && draped.length) FIELD_BAKE_SAMPLE[countsKey].push(draped[0].flat());   // #2212: a sample of the triangulator's actual output, read by the browser check
+    let s;
+    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec)); s = r.s; if (r.live) live++; }
+    else s = surfaceLive(f, opts);
+    if (!s) return;
+    const { pts, tris, y } = s, { cx, cz } = ringCentroid(f);
+    if (idx % 100 === 0 && tris.length) FIELD_BAKE_SAMPLE[countsKey].push(drapedFrom(f, pts, [tris[0]], y).draped[0].flat());   // #2212: a sample of the triangulator's actual output, read by the browser check
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
+    counts.n++; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
+    // #2200: a parcel no crossing band touches (nearly all) goes straight from its topology to typed arrays
+    if (!bands.length || bandsMiss(pts, bands)) { pushOwn(spec.role, arraysGeo(fieldArrays(pts, tris, y, cx, cz, f.dir, base))); counts.tris += tris.length; return; }
     // #2111: what a planned crossing's band covers is drawn in its own layer, which the future hides
-    const { inside, outside } = bands.length ? splitByBands(draped, bands) : { inside: [], outside: draped };
-    if (outside.length) push(spec.role, fieldGeo(outside, cx, cz, f.dir, base));
-    if (inside.length) { CLEARED_COLLECT = true; push(spec.role, fieldGeo(inside, cx, cz, f.dir, base)); CLEARED_COLLECT = false; }
-    counts.n++; counts.tris += inside.length + outside.length; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
+    const { inside, outside } = splitByBands(drapedFrom(f, pts, tris, y).draped, bands);
+    if (outside.length) pushOwn(spec.role, fieldGeo(outside, cx, cz, f.dir, base));
+    if (inside.length) { CLEARED_COLLECT = true; pushOwn(spec.role, fieldGeo(inside, cx, cz, f.dir, base)); CLEARED_COLLECT = false; }
+    counts.tris += inside.length + outside.length;
   });
   if (baked && live) console.warn(`fields: ${live} ${countsKey} parcel(s) drape live (baked path, point-count mismatch)`);
   FIELD_BAKE_LIVE += live;
@@ -2392,8 +2408,23 @@ function pickGeometry(g) {
   // the index is the topology: without it Mesh.raycast reads `position` as a plain triangle stream (0-1-2, 3-4-5, ...),
   // which is a different mesh wherever an indexed role shares vertices between triangles -- wrong hits, not an error
   if (g.index) pick.setIndex(g.index);
-  g.computeBoundingSphere(); g.computeBoundingBox(); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
+  computeBounds(g); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
   return pick;
+}
+// #2200: computeBoundingSphere + computeBoundingBox in one pass over the position array -- three r187's own arithmetic
+// (Box3 min/max per point, the centre (min + max) * 0.5, the radius the sqrt of the largest distanceToSquared), without
+// a Vector3 read per vertex. Morph targets or an interleaved position take three's own path.
+function computeBounds(g) {
+  const p = g.attributes.position;
+  if (g.morphAttributes.position || p.isInterleavedBufferAttribute || !p.count) { g.computeBoundingSphere(); g.computeBoundingBox(); return; }
+  const a = p.array, n = p.count * 3;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z); }
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  let r2 = 0;
+  for (let i = 0; i < n; i += 3) { const dx = cx - a[i], dy = cy - a[i + 1], dz = cz - a[i + 2]; r2 = Math.max(r2, dx * dx + dy * dy + dz * dz); }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
 }
 function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
 function freeCpuCopy(m) {
@@ -2407,8 +2438,9 @@ function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint3
 function compactAttribute(g, name, Type, scale, w) {
   const a = g.attributes[name]; if (!a) return;
   const n = a.itemSize; if (n !== 3 && n !== 4) return;
-  const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
-  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
+  const lo = Type === Int8Array ? -1 : 0, count = a.count, src = a.array, out = new Type(count * 4);
+  // #2200: clamp(v, lo, 1) spelled out -- Math.max(lo, Math.min(1, v)), the same expression
+  for (let i = 0; i < count; i++) { const s = i * n, d = i * 4; out[d] = Math.round(Math.max(lo, Math.min(1, src[s])) * scale); out[d + 1] = Math.round(Math.max(lo, Math.min(1, src[s + 1])) * scale); out[d + 2] = Math.round(Math.max(lo, Math.min(1, src[s + 2])) * scale); out[d + 3] = n === 4 ? Math.round(Math.max(lo, Math.min(1, src[s + 3])) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
   g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
 }
 function gpuStats(g, corners) {
@@ -2416,10 +2448,25 @@ function gpuStats(g, corners) {
   for (const [n, a] of Object.entries(g.attributes)) { formats[n] = a.array.constructor.name + '/' + a.itemSize; bytes += a.array.byteLength; }
   return { verts: g.attributes.position.count, index: g.index ? g.index.count : 0, formats, bytes, flatBytes: corners * 44 };
 }
+// #2200: mergeGeometries for indexed parts, with the merged index written into a typed array instead of a JS array of
+// index.getX(j) + offset pushes (then setIndex(array)'s Uint16/Uint32 choice) -- the same index, the same attributes
+function mergeIndexed(parts) {
+  let total = 0; for (const p of parts) total += p.index.count;
+  const index = new Uint32Array(total); let o = 0, offset = 0, wide = false;
+  for (const p of parts) {
+    const a = p.index.array, n = p.index.count;
+    for (let j = 0; j < n; j++) { const v = a[j] + offset; index[o++] = v; if (v >= 65535) wide = true; }
+    offset += p.attributes.position.count;
+  }
+  const saved = parts.map((p) => p.index); for (const p of parts) p.index = null;
+  let g; try { g = mergeGeometries(parts, false); } finally { parts.forEach((p, k) => { p.index = saved[k]; }); }
+  if (g) g.setIndex(wide ? new THREE.BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));   // the array type setIndex(array) picks; the Uint32 one without a copy
+  return g;
+}
 function mergeRole(list) {
   const corners = list.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count), 0), stored = list.reduce((s, g) => s + g.attributes.position.count, 0);
   const indexed = list.some((g) => g.index) && stored * GPU_VERTEX_BYTES + corners * 4 < corners * GPU_VERTEX_BYTES;
-  const g = mergeGeometries(list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), false);
+  const parts = list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), g = indexed ? mergeIndexed(parts) : mergeGeometries(parts, false);
   compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
@@ -2451,10 +2498,24 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
   const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
-  const groundVertex = (x, z) => { const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null; return wl === null ? { h, c: groundCol(h, x, z) } : { h: Math.min(h, wl - bedDepth(rd)), c: BED_COL }; };
-  { const p = ground.attributes.position, uv = ground.attributes.uv, cArr = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const { h, c } = groundVertex(x, z); p.setY(i, h); uv.setXY(i, uv.getX(i) * GW / 20, uv.getY(i) * GD / 20); cArr[i * 3] = c.r; cArr[i * 3 + 1] = c.g; cArr[i * 3 + 2] = c.b; } ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); ground.computeVertexNormals(); }
+  // the ground's height and colour at (x, z), written into o ({ h, r, g, b }) -- #2200: groundCol's lerps spelled out
+  // (Color.lerp: c += (target - c) * alpha, the same arithmetic), so no Color or { h, c } object per vertex
+  const groundInto = (x, z, o) => {
+    const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null;
+    if (wl !== null) { o.h = Math.min(h, wl - bedDepth(rd)); o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
+    const t = sm(h / 90), [A, B, k] = t < 0.5 ? [lo, mid, t * 2] : [mid, hi, (t - 0.5) * 2];
+    let r = A.r + (B.r - A.r) * k, g = A.g + (B.g - A.g) * k, b = A.b + (B.b - A.b) * k;
+    if (FOREST.inside(x, z)) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
+    o.h = h; o.r = r; o.g = g; o.b = b;
+  };
+  { // #2200: straight on the arrays (no getX/setY per vertex), and three's computeVertexNormals on them (normals.js)
+    const pa = ground.attributes.position.array, ua = ground.attributes.uv.array, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
+    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; ua[i * 2] = ua[i * 2] * GW / 20; ua[i * 2 + 1] = ua[i * 2 + 1] * GD / 20; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
+    ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
+    const na = ground.attributes.normal.array; na.fill(0); vertexNormals(pa, ground.index.array, na);
+  }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const pa = ground.attributes.position.array, idx = ground.index.array, keep = [];
+    const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;
     // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
     const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
     for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
@@ -2462,20 +2523,21 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
       const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
       const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
       const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) { keep[kept++] = idx[k]; keep[kept++] = idx[k + 1]; keep[kept++] = idx[k + 2]; }
     }
-    ground.setIndex(keep);
+    const kidx = keep.subarray(0, kept), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
+    ground.setIndex(new (wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(kidx, 1));
   }
   noteRole(parts, 'grass'); parts.grass = [ground];
   // #201: the cells of the cave system (the hall alone is 450 of the 1 m patches' 512 triangles each): drawn through cellTris,
   // which keeps a 4 m sub-block that is wholly flat floor or wholly lid at 2 triangles
   const caveCells = new Set(); if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), TGRID)) caveCells.add(i + ',' + j);
   // (a sub-block of flat floor or of unlowered hill is planar on the grid's own split, so cellTris' 2 triangles are exact there)
-  // one cell drawn as an n x n patch, heights and colours from groundVertex (so from terrainH): #76's cuts at CUT_N, #1152's fits at FIT_N
+  // one cell drawn as an n x n patch, heights and colours from groundInto (so from terrainH): #76's cuts at CUT_N, #1152's fits at FIT_N
   // #1243: a patch side next to a coarser cell lies on that cell's straight edge (height and colour), else the lowered riverbed
   // leaves the coarse edge and a slit opens. Same or finer neighbours, grid-border sides and the shared corners stay as they are.
   // (a cave cell is in CUT_CELLS, so it counts as CUT_N: it is drawn through cellTris and no patch snaps to it)
-  const cellRes = (i, j) => { const k = i + ',' + j; return CUT_CELLS.has(k) ? CUT_N : FIT_CELLS.has(k) ? FIT_N : 1; };
+  const cellRes = (i, j) => { const n = j * CUT_CELLS.nx1 + i; return CUT_CELLS.at[n] !== undefined ? CUT_N : FIT_CELLS.at[n] !== undefined ? FIT_N : 1; };   // #2200: IndexedCells' array, not a string key (i, j inside the grid)
   // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
   // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
   const patchCellList = [];
@@ -2488,14 +2550,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
   if (patchCellList.length) {
     const { position, normal, uv, color, index } = buildPatches(patchCellList, {
-      grid: TGRID, groundVertex, cellRes,
+      grid: TGRID, groundInto, cellRes,
       flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    const g = new THREE.BufferGeometry();   // #2200: the arrays themselves, not copies
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     parts.grass.push(g);
   }
