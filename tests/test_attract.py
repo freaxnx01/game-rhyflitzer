@@ -26,6 +26,8 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=Fals
     if not full_world:
         page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
+    if init_script:
+        page.add_init_script(init_script)
     page.goto(f"{server}/index.html{query}")
     return b, page, errors, logs
 
@@ -103,6 +105,78 @@ def test_no_stills_for_other_worlds(server):
         b.close()
     assert state["on"] is False
     assert state["srcs"] == [None, None], "no Hochrhein picture is even fetched in another world"
+    assert errors == []
+
+
+# #2306: the stills must never overtake each other, however long a build stage blocks the main thread. The fixed
+# six pictures, in the order attractstills.js's ATTRACT_STILLS lists them.
+STILL_NAMES = ["plane-rhine", "heli-holzbruecke", "train", "postauto-sisseln", "ente-1952", "cablecar-future"]
+
+# Delays the world fetch well past this test's own blocking (see below), so the build never finishes mid-test and
+# tears the stills down under us; records every class/src change on the two still layers in chronological order so
+# the assertions below can replay the state machine from the DOM mutations alone.
+SLOW_WORLD_FETCH_AND_RECORDER = """(() => {
+  window.__rec = [];
+  const real = window.fetch;
+  window.fetch = async (url, ...rest) => {
+    if (String(url).includes('world_hochrhein')) await new Promise((r) => setTimeout(r, 30000));
+    return real(url, ...rest);
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    const box = document.getElementById('attractstills');
+    if (!box) return;
+    const imgs = [...box.querySelectorAll('img')];
+    new MutationObserver((muts) => {
+      for (const m of muts) {
+        const img = m.target, i = imgs.indexOf(img);
+        const src = (img.getAttribute('src') || '').split('/').pop().replace(/\\.webp$/, '');
+        window.__rec.push([i, m.attributeName, src, img.className, getComputedStyle(img).opacity]);
+      }
+    }).observe(box, { subtree: true, attributes: true, attributeFilter: ['class', 'src'] });
+  });
+})();"""
+
+
+def test_stills_stay_in_order_and_never_cut_after_a_blocked_main_thread(server):
+    """#2306: stillAt picked the picture to show from absolute elapsed time, so a main-thread block longer than one
+    slot could skip by any number of indices -- sometimes onto the layer already on screen, a hard cut with no fade
+    (measured on the real game at 17.0 s/47.8 s, see the issue). Freezes the main thread with a busy loop twice,
+    instead of waiting for a real long build stage, which is deterministic and far cheaper."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, init_script=SLOW_WORLD_FETCH_AND_RECORDER)
+        page.wait_for_selector("#attractstills.on img.shown", state="attached", timeout=120000)
+        page.evaluate("() => { const until = performance.now() + 9000; while (performance.now() < until) {} }")
+        page.wait_for_timeout(1500)
+        page.evaluate("() => { const until = performance.now() + 9000; while (performance.now() < until) {} }")
+        page.wait_for_timeout(6000)
+        rec = page.evaluate("() => window.__rec")
+        b.close()
+
+    current_src = {0: None, 1: None}
+    shown = {0: False, 1: False}
+    ken = {0: False, 1: False}
+    shows, layer_order = [], []
+    for i, attr, src, class_name, opacity in rec:
+        classes = class_name.split()
+        if attr == "src":
+            assert not shown[i], f"src changed on layer {i} while it was still shown: {(i, attr, src, class_name, opacity)}"
+            current_src[i] = src
+            continue
+        was_shown, was_ken = shown[i], ken[i]
+        now_shown, now_ken = "shown" in classes, "ken" in classes
+        assert not (was_shown and now_shown and was_ken and not now_ken), \
+            f"ken dropped from layer {i} while it stayed shown: {(i, attr, src, class_name, opacity)}"
+        if now_shown and not was_shown:
+            shows.append(current_src[i])
+            layer_order.append(i)
+        shown[i], ken[i] = now_shown, now_ken
+
+    assert len(shows) >= 3, f"too few pictures were shown to tell anything: {shows}"
+    for k in range(1, len(layer_order)):
+        assert layer_order[k] != layer_order[k - 1], f"the same layer took two pictures in a row: {layer_order}"
+    start = STILL_NAMES.index(shows[0])
+    for k, name in enumerate(shows):
+        assert name == STILL_NAMES[(start + k) % len(STILL_NAMES)], f"skipped a picture: {shows}"
     assert errors == []
 
 
