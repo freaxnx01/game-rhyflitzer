@@ -94,7 +94,9 @@ export function crossingFieldBands(c, cfg = CROSSING_CFG) {
 // Sampled at the footprint's centre, corners and edge midpoints, so a long building reaching the lane with one end goes too.
 const RECT_SAMPLES = [[0, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, -0.5], [0, 0.5], [-0.5, 0], [0.5, 0]];
 export function crossingClearsRect(c, rect, pad = CROSSING_CFG.treeClear) {
-  const [x, z, w, d, rot] = rect, cs = Math.cos(rot), sn = Math.sin(rot);
+  const [x, z, w, d, rot] = rect, { box } = chainBox(c), m = c.hw + pad + Math.hypot(w, d) / 2 + 1e-6;
+  if (x < box[0] - m || x > box[2] + m || z < box[1] - m || z > box[3] + m) return false;   // #2200: every sample is within the half diagonal of the centre
+  const cs = Math.cos(rot), sn = Math.sin(rot);
   return RECT_SAMPLES.some(([u, v]) => {
     const ox = u * w, oz = v * d;
     return crossingCorridor(c, x + ox * cs - oz * sn, z + ox * sn + oz * cs, pad);

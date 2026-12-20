@@ -2054,11 +2054,11 @@ function parkingMeshes(lots) {
     const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z));
     const tris = THREE.ShapeUtils.triangulateShape(v2(lot.ring), (lot.holes || []).map(v2));
     const { pts, tris: fine } = subdivideTris([lot.ring, ...(lot.holes || [])].flat(), tris, 5);
-    const pos = [], uv = [];
+    const pos = [], uv = [], hAt = new Float64Array(pts.length).fill(NaN);   // #2200: one terrainH per shared point, not one per corner
     for (let [a, b, c] of fine) {
       const A = pts[a], B = pts[b], C = pts[c];
-      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) [b, c] = [c, b];   // face up (+y), as in waterPolys
-      for (const k of [a, b, c]) { const [x, z] = pts[k]; pos.push(x, terrainH(x, z) + 0.03, z); uv.push(x / 4, z / 4); }
+      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) { const t = b; b = c; c = t; }   // face up (+y), as in waterPolys
+      for (let n = 0; n < 3; n++) { const k = n === 0 ? a : n === 1 ? b : c, x = pts[k][0], z = pts[k][1]; let h = hAt[k]; if (h !== h) h = hAt[k] = terrainH(x, z); pos.push(x, h + 0.03, z); uv.push(x / 4, z / 4); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     ERA_COLLECT = !!lot.modern; if (ERA_COLLECT) ERA.lots++; colorize(g, col('#b8b0a0')); push('roadPlain', g);   // #530: a lot that is not there in 1952 goes into the time layer
@@ -6512,7 +6512,7 @@ window.__mm.roleDigestKeys = (roles) => {
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
-  return { flag: STAGE2_FLAG, mode: STAGE2.mode, pending: STAGE2.pending, deferred: STAGE2.total, mismatch: STAGE2.mismatch, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
+  return { flag: STAGE2_FLAG, mode: STAGE2.mode, pending: STAGE2.pending || LOOKS_WARM.pending, deferred: STAGE2.total, mismatch: STAGE2.mismatch, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
 // stepped frame grabbed after it shows them in the same phase on every run
@@ -11242,7 +11242,12 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #201: compile the cave look up front (the lit materials' programs differ with the lights and the fog type), so the door costs no hitch.
 // #734: the outside look too -- a material whose meshes first come into view later (the water along a drive, a role the start
 // frustum never shows) otherwise compiles on first sight, mid-drive, which reads as a hitch and as "new" programs in a test.
-{ // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
+// #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
+// later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
+// __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
+const LOOKS_WARM = { pending: true, frames: 0 };
+function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
+function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
   // first sight mid-drive costs no hitch (and no program the load did not already have).
   const g = new THREE.BufferGeometry();
@@ -11289,7 +11294,7 @@ window.__mm.patrol = {
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
-function loop(now) { if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4)));   // #2200 B3: behind the menu a long slice, while driving a quarter of the last frame if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4)));   // #2200 B3: behind the menu a long slice, while driving a quarter of the last frame if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
