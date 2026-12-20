@@ -127,5 +127,6 @@ The mockups are the visual spec for all menus and the HUD. They come from a Clau
 
 ## #1939 follow-ups (found in review, not fixed)
 
-- [ ] Test the inverted stall mid-loop: `fallOut`'s heading-reversal branch (`plane.js` ~81-83, `s.pitch` between pi/2 and 1.5 pi) has no unit test; the only mid-loop stall test starts at pitch 1.2 rad (PR#2143 review, medium).
+- [x] Test the inverted stall mid-loop: `fallOut`'s heading-reversal branch (`plane.js` ~81-83, `s.pitch` between pi/2 and 1.5 pi) has no unit test; the only mid-loop stall test starts at pitch 1.2 rad (PR#2143 review, medium).
   - Source: PR#2143 automated review, merged without it by user decision 2026-12-15
+  - Done in #2339: the heading-flip branch is tested at pitch 2.0 (`tests/plane.test.mjs`, "a stall while inverted mid-loop falls out -- heading flips by π too"), the `pitch >= 1.5π` branch is now covered too ("a stall past 1.5π mid-loop falls out via the pitch - TAU branch"), and a rolled inverted stall ("a stall on its back in a rolled loop falls out wings level") was added with the loop-roll change.
