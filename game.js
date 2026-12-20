@@ -195,7 +195,7 @@ import { loadLines, loadProgress, numberLocale } from './loading.js';   // the l
 // where the nitro flames sit behind a glTF vehicle
 import { TIP_UP, stepTip, tipped, tipLift, lateralAccel, tipSounds } from './tipover.js';
 import { BUS, BUS_COLOURS, BUS_HORN, capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from './bus.js';   // #473: capsule collision for long vehicles
-import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelect, raceBlocked, spinPlan, floorPlan, floorFaces } from './gltfvehicle.js';
+import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelect, raceBlocked, spinPlan, floorPlan, floorFaces, doubleSidedMaterials } from './gltfvehicle.js';
 import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot, depotSlabRect, depotFieldRect } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test; #1409/#2212: the slab and field-cut rects
 import { coverMesh } from './depotcover.js';   // #1045: the draped car cover a far slot waits under
 import { createKnock, soundPlan, hissPlan, playPlan } from './knock.js';
@@ -3744,6 +3744,8 @@ function prepareGltfScene(e, root, def) {
   const mats = new Set(); e.tris = 0;
   root.traverse(o => { if (!o.isMesh) return; const m = o.material, g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals(); e.tris += (g.index ? g.index.count : g.attributes.position.count) / 3; o.userData.sharedGeo = true; mats.add(m); if (m.userData.glass) { m.transparent = true; m.depthWrite = false; o.userData.glass = true; } if (m.userData.overGlass) { m.transparent = true; o.renderOrder = 1; } });   // #478: a display behind tinted glass is drawn after it (the glass writes no depth)
   const floor = floorPlan(def, [...mats].map(m => m.name)); e.floorFaces = floor ? addFloorFromAbove(root, floor) : 0;   // #709: the bus floor seen from inside (back-face culled in the file)
+  const twoSided = new Set(doubleSidedMaterials(def, [...mats].map(m => ({ name: m.name, glass: !!m.userData.glass }))));   // #2130: the Ente's inward-facing panels
+  for (const m of mats) if (twoSided.has(m.name)) m.side = THREE.DoubleSide;
   e.mats = { all: [...mats], paint: [...mats].find(m => m.userData.paint) ?? null, head: [...mats].filter(m => lampRole(m.userData) === 'head'), tail: [...mats].filter(m => lampRole(m.userData) === 'tail'), scan: [...mats].filter(m => Number.isInteger(m.userData.scan)).sort((a, b) => a.userData.scan - b.userData.scan), beacon: [...mats].filter(m => Number.isInteger(m.userData.beacon)).sort((a, b) => a.userData.beacon - b.userData.beacon) };   // scan: the Rhy Knight's scanner segments, left to right; beacon: the Rhy Blaze's blue lights, left and right
   for (const m of mats) if (m.isMeshStandardMaterial) { CAR_ENV_MATS.push(m); SHARED_CAR_MATS.add(m); }
   buildCarEnv(STYLES[styleKey]);
@@ -6585,7 +6587,7 @@ window.__mm.genericBridges = () => OSM_BRIDGES.filter(b => b.kind === 'generic' 
 window.__mm.vehicles = () => structuredClone(VEHICLES);
 window.__mm.loadVehicle = (id) => loadVehicleModel(id);   // #236: resolves true when the glTF car is ready
 window.__mm.setPaint = (id) => applyPaint(id);   // gallery shots (scripts/shots.py): a motif's own paint
-window.__mm.gltfVehicle = (id = 'hatchback') => { const e = GLTF_CARS[id]; return { state: e?.state ?? 'idle', tris: Math.round(e?.tris ?? 0), materials: (e?.mats?.all ?? []).map(m => m.name), wheels: car.userData.wheels?.length ?? 0, paintColor: e?.mats?.paint ? '#' + e.mats.paint.color.getHexString() : null, lamps: { head: e?.mats?.head.length ?? 0, tail: e?.mats?.tail.length ?? 0, headLevel: e?.mats?.head[0]?.emissiveIntensity ?? null, tailLevel: e?.mats?.tail[0]?.emissiveIntensity ?? null } }; };
+window.__mm.gltfVehicle = (id = 'hatchback') => { const e = GLTF_CARS[id]; return { state: e?.state ?? 'idle', tris: Math.round(e?.tris ?? 0), materials: (e?.mats?.all ?? []).map(m => m.name), wheels: car.userData.wheels?.length ?? 0, paintColor: e?.mats?.paint ? '#' + e.mats.paint.color.getHexString() : null, lamps: { head: e?.mats?.head.length ?? 0, tail: e?.mats?.tail.length ?? 0, headLevel: e?.mats?.head[0]?.emissiveIntensity ?? null, tailLevel: e?.mats?.tail[0]?.emissiveIntensity ?? null }, doubleSided: (e?.mats?.all ?? []).filter(m => m.side === THREE.DoubleSide).length }; };
 window.__mm.vehicle = () => structuredClone(VEH);
 // #1968: the 1952 car switch (read-only, for the test): the pick, the car actually built, what 1952 remembered, and what is stored
 window.__mm.eraCar = () => ({ id: CHOICE.id, paint: CHOICE.paint, before: ERA.carBefore && { ...ERA.carBefore }, built: car.userData.gltfId ?? null, stored: (() => { try { return localStorage.getItem('mm.car'); } catch (e) { return null; } })() });

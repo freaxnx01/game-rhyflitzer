@@ -8,7 +8,9 @@
 export const DUCK = {
   type: 'everyday',   // #493: the gallery's type chip
   since: '2026-12-14',   // #2051: the NEW label shows until 30 days after this date
-  model: 'gltf', gltf: { id: 'duck', url: './assets/duck.glb', fallback: 'compact' }, scale: 1.0, paint: true, defaultPaint: 'charcoal',
+  // doubleSided (#2130): the source SketchUp panels are single faces, many facing inward -- single-sided they back-face cull away
+  // (doors, side panels), and the seats show through the empty body. See gltfvehicle.js: doubleSidedMaterials.
+  model: 'gltf', gltf: { id: 'duck', url: './assets/duck.glb', fallback: 'compact', doubleSided: true }, scale: 1.0, paint: true, defaultPaint: 'charcoal',
   wheels: [[1.2, 0.635], [-1.2, 0.635]], wheelR: 0.316,   // the model's own wheel nodes: x ±1.200, |z| 0.635 front / 0.634 rear, r 0.316
   drive: { top: 18, topNitro: 28, accel: 4.5, accelNitro: 11, brake: 11, reverse: 4, reverseMax: 6, grip: 5.5, gripHandbrake: 1.4, steerRate: 2.2, airSteer: 0.3 },
   mass: 0.6, engineAt: [1.35, 0.55, 0], collision: { shape: 'circle', r: 1.0 },
