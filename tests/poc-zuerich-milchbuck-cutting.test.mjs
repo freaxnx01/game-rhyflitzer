@@ -13,6 +13,7 @@ import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { tileHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-heights.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 const frame = JSON.parse(readFileSync(new URL('index.json', DATA), 'utf8'));
@@ -294,7 +295,7 @@ const RAMP = { holds: inRamp, box: RAMP_BOX };
 // The steps over MAX_STEP between two 1 m samples of the drawn ground inside a region: every whole metre of the region's box,
 // both ends of a pair inside the region and drawn (null ends -- a tube or a corridor opened the ground there -- are left out).
 function worstStepInRegion({ holds, box }) {
-  let worst = { step: 0 };
+  let worst = { step: 0, at: null };
   let count = 0;
   for (let z = box.z0; z < box.z1; z += SAMPLE) {
     for (let x = box.x0; x < box.x1; x += SAMPLE) {
@@ -306,10 +307,8 @@ function worstStepInRegion({ holds, box }) {
         const there = drawnHeightOnPage(nx, nz);
         if (there === null) continue;
         const step = Math.abs(there - here);
-        if (step > MAX_STEP) {
-          count++;
-          if (step > worst.step) worst = { step, at: [nx, nz] };
-        }
+        if (step > worst.step) worst = { step, at: [nx, nz] };
+        if (step > MAX_STEP) count++;
       }
     }
   }
@@ -341,12 +340,11 @@ function steepestTriangleInRegion(region) {
   let at = null;
   for (const triangle of trianglesInRegion(region)) {
     const slope = slopeOf(triangle);
-    if (slope <= MAX_SLOPE) continue;
-    count++;
     if (slope > steepest) {
       steepest = slope;
       at = [(triangle[0][0] + triangle[1][0] + triangle[2][0]) / 3, (triangle[0][2] + triangle[1][2] + triangle[2][2]) / 3];
     }
+    if (slope > MAX_SLOPE) count++;
   }
   return { count, steepest, at };
 }
@@ -385,4 +383,34 @@ test('test_milchbuckRamp_betweenPortals37And44_noShards', () => {
   const { count, steepest, at } = steepestTriangleInRegion(RAMP);
   assert.ok(steepest <= MAX_SLOPE,
     `${count} triangles steeper than ${MAX_SLOPE}:1 between portals 37 and 44, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
+});
+
+// The convex hull of plan points (Andrew's monotone chain).
+function convexHull(points) {
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (sorted) => {
+    const out = [];
+    for (const p of sorted) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out;
+  };
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return [...half(sorted).slice(0, -1), ...half(sorted.reverse()).slice(0, -1)];
+}
+
+/**
+ * #2123: a house stands at the height its footprint's centre reads, so none of the Milchbuck tile's buildings may have its
+ * centre inside the hull of portal 37's batter points -- it would lift with the graded ground instead of standing on it.
+ */
+test('test_milchbuckCrest_noBuildingStandsOnTheBatter', () => {
+  const hull = convexHull(crestPortal.batter.map(([x, z]) => [x, z]));
+  const { buildings } = JSON.parse(readFileSync(new URL('tiles/7_2.json', DATA), 'utf8'));
+  const lifted = [];
+  for (const { id, ring } of buildings) {
+    const [x, z] = [ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[1], 0) / ring.length];
+    if (pointInRing(x, z, hull)) lifted.push(`building ${id} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+  }
+  assert.deepEqual(lifted, [], 'buildings whose centre lies on portal 37\'s batter');
 });
