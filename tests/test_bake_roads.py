@@ -97,7 +97,7 @@ def corrupt_ribbon_bake(profile, tmp_path):
     """
     script = tmp_path / "corrupt_ribbon_bake.mjs"
     out = tmp_path / f"corrupt_{profile}_roads.bin"
-    roadbake_path = json.dumps(str(ROOT / "roadbake.js"))
+    roadbake_path = json.dumps((ROOT / "roadbake.js").resolve().as_uri())   # an import takes a URL: a bare C:\ path fails on Windows
     bake_path = json.dumps(str(ROOT / f"data/bake_hochrhein_{profile}_roads.bin"))
     out_path = json.dumps(str(out))
     script.write_text(f"""
