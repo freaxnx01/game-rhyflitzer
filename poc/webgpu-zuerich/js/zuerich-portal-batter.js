@@ -5,7 +5,12 @@
 // higher ground around them: baked into data/portals.json per hill portal (`batter`, the grid points it raises) by
 // tools/portals.mjs, and written into a tile's heights when it is loaded (gradeTile), so the drawn ground, the car's ground and
 // the wing walls' coping all read the same graded heights. #2123: the batter holds in front of the cutting too (BATTER.apron),
-// where the crest towards the street used to fray into pieces. Pure: no three.js, no DOM.
+// where the crest towards the street used to fray into pieces, and around the mouth of an open portal (batterOfMouth), whose
+// closing wall used to stand against the raw hillside. Pure: no three.js, no DOM.
+// zuerich-portals.js reads batterOf/gradedHeightAt back from here, which is why the two modules import each other; both only
+// ever call across at call time, so the cycle resolves.
+
+import { PORTAL, toWorld } from './zuerich-portals.js';
 
 export const BATTER = Object.freeze({
   // m per m between two grid points: a 4 m triangle over such points rises at most slope * sqrt(2) = 0.99 m per m in any direction
@@ -100,6 +105,23 @@ export function batterOf(ring, heightAt, lattice) {
     }
   }
   return points;
+}
+
+/**
+ * The batter around an open portal's mouth (#2123): its closing wall's ground, graded like a hill portal's cutting. The strip
+ * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.core m into the hill and BATTER.core m in front, so
+ * the ground beside the wall -- the hillside a mouth stands against in the open -- holds to the same slope the wings do.
+ * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
+ */
+export function batterOfMouth(portal, heightAt, lattice) {
+  const from = portal.openings[0][0] - PORTAL.close;
+  const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
+  return batterOf([
+    toWorld(portal, BATTER.core, from),
+    toWorld(portal, BATTER.core, to),
+    toWorld(portal, -BATTER.core, to),
+    toWorld(portal, -BATTER.core, from)
+  ], heightAt, lattice);
 }
 
 /**
