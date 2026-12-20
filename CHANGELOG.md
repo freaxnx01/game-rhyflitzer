@@ -32,6 +32,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-19 22:37` Beim Herausfahren aus dem **Hideout-Tunnel** kommt das Tageslicht gleichmässig zurück, kein plötzliches Aufblitzen in der Öffnung mehr.
+  - en: Driving out of the **Hideout tunnel** the daylight now comes back evenly, no sudden flash in the opening.
 - `2026-12-19 21:08` Die **Rütistrasse** in Stein senkt sich hinter dem **A3**-Deck nicht mehr in die Erde und hebt sich danach nicht mehr einen Meter über den Rasen: der Graben und die Schwelle hinter dem Autobahndeck sind weg. Auch vor dem Deck fällt die Strasse nicht mehr in einen **Graben**.
   - en: The **Rütistrasse** in Stein no longer dips into the ground behind the **A3** deck and then rises a metre over the grass: the trench and the hump behind the motorway deck are gone. The road also no longer drops into a **trench** before the deck.
 
