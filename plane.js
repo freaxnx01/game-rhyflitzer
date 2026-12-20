@@ -170,7 +170,10 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   let y = s.y + vy * dt;
   if (y > ground + cfg.maxAgl) { y = ground + cfg.maxAgl; vy = Math.min(vy, 0); }
   const touched = y <= ground;   // the step that reaches the ground keeps vy, roll and pitch for touchdown()
-  return { ...moved(s, th, loop ? v * Math.cos(pitch) : v, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, aileron, rollRate, throttle, ground: touched, stalled: stalled && !touched };
+  // #2340: outside a loop the path follows the nose below level too, as a loop already does -- otherwise a steep
+  // dive would cover more ground than its airspeed allows, visibly disagreeing with the nose
+  const groundSpeed = loop ? v * Math.cos(pitch) : v * Math.cos(Math.min(0, pitch));
+  return { ...moved(s, th, groundSpeed, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, aileron, rollRate, throttle, ground: touched, stalled: stalled && !touched };
 }
 
 // one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
