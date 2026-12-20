@@ -17,6 +17,7 @@ export const ATTRACT_SCENES = [
   { id: 'duck-1952', vehicle: 'duck', layer: '1952', seconds: 7 },
   { id: 'sportscar-country', vehicle: 'sportscar', layer: 'modern', seconds: 7 },
   { id: 'plattform-orbit', vehicle: 'none', layer: 'modern', seconds: 8 },
+  { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
@@ -27,7 +28,7 @@ export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSec
 
 // #2251: the vehicle kinds that drive on the road. Their pose is snapped to the ground, so the authored y of such a
 // track is only the hint that picks a bridge deck over the river bed -- everything else keeps its authored pose.
-export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto']);
+export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer']);
 
 // pose = { x, y, z, yaw, pitch } (radians) -> the same pose standing on groundAt, nose along the slope like the player
 // car (game.js stepCar: 0.8 * atan(slope), with bodySlope dropping a kerb or deck-edge sample). The authored y goes in

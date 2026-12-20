@@ -3936,7 +3936,7 @@ function wireWheels(g, root) {
 }
 function wheelNames(root) { const names = []; root.traverse(o => names.push(o.name)); return names; }
 function addBlinkers(spots) { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [x, y, z] of spots) for (const [side, s] of [['left', -1], ['right', 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, y, s * z); BLINK[side].add(b); } }
-function addFlames(spots) { const m = new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }); for (const [x, y, z] of spots) { const f = new THREE.Mesh(new THREE.ConeGeometry(EXHAUST.flameR, EXHAUST.flameLen, 10), m); f.rotation.z = Math.PI / 2; f.position.set(x, y, z); flames.add(f); } }
+function addFlames(spots, into = flames) { const m = new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }); for (const [x, y, z] of spots) { const f = new THREE.Mesh(new THREE.ConeGeometry(EXHAUST.flameR, EXHAUST.flameLen, 10), m); f.rotation.z = Math.PI / 2; f.position.set(x, y, z); into.add(f); } }
 function buildGltfVehicle(g, v) {
   const e = GLTF_CARS[v.gltf.id], root = e.scene.clone(true); g.userData.gltfId = v.gltf.id;
   const tail = v.trailer?.exhaustAt && root.getObjectByName('trailer'); wireWheels(g, root); addFlames(exhaustSpots(new THREE.Box3().setFromObject(root), v.exhaustPipes, tail ? v.trailer.exhaustAt : v.exhaustAt)); if (tail) tail.add(flames); g.add(root);   // #1122: a trailer vehicle's flames hang on the trailer node at its tail (trailer metres) and swing with it; the next build's car.add(flames) takes them back
@@ -10719,7 +10719,7 @@ window.__mm.campath = {   // #875 builds on these
 const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
-const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
+const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer' };
 const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint };   // #2252: the tour Mazda and E-Type always wear their factory paint; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
@@ -10874,6 +10874,16 @@ function buildTourVenom() {
   jet.userData.flame.visible = true;
   return jet;
 }
+// #2319: the Rhy Boxer at top speed -- the nitro cones sit behind its tail like the player's (same exhaustSpots), lit for the
+// whole scene. The tour car is a clone, so the cones are its own group, never the player's `flames`. scale is 1.0 (boxer.js),
+// so the body box of the clone is already in the car's own metres.
+function buildTourBoxer() {
+  const g = buildTourCar(ATTRACT_CARS.boxer, ATTRACT_PAINTS.boxer);
+  const nitro = new THREE.Group();
+  addFlames(exhaustSpots(new THREE.Box3().setFromObject(g.children[0]), VEHICLES.boxer.exhaustPipes, VEHICLES.boxer.exhaustAt), nitro);
+  g.add(nitro); g.userData.nitro = nitro;
+  return g;
+}
 function buildTourVehicles(scene) {
   if (scene.vehicle === 'none') return [];                                       // #2316: no vehicle, the camera path alone is the scene
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
@@ -10882,6 +10892,7 @@ function buildTourVehicles(scene) {
   if (scene.vehicle === 'venom') return [addTourVehicle(buildTourVenom())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
+  if (scene.vehicle === 'boxer') return [addTourVehicle(buildTourBoxer())];
   return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle], ATTRACT_PAINTS[scene.vehicle]))];
 }
 // built once per scene and kept for as long as the tour runs, so a loop round costs no rebuild -- the Venom's decal
@@ -10967,6 +10978,7 @@ function drawAttractScene(t, dt = 0) {
     v.node.rotation.set(roll, -pose.yaw, pose.pitch);
     const flame = v.node.userData.flame;
     if (flame?.visible) flame.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // as showPlaneFlame flickers it
+    for (const cone of v.node.userData.nitro?.children ?? []) cone.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // #2319: each cone flickers as the player's do
     if (v.rotor) rotor.rotation.y += dt * ROTOR_SPIN;   // the blades keep turning while the helicopter flies its track
     if (v.node.userData.prop) v.node.userData.prop.rotation.x += dt * PROP_SPIN;   // #1430: the Super Cub's propeller, as drawPlane spins it
     if (v.node.userData.drivers) turnLocoWheels(v.node, wheelTurn(trackSpeed(ATTRACT.track) * dt, LOCO.driverR));   // #2334: the loco's wheels and rods turn with the track, as when driving it yourself
@@ -11047,12 +11059,15 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, read-only for the test
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;
   drawAttractScene(t);
-  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
+  const cone = ATTRACT.vehicles[0]?.node.userData.nitro?.children[0];
+  let flame = null;
+  if (cone) { camera.updateMatrixWorld(); ATTRACT.vehicles[0].node.updateMatrixWorld(true); const v = cone.getWorldPosition(new THREE.Vector3()).project(camera); flame = [v.x, v.y, v.z]; }   // #2319: the first cone in NDC, read-only for the test
+  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray(), flame };
 };
 window.__mm.stills = () => ({ state: STILLS.state, heldMs: Math.round(STILLS.heldMs), playFrames: STILLS.playFrames, on: document.getElementById('attractstills').classList.contains('on') });   // #2307: where the last still stands in its handover, read-only for the tests
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check

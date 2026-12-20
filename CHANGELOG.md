@@ -21,6 +21,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-20 23:21` Das **Intro** hat eine neue Szene: Der **Rhy Boxer** rast mit **Höchsttempo** über eine lange gerade Strecke der A3, die **Nitro-Flammen** brennen die ganze Szene.
+  - en: The **Intro** has a new scene: the **Rhy Boxer** races at **top speed** along a long straight stretch of the A3, its **nitro flames** lit the whole scene.
+
 - `2026-12-20 22:01` Die **Intro**-Tour hat eine neue Szene: Die Kamera schwebt in acht Sekunden eine **halbe Runde** um die **Plattform Sisslerfeld** und zeigt Treppe und Aussichtsdeck von zwei Seiten.
   - en: The **intro** tour has a new scene: in eight seconds the camera floats a **half orbit** around the **Plattform Sisslerfeld**, showing the stair and the viewing deck from two sides.
 

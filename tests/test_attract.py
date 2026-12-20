@@ -52,10 +52,20 @@ def loaded(page):
     return page
 
 
+# the glTF a scene's vehicle drives (ATTRACT_CARS in game.js); the procedural scenes (planes, venom, heli, train,
+# cable car) need no file. Jumping while the file is still loading makes the scheduler skip the scene, and a skip
+# costs a whole tour loop before the scene is asked again -- more than the play wait below on a slow runner.
+SCENE_MODEL = {"sisseln-car": "hatchback", "postauto-thanks": "bus", "sportscar-country": "etype",
+               "duck-1952": "duck", "boxer-nitro": "boxer"}
+
+
 def go(page, scene_id):
     """Forces one tour scene and waits until it plays. Generous: on the full world the first 1952 scene waits for the
     Ente's model and the layer switch behind the dip (about 40 s on the GPU browser)."""
     page.wait_for_function("() => window.__mm.attract().on", timeout=120000)
+    model = SCENE_MODEL.get(scene_id)
+    if model:
+        page.wait_for_function(f"() => window.__mm.gltfVehicle({model!r}).state === 'ready'", timeout=120000)
     page.evaluate(f"() => window.__mm.attractGo({scene_id!r})")
     page.wait_for_function(f"() => window.__mm.attract().scene === {scene_id!r} && window.__mm.attract().phase === 'play'", timeout=180000)
 
@@ -320,7 +330,7 @@ def test_postauto_scene_shows_thanks(server):
     assert errors == []
 
 
-CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952"]
+CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952", "boxer-nitro"]
 # x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
 # the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
 # correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
@@ -382,6 +392,22 @@ def test_plattform_orbit_scene_runs(server):
     for t, pos in cam.items():
         near = math.hypot(pos[0] - PLATTFORM_TOWER[0], pos[2] - PLATTFORM_TOWER[1])
         assert near < 20, f"the camera stays near the tower at t = {t}: {pos}"
+
+
+def test_boxer_scene_keeps_its_nitro_flames_in_the_middle(server):
+    """#2319: the Boxer at top speed, nitro cones lit and near the middle of the picture the whole scene."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "boxer-nitro")
+        lit = page.evaluate("() => window.__mm.attract().nitro")
+        shots = [page.evaluate(f"() => window.__mm.attractDraw({t})") for t in (0, 1, 2, 3, 4, 5, 6, 7)]
+        b.close()
+    assert lit, "the nitro cones are lit while the scene plays"
+    for t, s in enumerate(shots):
+        x, y, z = s["flame"]
+        assert abs(x) < 0.3 and abs(y) < 0.45 and z < 1, f"at {t} s the flame is at {s['flame']}, not in the middle of the picture"
+    assert errors == []
 
 
 def test_cub_flies_the_rhine_scene_alone(server):
