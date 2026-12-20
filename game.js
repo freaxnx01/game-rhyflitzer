@@ -2593,7 +2593,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     const runs = ROAD_BAKED ? ROAD_BAKED.marks.map((rec) => ({ key: keys[rec.keyIndex].key, modern: rec.modern, data: stripData(rec.left, rec.right, rec.hl, rec.hr, rec.dist, rec.tileLen) })) : live.runs;
     for (const { key, spec } of keys) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
     roadMarkRuns = runs.length;
-    runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(data.pos.slice(0, 18)); });
+    runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(Array.from(data.pos.slice(0, 18))); });
     const markMesh = (list, key) => { const m = new THREE.Mesh(mergeGeometries(list, false), mats[key]); roadMarkMeshes.push(m); return m; };
     for (const key in geos) if (geos[key].length) marks.add(markMesh(geos[key], key));
     for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(markMesh(geosModern[key], key)); }   // #530: a modern road's markings belong to the time layer
@@ -2920,8 +2920,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #2200: RB.lineData('rail') is ribbonGeo(pts, 2.5, 0.03, 4, true, max(terrain, road surface)) -- with the baked edge heights where the bake has this line
   let railLive = 0;
   (L ? L.rail : [RAIL_PTS]).forEach((pts, i) => { const { data, live } = RB.lineData('rail', pts, RAIL_BAKED?.[i] ?? null); if (live && RAIL_BAKED) railLive++; const g = geoOf(data); colorize(g, col('#ffffff')); push('rail', g); });
-  window.__mm.railBake = () => ({ baked: !!RAIL_BAKED, n: L ? L.rail.length : 1, live: railLive });
-  RAIL_BAKED = null;
+  { const baked = !!RAIL_BAKED; window.__mm.railBake = () => ({ baked, n: L ? L.rail.length : 1, live: railLive }); RAIL_BAKED = null; }
   // #1728: a wooden ramp on a support frame: plank deck (both windings, seen from below), side boards, lip board, posts
   // and cross beams under the deck -- role 'wood', the Holzbrücke's timber. A grid, not four corners: the ground is not planar (#98)
   function rampMesh() { const { x0, x1, z0, z1, h } = RAMP, NX = 12, timber = col('#c8a880'), dark = col('#b08a60');
@@ -3156,7 +3155,7 @@ await loadStage('river');
 const FISH = { mesh: null, schools: [], t: 0 }, wreck = new THREE.Group(); scene.add(wreck);
 const BED = { stones: null, weed: null };   // the boulders and the waterweed, InstancedMeshes (buildUnderwater)
 // one InstancedMesh for a list of { x, y, z, sx, sy, yaw, c }: scaled (sx, sy, sx), turned by yaw, coloured c; hidden until under the surface
-function bedInstances(geo, mat, list) { const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(); mesh.count = list.length; list.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.yaw), sc.set(o.sx, o.sy, o.sx)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(o.c)); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.visible = false; scene.add(mesh); return mesh; }
+function bedInstances(geo, mat, list) { const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), tint = new Map(), tintOf = (h) => tint.get(h) ?? tint.set(h, new THREE.Color(h)).get(h); mesh.count = list.length; list.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.yaw), sc.set(o.sx, o.sy, o.sx)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, tintOf(o.c)); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.visible = false; scene.add(mesh); return mesh; }   // #2200: tintOf parses each colour string once
 // a blade of waterweed: a plane tapered to the tip and bent over a little, standing on the bed
 function weedBlade(h) { const g = new THREE.PlaneGeometry(0.28, h, 1, 4), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const t = q.getY(i) / h + 0.5; q.setX(i, q.getX(i) * (1 - t * 0.85) + t * t * 0.45); q.setY(i, t * h); } g.computeVertexNormals(); return g; }
 function buildUnderwater() {

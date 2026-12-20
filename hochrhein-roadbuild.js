@@ -7,9 +7,19 @@ export { resample };
 
 // #2240: the mitred strip's quad expansion -- ribbonData's own last loop, pulled out so the pipeline bake (baked
 // markings/discs) and the live build expand the same vertex data into geometry. No closure: pure arrays in, pos/nrm/uv out.
+// #2200: written into Float64Arrays sized up front (the same numbers the old pushes made, float64 as before -- the
+// pipeline reads them back exactly), not six corner arrays spread per quad
 export function stripData(left, right, hl, hr, dist, tileLen) {
-  const L = left.length, pos = [], uv = [], nrm = [];
-  for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
+  const quads = Math.max(0, left.length - 1), pos = new Float64Array(quads * 18), uv = new Float64Array(quads * 12), nrm = new Float64Array(quads * 18);
+  for (let i = 0; i < quads; i++) {
+    const o = i * 18, l0 = left[i], r0 = right[i], r1 = right[i + 1], l1 = left[i + 1];
+    const ax = l0[0], ay = hl[i], az = l0[1], bx = r0[0], by = hr[i], bz = r0[1], cx = r1[0], cy = hr[i + 1], cz = r1[1], dx = l1[0], dy = hl[i + 1], dz = l1[1];
+    pos[o] = ax; pos[o + 1] = ay; pos[o + 2] = az; pos[o + 3] = bx; pos[o + 4] = by; pos[o + 5] = bz; pos[o + 6] = cx; pos[o + 7] = cy; pos[o + 8] = cz;   // A, B, C
+    pos[o + 9] = ax; pos[o + 10] = ay; pos[o + 11] = az; pos[o + 12] = cx; pos[o + 13] = cy; pos[o + 14] = cz; pos[o + 15] = dx; pos[o + 16] = dy; pos[o + 17] = dz;   // A, C, D
+    for (let k = 1; k < 18; k += 3) nrm[o + k] = 1;
+    const u = i * 12, v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen;
+    uv[u + 1] = v0; uv[u + 2] = 1; uv[u + 3] = v0; uv[u + 4] = 1; uv[u + 5] = v1; uv[u + 7] = v0; uv[u + 8] = 1; uv[u + 9] = v1; uv[u + 11] = v1;
+  }
   return { pos, nrm, uv };
 }
 
@@ -22,7 +32,15 @@ export function stripData(left, right, hl, hr, dist, tileLen) {
 export function ribbonFrame(src, hw, resampled, clip = null) {
   const clean = dropRepeats(src), pts = resampled ? resample(clean, 4) : clean;
   const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
+  // #2200: the mitre normal in scalars (the same operations in the same order as the old [x, z] pairs, without them)
+  for (let i = 0; i < L; i++) {
+    const p = pts[i], has0 = i > 0, has1 = i < L - 1;
+    const d0x = has0 ? p[0] - pts[i - 1][0] : 0, d0z = has0 ? p[1] - pts[i - 1][1] : 0, d1x = has1 ? pts[i + 1][0] - p[0] : 0, d1z = has1 ? pts[i + 1][1] - p[1] : 0;
+    let nx, nzz, sc = hw;
+    if (has0 && has1) { const la = Math.hypot(d0x, d0z), ax = -d0z / la, az = d0x / la, lb = Math.hypot(d1x, d1z), bx = -d1z / lb, bz = d1x / lb, sx = ax + bx, sz = az + bz, l = Math.hypot(sx, sz) || 1; nx = sx / l; nzz = sz / l; sc = hw / Math.max(0.35, nx * ax + nzz * az); }
+    else { const dx = has0 ? d0x : d1x, dz = has0 ? d0z : d1z, l = Math.hypot(dx, dz); nx = -dz / l; nzz = dx / l; }
+    ns.push([nx, nzz]); scs.push(sc); left.push([p[0] - nx * sc, p[1] - nzz * sc]); right.push([p[0] + nx * sc, p[1] + nzz * sc]);
+  }
   // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
   // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
   // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.

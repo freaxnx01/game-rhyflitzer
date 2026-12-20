@@ -12,8 +12,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 19:27` Auf **schwachen Geräten** lädt die Welt schneller: **Strassen**, **Markierungen**, **Brücken**, **Bahnlinie** und **Rhein** sind in rund der Hälfte der Zeit gebaut.
+  - en: On **slow devices** the world loads faster: the **roads**, **markings**, **bridges**, **railway** and **Rhine** are built in about half the time.
+
 - `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).
   - en: In the **debug panel** the „load“ line on weak devices also shows how many seconds after the menu the **far houses** were done („far +23.5“).
+
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 
