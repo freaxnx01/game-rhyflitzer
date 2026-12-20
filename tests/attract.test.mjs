@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -228,7 +228,8 @@ test('parkedTourVisible_BorrowedWhileFlying_True', () => {
 // ---------- the tour cars stand on the road (#2251) ----------
 
 test('ATTRACT_ON_ROAD_ExactlyTheFiveCarKinds', () => {
-  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'postauto', 'sportscar']);   // #2319: the Boxer joins the kinds that drive on the road
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker
+  assert.ok(ATTRACT_ON_ROAD.has('tanker'), 'the tanker drives on the road, so its pose is snapped to it');
 });
 
 test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
