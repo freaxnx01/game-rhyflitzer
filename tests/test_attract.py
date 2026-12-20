@@ -1,19 +1,33 @@
 """#2071 attract mode: the stills while the world is built, and the live tour behind the main menu.
 Slow (Playwright): run in the foreground, only this file."""
+from pathlib import Path
+from urllib.parse import urlparse
+
 import pytest
 from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).parents[1]
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent"
 TOURING = "() => window.__mm.attract().on && window.__mm.attract().scene"
 
 
-def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False, init_script=None):
+def from_disk(route):
+    """Answers one request out of the repo file instead of over the connection: the server is served from the repo
+    root, so the URL path is the file path."""
+    route.fulfill(path=str(ROOT / urlparse(route.request.url).path.lstrip("/")))
+
+
+def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False, init_script=None, served=()):
     """The game on the hand-traced layout (the world file and the terrain are 404ed, as the other page tests do),
     so a run costs seconds instead of the full OSM build. full_world=True loads the real Hochrhein world: the 1952
     and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it. init_script is
     injected with page.add_init_script before navigation, so it runs before the page's own scripts and can record
-    transient state the test-layout build leaves too fast for a Playwright poll (#2346)."""
+    transient state the test-layout build leaves too fast for a Playwright poll (#2346). served is a list of URL
+    globs answered straight from the repo file: the build's own asset flood queues a small fetch behind every .glb
+    on the same six connections, and a queued one can even fail outright -- real, but not what a test of what
+    happens *after* the build is about."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US",
                         reduced_motion=motion)
@@ -23,6 +37,8 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=Fals
     page.on("console", lambda m: logs.append(m.text))
     if init_script is not None:
         page.add_init_script(init_script)
+    for glob in served:
+        page.route(glob, from_disk)
     if not full_world:
         page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
@@ -185,6 +201,86 @@ def test_stills_stay_in_order_and_never_cut_after_a_blocked_main_thread(server):
     start = STILL_NAMES.index(shows[0])
     for k, name in enumerate(shows):
         assert name == STILL_NAMES[(start + k) % len(STILL_NAMES)], f"skipped a picture: {shows}"
+    assert errors == []
+
+
+# ---------- the handover from the last still into the tour (#2307) ----------
+
+# One row per rendered frame: how much of the still is on screen, how black the dip is, and where the tour stands.
+# A per-frame record, not a poll: the handover is a handful of frames long and every one of them has to be calm, so
+# "no frame was ever black" is only provable from the frames themselves.
+FRAMES = """(() => {
+  window.__rec = [];
+  const opacity = (el) => (el ? parseFloat(getComputedStyle(el).opacity) || 0 : 0);
+  const tick = () => {
+    const box = document.getElementById('attractstills'), dip = document.getElementById('attractdip');
+    const overlay = document.getElementById('overlay');
+    const imgs = box ? [...box.querySelectorAll('img')] : [];
+    if (box) window.__rec.push({
+      t: Math.round(performance.now()),
+      box: box.classList.contains('on'),
+      still: Math.max(...imgs.map(opacity), 0),
+      srcs: imgs.filter((i) => opacity(i) > 0.01).map((i) => (i.getAttribute('src') || '').split('/').pop()),
+      dip: opacity(dip),
+      phase: window.__mm && window.__mm.attract ? window.__mm.attract().phase : null,
+      loading: overlay ? overlay.classList.contains('loading') : null,
+      bar: getComputedStyle(document.querySelector('#overlay .bar')).visibility,
+    });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();"""
+
+
+def test_last_still_holds_then_crossfades_into_the_tour(server):
+    """#2307: the last loading still stays fully on screen until the tour's first scene really plays, then fades out
+    once. Before the fix endLoading() dropped both layers at once and startAttract() dipped the bare world to black,
+    so the player saw a hard cut, then black, then the scene fading in."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, init_script=FRAMES, served=["**/data/attract-hochrhein.json"])
+        loaded(page)
+        page.wait_for_function("() => !document.querySelector('#attractstills').classList.contains('on')", timeout=60000)
+        rec = page.evaluate("() => window.__rec")
+        b.close()
+
+    built = next((k for k, r in enumerate(rec) if r["loading"] is False), None)
+    assert built is not None, "the overlay never left its loading state"
+    gone = next((k for k in range(built, len(rec)) if not rec[k]["box"]), None)
+    assert gone is not None, f"the stills box never went away after the build ({len(rec) - built} frames)"
+    handover = rec[built:gone + 1]
+
+    black = [r for r in handover if r["dip"] > 0.01]
+    assert black == [], f"the screen went black over the still: {black[:4]}"
+    # The hold ends with the last full-opacity frame; the crossfade out is everything after it. The build can end in
+    # the middle of a slideshow crossfade -- that one finishes on the compositor, so the first frames after the build
+    # may still be reading the incoming picture's fade *in*, which is not the handover.
+    full = [k for k, r in enumerate(handover) if r["still"] >= 0.99]
+    assert full, f"the still was never held at full opacity: {handover[:4]}"
+    pictures = {s for r in handover for s in r["srcs"]}
+    assert len(pictures) <= 2, f"the slideshow stepped to another picture during the hold: {pictures}"
+    assert handover[full[-1] + 1]["phase"] == "play", f"the still started fading before the scene played: {handover[full[-1] + 1]}"
+    assert handover[-1]["phase"] == "play", f"the still left before the tour played: {handover[-1]}"
+    # #2288 keeps the bar hidden while the world is built; #2307 hands it back the moment the build ends, so the
+    # player can press a start button during the hold instead of waiting it out behind the picture.
+    assert [r for r in rec[:built] if r["box"] and r["bar"] != "hidden"] == [], "the bar stays hidden while the world is built"
+    assert [r for r in handover if r["bar"] != "visible"] == [], f"the bar is back from the end of loading: {handover[0]}"
+    assert errors == []
+
+
+def test_still_leaves_at_once_when_the_player_starts_a_run(server):
+    """The hold never traps the player behind a picture: pressing a start button drops the still now, not after the
+    hold limit -- which, counted in clamped frames, is far more than these few seconds on any slow browser, so this
+    can only pass through the abandon path."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.click("#cruisebtn")
+        page.wait_for_function("() => window.__mm.stills().state === 'off'", timeout=15000)
+        left = page.evaluate("() => window.__mm.stills()")
+        b.close()
+    assert left["on"] is False, f"the stills box is gone with the still: {left}"
+    assert left["playFrames"] == 0, f"no scene ever played, so the still left because the player did: {left}"
+    assert left["heldMs"] < 4000, f"the still left on the player's button, not on the hold limit: {left}"
     assert errors == []
 
 
