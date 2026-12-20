@@ -538,3 +538,19 @@ def test_a_bank_key_rolls_the_cub_inside_a_loop(server):
     assert abs(rolled["roll"]) > 0.7, rolled                   # the bank key rolled it
     assert rolled["pitch"] > before, rolled                    # the loop went on
     assert errors == []
+
+
+@needs_world
+def test_a_steep_dive_reaches_about_70_degrees_and_gains_speed(server):
+    """#2340: a held ↑ pushes the nose down to about 70°, well past the old 20° pitchMax, and the Cub speeds up."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=500, v=30, throttle=0.6)
+        dived = plane_sim(page, 2.5, ["ArrowUp"])
+        b.close()
+    assert -1.23 <= dived["pitch"] <= -1.1, dived
+    assert dived["v"] > 40, dived
+    assert errors == []
