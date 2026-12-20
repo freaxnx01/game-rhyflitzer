@@ -330,7 +330,7 @@ def test_postauto_scene_shows_thanks(server):
     assert errors == []
 
 
-CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952", "boxer-nitro"]
+CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952", "boxer-nitro", "tanker-suedspange"]
 # x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
 # the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
 # correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
@@ -478,6 +478,22 @@ def test_train_scene_loco_wheels_turn(server):
         b.close()
     assert first is not None and second is not None, f"the tour loco exposes its wheel angle: {first}, {second}"
     assert second != first, f"the driving wheel turns along the track: {first} -> {second}"
+
+
+def test_tanker_trailer_wheels_turn(server):
+    """#2318: the tour tanker's drawbar trailer rolls its trailer wheels, as the player's truck does -- the side-on
+    camera would show standing wheels. Needs the full world (the tanker glTF is a vehicle model, the scene's road
+    only exists there); the wheel angle advances between two reads about 0.5 s apart (the two stills of the plan)."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "tanker-suedspange")
+        first = page.evaluate("() => window.__mm.attract().trailerWheel")
+        page.wait_for_timeout(600)
+        second = page.evaluate("() => window.__mm.attract().trailerWheel")
+        b.close()
+    assert first is not None and second is not None, f"the tour tanker exposes its trailer-wheel angle: {first}, {second}"
+    assert second != first, f"the trailer wheels roll along the track: {first} -> {second}"
 
 
 def test_scene_change_hides_the_last_scenes_vehicles(server):
