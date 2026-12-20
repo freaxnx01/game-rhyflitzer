@@ -149,6 +149,47 @@ test('milchbuckTile_planCarriesTheFootPerPoint', () => {
   }
 });
 
+// #2108 review: the foot is judged between the 1 m columns too. A wall's bottom edge is straight between two columns, so a
+// tube-top column next to a plinth column ramps across the corridor edge unless a column stands exactly on the edge.
+test('milchbuckTile_drawnWallBottomBetweenColumnsStaysOnTheGround', () => {
+  const { buildings } = drawnBuildings(milchbuckData.buildings);
+  const tubes = new Map();
+  for (const id of MILCHBUCK_BUILDINGS) {
+    const building = buildings.find((b) => b.id === id);
+    const tubeTop = tubeTopUnder(building.ring, world.heightAt, world.tunnels);
+    const plan = buildingPlan(building, { ground: world.heightAt, tubeTop, tunnels: world.tunnels });
+    const { ring } = building;
+    let worstAbove = 0;
+    let worstBelow = 0;
+    for (let i = 0; i < ring.length; i++) {
+      if (!plan.walls[i]?.overTube) continue;
+      const from = ring[i];
+      const to = ring[(i + 1) % ring.length];
+      const cols = wallColumns([{ x: from[0], z: from[1], y: 0 }, { x: to[0], z: to[1], y: 0 }], true, 1, plan.footAt)
+        .map((p) => ({ x: p.x, z: p.z, edge: p.footX !== undefined, foot: plan.footAt(p.footX ?? p.x, p.footZ ?? p.z) }));
+      for (let c = 1; c < cols.length; c++) {
+        const a = cols[c - 1];
+        const b = cols[c];
+        const length = Math.hypot(b.x - a.x, b.z - a.z);
+        if (length === 0) continue;  // the vertical step: no wall surface spans it
+        for (let k = 0; k <= 10; k++) {
+          const u = k / 10;
+          const x = a.x + (b.x - a.x) * u;
+          const z = a.z + (b.z - a.z) * u;
+          // within 0.05 m of a corridor edge column the edge is only pinned that closely: neither side
+          if ((a.edge && u * length < 0.06) || (b.edge && (1 - u) * length < 0.06)) continue;
+          const bottom = a.foot + (b.foot - a.foot) * u;
+          const top = tubeTopAt(x, z, world.heightAt, world.tunnels, tubes);
+          if (top === null) worstAbove = Math.max(worstAbove, bottom - world.heightAt(x, z));
+          else worstBelow = Math.max(worstBelow, top - bottom);
+        }
+      }
+    }
+    assert.ok(worstAbove <= 0.3, `${id}: wall bottom floats ${worstAbove.toFixed(2)} m over the ground between columns`);
+    assert.ok(worstBelow <= 0.05, `${id}: wall bottom dips ${worstBelow.toFixed(2)} m under the tube top between columns`);
+  }
+});
+
 test('buildTileBuildings_keepsAllBuildings', () => {
   const { buildings } = drawnBuildings(milchbuckData.buildings);
   assert.equal(buildings.length, milchbuckData.buildings.length);

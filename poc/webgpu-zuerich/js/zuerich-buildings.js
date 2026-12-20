@@ -71,10 +71,11 @@ function wallGeometry(ring, footAt, topOf, ground, eaves, facadeSpec, lib) {
     if (length < MIN_WALL) continue;
     const { bays, bayWidth } = facadeSpec.derived ? derivedBays(length, i, facadeSpec.derived) : fitBays(length, facadeSpec.era);
     const groundUnits = groundLayout(facadeSpec.groundKind, bays, bayWidth);
-    const top = wallColumns(topOf(from, to), facadeSpec.overTubes[i], WALL_STEP);
+    const top = wallColumns(topOf(from, to), facadeSpec.overTubes[i], WALL_STEP, footAt);
+    let previous = null;
     for (const point of top) {
       const along = Math.hypot(point.x - from[0], point.z - from[1]);
-      const foot = footAt(point.x, point.z);
+      const foot = footAt(point.footX ?? point.x, point.footZ ?? point.z);
       const column = positions.length / 6;
       positions.push(point.x, foot, point.z, point.x, point.y, point.z);
       uvs.push(along, foot - ground, along, point.y - ground);
@@ -86,7 +87,9 @@ function wallGeometry(ring, footAt, topOf, ground, eaves, facadeSpec, lib) {
         shop.push(...groundUnits);
         if (derivedValues) for (const name of Object.keys(look)) look[name].push(...derivedValues[name]);
       }
-      if (point !== top[0]) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
+      // a coincident pair (#2108: the foot steps at a corridor edge) spans no area: no quad between its two columns
+      if (previous && (previous.x !== point.x || previous.z !== point.z)) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
+      previous = point;
     }
   }
   const geometry = new THREE.BufferGeometry();
