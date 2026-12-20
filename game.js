@@ -10860,7 +10860,7 @@ window.__mm.campath = {   // #875 builds on these
 const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
-const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer' };
+const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer', tanker: 'tanker' };   // #2318: the tanker drives the tour with its own fixed livery
 const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint };   // #2252: the tour Mazda and E-Type always wear their factory paint; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;

@@ -40,3 +40,14 @@ test('freeAttractVehicles_TourOwnMaterials_LeaveTheEnvList', () => {
   assert.ok(disposePostautoMesh, 'no disposePostautoMesh function found');
   assert.match(disposePostautoMesh[0], /tourOwn[\s\S]*?map\?\.dispose/);
 });
+
+// #2318: the tanker scene maps to the tanker model (wantTourModels then fetches assets/tanker.glb), and it keeps its
+// fixed livery -- no ATTRACT_PAINTS entry, so paintTourClone leaves the clone's own materials alone.
+test('attractCars_TankerScene_MapsToTheTankerModel_KeepsTheFixedLivery', () => {
+  const line = GAME.split('\n').find((l) => l.includes('ATTRACT_CARS') && l.includes('tanker'));
+  assert.ok(line, 'no ATTRACT_CARS line with a tanker entry');
+  assert.match(line, /tanker:\s*'tanker'/);
+  const paints = GAME.split('\n').find((l) => l.includes('ATTRACT_PAINTS'));
+  assert.ok(paints, 'no ATTRACT_PAINTS line');
+  assert.ok(!paints.includes('tanker'), 'the tanker has a fixed livery, no ATTRACT_PAINTS entry');
+});
