@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-21 00:37` An der **Milchbuck-Rampe** ist die **Kante** vor dem Einschnitt des linken Portals jetzt eine glatte **Böschung**, und zwischen den beiden Portalen liegt das Gelände geschlossen an, ohne Stufen und Splitter; auch die Stützmauer der Strasse steigt an ihrem Ende sanft aus dem Boden statt auf einen Sprung.
+  - en: At the **Milchbuck ramp** the **crest** in front of the left portal's cutting is now a smooth **bank**, and the ground between the two portals lies closed, without steps or shards; the retaining wall of the street also rises gently out of the ground at its end instead of jumping up.
 - `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.
   - en: The **glazed office building at Milchbuck** no longer floats on the **far side of the tunnel tube**: over the tube every wall foot rests on its **drawn top**, beside it on the **terrain** again — the **dark gap** under the wall is gone.
 - `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
