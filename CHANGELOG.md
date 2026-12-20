@@ -48,6 +48,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-20 10:24` In der **Intro**-Zugszene drehen sich die **Räder und Stangen der Lok** jetzt mit der gefahrenen Strecke mit, genau wie beim Selberfahren — bei Stillstand stehen sie still.
+  - en: In the **Intro**'s train scene the **loco's wheels and rods** now turn with the distance driven, exactly as when driving it yourself — they stand still when the track speed is 0.
+
 - `2026-12-19 23:39` Die **Ente** hat wieder ihre **Türen** und **Seitenteile**, die Sitze scheinen nicht mehr durch die Karosserie.
   - en: The **Tin Snail** has its **doors** and **side panels** back; the seats no longer show through the body.
 - `2026-12-19 22:37` Beim Herausfahren aus dem **Hideout-Tunnel** kommt das Tageslicht gleichmässig zurück, kein plötzliches Aufblitzen in der Öffnung mehr.

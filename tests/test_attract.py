@@ -233,6 +233,22 @@ def test_train_scene_hides_the_parked_loco(server):
     assert after_stop["locoShown"] is True, "and back when the tour stops mid-scene"
 
 
+def test_train_scene_loco_wheels_turn(server):
+    """#2334: the loco's driving wheels and rods turn in the Intro's train scene, as when driving it yourself.
+    The train scene is procedural (no GLTF, no full world needed), so the tour loop runs on the lightweight world
+    and the wheel angle advances between two reads about 1 s apart."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        go(page, "train")
+        first = page.evaluate("() => window.__mm.attract().locoWheel")
+        page.wait_for_timeout(1100)
+        second = page.evaluate("() => window.__mm.attract().locoWheel")
+        b.close()
+    assert first is not None and second is not None, f"the tour loco exposes its wheel angle: {first}, {second}"
+    assert second != first, f"the driving wheel turns along the track: {first} -> {second}"
+
+
 def test_scene_change_hides_the_last_scenes_vehicles(server):
     """#2253: the Mazda of sisseln-car stayed drawn (visible undefined, not false) and stood on the Ente's road."""
     with sync_playwright() as p:
