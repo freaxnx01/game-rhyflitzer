@@ -211,6 +211,9 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all || inputs.tests != '') && 150 || 45 }}
     env:
       GPU: ${{ needs.plan.outputs.gpu }}
+      # No SwiftShader (AGENT-NOTES): tests/conftest.py blocks a local software Chromium unless this is 1 -- only the hosted
+      # path (fork PRs, hosted=true) accepts it on purpose
+      PW_ALLOW_SOFTWARE_GL: ${{ needs.plan.outputs.gpu != 'true' && '1' || '' }}
     defaults:
       run:
         shell: bash   # #1566: the Windows GPU runner has Git Bash too (its install script installs Git for Windows), so one script serves both OSes
@@ -292,6 +295,12 @@ jobs:
           RUNNER_TEMP="$RUNNER_TEMP" bash "$RUNNER_TEMP/gpu-chrome.sh"
           echo "PW_CDP_ENDPOINT=http://127.0.0.1:9222" >> "$GITHUB_ENV"   # the tests' GPU-browser hook (#324)
           echo "PW_CDP_RESTART=RUNNER_TEMP='$RUNNER_TEMP' bash '$RUNNER_TEMP/gpu-chrome.sh'" >> "$GITHUB_ENV"
+
+      # No SwiftShader: a Chromium that lost its render node still answers CDP, so check the renderer before the tests
+      # (scripts/gpu_browser_check.py: exit 0 gpu, 1 software, 2 unreachable)
+      - name: Check the browser renders on the GPU
+        if: env.GPU == 'true'
+        run: python scripts/gpu_browser_check.py
 
       - name: Browser tests
         env:
