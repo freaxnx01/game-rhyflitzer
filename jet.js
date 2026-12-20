@@ -24,8 +24,10 @@ export function standOnRunway(inset) {
   const ux = (bx - ax) / len, uz = (bz - az) / len, along = len - inset;
   return { x: ax + ux * along, z: az + uz * along, th: Math.atan2(az - bz, ax - bx) };
 }
-// the flying twin waits at the strip's east end, with about 500 m of runway ahead of it
-export const JET_STAND = standOnRunway(30);
+// the flying twin waits at the strip's east end, with about 500 m of runway ahead of it; #2376: game.js puts it this
+// far in from whichever end has the headwind (wind.js endPose), JET_STAND is the no-wind default
+export const JET_INSET = 30;
+export const JET_STAND = standOnRunway(JET_INSET);
 
 // the pilot's eye in the twin's group frame: on the centre line under the canopy, a head's height over the pod's top deck
 const podAxisY = VENOM.belly + VENOM.pod.h / 2;

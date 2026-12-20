@@ -34,10 +34,11 @@ test('JET: loops from 80 m/s at 0.8 rad/s, rolls from its vFull 45 m/s after the
 
 test('JET: a held pull at 85 m/s loops and comes out level; a bank key held past the hold rolls, a short one turns', () => {
   const air = (o) => ({ x: 0, z: 0, y: 400, th: 0, v: 85, vy: 0, pitch: JET.trim, roll: 0, throttle: 0.6, ground: false, stalled: false, ...o });
-  let s = run(air(), { throttle: 0, bank: 0, pitch: 1 }, 0.8, JET);
+  let s = run(air(), { throttle: 0, bank: 0, pitch: 1 }, 0.5 + JET.loopHoldS + 0.3, JET);   // #2373: the pull held at the stop first
   assert.ok(looping(s, JET), `looping: ${s.pitch}`);
-  let minV = Infinity;
-  for (let i = 0; i < 9 * 60; i++) { s = stepPlane(s, { throttle: 0, bank: 0, pitch: 0 }, DT, 0, JET); minV = Math.min(minV, s.v); }
+  let minV = Infinity, top = 0;
+  for (let i = 0; i < 12 * 60 && (top < 1.5 * Math.PI || looping(s, JET)); i++) { s = stepPlane(s, { throttle: 0, bank: 0, pitch: 1 }, DT, 0, JET); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }   // #2374: only while the pull is held
+  s = run(s, { throttle: 0, bank: 0, pitch: 0 }, 0.5, JET);
   assert.ok(!looping(s, JET) && minV > JET.vStall, `out level: pitch ${s.pitch}, slowest ${minV}`);
   const R = { throttle: 0, bank: 1, pitch: 0 };
   assert.ok(rolling(run(air({ v: 100 }), R, 2.2, JET), JET), 'held long: rolling');

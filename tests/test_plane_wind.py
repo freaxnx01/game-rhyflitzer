@@ -70,6 +70,27 @@ def test_boards_on_the_07_threshold_with_a_70_degree_wind(server):
     assert errors == []
 
 
+VENOM_AT = (-1020.0, 4700.0)   # test_venom_flight: E here boards the Venom's flying twin
+
+
+# #2376: the Venom starts into the wind too, 30 m (jet.js JET_INSET) in from the headwind end
+@needs_world
+def test_the_venom_boards_on_the_07_threshold_with_a_70_degree_wind(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=404)
+        set_wind(page, 4, 70, 5)
+        page.evaluate("([x, z]) => window.__mm.place(x, z, Math.PI / 2)", list(VENOM_AT))
+        page.wait_for_timeout(500)
+        page.keyboard.press("KeyE")
+        page.wait_for_function("() => window.__mm.plane().on", timeout=60000)
+        pl = plane(page)
+        b.close()
+    tx, tz = threshold('07', 30)
+    assert pl["kind"] == "venom" and math.hypot(pl["x"] - tx, pl["z"] - tz) < 40, pl
+    assert errors == []
+
+
 @needs_world
 def test_the_hud_shows_the_wind_reading(server):
     errors = []
