@@ -31,6 +31,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-20 22:01` Die **Intro**-Tour hat eine neue Szene: Die Kamera schwebt in acht Sekunden eine **halbe Runde** um die **Plattform Sisslerfeld** und zeigt Treppe und Aussichtsdeck von zwei Seiten.
   - en: The **intro** tour has a new scene: in eight seconds the camera floats a **half orbit** around the **Plattform Sisslerfeld**, showing the stair and the viewing deck from two sides.
 
+- `2026-12-20 23:37` Auf der **Karte** und der **Minimap** sind jetzt die **Piste** und das Gelände vom **Flugplatz Schupfart** eingezeichnet, als Landehilfe.
+  - en: The **map** and the **minimap** now show the **runway** and the grounds of the **Schupfart airfield**, as a landing aid.
 - `2026-12-20 15:21` Das Flugzeug lässt sich jetzt mit <kbd>W</kbd> oder <kbd>↑</kbd> bis etwa **70°** in den **Sturzflug** drücken, dabei wird es **schneller**.
   - en: The plane can now be pushed into a **dive** of about **70°** nose-down with <kbd>W</kbd> or <kbd>↑</kbd>, and it picks up **speed**.
 
