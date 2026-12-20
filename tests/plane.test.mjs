@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLANE, RUNWAY, STAND, BOUNDS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad,
   runwayFrame, onStrip, inRunwayKeep, STRIP, laneShades, touchdown, PLANE_BLOCKED, planeKeyAction, CUB, PLANE_CAM,
   PLANE_VIEWS, PLANE_CAMS, PLANE_SIDE, ROAD_LAND, headTol, onRoad, planeHitBox, hitOutcome, hitDamage,
-  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey, looping, rolling } from '../plane.js';
+  BEAM, beamState, beamHeading, ALT_KEYS, planeAltKey, looping, rolling, CAM_LAG, lagClamp } from '../plane.js';
 import { JET } from '../jet.js';
 
 const DT = 1 / 60;
@@ -742,4 +742,13 @@ test('PLANE_CAM: a closer chase than the heli, settling 10 m behind and 3 m over
   close(c.pos.x, -10 * Math.cos(th), 0.05, 'pos.x'); close(c.pos.y, 3, 0.05, 'pos.y'); close(c.pos.z, -10 * Math.sin(th), 0.05, 'pos.z');
   close(c.look.x, 4 * Math.cos(th), 0.05, 'look.x'); close(c.look.y, 2.2, 0.05, 'look.y'); close(c.look.z, 4 * Math.sin(th), 0.05, 'look.z');
   close(Math.hypot(settled(50).pos.x, settled(50).pos.z), 17.5, 0.1, 'the distance grows with speed');
+});
+
+// #2340: in a steep dive the eased chase cam lags the plane's height more than before -- CAM_LAG bounds how far
+// game.js may let the camera (or its look point) trail the goal height before it snaps closer
+test('CAM_LAG / lagClamp: clamps a value to within max of the target, otherwise unchanged (#2340)', () => {
+  assert.equal(CAM_LAG, 4);
+  assert.equal(lagClamp(10, 0, 4), 4);
+  assert.equal(lagClamp(-10, 0, 4), -4);
+  assert.equal(lagClamp(2, 0, 4), 2);
 });

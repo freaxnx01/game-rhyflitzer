@@ -14,7 +14,7 @@ import { BACKDROP_SCALE, CURVE_R, HAZE, VALLEY, backdropMesh, backdropVisible } 
 import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, saveOpened, startGift, tickGifts, activeGifts, giftClock, giftDrive, driveGiftRunning, inAdventSite } from './advent.js';   // #1422: the Christmas tree's Advent calendar -- pure rules
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
-import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping
+import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping, CAM_LAG, lagClamp } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping; #2340: CAM_LAG/lagClamp keep a steep dive in frame
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
 import { parseWind, intoWindEnd, endPose, sockPose, sockSpine, sockPlacement, boardPlacement, windBoardLines, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind; #2330: the readable sock and the wind board
 import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
@@ -6753,7 +6753,11 @@ function planeCamera(dt, s, snap) {
   const cfg = flyer().cams[v.k], th = chaseHeading(P.th, s < 0);
   if (!PLANE.cam) PLANE.cam = heliChaseFrom(camPos, P, th, cfg); else if (snap) PLANE.cam = heliChaseSnap(P, th, PLANE.st.v, cfg);
   const c = PLANE.cam = heliChaseStep(PLANE.cam, P, th, PLANE.st.v, dt, cfg);
-  camPos.set(c.pos.x, Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, c.look.y, c.look.z); }
+  // #2340: a steep dive drops height faster than the eased base can follow -- clamp the camera and its look point to
+  // within CAM_LAG of the goal height (P.y + camH/camUp) so the plane stays in frame instead of trailing behind it
+  const camY = lagClamp(Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), P.y + cfg.camH, CAM_LAG);
+  const lookY = lagClamp(c.look.y, P.y + cfg.camUp, CAM_LAG);
+  camPos.set(c.pos.x, camY, c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, lookY, c.look.z); }
 // #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
 // #1952: s = -1 (B held) looks straight back along the fuselage at the tail
 function planeEyeCamera(s) {
@@ -6769,6 +6773,7 @@ function planeSideCamera(dt, s, snap) {
   const gx = P.x + lx * side.off, gz = P.z + lz * side.off;
   const goal = new THREE.Vector3(gx, Math.max(P.y + side.up, WV.groundAt(gx, gz, 1e4) + 3), gz);
   if (!PLANE.cam || snap) { camPos.copy(goal); PLANE.cam = {}; } else camPos.lerp(goal, 1 - Math.exp(-side.rate * dt));
+  camPos.y = lagClamp(camPos.y, goal.y, CAM_LAG);   // #2340: a steep dive outruns the lerp -- keep the plane in frame
   camera.position.copy(camPos); camera.lookAt(P.x, P.y + side.aimUp, P.z); }
 // #462: chase = behind the tender and up, looking ahead; cab = the driver's eye on the right-hand side
 // #501: C cycles TRAIN_VIEWS (camera.js) -- chase, cab, near, high and a hovering drone; the outside views only differ in
