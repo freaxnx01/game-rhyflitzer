@@ -32,13 +32,21 @@ Spec: `docs/superpowers/specs/2026-12-20-intro-tanker-suedspange-design.md`. Bui
 - [ ] In the `ATTRACT_CARS` line add `tanker: 'tanker'`. Nothing else in game.js changes (no `ATTRACT_PAINTS` entry: fixed livery).
 - [ ] Run `node --test tests/` for the attract and lane files, green. Commit `feat(intro): tanker tour vehicle (#2318)`.
 
+### Task 3b: Trailer wheels roll (TDD where possible)
+
+**Files:** `game.js`
+
+- [ ] [confirmed 2026-12-20: "Include trailer wheels"] In `buildTourCar(id, paintId)`, when `VEHICLES[id].trailer` is set, store `g.userData.trailer = rigTrailer(root, VEHICLES[id])` (`game.js:3852`, the same rig the player's tanker uses).
+- [ ] Where the tour vehicle's truck wheels are spun each frame (the code that reads `userData.rolls` / `userData.spin`), also call `swingTrailer(g.userData.trailer, v, 0, dt)` when the rig exists (`game.js:3853`; yawRate 0 on the straight, so the trailer stays in line and only its `trailer_wheel_*` nodes spin). Do not touch the player's globals.
+- [ ] Commit `feat(intro): the tanker's trailer wheels roll in the tour (#2318)`.
+
 ### Task 4: Browser check (targeted)
 
 **Files:** `tests/test_attract.py`
 
 - [ ] In `tests/test_attract.py` add `'tanker-suedspange'` to `CAR_SCENES` (the on-road check at line 107 and its `go()` helper force a scene).
 - [ ] Push the branch and open the draft PR first. Then run only `tests/test_attract.py` against the GPU browser (`PW_CDP_ENDPOINT`), in the foreground. Green means the tanker stands on the road for the whole scene.
-- [ ] Take one still mid-scene with the GPU browser: truck and trailer fully in view from the side, slightly high. If cut off, adjust only `back`, `side` or `up` in the JSON; if the trailer wheels do not roll, leave it and note it in the PR.
+- [ ] Take one still mid-scene with the GPU browser: truck and trailer fully in view from the side, slightly high. If cut off, adjust only `back`, `side` or `up` in the JSON. Check in two stills 0.5 s apart that the trailer wheels have turned (Task 3b).
 - [ ] Commit any camera adjustment `fix(intro): tanker camera framing (#2318)`.
 
 ### Task 5: Changelog
