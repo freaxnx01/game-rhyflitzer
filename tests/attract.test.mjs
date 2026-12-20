@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -19,7 +19,7 @@ function nextAction(state, ctx, dt = 0.1, frames = 400) {
   throw new Error('the scheduler handed back no action');
 }
 
-test('ATTRACT_SCENES_TenScenesOfTheSpec_IdsLayersAndLengths', () => {
+test('ATTRACT_SCENES_EverySceneOfTheSpec_IdsLayersAndLengths', () => {
   assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
   for (const s of ATTRACT_SCENES) {
     assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
@@ -40,6 +40,12 @@ test('ATTRACT_SCENES_PlattformOrbit_NoVehicleModernEightSeconds', () => {
   assert.equal(scene.layer, 'modern');
   assert.equal(scene.seconds, 8);
   assert.equal(scene.hook, undefined);
+});
+
+test('ATTRACT_SCENES_HarvesterField_ModernSevenSeconds', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'harvester-field');
+  assert.ok(scene, 'no harvester-field scene');
+  assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['harvester', 'modern', 7]);
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
@@ -227,8 +233,8 @@ test('parkedTourVisible_BorrowedWhileFlying_True', () => {
 
 // ---------- the tour cars stand on the road (#2251) ----------
 
-test('ATTRACT_ON_ROAD_ExactlyTheFiveCarKinds', () => {
-  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker
+test('ATTRACT_ON_ROAD_ExactlyTheGroundSnappedKinds', () => {
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'harvester', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker, #2317 harvester
   assert.ok(ATTRACT_ON_ROAD.has('tanker'), 'the tanker drives on the road, so its pose is snapped to it');
 });
 
@@ -306,7 +312,7 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
 });
 
 test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
-  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5, tanker: 22 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise; tanker: 80 km/h, the limit for a truck with a trailer
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5, tanker: 22, harvester: 11 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise; tanker: 80 km/h, the limit for a truck with a trailer
   for (const scene of ATTRACT_SCENES) {
     const raw = TRACKS.scenes[scene.id].vehicle;
     if (!raw) continue;

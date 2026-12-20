@@ -19,6 +19,7 @@ export const ATTRACT_SCENES = [
   { id: 'plattform-orbit', vehicle: 'none', layer: 'modern', seconds: 8 },
   { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
   { id: 'tanker-suedspange', vehicle: 'tanker', layer: 'modern', seconds: 7 },
+  { id: 'harvester-field', vehicle: 'harvester', layer: 'modern', seconds: 7 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
@@ -27,9 +28,10 @@ export const ATTRACT_SCENES = [
 // thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
 export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4, fadeOut: 0.6 };
 
-// #2251: the vehicle kinds that drive on the road. Their pose is snapped to the ground, so the authored y of such a
-// track is only the hint that picks a bridge deck over the river bed -- everything else keeps its authored pose.
-export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer', 'tanker']);
+// #2251: the vehicle kinds whose pose is snapped to the ground -- the ones that drive on the road, and the harvester on
+// its field (#2317). The authored y of such a track is only the hint that picks a bridge deck over the river bed --
+// everything else keeps its authored pose.
+export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer', 'tanker', 'harvester']);
 
 // pose = { x, y, z, yaw, pitch } (radians) -> the same pose standing on groundAt, nose along the slope like the player
 // car (game.js stepCar: 0.8 * atan(slope), with bodySlope dropping a kerb or deck-edge sample). The authored y goes in
