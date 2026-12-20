@@ -4,7 +4,8 @@
 // 1.3 m within one metre). Here the grid points around each wing are filled up to a batter no steeper than BATTER.slope from the
 // higher ground around them: baked into data/portals.json per hill portal (`batter`, the grid points it raises) by
 // tools/portals.mjs, and written into a tile's heights when it is loaded (gradeTile), so the drawn ground, the car's ground and
-// the wing walls' coping all read the same graded heights. Pure: no three.js, no DOM.
+// the wing walls' coping all read the same graded heights. #2123: the batter holds in front of the cutting too (BATTER.apron),
+// where the crest towards the street used to fray into pieces. Pure: no three.js, no DOM.
 
 export const BATTER = Object.freeze({
   // m per m between two grid points: a 4 m triangle over such points rises at most slope * sqrt(2) = 0.99 m per m in any direction
@@ -13,6 +14,7 @@ export const BATTER = Object.freeze({
   // one metre beside a wing (up to 5.7 m across) has all its corners inside
   core: 7,
   fade: 3,      // m over which the graded ground fades back into the ground as it is
+  apron: 12,    // m in front of the cutting's front edge the ground is held to that slope too (#2123, the crest towards the street)
   reach: 20     // m around a grid point the higher ground it is filled up from is looked for
 });
 
@@ -28,16 +30,36 @@ function offsetFrom(a, b, x, z) {
   return { across, past: Math.max(0, -along, along - length) };
 }
 
-// 1 within BATTER.core of the line, fading to 0 over BATTER.fade.
-const fadeAt = (distance) => Math.max(0, Math.min(1, (BATTER.core + BATTER.fade - distance) / BATTER.fade));
+// 1 within `reach` m, fading to 0 over BATTER.fade.
+const fadeFrom = (distance, reach) => Math.max(0, Math.min(1, (reach + BATTER.fade - distance) / BATTER.fade));
 
-// How much of the batter a point takes: the most either wing gives it.
+// 1 within BATTER.core of the line, fading to 0 over BATTER.fade.
+const fadeAt = (distance) => fadeFrom(distance, BATTER.core);
+
+// How much of the batter a point takes: the most the two wings and the front apron give it.
 function weightAt(ring, x, z) {
   const [faceLeft, faceRight, frontRight, frontLeft] = ring;
-  return Math.max(...[[faceLeft, frontLeft], [faceRight, frontRight]].map(([a, b]) => {
-    const { across, past } = offsetFrom(a, b, x, z);
-    return fadeAt(across) * fadeAt(past);
-  }));
+  return Math.max(wingAt(faceLeft, frontLeft, x, z), wingAt(faceRight, frontRight, x, z), apronAt(ring, x, z));
+}
+
+// 1 within BATTER.core of a wing's line, fading over BATTER.fade past its ends.
+function wingAt(a, b, x, z) {
+  const { across, past } = offsetFrom(a, b, x, z);
+  return fadeAt(across) * fadeAt(past);
+}
+
+// 1 within BATTER.apron m in front of the front edge line, fading over BATTER.fade, held across the wings' width plus BATTER.core
+// past their ends (#2123: the crest a cutting leaves where the ground falls towards the street gets the same batter the wings
+// have). Only out from the line: inside the cutting the ground is the cut's own.
+function apronAt(ring, x, z) {
+  const [faceLeft, faceRight, frontRight, frontLeft] = ring;
+  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
+  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
+  const out = Math.hypot(fx - mx, fz - mz) || 1;
+  const inFront = ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
+  if (inFront < 0) return 0;
+  const { past } = offsetFrom(frontLeft, frontRight, x, z);
+  return fadeFrom(inFront, BATTER.apron) * fadeAt(past);
 }
 
 // The ground at grid point (x, z) filled up to BATTER.slope from the higher ground within BATTER.reach: the highest of the grid
@@ -62,7 +84,7 @@ function filledAt(heightAt, lattice, x, z) {
  * ground as it is. A point that it would raise by less than half a centimetre is left out.
  */
 export function batterOf(ring, heightAt, lattice) {
-  const grow = BATTER.core + BATTER.fade;
+  const grow = Math.max(BATTER.core, BATTER.apron) + BATTER.fade;   // the apron reaches past the front edge
   const xs = ring.map((p) => p[0]);
   const zs = ring.map((p) => p[1]);
   const cell = (value, origin) => Math.floor((value - origin) / lattice.step);
