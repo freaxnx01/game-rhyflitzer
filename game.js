@@ -9304,26 +9304,29 @@ function buildWindBoard() {
   WIND.board = { canvas, tex, key: null, x: pos.x, z: pos.z, yaw: pos.th };
   redrawWindBoard();
 }
+const WIND_BOARD_FONTS = [[800, 0.24, 0.36], [700, 0.19, 0.72]];   // per line: weight, size and centre height as parts of the face height
+const windBoardFont = (i, h, px = Math.round(h * WIND_BOARD_FONTS[i][1])) => `${WIND_BOARD_FONTS[i][0]} ${px}px "Barlow Condensed", sans-serif`;
+// the text width each line takes at its own size, so a test can see that nothing has to shrink
+function windBoardWidths(g, h, lines) { return lines.map((t, i) => { g.font = windBoardFont(i, h); return g.measureText(t).width; }); }
 function drawWindBoardFace(g, w, h, lines) {
   g.fillStyle = '#0d2238'; g.fillRect(0, 0, w, h);
   g.strokeStyle = '#2a4f73'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f2f2ee';
-  g.font = `700 ${Math.round(h * 0.14)}px "Barlow Condensed", sans-serif`; g.fillText(lines[0], w / 2, h * 0.2);
-  g.font = `800 ${Math.round(h * 0.22)}px "Barlow Condensed", sans-serif`; g.fillText(lines[1], w / 2, h * 0.52);
-  g.font = `700 ${Math.round(h * 0.16)}px "Barlow Condensed", sans-serif`; g.fillText(lines[2], w / 2, h * 0.82);
+  const room = w * 0.92;
+  lines.forEach((t, i) => { g.font = windBoardFont(i, h); const tw = g.measureText(t).width; if (tw > room) g.font = windBoardFont(i, h, Math.floor(h * WIND_BOARD_FONTS[i][1] * room / tw)); g.fillText(t, w / 2, h * WIND_BOARD_FONTS[i][2]); });   // a longer text shrinks to fit, never runs off the board
 }
 function windBoardNow() { return windBoardLines(WIND.cur, window.GG_LANG, Date.now() - WIND.at, RUNWAY); }
 // #2330: redrawn after every wind refresh, on a language switch and once a second from stepWindsock (so the board
 // goes stale by itself, with no new reading needed); never reads NET -- the board exists from the world build on
 function redrawWindBoard() {
   const b = WIND.board; if (!b) return;
-  const t = windBoardNow(), lines = [t.title, t.wind, t.takeoff], key = lines.join('|');
+  const t = windBoardNow(), lines = [t.wind, t.takeoff], key = lines.join('|');
   if (key === b.key) return;
   b.key = key; drawWindBoardFace(b.canvas.getContext('2d'), b.canvas.width, b.canvas.height, lines); b.tex.needsUpdate = true;
 }
 addEventListener('gg-langchange', redrawWindBoard);
 window.__mm.windsocks = () => WIND.socks.map((s) => ({ end: s.end, x: s.group.position.x, z: s.group.position.z, yaw: WIND.sock.yaw, droop: WIND.sock.droop }));   // #2330 test hook
-window.__mm.windBoard = () => { const b = WIND.board; if (!b) return null; const t = windBoardNow(); return { x: b.x, z: b.z, yaw: b.yaw, lines: [t.title, t.wind, t.takeoff] }; };   // #2330 test hook
+window.__mm.windBoard = () => { const b = WIND.board; if (!b) return null; const t = windBoardNow(), lines = [t.wind, t.takeoff]; return { x: b.x, z: b.z, yaw: b.yaw, lines, widths: windBoardWidths(b.canvas.getContext('2d'), b.canvas.height, lines), room: b.canvas.width * 0.92 }; };   // #2330 test hook
 // #2330: eases both socks towards the live reading every frame they exist (the same absolute bearing, one shared
 // pose); a limp, still sock before the first fetch/offline (wind.js's own defaults, WIND.cur null). The board's text
 // doesn't need a new frame to go stale, so a 1 s clock here checks it too.

@@ -179,6 +179,7 @@ def test_the_wind_board_says_no_reading_offline_and_the_wind_after_a_reading(ser
         set_wind(page, 4, 250, 5)
         online = page.evaluate("() => window.__mm.windBoard()")
         b.close()
-    assert offline is not None and "m/s" not in offline["lines"][1], offline
-    assert "Wind 4 m/s" in online["lines"][1] and "25" in online["lines"][2], online
+    assert offline is not None and "m/s" not in offline["lines"][0], offline
+    assert "Wind 4 m/s" in online["lines"][0] and ("Westen" in online["lines"][1] or "west" in online["lines"][1]), online
+    assert max(online["widths"]) <= online["room"] and max(offline["widths"]) <= offline["room"], online   # every line fits at its own size
     assert errors == []
