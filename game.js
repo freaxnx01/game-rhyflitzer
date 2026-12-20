@@ -16,7 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
-import { parseWind, intoWindEnd, endPose, sockPose, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind
+import { parseWind, intoWindEnd, endPose, sockPose, sockSpine, sockPlacement, boardPlacement, windBoardLines, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind; #2330: the readable sock and the wind board
 import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
@@ -934,8 +934,11 @@ const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
 const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub)
-// #2183: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a limp sock, no HUD line); sock is the mesh's own eased pose (wind.js sockPose), group its THREE.Group once built
-const WIND = { cur: null, sock: { yaw: 0, droop: 1, flutter: 0, t: 0 }, group: null, yawPivot: null, droopPivot: null };
+// #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
+// limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
+// check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
+// the airfield's wind board (buildWindBoard)
+const WIND = { cur: null, at: 0, sock: { yaw: 0, droop: 1, flutter: 0, t: 0 }, socks: [], board: null };
 const WIND_URL = 'https://api.open-meteo.com/v1/forecast?latitude=47.49&longitude=7.96&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms';
 // fetched once the world is ready, then every 10 min; never blocks, never throws -- any failure (and no multiplayer
 // session, where every client refreshing its own clock would be pointless noise) just keeps the last good reading
@@ -945,12 +948,12 @@ async function refreshWind() {
   try {
     const res = await fetch(WIND_URL, { signal: ctrl.signal });
     const wind = parseWind(await res.json());
-    if (wind) WIND.cur = wind;
+    if (wind) { WIND.cur = wind; WIND.at = Date.now(); redrawWindBoard(); }
   } catch (e) { console.warn('Could not refresh the Schupfart wind reading; keeping the last value.', e); }
   finally { clearTimeout(timer); }
 }
 window.__mm.wind = () => WIND.cur;   // #2183 test hook: the last good reading (null before the first fetch/offline), read-only
-window.__mm.setWind = (w) => { WIND.cur = w; };   // #2183 test hook: force a reading, for a deterministic takeoff/HUD test
+window.__mm.setWind = (w) => { WIND.cur = w; WIND.at = Date.now(); redrawWindBoard(); };   // #2183 test hook: force a reading, for a deterministic takeoff/HUD test
 const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).get('advent'));   // #1422: ?advent=N forces a day, ?advent=0 forces the tree off
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
@@ -9037,30 +9040,67 @@ function runwayMaterial() {
   if (m.map) m.color.copy(groundCol(WV.heightAt(mx, mz), mx, mz));   // original: the terrain's vertex colour there (constant on the strip, h > 90 m)
   return m;
 }
-// #2183: the cone mesh alone, local +x pointing downwind at rest (yaw/droop are two parent pivots, see buildWindsock) --
-// orange/white rings as vertex colours, open at the mouth (no cap there, the tip is already a single point)
-function sockConeMesh(length = 2.2, r0 = 0.32, rings = 5) {
-  const geo = new THREE.ConeGeometry(r0, length, 14, rings, true);
-  const pos = geo.attributes.position, n = pos.count, colors = new Float32Array(n * 3), orange = col('#e8752c'), white = col('#f2f2ee');
-  for (let i = 0; i < n; i++) { const t = clamp((pos.getY(i) + length / 2) / length, 0, 1), c = Math.floor(t * rings) % 2 ? white : orange; colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.rotateZ(-Math.PI / 2); geo.translate(length / 2, 0, 0);   // mouth (the open, wide end) at the local origin, tip at +x
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true;
-  return m;
+// #2330: the banded open tube -- 5 hard-edged bands (orange-red/white/orange-red/white/orange-red), tapering slightly
+// from the mouth to the open tip, local +x pointing downwind at rest (yawPivot is the parent that turns to face it).
+// Built once per sock with a fixed topology; stepWindsock only rewrites each ring's height (sockSpineUpdate).
+const SOCK_CFG = { length: 3.5, mouthR: 0.45, tipR: 0.29, radialSegments: 12, bandsCount: 5, segsPerBand: 4, orange: '#e8541c', white: '#f2f2ee' };
+// one layer per sample point, each band's own 0..segsPerBand points -- the shared t between band k's last point and
+// band k+1's first point duplicates the ring (same position, two colours), which is exactly the hard-edged seam
+function sockLayers(cfg) {
+  const layers = [];
+  for (let band = 0; band < cfg.bandsCount; band++) for (let seg = 0; seg <= cfg.segsPerBand; seg++) layers.push({ sampleIdx: band * cfg.segsPerBand + seg, band });
+  return layers;
 }
-// the pole + sock beside the runway centre, 22 m off the centreline; yawPivot turns to face downwind (rotation.y = -yaw,
-// drawPlane's own convention), droopPivot tilts the sock down from horizontal as the wind dies (rotation.z)
-function buildWindsock() {
-  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, len = Math.hypot(bx - ax, bz - az);
-  const nx = -(bz - az) / len, nz = (bx - ax) / len, mx = (ax + bx) / 2 + nx * 22, mz = (az + bz) / 2 + nz * 22, poleH = 6;
-  const g = new THREE.Group(); g.position.set(mx, WV.heightAt(mx, mz), mz);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, poleH, 8), new THREE.MeshLambertMaterial({ color: 0xc8c4bc }));
-  pole.position.y = poleH / 2; pole.castShadow = true;
-  WIND.yawPivot = new THREE.Group(); WIND.droopPivot = new THREE.Group();
-  WIND.yawPivot.position.y = poleH; WIND.droopPivot.add(sockConeMesh()); WIND.yawPivot.add(WIND.droopPivot);
-  g.add(pole, WIND.yawPivot); WIND.group = g;
+// the static radius and colour per ring (droop 0, straight) -- x and y are rewritten every pose change (sockSpineUpdate)
+function sockGeometry(cfg = SOCK_CFG) {
+  const layers = sockLayers(cfg), segments = cfg.bandsCount * cfg.segsPerBand, rSeg = cfg.radialSegments;
+  const cosT = Array.from({ length: rSeg }, (_, j) => Math.cos(2 * Math.PI * j / rSeg)), sinT = Array.from({ length: rSeg }, (_, j) => Math.sin(2 * Math.PI * j / rSeg));
+  const bandCol = [col(cfg.orange), col(cfg.white), col(cfg.orange), col(cfg.white), col(cfg.orange)];
+  const n = layers.length * rSeg, pos = new Float32Array(n * 3), colors = new Float32Array(n * 3), radiusAt = new Float32Array(layers.length), sampleAt = new Int32Array(layers.length);
+  layers.forEach((layer, li) => {
+    const t = layer.sampleIdx / segments, x = t * cfg.length, r = cfg.mouthR + (cfg.tipR - cfg.mouthR) * t, c = bandCol[layer.band];
+    radiusAt[li] = r; sampleAt[li] = layer.sampleIdx;
+    for (let j = 0; j < rSeg; j++) { const idx = li * rSeg + j; pos[idx * 3] = x; pos[idx * 3 + 1] = r * cosT[j]; pos[idx * 3 + 2] = r * sinT[j]; colors[idx * 3] = c.r; colors[idx * 3 + 1] = c.g; colors[idx * 3 + 2] = c.b; }
+  });
+  const idxArr = [];
+  for (let li = 0; li < layers.length - 1; li++) {
+    if (layers[li].sampleIdx === layers[li + 1].sampleIdx && layers[li].band !== layers[li + 1].band) continue;   // the duplicated seam ring: no face between the two coincident copies
+    for (let j = 0; j < rSeg; j++) { const a = li * rSeg + j, b = li * rSeg + (j + 1) % rSeg, c = (li + 1) * rSeg + j, d = (li + 1) * rSeg + (j + 1) % rSeg; idxArr.push(a, c, b, b, c, d); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(idxArr); geo.computeVertexNormals();
+  return { geo, cosT, radiusAt, sampleAt, rSeg, segments };
+}
+// #2330: rewrites every ring's centre from sockSpine's bent centreline (mouth to tip) -- only x and y change (the
+// circle radius around each centre point never does), z is left exactly as sockGeometry built it
+function sockSpineUpdate(mesh, droop, flutter, cfg = SOCK_CFG) {
+  const { geo, cosT, radiusAt, sampleAt, rSeg, segments } = mesh.userData.sock;
+  const spine = sockSpine(droop, flutter, segments, cfg.length), p = geo.attributes.position.array;
+  for (let li = 0; li < radiusAt.length; li++) {
+    const centre = spine[sampleAt[li]], r = radiusAt[li];
+    for (let j = 0; j < rSeg; j++) { const idx = (li * rSeg + j) * 3; p[idx] = centre.x; p[idx + 1] = centre.y + r * cosT[j]; }
+  }
+  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+}
+// the mast, its mouth ring and the sock beside an end's take-off threshold (sockPlacement, left of the roll direction)
+function buildSock(end) {
+  const pos = sockPlacement(RUNWAY, end), poleH = 6;
+  const g = new THREE.Group(); g.position.set(pos.x, WV.heightAt(pos.x, pos.z), pos.z);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, poleH, 8), new THREE.MeshLambertMaterial({ color: 0xc8c4bc }));
+  mast.position.y = poleH / 2; mast.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(SOCK_CFG.mouthR, 0.015, 6, 16), new THREE.MeshLambertMaterial({ color: 0x8a8f96 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = poleH;
+  const yawPivot = new THREE.Group(); yawPivot.position.y = poleH;
+  const { geo, ...sockMeta } = sockGeometry();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.castShadow = true; mesh.userData.sock = { geo, ...sockMeta };
+  yawPivot.add(mesh); g.add(mast, ring, yawPivot);
   ERA.group.add(g);   // #530: not there in 1952, like the plane itself
+  return { end, yawPivot, mesh, group: g };
 }
+function buildWindsock() { WIND.socks = ['07', '25'].map(buildSock); }
 function buildPlane() {
   if (PLANE.group) return;
   // the world build runs before STYLES exists (the module's TDZ), so the strip starts on a blank stand-in;
@@ -9070,13 +9110,52 @@ function buildPlane() {
   ERA.group.add(PLANE.group, PLANE.marks);   // #530: not there in 1952
   drawPlane(planeStart(PLANE_STAND, WV.heightAt(PLANE_STAND.x, PLANE_STAND.z)));   // the terrain: groundH's layers are not all built yet
   buildWindsock();
+  buildWindBoard();
 }
-// #2183: eases the sock towards the live reading every frame it exists; a limp, still sock before the first fetch/offline (wind.js's own defaults, WIND.cur null)
+const WIND_BOARD = { w: 3.0, h: 1.6, baseH: 1.3, texW: 1024, texH: 546 };
+// #2330: two posts and a text face at boardPlacement, facing the stand; redrawWindBoard paints the current lines on
+// it (speedDisplayBuild's pattern -- one canvas, redrawn only when the shown text changes)
+function buildWindBoard() {
+  const pos = boardPlacement(RUNWAY, PLANE_STAND), cfg = WIND_BOARD;
+  const g = new THREE.Group(); g.position.set(pos.x, WV.heightAt(pos.x, pos.z), pos.z); g.rotation.y = Math.PI / 2 - pos.th;
+  const steel = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), postH = cfg.baseH + cfg.h;
+  for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, postH, 8), steel); post.position.set(s * (cfg.w / 2 - 0.15), postH / 2, 0); post.castShadow = true; g.add(post); }
+  const canvas = document.createElement('canvas'); canvas.width = cfg.texW; canvas.height = cfg.texH;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(cfg.w, cfg.h), new THREE.MeshLambertMaterial({ map: tex })); face.position.set(0, cfg.baseH + cfg.h / 2, 0.08); g.add(face);
+  ERA.group.add(g);   // #530: not there in 1952
+  WIND.board = { canvas, tex, key: null, x: pos.x, z: pos.z, yaw: pos.th };
+  redrawWindBoard();
+}
+function drawWindBoardFace(g, w, h, lines) {
+  g.fillStyle = '#0d2238'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#2a4f73'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f2f2ee';
+  g.font = `700 ${Math.round(h * 0.14)}px "Barlow Condensed", sans-serif`; g.fillText(lines[0], w / 2, h * 0.2);
+  g.font = `800 ${Math.round(h * 0.22)}px "Barlow Condensed", sans-serif`; g.fillText(lines[1], w / 2, h * 0.52);
+  g.font = `700 ${Math.round(h * 0.16)}px "Barlow Condensed", sans-serif`; g.fillText(lines[2], w / 2, h * 0.82);
+}
+function windBoardNow() { return windBoardLines(WIND.cur, window.GG_LANG, Date.now() - WIND.at, RUNWAY); }
+// #2330: redrawn after every wind refresh, on a language switch and once a second from stepWindsock (so the board
+// goes stale by itself, with no new reading needed); never reads NET -- the board exists from the world build on
+function redrawWindBoard() {
+  const b = WIND.board; if (!b) return;
+  const t = windBoardNow(), lines = [t.title, t.wind, t.takeoff], key = lines.join('|');
+  if (key === b.key) return;
+  b.key = key; drawWindBoardFace(b.canvas.getContext('2d'), b.canvas.width, b.canvas.height, lines); b.tex.needsUpdate = true;
+}
+addEventListener('gg-langchange', redrawWindBoard);
+window.__mm.windsocks = () => WIND.socks.map((s) => ({ end: s.end, x: s.group.position.x, z: s.group.position.z, yaw: WIND.sock.yaw, droop: WIND.sock.droop }));   // #2330 test hook
+window.__mm.windBoard = () => { const b = WIND.board; if (!b) return null; const t = windBoardNow(); return { x: b.x, z: b.z, yaw: b.yaw, lines: [t.title, t.wind, t.takeoff] }; };   // #2330 test hook
+// #2330: eases both socks towards the live reading every frame they exist (the same absolute bearing, one shared
+// pose); a limp, still sock before the first fetch/offline (wind.js's own defaults, WIND.cur null). The board's text
+// doesn't need a new frame to go stale, so a 1 s clock here checks it too.
 function stepWindsock(dt) {
-  if (!WIND.yawPivot) return;
+  if (!WIND.socks.length) return;
   WIND.sock = sockPose(WIND.cur, WIND.sock, dt);
-  WIND.yawPivot.rotation.y = -WIND.sock.yaw;
-  WIND.droopPivot.rotation.z = -WIND.sock.droop * Math.PI / 2 + WIND.sock.flutter;
+  for (const s of WIND.socks) { s.yawPivot.rotation.y = -WIND.sock.yaw; sockSpineUpdate(s.mesh, WIND.sock.droop, WIND.sock.flutter); }
+  WIND.boardT = (WIND.boardT || 0) + dt;
+  if (WIND.boardT > 1) { WIND.boardT = 0; redrawWindBoard(); }
 }
 function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
