@@ -26,6 +26,7 @@ import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's di
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
 import { createRoleSeal, assertOpen } from './roleseal.js';   // #2150
 import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
+import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
@@ -1551,10 +1552,12 @@ function waterTower(x, z, h) { // grey concrete shaft, short wider cylindrical t
   const tank = new THREE.CylinderGeometry(8.5, 8.2, tankH - 2.5, 24); tank.translate(x, b + shaftH + 2.5 + (tankH - 2.5) / 2, z); colorize(tank, col('#c4c3bd')); push('stone', tank);
   pushOBB({ x, z, hw: 4.8, hd: 4.8, c: 1, s: 0, h: b + h, landmark: true });   // #530
 }
-function siloTower(x, z, rot, w, d, h) { // #81 LANDI silo tower by Bahnhof Sisseln: flat-roofed concrete slab (w along rot, d across), small head house on the roof, no lettering (docs/07); solid
-  const b = terrainH(x, z);
-  box(w, h + 3, d, x, b - 3, z, rot, col('#c9c5bd'), 'stone', [6, 6], 4.5);   // sunk 3 m like the other models: the ground falls ~1 m across the footprint (review of #89); same 1.5 m dark base as before
-  box(9, 2.5, Math.max(3, d - 3), x, b + h, z, rot, col('#b5b1a9'), 'stone', [3, 3], 0);
+function siloTower(x, z, rot, w, d, h) { // #81 LANDI silo tower by Bahnhof Sisseln, #2358 its real façades (silotower.js): north block with core, ribbed middle, south block in cast concrete, loading canopy, platform, windows; no lettering (docs/07); solid
+  const b = terrainH(x, z), TILE = { silo: [8, 8], ribMetal: [4, 4], rail: [1, 1] };
+  for (const p of siloTowerParts(w, d, h)) {
+    const at = siloToWorld(x, z, rot, p.u, p.v);
+    box(p.lu, p.h, p.lv, at.x, b + p.y, at.z, rot, col(p.c), p.role, TILE[p.role], p.dark);
+  }
   addOBB(x, z, w, d, rot, b + h);
   window.__mm.counts.landiTurm = 1;
 }
