@@ -96,10 +96,13 @@ test('encodeRoadBake/decodeRoadBake (#2240 A2, Task 2): round-trips the ribbons 
   }
 });
 
-test('encodeRoadBake/decodeRoadBake (#2200): round-trips the rails section exactly, between ribbons and marks', () => {
+test('encodeRoadBake/decodeRoadBake (#2200): round-trips the rails and bounds sections exactly, between ribbons and marks', () => {
   const rails = [{ n: 2, hl: Float32Array.of(301.25, 301.5), hr: Float32Array.of(301.3, 301.55) }];
-  const got = decodeRoadBake(encodeRoadBake({ terrainKey: 'k', profile: 'light', keys: KEYS, marks: marks(), discs: discs(), ribbons: ribbons(), rails }));
+  const bounds = [{ n: 3, hl: Float32Array.of(290, 290.5, 291), hr: Float32Array.of(290.1, 290.6, 291.1) }];
+  const got = decodeRoadBake(encodeRoadBake({ terrainKey: 'k', profile: 'light', keys: KEYS, marks: marks(), discs: discs(), ribbons: ribbons(), rails, bounds }));
   assert.equal(got.header.rails.count, 1);
+  assert.equal(got.header.bounds.count, 1);
+  assert.deepEqual(Array.from(got.bounds[0].hr), Array.from(bounds[0].hr));
   assert.equal(got.rails[0].n, 2);
   assert.deepEqual(Array.from(got.rails[0].hl), Array.from(rails[0].hl));
   assert.deepEqual(Array.from(got.rails[0].hr), Array.from(rails[0].hr));

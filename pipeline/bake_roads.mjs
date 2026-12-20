@@ -72,10 +72,10 @@ function captureRibbons(L, RB, terrainH) {
   return ribbons;
 }
 
-// #2200: every L.rail line's ribbon edge heights (RB.railHeights, the #290 lift included), on pass 2's road surfaces --
-// the ones the browser's bridges stage lays the track over (the baked, float32 road ribbons)
-function captureRails(L, RB) {
-  return L.rail.map((pts) => { const { hl, hr } = RB.railHeights(RB.railFrame(pts)); return { n: hl.length, hl: Float32Array.from(hl, Math.fround), hr: Float32Array.from(hr, Math.fround) }; });
+// #2200: the edge heights of every line of one kind (RB.lineHeights: 'rail' with the #290 lift, 'boundary'), on pass 2's
+// road surfaces -- the ones the browser lays the track and the Gemeinde boundaries over (the baked, float32 road ribbons)
+function captureLines(lines, kind, RB) {
+  return lines.map((pts) => { const { hl, hr } = RB.lineHeights(kind, pts); return { n: hl.length, hl: Float32Array.from(hl, Math.fround), hr: Float32Array.from(hr, Math.fround) }; });
 }
 
 // #2240 (A2): same per-road fallback convention as game.js's own ribbonHeightsFor -- a road whose captured record's
@@ -94,7 +94,7 @@ export async function bakeRoads(profile) {
   // the result away), plus an RB built the same way loadHochrheinNode would, to capture each road's pre-extension
   // edge heights for the bake (ribbons below) without also building the geometry buildRoadSurfaces would
   const live = await loadHochrheinNode({ fitN, baked: true });
-  const liveRB = makeRoadBuild({ HW: live.HW, PREP: live.PREP, L: live.HDATA.layout, NO_PROFILE: !live.HDATA.real, segDist });
+  const liveRB = makeRoadBuild({ HW: live.HW, PREP: live.PREP, L: live.HDATA.layout, NO_PROFILE: !live.HDATA.real, REAL: live.HDATA.real, segDist });
   const ribbons = captureRibbons(live.HDATA.layout, liveRB, live.HW.terrain.terrainH);
 
   // pass 2 (#2240 A2): rebuild with the just-quantised (float32) heights, so the baked markings/discs match what
@@ -114,10 +114,10 @@ export async function bakeRoads(profile) {
     return { keyIndex: keyIndex.get(key), modern, tileLen: spec.dash + spec.gap, left, right, hl, hr, dist };
   });
   const discs = [...bakeDiscList(RB.endDiscs(L.roads), RB), ...bakeDiscList(RB.junctionDiscs(), RB)];
-  const rails = captureRails(L, RB);
-  const encoded = encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbons, rails });
+  const rails = captureLines(L.rail, 'rail', RB), bounds = captureLines(L.boundaries.map((b) => b.pts), 'boundary', RB);
+  const encoded = encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbons, rails, bounds });
   const ms = performance.now() - t0;
-  return { terrainKey, encoded, ms, ribbons: ribbons.length, rails: rails.length, marks: marks.length, discs: discs.length };
+  return { terrainKey, encoded, ms, ribbons: ribbons.length, rails: rails.length, bounds: bounds.length, marks: marks.length, discs: discs.length };
 }
 
 const within = (a, b, eps) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps);
@@ -131,14 +131,14 @@ export function checkRoads(profile, { terrainKey, encoded }, path = fileFor(prof
   const fresh = decodeRoadBake(encoded);
   if (committed.header.terrainKey !== terrainKey) { console.error(`road bake (${profile}) is stale (committed key ${committed.header.terrainKey}, live ${terrainKey}) -- ${RERUN}`); return false; }
   if (JSON.stringify(committed.header.keys) !== JSON.stringify(fresh.header.keys)) { console.error(`road bake (${profile}) is stale (marking keys differ) -- ${RERUN}`); return false; }
-  if (committed.ribbons.length !== fresh.ribbons.length || committed.rails.length !== fresh.rails.length || committed.marks.length !== fresh.marks.length || committed.discs.length !== fresh.discs.length) { console.error(`road bake (${profile}) is stale (record counts differ) -- ${RERUN}`); return false; }
+  if (committed.ribbons.length !== fresh.ribbons.length || committed.rails.length !== fresh.rails.length || committed.bounds.length !== fresh.bounds.length || committed.marks.length !== fresh.marks.length || committed.discs.length !== fresh.discs.length) { console.error(`road bake (${profile}) is stale (record counts differ) -- ${RERUN}`); return false; }
   for (let i = 0; i < fresh.ribbons.length; i++) {
     const c = committed.ribbons[i], f = fresh.ribbons[i];
     if (c.n !== f.n || !within(f.hl, c.hl, 0.01) || !within(f.hr, c.hr, 0.01)) { console.error(`road bake (${profile}) is stale (ribbon ${i} differs by more than 0.01 m) -- ${RERUN}`); return false; }
   }
-  for (let i = 0; i < fresh.rails.length; i++) {
-    const c = committed.rails[i], f = fresh.rails[i];
-    if (c.n !== f.n || !within(f.hl, c.hl, 0.01) || !within(f.hr, c.hr, 0.01)) { console.error(`road bake (${profile}) is stale (rail ${i} differs by more than 0.01 m) -- ${RERUN}`); return false; }
+  for (const part of ['rails', 'bounds']) for (let i = 0; i < fresh[part].length; i++) {
+    const c = committed[part][i], f = fresh[part][i];
+    if (c.n !== f.n || !within(f.hl, c.hl, 0.01) || !within(f.hr, c.hr, 0.01)) { console.error(`road bake (${profile}) is stale (${part} ${i} differs by more than 0.01 m) -- ${RERUN}`); return false; }
   }
   for (let i = 0; i < fresh.marks.length; i++) {
     const c = committed.marks[i], f = fresh.marks[i];
@@ -159,7 +159,7 @@ async function main(check) {
   for (const profile of ['full', 'light']) {
     const baked = await bakeRoads(profile);
     const mb = baked.encoded.byteLength / 1e6, gz = gzipSync(baked.encoded).byteLength / 1e6;
-    console.log(`${profile}: ribbons=${baked.ribbons} rails=${baked.rails} marks=${baked.marks} discs=${baked.discs} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB raw, ${gz.toFixed(2)}MB gzip) node=${baked.ms.toFixed(0)}ms key=${baked.terrainKey}`);
+    console.log(`${profile}: ribbons=${baked.ribbons} rails=${baked.rails} bounds=${baked.bounds} marks=${baked.marks} discs=${baked.discs} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB raw, ${gz.toFixed(2)}MB gzip) node=${baked.ms.toFixed(0)}ms key=${baked.terrainKey}`);
     if (check) { if (!checkRoads(profile, baked)) failed = true; }
     else writeFileSync(fileFor(profile), baked.encoded);
   }

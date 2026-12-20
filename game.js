@@ -656,6 +656,7 @@ const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   //
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
 const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
+let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in the markings stage, read (and dropped) in the river stage
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
@@ -692,7 +693,7 @@ const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp,
 const { ROAD_CUTS, ROAD_DECKS, DUAL_PAIRS, roadsFrom,
   STONE_AXIS, DECK_TWINS, WALL_SLACK, PATCH_BLEED, cutDepth, WALLS, SLOPES, onBank, CUTS, GRADE_CUTS, switchUnder, ARMS, FIT_STATS, DUAL_DRAWN,
   profileWeight, gradedH, FINE_BANKS, uncutH, TWIN_MATCHED } = PREP;
-const RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });   // #2239: the road stage maths (hochrhein-roadbuild.js)
+const RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist });   // #2239: the road stage maths (hochrhein-roadbuild.js)
 window.__mm = { layout: L ? 'osm' : 'hand', camView: 0, counts: L ? { roads: L.roads.length, buildings: L.buildings.length, water: L.water.length } : {}, physMs: 0 };
 window.__mm.region = REGION.id;
 window.__mm.world = GEN ? { id: WORLD_ID, from: GEN.from, name: REGION.name } : null;   // #167
@@ -779,7 +780,7 @@ function push(role, geo) { partList(role).push(geo.index ? geo.clone() : geo); }
 function pushFresh(role, geo) { partList(role).push(geo); }
 function partList(role) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); return (target[role] ||= []); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
-function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
+function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); pushFresh(role, g); }   // #2200: g is this box's own, no clone; #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
 const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
@@ -953,7 +954,7 @@ const RING_INDEX_CACHE = new Map();
 function ringIndex(g) { const n = g.attributes.position.count; let idx = RING_INDEX_CACHE.get(n); if (!idx) RING_INDEX_CACHE.set(n, idx = Uint16Array.from(g.index.array)); return idx; }
 // #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
 // #2275: stored compactly -- 60 vertex positions (verts, Float64: the heights must stay bit-identical to the live build) plus the shared index, not 756 expanded doubles
-function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); pushFresh(role, g); }
+function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv.array; for (let k = 0; k < uv.length; k++) uv[k] = uv[k] * r / 4; colorize(g, c); pushFresh(role, g); }   // #2200: the uv array itself, as setXY(getX * r / 4) wrote it
 function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } finishDisc(g, x, z, r, role, c); }
 
 // ---------- placement bookkeeping ----------
@@ -2605,13 +2606,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #530: a junction disc that touches no old road goes with the new roads
   // #2240: RB.endDiscs/RB.junctionDiscs do not run on the baked path -- ROAD_BAKED.discs is already endDiscs then junctionDiscs, in order
   const roadDiscs = ROAD_BAKED ? ROAD_BAKED.discs : [...RB.endDiscs(ROADS), ...RB.junctionDiscs()];
+  const discWhite = col('#ffffff');   // #2200: one colour for all ~10 000 discs (colorize only reads it)
   roadDiscs.forEach((rec, i) => {
     ERA_COLLECT = rec.modern;
     const g = ringGeo(rec.x, rec.z, rec.r);
     const p = g.attributes.position;
-    if (ROAD_BAKED && rec.y.length === p.count) for (let k = 0; k < p.count; k++) p.setY(k, rec.y[k]);
+    if (ROAD_BAKED && rec.y.length === p.count) { const a = p.array; for (let k = 0; k < p.count; k++) a[k * 3 + 1] = rec.y[k]; }   // #2200: setY's own store
     else { if (ROAD_BAKED) roadDiscLive++; for (let k = 0; k < p.count; k++) { const vx = p.getX(k), vz = p.getZ(k); p.setY(k, RB.discY(vx, vz, 0.05)); } }
-    finishDisc(g, rec.x, rec.z, rec.r, 'roadPlain', col('#ffffff'));
+    finishDisc(g, rec.x, rec.z, rec.r, 'roadPlain', discWhite);
     if (i % 500 === 0) roadDiscSample.push(discTris(g));
     ERA_COLLECT = false;
   });
@@ -2619,7 +2621,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // fields the test hook reports, so nothing here still reaches the decoded marks/discs (with their y/left/right/
   // hl/hr/cum/dist) once this stage is done with them
   const roadDiscCount = roadDiscs.length, ROAD_BAKE_SOURCE = ROAD_BAKED ? 'baked' : 'live', ROAD_BAKED_KEY = ROAD_BAKED ? ROAD_BAKED.header.key : null;
-  let RAIL_BAKED = ROAD_BAKED ? ROAD_BAKED.rails : null;   // #2200: the rail heights, read in the bridges stage below
+  let RAIL_BAKED = ROAD_BAKED ? ROAD_BAKED.rails : null; BOUND_BAKED = ROAD_BAKED ? ROAD_BAKED.bounds : null;   // #2200: the rail and boundary heights, read in the bridges and river stages below
   ROAD_BAKED = null;
   window.__mm.roadBake = () => ({ source: ROAD_BAKE_SOURCE, reason: ROAD_BAKE_REASON, key: ROAD_BAKED_KEY,
     ribbons: { n: ribbonCount, live: ribbonLive }, marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
@@ -2803,12 +2805,19 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #576: every rail deck whose footprint reaches the piece (half: its half length) -- also a deck of a crossing without a cut of
   // its own, and both of two tracks side by side (Koenigsweg, 3.8 m apart on 5.5 m wide decks): the piece is under the lowest
   // #1044: decks = RAIL_DECKS, plus the road decks over a road-cut piece
-  const decksOver = (x, z, half, decks = RAIL_DECKS) => decks.map((deck) => ({ deck, n: nearestOnPolyline(deck.r.pts, x, z) })).filter(({ deck, n }) => n.d <= deck.hw + half);
+  // #2200: a deck whose box (grown by its reach + 1 m) misses (x, z) is farther than its reach -- skipped before the nearest-point search
+  const deckBox = new Map(), boxOf = (deck) => { let b = deckBox.get(deck); if (!b) deckBox.set(deck, b = polylineBox(deck.r.pts, 0)); return b; };
+  const decksOver = (x, z, half, decks = RAIL_DECKS) => decks.filter((deck) => { const [x0, z0, x1, z1] = boxOf(deck), pad = deck.hw + half + 1; return x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad; })
+    .map((deck) => ({ deck, n: nearestOnPolyline(deck.r.pts, x, z) })).filter(({ deck, n }) => n.d <= deck.hw + half);
   // review of #156: the run stops WALL_SLACK (declared by cutFloorMin) short of the other road's wall face, so no piece end reaches into that
   // road's corridor; wallSpans finds that point to the centimetre, so the slack is also the whole notch left open at the corner (under
   // the 0.3 m a wall covers in __mm.openCutFaces)
   // #1044: pass = roads a run goes on through (a road cut's decks and their bank roads: the trough runs on under the deck, the bank road keeps its ground)
-  const otherRoad = (road, pass) => (x, z) => [...gridQuery(ROAD_GRID, x, z, 8)].some(({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
+  // #2200: gridQuery(ROAD_GRID, x, z, 8).some(...) without building the Set first -- an OR over the same segments, so a repeat or the order cannot change it
+  const otherRoad = (road, pass) => (x, z) => anyInGrid(ROAD_GRID, x, z, 8, ({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
+  function anyInGrid(g, x, z, r, test) { const c = g.cell;
+    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = g.m.get(i + ',' + j); if (a) for (const it of a) if (test(it)) return true; }
+    return false; }
   const byRoad = new Map(); for (const a of ARMS) { if (!byRoad.has(a.road)) byRoad.set(a.road, []); byRoad.get(a.road).push(a); }
   const kneeEnds = [];   // #1681: run ends near their road's polyline end, to pair across a bend where two cut arms join
   for (const [road, arms] of byRoad) {
@@ -2908,9 +2917,9 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   }
   // railway Basel–Koblenz line (stand-in) and the two stations
   // level crossings: the track lies on the road surface where it crosses one, else on the terrain
-  // #2200: RB.railData is ribbonGeo(pts, 2.5, 0.03, 4, true, max(terrain, road surface)) -- with the baked edge heights where the bake has this line
+  // #2200: RB.lineData('rail') is ribbonGeo(pts, 2.5, 0.03, 4, true, max(terrain, road surface)) -- with the baked edge heights where the bake has this line
   let railLive = 0;
-  (L ? L.rail : [RAIL_PTS]).forEach((pts, i) => { const { data, live } = RB.railData(pts, RAIL_BAKED?.[i] ?? null); if (live && RAIL_BAKED) railLive++; const g = geoOf(data); colorize(g, col('#ffffff')); push('rail', g); });
+  (L ? L.rail : [RAIL_PTS]).forEach((pts, i) => { const { data, live } = RB.lineData('rail', pts, RAIL_BAKED?.[i] ?? null); if (live && RAIL_BAKED) railLive++; const g = geoOf(data); colorize(g, col('#ffffff')); push('rail', g); });
   window.__mm.railBake = () => ({ baked: !!RAIL_BAKED, n: L ? L.rail.length : 1, live: railLive });
   RAIL_BAKED = null;
   // #1728: a wooden ramp on a support frame: plank deck (both windings, seen from below), side boards, lip board, posts
@@ -3352,9 +3361,13 @@ if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own mesh
   on.add(INT.doorPlug);
 }
 // Gemeinde boundaries (#48, OSM admin_level 8): a magenta strip on the ground, the road or the water, hidden until G; its own group outside MESH, so applyStyle and the collision code never see it
-const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
+const boundaryY = RB.boundaryY;   // #2200: hochrhein-roadbuild.js, shared with the road bake
 const BOUNDS = new THREE.Group(); BOUNDS.visible = false; scene.add(BOUNDS);
-if (L && L.boundaries.length) BOUNDS.add(new THREE.Mesh(mergeGeometries(L.boundaries.map(b => ribbonGeo(b.pts, 0.75, 0, 4, false, p => boundaryY(p[0], p[1]))), false), new THREE.MeshBasicMaterial({ color: 0xff3fb4, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+// #2200: RB.lineData('boundary') is ribbonGeo(b.pts, 0.75, 0, 4, false, boundaryY) -- with the baked edge heights where the bake has this line
+let boundLive = 0;
+const boundGeo = (b, i) => { const { data, live } = RB.lineData('boundary', b.pts, BOUND_BAKED?.[i] ?? null); if (live && BOUND_BAKED) boundLive++; return geoOf(data); };
+if (L && L.boundaries.length) BOUNDS.add(new THREE.Mesh(mergeGeometries(L.boundaries.map(boundGeo), false), new THREE.MeshBasicMaterial({ color: 0xff3fb4, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+{ const baked = !!BOUND_BAKED; window.__mm.boundBake = () => ({ baked, n: L ? L.boundaries.length : 0, live: boundLive }); BOUND_BAKED = null; }
 // #397: the national borders, new (Rhine centre line, yellow) and old (Talweg of 1808, white) -- hidden until Y, same strip as the Gemeinde boundaries.
 // The old line is an approximation (oldNationalBorder); it is drawn only where it leaves the new one, so the two never z-fight.
 const NATB = new THREE.Group(); NATB.visible = false; scene.add(NATB);
@@ -3431,16 +3444,16 @@ function bareAttribute(count, bare, instanced) { const arr = new Float32Array(co
 // one InstancedMesh per species and part for trees [x, z, h, y, kind]; jitter[i] = [u1, u2] is the tree's colour jitter (the caller's rng, in its order)
 function speciesMeshes(trees, G, jitter, shadows) {
   const by = new Map(SPECIES.map(s => [s, []])); trees.forEach((t, i) => by.get(treeSpecies(t[0], t[1], t[4])).push(i));
-  const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), at = new THREE.Vector3(), size = new THREE.Vector3();   // #2200: at/size reused per tree (compose only reads them)
   for (const [s, idx] of by) {
     if (!idx.length) continue;
     const kinds = treeParts(s, 1), crown = new THREE.InstancedMesh(G.crowns[s], TREE_MAT.crown, idx.length), trunk = new THREE.InstancedMesh(G.trunks[kinds.trunk.kind], TREE_MAT[kinds.trunk.kind], idx.length);
     idx.forEach((ti, i) => {
       const [x, z, h, y] = trees[ti], p = treeParts(s, h), [u1, u2] = jitter[ti];
       q.setFromAxisAngle(TREE_UP, u1 * Math.PI * 2);   // the ball's facets turned per tree, so a row never looks stamped
-      m.compose(new THREE.Vector3(x, y + p.crown.y, z), q, new THREE.Vector3(p.crown.sx, p.crown.sy, p.crown.sx)); crown.setMatrixAt(i, m);
+      m.compose(at.set(x, y + p.crown.y, z), q, size.set(p.crown.sx, p.crown.sy, p.crown.sx)); crown.setMatrixAt(i, m);
       c.setHSL(...snowTreeHSL(treeColour(s, u1, u2, treeHash(z, x), SEASON), SNOW)); crown.setColorAt(i, c);   // #734: u3 = a second hash of the position picks the colour variety
-      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(p.trunk.sx, p.trunk.sy, p.trunk.sx)); trunk.setMatrixAt(i, m);
+      m.compose(at.set(x, y, z), q, size.set(p.trunk.sx, p.trunk.sy, p.trunk.sx)); trunk.setMatrixAt(i, m);
     });
     for (const im of [crown, trunk]) { im.castShadow = shadows; im.computeBoundingSphere(); im.userData.species = s; im.userData.part = im === crown ? 'crown' : 'trunk'; out.push(im); }
   }

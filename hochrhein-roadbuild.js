@@ -1,5 +1,5 @@
 // #2239: the road stage maths, moved verbatim from game.js so Node can build and bake it
-import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns } from './world.js';
+import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface } from './world.js';
 
 function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
 
@@ -52,7 +52,7 @@ export function ribbonFinish(frame, hl, hr, hw, tileLen) {
   return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
 }
 
-export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
+export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist }) {
   const terrainH = HW.terrain.terrainH;
   const SURF_GRID = HW.surfaces.surfGrid, registerSurface = HW.surfaces.registerSurface, roadSurfH = HW.surfaces.roadSurfH, roadTopH = HW.surfaces.roadTopH;
   const onBridge = HW.bridges.onBridge;
@@ -107,15 +107,23 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   // #530: a junction disc that touches no old road goes with the new roads
   const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
   const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
-  // #2200: a railway line's ribbon (game.js's bridges stage): 2.5 m half width, 0.03 m over the higher of the terrain and
-  // the road surface, lifted (#290) -- ribbonData(pts, 2.5, 0.03, 4, true, hFn) split so its edge heights can be baked
-  const RAIL = { hw: 2.5, y: 0.03, tileLen: 4 };
-  const railFrame = (pts) => ribbonFrame(pts, RAIL.hw, true, null);
-  function railHeights(frame) { return ribbonHeights(frame, (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1])) + RAIL.y, true); }
+  // #2200: the drawn lines whose edge heights the road bake carries (roadbake.js rails/bounds) -- each is
+  // ribbonData(pts, hw, y, tileLen, lift, h) split so the heights can come baked. rail: a railway line (bridges stage),
+  // 0.03 m over the higher of the terrain and the road surface, lifted (#290); boundary: a Gemeinde boundary (#48, river
+  // stage), 0.25 m over the ground, the road or the water, not lifted
+  const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(HW.water.riverDist(x, z), L && REAL ? HW.water.index.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
+  const LINES = {
+    rail: { hw: 2.5, y: 0.03, tileLen: 4, lift: true, h: (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1])) },
+    boundary: { hw: 0.75, y: 0, tileLen: 4, lift: false, h: (p) => boundaryY(p[0], p[1]) },
+  };
+  const lineFrame = (kind, pts) => ribbonFrame(pts, LINES[kind].hw, true, null);
+  function lineHeightsOf(kind, frame) { const spec = LINES[kind]; return ribbonHeights(frame, (p) => spec.h(p) + spec.y, spec.lift); }
+  /** { hl, hr } of a kind's line over pts, computed live -- what the pipeline bakes */
+  function lineHeights(kind, pts) { return lineHeightsOf(kind, lineFrame(kind, pts)); }
   // baked: a { n, hl, hr } record (roadbake.js) or null; one whose n is not this frame's sample count (OSM drift) builds live
-  function railData(pts, baked = null) {
-    const frame = railFrame(pts), rec = baked && baked.n === frame.left.length ? baked : null, { hl, hr } = rec ?? railHeights(frame);
-    return { data: ribbonFinish(frame, hl, hr, RAIL.hw, RAIL.tileLen), live: !rec };
+  function lineData(kind, pts, baked = null) {
+    const spec = LINES[kind], frame = lineFrame(kind, pts), rec = baked && baked.n === frame.left.length ? baked : null, { hl, hr } = rec ?? lineHeightsOf(kind, frame);
+    return { data: ribbonFinish(frame, hl, hr, spec.hw, spec.tileLen), live: !rec };
   }
 
   // #2302 + #2314: emit(r, d) draws the ribbon (game.js) before the surface is registered, as ribbon() did
@@ -149,5 +157,5 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   function endDiscs(ROADS) { const out = []; if (L) for (const r of ROADS) if (!r.bridge) { const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) out.push({ x: p[0], z: p[1], r: drawnHw(r, t) + 0.3, modern: !!r.modern }); } return out; }
   function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
 
-  return { ribbonData, markData, discY, railFrame, railHeights, railData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
+  return { ribbonData, markData, discY, boundaryY, lineHeights, lineData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
 }
