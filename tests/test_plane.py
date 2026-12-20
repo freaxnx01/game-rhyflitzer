@@ -506,9 +506,12 @@ def test_a_held_pull_loops_and_a_held_bank_key_rolls_the_cub(server):
         x, z = strip(250)
         plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
         climb = plane_sim(page, 1.2, ["ArrowDown"])  # at the stop, still a climb
-        pulled = plane_sim(page, 1.3, ["ArrowDown"])
+        plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
+        page.keyboard.down("ArrowDown")              # held for real: planeSim lets go of its own keys, a live frame between calls would end the loop
+        pulled = plane_sim(page, 2.5)
         toast = text(page, "#toast")
-        over = plane_sim(page, 1.5, ["ArrowDown"])   # still held: over the top
+        over = plane_sim(page, 1.5)                  # still held: over the top
+        page.keyboard.up("ArrowDown")
         out = plane_sim(page, 5)                     # let go on its back
         plane_pose(page, x=x, z=z, agl=250, v=45, throttle=0.6)
         rolled = plane_sim(page, 2.4, ["ArrowRight"])   # ~1.75 s to the roll, then it spins
@@ -533,8 +536,10 @@ def test_a_bank_key_leaves_a_loop(server):
         board(page)
         x, z = strip(250)
         plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
-        pulled = plane_sim(page, 2.5, ["ArrowDown"])           # into the loop
-        turned = plane_sim(page, 1.0, ["ArrowRight"])          # → in the loop
+        page.keyboard.down("ArrowDown")                        # held for real, as above
+        pulled = plane_sim(page, 2.5)                          # into the loop
+        turned = plane_sim(page, 1.0, ["ArrowRight"])          # → in the loop, the pull still held
+        page.keyboard.up("ArrowDown")
         b.close()
     assert pulled["pitch"] > 0.35, pulled                     # in the loop
     assert turned["pitch"] <= 0.35 + 1e-6, turned              # out of it, the nose back at the climb stop or lower
