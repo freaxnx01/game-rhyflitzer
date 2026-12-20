@@ -336,10 +336,39 @@ test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
   assert.ok(keys.length >= 4, 'the wings rock more than once');
   assert.ok(keys[keys.length - 1][0] <= scene.seconds - fade, 'the last roll key is inside the fade-out');
   assert.equal(rollAt(keys, scene.seconds - fade), 0, 'the wings are level again when the fade starts');
-  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 30, 'the rocking is big enough to see from the side');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 15, 'big enough to see from the side');
   assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
 });
 
-test('attractTracks_PlanesRhine_FliesOnlyTheCub', () => {
-  assert.equal(TRACKS.scenes['planes-rhine'].vehicle2, undefined);
+test('attractTracks_VenomAction_RollRocksSlowlyAndSmoothly', () => {
+  const keys = VENOM().roll, deg = (t) => rollAt(keys, t) * 180 / Math.PI;
+  let peak = 0, maxAngle = 0, signChanges = 0, last = 0;
+  for (let t = 0; t < 8; t += 0.02) {
+    peak = Math.max(peak, Math.abs(deg(t + 0.02) - deg(t)) / 0.02);
+    maxAngle = Math.max(maxAngle, Math.abs(deg(t)));
+    const s = Math.sign(Math.round(deg(t)));
+    if (s && last && s !== last) signChanges++;
+    if (s) last = s;
+  }
+  assert.ok(peak <= 60, `peak ${peak.toFixed(0)} deg/s is too hectic`);
+  assert.ok(maxAngle >= 15 && maxAngle <= 25, `max ${maxAngle.toFixed(1)} deg`);
+  assert.ok(signChanges >= 1, 'the wings swing to both sides');
+  for (let i = 2; i < keys.length - 1; i++) assert.ok(keys[i][0] - keys[i - 1][0] >= 1.2, `swing ${i} is faster than 1.2 s`);
+  assert.equal(deg(7.4), 0);
+});
+
+test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
+  const jet = buildTrack(parseCamPath(VENOM().vehicle).path), eye = buildTrack(parseCamPath(VENOM().camera).path);
+  for (let t = 0; t <= 8; t += 0.05) {
+    const a = sampleTrack(jet, t), b = sampleTrack(eye, t);
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    assert.ok(d >= 25 && d <= 62, `${t.toFixed(2)} s: ${d.toFixed(0)} m from the jet`);
+  }
+});
+
+test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
+  for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
+  assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
+  assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
 });

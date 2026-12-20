@@ -33,6 +33,11 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-19 10:41` Beim Start sagt jemand etwas: der **Super Cub** und der **Venom**-Jet beim Abheben und Landen, der Venom beim **Nachbrenner** (<kbd>N</kbd>), der **Helikopter** beim Start und die **Dampflok** bei der Abfahrt — je ein zufälliger Spruch aus einer kleinen Liste, auf Deutsch oder Englisch je nach Spracheinstellung.
   - en: Something gets said on start-off: the **Super Cub** and the **Venom** jet on take-off and landing, the Venom on the **afterburner** (<kbd>N</kbd>), the **helicopter** on take-off and the **steam loco** on departure — a random pick from a short list each time, in German or English depending on the language setting.
 
+### Changed
+
+- `2026-12-19 23:25` Im **Intro** fliegt der **Venom** näher an der Kamera und füllt viel mehr vom Bild, und er wackelt langsamer und ruhiger mit den **Flügeln**. Der Looping bleibt.
+  - en: In the **Intro** the **Venom** flies closer to the camera and fills much more of the frame, and it rocks its **wings** slower and smoother. The loop stays.
+
 ### Fixed
 
 - `2026-12-19 22:37` Beim Herausfahren aus dem **Hideout-Tunnel** kommt das Tageslicht gleichmässig zurück, kein plötzliches Aufblitzen in der Öffnung mehr.
