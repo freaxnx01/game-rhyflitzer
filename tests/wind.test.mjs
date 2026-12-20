@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWind, windTowards, intoWindEnd, endPose, sockPose, windText, SOCK } from '../wind.js';
-import { RUNWAY } from '../plane.js';
+import { parseWind, windTowards, intoWindEnd, endPose, sockPose, sockLift, sockSpine, sockPlacement, boardPlacement,
+  windBoardLines, windText, STALE_MS, SOCK } from '../wind.js';
+import { RUNWAY, STAND } from '../plane.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 const dist = (x0, z0, x1, z1) => Math.hypot(x0 - x1, z0 - z1);
@@ -51,13 +52,22 @@ test('endPose: 07 sits within 30 m of threshold a, heading a->b; 25 within 30 m 
   close(p07.th, Math.atan2(bz - az, bx - ax), 1e-9, '07 heads along a->b');
 });
 
-test('sockPose: droop is 1 (limp) at 0 m/s, 0 (horizontal) from droopMinV m/s', () => {
+// #2330: sockLift replaces the old linear droop -- clearly lifted from about 1 m/s, fully horizontal from droopMinV (4)
+test('sockLift: 0 at 0 m/s, about 0.44 at 1, 0.75 at 2, 1 at 4 and past it', () => {
+  close(sockLift(0), 0, 1e-9);
+  close(sockLift(1), 0.4375, 1e-9);
+  close(sockLift(2), 0.75, 1e-9);
+  close(sockLift(4), 1, 1e-9);
+  close(sockLift(8), 1, 1e-9);
+});
+
+test('sockPose: droop is 1 - sockLift, 1 (limp) at 0 m/s, 0 (horizontal) from droopMinV m/s', () => {
   const calm = sockPose(null, undefined, 1 / 60);
   close(calm.droop, 1, 1e-9, calm);
   const blowing = sockPose({ speed: SOCK.droopMinV, from: 90, gust: SOCK.droopMinV }, undefined, 1 / 60);
   close(blowing.droop, 0, 1e-9, blowing);
-  const half = sockPose({ speed: SOCK.droopMinV / 2, from: 90, gust: SOCK.droopMinV / 2 }, undefined, 1 / 60);
-  close(half.droop, 0.5, 1e-9, half);
+  const light = sockPose({ speed: 1, from: 90, gust: 1 }, undefined, 1 / 60);
+  close(light.droop, 1 - 0.4375, 1e-9, light);
 });
 
 test('sockPose: the yaw eases towards the target and never overshoots it, however large the step', () => {
@@ -67,4 +77,76 @@ test('sockPose: the yaw eases towards the target and never overshoots it, howeve
   assert.ok(Math.abs(soon.yaw) > 0 && Math.abs(soon.yaw) < Math.abs(target) + 1e-9, soon);
   const settled = sockPose(wind, { yaw: 0, droop: 1, flutter: 0, t: 0 }, 100);
   close(settled.yaw, target, 1e-9, 'a huge dt lands exactly on target, never past it');
+});
+
+test('sockSpine: droop 0 is straight (no sag), point count matches the rings asked for', () => {
+  const straight = sockSpine(0, 21);
+  assert.equal(straight.length, 21);
+  for (const p of straight) close(p.drop, 0, 1e-9, p);
+  assert.equal(straight[0].t, 0);
+  close(straight[straight.length - 1].t, 1, 1e-9);
+});
+
+test('sockSpine: limp (droop 1) sags more near the tip than near the mouth', () => {
+  const limp = sockSpine(1, 21);
+  const early = limp[5].drop - limp[0].drop;   // first quarter
+  const late = limp[20].drop - limp[15].drop;  // last quarter
+  assert.ok(late > early, { early, late });
+  // monotonically increasing sag along the length
+  for (let i = 1; i < limp.length; i++) assert.ok(limp[i].drop >= limp[i - 1].drop, limp);
+});
+
+test('sockPlacement: 07 sits left of the strip (north) near threshold a, 25 left of its own roll (south) near b', () => {
+  const s07 = sockPlacement(RUNWAY, '07'), s25 = sockPlacement(RUNWAY, '25');
+  assert.ok(dist(s07.x, s07.z, ...RUNWAY.a) < 40, s07);
+  assert.ok(s07.z < RUNWAY.a[1], 'north of threshold a (smaller z)');
+  assert.ok(dist(s25.x, s25.z, ...RUNWAY.b) < 40, s25);
+  assert.ok(s25.z > RUNWAY.b[1], 'south of threshold b (larger z)');
+});
+
+test('boardPlacement: sits on the stand\'s side of the centreline, near the stand\'s along-track position', () => {
+  const board = boardPlacement(RUNWAY, STAND);
+  const [ax, az] = RUNWAY.a, [bx, bz] = RUNWAY.b, len = dist(ax, az, bx, bz);
+  const ux = (bx - ax) / len, uz = (bz - az) / len;
+  const standCross = -(STAND.x - ax) * uz + (STAND.z - az) * ux;
+  const boardCross = -(board.x - ax) * uz + (board.z - az) * ux;
+  assert.equal(Math.sign(standCross), Math.sign(boardCross), 'same side as the stand');
+  close(boardCross, 28 * Math.sign(standCross), 1e-6);
+  // yaw faces the stand
+  const toStand = Math.atan2(STAND.z - board.z, STAND.x - board.x);
+  close(board.th, toStand, 1e-6);
+});
+
+test('windBoardLines: a real reading shows speed, direction and the take-off runway, de and en', () => {
+  const wind = { speed: 2, from: 112, gust: 2 };
+  const de = windBoardLines(wind, 'de', 0, RUNWAY);
+  assert.ok(de.some((l) => l.includes('2 m/s') && l.includes('OSO')), de);
+  assert.ok(de.some((l) => l.includes(intoWindEnd(RUNWAY, wind))), de);
+  const en = windBoardLines(wind, 'en', 0, RUNWAY);
+  assert.ok(en.some((l) => l.includes('2 m/s') && l.includes('ESE')), en);
+});
+
+test('windBoardLines: calm (under 0.5 m/s) says so, no number', () => {
+  const lines = windBoardLines({ speed: 0.2, from: 10, gust: 0.2 }, 'de', 0, RUNWAY);
+  assert.ok(!lines.some((l) => /\d+ m\/s/.test(l)), lines);
+});
+
+test('windBoardLines: no reading (null) says so, no number', () => {
+  const lines = windBoardLines(null, 'en', 0, RUNWAY);
+  assert.ok(!lines.some((l) => /\d+ m\/s/.test(l)), lines);
+  assert.ok(lines.some((l) => l.length > 0 && !l.includes('m/s')));
+});
+
+test('windBoardLines: a reading older than STALE_MS reads as no reading', () => {
+  const wind = { speed: 3, from: 200, gust: 3 };
+  const fresh = windBoardLines(wind, 'de', STALE_MS - 1, RUNWAY);
+  assert.ok(fresh.some((l) => l.includes('m/s')), fresh);
+  const stale = windBoardLines(wind, 'de', STALE_MS + 1, RUNWAY);
+  assert.ok(!stale.some((l) => /\d+ m\/s/.test(l)), stale);
+});
+
+test('windText: the HUD line, or empty with no reading', () => {
+  assert.equal(windText(null, 'en'), '');
+  assert.equal(windText({ speed: 4.2, from: 249.6, gust: 5 }, 'en'), 'Wind 4 m/s from 250°');
+  assert.equal(windText({ speed: 4.2, from: 249.6, gust: 5 }, 'de'), 'Wind 4 m/s aus 250°');
 });
