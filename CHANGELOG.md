@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-20 13:01` Im **Looping** lässt sich das Flugzeug jetzt mit <kbd>A</kbd>/<kbd>D</kbd> oder <kbd>←</kbd>/<kbd>→</kbd> **rollen**. Der Looping läuft dabei weiter.
+  - en: During a **loop** the plane can now **roll** with <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd>. The loop keeps running.
+
 - `2026-12-20 02:43` Auch beim **Zu-Fuss-Hinweis** und in den **Tour-Hinweisen** (Seilbahn, Weg zum Auto) werden die Tasten <kbd>Z</kbd> und <kbd>E</kbd> jetzt als **Taste** dargestellt.
   - en: The **on-foot hint** and the **tour hints** (cable car, way back to the car) now draw the <kbd>Z</kbd> and <kbd>E</kbd> keys as **key caps**.
 
