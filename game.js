@@ -118,7 +118,7 @@ import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
-import { ATTRACT_STILLS, stillsShown, stillAdvance } from './attractstills.js';   // #2071: the game stills while the world is built
+import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
 import { HELI, heliInput, heliFloor, heliStart, stepHeli, landingSpot, heliBob, heliLoad, heliChaseFrom, heliChaseStep, heliAltitude, chaseHeading, heliChaseSnap } from './heli.js';
@@ -256,7 +256,7 @@ function logStageDone() { if (!LOAD_LOG.stage) return; const ms = Math.round(per
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
 function showLoadTime() { const el = document.getElementById('loadtime'); if (LOAD_DONE.ms == null) return; el.textContent = tr('loadedIn', LOAD_SECS.format(LOAD_DONE.ms / 1000)); el.hidden = false; }
-function endLoading() { logStageDone(); LOAD_DONE.ms = Math.round(performance.now()); console.info(`Building the world: done after ${LOAD_DONE.ms} ms.`); showLoadTime(); stopAttractStills(); /* #2071: the stills crossfade into the live scene, the tour takes over from syncAttract */ document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
+function endLoading() { logStageDone(); LOAD_DONE.ms = Math.round(performance.now()); console.info(`Building the world: done after ${LOAD_DONE.ms} ms.`); showLoadTime(); holdAttractStills(); /* #2307: the last still stays on screen, the tour takes over from syncAttract -- which releases it into the first playing scene */ document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
@@ -581,13 +581,17 @@ function parseMMH(buf) {
    reads the step state (stillAdvance, #2306) and waits for the fade to have been seen, so a long blocking stage
    steps at most once per tick instead of jumping the index by however many slots it covered.
    Hochrhein pictures, so only the Hochrhein world shows them (never a generated world on ?world=). */
-const STILLS = { timer: null, step: -1, changedAt: 0, outgoingDone: true, layers: [], onEnd: [null, null] };
+const STILLS = { timer: null, step: -1, changedAt: 0, outgoingDone: true, layers: [], onEnd: [null, null], state: 'off', tick: 0, heldMs: 0, playFrames: 0 };
+// #2307: the most one frame may add to the held still's patience, clamped the way the loop clamps its own dt -- a
+// stage that blocks the main thread for seconds must not eat the hold and cut the still before the tour ever plays
+const STILL_HOLD_FRAME_MS = 100;
 function startAttractStills() {
   if (!stillsShown(REGION.id, GFX.profile) || WORLD_ID) return;
   const box = document.getElementById('attractstills'), layers = [...box.querySelectorAll('img')];
   console.info('Showing the game stills while the world is built.');
   for (const [i, img] of layers.entries()) img.src = ATTRACT_STILLS[i % ATTRACT_STILLS.length].src;
   box.classList.add('on');
+  STILLS.state = 'running';   // #2307: running -> holding (the world is built) -> fading (the tour plays) -> off
   document.getElementById('overlay').classList.add('touring');   // the menu's tour layout (text slot on demand, lighter bar, credits folded; index.html) from the first frame on: switching it later moved the buttons under the player's pointer
   STILLS.layers = layers;
   STILLS.timer = setInterval(drawAttractStills, 100);
@@ -637,13 +641,31 @@ function showStill(img, still) {
   void img.offsetWidth;   // restart the pan for this picture: a removed animation only replays after a reflow
   img.classList.add('shown', 'ken');
 }
+/* #2307: the world is built, but the tour's first scene is placed seconds later -- dropping the stills here left the
+   bare world on screen (and the tour then dipped that to black). So the slideshow stops on the picture it is on and
+   the picture simply stays, full opacity, until syncStillsHandover releases it into the first playing scene. */
+function holdAttractStills() {
+  if (STILLS.state !== 'running') return;
+  clearInterval(STILLS.timer); STILLS.timer = null;   // the slideshow stops on the picture on screen: no swap mid-handover
+  STILLS.state = 'holding'; STILLS.tick = performance.now(); STILLS.heldMs = 0; STILLS.playFrames = 0;
+  console.info('The world is built: the last game still holds until the tour plays.');
+}
+// the one crossfade out: the still's own 1 s opacity transition, over the scene that is already moving under it
 function stopAttractStills() {
-  if (!STILLS.timer) return;
-  clearInterval(STILLS.timer); STILLS.timer = null;
-  console.info('The world is built: the game stills fade out.');
-  const box = document.getElementById('attractstills');
-  for (const [i, img] of [...box.querySelectorAll('img')].entries()) { img.removeEventListener('transitionend', STILLS.onEnd[i]); img.classList.remove('shown'); }
-  setTimeout(() => { box.classList.remove('on'); for (const img of box.querySelectorAll('img')) img.removeAttribute('src'); }, 1000);   // after the crossfade out, so the pictures are not decoded any more
+  if (STILLS.state !== 'holding') return;
+  STILLS.state = 'fading';
+  console.info('The tour plays: the game still crossfades out.');
+  const box = document.getElementById('attractstills'), layers = [...box.querySelectorAll('img')];
+  const shown = layers.find((img) => img.classList.contains('shown'));
+  const finish = () => {   // idempotent: whichever of the transitionend and the fallback comes first wins
+    if (STILLS.state !== 'fading') return;
+    STILLS.state = 'off';
+    box.classList.remove('on');
+    for (const img of layers) img.removeAttribute('src');   // the pictures are not decoded any more
+  };
+  for (const [i, img] of layers.entries()) { img.removeEventListener('transitionend', STILLS.onEnd[i]); img.classList.remove('shown'); }
+  if (shown) shown.addEventListener('transitionend', finish, { once: true });
+  setTimeout(finish, 1500);   // the fallback: a blocked main thread can swallow the transitionend of a fade it made invisible
 }
 startAttractStills();
 const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => fetch(u), idbGet, regions: REGIONS });
@@ -10684,7 +10706,7 @@ if (stillsShown(REGION.id, GFX.profile) && !WORLD_ID) {
   console.info('Loading the attract tour tracks from', ATTRACT_URL);
   fetch(ATTRACT_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
     .then((json) => { ATTRACT.tracks = json; console.info(`Attract tour tracks loaded: ${Object.keys(json.scenes).length} scenes.`); })
-    .catch((err) => console.warn('Attract tour tracks not loaded, the menu keeps its static frame:', err));
+    .catch((err) => { ATTRACT.broken = true; console.warn('Attract tour tracks not loaded, the menu keeps its static frame:', err); });   // #2307: broken releases a held still at once, instead of after the max hold
 }
 
 // the tour runs only while the main menu itself is the visible panel: never during the build, never over a result,
@@ -10706,7 +10728,22 @@ function wantTourModels() {
   ATTRACT.modelsWanted = true;
   for (const id of new Set(Object.values(ATTRACT_CARS))) wantVehicleModel(id);   // asked for now, not awaited: the models are there by the time their scenes come
 }
+// #2307: the last loading still is still on screen (held, or in its one crossfade out), so the tour's dip to black
+// would be a black frame over it -- exactly the cut this issue is about
+const stillsCover = () => STILLS.state === 'holding' || STILLS.state === 'fading';
+/* #2307: the held last still, once per frame. It counts the frames the first scene has really drawn (phase play --
+   in phase dip the scene stands still on its first pose, so releasing there would fade into a frozen picture) and
+   hands the decision to stillsHandover. Runs from the frozen loop too, so a sub-panel or Ctrl+Y releases it as well. */
+function syncStillsHandover() {
+  if (STILLS.state !== 'holding') return;
+  const now = performance.now();
+  STILLS.heldMs += Math.min(now - STILLS.tick, STILL_HOLD_FRAME_MS); STILLS.tick = now;
+  if (ATTRACT.on && ATTRACT.scene && ATTRACT.state?.phase === 'play') STILLS.playFrames++;
+  const abandoned = ATTRACT.broken || ATTRACT.hold || $('overlay').hidden || !$('result').hidden;
+  if (stillsHandover({ heldMs: STILLS.heldMs, playFrames: STILLS.playFrames, abandoned }) === 'fade') stopAttractStills();
+}
 function syncAttract() {
+  syncStillsHandover();
   const want = attractWanted();
   if (ATTRACT.on) wantTourModels();
   if (want === ATTRACT.on) return;
@@ -10718,7 +10755,7 @@ function startAttract() {
   ATTRACT.on = true; ATTRACT.state = attractInit(ATTRACT_SCENES); ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.t = 0; ATTRACT.failed.clear();
   wantTourModels();
   car.visible = false; shadowMesh.visible = false;   // the player's car is parked at the start spot, which scene 1 drives through: out of the shots (stepCamera and drawShadow hand it back when the tour stops)
-  setAttractDip(true);
+  if (!stillsCover()) setAttractDip(true);   // #2307: while the last loading still is on screen, it covers the placement instead of black
   console.info('Attract tour: started, black until the first scene is placed.');
 }
 function stopAttract() {
@@ -10966,7 +11003,7 @@ function stepAttractScene(dt) {
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
-  setAttractDip(state.phase !== 'play');
+  setAttractDip(state.phase !== 'play' && !stillsCover());   // #2307: no black under the last still -- the first scene is placed behind the picture
   if ((state.phase !== 'play' && state.phase !== 'out') || !ATTRACT.scene) return;
   ATTRACT.t += dt;
   drawAttractScene(ATTRACT.t, dt);
