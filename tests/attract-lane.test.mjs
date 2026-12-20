@@ -1,7 +1,7 @@
-// #2251: the Intro's four car scenes drive in the right-hand lane. The lane offset is baked into
+// #2251: the Intro's car scenes drive in the right-hand lane. The lane offset is baked into
 // data/attract-hochrhein.json, so it is checked here against the road it belongs to in data/world_hochrhein.json --
 // half a lane (width / 4) to the right of the centreline, nothing eyeballed.
-// Right-hand traffic in the whole region (CH and DE), so all four scenes use the right lane.
+// Right-hand traffic in the whole region (CH and DE), so all car scenes use the right lane.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { dropRepeats, nearestOnPolyline, polylineLength, roadProfileH } from '..
 const WORLD = JSON.parse(readFileSync(new URL('../data/world_hochrhein.json', import.meta.url), 'utf8'));
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 
-const CAR_SCENES = ['sisseln-car', 'postauto-thanks', 'duck-1952', 'sportscar-country'];
+const CAR_SCENES = ['sisseln-car', 'postauto-thanks', 'duck-1952', 'sportscar-country', 'boxer-nitro'];
 const LANE = { min: 0.18, max: 0.35 };     // lateral offset / road width: the right-hand lane, width / 4 in its middle
 const REACH = 12;                          // m: how far from a sample a road may be and still be the road it drives on
 const HEADING = 25 * Math.PI / 180;        // a road running across the heading is a crossing, not this road
