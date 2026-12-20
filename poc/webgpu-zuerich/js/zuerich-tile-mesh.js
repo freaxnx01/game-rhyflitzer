@@ -14,11 +14,12 @@ import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
+import { crossingTileSteps } from './zuerich-crossing-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -49,6 +50,15 @@ const bridgesOf = (context) => {
   return context.bridges;
 };
 
+// The ground the road ribbon and its markings lie on (#1940, #1989): the tunnel floor and its apron, the cutting
+// floor, else the terrain -- made once and shared by the roads and the markings stage.
+const roadGroundOf = (context) => {
+  const { view } = context;
+  context.roadGroundAt ??= (x, z) =>
+    view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
+  return context.roadGroundAt;
+};
+
 /**
  * What each stage adds to the tile's group: generators that yield between bounded steps (each well under the streamer's few
  * milliseconds per frame).
@@ -67,10 +77,15 @@ export const STAGES = {
     yield;
     // #1989: in a street cutting the ribbon and its lamps lie level on the cutting floor, so its edges no longer climb the bank;
     // a portal's own cutting still wins over it (roadFloorAt gives the ground it is handed back where no portal governs)
-    const groundAt = (x, z) => view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
-    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, groundAt, bridges, materials, tile.cell, lib);
+    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
+  },
+  // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon, on the same ground
+  *markings(context) {
+    const { tile, view, materials, lib, group } = context;
+    const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib);
+    if (crossings) group.add(crossings);
   },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;
