@@ -86,6 +86,28 @@ test('stepPlane: a stall while inverted mid-loop falls out -- heading flips by �
   assert.equal(s.roll, 0);
 });
 
+// #2339: the pitch >= 1.5π branch of fallOut (the heading-flip branch at pitch 2.0 is tested above) -- past 1.5π the
+// attitude folds back without flipping the heading.
+test('stepPlane: a stall past 1.5π mid-loop falls out via the pitch - TAU branch, heading unchanged', () => {
+  const heavy = { ...PLANE, gravPath: 5 };
+  let s = air({ v: 15, throttle: 0, pitch: 5.5 });   // already below vStall, past 1.5π: the pitch - TAU branch
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, IDLE, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  assert.ok(s.pitch <= PLANE.pitchMax && s.pitch >= -Math.PI / 2, `fell out: ${s.pitch}`);
+  close(s.th, 0, 1e-9, 'heading unchanged');
+  assert.equal(s.roll, 0);
+});
+
+// #2339: a stall in a rolled loop still falls out wings level -- even with the roll key held, fallOut zeroes the roll.
+test('stepPlane: a stall on its back in a rolled loop falls out wings level, heading flipped', () => {
+  const heavy = { ...PLANE, gravPath: 5 };
+  let s = air({ v: 30, throttle: 0, pitch: 2.0, roll: 2 });   // on its back, rolled, the key held
+  for (let i = 0; i < 600 && !s.stalled; i++) s = stepPlane(s, ROLL_R, DT, 0, heavy);
+  assert.equal(s.stalled, true);
+  close(s.th, Math.PI, 1e-6, 'heading flipped');
+  assert.ok(Math.abs(s.roll) < 0.05, `wings levelled by fallOut: ${s.roll}`);
+});
+
 const ROLL_R = { ...IDLE, bank: 1 };   // #1939: → / D held at full bank for rollHoldS rolls through
 const ROLL_L = { ...IDLE, bank: -1 };
 const FULL_BANK_S = 0.5 + PLANE.rollHoldS;   // #2174: the roll-rate model reaches 0.9·rollMax faster than the old bankSet ramp; the hold then counts rollHoldS before the break-through
