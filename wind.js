@@ -119,14 +119,15 @@ function compassPoint(fromDeg, lang) {
 export const STALE_MS = 30 * 60 * 1000;
 export const CALM_V = 0.5;
 
-// #2330: the airfield wind board's text -- strength, compass direction and the take-off runway into the wind; no
+// #2330: the airfield wind board's text -- strength, compass direction and the take-off direction into the wind; no
 // number with no reading yet, offline, or a reading older than STALE_MS (never a stale or made-up value on the board).
+// The airfield has one runway, so the board names the direction to roll, not a runway number nobody sees painted.
+const TAKEOFF_WAY = { '07': { de: 'Osten', en: 'east' }, '25': { de: 'Westen', en: 'west' } };   // 07 rolls to ~074°, 25 to ~254°
 export function windBoardLines(wind, lang, ageMs, runway) {
   const de = lang === 'de';
-  const title = de ? 'Flugplatz Schupfart' : 'Schupfart Airfield';
-  if (!wind || !(ageMs <= STALE_MS)) return { title, wind: de ? 'Kein aktueller Windwert' : 'No current wind reading', takeoff: '' };
-  if (wind.speed < CALM_V) return { title, wind: de ? 'Windstill' : 'Calm', takeoff: de ? 'Start auf beiden Pisten' : 'Either runway' };
-  const speed = Math.round(wind.speed), pt = compassPoint(wind.from, lang), end = intoWindEnd(runway, wind);
-  return { title, wind: de ? `Wind ${speed} m/s aus ${pt}` : `Wind ${speed} m/s from ${pt}`,
-    takeoff: de ? `Start auf Piste ${end} (gegen den Wind)` : `Take off on runway ${end} (into the wind)` };
+  if (!wind || !(ageMs <= STALE_MS)) return { wind: de ? 'Wind unbekannt' : 'Wind unknown', takeoff: '' };
+  if (wind.speed < CALM_V) return { wind: de ? 'Windstill' : 'Calm', takeoff: de ? 'Start in beide Richtungen' : 'Take off either way' };
+  const speed = Math.round(wind.speed), pt = compassPoint(wind.from, lang), way = TAKEOFF_WAY[intoWindEnd(runway, wind)];
+  return { wind: de ? `Wind ${speed} m/s aus ${pt}` : `Wind ${speed} m/s from ${pt}`,
+    takeoff: de ? `Start nach ${way.de}` : `Take off to the ${way.en}` };
 }

@@ -117,11 +117,13 @@ test('boardPlacement: sits on the stand\'s side of the centreline, near the stan
   close(board.th, toStand, 1e-6);
 });
 
-test('windBoardLines: a real reading shows speed, direction and the take-off runway, de and en', () => {
+test('windBoardLines: a real reading shows speed, direction and the take-off direction, de and en', () => {
   const wind = { speed: 2, from: 112, gust: 2 };
   const de = windBoardLines(wind, 'de', 0, RUNWAY);
   assert.ok(de.wind.includes('2 m/s') && de.wind.includes('OSO'), de);
-  assert.ok(de.takeoff.includes(intoWindEnd(RUNWAY, wind)), de);
+  assert.equal(intoWindEnd(RUNWAY, wind), '07');
+  assert.equal(de.takeoff, 'Start nach Osten');   // wind from the east-south-east: roll east, into it
+  assert.equal(windBoardLines({ speed: 4, from: 250, gust: 4 }, 'en', 0, RUNWAY).takeoff, 'Take off to the west');
   const en = windBoardLines(wind, 'en', 0, RUNWAY);
   assert.ok(en.wind.includes('2 m/s') && en.wind.includes('ESE'), en);
 });
