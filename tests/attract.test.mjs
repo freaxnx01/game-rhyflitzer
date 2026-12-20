@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -30,6 +30,15 @@ test('ATTRACT_SCENES_NineScenesOfTheSpec_IdsLayersAndLengths', () => {
   assert.ok(thanks.seconds >= ATTRACT_TIMING.thanksSeconds + 1, `${thanks.seconds} s is too short for the rear display`);
   assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === 'future').map((s) => s.id), ['cablecar-future']);
   assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === '1952').map((s) => s.id), ['duck-1952']);
+});
+
+test('ATTRACT_SCENES_PlattformOrbit_NoVehicleModernEightSeconds', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'plattform-orbit');
+  assert.ok(scene, 'no plattform-orbit scene');
+  assert.equal(scene.vehicle, 'none');   // #2316: the platform is the subject, no vehicle
+  assert.equal(scene.layer, 'modern');
+  assert.equal(scene.seconds, 8);
+  assert.equal(scene.hook, undefined);
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
