@@ -4,6 +4,7 @@ import { WALKER, footInput, stepFoot, footFloor, footLook, exitSpots, parkedBox,
 import { footView } from '../camera.js';
 import { colliderPush } from '../world.js';
 import { translate } from '../strings.js';
+import { capsInline, stripCaps } from '../keycaps.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 const IDLE = { fwd: 0, side: 0, turn: 0, lift: 0, nitro: 0 };
@@ -190,6 +191,18 @@ test('footStrings_BothLanguages_SwissGerman', () => {
     assert.ok(!de.includes('ß'), `de ${k} uses ss`);
   }
   assert.match(translate('en', 'footOut'), /Z/); assert.match(translate('de', 'footOut'), /Zu Fuss/);
+});
+
+// #2311: the on-foot toast draws its Z as a key cap, same as the tutorial hint
+test('footOut_BothLanguages_NamesZAsAKeyCapToken', () => {
+  for (const lang of ['en', 'de']) {
+    const text = translate(lang, 'footOut');
+    assert.match(text, /\{Z\}/, `${lang} carries the {Z} token`);
+    assert.equal((capsInline(text).match(/<kbd>/g) || []).length, 1, `${lang} renders exactly one key cap`);
+    assert.match(capsInline(text), /<kbd>Z<\/kbd>/, `${lang} caps the Z`);
+    assert.match(stripCaps(text), /Z/, `${lang} stripped text still names Z`);
+    assert.ok(!stripCaps(text).includes('{') && !stripCaps(text).includes('}'), `${lang} stripped text has no braces`);
+  }
 });
 
 // #404: N held on foot doubles the horizontal speed (walk 4.5 -> 9, hover 11 -> 22); climb and sink stay as they are.

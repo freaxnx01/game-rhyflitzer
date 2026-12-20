@@ -96,7 +96,8 @@ CABIN_HINT_DE = "Klick einmal, dann schau mit der Maus umher. Esc pausiert."   #
 HUD = """() => { const shown = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; };
     return { keybar: document.querySelector('#keybar').textContent, speedo: shown('#speedo'), gear: shown('#gearplate'),
              trip: shown('#tripplate'), hint: document.querySelector('#tuthint').textContent,
-             ride: document.body.classList.contains('cableride') }; }"""
+             hintKbd: [...document.querySelectorAll('#tuthint kbd')].map(e => e.textContent),
+             ride: document.body.classList.contains('cableride') }; }"""   # #2311: hintKbd
 FRAME = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"   # the HUD is written by the frame loop
 
 
@@ -152,6 +153,7 @@ def test_the_ride_over_the_rhine_continues_the_tour(server):
         arrive(page, tour["stations"][1], 2)
         arrive(page, tour["stations"][2], 3)                     # #2112: the cable car is the third station
         at3 = page.evaluate("""() => ({ tour: window.__mm.tour(), hint: document.querySelector('#tuthint').textContent,
+            kbd: [...document.querySelectorAll('#tuthint kbd')].map(e => e.textContent),
             result: !document.querySelector('#result').hidden, cable: window.__mm.cablecar() })""")
         page.keyboard.press("KeyZ")
         page.wait_for_function("() => window.__mm.foot().on", timeout=T)
@@ -192,6 +194,7 @@ def test_the_ride_over_the_rhine_continues_the_tour(server):
     assert of == {"of": 4, "pips": 4}, of
     assert at3["tour"]["station"] == 3 and at3["tour"]["done"] is False and at3["result"] is False, at3   # the checkpoint does not end the tour
     assert at3["hint"] == HINT_EN, at3
+    assert at3["kbd"] == ["Z", "E"], at3                                     # #2311: the get-out and board keys draw as caps
     assert at3["cable"]["phase"] == "waiting", at3
     assert far["phase"] == "waiting" and far["boardable"] is False, far    # E 20 m from the cabin boards nothing
     assert near["boardable"] is True and near["prompt"] == "E · Ride the cable car", near
@@ -200,6 +203,7 @@ def test_the_ride_over_the_rhine_continues_the_tour(server):
     assert "Esc" in riding_hud["keybar"] and "pause" in riding_hud["keybar"] and "look around with the mouse" in riding_hud["keybar"], riding_hud
     assert riding_hud["speedo"] is False and riding_hud["gear"] is False and riding_hud["trip"] is False, riding_hud
     assert riding_hud["hint"] == CABIN_HINT_EN, riding_hud                   # #2302: how to look around, shown from boarding
+    assert riding_hud["hintKbd"] == [], riding_hud                           # #2311: the cabin hint names Esc as plain text, unaffected
     for v in views:
         ok, near = seat_view_clear(v, c)
         assert ok, (near, v["scenicMin"], v["eye"], v["own"])

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { capKeys, capsRow, capsCross, capsInline, stripCaps } from '../keycaps.js';
+import { STRINGS } from '../strings.js';
 
 test('capKeys_Clusters_SplitIntoFourKeys', () => {
   assert.deepEqual(capKeys('WASD'), ['W', 'A', 'S', 'D']);
@@ -58,4 +59,12 @@ test('capsInline_MarkupInsideTheToken_IsEscapedInTheCap', () => {
 
 test('stripCaps_BraceToken_LeavesThePlainKey', () => {
   assert.equal(stripCaps('press {E} now'), 'press E now');
+});
+
+// #2311: the tour-hint templates take the key as a {cap} token (howText), same as the on-foot toast
+test('capsInline_TourToCarTemplateWithAToken_IsOneCap', () => {
+  const html = capsInline(STRINGS.en.tourToCar('{Z}'));
+  assert.equal((html.match(/<kbd>/g) || []).length, 1);
+  assert.match(html, /<kbd>Z<\/kbd>/);
+  assert.match(html, /Follow the yellow arrow/);   // the surrounding text is escaped, not swallowed
 });

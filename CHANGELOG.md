@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-20 02:43` Auch beim **Zu-Fuss-Hinweis** und in den **Tour-Hinweisen** (Seilbahn, Weg zum Auto) werden die Tasten <kbd>Z</kbd> und <kbd>E</kbd> jetzt als **Taste** dargestellt.
+  - en: The **on-foot hint** and the **tour hints** (cable car, way back to the car) now draw the <kbd>Z</kbd> and <kbd>E</kbd> keys as **key caps**.
+
 - `2026-12-19 22:59` Im **Tutorial** wird die <kbd>E</kbd>-Taste bei der Treppe (hoch und runter) jetzt als **Taste** dargestellt, genau wie die Pfeiltasten.
   - en: In the **tutorial**, the <kbd>E</kbd> key at the stair (up and down) is now drawn as a **key cap**, just like the arrow keys.
 
