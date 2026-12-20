@@ -90,6 +90,27 @@ test('stepPlane: the JET dives to its own pitchDownMax too (inherited from PLANE
   close(s.pitch, -JET.pitchDownMax, 1e-9, 'the jet dived to the floor too');
 });
 
+// #2340: outside a loop the path now follows the nose in a dive, as a loop already does -- otherwise a 70°
+// nose-down plane would fly far shallower than it points and cover more ground than its airspeed allows
+test('stepPlane: outside a loop, a nose-down dive moves horizontally by v*cos(pitch), not flat v', () => {
+  let s = run(air({ v: 50, throttle: 0.5 }), PUSH, 3);   // settle held at the floor, pitch pinned there
+  close(s.pitch, -PLANE.pitchDownMax, 1e-9, 'pinned at the floor');
+  const next = stepPlane(s, PUSH, DT, 0);
+  const dx = Math.hypot(next.x - s.x, next.z - s.z);
+  close(dx, next.v * Math.cos(next.pitch) * DT, 1e-6, 'horizontal move follows the nose');
+  const path3d = Math.hypot(next.x - s.x, next.z - s.z, next.y - s.y) / DT;
+  assert.ok(Math.abs(path3d - next.v) / next.v < 0.02, `3-D path speed close to v: ${path3d} vs ${next.v}`);
+});
+
+// nose-up (pitch >= 0) is unchanged: still exactly v*dt horizontally, whatever the pitch
+test('stepPlane: a nose-up climb still moves exactly v*dt horizontally, unchanged', () => {
+  let s = run(air({ v: 30, throttle: 0.6, pitch: 0.2 }), IDLE, 0.05);
+  assert.ok(s.pitch > 0, `still nose up: ${s.pitch}`);
+  const next = stepPlane(s, IDLE, DT, 0);
+  const dx = Math.hypot(next.x - s.x, next.z - s.z);
+  close(dx, next.v * DT, 1e-9, 'nose-up horizontal move unchanged');
+});
+
 test('stepPlane: in a loop the plane moves back over the top and ignores the bank', () => {
   const s0 = air({ v: 38, pitch: Math.PI * 0.9 });
   const s = stepPlane(s0, { ...IDLE, bank: 1 }, DT, 0);
