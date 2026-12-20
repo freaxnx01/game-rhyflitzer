@@ -8,7 +8,10 @@
 // answers the old Set, same items in the same order (an item added over two rectangles is listed at the first cell of
 // either -- where the old Set first met it -- and the Set drops the second). gridItems answers that list as a plain
 // array without the Set, for the hot loops that take a min or an any over it: such an item may come twice there.
-export function makeGrid(cell = 32) { return { cell, m: new Map(), n: new Map() }; }
+// `m` is built on first read (and rebuilt after a new cell), so a grid only the queries read never builds its strings
+export function makeGrid(cell = 32) {
+  return { cell, n: new Map(), sm: null, get m() { if (!this.sm) { this.sm = new Map(); for (const e of this.n.values()) this.sm.set(gk(e.i, e.j), e.a); } return this.sm; } };
+}
 const gk = (i, j) => i + ',' + j;
 const nk = (i, j) => (i > -16384 && i < 16384 && j > -32768 && j < 32768 ? i * 65536 + j : gk(i, j));
 export function gridAdd(g, x0, z0, x1, z1, item) {
@@ -16,7 +19,7 @@ export function gridAdd(g, x0, z0, x1, z1, item) {
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     if (!g.n) { const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item); continue; }   // a grid built without makeGrid
     const k = nk(i, j); let e = g.n.get(k);
-    if (!e) { e = { a: [], ij: [] }; g.n.set(k, e); g.m.set(gk(i, j), e.a); }
+    if (!e) { e = { a: [], ij: [], i, j }; g.n.set(k, e); g.sm = null; }
     e.a.push(item); e.ij.push(i0, j0);
   }
 }
@@ -1155,20 +1158,26 @@ export function facingFace(x, z, rot, w, d, road) {
 
 // car parks (#40): split triangles at their longest edge until no edge is longer than maxEdge, so a lot draped on the
 // terrain follows it; midpoints are shared between neighbours. pts: [[x, z]], tris: [[i, j, k]] (winding kept)
+// #2200: a flat index stack and a numeric midpoint key instead of a triple and a string per step -- the same
+// Math.hypot lengths, the same first-longest-edge pick (ties keep the earlier edge), the same pop order and output
 export function subdivideTris(pts, tris, maxEdge) {
-  const out = pts.slice(), done = [], todo = tris.map(t => t.slice()), mid = new Map();
-  const len = (a, b) => Math.hypot(out[a][0] - out[b][0], out[a][1] - out[b][1]);
-  const midpoint = (a, b) => {
-    const key = a < b ? `${a},${b}` : `${b},${a}`;
-    if (!mid.has(key)) { out.push([(out[a][0] + out[b][0]) / 2, (out[a][1] + out[b][1]) / 2]); mid.set(key, out.length - 1); }
-    return mid.get(key);
+  const out = pts.slice(), done = [], todo = [], mid = new Map();
+  for (const t of tris) todo.push(t[0], t[1], t[2]);
+  const len = (i, j) => Math.hypot(out[i][0] - out[j][0], out[i][1] - out[j][1]);
+  const midpoint = (i, j) => {
+    const key = i < j ? i * 67108864 + j : j * 67108864 + i;
+    let m = mid.get(key);
+    if (m === undefined) { out.push([(out[i][0] + out[j][0]) / 2, (out[i][1] + out[j][1]) / 2]); m = out.length - 1; mid.set(key, m); }
+    return m;
   };
   while (todo.length) {
-    const [a, b, c] = todo.pop();
-    const [p, q, r] = [[a, b, c], [b, c, a], [c, a, b]].reduce((best, e) => len(e[0], e[1]) > len(best[0], best[1]) ? e : best);
-    if (len(p, q) <= maxEdge) { done.push([a, b, c]); continue; }
+    const c = todo.pop(), b = todo.pop(), a = todo.pop();
+    let p = a, q = b, r = c, best = len(a, b);
+    const lbc = len(b, c); if (lbc > best) { p = b; q = c; r = a; best = lbc; }
+    const lca = len(c, a); if (lca > best) { p = c; q = a; r = b; best = lca; }
+    if (best <= maxEdge) { done.push([a, b, c]); continue; }
     const m = midpoint(p, q);
-    todo.push([p, m, r], [m, q, r]);
+    todo.push(p, m, r, m, q, r);
   }
   return { pts: out, tris: done };
 }
