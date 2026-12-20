@@ -12,6 +12,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-20 14:07` Zwei **Windsäcke** neben den Pistenenden sehen jetzt aus wie echte, zeigen auch **leichten Wind** deutlich, und eine **Windtafel** am Flugplatz nennt Stärke, Richtung und die Piste, von der man starten soll.
+  - en: Two **windsocks** beside the runway ends now look like real ones and show **light wind** clearly, and a **wind board** at the airfield gives the strength, direction and the runway to take off from.
+
 - `2026-12-20 13:01` Im **Looping** lässt sich das Flugzeug jetzt mit <kbd>A</kbd>/<kbd>D</kbd> oder <kbd>←</kbd>/<kbd>→</kbd> **rollen**. Der Looping läuft dabei weiter.
   - en: During a **loop** the plane can now **roll** with <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd>. The loop keeps running.
 
