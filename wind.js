@@ -79,7 +79,8 @@ export function sockSpine(droop, flutter, segments, length) {
 
 // #2330: the mast position beside the end's take-off threshold, offset to the LEFT of the roll direction (so it is
 // ahead and to the left in the cockpit whichever end the plane starts from) -- left of heading (ux, uz) is (uz, -ux).
-export const SOCK_PLACE = { setback: 30, lateral: 20 };
+// setback 70 = 45 m ahead of the 25 m take-off position: at 5 m ahead (setback 30) the mast sat ~76 deg off to the left, outside every camera view.
+export const SOCK_PLACE = { setback: 70, lateral: 20 };
 export function sockPlacement(runway, end, cfg = SOCK_PLACE) {
   const pose = endPose(runway, end, cfg.setback);
   const left = { x: Math.sin(pose.th), z: -Math.cos(pose.th) };
