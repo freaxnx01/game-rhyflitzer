@@ -58,6 +58,21 @@ export function digestEntry(count, sums, instanceSum) {
   return entry;
 }
 
+// a running [count, sums, instanceSum] accumulator (#2338: a stage-2 mesh adds into its stage-1 twin's entry); the
+// raw sums are added before digestEntry's milli rounding, so two small meshes digest the same as one merged one
+export function digestAdd(acc, count, sums, instanceSum) {
+  const base = acc || { count: 0, sums: [0, 0, 0], inst: undefined };
+  return {
+    count: base.count + count,
+    sums: base.sums.map((s, i) => s + sums[i]),
+    inst: instanceSum === undefined && base.inst === undefined ? undefined : (base.inst || 0) + (instanceSum || 0),
+  };
+}
+
+export function digestOf(acc) {
+  return digestEntry(acc.count, acc.sums, acc.inst);
+}
+
 export function digestLabel(object) {
   const m = object.material, mat = Array.isArray(m) ? m.map((x) => x.name).join('|') : m ? m.name : '';
   return `${object.type}:${object.name || mat || ''}`;

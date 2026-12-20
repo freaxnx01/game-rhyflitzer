@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestLabel, digestKey } from '../worldprobe.js';
+import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestLabel, digestKey, digestAdd, digestOf } from '../worldprobe.js';
 
 test('probeGrid: n x n cell centres over the terrain grid, row by row', () => {
   const pts = probeGrid({ x0: -100, z0: 20, GW: 400, GD: 200 }, 2);
@@ -57,6 +57,21 @@ test('arraySum: every element of a typed array', () => {
 test('digestEntry: [count, sx, sy, sz] rounded to 1e-3, an instance sum as a fifth value', () => {
   assert.deepEqual(digestEntry(2, [1.00049, 2.0006, -0.0001]), [2, 1, 2.001, 0]);
   assert.deepEqual(digestEntry(2, [1, 2, 3], 16.00001), [2, 1, 2, 3, 16]);
+});
+
+test('digestAdd/digestOf: raw sums added before the milli rounding (#2338: a stage-2 mesh adds into its stage-1 twin\'s entry)', () => {
+  const acc = digestAdd(digestAdd(null, 3, [1.0004, 2, 3]), 2, [0.0004, 1, 1]);
+  assert.deepEqual(digestOf(acc), digestEntry(5, [1.0008, 3, 4]));
+});
+
+test('digestAdd: an instance sum is added the same way', () => {
+  const acc = digestAdd(digestAdd(null, 3, [1, 1, 1], 10.0004), 2, [1, 1, 1], 6.0004);
+  assert.deepEqual(digestOf(acc), digestEntry(5, [2, 2, 2], 16.0008));
+});
+
+test('digestOf: a single digestAdd matches digestEntry directly', () => {
+  assert.deepEqual(digestOf(digestAdd(null, 4, [1, 2, 3])), digestEntry(4, [1, 2, 3]));
+  assert.deepEqual(digestOf(digestAdd(null, 4, [1, 2, 3], 9)), digestEntry(4, [1, 2, 3], 9));
 });
 
 test('digestLabel: type and the object or material name', () => {
