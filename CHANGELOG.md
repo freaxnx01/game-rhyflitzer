@@ -51,6 +51,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-20 21:32` Die **Bild-für-Bild-Aufnahme** (Videostudio) hält das Spiel zwischen zwei Bildern wieder an.
+  - en: The **frame-by-frame capture** (video studio) holds the game between two frames again.
 - `2026-12-20 18:05` Im **Intro** bleibt das **letzte Ladebild** stehen, bis die **erste Szene** läuft, und blendet dann einmal in sie über — kein Schwarz und kein harter Schnitt mehr dazwischen.
   - en: In the **Intro** the **last loading still** now stays on screen until the **first scene** is running, then crossfades into it once — no black and no hard cut in between.
 - `2026-12-20 14:50` Die **Ladebilder** beim Aufbau der Welt **überholen** sich nicht mehr: jedes Bild blendet vollständig ins nächste über, der Reihe nach, auch wenn ein Ladeschritt lange dauert.
