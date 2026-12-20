@@ -2,43 +2,50 @@
 // water levels, polyline tools, world file -> layout. Unit-tested with `node --test tests/`.
 
 // #2200: each cell is kept twice -- `m` under the "i,j" string key (read directly by the PoCs and tests) and `n` under a
-// numeric key with, per item, the min corner of the cell rectangle it was added over. The queries read `n`: no string
-// building per cell, and no hashing to drop repeats -- an item spans a rectangle of cells, so the first cell of the query
-// (i-major, then j) that holds it is (max(qi0, ii0), max(qj0, ij0)), and it is listed there only: the old Set's items in
-// the old Set's order. An item added twice (two rectangles) marks the grid `dup` and the queries fall back to the Set.
-// gridQuery still answers a Set (callers read .size); gridItems answers a plain array, for the hot loops that only iterate.
-export function makeGrid(cell = 32) { return { cell, m: new Map(), n: new Map(), seen: new Set(), dup: false }; }
+// numeric key, with the min corner (i0, j0) of the cell rectangle each item was added over. The queries read `n`: no
+// string building per cell, and the repeats drop without hashing -- an item spans a rectangle of cells, so the first cell
+// of the query (i-major, then j) that holds it is (max(qi0, i0), max(qj0, j0)), and it is listed there only. gridQuery
+// answers the old Set, same items in the same order (an item added over two rectangles is listed at the first cell of
+// either -- where the old Set first met it -- and the Set drops the second). gridItems answers that list as a plain
+// array without the Set, for the hot loops that take a min or an any over it: such an item may come twice there.
+export function makeGrid(cell = 32) { return { cell, m: new Map(), n: new Map() }; }
 const gk = (i, j) => i + ',' + j;
 const nk = (i, j) => (i > -16384 && i < 16384 && j > -32768 && j < 32768 ? i * 65536 + j : gk(i, j));
 export function gridAdd(g, x0, z0, x1, z1, item) {
   const c = g.cell, i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c);
-  if (g.n) { if (g.seen.has(item)) g.dup = true; else g.seen.add(item); }
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    if (!g.n) { const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item); continue; }
+    if (!g.n) { const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item); continue; }   // a grid built without makeGrid
     const k = nk(i, j); let e = g.n.get(k);
-    if (!e) { e = { a: [], i0: [], j0: [] }; g.n.set(k, e); g.m.set(gk(i, j), e.a); }
-    e.a.push(item); e.i0.push(i0); e.j0.push(j0);
+    if (!e) { e = { a: [], ij: [] }; g.n.set(k, e); g.m.set(gk(i, j), e.a); }
+    e.a.push(item); e.ij.push(i0, j0);
   }
 }
 export function gridAddSegment(g, ax, az, bx, bz, pad, item) { gridAdd(g, Math.min(ax, bx) - pad, Math.min(az, bz) - pad, Math.max(ax, bx) + pad, Math.max(az, bz) + pad, item); }
-function gridQuerySet(g, x, z, r) {
+function gridQueryLegacy(g, x, z, r) {   // a grid built without makeGrid: the string-keyed cells only
   const c = g.cell, out = new Set();
-  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
-    const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it);
-  }
+  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it); }
   return out;
 }
-function gridEmit(g, x, z, r, out) {
-  const c = g.cell, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), set = out instanceof Set;
+export function gridQuery(g, x, z, r) {
+  if (!g.n) return gridQueryLegacy(g, x, z, r);
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = new Set();
   for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
-    const e = g.n.get(nk(i, j)); if (!e) continue;
-    const a = e.a, ai = e.i0, aj = e.j0;
-    for (let k = 0; k < a.length; k++) if ((ai[k] > qi0 ? ai[k] : qi0) === i && (aj[k] > qj0 ? aj[k] : qj0) === j) { if (set) out.add(a[k]); else out.push(a[k]); }
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.add(a[k]); }
   }
   return out;
 }
-export function gridQuery(g, x, z, r) { return !g.n || g.dup ? gridQuerySet(g, x, z, r) : gridEmit(g, x, z, r, new Set()); }
-export function gridItems(g, x, z, r) { return !g.n || g.dup ? [...gridQuerySet(g, x, z, r)] : gridEmit(g, x, z, r, []); }
+export function gridItems(g, x, z, r) {
+  if (!g.n) return [...gridQueryLegacy(g, x, z, r)];
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = [];
+  for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.push(a[k]); }
+  }
+  return out;
+}
 
 function b64(s) { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Int8Array(u.buffer); }
 export function sdfSampler(sdf) {
