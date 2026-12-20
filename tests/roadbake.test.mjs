@@ -16,6 +16,14 @@ function discs() {
     { x: -50, z: 300, r: 3.5, modern: true, yRef: 12.3, y: [12.3, 12.31, 12.28, 12.33] },
   ];
 }
+// #2240 (A2, Task 2): ribbons are in roadIndex order (array index = roadIndex), not tiled -- buildRoadSurfaces
+// already answers heightsFor(r, roadIndex, frame) by that same index, so no separate order field is needed.
+function ribbons() {
+  return [
+    { n: 3, hl: Float32Array.of(5.0, 5.0199999, 5.05), hr: Float32Array.of(5.01, 5.03, 5.06) },
+    { n: 2, hl: Float32Array.of(8.2, 8.1), hr: Float32Array.of(8.3, 8.15) },
+  ];
+}
 
 test('roadBakeKey: chains the terrain bake key with the road bake version', () => {
   assert.equal(roadBakeKey('abcd-1234-n2-v1'), `abcd-1234-n2-v1-r${ROAD_BAKE_VERSION}`);
@@ -71,6 +79,38 @@ test('encodeRoadBake/decodeRoadBake: a long run does not drift (every sample wit
     for (const [a, b] of [[got.left[k][0], run.left[k][0]], [got.left[k][1], run.left[k][1]], [got.right[k][0], run.right[k][0]], [got.right[k][1], run.right[k][1]], [got.hl[k], run.hl[k]], [got.hr[k], run.hr[k]]]) assert.ok(Math.abs(a - b) <= 0.005 + 1e-9, `sample ${k}: ${a} vs ${b}`);
     assert.ok(Math.abs(got.dist[k] - run.dist[k]) <= 0.0005 + 1e-9, `dist ${k}: ${got.dist[k]} vs ${run.dist[k]}`);
   }
+});
+
+test('encodeRoadBake/decodeRoadBake (#2240 A2, Task 2): round-trips the ribbons section exactly, as float32', () => {
+  const encoded = encodeRoadBake({ terrainKey: 'abcd-1234-n2-v1', profile: 'light', keys: KEYS, marks: [], discs: [], ribbons: ribbons() });
+  const { header, ribbons: got } = decodeRoadBake(encoded);
+  assert.equal(header.ribbons.count, 2);
+  const want = ribbons();
+  assert.equal(got.length, 2);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(got[i].n, want[i].n);
+    assert.ok(got[i].hl instanceof Float32Array);
+    assert.ok(got[i].hr instanceof Float32Array);
+    assert.deepEqual(Array.from(got[i].hl), Array.from(want[i].hl));
+    assert.deepEqual(Array.from(got[i].hr), Array.from(want[i].hr));
+  }
+});
+
+test('encodeRoadBake: ribbons defaults to empty when omitted (marks/discs-only callers unaffected)', () => {
+  const encoded = encodeRoadBake({ terrainKey: 'k', profile: 'light', keys: KEYS, marks: marks(), discs: discs() });
+  const { header, ribbons } = decodeRoadBake(encoded);
+  assert.equal(header.ribbons.count, 0);
+  assert.deepEqual(ribbons, []);
+});
+
+test('decodeRoadBake (#2240 A2, Task 2): an RPB1 (version 1) buffer is rejected like a bad magic -- the whole roads bake falls back live', () => {
+  const header = { format: 'RPB1', version: 1, key: 'k-r1', terrainKey: 'k', profile: 'light', keys: [], tile: 500, marks: { tiles: [], count: 0 }, discs: { tiles: [], count: 0 } };
+  const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+  const u8 = new Uint8Array(8 + headerBytes.length);
+  u8.set(new TextEncoder().encode('RPB1'), 0);
+  new DataView(u8.buffer).setUint32(4, headerBytes.length, true);
+  u8.set(headerBytes, 8);
+  assert.throws(() => decodeRoadBake(u8), /bad version/);
 });
 
 test('decodeRoadBake: a version mismatch throws', () => {

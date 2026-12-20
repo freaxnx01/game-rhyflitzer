@@ -48,10 +48,33 @@ function bakeDiscList(list, RB) {
   });
 }
 
+// #2240 (A2, Task 2): the roads stage's own ribbonHeights output for every non-bridge road, in buildRoadSurfaces's
+// iteration order -- the clipped (#1231 dual carriageway / taper) roads' pre-extension heights live in
+// PREP.DUAL_DRAWN (set by buildRoadSurfaces whenever a road has a clip), an unclipped road's in its own
+// ROAD_SURF entry (ribbonFinish returns shl === hl / shr === hr when there is no lim to extend)
+function captureRibbons(L, PREP, ROAD_SURF) {
+  const ribbons = [];
+  for (const r of L.roads) if (!r.bridge) {
+    const drawn = PREP.DUAL_DRAWN.get(r.id), sf = ROAD_SURF.get(r);
+    const hl = drawn ? drawn.hl : sf.hl, hr = drawn ? drawn.hr : sf.hr;
+    ribbons.push({ n: hl.length, hl: Float32Array.from(hl, Math.fround), hr: Float32Array.from(hr, Math.fround) });
+  }
+  return ribbons;
+}
+
 export async function bakeRoads(profile) {
   const fitN = profile === 'full' ? 4 : 2;
   const t0 = performance.now();
-  const { HDATA, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true });
+
+  // pass 1: live build, only to capture each road's pre-extension edge heights for the bake (ribbons below)
+  const live = await loadHochrheinNode({ fitN, baked: true, roads: true });
+  const ribbons = captureRibbons(live.HDATA.layout, live.PREP, live.ROAD_SURF);
+
+  // pass 2 (#2240 A2): rebuild with the just-quantised (float32) heights, so the baked markings/discs match what
+  // the browser will decode -- not the raw float64 live heights. A road whose live frame sample count no longer
+  // matches its ribbon record (OSM drift between this bake and the next) builds live for that one road.
+  const heightsFor = (r, roadIndex, frame) => { const rec = ribbons[roadIndex]; return rec && rec.n === frame.left.length ? rec : null; };
+  const { HDATA, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true, heightsFor });
   const L = HDATA.layout;
   const terrainKey = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });   // loadHochrheinNode already threw above on a mismatch against the committed terrain bake
   const { keys, runs } = RB.markingRuns(L.roads, ROAD_SURF);
@@ -64,9 +87,9 @@ export async function bakeRoads(profile) {
     return { keyIndex: keyIndex.get(key), modern, tileLen: spec.dash + spec.gap, left, right, hl, hr, dist };
   });
   const discs = [...bakeDiscList(RB.endDiscs(L.roads), RB), ...bakeDiscList(RB.junctionDiscs(), RB)];
-  const encoded = encodeRoadBake({ terrainKey, profile, keys, marks, discs });
+  const encoded = encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbons });
   const ms = performance.now() - t0;
-  return { terrainKey, encoded, ms, marks: marks.length, discs: discs.length };
+  return { terrainKey, encoded, ms, ribbons: ribbons.length, marks: marks.length, discs: discs.length };
 }
 
 const within = (a, b, eps) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps);
@@ -80,7 +103,11 @@ export function checkRoads(profile, { terrainKey, encoded }, path = fileFor(prof
   const fresh = decodeRoadBake(encoded);
   if (committed.header.terrainKey !== terrainKey) { console.error(`road bake (${profile}) is stale (committed key ${committed.header.terrainKey}, live ${terrainKey}) -- ${RERUN}`); return false; }
   if (JSON.stringify(committed.header.keys) !== JSON.stringify(fresh.header.keys)) { console.error(`road bake (${profile}) is stale (marking keys differ) -- ${RERUN}`); return false; }
-  if (committed.marks.length !== fresh.marks.length || committed.discs.length !== fresh.discs.length) { console.error(`road bake (${profile}) is stale (record counts differ) -- ${RERUN}`); return false; }
+  if (committed.ribbons.length !== fresh.ribbons.length || committed.marks.length !== fresh.marks.length || committed.discs.length !== fresh.discs.length) { console.error(`road bake (${profile}) is stale (record counts differ) -- ${RERUN}`); return false; }
+  for (let i = 0; i < fresh.ribbons.length; i++) {
+    const c = committed.ribbons[i], f = fresh.ribbons[i];
+    if (c.n !== f.n || !within(f.hl, c.hl, 0.01) || !within(f.hr, c.hr, 0.01)) { console.error(`road bake (${profile}) is stale (ribbon ${i} differs by more than 0.01 m) -- ${RERUN}`); return false; }
+  }
   for (let i = 0; i < fresh.marks.length; i++) {
     const c = committed.marks[i], f = fresh.marks[i];
     if (c.keyIndex !== f.keyIndex || c.modern !== f.modern) { console.error(`road bake (${profile}) is stale (mark ${i} key/era differs) -- ${RERUN}`); return false; }
@@ -100,7 +127,7 @@ async function main(check) {
   for (const profile of ['full', 'light']) {
     const baked = await bakeRoads(profile);
     const mb = baked.encoded.byteLength / 1e6, gz = gzipSync(baked.encoded).byteLength / 1e6;
-    console.log(`${profile}: marks=${baked.marks} discs=${baked.discs} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB raw, ${gz.toFixed(2)}MB gzip) node=${baked.ms.toFixed(0)}ms key=${baked.terrainKey}`);
+    console.log(`${profile}: ribbons=${baked.ribbons} marks=${baked.marks} discs=${baked.discs} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB raw, ${gz.toFixed(2)}MB gzip) node=${baked.ms.toFixed(0)}ms key=${baked.terrainKey}`);
     if (check) { if (!checkRoads(profile, baked)) failed = true; }
     else writeFileSync(fileFor(profile), baked.encoded);
   }

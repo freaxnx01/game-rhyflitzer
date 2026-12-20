@@ -30,9 +30,12 @@ async function nodeFetch(url) {
  * @param {number} [opts.fitN]  #2146: the terrain's fit lattice density, 4 (full) or 2 (light)
  * @param {boolean} [opts.baked]  #2239: decode the committed terrain bake for this fitN instead of a live build
  * @param {boolean} [opts.roads]  #2239: also build the road surfaces and seat the decks (hochrhein-roadbuild.js)
+ * @param {function} [opts.heightsFor]  #2240 (A2): passed straight through to buildRoadSurfaces -- the pipeline
+ *   bake's own second pass (bake_roads.mjs), rebuilding ROAD_SURF from the just-quantised ribbon heights so marks/
+ *   discs are baked against what the browser will decode, not the live build's raw heights
  * @returns {Promise<object>} `{ HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF }`
  */
-export async function loadHochrheinNode({ fitN, baked = false, roads = false } = {}) {
+export async function loadHochrheinNode({ fitN, baked = false, roads = false, heightsFor = null } = {}) {
   const HDATA = await loadHochrheinData({
     search: '', href: 'http://localhost/', regions: REGIONS,
     idbGet: async () => null, parseMmh: (b) => decodeMmh2(new Uint8Array(b)), fetch: nodeFetch,
@@ -62,7 +65,7 @@ export async function loadHochrheinNode({ fitN, baked = false, roads = false } =
   let RB = null, ROAD_SURF = null;
   if (roads) {
     RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });
-    ROAD_SURF = RB.buildRoadSurfaces(L.roads, () => {});
+    ROAD_SURF = RB.buildRoadSurfaces(L.roads, () => {}, heightsFor);
     RB.seatDecks();
   }
   return { HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF };
