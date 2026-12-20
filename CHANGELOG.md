@@ -17,6 +17,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-20 15:21` Das Flugzeug lässt sich jetzt mit <kbd>W</kbd> oder <kbd>↑</kbd> bis etwa **70°** in den **Sturzflug** drücken, dabei wird es **schneller**.
+  - en: The plane can now be pushed into a **dive** of about **70°** nose-down with <kbd>W</kbd> or <kbd>↑</kbd>, and it picks up **speed**.
+
 - `2026-12-20 14:07` Zwei **Windsäcke** neben den Pistenenden sehen jetzt aus wie echte, zeigen auch **leichten Wind** deutlich, und eine **Windtafel** am Flugplatz nennt Stärke, Richtung und die Piste, von der man starten soll.
   - en: Two **windsocks** beside the runway ends now look like real ones and show **light wind** clearly, and a **wind board** at the airfield gives the strength, direction and the runway to take off from.
 
