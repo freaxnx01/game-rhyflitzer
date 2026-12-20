@@ -185,14 +185,18 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // #1272: within a ramped road's carriageway (RAMPED, from a lifted deck end) the ground is its embankment, whatever lies lower beside it,
   // unless a road cut's walls retain the point (the Zürcherstrasse beside the A3 stays in its trough)
   const RAMPED = new Map();   // road -> the ends (true: its start) that ramp up to a lifted deck
-  // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km)
-  function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const t = nearestOnPolyline(f.pts, x, z).t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
+  // on a ramped road's ramp (plus FIT.ramp for the fit to settle): a road is ramped only there, not along its whole length (the A3 runs on for km).
+  // #1774: a point beyond the road's own fit reach is not on its ramp, however near the road's end it is (the Rütistrasse 28.3 m from the A3 pair's bank road took the ramp's fit and dug 3.4 m)
+  function onRamp(f, x, z) { const ends = RAMPED.get(f.r); if (!ends) return false; const n = nearestOnPolyline(f.pts, x, z); if (n.d > f.outer) return false; const t = n.t; return ends.some((atStart) => (atStart ? t : f.len - t) <= DECK_LIFT.ramp + FIT.ramp); }
   function fitCutRoads(x, z, m) { if (!CUT_FIT_ROADS.size && !RAMPED.size) return 0; const all = [...gridQuery(FIT_GRID, x, z, 0.5)];
     // where a ramp reaches, every fitted road takes part (lowest wins): a road passing under the deck end keeps its ground, not the
     // embankment (the Blumenrainweg under the A3's west pair lay 1.5 m under it)
     const c = all.some(({ f }) => onRamp(f, x, z)) ? all : all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)); if (!c.length) return 0;
     const own = c.filter(({ f }) => onRamp(f, x, z) && nearestOnPolyline(f.pts, x, z).d <= f.hw + 1);   // the carriageway itself: with FIT_MARGIN (6 m) it took the Zürcherstrasse's edge
-    if (!own.length || inWalledArm(x, z)) return roadFitAt(c, x, z, m, FIT_MARGIN);
+    // #1774: inside a road cut's walled arm with no ramped carriageway there, the ground is the cut's, so a ramp's reach
+    // does not make every fitted road dig it (the Rütistrasse's own fit, 1.4-3.2 m under the cut floor at z 1073-1086)
+    const walled = inWalledArm(x, z), base = !own.length && walled ? all.filter(({ f }) => CUT_FIT_ROADS.has(f.r)) : c;
+    if (!own.length || walled) return base.length ? roadFitAt(base, x, z, m, FIT_MARGIN) : 0;
     return Math.min(roadFitAt(own, x, z, m, FIT_MARGIN), underLiftedDeck(x, z) - m, besideLowerRoads(all, x, z) - m); }
   // the embankment's cap from the other roads near it: each one's profile, flat to 1 m past its edge, then a 1:FIT.bank bank up --
   // the Blumenrainweg runs 8 m beside the A3's west pair, 6 m under it, and the ramp's 4 m fit cells sloped over it
