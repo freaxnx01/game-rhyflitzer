@@ -10811,8 +10811,9 @@ function failAttractScene(scene, err) {
   console.warn(`Attract tour: the ${scene.id} scene is skipped for this visit:`, err);
   ATTRACT.failed.add(scene.id);
 }
-// the shape a scene's entry needs: a camera (path or follow rule) and, but for the cable car, a vehicle path
-const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' ? true : !!entry.vehicle?.points?.length);
+// the shape a scene's entry needs: a camera (path or follow rule) and, but for the cable car and the vehicle-less kind
+// ('none', #2316: the camera path alone is the scene), a vehicle path
+const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' || scene.vehicle === 'none' ? true : !!entry.vehicle?.points?.length);
 
 // ---------- the tour's vehicles ----------
 // #2252: GLTF_CARS[id].scene.clone(true) shares materials with the cached scene, so a repaint has to land on the
@@ -10852,6 +10853,7 @@ function buildTourVenom() {
   return jet;
 }
 function buildTourVehicles(scene) {
+  if (scene.vehicle === 'none') return [];                                       // #2316: no vehicle, the camera path alone is the scene
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
   if (scene.vehicle === 'heli') return [{ node: heli, borrowed: true, rotor: true }];   // the parked helicopter is idle on the menu: borrowed, not copied
   if (scene.vehicle === 'planes') return [addTourVehicle(buildCub())];
