@@ -51,6 +51,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.
+  - en: In Sisseln you can no longer drive through the **info steles** at the village entrances or the pole of the **smiley speed display**: they are now **solid** like houses and fences.
 - `2026-12-20 21:32` Die **Bild-für-Bild-Aufnahme** (Videostudio) hält das Spiel zwischen zwei Bildern wieder an.
   - en: The **frame-by-frame capture** (video studio) holds the game between two frames again.
 - `2026-12-20 18:05` Im **Intro** bleibt das **letzte Ladebild** stehen, bis die **erste Szene** läuft, und blendet dann einmal in sie über — kein Schwarz und kein harter Schnitt mehr dazwischen.
