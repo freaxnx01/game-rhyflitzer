@@ -358,6 +358,7 @@ const en = {
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
   planeIn: 'Space opens the throttle, ↓ lifts her off from 65 km/h',
+  airfieldName: 'Schupfart airfield',   // #2267: the map label on the airfield grounds
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
   jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
@@ -1518,6 +1519,7 @@ const de = {
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
   planeIn: 'Leertaste gibt Gas, mit ↓ hebt sie ab 65 km/h ab',
+  airfieldName: 'Flugplatz Schupfart',   // #2267: das Karten-Label auf dem Flugplatzgelände
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
   jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',

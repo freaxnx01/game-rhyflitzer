@@ -16,6 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping, CAM_LAG, lagClamp } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping; #2340: CAM_LAG/lagClamp keep a steep dive in frame
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
+import { airfieldShape, AIRFIELD_PAD } from './airfieldmap.js';   // #2267: the Schupfart airfield strip, outline and label on the map
 import { parseWind, intoWindEnd, endPose, sockPose, sockSpine, sockPlacement, boardPlacement, windBoardLines, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind; #2330: the readable sock and the wind board
 import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -6558,6 +6559,7 @@ window.__mm.profiled = () => L ? L.roads.filter((r) => r.zp && !r.bridge).map((r
 window.__mm.mapPixel = (x, z) => { const cv = { z: 1, cx: MW / 2, cy: MH / 2, ow: MW, oh: MH }, g = MAPBASE.scratch.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, MW, MH); paintScene(g, cv); return Array.from(g.getImageData(Math.round(MX(x)), Math.round(MZ(z)), 1, 1).data).join(','); };   // #1063: painted on demand at 1x, the baked map canvas is gone
 window.__mm.motorwayLabels = () => MOTORWAY_LABELS.map(l => ({ ...l }));   // #226
 window.__mm.minimapNames = () => MAP_NAMES.map(l => ({ ...l }));
+window.__mm.airfield = () => AIRFIELD ? { strip: AIRFIELD.strip, outline: AIRFIELD.outline, label: tr('airfieldName') } : null;   // #2267: a browser check reads the painted shapes and the translated label
 window.__mm.cutDepth = (x, z) => cutDepth(x, z);
 window.__mm.roadSigns = () => ROAD_SIGNS.map(s => ({ ...s, shown: !(s.modern && ERA.on) && futureShown(s, FUTURE.on) }));   // #42, #1150: a modern sign is hidden in 1952; #582: a site sign is gone in the future state
 // #42: at (x, z) the grade profile (null outside every grade's corridor), the ground and the uncut mesh
@@ -10025,7 +10027,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); MAPBASE.ver++; }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too; #2267: the airfield label is translated, so the cached map base layer repaints
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -10072,6 +10074,7 @@ const readMapScale = () => { const r = mapC.getBoundingClientRect(); if (!r.widt
 new ResizeObserver(readMapScale).observe(mapC);
 addEventListener('resize', readMapScale);
 const MAP_NAMES = L ? minimapNames(REGION.villages, L.anchors.labels) : [];
+const AIRFIELD = L ? airfieldShape(RUNWAY, PLANE_STAND, AIRFIELD_PAD) : null;   // #2267: painted in the cached base layer (paintScene)
 const MOTORWAY_LABELS = L && REGION.motorwayRef ? motorwayLabelSpots(ROADS).map(s => ({ t: REGION.motorwayRef, x: s.x, z: s.z })) : [];   // #226
 // #1063: the terrain tint is the map's only raster -- 4 px cells, smoothed when drawn into the cache; repainted by toggleEra()
 function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && WV.roofedAt(x, z) ? WV.coarseHeightAt(x, z) : WV.heightAt(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
@@ -10092,9 +10095,20 @@ function paintScene(g, cv) { const cp = mapCp(cv), box = mapSeenBox(cv), seen = 
   g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past || o.future) && o.off)) continue; if (!seen(o, [[o.x - o.hw - o.hd, o.z - o.hd - o.hw], [o.x + o.hw + o.hd, o.z + o.hd + o.hw]])) continue; const [ox, oy] = cp(MX(o.x), MZ(o.z)); g.save(); g.translate(ox, oy); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS * cv.z, -o.hd * MS * cv.z, o.hw * 2 * MS * cv.z, o.hd * 2 * MS * cv.z); g.restore(); }
   for (const r of ROADS) { if (r.modern && ERA.on) continue; if (!seen(r, r.pts)) continue; g.strokeStyle = r.n === 'A3' || r.cls === 'motorway' ? '#b05050' : r.trail ? '#c9bda6' : '#8d96a3'; g.lineWidth = Math.max(2, r.w * MS * cv.z); g.beginPath(); r.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
   for (const b of BRIDGES) { if (!seen(b, [b.a, b.b])) continue; g.strokeStyle = b.kind === 'wood' ? '#c08a4a' : '#d0d6de'; g.lineWidth = Math.max(3, b.hw * 2 * MS * cv.z + 1); g.beginPath(); const A = cp(MX(b.a[0]), MZ(b.a[1])), B = cp(MX(b.b[0]), MZ(b.b[1])); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); }
+  if (AIRFIELD && seen(AIRFIELD, AIRFIELD.outline)) {   // #2267: the Schupfart airfield -- outline fill + edge, then the strip; the strip centre is stroked so it never gets thinner than 3 px (strip ⊆ outline, so one bbox check covers both)
+    const af = (pts) => pts.map(([x, z]) => cp(MX(x), MZ(z)));
+    const ol = af(AIRFIELD.outline);
+    g.beginPath(); ol.forEach((p, i) => { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath();
+    g.fillStyle = 'rgba(120,170,100,.35)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(220,235,200,.8)'; g.stroke();
+    const sp = af(AIRFIELD.strip);
+    g.beginPath(); sp.forEach((p, i) => { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath();
+    g.fillStyle = '#cfd8c0'; g.fill();
+    const A = cp(MX(RUNWAY.a[0]), MZ(RUNWAY.a[1])), B = cp(MX(RUNWAY.b[0]), MZ(RUNWAY.b[1]));
+    g.lineWidth = Math.max(3, RUNWAY.width * MS * cv.z); g.strokeStyle = '#cfd8c0'; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke();
+  }
   g.strokeStyle = '#6a6458'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); for (const pts of (L ? [...L.rail, ...L.railBridges.map(br => br.pts)] : [RAIL_PTS])) pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(245,239,224,.9)'; g.font = '700 15px "Barlow Condensed", sans-serif';
-  if (L) { for (const lb of MAP_NAMES) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.fillText(lb.t, px, py); } g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.strokeText(lb.t, px, py); g.fillText(lb.t, px, py); } }
+  if (L) { for (const lb of MAP_NAMES) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.fillText(lb.t, px, py); } if (AIRFIELD) { const [px, py] = cp(MX(AIRFIELD.label[0]), MZ(AIRFIELD.label[1])); g.fillText(tr('airfieldName'), px, py); } g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.strokeText(lb.t, px, py); g.fillText(lb.t, px, py); } }
   else for (const [t, lx, ly] of [['BAD SÄCKINGEN', 300, 395], ['STEIN', 600, 770], ['SISSELN', 1640, 350], ['SISSLERFELD', 1000, 520], ['RHEIN', 1450, 240], ['RHEIN', 200, 740], ['HOLZBRÜCKE', 520, 440], ['A3', 1500, 830]]) { const [x, z] = W(lx, ly), [px, py] = cp(MX(x), MZ(z)); g.fillText(t, px, py); } }
 // #48: the Gemeinde boundaries as a dashed vector overlay, painted into the cache only while G is on
 function paintBounds(g, cv) { if (!L) return; const cp = mapCp(cv), box = mapSeenBox(cv); g.strokeStyle = '#ff3fb4'; g.lineWidth = 2; g.lineCap = 'round'; g.setLineDash([6, 4]); for (const b of L.boundaries) { if (!bboxOverlap(featureBBox(b, b.pts), box)) continue; g.beginPath(); b.pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } g.setLineDash([]); }
