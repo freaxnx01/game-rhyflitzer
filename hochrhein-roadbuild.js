@@ -107,6 +107,16 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   // #530: a junction disc that touches no old road goes with the new roads
   const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
   const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
+  // #2200: a railway line's ribbon (game.js's bridges stage): 2.5 m half width, 0.03 m over the higher of the terrain and
+  // the road surface, lifted (#290) -- ribbonData(pts, 2.5, 0.03, 4, true, hFn) split so its edge heights can be baked
+  const RAIL = { hw: 2.5, y: 0.03, tileLen: 4 };
+  const railFrame = (pts) => ribbonFrame(pts, RAIL.hw, true, null);
+  function railHeights(frame) { return ribbonHeights(frame, (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1])) + RAIL.y, true); }
+  // baked: a { n, hl, hr } record (roadbake.js) or null; one whose n is not this frame's sample count (OSM drift) builds live
+  function railData(pts, baked = null) {
+    const frame = railFrame(pts), rec = baked && baked.n === frame.left.length ? baked : null, { hl, hr } = rec ?? railHeights(frame);
+    return { data: ribbonFinish(frame, hl, hr, RAIL.hw, RAIL.tileLen), live: !rec };
+  }
 
   // #2302 + #2314: emit(r, d) draws the ribbon (game.js) before the surface is registered, as ribbon() did
   // #2240 (A2, Task 1): heightsFor(r, roadIndex, frame) -> { hl, hr } | null -- the baked edge heights for this
@@ -139,5 +149,5 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   function endDiscs(ROADS) { const out = []; if (L) for (const r of ROADS) if (!r.bridge) { const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) out.push({ x: p[0], z: p[1], r: drawnHw(r, t) + 0.3, modern: !!r.modern }); } return out; }
   function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
 
-  return { ribbonData, markData, discY, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
+  return { ribbonData, markData, discY, railFrame, railHeights, railData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
 }

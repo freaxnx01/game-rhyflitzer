@@ -35,6 +35,7 @@ import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';  
 import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
 import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
+import { ringArrays, ringIndexArray } from './ringdisc.js';   // #2200: a disc's ring straight into typed arrays
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -773,7 +774,10 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function push(role, geo) { partList(role).push(geo.index ? geo.clone() : geo); }
+// #2200: push for a geometry built for this push alone (a disc's ring): nothing else holds it, so no defensive clone
+function pushFresh(role, geo) { partList(role).push(geo); }
+function partList(role) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); return (target[role] ||= []); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
@@ -929,7 +933,16 @@ function cellGeo(tris, colAt, flip = false) {
 }
 // #2240: a RingGeometry(0, r, seg, 3) oriented and placed flat at (x, z), heights not set yet -- the live and baked
 // disc paths share it, then each sets p's y its own way before finishDisc
-function ringGeo(x, z, r, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; }
+// #2200: built from ringdisc.js's typed arrays (the same float32 values, checked against three.js), not a RingGeometry
+// rotated and moved; the normal is the one RingGeometry's (0, 0, 1) ends as after rotateX + translate, read off a template
+const RING_NORMAL = (() => { const g = new THREE.RingGeometry(0, 1, 3, 1); g.rotateX(-Math.PI / 2); g.translate(1, 0, 1); return g.attributes.normal.array.slice(0, 3); })();
+function ringGeo(x, z, r, seg = 14) {
+  const { pos, uv, count } = ringArrays(x, z, r, seg), nrm = new Float32Array(count * 3), g = new THREE.BufferGeometry();
+  for (let k = 0; k < count; k++) nrm.set(RING_NORMAL, k * 3);
+  g.setIndex(new THREE.BufferAttribute(ringIndexArray(seg), 1));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
 // #2240: discTris(g): one flat [x, y, z] x 3 per triangle, every corner expanded -- kept only for the bake-vs-live
 // debug sample (game.js ~2498), which wants a self-contained snapshot cheap to diff, not for DISC_GRID storage.
 function discTris(g) { const p = g.attributes.position; return Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); }
@@ -940,7 +953,7 @@ const RING_INDEX_CACHE = new Map();
 function ringIndex(g) { const n = g.attributes.position.count; let idx = RING_INDEX_CACHE.get(n); if (!idx) RING_INDEX_CACHE.set(n, idx = Uint16Array.from(g.index.array)); return idx; }
 // #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
 // #2275: stored compactly -- 60 vertex positions (verts, Float64: the heights must stay bit-identical to the live build) plus the shared index, not 756 expanded doubles
-function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); pushFresh(role, g); }
 function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } finishDisc(g, x, z, r, role, c); }
 
 // ---------- placement bookkeeping ----------
@@ -2606,6 +2619,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // fields the test hook reports, so nothing here still reaches the decoded marks/discs (with their y/left/right/
   // hl/hr/cum/dist) once this stage is done with them
   const roadDiscCount = roadDiscs.length, ROAD_BAKE_SOURCE = ROAD_BAKED ? 'baked' : 'live', ROAD_BAKED_KEY = ROAD_BAKED ? ROAD_BAKED.header.key : null;
+  let RAIL_BAKED = ROAD_BAKED ? ROAD_BAKED.rails : null;   // #2200: the rail heights, read in the bridges stage below
   ROAD_BAKED = null;
   window.__mm.roadBake = () => ({ source: ROAD_BAKE_SOURCE, reason: ROAD_BAKE_REASON, key: ROAD_BAKED_KEY,
     ribbons: { n: ribbonCount, live: ribbonLive }, marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
@@ -2894,7 +2908,11 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   }
   // railway Basel–Koblenz line (stand-in) and the two stations
   // level crossings: the track lies on the road surface where it crosses one, else on the terrain
-  for (const pts of (L ? L.rail : [RAIL_PTS])) { const g = ribbonGeo(pts, 2.5, 0.03, 4, true, (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1]))); colorize(g, col('#ffffff')); push('rail', g); }
+  // #2200: RB.railData is ribbonGeo(pts, 2.5, 0.03, 4, true, max(terrain, road surface)) -- with the baked edge heights where the bake has this line
+  let railLive = 0;
+  (L ? L.rail : [RAIL_PTS]).forEach((pts, i) => { const { data, live } = RB.railData(pts, RAIL_BAKED?.[i] ?? null); if (live && RAIL_BAKED) railLive++; const g = geoOf(data); colorize(g, col('#ffffff')); push('rail', g); });
+  window.__mm.railBake = () => ({ baked: !!RAIL_BAKED, n: L ? L.rail.length : 1, live: railLive });
+  RAIL_BAKED = null;
   // #1728: a wooden ramp on a support frame: plank deck (both windings, seen from below), side boards, lip board, posts
   // and cross beams under the deck -- role 'wood', the Holzbrücke's timber. A grid, not four corners: the ground is not planar (#98)
   function rampMesh() { const { x0, x1, z0, z1, h } = RAMP, NX = 12, timber = col('#c8a880'), dark = col('#b08a60');

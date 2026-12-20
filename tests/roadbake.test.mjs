@@ -96,6 +96,18 @@ test('encodeRoadBake/decodeRoadBake (#2240 A2, Task 2): round-trips the ribbons 
   }
 });
 
+test('encodeRoadBake/decodeRoadBake (#2200): round-trips the rails section exactly, between ribbons and marks', () => {
+  const rails = [{ n: 2, hl: Float32Array.of(301.25, 301.5), hr: Float32Array.of(301.3, 301.55) }];
+  const got = decodeRoadBake(encodeRoadBake({ terrainKey: 'k', profile: 'light', keys: KEYS, marks: marks(), discs: discs(), ribbons: ribbons(), rails }));
+  assert.equal(got.header.rails.count, 1);
+  assert.equal(got.rails[0].n, 2);
+  assert.deepEqual(Array.from(got.rails[0].hl), Array.from(rails[0].hl));
+  assert.deepEqual(Array.from(got.rails[0].hr), Array.from(rails[0].hr));
+  assert.equal(got.ribbons.length, 2);
+  assert.equal(got.marks.length, 2);
+  assert.equal(got.discs.length, 2);
+});
+
 test('encodeRoadBake: ribbons defaults to empty when omitted (marks/discs-only callers unaffected)', () => {
   const encoded = encodeRoadBake({ terrainKey: 'k', profile: 'light', keys: KEYS, marks: marks(), discs: discs() });
   const { header, ribbons } = decodeRoadBake(encoded);
