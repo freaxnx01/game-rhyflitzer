@@ -15,13 +15,13 @@ const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg}
 
 test('PLANE: the agreed flight constants (#1430 spec)', () => {
   assert.deepEqual(PLANE, { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4, brake: 5, vRotate: 18, vLiftAuto: 23,
-    vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, trim: 0.03, levelRate: 0.4,
+    vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
     reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
     vLoop: 38, loopRate: 1.0, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
     aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
-    rudderYaw: 0.35 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate
+    rudderYaw: 0.35 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate; #2340: pitchDownMax, the 70° dive floor
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -51,6 +51,43 @@ test('stepPlane: the loop is committed -- letting go mid-loop does not stop it',
 test('stepPlane: below vLoop the pull stays clamped at pitchMax, as before', () => {
   const s = run(air({ v: 30, throttle: 0.6 }), PULL, 3);
   assert.ok(s.pitch <= PLANE.pitchMax + 1e-12, `clamped: ${s.pitch}`);
+});
+
+const PUSH = { ...IDLE, pitch: -1 };   // #1955: ↑ / W held = pitch -1 = nose down
+
+// #2340: a held push dives the nose down to pitchDownMax (about 70°), not just the old pitchMax (20°)
+test('stepPlane: a held push dives the nose down to pitchDownMax, never past it', () => {
+  const s = run(air({ v: 30, throttle: 0.5 }), PUSH, 3);
+  close(s.pitch, -PLANE.pitchDownMax, 1e-9, 'dived to the floor');
+});
+
+// the pull-up side is unchanged -- still clamped at pitchMax below vLoop
+test('stepPlane: a held pull below vLoop still clamps at pitchMax, not pitchDownMax', () => {
+  const s = run(air({ v: 30, throttle: 0.6 }), PULL, 3);
+  close(s.pitch, PLANE.pitchMax, 1e-9, 'clamped at pitchMax');
+});
+
+// #2340: letting go of a dive springs the nose back up towards trim, as a released pull-up already does
+test('stepPlane: released, a dive springs back towards trim', () => {
+  let s = run(air({ v: 30, throttle: 0.5 }), PUSH, 2);
+  s = run(s, IDLE, 1);
+  assert.ok(s.pitch > -PLANE.pitchDownMax + 0.3, `sprung back towards trim: ${s.pitch}`);
+});
+
+// #2340: the dive builds speed and sink rate, as gravPath already does for a shallower dive
+test('stepPlane: a held push builds speed in the dive, past level flight', () => {
+  const dived = run(air({ v: 30, throttle: 0.5 }), PUSH, 4);
+  const level = run(air({ v: 30, throttle: 0.5 }), IDLE, 4);
+  assert.ok(dived.v > level.v, `faster in the dive: ${dived.v} vs level ${level.v}`);
+  assert.ok(dived.vy < -20, `sinking fast: ${dived.vy}`);
+});
+
+// #2340: JET inherits the same 70° floor via ...PLANE
+test('stepPlane: the JET dives to its own pitchDownMax too (inherited from PLANE)', () => {
+  assert.equal(JET.pitchDownMax, PLANE.pitchDownMax);
+  let s = air({ v: 50, throttle: 0.5 });
+  for (let i = 0; i < 3 * 60; i++) s = stepPlane(s, PUSH, DT, 0, JET);
+  close(s.pitch, -JET.pitchDownMax, 1e-9, 'the jet dived to the floor too');
 });
 
 test('stepPlane: in a loop the plane moves back over the top and ignores the bank', () => {
