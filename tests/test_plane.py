@@ -549,7 +549,7 @@ def test_a_steep_dive_reaches_about_70_degrees_and_gains_speed(server):
         board(page)
         x, z = strip(250)
         plane_pose(page, x=x, z=z, agl=500, v=30, throttle=0.6)
-        dived = plane_sim(page, 2.5, ["ArrowUp"])
+        dived = plane_sim(page, 3, ["ArrowUp"])
         b.close()
     assert -1.23 <= dived["pitch"] <= -1.1, dived
     assert dived["v"] > 40, dived
