@@ -10,9 +10,13 @@ import { gzipSync } from 'node:zlib';
 import { loadHochrheinNode, ringXZ } from './hochrhein-node.mjs';
 import { bakeKey } from '../terrainbake.js';
 import { encodeRoadBake, decodeRoadBake } from '../roadbake.js';
-import { ribbonFrame, ribbonHeights } from '../hochrhein-roadbuild.js';
+import { ribbonFrame, ribbonHeights, makeRoadBuild } from '../hochrhein-roadbuild.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+// same as pipeline/hochrhein-node.mjs -- pure helper, not worth importing for two lines
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 const RERUN = 're-run node pipeline/bake_roads.mjs';
 
 export function fileFor(profile) { return ROOT + `data/bake_hochrhein_${profile}_roads.bin`; }
@@ -68,18 +72,29 @@ function captureRibbons(L, RB, terrainH) {
   return ribbons;
 }
 
+// #2240 (A2): same per-road fallback convention as game.js's own ribbonHeightsFor -- a road whose captured record's
+// sample count no longer matches the live frame it's paired with (OSM drift between this bake and the next, or
+// here, between pass 1's capture and pass 2's rebuild) is heightsFor's own job to catch, returning null for that
+// one road so buildRoadSurfaces computes it live instead of mis-sizing the strip against the wrong-length record.
+export function ribbonHeightsFor(ribbons) {
+  return (r, roadIndex, frame) => { const rec = ribbons[roadIndex]; return rec && rec.n === frame.left.length ? rec : null; };
+}
+
 export async function bakeRoads(profile) {
   const fitN = profile === 'full' ? 4 : 2;
   const t0 = performance.now();
 
-  // pass 1: live build, only to capture each road's pre-extension edge heights for the bake (ribbons below)
-  const live = await loadHochrheinNode({ fitN, baked: true, roads: true });
-  const ribbons = captureRibbons(live.HDATA.layout, live.RB, live.HW.terrain.terrainH);
+  // pass 1: the terrain stage only (not `roads: true` -- that would run buildRoadSurfaces/seatDecks just to throw
+  // the result away), plus an RB built the same way loadHochrheinNode would, to capture each road's pre-extension
+  // edge heights for the bake (ribbons below) without also building the geometry buildRoadSurfaces would
+  const live = await loadHochrheinNode({ fitN, baked: true });
+  const liveRB = makeRoadBuild({ HW: live.HW, PREP: live.PREP, L: live.HDATA.layout, NO_PROFILE: !live.HDATA.real, segDist });
+  const ribbons = captureRibbons(live.HDATA.layout, liveRB, live.HW.terrain.terrainH);
 
   // pass 2 (#2240 A2): rebuild with the just-quantised (float32) heights, so the baked markings/discs match what
   // the browser will decode -- not the raw float64 live heights. A road whose live frame sample count no longer
   // matches its ribbon record (OSM drift between this bake and the next) builds live for that one road.
-  const heightsFor = (r, roadIndex, frame) => { const rec = ribbons[roadIndex]; return rec && rec.n === frame.left.length ? rec : null; };
+  const heightsFor = ribbonHeightsFor(ribbons);
   const { HDATA, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true, heightsFor });
   const L = HDATA.layout;
   const terrainKey = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });   // loadHochrheinNode already threw above on a mismatch against the committed terrain bake

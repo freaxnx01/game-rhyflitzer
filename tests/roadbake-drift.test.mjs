@@ -4,13 +4,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bakeRoads, fileFor } from '../pipeline/bake_roads.mjs';
+import { bakeRoads, fileFor, ribbonHeightsFor } from '../pipeline/bake_roads.mjs';
 import { decodeRoadBake } from '../roadbake.js';
 import { loadHochrheinNode } from '../pipeline/hochrhein-node.mjs';
 import { ribbonFrame, ribbonHeights } from '../hochrhein-roadbuild.js';
 
 const STALE = 'road bake is stale: run node pipeline/bake_roads.mjs';
 const within = (a, b, eps = 0.01) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps);
+
+// #2327 (A2): the OSM-drift guard both game.js's ribbonHeightsFor and this heightsFor rely on -- a road's captured
+// record is used only when its sample count still matches the live frame it's being paired with; any mismatch (or
+// a missing record) falls back to live (null) for that one road. No other test here forces this branch: every
+// ribbon captured in bakeRoads matches its own pass-2 frame by construction (same run, same inputs).
+test('bake_roads ribbonHeightsFor (#2327 A2): falls back to null on a sample-count mismatch or a missing record', () => {
+  const heightsFor = ribbonHeightsFor([{ n: 3, hl: [1, 2, 3], hr: [4, 5, 6] }]);
+  assert.deepEqual(heightsFor({}, 0, { left: [0, 0, 0] }), { n: 3, hl: [1, 2, 3], hr: [4, 5, 6] }, 'matching n uses the record');
+  assert.equal(heightsFor({}, 0, { left: [0, 0] }), null, 'fewer live samples than the record falls back to null');
+  assert.equal(heightsFor({}, 0, { left: [0, 0, 0, 0] }), null, 'more live samples than the record falls back to null');
+  assert.equal(heightsFor({}, 1, { left: [0, 0, 0] }), null, 'a road index past the end of the ribbons array falls back to null');
+});
 
 // #2240 (A2, Task 2): the ribbons section stores each road's pre-extension edge heights (hochrhein-roadbuild.js's
 // ribbonHeights) as float32 -- exactly Math.fround of the live build, no cm quantisation like marks/discs. This is
