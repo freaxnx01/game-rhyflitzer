@@ -8,10 +8,12 @@ READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worlds
 TOURING = "() => window.__mm.attract().on && window.__mm.attract().scene"
 
 
-def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False):
+def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False, init_script=None):
     """The game on the hand-traced layout (the world file and the terrain are 404ed, as the other page tests do),
     so a run costs seconds instead of the full OSM build. full_world=True loads the real Hochrhein world: the 1952
-    and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it."""
+    and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it. init_script is
+    injected with page.add_init_script before navigation, so it runs before the page's own scripts and can record
+    transient state the test-layout build leaves too fast for a Playwright poll (#2346)."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US",
                         reduced_motion=motion)
@@ -19,6 +21,8 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=Fals
     errors, logs = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: logs.append(m.text))
+    if init_script is not None:
+        page.add_init_script(init_script)
     if not full_world:
         page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
@@ -41,16 +45,49 @@ def go(page, scene_id):
 
 # ---------- the stills while the world is built ----------
 
+# #2346: records the first #attractstills.on img.shown frame in the page with a MutationObserver, because the
+# test-layout build ends in under ~2 s on the Windows GPU runners, before Playwright's wait_for_selector poll can
+# land inside that window. The observer runs on the page's own main thread, between the build's synchronous
+# stages, so it captures the transient state no matter how short it is.
+STILLS_PROBE = """(() => {
+  window.__stillsSeen = { first: null };
+  const observe = () => {
+    if (window.__stillsSeen.first) return;
+    const box = document.querySelector('#attractstills');
+    if (!box || !box.classList.contains('on')) return;
+    const img = box.querySelector('img.shown');
+    if (!img) return;
+    const overlay = document.querySelector('#overlay');
+    const r = img.getBoundingClientRect();
+    window.__stillsSeen.first = {
+      t: performance.now(),
+      loading: overlay ? overlay.classList.contains('loading') : null,
+      src: img.getAttribute('src'),
+      w: r.width,
+      h: r.height,
+    };
+  };
+  new MutationObserver(observe).observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
+  });
+  observe();
+})()"""
+
+
 def test_stills_show_while_hochrhein_loads(server):
     with sync_playwright() as p:
-        b, page, errors, _ = boot(p, server)
-        page.wait_for_selector("#attractstills.on img.shown", state="attached", timeout=120000)
-        shown = page.evaluate("""() => { const i = document.querySelector('#attractstills img.shown');
-          const r = i.getBoundingClientRect();
-          return { loading: document.querySelector('#overlay').classList.contains('loading'), src: i.getAttribute('src'), w: r.width, h: r.height }; }""")
+        b, page, errors, logs = boot(p, server, init_script=STILLS_PROBE)
         loaded(page)
+        shown = page.evaluate("() => window.__stillsSeen && window.__stillsSeen.first")
+        if not shown:
+            diag = page.evaluate("() => ({ gfx: window.__mm.gfx(), dm: navigator.deviceMemory ?? null })")
+            stills_logs = [t for t in logs if "stills" in t.lower() or "GFX" in t]
+            diag = {**diag, "logs": stills_logs}
+        else:
+            diag = None
         page.wait_for_function("() => !document.querySelector('#attractstills').classList.contains('on')", timeout=20000)
         b.close()
+    assert shown, f"the stills never showed during the load: {diag}"
     assert shown["loading"], "the stills run while the overlay is still in its loading state"
     assert shown["src"].startswith("assets/attract/") and shown["src"].endswith(".webp")
     assert shown["w"] > 600 and shown["h"] > 300, f"the still fills the screen: {shown}"
