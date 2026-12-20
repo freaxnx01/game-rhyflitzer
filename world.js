@@ -208,32 +208,34 @@ function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, sin: Math.abs(den) / (Math.hypot(rx, rz) * Math.hypot(sx, sz)) } : null;
 }
 
-// #2200: the road segments come from a grid (CROSS_CELL m) over the bridge's box, CROSS_PAD m wide, in road and segment order,
-// and the arc lengths are summed as before (polylineCum), so the crossings come out bit-identical to the full scan
-const CROSS_PAD = 1, CROSS_CELL = 64, CROSS_SEG = 1 << 20;   // a candidate is road * CROSS_SEG + segment
+// #2200: the road segments are walked once against a grid (CROSS_CELL m) of the bridges' boxes, CROSS_PAD m wide; each bridge
+// collects its hits in road, segment and bridge-segment order, and the arc lengths are summed as before (polylineCum), so the
+// crossings come out bit-identical to the full scan
+const CROSS_PAD = 1, CROSS_CELL = 64, crossKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 export function railRoadCrossings(roads, railBridges) {
-  const out = [], grid = new Map(), cums = roads.map((r) => (r.bridge ? null : polylineCum(r.pts))), cell = (v) => Math.floor(v / CROSS_CELL);
-  roads.forEach((road, k) => { if (road.bridge) return; const p = road.pts;
-    for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1];
-      for (let gi = cell(Math.min(ax, bx)); gi <= cell(Math.max(ax, bx)); gi++) for (let gj = cell(Math.min(az, bz)); gj <= cell(Math.max(az, bz)); gj++) {
-        const key = gi + ',' + gj; let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(k * CROSS_SEG + i); } } });
-  railBridges.forEach((rb, bridge) => {
-    const box = polylineBox(rb.pts, CROSS_PAD), cumB = polylineCum(rb.pts), seen = new Set();
-    for (let gi = cell(box[0]); gi <= cell(box[2]); gi++) for (let gj = cell(box[1]); gj <= cell(box[3]); gj++) { const a = grid.get(gi + ',' + gj); if (a) for (const c of a) seen.add(c); }
-    const cands = [...seen].sort((p, q) => p - q);
-    for (const c of cands) {
-      const k = Math.floor(c / CROSS_SEG), i = c - k * CROSS_SEG, road = roads[k];
-      if ((road.layer ?? 0) >= rb.layer) continue;
-      const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1];
-      if (Math.max(ax, bx) < box[0] || Math.min(ax, bx) > box[2] || Math.max(az, bz) < box[1] || Math.min(az, bz) > box[3]) continue;
-      const la = Math.hypot(bx - ax, bz - az), ta = cums[k][i];
-      for (let j = 0; j < rb.pts.length - 1; j++) {
-        const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
-        if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: cumB[j] + Math.hypot(dx - cx, dz - cz) * h.v, sin: h.sin });
-      }
+  const grid = new Map(), cell = (v) => Math.floor(v / CROSS_CELL), hits = railBridges.map(() => []);
+  const boxes = railBridges.map((rb) => polylineBox(rb.pts, CROSS_PAD)), cumB = railBridges.map((rb) => polylineCum(rb.pts));
+  boxes.forEach((box, n) => { for (let i = cell(box[0]); i <= cell(box[2]); i++) for (let j = cell(box[1]); j <= cell(box[3]); j++) { const key = crossKey(i, j); let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(n); } });
+  const seen = new Set();
+  for (const road of roads) {
+    if (road.bridge) continue;
+    const p = road.pts, layer = road.layer ?? 0;
+    let ta = 0;
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1], la = Math.hypot(bx - ax, bz - az), x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+      seen.clear();
+      for (let gi = cell(x0); gi <= cell(x1); gi++) for (let gj = cell(z0); gj <= cell(z1); gj++) { const a = grid.get(crossKey(gi, gj)); if (!a) continue;
+        for (const n of a) { if (seen.has(n)) continue; seen.add(n);
+          const rb = railBridges[n], box = boxes[n];
+          if (layer >= rb.layer || x1 < box[0] || x0 > box[2] || z1 < box[1] || z0 > box[3]) continue;
+          for (let j = 0; j < rb.pts.length - 1; j++) {
+            const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
+            if (h) hits[n].push({ road, bridge: n, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: cumB[n][j] + Math.hypot(dx - cx, dz - cz) * h.v, sin: h.sin });
+          } } }
+      ta += la;
     }
-  });
-  return out;
+  }
+  return hits.flat();
 }
 
 // #1044: ground roads under a road bridge; a deck end within DECK_END_GAP of the road is a join, not a crossing, and motorways stay up
@@ -246,9 +248,23 @@ export function roadBridgeCrossings(roads, decks) {
 
 // #1044: ground roads that end on a road deck's end keep their ground (the cut under the deck must not eat the bank road); pts run
 // away from the deck, cut to `reach` m
+// #2200: the roads with an end in the 1 m cells around p, as indices into roads in order -- a 1 m grid of the road ends per roads
+// array, rebuilt only if the array's length changes; every road with an end within 0.5 m of p is among them
+const END_INDEX = new WeakMap();
+function roadEndCandidates(roads, ps) {
+  let c = END_INDEX.get(roads);
+  if (!c || c.len !== roads.length) {
+    const m = new Map();
+    roads.forEach((r, k) => { for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) { const key = Math.floor(q[0]) + ',' + Math.floor(q[1]); let a = m.get(key); if (!a) m.set(key, a = []); if (a[a.length - 1] !== k) a.push(k); } });
+    END_INDEX.set(roads, c = { m, len: roads.length });
+  }
+  const ks = new Set();
+  for (const p of ps) { const cx = Math.floor(p[0]), cz = Math.floor(p[1]); for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) { const a = c.m.get(i + ',' + j); if (a) for (const k of a) ks.add(k); } }
+  return [...ks].sort((a, b) => a - b).map((k) => roads[k]);
+}
 export function deckGuards(deckPts, roads, reach = 30) {
   const ends = [deckPts[0], deckPts[deckPts.length - 1]], near = (p) => ends.some((e) => Math.hypot(p[0] - e[0], p[1] - e[1]) <= 0.5), out = [];
-  for (const road of roads) {
+  for (const road of roadEndCandidates(roads, ends)) {
     if (road.bridge) continue;
     const first = near(road.pts[0]), last = near(road.pts[road.pts.length - 1]);
     if (!first && !last) continue;
@@ -400,13 +416,30 @@ export function roadwayGround(ground, pts, t, hw) {
 // ribbon would make at the reach end becomes the ramp's own grade and no face is left at the end. Only a side that stopped on the ground gets one; it ends before a
 // junction or a piece end (those are nodes of the network only inside the reach, so nothing is cut there), at most TLM_TAIL_MAX m.
 export const TLM_TAIL_MAX = 40;
+// #2200: the junctions in the JUNCTION_CELL cells a box covers, in array order (a 32 m grid per junctions array, rebuilt only
+// if its length changes); the caller still tests each against the box
+const JUNCTION_CELL = 32, JUNCTION_INDEX = new WeakMap();
+function junctionsIn(junctions, box) {
+  if (junctions.length < 64) return junctions;
+  let c = JUNCTION_INDEX.get(junctions);
+  if (!c || c.len !== junctions.length) {
+    const m = new Map();
+    junctions.forEach((q, k) => { const key = Math.floor(q[0] / JUNCTION_CELL) + ',' + Math.floor(q[1] / JUNCTION_CELL); let a = m.get(key); if (!a) m.set(key, a = []); a.push(k); });
+    JUNCTION_INDEX.set(junctions, c = { m, len: junctions.length });
+  }
+  const i0 = Math.floor(box[0] / JUNCTION_CELL), i1 = Math.floor(box[2] / JUNCTION_CELL), j0 = Math.floor(box[1] / JUNCTION_CELL), j1 = Math.floor(box[3] / JUNCTION_CELL);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) > c.m.size) return junctions;   // a box wider than the grid holds: the plain scan is cheaper
+  const ks = [];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = c.m.get(i + ',' + j); if (a) for (const k of a) ks.push(k); }
+  return ks.sort((a, b) => a - b).map((k) => junctions[k]);
+}
 export function armTail(a, roadway, len, junctions, u = UNDERPASS) {
   return [-1, 1].map((dir, k) => {
     if (a.stop?.[k] !== 'ground') return 0;
     const room = Math.max(0, dir < 0 ? a.t : len - a.t), r = a.reach[k];
     let limit = Math.min(TLM_TAIL_MAX, room - r);
     const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
-    for (const [jx, jz] of junctions) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
+    for (const [jx, jz] of junctionsIn(junctions, box)) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
     let t = 0;
     while (t < limit && cutFloor(a, r + t, u) < roadway(dir * (r + t)) - 1e-9) t++;
     return Math.max(0, Math.min(t, limit));
@@ -421,7 +454,7 @@ export function armNodes(a, junctions, len) {
   };
   add(...a.pts[0], -a.t, true); add(...a.pts[a.pts.length - 1], len - a.t, true);
   const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
-  for (const [jx, jz] of junctions) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
+  for (const [jx, jz] of junctionsIn(junctions, box)) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
   return out;
 }
 const sameStreet = (a, b) => a.id === b.id || (!!a.n && a.n === b.n);
@@ -758,10 +791,24 @@ function partnerFoot(a, s, b, x, z, cumA = null, cumB = null) {   // cumA/cumB (
   const n = nearestOnPolyline(b.pts, x, z), da = axisDir(a.pts, s, cumA), db = axisDir(b.pts, n.t, cumB);
   return da[0] * db[0] + da[1] * db[1] <= -DUAL.cos ? n : null;
 }
+// #2200: per item, the items whose box lies within `pad` of its own, in array order -- a DUAL_CELL grid over the boxes; a
+// non-finite pad (a road without a width) gives every item, as the plain scan did
+const DUAL_CELL = 128;
+function boxNeighbours(items, pad) {
+  if (!Number.isFinite(pad)) return () => items;
+  const m = new Map(), cell = (v) => Math.floor(v / DUAL_CELL);
+  items.forEach((it, k) => { for (let i = cell(it.box[0]); i <= cell(it.box[2]); i++) for (let j = cell(it.box[1]); j <= cell(it.box[3]); j++) { const key = i + ',' + j; let a = m.get(key); if (!a) m.set(key, a = []); a.push(k); } });
+  return (it) => {
+    const ks = new Set();
+    for (let i = cell(it.box[0] - pad - 1); i <= cell(it.box[2] + pad + 1); i++) for (let j = cell(it.box[1] - pad - 1); j <= cell(it.box[3] + pad + 1); j++) { const a = m.get(i + ',' + j); if (a) for (const k of a) ks.add(k); }
+    return [...ks].sort((a, b) => a - b).map((k) => items[k]);
+  };
+}
 export function dualPartners(roads) {
   const cand = roads.filter(dualable).map((r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return { r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], len: polylineLength(r.pts), cum: polylineCum(r.pts) }; });
   const out = new Map(), add = (a, b) => { if (!out.has(a)) out.set(a, []); if (!out.get(a).includes(b)) out.get(a).push(b); };
-  for (const A of cand) for (const B of cand) {
+  const near = boxNeighbours(cand, Math.max(0, ...cand.map((c) => c.r.w)) + DUAL.fade);   // #2200
+  for (const A of cand) for (const B of near(A)) {
     if (A === B) continue;
     const reach = (A.r.w + B.r.w) / 2 + DUAL.fade;
     if (A.box[0] > B.box[2] + reach || B.box[0] > A.box[2] + reach || A.box[1] > B.box[3] + reach || B.box[1] > A.box[3] + reach) continue;
@@ -1295,9 +1342,15 @@ export function forestIndex(forests, step = 8) {
   for (const f of forests) {                       // even-odd scanline fill of ring + holes at the grid nodes, OR-ed into the mask
     const rings = [f.ring, ...(f.holes || [])];
     let j0 = Infinity, j1 = -Infinity; for (const [, z] of f.ring) { j0 = Math.min(j0, z); j1 = Math.max(j1, z); }
-    for (let j = Math.max(0, Math.ceil((j0 - z0) / step)); j <= Math.min(h - 1, Math.floor((j1 - z0) / step)); j++) {
-      const z = z0 + j * step, xs = [];
-      for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [xi, zi] = r[i], [xk, zk] = r[k]; if ((zi > z) !== (zk > z)) xs.push(xi + (z - zi) * (xk - xi) / (zk - zi)); }
+    // #2200: each edge adds its crossing to the rows it spans (a row tests its own z exactly, one row of slack either side), not
+    // every row every edge; a row's crossings are sorted, so the order they arrive in changes nothing
+    const ja = Math.max(0, Math.ceil((j0 - z0) / step)), jb = Math.min(h - 1, Math.floor((j1 - z0) / step)), rows = [];
+    for (let j = ja; j <= jb; j++) rows.push([]);
+    for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [xi, zi] = r[i], [xk, zk] = r[k];
+      const ea = Math.max(ja, Math.floor((Math.min(zi, zk) - z0) / step) - 1), eb = Math.min(jb, Math.ceil((Math.max(zi, zk) - z0) / step) + 1);
+      for (let j = ea; j <= eb; j++) { const z = z0 + j * step; if ((zi > z) !== (zk > z)) rows[j - ja].push(xi + (z - zi) * (xk - xi) / (zk - zi)); } }
+    for (let j = ja; j <= jb; j++) {
+      const xs = rows[j - ja];
       xs.sort((a, b) => a - b);
       for (let n = 0; n + 1 < xs.length; n += 2) { const ia = Math.max(0, Math.ceil((xs[n] - x0) / step)), ib = Math.min(w - 1, Math.floor((xs[n + 1] - x0) / step)); for (let i = ia; i <= ib; i++) mask[j * w + i] = 1; }
     }

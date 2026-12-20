@@ -155,14 +155,14 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   function deckBox(b, m) { const xs = b.r.pts.map((p) => p[0]), zs = b.r.pts.map((p) => p[1]); return [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m]; }
   // #2200: a point reads only the decks (and fine centres, fineAt) whose box covers its INDEX_CELL cell, in array order; the index is rebuilt
   // when its array has grown (both only ever grow)
-  const INDEX_CELL = 32, indexCell = (v) => Math.floor(v / INDEX_CELL);
+  const INDEX_CELL = 32, indexCell = (v) => Math.floor(v / INDEX_CELL), indexKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
   function boxIndex(items, boxOf) {
     const m = new Map();
-    items.forEach((it, k) => { const [x0, z0, x1, z1] = boxOf(it); for (let i = indexCell(x0); i <= indexCell(x1); i++) for (let j = indexCell(z0); j <= indexCell(z1); j++) { const key = i + ',' + j; let a = m.get(key); if (!a) m.set(key, a = []); a.push(it); } });
+    items.forEach((it, k) => { const [x0, z0, x1, z1] = boxOf(it); for (let i = indexCell(x0); i <= indexCell(x1); i++) for (let j = indexCell(z0); j <= indexCell(z1); j++) { const key = indexKey(i, j); let a = m.get(key); if (!a) m.set(key, a = []); a.push(it); } });
     return { m, n: items.length };
   }
   let EMBANK_IDX = null;
-  const embankDecksAt = (x, z) => { if (!EMBANK_IDX || EMBANK_IDX.n !== EMBANK_DECKS.length) EMBANK_IDX = boxIndex(EMBANK_DECKS, (d) => d.box); return EMBANK_IDX.m.get(indexCell(x) + ',' + indexCell(z)); };
+  const embankDecksAt = (x, z) => { if (!EMBANK_IDX || EMBANK_IDX.n !== EMBANK_DECKS.length) EMBANK_IDX = boxIndex(EMBANK_DECKS, (d) => d.box); return EMBANK_IDX.m.get(indexKey(indexCell(x), indexCell(z))); };
   function embankFill(x, z, ground) {
     let f = -Infinity;
     const decks = embankDecksAt(x, z); if (!decks) return f;
@@ -175,7 +175,7 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
     for (let gi = Math.floor((x - R) / c); gi <= Math.floor((x + R) / c); gi++) for (let gj = Math.floor((z - R) / c); gj <= Math.floor((z + R) / c); gj++) {
       const items = ROAD_GRID.m.get(gi + ',' + gj); if (!items) continue;
       for (const { r, i } of items) { if (r.bridge) continue;
-        const d = segDist(x, z, ...r.pts[i], ...r.pts[i + 1]);
+        const pa = r.pts[i], pb = r.pts[i + 1], d = segDist(x, z, pa[0], pa[1], pb[0], pb[1]);
         if (!arms.has(r)) arms.set(r, walledArm(r, x, z));
         const arm = arms.get(r); if (arm) { if (d < arm.lat) return -Infinity; continue; }
         const off = d - (r.w / 2 + UNDERPASS.margin + UNDERPASS.wall); if (off < 0) return -Infinity;
@@ -280,7 +280,7 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // the centre that weighs most at (x, z) supplies the ground (the nearest, where a bank and a rail end overlap, would not match the weight)
   // #1234: in one pass with its weight (fineWeight's max over all centres); a centre `outer` or more away on an axis weighs 0 and is skipped
   let FINE_IDX = null;
-  const fineBanksAt = (x, z) => { if (!FINE_IDX || FINE_IDX.n !== FINE_BANKS.length) FINE_IDX = boxIndex(FINE_BANKS, (c) => [c.x - c.outer - 1, c.z - c.outer - 1, c.x + c.outer + 1, c.z + c.outer + 1]); return FINE_IDX.m.get(indexCell(x) + ',' + indexCell(z)) ?? []; };
+  const fineBanksAt = (x, z) => { if (!FINE_IDX || FINE_IDX.n !== FINE_BANKS.length) FINE_IDX = boxIndex(FINE_BANKS, (c) => [c.x - c.outer - 1, c.z - c.outer - 1, c.x + c.outer + 1, c.z + c.outer + 1]); return FINE_IDX.m.get(indexKey(indexCell(x), indexCell(z))) ?? []; };
   function fineAt(x, z) { let best = null, bw = 0; for (const c of fineBanksAt(x, z)) { if (Math.abs(x - c.x) >= c.outer || Math.abs(z - c.z) >= c.outer) continue; const w = fineWeight(x, z, [c]); if (w > bw) { bw = w; best = c; } } return { w: bw, best }; }
   // the ground a cut or wall measures as "before the cut": the grade-lowered mesh, with the fine patches' measured ground blended in
   function patchGround(x, z) { const g = gradedH(x, z); if (!FINE_BANKS.length) return g; const { w, best } = fineAt(x, z); if (!w) return g; const f = g + w * (best.ground(x, z) - meshH(x, z)); return f + w * Math.max(0, embankFill(x, z, f) - f); }   // #1202: plus the TLM rail embankment
