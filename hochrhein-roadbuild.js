@@ -13,6 +13,45 @@ export function stripData(left, right, hl, hr, dist, tileLen) {
   return { pos, nrm, uv };
 }
 
+// #2240 (A2, Task 1): ribbonData's own frame step -- resample, mitre normals, clip (#1231) -- pulled out so the
+// pipeline bake can read a road's left/right/dist (and lim) without paying for the edge heights (ribbonHeights
+// below), which is where nearly all of ribbonData's cost sits (roadHeightFn -> profileWeight/yieldWeight).
+// hFn(p, t) below: t is the arc length of p's vertex along the centre line, undefined for a point inside a quad
+// (the lift's probes). clip(p, nx, nz, t) -> { l, r } (#1231): the most the drawn strip reaches either side of p
+// (t: its arc length); the surface (userData.surf) stays full width.
+export function ribbonFrame(src, hw, resampled, clip = null) {
+  const clean = dropRepeats(src), pts = resampled ? resample(clean, 4) : clean;
+  const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
+  // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
+  // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
+  // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.
+  const lim = clip ? { l: [], r: [], ext: [] } : null;
+  if (clip) for (let i = 0; i < L; i++) { const p = pts[i], [nx, nz] = ns[i], sc = scs[i], c = clip(p, nx, nz, dist[i]), l = Math.min(sc, c.l * sc / hw), r = Math.min(sc, c.r * sc / hw); left[i] = [p[0] - nx * l, p[1] - nz * l]; right[i] = [p[0] + nx * r, p[1] + nz * r]; lim.l.push(Math.min(hw, c.l)); lim.r.push(Math.min(hw, c.r)); lim.ext.push([l, r, sc]); }
+  return { pts, left, right, dist, lim };
+}
+
+// #2240 (A2, Task 1): the edge heights at frame's left/right points (ribbonData's own next step) -- almost all of
+// ribbonData's cost (hAt -> roadHeightFn -> profileWeight/yieldWeight, and #290's ribbonLift). This is the part A2
+// bakes: the frame (above) and the finish (below) stay live, cheap, and unbaked.
+export function ribbonHeights(frame, hAt, onTerrain) {
+  const { left, right, dist } = frame;
+  const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
+  // on terrain, #290: lift both ends of a quad by the most the ground rises over its drawn triangles anywhere
+  // across and along it (a fold between the edges, or the quad's own twist), so the strip stays on top
+  if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < left.length; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
+  return { hl, hr };
+}
+
+// #2240 (A2, Task 1): the lim extension (#1231) and the quad expansion (stripData) -- ribbonData's/markData's own
+// return value, built from frame + whichever heights (live or baked) ribbonHeights would have produced.
+export function ribbonFinish(frame, hl, hr, hw, tileLen) {
+  const { pts, left, right, dist, lim } = frame;
+  let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < left.length; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
+  const { pos, nrm, uv } = stripData(left, right, hl, hr, dist, tileLen);
+  return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
+}
+
 export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   const terrainH = HW.terrain.terrainH;
   const SURF_GRID = HW.surfaces.surfGrid, registerSurface = HW.surfaces.registerSurface, roadSurfH = HW.surfaces.roadSurfH, roadTopH = HW.surfaces.roadTopH;
@@ -21,23 +60,10 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   const { DUAL_PAIRS, DUAL_ENDS, DECK_BESIDE, TAPER_ENDS, drawnHw, ROAD_DECKS, DUAL_DRAWN, seatGenericEnds, seatApproachEnds, fillTlmDecks, profileWeight, rampWeight, yieldBaseH } = PREP;
 
   function ribbonData(src, hw, y, tileLen = 8, onTerrain = false, hFn = null, clip = null) { // mitred polyline strip, shared vertices at joints; hFn: lay it on another surface
-    // hFn(p, t): t is the arc length of p's vertex along the centre line, undefined for a point inside a quad (the lift's probes)
-    // clip(p, nx, nz, t) -> { l, r } (#1231): the most the drawn strip reaches either side of p (t: its arc length); the surface (userData.surf) stays full width
-    const clean = dropRepeats(src), pts = onTerrain || hFn ? resample(clean, 4) : clean; const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
-    const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
-    // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
-    // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
-    // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.
-    const lim = clip ? { l: [], r: [], ext: [] } : null;
-    if (clip) for (let i = 0; i < L; i++) { const p = pts[i], [nx, nz] = ns[i], sc = scs[i], c = clip(p, nx, nz, dist[i]), l = Math.min(sc, c.l * sc / hw), r = Math.min(sc, c.r * sc / hw); left[i] = [p[0] - nx * l, p[1] - nz * l]; right[i] = [p[0] + nx * r, p[1] + nz * r]; lim.l.push(Math.min(hw, c.l)); lim.r.push(Math.min(hw, c.r)); lim.ext.push([l, r, sc]); }
-    // edge heights; on terrain, #290: lift both ends of a quad by the most the ground rises over its drawn triangles anywhere
-    // across and along it (a fold between the edges, or the quad's own twist), so the strip stays on top
-    const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
-    if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
-    let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
-    const { pos, nrm, uv } = stripData(left, right, hl, hr, dist, tileLen);
-    return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
+    const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
+    const frame = ribbonFrame(src, hw, !!(onTerrain || hFn), clip);
+    const { hl, hr } = ribbonHeights(frame, hAt, onTerrain);
+    return ribbonFinish(frame, hl, hr, hw, tileLen);
   }
   // #290: a marking laid on the highest drawn road strip under it -- its own road's and any strip overlapping it (a parallel
   // carriageway) -- with every fold of those strips as a vertex, so it never dips under the drawn road between its points
@@ -83,9 +109,21 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
 
   // #2302 + #2314: emit(r, d) draws the ribbon (game.js) before the surface is registered, as ribbon() did
-  function buildRoadSurfaces(ROADS, emit) { const ROAD_SURF = new Map();
-    for (const r of ROADS) if (!(L && r.bridge)) { const d = ribbonData(r.pts, r.w / 2, 0.04, r.tex === 'motorway' ? 12 : 8, true, onProfile(r) ? roadHeightFn(r) : null, roadClipFn(r)); emit(r, d);
-      if (d.drawn) DUAL_DRAWN.set(r.id, d.drawn); const sf = d.surf; sf.modern = !!r.modern; ROAD_SURF.set(r, registerSurface(sf)); }
+  // #2240 (A2, Task 1): heightsFor(r, roadIndex, frame) -> { hl, hr } | null -- the baked edge heights for this
+  // road (roadIndex: this road's index among the roads buildRoadSurfaces actually emits, in iteration order), or
+  // null to compute them live (ribbonHeights). A missing/stale/undecodable bake passes heightsFor = null entirely;
+  // a per-road mismatch (wrong sample count) is heightsFor's own job to catch -- it returns null for that road.
+  function buildRoadSurfaces(ROADS, emit, heightsFor = null) { const ROAD_SURF = new Map(); let roadIndex = 0;
+    for (const r of ROADS) if (!(L && r.bridge)) {
+      const hw = r.w / 2, y = 0.04, tileLen = r.tex === 'motorway' ? 12 : 8, hFn = onProfile(r) ? roadHeightFn(r) : null;
+      const frame = ribbonFrame(r.pts, hw, true, roadClipFn(r));
+      const baked = heightsFor ? heightsFor(r, roadIndex, frame) : null;
+      const { hl, hr } = baked ?? ribbonHeights(frame, (p, t) => hFn ? hFn(p, t) + y : terrainH(p[0], p[1]) + y, true);
+      const d = ribbonFinish(frame, hl, hr, hw, tileLen);
+      emit(r, d);
+      if (d.drawn) DUAL_DRAWN.set(r.id, d.drawn); const sf = d.surf; sf.modern = !!r.modern; ROAD_SURF.set(r, registerSurface(sf));
+      roadIndex++;
+    }
     return ROAD_SURF; }
   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
   function seatDecks() { if (L) { seatGenericEnds(roadTopH); seatApproachEnds(roadTopH); fillTlmDecks(ROAD_DECKS, roadTopH); } }

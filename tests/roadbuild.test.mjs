@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadHochrheinNode, ringXZ } from '../pipeline/hochrhein-node.mjs';
-import { stripData } from '../hochrhein-roadbuild.js';
+import { stripData, resample, ribbonFrame, ribbonHeights, ribbonFinish } from '../hochrhein-roadbuild.js';
+import { dropRepeats, ribbonLift } from '../world.js';
 import { probeValue } from '../worldprobe.js';
 
 test('roadbuild (#2239): the module imports no three.js and touches no DOM', () => {
@@ -62,6 +63,55 @@ test('stripData: quad expansion from left/right/hl/hr/dist matches ribbonData\'s
   assert.deepEqual(got.pos, run.data.pos);
   assert.deepEqual(got.nrm, run.data.nrm);
   assert.deepEqual(got.uv, run.data.uv);
+});
+
+// #2240 (A2, Task 1): literal copy of ribbonData's pre-split body (main@632b977) -- proves the split into
+// ribbonFrame/ribbonHeights/ribbonFinish below is behaviour-neutral. Not exported, not reused by production code.
+function legacyRibbonData(src, hw, y, tileLen, onTerrain, hFn, clip, terrainH) {
+  const clean = dropRepeats(src), pts = onTerrain || hFn ? resample(clean, 4) : clean; const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
+  const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
+  const lim = clip ? { l: [], r: [], ext: [] } : null;
+  if (clip) for (let i = 0; i < L; i++) { const p = pts[i], [nx, nz] = ns[i], sc = scs[i], c = clip(p, nx, nz, dist[i]), l = Math.min(sc, c.l * sc / hw), r = Math.min(sc, c.r * sc / hw); left[i] = [p[0] - nx * l, p[1] - nz * l]; right[i] = [p[0] + nx * r, p[1] + nz * r]; lim.l.push(Math.min(hw, c.l)); lim.r.push(Math.min(hw, c.r)); lim.ext.push([l, r, sc]); }
+  const hl = left.map((p, i) => hAt(p, dist[i])), hr = right.map((p, i) => hAt(p, dist[i]));
+  if (onTerrain) { const up = ribbonLift(left, right, hl, hr, hAt, 0.5, 1, dist); for (let i = 0; i < L; i++) { hl[i] += up[i]; hr[i] += up[i]; } }
+  let shl = hl, shr = hr; if (lim) { shl = []; shr = []; for (let i = 0; i < L; i++) { const [l, r, sc] = lim.ext[i], slope = (hr[i] - hl[i]) / (l + r || 1); shl.push(hl[i] - slope * (sc - l)); shr.push(hr[i] + slope * (sc - r)); } }
+  const { pos, nrm, uv } = stripData(left, right, hl, hr, dist, tileLen);
+  return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
+}
+
+function splitRibbonData(src, hw, y, tileLen, onTerrain, hFn, clip, terrainH) {
+  const hAt = (p, t) => hFn ? hFn(p, t) + y : onTerrain ? terrainH(p[0], p[1]) + y : y;
+  const frame = ribbonFrame(src, hw, !!(onTerrain || hFn), clip);
+  const { hl, hr } = ribbonHeights(frame, hAt, onTerrain);
+  return ribbonFinish(frame, hl, hr, hw, tileLen);
+}
+
+test('ribbonFrame/ribbonHeights/ribbonFinish (#2240 A2, Task 1): reproduce legacyRibbonData on a synthetic clipped/profiled fixture', () => {
+  const terrainH = (x, z) => 10 + 0.01 * x - 0.02 * z;
+  const src = [[0, 0], [10, 0], [20, 5], [30, 5], [40, 0]];
+  const clip = (p, nx, nz, t) => ({ l: 1.5 + 0.01 * t, r: 1.2 });
+  const hFn = (p, t) => 12 + 0.1 * t;
+  for (const [onTerrain, useHFn, useClip] of [[true, false, false], [true, false, true], [false, true, false], [false, true, true]]) {
+    const h = useHFn ? hFn : null, c = useClip ? clip : null;
+    const want = legacyRibbonData(src, 3, 0.04, 8, onTerrain, h, c, terrainH);
+    const got = splitRibbonData(src, 3, 0.04, 8, onTerrain, h, c, terrainH);
+    assert.deepEqual(got, want, `onTerrain=${onTerrain} hFn=${useHFn} clip=${useClip}`);
+  }
+});
+
+test('ribbonFrame/ribbonHeights/ribbonFinish (#2240 A2, Task 1): RB.ribbonData reproduces legacyRibbonData for every light road', async () => {
+  const { HDATA, HW, RB } = await loadHochrheinNode({ fitN: 2, baked: true, roads: true });
+  const terrainH = HW.terrain.terrainH;
+  let n = 0;
+  for (const r of HDATA.layout.roads) {
+    const hFn = RB.onProfile(r) ? RB.roadHeightFn(r) : null, clip = RB.roadClipFn(r), tileLen = r.tex === 'motorway' ? 12 : 8;
+    const want = legacyRibbonData(r.pts, r.w / 2, 0.04, tileLen, true, hFn, clip, terrainH);
+    const got = RB.ribbonData(r.pts, r.w / 2, 0.04, tileLen, true, hFn, clip);
+    assert.deepEqual(got, want, `road ${r.id}`);
+    n++;
+  }
+  assert.ok(n > 1000, `expected >1000 light roads, got ${n}`);
 });
 
 for (const fitN of [4, 2]) {

@@ -2482,12 +2482,10 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   window.__mm.fieldBake = () => ({ source: FIELD_BAKE_SOURCE, reason: FIELD_BAKE_REASON, live: FIELD_BAKE_LIVE, sample: FIELD_BAKE_SAMPLE });
   ROLE_SEAL.seal(PART_LAYERS, ['grass', 'meadow', 'water']);   // #2150: complete after the ground stage (130 MB of parts)
   await loadStage('roads', { roads: L ? ROADS.length : 0 });
-  // roads
-  const ROAD_SURF = RB.buildRoadSurfaces(ROADS, (r, d) => { ERA_COLLECT = !!r.modern; const g = geoOf(d); colorize(g, col('#ffffff')); push(r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', g); ERA_COLLECT = false; });   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
-  RB.seatDecks();   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
-  await loadStage('markings');
-  // #2240: the baked markings/discs, only against the matching baked terrain and this profile (C4) -- any other
-  // case (terrain built live, a missing/stale/undecodable file, a profile or key mismatch) builds them live (G5)
+  // #2240 + #2327 (A2): the baked ribbon heights/markings/discs, only against the matching baked terrain and this
+  // profile (C4) -- any other case (terrain built live, a missing/stale/undecodable file, a profile or key
+  // mismatch) builds everything live (G5). Decoded before buildRoadSurfaces below, so the roads stage itself can
+  // use the baked heights too, not just markings/discs.
   let ROAD_BAKED = null, ROAD_BAKE_REASON = NO_BAKE ? 'disabled by ?nobake=1' : null;
   if (!NO_BAKE) {
     if (!BAKED_KEY) ROAD_BAKE_REASON = 'terrain built live';
@@ -2496,8 +2494,18 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
         catch (e) { ROAD_BAKE_REASON = `decode failed (${e.message})`; } }
     }
   }
-  if (ROAD_BAKED) console.info(`roads: baked (marks ${ROAD_BAKED.marks.length}, discs ${ROAD_BAKED.discs.length})`);
+  if (ROAD_BAKED) console.info(`roads: baked (ribbons ${ROAD_BAKED.ribbons.length}, marks ${ROAD_BAKED.marks.length}, discs ${ROAD_BAKED.discs.length})`);
   else console.warn(`roads: built live: ${ROAD_BAKE_REASON}`);
+  // #2327 (A2): a road whose live frame no longer has the same sample count as its baked record (OSM drift since
+  // the bake was last regenerated) builds live for that one road, counted in ribbonLive -- same per-item fallback
+  // convention as the discs loop below
+  let ribbonLive = 0;
+  const ribbonHeightsFor = ROAD_BAKED ? (r, roadIndex, frame) => { const rec = ROAD_BAKED.ribbons[roadIndex]; if (!rec || rec.n !== frame.left.length) { ribbonLive++; return null; } return rec; } : null;
+  // roads
+  const ROAD_SURF = RB.buildRoadSurfaces(ROADS, (r, d) => { ERA_COLLECT = !!r.modern; const g = geoOf(d); colorize(g, col('#ffffff')); push(r.tex === 'motorway' ? 'motorway' : r.tex === 'gravel' ? 'gravel' : L ? 'roadOsm' : 'road', g); ERA_COLLECT = false; }, ribbonHeightsFor);   // #530: a modern road is built into the time layer, its surface flagged so the car ignores it in 1952
+  const ribbonCount = ROAD_SURF.size;
+  RB.seatDecks();   // #227: the ribbons exist now, so a generic deck end can be seated on the surface the car drives on (the decks below are drawn after this)
+  await loadStage('markings');
   let roadMarkRuns = 0, roadMarkVerts = 0, roadDiscLive = 0;
   const roadMarkSample = [], roadDiscSample = [], roadMarkMeshes = [];
   if (L) { // Swiss markings from the OSM tags, style-independent like the street names; one merged mesh per dash pattern
@@ -2537,7 +2545,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   const roadDiscCount = roadDiscs.length, ROAD_BAKE_SOURCE = ROAD_BAKED ? 'baked' : 'live', ROAD_BAKED_KEY = ROAD_BAKED ? ROAD_BAKED.header.key : null;
   ROAD_BAKED = null;
   window.__mm.roadBake = () => ({ source: ROAD_BAKE_SOURCE, reason: ROAD_BAKE_REASON, key: ROAD_BAKED_KEY,
-    marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
+    ribbons: { n: ribbonCount, live: ribbonLive }, marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
   // #2240: every marking vertex (the merged meshes in build order) as base64 float32 xyz, for the baked-vs-live test
   window.__mm.roadMarkPositions = () => { const parts = roadMarkMeshes.map((m) => { const a = m.geometry.attributes.position.array; return new Uint8Array(a.buffer, a.byteOffset, a.byteLength); }); let s = ''; for (const u of parts) for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
   if (!L) for (let a = 0; a < ROADS.length; a++) for (let b = a + 1; b < ROADS.length; b++) if (!(L && (ROADS[a].bridge || ROADS[b].bridge))) for (let i = 0; i < ROADS[a].pts.length - 1; i++) for (let j = 0; j < ROADS[b].pts.length - 1; j++) { const [x1, y1] = ROADS[a].pts[i], [x2, y2] = ROADS[a].pts[i + 1], [x3, y3] = ROADS[b].pts[j], [x4, y4] = ROADS[b].pts[j + 1]; const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4); if (Math.abs(den) < 1e-6) continue; const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den, u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den; if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) disc(x1 + t * (x2 - x1), y1 + t * (y2 - y1), Math.max(ROADS[a].w, ROADS[b].w) / 2 + 0.3, 0.05, 'roadPlain', col('#ffffff')); }
