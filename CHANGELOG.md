@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-20 21:58` Der **LANDI-Turm** in Eiken sieht jetzt aus wie das echte Vorbild: zwei Blöcke aus bewittertem **Ortbeton**, verbunden durch einen schmalen Teil mit Verkleidung aus Rippenblech, ein Wellblech-**Ladevordach** über der Zufahrt, eine kleine Plattform, ein Dachgeländer und seine kleinen Fenster.
+  - en: The **LANDI tower** in Eiken now looks like the real one: two blocks of weathered **cast concrete** joined by a narrow part clad in ribbed metal, a corrugated **loading canopy** over the lane, a small platform, a roof railing and its small windows.
 - `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).
   - en: In the **debug panel** the „load“ line on weak devices also shows how many seconds after the menu the **far houses** were done („far +23.5“).
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
