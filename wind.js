@@ -1,7 +1,7 @@
 // #2183: the windsock at Flugplatz Schupfart -- live wind rules, pure (no three.js, no DOM), tested with `node --test tests/wind.test.mjs`.
 // Units m/s, degrees for a compass direction (wind_direction_10m: where the wind blows FROM, clockwise from north), radians elsewhere.
 // World axes: x east, z south, th = heading (0 = +x, matching plane.js/game.js's moved()/stepPlane convention).
-// Spec: docs/superpowers/specs/2026-12-19-windsock-design.md
+// Spec: docs/superpowers/specs/2026-12-19-windsock-design.md, docs/superpowers/specs/2026-12-20-windsock-readable-design.md
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -62,14 +62,19 @@ export function sockPose(wind, prev = { yaw: 0, droop: 1, flutter: 0, t: 0 }, dt
   return { yaw, droop, flutter, t };
 }
 
-// #2330: the tube's own centreline sag from mouth (t=0) to tip (t=1) -- straight at droop 0 (full wind), sagging
-// more near the tip as it goes limp (droop 1), like the reference photo's bend rather than one rigid tilt at the mouth.
-// drop is a fraction of the sock's length; the caller (game.js) scales it to metres.
-export function sockSpine(droop, rings) {
-  return Array.from({ length: rings }, (_, i) => {
-    const t = i / (rings - 1);
-    return { t, drop: droop * t * t };
-  });
+// #2330: the tube's own centreline, mouth at the local origin, +x downwind -- straight at droop 0 (full wind), each
+// segment pitching down a little more than the last as it goes limp (droop 1, k growing 0.35 at the mouth to 1 at
+// the tip), so it sags along its length like the reference photo's bend rather than one rigid tilt at the mouth.
+// flutter (the gust wobble) only bends the tip half. Returns segments+1 points {x, y} in metres.
+export function sockSpine(droop, flutter, segments, length) {
+  const segLen = length / segments, points = [{ x: 0, y: 0 }];
+  for (let j = 1; j <= segments; j++) {
+    const k = 0.35 + 0.65 * (j / segments);
+    const angle = -(droop * Math.PI / 2) * k + (j > segments / 2 ? flutter : 0);
+    const prev = points[j - 1];
+    points.push({ x: prev.x + segLen * Math.cos(angle), y: prev.y + segLen * Math.sin(angle) });
+  }
+  return points;
 }
 
 // #2330: the mast position beside the end's take-off threshold, offset to the LEFT of the roll direction (so it is
@@ -113,14 +118,14 @@ function compassPoint(fromDeg, lang) {
 export const STALE_MS = 30 * 60 * 1000;
 export const CALM_V = 0.5;
 
-// #2330: the airfield wind board's lines -- strength, 16-point direction and the take-off runway into the wind; no
+// #2330: the airfield wind board's text -- strength, compass direction and the take-off runway into the wind; no
 // number with no reading yet, offline, or a reading older than STALE_MS (never a stale or made-up value on the board).
 export function windBoardLines(wind, lang, ageMs, runway) {
   const de = lang === 'de';
-  const title = de ? 'Wetter Flugplatz' : 'Airfield weather';
-  if (!wind || !(ageMs <= STALE_MS)) return [title, de ? 'Keine aktuelle Messung' : 'No current reading', ''];
-  if (wind.speed < CALM_V) return [title, de ? 'Windstill' : 'Calm', ''];
+  const title = de ? 'Flugplatz Schupfart' : 'Schupfart Airfield';
+  if (!wind || !(ageMs <= STALE_MS)) return { title, wind: de ? 'Kein aktueller Windwert' : 'No current wind reading', takeoff: '' };
+  if (wind.speed < CALM_V) return { title, wind: de ? 'Windstill' : 'Calm', takeoff: de ? 'Start auf beiden Pisten' : 'Either runway' };
   const speed = Math.round(wind.speed), pt = compassPoint(wind.from, lang), end = intoWindEnd(runway, wind);
-  return [title, de ? `Wind ${speed} m/s aus ${pt}` : `Wind ${speed} m/s from ${pt}`,
-    de ? `Start Richtung ${end}` : `Take off runway ${end}`];
+  return { title, wind: de ? `Wind ${speed} m/s aus ${pt}` : `Wind ${speed} m/s from ${pt}`,
+    takeoff: de ? `Start auf Piste ${end} (gegen den Wind)` : `Take off on runway ${end} (into the wind)` };
 }

@@ -79,21 +79,21 @@ test('sockPose: the yaw eases towards the target and never overshoots it, howeve
   close(settled.yaw, target, 1e-9, 'a huge dt lands exactly on target, never past it');
 });
 
-test('sockSpine: droop 0 is straight (no sag), point count matches the rings asked for', () => {
-  const straight = sockSpine(0, 21);
+test('sockSpine: droop 0 is straight (no sag), point count matches the segments asked for', () => {
+  const straight = sockSpine(0, 0, 20, 3.5);
   assert.equal(straight.length, 21);
-  for (const p of straight) close(p.drop, 0, 1e-9, p);
-  assert.equal(straight[0].t, 0);
-  close(straight[straight.length - 1].t, 1, 1e-9);
+  for (const p of straight) close(p.y, 0, 1e-9, p);
+  close(straight[0].x, 0, 1e-9);
+  close(straight[straight.length - 1].x, 3.5, 1e-6);
 });
 
 test('sockSpine: limp (droop 1) sags more near the tip than near the mouth', () => {
-  const limp = sockSpine(1, 21);
-  const early = limp[5].drop - limp[0].drop;   // first quarter
-  const late = limp[20].drop - limp[15].drop;  // last quarter
+  const limp = sockSpine(1, 0, 20, 3.5);
+  const early = limp[0].y - limp[5].y;    // first quarter's drop (y decreases downward)
+  const late = limp[15].y - limp[20].y;   // last quarter's drop
   assert.ok(late > early, { early, late });
-  // monotonically increasing sag along the length
-  for (let i = 1; i < limp.length; i++) assert.ok(limp[i].drop >= limp[i - 1].drop, limp);
+  // y never rises back up along the length
+  for (let i = 1; i < limp.length; i++) assert.ok(limp[i].y <= limp[i - 1].y, limp);
 });
 
 test('sockPlacement: 07 sits left of the strip (north) near threshold a, 25 left of its own roll (south) near b', () => {
@@ -120,29 +120,29 @@ test('boardPlacement: sits on the stand\'s side of the centreline, near the stan
 test('windBoardLines: a real reading shows speed, direction and the take-off runway, de and en', () => {
   const wind = { speed: 2, from: 112, gust: 2 };
   const de = windBoardLines(wind, 'de', 0, RUNWAY);
-  assert.ok(de.some((l) => l.includes('2 m/s') && l.includes('OSO')), de);
-  assert.ok(de.some((l) => l.includes(intoWindEnd(RUNWAY, wind))), de);
+  assert.ok(de.wind.includes('2 m/s') && de.wind.includes('OSO'), de);
+  assert.ok(de.takeoff.includes(intoWindEnd(RUNWAY, wind)), de);
   const en = windBoardLines(wind, 'en', 0, RUNWAY);
-  assert.ok(en.some((l) => l.includes('2 m/s') && l.includes('ESE')), en);
+  assert.ok(en.wind.includes('2 m/s') && en.wind.includes('ESE'), en);
 });
 
 test('windBoardLines: calm (under 0.5 m/s) says so, no number', () => {
   const lines = windBoardLines({ speed: 0.2, from: 10, gust: 0.2 }, 'de', 0, RUNWAY);
-  assert.ok(!lines.some((l) => /\d+ m\/s/.test(l)), lines);
+  assert.ok(!/\d+ m\/s/.test(lines.wind), lines);
 });
 
 test('windBoardLines: no reading (null) says so, no number', () => {
   const lines = windBoardLines(null, 'en', 0, RUNWAY);
-  assert.ok(!lines.some((l) => /\d+ m\/s/.test(l)), lines);
-  assert.ok(lines.some((l) => l.length > 0 && !l.includes('m/s')));
+  assert.ok(!/\d+ m\/s/.test(lines.wind), lines);
+  assert.ok(lines.wind.length > 0 && lines.takeoff === '', lines);
 });
 
 test('windBoardLines: a reading older than STALE_MS reads as no reading', () => {
   const wind = { speed: 3, from: 200, gust: 3 };
   const fresh = windBoardLines(wind, 'de', STALE_MS - 1, RUNWAY);
-  assert.ok(fresh.some((l) => l.includes('m/s')), fresh);
+  assert.ok(fresh.wind.includes('m/s'), fresh);
   const stale = windBoardLines(wind, 'de', STALE_MS + 1, RUNWAY);
-  assert.ok(!stale.some((l) => /\d+ m\/s/.test(l)), stale);
+  assert.ok(!/\d+ m\/s/.test(stale.wind), stale);
 });
 
 test('windText: the HUD line, or empty with no reading', () => {
