@@ -10,6 +10,11 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+### Changed
+
+- `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
+  - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
+
 ### Added
 
 - `2026-12-20 02:43` Auch beim **Zu-Fuss-Hinweis** und in den **Tour-Hinweisen** (Seilbahn, Weg zum Auto) werden die Tasten <kbd>Z</kbd> und <kbd>E</kbd> jetzt als **Taste** dargestellt.
