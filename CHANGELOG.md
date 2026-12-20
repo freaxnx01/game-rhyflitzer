@@ -49,6 +49,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-20 18:05` Im **Intro** bleibt das **letzte Ladebild** stehen, bis die **erste Szene** läuft, und blendet dann einmal in sie über — kein Schwarz und kein harter Schnitt mehr dazwischen.
+  - en: In the **Intro** the **last loading still** now stays on screen until the **first scene** is running, then crossfades into it once — no black and no hard cut in between.
 - `2026-12-20 14:50` Die **Ladebilder** beim Aufbau der Welt **überholen** sich nicht mehr: jedes Bild blendet vollständig ins nächste über, der Reihe nach, auch wenn ein Ladeschritt lange dauert.
   - en: The **loading stills** no longer **overtake** each other while the world is built: each picture crossfades fully into the next, in order, even when a build stage takes long.
 - `2026-12-20 10:24` In der **Intro**-Zugszene drehen sich die **Räder und Stangen der Lok** jetzt mit der gefahrenen Strecke mit, genau wie beim Selberfahren — bei Stillstand stehen sie still.
