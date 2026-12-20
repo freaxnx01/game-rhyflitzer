@@ -306,7 +306,7 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
 });
 
 test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
-  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5, tanker: 22 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise; tanker: 80 km/h, the limit for a truck with a trailer
   for (const scene of ATTRACT_SCENES) {
     const raw = TRACKS.scenes[scene.id].vehicle;
     if (!raw) continue;

@@ -11,7 +11,7 @@ import { dropRepeats, nearestOnPolyline, polylineLength, roadProfileH } from '..
 const WORLD = JSON.parse(readFileSync(new URL('../data/world_hochrhein.json', import.meta.url), 'utf8'));
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 
-const CAR_SCENES = ['sisseln-car', 'postauto-thanks', 'duck-1952', 'sportscar-country', 'boxer-nitro'];
+const CAR_SCENES = ['sisseln-car', 'postauto-thanks', 'duck-1952', 'sportscar-country', 'boxer-nitro', 'tanker-suedspange'];
 const LANE = { min: 0.18, max: 0.35 };     // lateral offset / road width: the right-hand lane, width / 4 in its middle
 const REACH = 12;                          // m: how far from a sample a road may be and still be the road it drives on
 const HEADING = 25 * Math.PI / 180;        // a road running across the heading is a crossing, not this road

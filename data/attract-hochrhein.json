@@ -513,6 +513,56 @@
      "look": 0.7
     }
    }
+  },
+  "tanker-suedspange": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 556.0,
+      "y": 20.3,
+      "z": 508.1,
+      "yaw": -1.2,
+      "pitch": 0.0
+     },
+     {
+      "x": 598.0,
+      "y": 20.3,
+      "z": 507.2,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.3
+     },
+     {
+      "x": 640.0,
+      "y": 20.3,
+      "z": 506.3,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.4
+     },
+     {
+      "x": 682.0,
+      "y": 20.3,
+      "z": 505.4,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.3
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 2,
+     "up": 4.5,
+     "side": 17,
+     "look": 1.8
+    }
+   }
   }
  }
 }
