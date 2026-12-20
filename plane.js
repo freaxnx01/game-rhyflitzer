@@ -88,7 +88,7 @@ export const rolling = (s, cfg = PLANE) => Math.abs(s.roll) > cfg.rollMax;
 function fallOut(s, cfg) {
   const back = s.pitch > Math.PI / 2 && s.pitch < 1.5 * Math.PI;
   const pitch = back ? Math.PI - s.pitch : s.pitch >= 1.5 * Math.PI ? s.pitch - TAU : s.pitch;
-  return { ...s, th: back ? s.th + Math.PI : s.th, pitch: Math.min(pitch, cfg.pitchMax), roll: 0 };
+  return { ...s, th: back ? s.th + Math.PI : s.th, pitch: Math.max(-cfg.pitchDownMax, Math.min(pitch, cfg.pitchMax)), roll: 0 };
 }
 // the stall's nose-down, a loop's next step, the pull (into a loop from vLoop), or the settle to trim
 function nextPitch(s, input, stalled, dt, cfg) {
