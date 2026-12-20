@@ -21,6 +21,7 @@ import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
+import { isWinkelacker10, winkelackerParts, winkelackerStreetPoint, winkelToWorld, WINKELACKER10 } from './winkelacker10.js';
 import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
 import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
@@ -1324,6 +1325,20 @@ function facadeTileFor(b) {
 }
 // #1366: baked AO, recorded while osmBuilding runs -- the __mm.aoBuilding hook reads it, __mm.aoRoleMin the build-wide map
 const AO_BUILD = new Map(), AO_ROLE_MIN = new Map(); let AO_REC = null;
+// #2359: Winkelackerstrasse 10 (Sisseln) from its own parts (winkelacker10.js) instead of a plaster gable house:
+// wood-clad storeys, a white roof slab, a set-back top floor, a concrete east side, solar railings, a SW loggia on the road.
+const WINKELACKER_TILE = { woodFacade: [4, 3], exposedConcrete: [4, 4], solarRail: [2, 1], plasterWhite: [4, 3], blindWindow: [1.8, 1.4] };
+function winkelackerHouse(b) {
+  const [cx, cz, w, d, rot] = b.rect, s = winkelackerStreetPoint(b.rect), street = winkelToWorld(cx, cz, rot, s.u, s.v);
+  const base = terrainH(street.x, street.z);   // on the ground at the street front; the boxes reach 2.4 m below it (the back lies ~1.1 m lower)
+  for (const p of winkelackerParts(b.rect)) {
+    const { x, z } = winkelToWorld(cx, cz, rot, p.u, p.v);
+    box(p.lu, p.h, p.lv, x, base + p.y, z, rot, col(p.c), p.role, WINKELACKER_TILE[p.role], p.dark);
+  }
+  pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + WINKELACKER10.top, bldg: true });
+  contactStrip(b.ring);
+  window.__mm.counts.winkelacker10 = (window.__mm.counts.winkelacker10 || 0) + 1;
+}
 function osmBuilding(b) {
   AO_REC = { footMin: 1, eaveMin: 1, corners: 0, flat: 0, verts: 0, stripVerts: 0 };
   const r = osmBuildingDraw(b);
@@ -1354,6 +1369,7 @@ function osmBuildingDraw(b) {
     const wc = b.fc ? col(b.fc) : wc0, rc = b.rc ? col(b.rc) : rc0;   // #1316: a colour tag beats the palette draw
     const h = dsm ? b.h : floors * 3 + 0.4; const _doorCoin = rnd() < 0.5 ? 'wall' : 'wallDoor';   // #901: still drawn for the seeded sequence; gableHouseWalls places the one real door
     if (landmarkReplaces(b, base)) return;   // #649: after all the branch's rr()/rnd() draws, so every later building keeps its colours
+    if (isWinkelacker10(b)) { winkelackerHouse(b); return; }   // #2359: own model, after the branch's draws
     const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly -- same roles, colours and geometry
     if (row) box(w, h + 3, d, cx, base - 3, cz, rot, col('#ffffff'), 'rowHouse', rowHouseTile(b), 3.1);
     else gableHouseWalls(b, base, h, wc, tile ? { wall: `fac_${tile.type}_${tile.n}`, door: tile.door ? `fac_${tile.type}_${tile.n}Door` : 'wallDoor', c: col('#ffffff'), doorUv: tile.door ? 'full' : 'facadeDoor' } : undefined);
@@ -2506,7 +2522,7 @@ function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT &&
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
 const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null };
-const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
+const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
   STAGE2.houses.push({ b, seed, solids: [solid], tick: ROLE_TICK.n++ });
