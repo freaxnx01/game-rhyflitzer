@@ -35,6 +35,7 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-20 15:29` Auf **schwachen Geräten** (Grafik light) kannst Du schneller losfahren: Die **fernen Häuser** werden erst gebaut, wenn das Menü schon da ist. Bis sie stehen, geht nur **Cruise**.
 - `2026-12-19 23:25` Im **Intro** fliegt der **Venom** näher an der Kamera und füllt viel mehr vom Bild, und er wackelt langsamer und ruhiger mit den **Flügeln**. Der Looping bleibt.
   - en: In the **Intro** the **Venom** flies closer to the camera and fills much more of the frame, and it rocks its **wings** slower and smoother. The loop stays.
 
