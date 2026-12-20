@@ -2,7 +2,8 @@
 // when the scheduler places, plays or skips one. Pure: no DOM, no three.js (node --test imports it, game.js owns the
 // side effects -- tour vehicles, camera, layer switches).
 // A scene is { id, vehicle, layer, seconds, hook? }. The layer names the world layer the scene needs; the hook is the
-// one extra thing a scene asks the game for (the Postauto's rear display).
+// one extra thing a scene asks the game for (the Postauto's rear display). A vehicle of 'none' is a scene with no
+// vehicle at all -- the camera path alone is the scene (#2316, the Plattform Sisslerfeld orbit).
 import { BODY_PITCH, bodySlope } from './bodypitch.js';
 
 export const ATTRACT_SCENES = [
@@ -15,6 +16,7 @@ export const ATTRACT_SCENES = [
   { id: 'cablecar-future', vehicle: 'cablecar', layer: 'future', seconds: 7 },
   { id: 'duck-1952', vehicle: 'duck', layer: '1952', seconds: 7 },
   { id: 'sportscar-country', vehicle: 'sportscar', layer: 'modern', seconds: 7 },
+  { id: 'plattform-orbit', vehicle: 'none', layer: 'modern', seconds: 8 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
