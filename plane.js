@@ -298,3 +298,10 @@ export const PLANE_CAMS = {
 };
 // the side view: metres to the plane's left, metres up, the aim point's height over the plane, the ease rate (1/s)
 export const PLANE_SIDE = { off: 13, up: 2.4, aimUp: 1.4, rate: 6 };
+
+// #2340: in a steep dive the plane's height changes faster than the eased chase/side cameras can follow (base height
+// eased at camRate, the side view at its own rate), so the plane can fall out of frame. game.js clamps the camera's
+// height -- and its look point -- to within CAM_LAG metres of the goal height every frame, snapping it closer instead
+// of letting it trail further behind.
+export const CAM_LAG = 4;
+export const lagClamp = (v, target, max) => clamp(v, target - max, target + max);
