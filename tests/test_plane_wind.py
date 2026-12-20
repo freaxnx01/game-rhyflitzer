@@ -98,3 +98,87 @@ def test_a_failing_api_still_loads_and_plays_with_no_hud_wind(server):
     assert reading is None
     assert "Wind" not in plate, plate   # no reading yet -- the HUD line stays off
     assert errors == []
+
+
+def socks(page):
+    return page.evaluate("() => window.__mm.windsocks()")
+
+
+def sock_for_end(page, end):
+    return next(s for s in socks(page) if s["end"] == end)
+
+
+def left_and_ahead(pl, sock):
+    """cross product of the plane's heading and the offset to the sock: positive z-component here means left (world z is south)."""
+    hx, hz = math.cos(pl["th"]), math.sin(pl["th"])
+    ox, oz = sock["x"] - pl["x"], sock["z"] - pl["z"]
+    ahead = ox * hx + oz * hz
+    left = ox * hz - oz * hx   # left of heading (hx, hz) is (hz, -hx)
+    return left, ahead
+
+
+@needs_world
+def test_there_are_two_socks_one_per_runway_end(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=404)
+        ends = sorted(s["end"] for s in socks(page))
+        b.close()
+    assert ends == ["07", "25"], ends
+    assert errors == []
+
+
+@needs_world
+def test_the_sock_of_the_boarded_end_is_left_and_within_60_m_ahead_for_a_250_wind(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=404)
+        set_wind(page, 4, 250, 5)
+        pl = board_cub(page)
+        s = sock_for_end(page, "25")
+        b.close()
+    left, ahead = left_and_ahead(pl, s)
+    assert left > 5 and 0 < ahead < 60, (left, ahead, pl, s)
+    assert errors == []
+
+
+@needs_world
+def test_the_sock_of_the_boarded_end_is_left_and_within_60_m_ahead_for_a_70_wind(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=404)
+        set_wind(page, 4, 70, 5)
+        pl = board_cub(page)
+        s = sock_for_end(page, "07")
+        b.close()
+    left, ahead = left_and_ahead(pl, s)
+    assert left > 5 and 0 < ahead < 60, (left, ahead, pl, s)
+    assert errors == []
+
+
+@needs_world
+def test_light_wind_lifts_the_sock_clearly(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=404)
+        set_wind(page, 1.5, 250, 1.5)
+        page.evaluate(FRAMES)
+        page.wait_for_function("() => window.__mm.windsocks()[0].droop < 0.7", timeout=60000)
+        droop = socks(page)[0]["droop"]
+        b.close()
+    assert droop < 0.7, droop
+    assert errors == []
+
+
+@needs_world
+def test_the_wind_board_says_no_reading_offline_and_the_wind_after_a_reading(server):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors, wind_status=500)
+        offline = page.evaluate("() => window.__mm.windBoard()")
+        set_wind(page, 4, 250, 5)
+        online = page.evaluate("() => window.__mm.windBoard()")
+        b.close()
+    assert offline is not None and "m/s" not in offline["lines"][1], offline
+    assert "Wind 4 m/s" in online["lines"][1] and "25" in online["lines"][2], online
+    assert errors == []
