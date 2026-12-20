@@ -115,6 +115,11 @@ STILL_NAMES = ["plane-rhine", "heli-holzbruecke", "train", "postauto-sisseln", "
 # Delays the world fetch well past this test's own blocking (see below), so the build never finishes mid-test and
 # tears the stills down under us; records every class/src change on the two still layers in chronological order so
 # the assertions below can replay the state machine from the DOM mutations alone.
+# The busy loop blocks the main thread for the whole 9 s, so every mutation showStill/retireStill make in one
+# setInterval tick lands in a single synchronous burst -- MutationObserver still delivers one record per mutation,
+# but its callback only runs once, after the burst, so re-reading the attribute live (as a naive recorder would)
+# gives every record in that burst the same, final, post-burst value. attributeOldValue plus one record of
+# lookahead reconstructs the value each mutation actually produced at the time it happened.
 SLOW_WORLD_FETCH_AND_RECORDER = """(() => {
   window.__rec = [];
   const real = window.fetch;
@@ -127,12 +132,16 @@ SLOW_WORLD_FETCH_AND_RECORDER = """(() => {
     if (!box) return;
     const imgs = [...box.querySelectorAll('img')];
     new MutationObserver((muts) => {
-      for (const m of muts) {
-        const img = m.target, i = imgs.indexOf(img);
-        const src = (img.getAttribute('src') || '').split('/').pop().replace(/\\.webp$/, '');
-        window.__rec.push([i, m.attributeName, src, img.className, getComputedStyle(img).opacity]);
+      for (let k = 0; k < muts.length; k++) {
+        const m = muts[k], img = m.target, i = imgs.indexOf(img);
+        if (i === -1) continue;   // a mutation on #attractstills itself (the 'on' class), not one of the two still layers
+        let after = img.getAttribute(m.attributeName);
+        for (let j = k + 1; j < muts.length; j++) {
+          if (muts[j].target === img && muts[j].attributeName === m.attributeName) { after = muts[j].oldValue; break; }
+        }
+        window.__rec.push([i, m.attributeName, after]);
       }
-    }).observe(box, { subtree: true, attributes: true, attributeFilter: ['class', 'src'] });
+    }).observe(box, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'src'] });
   });
 })();"""
 
@@ -156,16 +165,17 @@ def test_stills_stay_in_order_and_never_cut_after_a_blocked_main_thread(server):
     shown = {0: False, 1: False}
     ken = {0: False, 1: False}
     shows, layer_order = [], []
-    for i, attr, src, class_name, opacity in rec:
-        classes = class_name.split()
+    for i, attr, after in rec:
         if attr == "src":
-            assert not shown[i], f"src changed on layer {i} while it was still shown: {(i, attr, src, class_name, opacity)}"
+            src = (after or "").split("/")[-1].removesuffix(".webp")
+            assert not shown[i], f"src changed on layer {i} while it was still shown: {(i, attr, after)}"
             current_src[i] = src
             continue
+        classes = (after or "").split()
         was_shown, was_ken = shown[i], ken[i]
         now_shown, now_ken = "shown" in classes, "ken" in classes
         assert not (was_shown and now_shown and was_ken and not now_ken), \
-            f"ken dropped from layer {i} while it stayed shown: {(i, attr, src, class_name, opacity)}"
+            f"ken dropped from layer {i} while it stayed shown: {(i, attr, after)}"
         if now_shown and not was_shown:
             shows.append(current_src[i])
             layer_order.append(i)
