@@ -188,6 +188,70 @@ def test_stills_stay_in_order_and_never_cut_after_a_blocked_main_thread(server):
     assert errors == []
 
 
+# ---------- the handover from the last still into the tour (#2307) ----------
+
+# One row per rendered frame: how much of the still is on screen, how black the dip is, and where the tour stands.
+# A per-frame record, not a poll: the handover is a handful of frames long and every one of them has to be calm, so
+# "no frame was ever black" is only provable from the frames themselves.
+FRAMES = """(() => {
+  window.__rec = [];
+  const opacity = (el) => (el ? parseFloat(getComputedStyle(el).opacity) || 0 : 0);
+  const tick = () => {
+    const box = document.getElementById('attractstills'), dip = document.getElementById('attractdip');
+    const overlay = document.getElementById('overlay');
+    if (box) window.__rec.push({
+      t: Math.round(performance.now()),
+      box: box.classList.contains('on'),
+      still: Math.max(...[...box.querySelectorAll('img')].map(opacity), 0),
+      dip: opacity(dip),
+      phase: window.__mm && window.__mm.attract ? window.__mm.attract().phase : null,
+      loading: overlay ? overlay.classList.contains('loading') : null,
+    });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();"""
+
+
+def test_last_still_holds_then_crossfades_into_the_tour(server):
+    """#2307: the last loading still stays fully on screen until the tour's first scene really plays, then fades out
+    once. Before the fix endLoading() dropped both layers at once and startAttract() dipped the bare world to black,
+    so the player saw a hard cut, then black, then the scene fading in."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, init_script=FRAMES)
+        loaded(page)
+        page.wait_for_function("() => !document.querySelector('#attractstills').classList.contains('on')", timeout=60000)
+        rec = page.evaluate("() => window.__rec")
+        b.close()
+
+    built = next((k for k, r in enumerate(rec) if r["loading"] is False), None)
+    assert built is not None, "the overlay never left its loading state"
+    gone = next((k for k in range(built, len(rec)) if not rec[k]["box"]), None)
+    assert gone is not None, f"the stills box never went away after the build ({len(rec) - built} frames)"
+    handover = rec[built:gone + 1]
+
+    black = [r for r in handover if r["dip"] > 0.01]
+    assert black == [], f"the screen went black over the still: {black[:4]}"
+    fading = next((r for r in handover if r["still"] < 0.99), None)
+    assert fading, f"the still never faded while the box was on: {handover[-3:]}"
+    assert fading["phase"] == "play", f"the still started fading before the scene played: {fading}"
+    assert handover[-1]["phase"] == "play", f"the still left before the tour played: {handover[-1]}"
+    assert [r for r in handover if r["still"] >= 0.99], f"the still was never held fully: {handover[:4]}"
+    assert errors == []
+
+
+def test_still_leaves_at_once_when_the_player_starts_a_run(server):
+    """The hold never traps the player behind a picture: pressing a start button drops the still now, not after the
+    8 s limit."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.click("#cruisebtn")
+        page.wait_for_function("() => !document.querySelector('#attractstills').classList.contains('on')", timeout=5000)
+        b.close()
+    assert errors == []
+
+
 # ---------- the live tour ----------
 
 def test_tour_runs_after_load(server):
