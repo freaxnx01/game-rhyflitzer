@@ -11029,6 +11029,7 @@ window.__mm.attractDraw = (t) => {
   drawAttractScene(t);
   return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
 };
+window.__mm.stills = () => ({ state: STILLS.state, heldMs: Math.round(STILLS.heldMs), playFrames: STILLS.playFrames, on: document.getElementById('attractstills').classList.contains('on') });   // #2307: where the last still stands in its handover, read-only for the tests
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
 window.__mm.attractNodes = () => ATTRACT.group.children.map((n) => n.visible);   // #2253: the raw visible value of every cached tour vehicle (undefined is drawn by three.js), read-only for the test
 // jumps the running tour to one scene, so a test or a capture run can ask for the one it wants

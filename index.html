@@ -267,8 +267,10 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 @keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
 /* #2288: the stills are position:absolute and paint over the bar's own non-positioned content, but #timegroup (#2261)
    and the music switch's .sw-track are position:relative, so they paint on top of the stills instead -- 1952, Zukunft
-   and the music toggle floated visibly over the loading screen. Hide the bar outright while the stills are on. */
-#overlay:has(#attractstills.on) .bar{visibility:hidden}
+   and the music toggle floated visibly over the loading screen. Hide the bar outright while the world is built.
+   #2307: only while it is built -- the last still is then held over the finished menu until the tour's first scene
+   plays, and the player must be able to press a start button during that hold. */
+#overlay.loading:has(#attractstills.on) .bar{visibility:hidden}
 /* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
    that happen in the black are never seen as a cut; lifting it fades the next scene in */
 #attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
