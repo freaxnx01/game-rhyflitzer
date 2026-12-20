@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { tubeTopUnder, clipFoot } from '../poc/webgpu-zuerich/js/zuerich-over-tube.js';
+import { tubeTopUnder, tubeTopAt, footAtOf, wallColumns, clipFoot } from '../poc/webgpu-zuerich/js/zuerich-over-tube.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { buildingPlan } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
@@ -46,6 +46,31 @@ test('clipFoot_liftsLowFootOnly', () => {
 
 test('tubeTopUnder_withoutATunnelIndex_returnsNull', () => {
   assert.equal(tubeTopUnder(ring(40, 50, -3, 3), () => 102, null), null);
+});
+
+// #2108: the foot per wall vertex -- the tube's drawn top at one point, and the refined columns an edge over a tube is built of.
+test('tubeTopAt_insideCorridor_returnsTop_outside_null', () => {
+  assert.equal(tubeTopAt(45, 0, () => 102, tunnels), 105.5);
+  assert.equal(tubeTopAt(45, 20, () => 102, tunnels), null);
+  assert.equal(tubeTopAt(45, 0, () => 102, null), null);
+});
+
+test('footAtOf_liftsOnlyOverTheTube', () => {
+  const footAt = footAtOf(99, () => 102, tunnels);
+  assert.equal(footAt(45, 0), 105.5);
+  assert.equal(footAt(45, 20), 99);
+});
+
+test('wallColumns_overTube_refinesToStep_elseUnchanged', () => {
+  const top = [{ x: 0, z: 0, y: 10 }, { x: 4, z: 0, y: 14 }];
+  assert.equal(wallColumns(top, false, 1).length, 2);
+  const cols = wallColumns(top, true, 1);
+  assert.equal(cols.length, 5);
+  assert.deepEqual(cols[2], { x: 2, z: 0, y: 12 });
+});
+
+test('tubeTopUnder_stillMaxOfTubeTopAt', () => {
+  assert.equal(tubeTopUnder(ring(40, 50, -3, 3), () => 102, tunnels), 105.5);
 });
 
 // The real Milchbuck tube 61 data, built the way the page builds it (main.js), as tests/poc-zuerich-shallow-tunnels.test.mjs does.
