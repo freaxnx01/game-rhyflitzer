@@ -1,6 +1,6 @@
 # Zürich PoC: button opens Google Street View at the car (#2162) - Design
 
-Maintainer decision 2026-12-20: **no embedded Google Maps / Street View and no split view** (an embed needs a public API key on a static page). Instead a button and a key open Google Street View in a **new tab** at the car's or flying camera's position and heading, through the keyless Google Maps URLs API.
+Maintainer decision 2026-12-20: **no embedded Google Maps / Street View and no split view** (an embed needs a public API key on a static page). Instead a button and a key open Google Street View in **one dedicated tab** at the car's or flying camera's position and heading, through the keyless Google Maps URLs API.
 
 ## Goal
 
@@ -16,7 +16,7 @@ Compare the rendered scene with the real street at the same spot: buildings, str
 ## Design
 
 - New module `poc/webgpu-zuerich/js/zuerich-streetview.js`, pure part: `streetViewTarget(origin, car)` returns `{ url }` or `null` (no origin or no LV95 origin in the index). It only composes `debugPosition`, `bearingDeg` and `streetViewUrl`. No second conversion.
-- A button `#streetview-btn` in the HUD (hud-top-right) and the key **G** ("Google") call the same `openStreetView()`: `window.open(url, '_blank', 'noopener')`, then `button.blur()` so Enter/Space cannot click it again. `window.open` runs inside a click or keydown, so pop-up blockers allow it.
+- A button `#streetview-btn` in the HUD (hud-top-right) and the key **G** ("Google") call the same `openStreetView()`: `window.open(url, 'rhyflitzer-streetview')` with a named target (then `w.opener = null`), so a second press updates the same tab to the current pose instead of opening another one; then `button.blur()` so Enter/Space cannot click it again. `window.open` runs inside a click or keydown, so pop-up blockers allow it.
 - When the target is `null`, show a short message through the existing `showSpotLabel`.
 - Key check (grep of all `poc/webgpu-zuerich/js/*.js` plus `../../debug.js`, `../../record.js`): used are W A S D N B F J M P H V T R, Shift+F, Shift+R, Tab, Space, Digit1-4, Escape/Enter/arrows/Backspace in the jump dialog, `§` (record), F3 and Ctrl+D (debug), Ctrl+H. **G is free.** The handler goes into the shared keydown in `main.js:573-612` after the `event.repeat || ctrl/meta/alt` guard, so Ctrl+G and a held G do nothing. It must not fire while the jump search field has focus (that field already swallows keys; verify in the test).
 - Hint in the footer: `<kbd>G</kbd> Street View`. `hint-spots` style `<span class="hint">`.
@@ -25,7 +25,7 @@ Compare the rendered scene with the real street at the same spot: buildings, str
 
 ## Acceptance criteria
 
-- [ ] A visible HUD button and the key G open Google Street View in a new tab at the car's current position and heading, using `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=<lat>,<lon>&heading=<deg>&pitch=0&fov=90`.
+- [ ] A visible HUD button and the key G open Google Street View in one named tab (`rhyflitzer-streetview`); pressing again updates that same tab to the car's current position and heading, using `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=<lat>,<lon>&heading=<deg>&pitch=0&fov=90`.
 - [ ] While flying (F) the position and heading are those of the flying camera.
 - [ ] No API key, no iframe, no embedded Google content anywhere.
 - [ ] The conversion reuses `debugPosition` / `streetViewUrl`; no second LV95/WGS84 implementation.
