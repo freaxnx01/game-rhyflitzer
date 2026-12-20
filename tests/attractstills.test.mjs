@@ -16,6 +16,18 @@ test('ATTRACT_STILLS_SixPicturesOfTheSpec_WebpSourcesAndAKenBurnsMove', () => {
   assert.equal(new Set(ATTRACT_STILLS.map((s) => s.src)).size, 6);
 });
 
+// #2308: the plane sits at x 42-59%, y 73-82% of the picture; the load box covers y 30-55% (desktop) and 11-32% (phone).
+// So the pan must keep it in the lower third and the central slice a portrait phone shows, never drifting it back under the box.
+test('ATTRACT_STILLS_PlaneRhine_PanKeepsThePlaneInTheLowerThirdAndTheCentralSlice', () => {
+  const still = ATTRACT_STILLS.find((s) => s.src === 'assets/attract/plane-rhine.webp');
+  assert.ok(still, 'the plane still is one of the six');
+  assert.equal(still.from.x, 0);                            // a portrait phone shows only the central ~26% of the width
+  assert.equal(still.to.x, 0);
+  assert.ok(still.to.y >= still.from.y, `y must not drift upward: ${still.from.y} -> ${still.to.y}`);
+  assert.ok(still.to.scale > still.from.scale, `scale must grow: ${still.from.scale} -> ${still.to.scale}`);
+  assert.ok(still.from.scale >= 1.04 && still.to.scale <= 1.16, `scale range: ${still.from.scale} .. ${still.to.scale}`);
+});
+
 test('stillsShown_Hochrhein_TrueAndFalseForEveryOtherWorld', () => {
   assert.equal(stillsShown('hochrhein'), true);
   assert.equal(stillsShown('zuerich'), false);
