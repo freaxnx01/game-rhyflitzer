@@ -44,9 +44,11 @@ test('buildCuttings_roadInSevenMetreTrench_cuttingOnBothSides', () => {
     assert.equal(cutting.hw, HW);
     assert.equal(cutting.id, `1:${cutting.side}:0`);
     assert.deepEqual(spanOf(cutting), [0, 100]);
-    for (const [x, , floor, top] of cutting.pts.slice(1, -1)) {
+    // #2123: the top fades in from the ground at the wall (0 m here) over runIn m at both ends, full in between
+    for (const [x, , floor, top] of cutting.pts) {
       assert.ok(Math.abs(floor - 0) < 0.05, `floor ${floor} at x ${x}`);
-      assert.ok(Math.abs(top - 7) < 0.05, `top ${top} at x ${x}`);
+      const want = 7 * Math.min(1, Math.min(x, 100 - x) / CUTTING.runIn);
+      assert.ok(Math.abs(top - want) < 0.05, `top ${top} at x ${x}, want ${want.toFixed(2)}`);
     }
   }
 });
@@ -179,6 +181,19 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
   assert.ok(near(TRENCH_INDEX.liftAt(50, 10, 3), 7), TRENCH_INDEX.liftAt(50, 10, 3));
   assert.equal(TRENCH_INDEX.liftAt(50, 13, 3), 3);                                     // past hw + probe = 12
   assert.equal(TRENCH_INDEX.liftAt(50, 10, 9), 9);                                     // the ground there already stands higher
+});
+
+// #2123: the run-in -- the lift behind a cutting's wall fades in from the ground at a run's first and last sample to full at
+// CUTTING.runIn m, never steeper than 0.7 m per m: at the mouth of a cutting the bench used to jump out of the ground within one
+// sample, and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
+  const index = createCuttingIndex(cuttingsOf());
+  for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {
+    const lift = index.liftAt(x, 2, 0);
+    assert.ok(lift <= bound + 0.01, `the lift ${lift.toFixed(2)} m at ${x} m from the run's end is steeper than 0.7 m per m`);
+  }
+  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 2, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 2, 0)})`);
+  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 2, 0), 7), 'the last sample fades out the same way');
 });
 
 test('createCuttingIndex_groundAt_isTheFloorInTheCorridorAndTheTopOnTheBench', () => {

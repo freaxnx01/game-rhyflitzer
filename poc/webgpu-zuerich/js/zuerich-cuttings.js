@@ -19,6 +19,7 @@ export const CUTTING = Object.freeze({
   smooth: 2,        // samples either side the floor and the top are averaged over
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
+  runIn: 12,        // m over which a run's top fades in from the ground at its first and last sample (#2123)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
@@ -182,14 +183,22 @@ function cuttingsOnSide(lane, side, context) {
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
   // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
   const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
+  // #2123: the run-in -- a run's top fades in from the ground at its first and last sample to full over CUTTING.runIn m, no
+  // steeper than 0.7 m per m for a wall within it. The wall, the bench behind it and the lift liftAt gives all read the baked
+  // top, so all three rise out of the ground together; at a cutting's mouth the bench used to jump out within one sample and
+  // the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+  const groundAtWall = (i) => heightAt(wall[i][0], wall[i][1]);
   return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
     const to = reach(end, 1);
     const pointsOf = [];
     for (let i = from; i <= to; i++) {
       const edge = i === from || i === to;
-      const top = Math.max(floors[i], edge ? heightAt(wall[i][0], wall[i][1]) : tops[i]);
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(top)]);
+      const top = Math.max(floors[i], edge ? groundAtWall(i) : tops[i]);
+      const runIn = Math.min(i - from, to - i) * CUTTING.sample;
+      const ground = groundAtWall(i);
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]),
+        round2(ground + (top - ground) * Math.min(1, runIn / CUTTING.runIn))]);
     }
     return { road: lane.road, hw, side, pts: pointsOf };
   });

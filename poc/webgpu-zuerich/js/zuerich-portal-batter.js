@@ -18,8 +18,9 @@ export const BATTER = Object.freeze({
   // m either side of a wing's line, and past its ends, the ground is held to that slope: every 4 m triangle that reaches the ground
   // one metre beside a wing (up to 5.7 m across) has all its corners inside
   core: 7,
-  fade: 3,      // m over which the graded ground fades back into the ground as it is
+  fade: 7,      // m over which the graded ground fades back into the ground as it is (#2123: wide enough that the blend itself stays under 1:1)
   apron: 12,    // m in front of the cutting's front edge the ground is held to that slope too (#2123, the crest towards the street)
+  mouth: 28,    // m into the hill an open portal's mouth batter reaches (#2123: the road's cutting runs beside the mouth far past core)
   reach: 20     // m around a grid point the higher ground it is filled up from is looked for
 });
 
@@ -109,16 +110,17 @@ export function batterOf(ring, heightAt, lattice) {
 
 /**
  * The batter around an open portal's mouth (#2123): its closing wall's ground, graded like a hill portal's cutting. The strip
- * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.core m into the hill and BATTER.core m in front, so
- * the ground beside the wall -- the hillside a mouth stands against in the open -- holds to the same slope the wings do.
+ * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.mouth m into the hill -- the road's own cutting runs
+ * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- and BATTER.core m in front, so the
+ * ground beside the wall holds to the same slope the wings do.
  * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
  */
 export function batterOfMouth(portal, heightAt, lattice) {
   const from = portal.openings[0][0] - PORTAL.close;
   const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
   return batterOf([
-    toWorld(portal, BATTER.core, from),
-    toWorld(portal, BATTER.core, to),
+    toWorld(portal, BATTER.mouth, from),
+    toWorld(portal, BATTER.mouth, to),
     toWorld(portal, -BATTER.core, to),
     toWorld(portal, -BATTER.core, from)
   ], heightAt, lattice);
