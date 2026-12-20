@@ -23,6 +23,15 @@ export const ATTRACT_STILLS = [
 // tour ran there at 8 fps (#2200).
 export const stillsShown = (regionId, profile) => regionId === 'hochrhein' && profile !== 'light';
 
+// #2307: how the last still leaves. It holds until the tour's first scene has been playing for `frames` rendered
+// frames (a count, not seconds: frames are 100-250 ms while the scene settles), then fades once. `maxHoldMs` is the
+// way out when the tour never comes; `abandoned` is the player leaving the menu or a broken/held/failed tour.
+export const STILL_HANDOVER = { frames: 4, maxHoldMs: 8000 };
+export function stillsHandover({ heldMs, playFrames, abandoned }) {
+  if (abandoned || playFrames >= STILL_HANDOVER.frames || heldMs >= STILL_HANDOVER.maxHoldMs) return 'fade';
+  return 'hold';
+}
+
 // #2306: whether the current still's slot is over and it is time to step to the next one. A step is due once it has
 // been held for `seconds`; it still waits for the outgoing picture's crossfade to be seen (outgoingDone) unless that
 // takes longer than the grace period -- a block that froze the main thread past the fade's own duration already made

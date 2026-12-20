@@ -1,7 +1,7 @@
 // #2071: the stills that run behind the load box while the Hochrhein world is built. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_STILLS, STILL_SECONDS, STILL_FADE, STILL_GRACE, stillsShown, stillAdvance } from '../attractstills.js';
+import { ATTRACT_STILLS, STILL_SECONDS, STILL_FADE, STILL_GRACE, STILL_HANDOVER, stillsShown, stillAdvance, stillsHandover } from '../attractstills.js';
 
 test('ATTRACT_STILLS_SixPicturesOfTheSpec_WebpSourcesAndAKenBurnsMove', () => {
   assert.equal(ATTRACT_STILLS.length, 6);
@@ -74,4 +74,24 @@ test('stillAdvance_AfterA22SecondBlock_OneStepOnly', () => {
   }
   assert.deepEqual(seen, [0, 1, 2]);
   for (const s of seen) assert.equal(s % 6, s, 'never skipped, so step never exceeds the picture count here');
+});
+
+// #2307: the handover from the last loading still to the live tour -- the still holds until the first scene really
+// plays, then fades once. These four cases are the whole decision.
+test('stillsHandover_SceneNotPlayingYet_Hold', () => {
+  assert.equal(stillsHandover({ heldMs: 500, playFrames: 0, abandoned: false }), 'hold');
+});
+
+test('stillsHandover_SceneRenderedFourSettledFrames_Fade', () => {
+  assert.equal(stillsHandover({ heldMs: 3000, playFrames: STILL_HANDOVER.frames, abandoned: false }), 'fade');
+  assert.equal(stillsHandover({ heldMs: 3000, playFrames: STILL_HANDOVER.frames - 1, abandoned: false }), 'hold');
+});
+
+test('stillsHandover_TourNeverComes_FadesAfterTheMaxHold', () => {
+  assert.equal(stillsHandover({ heldMs: STILL_HANDOVER.maxHoldMs, playFrames: 0, abandoned: false }), 'fade');
+  assert.equal(stillsHandover({ heldMs: STILL_HANDOVER.maxHoldMs - 1, playFrames: 0, abandoned: false }), 'hold');
+});
+
+test('stillsHandover_Abandoned_FadesAtOnce', () => {
+  assert.equal(stillsHandover({ heldMs: 0, playFrames: 0, abandoned: true }), 'fade');
 });
