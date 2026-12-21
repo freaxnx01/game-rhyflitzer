@@ -11,7 +11,7 @@
 // so the three modules stand in one import cycle; every call across it happens inside a function body, never while a module
 // is loading, so the cycle resolves.
 
-import { PORTAL, toWorld } from './zuerich-portals.js';
+import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 
 export const BATTER = Object.freeze({
   // m per m between two grid points: a 4 m triangle over such points rises at most slope * sqrt(2) = 0.99 m per m in any direction
@@ -45,8 +45,13 @@ const fadeAt = (distance) => fadeFrom(distance, BATTER.core);
 
 // How much of the batter a point takes: the most the two wings and the front apron give it.
 function weightAt(ring, x, z) {
+  return Math.max(wingsWeightAt(ring, x, z), apronAt(ring, x, z));
+}
+
+// The two wings' share of it, without the apron.
+function wingsWeightAt(ring, x, z) {
   const [faceLeft, faceRight, frontRight, frontLeft] = ring;
-  return Math.max(wingAt(faceLeft, frontLeft, x, z), wingAt(faceRight, frontRight, x, z), apronAt(ring, x, z));
+  return Math.max(wingAt(faceLeft, frontLeft, x, z), wingAt(faceRight, frontRight, x, z));
 }
 
 // 1 within BATTER.core of a wing's line, fading over BATTER.fade past its ends.
@@ -88,9 +93,10 @@ function filledAt(heightAt, lattice, x, z) {
 /**
  * The grid points of the `lattice` ({ x0, z0, step }: the frame's 4 m height grid) around the wings of a cutting `ring` (face left,
  * face right, front right, front left) that the batter raises, as `[x, z, y]` with y the graded height in cm. `heightAt` is the
- * ground as it is. A point that it would raise by less than half a centimetre is left out.
+ * ground as it is; `weightOf` is how much of the batter a point takes (the wings and the apron by default). A point that it would
+ * raise by less than half a centimetre is left out.
  */
-export function batterOf(ring, heightAt, lattice) {
+export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
   const grow = Math.max(BATTER.core, BATTER.apron) + BATTER.fade;   // the apron reaches past the front edge
   const xs = ring.map((p) => p[0]);
   const zs = ring.map((p) => p[1]);
@@ -99,7 +105,7 @@ export function batterOf(ring, heightAt, lattice) {
   for (let j = cell(Math.min(...zs) - grow, lattice.z0); j <= cell(Math.max(...zs) + grow, lattice.z0) + 1; j++) {
     for (let i = cell(Math.min(...xs) - grow, lattice.x0); i <= cell(Math.max(...xs) + grow, lattice.x0) + 1; i++) {
       const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-      const weight = weightAt(ring, x, z);
+      const weight = weightOf(ring, x, z);
       const ground = heightAt(x, z);
       if (weight === 0 || !Number.isFinite(ground)) continue;
       const graded = round2(ground + (filledAt(heightAt, lattice, x, z) - ground) * weight);
@@ -112,19 +118,21 @@ export function batterOf(ring, heightAt, lattice) {
 /**
  * The batter around an open portal's mouth (#2123): its closing wall's ground, graded like a hill portal's cutting. The strip
  * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.mouth m into the hill -- the road's own cutting runs
- * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- and BATTER.core m in front, so the
- * ground beside the wall holds to the same slope the wings do.
+ * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- so the ground beside the wall holds to
+ * the same slope the wings do. Never in front of the mouth line: there the road or the rail runs, and a batter filled from the
+ * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m).
  * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
  */
 export function batterOfMouth(portal, heightAt, lattice) {
   const from = portal.openings[0][0] - PORTAL.close;
   const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
+  const behindTheMouth = (ring, x, z) => (toLocal(portal, x, z).d < 0 ? 0 : wingsWeightAt(ring, x, z));
   return batterOf([
     toWorld(portal, BATTER.mouth, from),
     toWorld(portal, BATTER.mouth, to),
-    toWorld(portal, -BATTER.core, to),
-    toWorld(portal, -BATTER.core, from)
-  ], heightAt, lattice);
+    toWorld(portal, 0, to),
+    toWorld(portal, 0, from)
+  ], heightAt, lattice, behindTheMouth);
 }
 
 /**
