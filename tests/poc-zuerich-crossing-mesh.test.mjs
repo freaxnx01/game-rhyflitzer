@@ -138,11 +138,37 @@ test('crossingTileSteps_underABridge_staysOnTheRoadBelow', () => {
   }
 });
 
-test('crossingTileSteps_cornerOffTheRibbon_fallsBackToTheGroundPlusTheLifts', () => {
-  const half = { x0: 0, x1: 10, z0: 0, z1: 20 };   // the ribbon ends at x 10, the crossing reaches x 11.5
-  for (const [x, y, z] of vertices(buildOver(sheet(3.2, half)))) {
-    const want = x <= 10 ? 3.2 + MARK : groundAt(x, z) + LIFT;
-    assert.ok(Math.abs(y - want) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not ${want}`);
+// The stripes are drawn only where the road is drawn: a crossing wider than its ribbon (a merged one, #2408, or a node whose
+// way the tiler simplified) is cut at the ribbon's edge, so no bar runs onto the pavement and no corner drops to the ground
+// under the higher edge of the ribbon (-500.9/3141.4: bars shredded at the road edge).
+const facesUp = (mesh) => {
+  const positions = mesh.geometry.getAttribute('position').array;
+  const indices = mesh.geometry.index.array;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    const up = (positions[b + 2] - positions[a + 2]) * (positions[c] - positions[a])
+      - (positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]);
+    if (up <= 0) return false;
+  }
+  return true;
+};
+
+test('crossingTileSteps_crossingWiderThanItsRoad_isClippedToTheRoadEdge', () => {
+  // the bars lie at z 2.25-2.75, 3.25-3.75 ... 7.25-7.75; the road ends at z 5.5, through the bar at 5.25-5.75
+  const road = { x0: 0, x1: 20, z0: 0, z1: 5.5 };
+  const mesh = buildOver(sheet(3.2, road));
+  const verts = vertices(mesh);
+  assert.ok(verts.every(([, , z]) => z <= 5.5 + 1e-9), 'a bar runs past the road edge at z 5.5');
+  assert.ok(verts.some(([, , z]) => Math.abs(z - 5.5) < 1e-9), 'the bar over the edge is cut there, not dropped');
+  assert.ok(verts.every(([, y]) => Math.abs(y - (3.2 + MARK)) < 1e-6), 'every vertex lies on the road');
+  assert.ok(facesUp(mesh), 'a clipped bar faces down');
+});
+
+test('crossingTileSteps_barAtARoadEdgeAboveTheGround_staysOverTheRoad', () => {
+  // the ribbon's edge lies 0.4 m over the ground (a chord over a dip): the bar ends on it, not on the ground under it
+  const road = { x0: 0, x1: 20, z0: 0, z1: 5.6 };   // the edge crosses the bar at z 5.25 ... 5.75
+  for (const [x, y, z] of vertices(buildOver(sheet(3.4, road)))) {
+    assert.ok(y >= 3.4 + 0.02, `the vertex at (${x}, ${z}) lies at ${y}, under the road at 3.4`);
   }
 });
 

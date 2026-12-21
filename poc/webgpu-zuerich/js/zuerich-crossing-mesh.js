@@ -19,12 +19,13 @@ const STRIPE_VERTICES = 4;
 const CELL = 4;            // m: the grid the ribbon triangles under the crossings are sorted into
 const TRIANGLE_BATCH = 256;
 
-// One stripe as one quad (two triangles), its four corners at the road surface they sample plus the mark lift, wound as
-// crossingStripes winds them: facing up.
+// Without a ribbon (a tile built without its roads stage): one stripe as one quad (two triangles), its four corners on the
+// ground plus the ribbon's lift and the mark lift, wound as crossingStripes winds them: facing up. Returns the vertices added.
 function addStripe(out, corners, roadAt) {
   const base = out.positions.length / 3;
   for (const [x, z] of corners) out.positions.push(x, roadAt(x, z) + MARK_LIFT, z);
   out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  return STRIPE_VERTICES;
 }
 
 const cellKey = (i, j) => `${i},${j}`;
@@ -88,21 +89,107 @@ function ribbonTopAt(ribbon, cells, x, z, street) {
   return top;
 }
 
-// Where a crossing's stripes lie: on the drawn ribbon a street at the crossing reaches (the ribbon over a dip is a chord above
-// the ground, a deck piece runs over its bank), else on the ground plus the ribbon's own lift.
-function roadSurfaceFor([x, z], groundAt, ribbon, cells) {
-  const onGround = (px, pz) => groundAt(px, pz) + ROAD_LIFT;
-  if (!ribbon) return onGround;
-  const street = onGround(x, z);
-  return (px, pz) => ribbonTopAt(ribbon, cells, px, pz, street) ?? onGround(px, pz);
+// The triangles in the cells a bar's box meets, each once.
+function trianglesUnder(cells, corners) {
+  const xs = corners.map(([x]) => x);
+  const zs = corners.map(([, z]) => z);
+  const found = new Set();
+  for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
+    for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) {
+      for (const t of cells.get(cellKey(i, j)) ?? []) found.add(t);
+    }
+  }
+  return found;
+}
+
+// Twice the signed area of a polygon in x/z: > 0 when it faces up (as crossingStripes winds its bars).
+function upArea(polygon) {
+  let sum = 0;
+  for (let k = 0; k < polygon.length; k++) {
+    const [ax, az] = polygon[k];
+    const [bx, bz] = polygon[(k + 1) % polygon.length];
+    sum += ax * bz - bx * az;
+  }
+  return -sum;
+}
+
+// The part of the convex polygon `polygon` ([[x, z], ...]) inside triangle t (Sutherland-Hodgman, one edge at a time).
+function clipToTriangle(polygon, ribbon, t) {
+  const { positions: p, indices } = ribbon;
+  let tri = [0, 1, 2].map((k) => [p[indices[t + k] * 3], p[indices[t + k] * 3 + 2]]);
+  if (upArea(tri) < 0) tri = [tri[0], tri[2], tri[1]];
+  let out = polygon;
+  for (let k = 0; k < 3 && out.length > 0; k++) {
+    const [ax, az] = tri[k];
+    const [bx, bz] = tri[(k + 1) % 3];
+    const side = ([x, z]) => (bz - az) * (x - ax) - (bx - ax) * (z - az);   // >= 0 inside an up-facing triangle
+    const kept = [];
+    for (let m = 0; m < out.length; m++) {
+      const here = out[m];
+      const next = out[(m + 1) % out.length];
+      const sh = side(here), sn = side(next);
+      if (sh >= 0) kept.push(here);
+      if ((sh >= 0) !== (sn >= 0)) {
+        const u = sh / (sh - sn);
+        kept.push([here[0] + (next[0] - here[0]) * u, here[1] + (next[1] - here[1]) * u]);
+      }
+    }
+    out = kept;
+  }
+  return out;
+}
+
+// The plane of triangle t: its height at any (x, z), inside it or not.
+function trianglePlane(ribbon, t) {
+  const { positions: p, indices } = ribbon;
+  const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+  const d = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+  return (x, z) => {
+    const l1 = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / d;
+    const l2 = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / d;
+    return l1 * p[a + 1] + l2 * p[b + 1] + (1 - l1 - l2) * p[c + 1];
+  };
+}
+
+const MIN_PIECE = 1e-4;   // m²: slivers of a bar along a triangle's edge are left out
+
+// One piece of a bar: a convex polygon on the plane of the triangle it was cut to, the mark lift over it, as a fan facing up.
+function addPiece(out, piece, plane) {
+  const base = out.positions.length / 3;
+  for (const [x, z] of piece) out.positions.push(x, plane(x, z) + MARK_LIFT, z);
+  for (let k = 1; k < piece.length - 1; k++) out.indices.push(base, base + k, base + k + 1);
 }
 
 /**
- * The zebra crossings of one tile as a Group named `crossings`: one `crossing-stripes` mesh (one quad per stripe,
- * heights sampled per corner) on the shared yellow crossing material, 0.04 m over the road surface as drawn: `ribbon`
- * is the roads stage's plain surface ({ positions, indices }), and a corner lies on its highest triangle a street at the
- * crossing reaches -- over a dip the ribbon is a chord above the ground, at a bridgehead the deck runs over the bank.
- * Where no ribbon lies (or without one) the corner lies on `groundAt`, the ground the roads stage hands its ribbon
+ * One bar cut to the drawn road (#1902): its piece over each ribbon triangle a street reaches -- from `street` (the
+ * crossing's centre) or from the ground under the piece, whichever is higher (`onGround`) -- on that
+ * triangle's plane, so it lies exactly MARK_LIFT over the road everywhere and nowhere past the road's edge. A piece whose
+ * middle lies under a higher reachable triangle (the street under the deck running over its bank) is hidden there and
+ * left out. Returns the vertices added.
+ */
+function addBarOnRibbon(out, corners, ribbon, cells, street, onGround) {
+  const before = out.positions.length;
+  for (const t of trianglesUnder(cells, corners)) {
+    const piece = clipToTriangle(corners, ribbon, t);
+    if (piece.length < 3 || upArea(piece) / 2 < MIN_PIECE) continue;
+    const plane = trianglePlane(ribbon, t);
+    const mx = piece.reduce((sum, [x]) => sum + x, 0) / piece.length;
+    const mz = piece.reduce((sum, [, z]) => sum + z, 0) / piece.length;
+    const own = plane(mx, mz);
+    const reach = Math.max(street, onGround(mx, mz));   // a street climbing across the crossing reaches its own uphill side
+    if (!bridgeAccepts(own, reach)) continue;
+    if (ribbonTopAt(ribbon, cells, mx, mz, reach) > own + MARK_LIFT) continue;
+    addPiece(out, piece, plane);
+  }
+  return (out.positions.length - before) / 3;
+}
+
+/**
+ * The zebra crossings of one tile as a Group named `crossings`: one `crossing-stripes` mesh on the shared yellow crossing
+ * material, 0.04 m over the road surface as drawn: `ribbon` is the roads stage's plain surface ({ positions, indices }),
+ * and each bar is cut to the ribbon triangles a street at the crossing reaches and laid on their planes (addBarOnRibbon)
+ * -- over a dip the ribbon is a chord above the ground, at a bridgehead the deck runs over the bank, and where the road
+ * ends the bar ends too. Without a ribbon each bar is one quad on `groundAt`, the ground the roads stage hands its ribbon
  * (#1989: a street cutting's floor; #1940: a portal's apron), plus the ribbon's lift. `cell` stamps the geometry for
  * the tile fade. Null where no crossing centre lies in the box. A generator that yields between bounded steps and
  * returns the group.
@@ -113,12 +200,12 @@ export function* crossingTileSteps(index, box, groundAt, materials, cell, lib = 
   if (crossings.length === 0) return null;
   const cells = ribbon ? yield* ribbonCellSteps(ribbon, crossings) : null;
   const surface = emptySurface();
-  for (const crossing of crossings) {
-    const [x, z, deg, width] = crossing;
-    const roadAt = roadSurfaceFor(crossing, groundAt, ribbon, cells);
+  const onGround = (px, pz) => groundAt(px, pz) + ROAD_LIFT;
+  for (const [x, z, deg, width] of crossings) {
+    const street = onGround(x, z);
     for (const corners of crossingStripes({ x, z, deg, width })) {
-      addStripe(surface, corners, roadAt);
-      if (spend('vertex', STRIPE_VERTICES)) yield;
+      const added = ribbon ? addBarOnRibbon(surface, corners, ribbon, cells, street, onGround) : addStripe(surface, corners, onGround);
+      if (spend('vertex', added)) yield;
     }
   }
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib);

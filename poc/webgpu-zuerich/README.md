@@ -300,13 +300,17 @@ Each crossing is drawn as **yellow** stripes — Swiss Fussgängerstreifen are y
 of Europe; lane lines and bike lanes stay white (#2378) — 3.0 m long along the road axis, 0.5 m wide with 0.5 m gaps, spread over
 the road width minus 0.6 m and centred on the OSM node (`js/zuerich-crossing-marks.js`, pure, node-tested): the stripes follow the
 node and its baked axis, not the tile polyline, which the tiler simplifies by up to about 1 m. They lie 0.04 m over the road surface
-**as the roads stage drew it** (polygon offset against z-fighting): each corner on the highest ribbon triangle under it that a
-street at the crossing reaches (the car's 1.5 m deck reach). The ribbon is a plane over each cross-section's edge samples, so over a
+**as the roads stage drew it** (polygon offset against z-fighting): each bar is cut to the ribbon triangles under it that a
+street at the crossing reaches (the car's 1.5 m deck reach, from the centre's ground or the piece's own, whichever is higher) and
+each piece lies on its triangle's plane, so the stripes lie exactly 0.04 m over the road and **end at the road's edge** — a merged
+crossing or a node on a way the tiler simplified no longer runs onto the pavement, and no corner drops to the ground under the
+higher edge of the ribbon (-500.9/3141.4 was shredded there). A piece whose middle lies under a higher reachable triangle (the
+street under a deck that runs over its bank) is left out. The ribbon is a plane over each cross-section's edge samples, so over a
 dip it lies a chord above the ground (0.17 m at 269.4/445.0), and at a bridgehead the deck piece runs over the bank (Rudolf-Brun-
 Brücke, 20.9/-270.8: the deck 1 m over the ground) — on the ground the stripes lay under the drawn surface there, cut up or out of
-sight. A bridge overhead is out of reach, so a crossing under it stays on its street. Where no ribbon lies the stripes fall back to
-the ground the ribbon lies on — in a street cutting its floor, in front of a portal its apron — as one `crossings` mesh per tile in
-the `markings` stage after `roads` (`js/zuerich-crossing-mesh.js`, the `crossing` material; colours in
+sight. A bridge overhead is out of reach, so a crossing under it stays on its street. The ribbon is the ground the road lies on — in a
+street cutting its floor, in front of a portal its apron; a tile built without its roads stage lays each bar as one quad on that
+ground. One `crossings` mesh per tile in the `markings` stage after `roads` (`js/zuerich-crossing-mesh.js`, the `crossing` material; colours in
 `js/zuerich-marking-colours.js`). A crossing belongs to the tile holding its centre, so one on a tile edge is drawn once. **Without
 `data/crossings.json` the page loads and draws no stripes** (`loadOptionalJson` answers an empty list), so the code ships before
 the data does. Bike lanes and tram rails in the pavement are the follow-up #2378.
