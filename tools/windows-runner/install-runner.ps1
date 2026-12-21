@@ -171,13 +171,24 @@ function Reset-Instance([int]$Index) {
     $dir = Join-Path $Root "$Index"
     $name = "gpu-desktop-$Index"
     $svc = "actions.runner.$(Get-RunnerSuffix).$name"
-    $service = Get-Service -Name $svc -ErrorAction SilentlyContinue
-    if ($service) {
-        Stop-Service -InputObject $service -Force -ErrorAction SilentlyContinue
-        & sc.exe delete $svc 2>$null | Out-Null
-    }
+    if (-not (Remove-RunnerService $svc)) { throw "Could not remove service $svc; $dir is left in place. Stop the job or reboot, then re-run." }
     Stop-RunnerProcesses $dir
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Remove-RunnerService([string]$ServiceName) {
+    # Returns $true when the service is gone afterwards; a failure is reported, never swallowed (the caller keeps the folder then).
+    $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if (-not $service) { return $true }
+    Write-Host "Removing service $ServiceName"
+    try { Stop-Service -InputObject $service -Force -ErrorAction Stop } catch { Write-Warning "Stopping $ServiceName failed: $($_.Exception.Message)" }
+    $output = & sc.exe delete $ServiceName 2>&1
+    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+        Write-Warning "Service $ServiceName is still registered after sc.exe delete: $output"
+        return $false
+    }
+    Write-Host "Removed service $ServiceName"
+    return $true
 }
 
 function Stop-RunnerProcesses([string]$Dir) {
@@ -225,11 +236,7 @@ function Remove-Instance([int]$Index, [string]$Token) {
             } finally { Pop-Location }
         }
     } else {
-        $service = Get-Service -Name $svc -ErrorAction SilentlyContinue
-        if ($service) {
-            Stop-Service -InputObject $service -Force -ErrorAction SilentlyContinue
-            & sc.exe delete $svc 2>$null | Out-Null
-        }
+        if (-not (Remove-RunnerService $svc)) { Write-Warning "Keeping $dir because $svc could not be removed."; return }
         Write-Host "No remove token: service and folder deleted; remove gpu-desktop-$Index in the GitHub UI (Settings, Actions, Runners)."
     }
     Stop-RunnerProcesses $dir
@@ -257,10 +264,13 @@ function Invoke-Install {
             foreach ($service in $existing) { Stop-Service -InputObject $service -Force -ErrorAction SilentlyContinue }
             Write-Host "Stopped existing runner services; a job in flight is aborted and will be re-run."
         }
-        foreach ($procName in @('node','chrome')) {
+        # node.exe is Playwright's driver (Python site-packages) or a job's own; chrome.exe comes from the browser cache or a job
+        $processDirs = @{ 'node' = @('C:\Program Files\Python312\*', "$Root\*"); 'chrome' = @("$BrowsersPath\*", "$Root\*") }
+        foreach ($procName in $processDirs.Keys) {
             Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object {
                 $p = $null; try { $p = $_.Path } catch { }
-                $p -and ($p -like 'C:\Program Files\Python312\*' -or $p -like "$BrowsersPath\*" -or $p -like "$Root\*")
+                $patterns = $processDirs[$procName]
+                $p -and @($patterns | Where-Object { $p -like $_ }).Count -gt 0
             } | Stop-Process -Force -ErrorAction SilentlyContinue
         }
         $password = New-RandomPassword

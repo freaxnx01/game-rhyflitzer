@@ -97,8 +97,6 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
-- `2026-12-21 20:27` Das **Installations-Skript** für die Windows-Runner (`install-runner.ps1`) hängt oder scheitert nicht mehr, wenn es auf einem Desktop mit bestehenden Runner-Instanzen erneut ausgeführt wird: es stoppt die laufenden Dienste, bevor es Playwright aktualisiert, löscht alte Instanzen ohne `config.cmd remove` (das ohne Token hing), und ein Pfad-Wächter behebt `ConvertTo-SecureString` unter Windows PowerShell 5.1, das aus PowerShell 7 gestartet wurde.
-  - en: The Windows-runner **install script** (`install-runner.ps1`) no longer hangs or fails when re-run on a desktop with existing runner instances: it stops the running services before updating Playwright, removes old instances without `config.cmd remove` (which hung without a token), and a module-path guard fixes `ConvertTo-SecureString` under Windows PowerShell 5.1 launched from PowerShell 7.
 - `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
   - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
 - `2026-12-21 13:16` Auf **schwachen Geräten** (Grafik «leicht») liegt die **Fahrbahn** wieder auf dem Boden: Am **Smile-Kreisel**, in der Kurve der **Hauptstrasse** in Sisseln und überall sonst schwebten die Strassen bis zu einem halben Meter über der Wiese, jetzt trifft der Boden die Strassenränder wie bei Grafik «voll».

@@ -53,3 +53,17 @@ def test_invoke_install_stops_services_before_pip():
     pip_pos = body.find("Install-PlaywrightAndRequirements")
     assert stop_pos != -1 and pip_pos != -1, "Invoke-Install must stop existing runner services and call the pip step"
     assert stop_pos < pip_pos, "Invoke-Install must stop running services before the pip step (a running job holds node.exe)"
+
+def test_service_removal_is_verified_and_reported():
+    body = _function_body(_read(), "Remove-RunnerService")
+    delete_pos = body.find("sc.exe delete")
+    assert delete_pos != -1, "Remove-RunnerService must delete the service with sc.exe"
+    assert "Get-Service" in body[delete_pos:], "Remove-RunnerService must check that the service is really gone"
+    assert "Write-Warning" in body, "a service that could not be removed must be reported, not swallowed"
+
+
+def test_instance_dir_is_kept_when_service_removal_fails():
+    for name in ("Reset-Instance", "Remove-Instance"):
+        body = _function_body(_read(), name)
+        assert "Remove-RunnerService" in body, name + " must remove the service through Remove-RunnerService"
+        assert "if (-not (Remove-RunnerService" in body, name + " must stop before Remove-Item when the service could not be removed"
