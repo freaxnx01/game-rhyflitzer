@@ -77,8 +77,8 @@ def test_the_venoms_flight_cells_show_the_values_in_three_regions(server):
         page.evaluate(FRAMES)
         g_level = plane(page)["g"]
         cells = page.evaluate(CELLS_JS)
-        banked = plane_sim(page, 0.75, ["ArrowRight"])   # onto full bank, short of the roll-through
-        g_banked = plane_sim(page, 1)["g"]
+        plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=120, throttle=0.6, roll=0.9)   # a steady bank, latched below rollMax
+        g_banked = plane_sim(page, 1.5)["g"]   # the turn runs; the readout eases onto it
         page.evaluate("() => window.ggSetLang('de')")    # the labels follow at the next frame
         page.evaluate(FRAMES)
         de = page.evaluate(CELLS_JS)
