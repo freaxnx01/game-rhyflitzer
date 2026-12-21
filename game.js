@@ -5,6 +5,7 @@ import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
+import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint; #2109: tourHintSeconds; #2112: tourAwaitsRide
@@ -2688,6 +2689,7 @@ function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT &&
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
 const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null, queue: null, lastSlice: 0 };
+const LOOKS_WARM = { pending: true, frames: 0 };   // warmLooksDue (by loop()) below; declared here, as __mm.stage2 reads it while the module still awaits the world
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
@@ -10852,6 +10854,31 @@ debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info)
 debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
 const BUILD_AT = { modified: null };   // version.js's Last-Modified: the deploy time of the running build (force-cache: the copy this page loaded, not a newer deploy)
 fetch('./version.js', { method: 'HEAD', cache: 'force-cache' }).then((r) => { BUILD_AT.modified = r.headers.get('last-modified'); }).catch(() => {});   // #2146: the active graphics profile and why
+// debug ground grid (groundgap.js): a wire lattice on the ground within 40 m and a post per road edge coloured by how far
+// the edge stands over the ground beside it; rebuilt when the car has moved 8 m. Remembered like the panel (a tablet has no keys).
+const GGRID_STORE = 'mm.debugGrid', GGRID_R = 40;
+const GGRID = { on: (() => { try { return localStorage.getItem(GGRID_STORE) === '1'; } catch (e) { return false; } })(), x: NaN, z: NaN, edges: [], stats: null,
+  grid: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fd8e8, transparent: true, opacity: 0.55 })),
+  posts: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true })) };
+for (const o of [GGRID.grid, GGRID.posts]) { o.visible = false; o.frustumCulled = false; o.renderOrder = 9; scene.add(o); }
+const GGRID_H = { surf: (x, z) => WV.roadSurfaceAt(x, z), top: (x, z) => WV.roadTopAt(x, z), ground: (x, z) => WV.heightAt(x, z) };
+function hideGroundGrid() { GGRID.grid.visible = GGRID.posts.visible = false; GGRID.stats = null; GGRID.x = NaN; }
+function buildGroundGrid(x, z) {
+  const edges = edgeGaps(x, z, GGRID_R, 0.5, GGRID_H), posts = stiltSegments(edges);
+  GGRID.grid.geometry.dispose(); GGRID.grid.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gridSegments(x, z, GGRID_R, 2, GGRID_H.ground), 3));
+  GGRID.posts.geometry.dispose(); GGRID.posts.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(posts.pos, 3)).setAttribute('color', new THREE.BufferAttribute(posts.col, 3));
+  GGRID.edges = edges; GGRID.x = x; GGRID.z = z; GGRID.grid.visible = GGRID.posts.visible = true;
+}
+debugLayer({
+  tick(x, z) { if (!GGRID.on || !WV.levels.isSurface()) { hideGroundGrid(); return; } if (!(Math.hypot(x - GGRID.x, z - GGRID.z) < 8)) buildGroundGrid(x, z); GGRID.stats = gapStats(GGRID.edges, x, z); },
+  hide: hideGroundGrid,
+});
+debugSection(() => GGRID.stats ? [gapLine(GGRID.stats)] : []);
+function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-pressed', String(GGRID.on)); if (!GGRID.on) hideGroundGrid(); DEBUG.t = 0; try { localStorage.setItem(GGRID_STORE, GGRID.on ? '1' : '0'); } catch (e) { /* private mode: not remembered */ } }
+$('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
+$('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
+window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
+window.__mm.setGroundGrid = setGroundGrid;
 window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });
 { let stored = null; try { stored = localStorage.getItem(DEBUG_STORE); } catch (e) { /* private mode */ } if (debugAtStart(location.search, stored)) showDebug(true); }   // ?debug decides for this load without being remembered
 // #106 Navi panel: the turn arrow, the stepped distance and the instruction, all from navi.js's description
@@ -11710,7 +11737,6 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
 // later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
 // __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
-const LOOKS_WARM = { pending: true, frames: 0 };
 function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
 function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
