@@ -42,7 +42,7 @@ def grid_page(request, server):
             poc_backends.route_repo(context, ROOT)
         page = context.new_page()
         page.backend = backend
-        page.goto(poc_backends.page_url(backend, server, "rt=1000&rb=1000"))
+        page.goto(poc_backends.page_url(backend, server))
         page.wait_for_function(READY, timeout=READY_TIMEOUT)
         problem = poc_backends.ready_problem(page, backend, os.environ)
         if problem:
