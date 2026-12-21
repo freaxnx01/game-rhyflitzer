@@ -10,6 +10,11 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+### Added
+
+- `2026-12-21 16:43` Im **Venom-Cockpit** zeigt ein grünes **HUD** die Flugwerte: laufende Bänder für Geschwindigkeit, Höhe (m ü. M.) und Kurs, dazu **g-Kraft**, Steigrate und Gas als grüne Zahlen — und kein Wert steht doppelt. Ausserhalb des Cockpits und in der Super Cub verteilen sich die **Flugwerte** in kleinen Zellen am Bildrand: Kurs und Wind oben mittig, Höhe über Grund und Steigrate links, g-Kraft und Gas rechts.
+  - en: In the **Venom cockpit** a green **HUD** shows the flight values: moving tapes for speed, altitude (m above sea level) and heading, plus **g-force**, vertical speed and throttle as green numbers — and no value appears twice. Outside the cockpit, and in the Super Cub, the **flight values** sit in small cells at the screen edges: heading and wind top centre, height over the ground and vertical speed left, g-force and throttle right.
+
 ### Changed
 
 - `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.
