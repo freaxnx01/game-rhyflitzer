@@ -8,6 +8,12 @@
 <!-- #1076: the installed app (fullscreen/standalone) has no browser bar, so it shows Reload buttons; see html.installed -->
 <script>if (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) document.documentElement.classList.add('installed');</script>
 <title>Rhyflitzer – Map Madness</title>
+<!-- #2200: three.js comes from the CDN in two steps -- three.module.js, and only once that is in, the three.core.js it
+     imports. Both are asked for right away, next to game.js; the importmap goes first (a module request before it would void it). -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&display=swap">
 <style>
 :root{color-scheme:dark;--charcoal:#1c1f26;--ink:#14171d;--sun:#ffc61a;--signal:#ff7a1a;--burnt:#c24a00;--cream:#f5efe0;--steel:#7d8593;--steel-l:#b9bfc9;--go:#7fe0a0;--red:#e0322d}
@@ -1326,7 +1332,6 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 <script type="module" src="./game.js"></script>
 
 <!-- game-nav (hub overlay: version badge, links, star). Centred and raised
