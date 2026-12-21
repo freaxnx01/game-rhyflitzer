@@ -60,7 +60,7 @@ export function winkelackerParts(rect) {
     part('balcony', loggiaN, -Q + LOGGIA_E / 2, BALCONY_Y, LOGGIA_S, LOGGIA_E, 0.25, 'plasterWhite', WHITE),
     part('balconyRailWest', loggiaN, -Q + 0.05, BALCONY_Y + 0.25, LOGGIA_S, 0.05, RAIL, 'solarRail'),
     part('balconyRailSouth', -H + 0.05, -Q + LOGGIA_E / 2, BALCONY_Y + 0.25, 0.05, LOGGIA_E, RAIL, 'solarRail'),
-    part('cornerPost', -H + 0.15, -Q + 0.15, -SINK, 0.25, 0.25, W.bodyTop + SINK, 'plasterWhite', WHITE),
+    part('cornerPost', -H + 0.3, -Q + 0.3, -SINK, 0.25, 0.25, W.bodyTop + SINK, 'plasterWhite', WHITE),   // 15 cm behind the rails' outer faces: flush, the two z-fought
     ...windows(part, H, Q, w, d, slabTop),
   ];
 }
