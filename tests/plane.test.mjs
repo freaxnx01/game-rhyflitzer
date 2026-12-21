@@ -594,6 +594,10 @@ test('index.html: a hidden #planeplate after #speedplate, its flight cells, red 
   }
   assert.match(html, /#planeplate\.stall[^{]*\{[^}]*color:/, 'a stall turns the cells red');
   assert.doesNotMatch(html, /#planeplate\.cockpit/, '#2133: the glareshield plate positions are gone');
+  // the green cockpit HUD's own rules, so a lost edit fails here and not only in a browser
+  assert.match(html, /#jethud\{position:fixed;inset:0;pointer-events:none\}/, 'the HUD canvas covers the screen, click-through');
+  assert.match(html, /body\.jethud :is\(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg\)\{display:none\}/, 'the cockpit view hides the doubled readouts');
+  assert.match(html, /#planeplate #fl-alt,#planeplate #fl-eng\{position:absolute/, 'the side cells are absolutely placed (two ids, past the .plate rule)');
 });
 
 test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {
