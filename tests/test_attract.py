@@ -56,7 +56,8 @@ def loaded(page):
 # cable car) need no file. Jumping while the file is still loading makes the scheduler skip the scene, and a skip
 # costs a whole tour loop before the scene is asked again -- more than the play wait below on a slow runner.
 SCENE_MODEL = {"sisseln-car": "hatchback", "postauto-thanks": "bus", "sportscar-country": "etype",
-               "duck-1952": "duck", "boxer-nitro": "boxer", "coupe-drift": "coupe"}
+               "duck-1952": "duck", "boxer-nitro": "boxer", "coupe-drift": "coupe", "tanker-suedspange": "tanker",
+               "harvester-field": "harvester"}
 
 
 def go(page, scene_id):
