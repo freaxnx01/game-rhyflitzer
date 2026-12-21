@@ -14,7 +14,7 @@ import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
-import { tubeTopUnder } from './zuerich-over-tube.js';
+import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -545,8 +545,23 @@ export function checkRoof(house, mode, limits = WEBGPU_LIMITS) {
  * under it hangs into the open tube. `ground` is the terrain (view.heightAt), `tunnels` the tunnel index (view.tunnels, or
  * a falsy value for a view without one). `buildingPlan`/`buildTileBuildings` already clip the foot to this same top
  * (zuerich-over-tube.js tubeTopUnder), so this judges a regression, not a design choice.
+ * #2108: with `house.footAt` (the foot per point, as zuerich-buildings.js draws it since) the check judges each footprint
+ * sample that lies over a road-tube corridor: the worst one whose foot stands under the tube's drawn top there is the
+ * finding. A foot that is low beside the corridor is not judged -- no sample over the tube sees it.
  */
 export function checkHouseInTube(house, ground, tunnels) {
+  if (house.footAt) {
+    const tubes = new Map();
+    let worst = null;
+    for (const [x, z] of footprintSamples(house.ring)) {
+      const top = tubeTopAt(x, z, ground, tunnels, tubes);
+      if (top === null) continue;
+      const value = top - house.footAt(x, z);
+      if (worst === null || value > worst.value) worst = { value, x, z };
+    }
+    if (worst === null || worst.value <= 0) return null;
+    return { kind: 'houseInTube', id: house.id, x: worst.x, z: worst.z, value: worst.value, text: `Wandfuss ${m1(worst.value)} m in der Tunnelröhre` };
+  }
   const top = tubeTopUnder(house.ring, ground, tunnels);
   if (top === null || house.foot >= top) return null;
   const value = top - house.foot;

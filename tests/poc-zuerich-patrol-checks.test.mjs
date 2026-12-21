@@ -569,6 +569,29 @@ test('checkHouseInTube_withoutATunnelIndex_isNull', () => {
   assert.equal(checkHouseInTube(overTubeHouse(99), () => 102, null), null);
 });
 
+// #2108: with a per-point foot (houses[] from zuerich-buildings.js) the check judges the foot at each footprint sample that
+// lies over the tube -- a low foot beside the corridor is not a finding.
+const halfOverTubeRing = [[40, -10], [50, -10], [50, 10], [40, 10]];
+const halfOverTubeHouse = (footAt) => ({ id: 43, x: 45, z: 0, ring: halfOverTubeRing, foot: 90, footAt });
+const overTheTube = (x, z, inside) => (Math.abs(z) <= 5 ? inside : 90);
+
+test('checkHouseInTube_perPointFoot_underTheTubeTopOverTheTube_isFinding', () => {
+  const house = halfOverTubeHouse((x, z) => overTheTube(x, z, 99));
+  const finding = checkHouseInTube(house, () => 102, overTube);
+  assert.ok(finding, 'a foot under the tube top over the tube is a finding');
+  assert.equal(finding.kind, 'houseInTube');
+  assert.equal(finding.id, 43);
+  assert.ok(Math.abs(finding.value - 6.5) < 1e-9, finding.value);
+  assert.match(finding.text, /Tunnelröhre/);
+  assert.ok(Math.abs(finding.z) <= 5, `the finding sits over the tube (z ${finding.z})`);
+});
+
+test('checkHouseInTube_perPointFoot_onTheTubeTopOverTheTube_lowBesideIt_isNull', () => {
+  // 105.5 over the tube, 90 beside it: the 90 lies outside every corridor, so no sample may judge it
+  assert.equal(checkHouseInTube(halfOverTubeHouse((x, z) => overTheTube(x, z, 105.5)), () => 102, overTube), null);
+  assert.equal(checkHouseInTube(halfOverTubeHouse((x, z) => overTheTube(x, z, 105.5)), () => 102, null), null);
+});
+
 // The real Milchbuck tube 61 and tile 8_2, built the way the page builds it (main.js), as
 // tests/poc-zuerich-over-tube.test.mjs does: the four houses whose foot buildingPlan already clips must report nothing.
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);

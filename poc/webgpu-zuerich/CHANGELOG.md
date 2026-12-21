@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.
+  - en: The **glazed office building at Milchbuck** no longer floats on the **far side of the tunnel tube**: over the tube every wall foot rests on its **drawn top**, beside it on the **terrain** again — the **dark gap** under the wall is gone.
 - `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
   - en: Streets that lie well below the ground beside them, like the **Tunnelstrasse**, now run between **retaining walls** with level ground on top; the car can no longer drive up the bank, and no lamp stands on the slope.
 - `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
