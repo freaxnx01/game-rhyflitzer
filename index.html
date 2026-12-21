@@ -24,7 +24,7 @@ body.mono #gl{filter:grayscale(1) contrast(1.05)}body.mono #oldphoto{display:blo
 .plate{position:fixed;background:rgba(20,23,29,.82);border:4px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);padding:6px 14px;box-sizing:border-box}
 #hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
 /* #305: Ctrl+H -- a clean view; the toast still says what happened, the dialogs and the lift pads still open */
-body.hud-off #tl,body.hud-off #tc>:not(#toast),body.hud-off #tr,body.hud-off #navi,body.hud-off #bl,body.hud-off #speedplate,body.hud-off #br,body.hud-off #pausebtn,body.hud-off #debug,body.hud-off #touch,body.hud-off #game-nav,body.hud-off #radiobtn,body.hud-off #radiopanel{visibility:hidden}
+body.hud-off #tl,body.hud-off #tc>:not(#toast),body.hud-off #tr,body.hud-off #navi,body.hud-off #bl,body.hud-off #speedplate,body.hud-off #br,body.hud-off #pausebtn,body.hud-off #debug,body.hud-off #touch,body.hud-off #game-nav,body.hud-off #radiobtn,body.hud-off #radiopanel,body.hud-off #jethud{visibility:hidden}
 body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast readable -- a camera path wants a clean frame */
 #tl{left:16px;top:calc(16px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px;min-width:200px}
 #tl .mode{font-size:16px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel-l)}
@@ -471,6 +471,12 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #planeplate.stall .plate{border-color:#ff4d4d}
 #planeplate.stall :is(.lbl,b,#fl-wind){color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
+/* #2133: the Venom's green cockpit HUD -- a full-screen 2D canvas over the scene (jethud.js draws it), shown
+   only in the jet's cockpit view (body.jethud, game.js stepPlanePlate); Ctrl+H hides it with the rest above.
+   In that view the HUD is the one readout: the speedometer, the speed plate with its altitude line, the
+   altitude plate and the doubled flight cells go; the wind cell, damage, map and clock stay. */
+#jethud{position:fixed;inset:0;pointer-events:none}
+body.jethud :is(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg){display:none}
 @media (max-width:600px){#fl-nav{top:calc(118px + env(safe-area-inset-top,0px))}}   /* under the mission plate and #tc's band, as the hint card */
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
@@ -696,6 +702,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 <div id="oldphoto" aria-hidden="true"></div>
 
 <div id="hud">
+  <canvas id="jethud" width="0" height="0"></canvas>   <!-- #2133: the Venom's green cockpit HUD, drawn over the scene by jethud.js; the DOM plates paint above it -->
   <div id="tl" class="plate">
     <div class="mode" id="modetext">Time trial · Hochrhein</div>
     <div class="cps"><span id="cpn">0</span> / <span id="cpt">5</span> <span data-i18n="checkpointsLabel">checkpoints</span></div>
