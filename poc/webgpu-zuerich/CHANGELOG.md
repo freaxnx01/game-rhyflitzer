@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-21 19:42` Die Taste <kbd>K</kbd> — oder der Schalter im Debug-Fenster (<kbd>F3</kbd>) — legt ein **Raster** über den gezeichneten Boden: feine Linien alle **1 m**, kräftigere alle **10 m**, auf dem Gelände, den Strassen und den Brückendecks, damit Stufen und Kinken sofort sichtbar werden. Standard aus.
+  - en: The key <kbd>K</kbd> — or the switch in the debug window (<kbd>F3</kbd>) — lays a **grid** over the drawn ground: thin lines every **1 m**, stronger ones every **10 m**, on the terrain, the roads and the bridge decks, so bumps and kinks show at a glance. Off by default.
 - `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
   - en: The city's pedestrian crossings now have **zebra stripes**: white bars across the carriageway, on the same ground as the street — in a cutting too — but not on bridges or in tunnels.
 - `2026-12-21 00:06` Oben rechts öffnet ein **Button** — oder die Taste <kbd>G</kbd> — **Google Street View** an der Position und in der Blickrichtung des Autos (beim Fliegen die der Kamera), in einem eigenen Tab, den jeder weitere Druck aktualisiert: um die gerenderte Szene mit der echten Strasse zu vergleichen.

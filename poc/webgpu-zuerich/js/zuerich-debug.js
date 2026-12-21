@@ -24,11 +24,13 @@ export function tileLine(info) {
  * `tileInfo()` { id, loaded, queued, buildMs, vertices } what the streamer holds. #1783: `districts()` gives the prepared Kreise and
  * Quartiere (null until loaded), `loadDistricts()` starts loading them, `landmarks` is [{ name, x, y, z }] the labels hang on.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [] }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {} }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
   const note = document.getElementById('debugnote');
+  const gridBox = document.getElementById('debug-grid');
+  const gridLabel = document.getElementById('debug-grid-label');
   const fps = { frames: 0, since: 0, value: 0, ms: 0 };
   let on = false;
   let lastRefresh = 0;
@@ -115,6 +117,13 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     openMap(button.dataset.map);
     button.blur();
   });
+  // #2418: the metre grid's switch follows the panel's lead: a click must not copy the lines above, and the checkbox
+  // state is main.js's to own -- onGrid carries it there (and back via setGrid when K toggles the grid)
+  gridLabel.addEventListener('click', (event) => event.stopPropagation());
+  if (gridBox) {
+    gridBox.addEventListener('change', () => onGrid(gridBox.checked));
+    // the click that checks the box bubbles through the label, which already stopped it above
+  }
 
   function set(value) {
     on = value;
@@ -133,6 +142,8 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
       return on;
     },
     toggle: () => set(!on),
+    /** #2418: the metre grid's checkbox -- K's toggles arrive here, so the switch follows the key. */
+    setGrid: (on) => { if (gridBox) gridBox.checked = Boolean(on); },
     /** The building the window describes and marks: its id, whether the outline is drawn, and the label's text. */
     get building() {
       return { id: mark.id, outline: mark.visible, label: mark.label };
