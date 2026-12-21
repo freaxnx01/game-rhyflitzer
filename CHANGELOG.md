@@ -14,6 +14,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.
   - en: On **slow devices** the world loads faster: the **ground** with its riverbed, forest floor and **streams** is precomputed and built in much less time, and the world looks exactly the same.
+- `2026-12-21 12:01` Auf **schwachen Geräten** und langsamen Leitungen geht das Laden schneller: die **Kartendaten** (Welt, Gelände, vorberechnete Teile) kommen **gleichzeitig** statt nacheinander, und die **3D-Grafikbibliothek** wird sofort angefordert.
+  - en: On **slow devices** and slow connections loading is quicker: the **map data** (world, terrain, precomputed parts) arrives **all at once** instead of one file after the other, and the **3D graphics library** is requested right away.
 - `2026-12-21 11:57` Auf **schwachen Geräten** sind die **fernen Häuser** früher fertig, und ihr Abschluss **ruckelt** kaum noch: Sie werden stückweise zusammengesetzt statt in einem langen Bild am Schluss.
   - en: On **slow devices** the **far houses** are done sooner and finishing them barely **stutters** any more: they are put together piece by piece instead of in one long frame at the end.
 - `2026-12-21 00:09` Das **Holzhaus** an der Winkelackerstrasse 10 in Sisseln sieht aus wie in echt: **Holzfassade** mit grauen Storen, weit auskragendes Flachdach, zurückversetztes Attikageschoss, graue Betonseite und **Solarpanel-Geländer**.

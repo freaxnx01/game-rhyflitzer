@@ -114,6 +114,7 @@ import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCh
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
@@ -280,6 +281,7 @@ const GFX = (() => {
   if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
   return { ...pick, ...profileSettings(pick.profile), armed: true, tabToken };
 })();
+startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -717,19 +719,20 @@ function stopAttractStills() {
   setTimeout(finish, 1500);   // the fallback: a blocked main thread can swallow the transitionend of a fade it made invisible
 }
 startAttractStills();
-const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => fetch(u), idbGet, regions: REGIONS });
+const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => earlyFetch(u), idbGet, regions: REGIONS });
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
 await loadStage('terrain');
 const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null))(new URLSearchParams(location.search).get('stage2'));   // #2338: ?stage2=houses builds the whole houses stage into the stage-2 meshes -- the B1 check that two meshes per role draw the same world; #2200 B3: ?stage2=radius / off force the two-stage build on / off
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
-const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
-const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
-const GROUND_FETCH = (BAKE_FETCH && GFX.profile === 'light' && new URLSearchParams(location.search).get('groundbake') !== '0') ? fetch('./data/bake_hochrhein_light_ground.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the ground stage's flags/bed heights/stream heights (light only; ?groundbake=0 samples live)
-const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? fetch('./data/bake_hochrhein_light_fine.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
-const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
+const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : earlyFetch(bakeUrl(GFX.profile, 'terrain')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
+const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? earlyFetch(bakeUrl(GFX.profile, 'fields')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const GROUND_FETCH = (BAKE_FETCH && GFX.profile === 'light' && new URLSearchParams(location.search).get('groundbake') !== '0') ? earlyFetch(bakeUrl(GFX.profile, 'ground')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the ground stage's flags/bed heights/stream heights (light only; ?groundbake=0 samples live)
+const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? earlyFetch(bakeUrl(GFX.profile, 'fine')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
+const ROAD_FETCH = BAKE_FETCH ? earlyFetch(bakeUrl(GFX.profile, 'roads')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
 let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in the markings stage, read (and dropped) in the river stage
-const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
+const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => earlyFetch(u), idbGet, parseMmh: parseMMH }) };
+dropEarly();   // #2200: what was fetched early and nobody took (an uploaded terrain) is let go
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
    final and before any query runs, and never reassigned. The game state the world has to read -- ERA, FUTURE, the
