@@ -585,11 +585,19 @@ test('CUB: the model rests on both wheels at groundPitch', () => {
   assert.equal(CUB.span, 10.7);
 });
 
-test('index.html: a hidden #planeplate after #speedplate, red while stalled (#1430)', async () => {
+test('index.html: a hidden #planeplate after #speedplate, its flight cells, red while stalled (#1430, #2133)', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate" class="plate"[^>]*\bhidden\b/);
-  assert.match(html, /#planeplate\.stall\{[^}]*color:/);
+  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate"[^>]*\bhidden\b/);
+  for (const id of ['fl-nav', 'fl-hdg', 'fl-wind', 'fl-alt', 'fl-agl', 'fl-vs', 'fl-eng', 'fl-g', 'fl-thr']) {
+    assert.ok(html.includes(`id="${id}"`), `the flight cell #${id} exists`);
+  }
+  assert.match(html, /#planeplate\.stall[^{]*\{[^}]*color:/, 'a stall turns the cells red');
+  assert.doesNotMatch(html, /#planeplate\.cockpit/, '#2133: the glareshield plate positions are gone');
+  // the green cockpit HUD's own rules, so a lost edit fails here and not only in a browser
+  assert.match(html, /#jethud\{position:fixed;inset:0;pointer-events:none\}/, 'the HUD canvas covers the screen, click-through');
+  assert.match(html, /body\.jethud :is\(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg\)\{display:none\}/, 'the cockpit view hides the doubled readouts');
+  assert.match(html, /#planeplate #fl-alt,#planeplate #fl-eng\{position:absolute/, 'the side cells are absolutely placed (two ids, past the .plate rule)');
 });
 
 test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {

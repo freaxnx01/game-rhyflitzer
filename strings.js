@@ -369,7 +369,12 @@ const en = {
   planeStall: 'Stall! Nose down, more throttle',
   planeLoop: 'Looping!',
   planeEdge: 'End of the map: turning back',
-  planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
+  // #2133: the flight cells' labels -- the green cockpit HUD draws only numbers and the universal tags G, VS, R, THR
+  planeLblHdg: 'HDG',
+  planeLblAgl: 'AGL',
+  planeLblVs: 'VS',
+  planeLblG: 'G',
+  planeLblThr: 'throttle',
   depotIn: (n) => `Now driving: ${n}`,   // #553
   // ---- the PostAuto timetable (#801) ----
   ttPrompt: 'E: timetable',
@@ -1530,7 +1535,12 @@ const de = {
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
   planeLoop: 'Looping!',
   planeEdge: 'Ende der Karte: Du kehrst um',
-  planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
+  // #2133: die Beschriftungen der Flugwerte-Zellen -- das grüne Cockpit-HUD zeichnet nur Zahlen und die universellen Kürzel G, VS, R, THR
+  planeLblHdg: 'Kurs',
+  planeLblAgl: 'ü. Grund',
+  planeLblVs: 'Steigen',
+  planeLblG: 'G',
+  planeLblThr: 'Gas',
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
   // ---- der Postauto-Fahrplan (#801) ----
   ttPrompt: 'E: Fahrplan',
