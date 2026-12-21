@@ -6,6 +6,7 @@
 // may replace groundVertex so no { h, c } object is allocated per vertex.
 import { snapSeamEdge } from './world.js';
 import { vertexNormals } from './normals.js';
+import { BED, WOOD } from './groundbake.js';
 
 // one cell's own (n + 1)^2 vertices, in PlaneGeometry's iy-outer/ix-inner order, written at vertex offset `v0`. The x
 // and z go through the same float32 roundings as PlaneGeometry(dx, dz, n, n) -> rotateX(-PI/2) -> translate(cell
@@ -88,9 +89,11 @@ const SIDES = (x0, z0, grid) => [[-1, 0, false, false, x0], [1, 0, false, true, 
  *   the same sample written into `out` (no allocation); used instead of groundVertex when given
  * @param {(i: number, j: number) => number} opts.cellRes
  * @param {(i: number, j: number, cell: object) => (Uint8Array|null)} opts.flipsFor  the cell's flips (#1265), given the cell itself too
+ * @param {(cell: object, k: number) => (function|null)} [opts.samplerFor]  #2200: cell k's own sampler (x, z, out), called
+ *   once per vertex in the cell's vertex order (the ground bake's); null takes groundInto / groundVertex
  * @returns {{ position: Float32Array, normal: Float32Array, uv: Float32Array, color: Float32Array, index: Uint32Array }}
  */
-export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, flipsFor }) {
+export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, flipsFor, samplerFor = null }) {
   let vertCount = 0, indexCount = 0;
   for (const { n } of cells) { vertCount += (n + 1) * (n + 1); indexCount += n * n * 6; }
   const out = { position: new Float32Array(vertCount * 3), normal: new Float32Array(vertCount * 3),
@@ -98,9 +101,9 @@ export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, f
   const sample = groundInto || ((x, z, o) => { const { h, c } = groundVertex(x, z); o.h = h; o.r = c.r; o.g = c.g; o.b = c.b; });
   const gv = { h: 0, r: 0, g: 0, b: 0 };
   let v0 = 0, o0 = 0;
-  for (const cell of cells) {
-    const { i, j, n } = cell, count = (n + 1) * (n + 1), tris = n * n * 6;
-    cellVertices(out, v0, grid, i, j, n, sample, gv);
+  for (let k = 0; k < cells.length; k++) {
+    const cell = cells[k], { i, j, n } = cell, count = (n + 1) * (n + 1), tris = n * n * 6;
+    cellVertices(out, v0, grid, i, j, n, (samplerFor && samplerFor(cell, k)) || sample, gv);
     snapCellSeams(out, v0, grid, i, j, n, cellRes);
     cellIndex(out.index, o0, v0, n, flipsFor(i, j, cell));
     vertexNormals(out.position, out.index, out.normal, o0, o0 + tris, v0, v0 + count);
@@ -155,4 +158,19 @@ export function keptCellsIndex(index, nx, nz, drop) {
     out[o] = index[s]; out[o + 1] = index[s + 1]; out[o + 2] = index[s + 2]; out[o + 3] = index[s + 3]; out[o + 4] = index[s + 4]; out[o + 5] = index[s + 5]; o += 6;
   }
   return out;
+}
+
+/**
+ * #2200: the ground's height and what its colour depends on at (x, z) -- game.js's groundInto without the colour
+ * arithmetic (that reads the season's palette): `o.h` the height (#101: a vertex in the open Rhine goes down to the
+ * bed; #336: not under an abutment or a deck end's fill), `o.flags` BED (the sandy bed colour) or WOOD (#13: the
+ * forest floor blend). Shared by game.js and the ground bake (pipeline/bake_ground.mjs), so both sample the same.
+ * @returns {(x: number, z: number, o: { h: number, flags: number }) => void}
+ */
+export function groundSampler({ terrainH, riverDist, openWaterAt, bedDepth, abutmentAt, forestInside }) {
+  return (x, z, o) => {
+    const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null;
+    if (wl !== null) { o.h = Math.min(h, wl - bedDepth(rd)); o.flags = BED; return; }
+    o.h = h; o.flags = forestInside(x, z) ? WOOD : 0;
+  };
 }
