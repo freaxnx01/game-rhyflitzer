@@ -5422,6 +5422,8 @@ function ensureTargets() {
 }
 const JUMP = { q: '', g: null, enterable: false, sel: 0, rows: [], mode: 'jump' };
 if (YARD) { const at = JUMP_ENTRIES.map(e => e.g).lastIndexOf(YARD.gemeinde); JUMP_ENTRIES.splice(at + 1, 0, yardEntry(tr('crashYard'), YARD)); }   // #415: always listed (the Crash-Platz), after its Gemeinde's last landmark, named in the game language
+// J straight into either aircraft, after Schupfart's landmarks (the Venom's own row stays first for "venom"): the car parks where the airfield's own J puts it, the player sits in the plane ready to roll (modern: no boarding in 1952)
+if (PLANE_ON) { const air = JUMP_ENTRIES.find(e => e.n === 'Flugplatz Schupfart'); if (air) JUMP_ENTRIES.splice(JUMP_ENTRIES.map(e => e.g).lastIndexOf(air.g) + 1, 0, ...['cub', 'venom'].map(kind => ({ ...air, n: tr(kind === 'cub' ? 'jumpCub' : 'jumpVenom'), plane: kind, modern: true }))); }
 // #409: the enterable-buildings register, resolved once. #411 / #412 add ENTER_HANDLERS[id] = (entry, entrance) => ...
 const hideoutRoomCentres = () => ({ eiffel: roomLayout(0).centre, atomium: roomLayout(1).centre });   // pure layout maths (rooms.js): resolvable even where the hideout itself is not built; the entries stay secret until HIDE.found
 const ENTERABLES = enterableEntries(ENTERABLE_INFO, L ? L.anchors.landmarks : {}, L ? L.buildings : [], hideoutRoomCentres());
@@ -7390,7 +7392,7 @@ function storedCourseIdx() { try { return localStorage.getItem(courseIdxKey()); 
 // today's road graph, whatever the local 1952 layer: the random draw must not depend on device state (spec A14)
 function todayGraph() { if (!AUTOP.graphs.today) { const graph = buildGraph(eraRoads(ROADS, false)); AUTOP.graphs.today = { graph, streets: streetEntries(graph, REGION.villages) }; } return AUTOP.graphs.today.graph; }
 function courseLegLen(a, b) { const g = todayGraph(), sa = snapToGraph(g, a.x, a.z, 60), sb = snapToGraph(g, b.x, b.z, 60); const r = sa && sb && findRoute(g, sa, [sb]); return r ? r.len : Infinity; }
-function randomPool() { const g = todayGraph(); return JUMP_ENTRIES.filter((e) => !e.ramp && !e.wreck && !e.depot).map((e) => { const [x, z] = e.draw || e.j || [e.x, e.z]; return { n: e.n, x, z }; }).filter((q) => snapToGraph(g, q.x, q.z, 60)); }   // #1417 / #1430: a landmark whose J lands off the road network names its own draw point
+function randomPool() { const g = todayGraph(); return JUMP_ENTRIES.filter((e) => !e.ramp && !e.wreck && !e.depot && !e.plane).map((e) => { const [x, z] = e.draw || e.j || [e.x, e.z]; return { n: e.n, x, z }; }).filter((q) => snapToGraph(g, q.x, q.z, 60)); }   // #1417 / #1430: a landmark whose J lands off the road network names its own draw point
 function drawRandomCourse(seed) {
   if (!L || !COURSE.list.length) return COURSE.list[0];
   const start = { x: START.x, z: START.z }, own = COURSE.list[0];
@@ -9675,15 +9677,16 @@ function stepWindsock(dt) {
 }
 function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
+const canBoardPlane = () => PLANE_ON && !!PLANE.group && !PLANE.on && !ERA.on && !NET.session && !deliveryActive() && !WRECK_S.on && !FLY.on && !TRAIN.on;
 function planeNear() {
-  if (!PLANE_ON || !PLANE.group || PLANE.on || ERA.on || NET.session || deliveryActive() || WRECK_S.on || FLY.on || TRAIN.on) return false;
+  if (!canBoardPlane()) return false;
   const d = Math.hypot(P.x - PLANE_STAND.x, P.z - PLANE_STAND.z);
   if (FOOT.on) return d <= PLANE_CFG.reachFoot;
   return d <= PLANE_CFG.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
 // #1946: in reach of E by the display Venom -- planeNear's guards, measured to the mount and with the jet's own reach
 function jetNear() {
-  if (!PLANE_ON || !VENOM_S || !PLANE.group || PLANE.on || ERA.on || NET.session || deliveryActive() || WRECK_S.on || FLY.on || TRAIN.on) return false;
+  if (!VENOM_S || !canBoardPlane()) return false;
   const { board, cfg } = FLYERS.venom, d = Math.hypot(P.x - board.x, P.z - board.z);
   if (FOOT.on) return d <= cfg.reachFoot;
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
@@ -9702,7 +9705,9 @@ function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLAN
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
-  if (!(kind === 'venom' ? jetNear() : planeNear())) return;
+  if (kind === 'venom' ? jetNear() : planeNear()) seatInPlane(kind);
+}
+function seatInPlane(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
@@ -9721,6 +9726,12 @@ function endPlane() {
   PLANE.kind = 'cub'; PLANE.group = PLANE.groups.cub;
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
+}
+// J's "Super Cub" / "Venom" rows: any plane flown now goes back first, then the airfield's own jump, then straight in
+function jumpToPlane(r) {
+  if (PLANE.on) endPlane();
+  jumpTo({ ...r, plane: undefined });
+  if (canBoardPlane() && (r.plane === 'cub' || VENOM_S)) seatInPlane(r.plane);
 }
 function leavePlane() { const s = PLANE.st; if (!s.ground || s.v > 0.5) { toast(tr('planeGround')); return; } endPlane(); }
 const PLANE_HOP = 1;   // s: a touch sooner than this after lift-off is still the take-off roll (the wheels skip while lift builds), no verdict
@@ -10105,7 +10116,7 @@ function renderJump() {
 }
 function openJump(mode) { ensureTargets(); releaseFootLock(); for (const k in keys) keys[k] = false; JUMP.mode = mode; JUMP.q = ''; JUMP.g = null; JUMP.enterable = false; JUMP.sel = 0; $('jumpq').value = ''; $('jump').hidden = false; renderJump(); $('jumpq').focus(); }
 function closeJump() { $('jump').hidden = true; $('jumpq').blur(); }
-function pickJump(i) { const r = JUMP.rows[i]; if (!r) return; if (JUMP.mode === 'navi') startNavi(r); else if (JUMP.mode === 'drive') startAuto(r); else if (r.random) randomSpot(); else if (r.ramp) jumpToRamp(r.n); else if (r.wreck) jumpToWreck(r.n); else if (r.yard) jumpToYard(r.n); else if (r.depot) jumpToDepot(r.n); else jumpTo(r); }
+function pickJump(i) { const r = JUMP.rows[i]; if (!r) return; if (JUMP.mode === 'navi') startNavi(r); else if (JUMP.mode === 'drive') startAuto(r); else if (r.random) randomSpot(); else if (r.ramp) jumpToRamp(r.n); else if (r.wreck) jumpToWreck(r.n); else if (r.yard) jumpToYard(r.n); else if (r.depot) jumpToDepot(r.n); else if (r.plane) jumpToPlane(r); else jumpTo(r); }
 function moveJumpSel(step) { const n = JUMP.rows.length; JUMP.sel = (JUMP.sel + step + n) % n; renderJump(); }
 function jumpKey(e) {
   if (e.code === 'Tab') { e.preventDefault(); return; }   // #129: the focus (and the typing) stays in the search field
@@ -11635,7 +11646,7 @@ function testhubContext() {
   };
 }
 function testhubGo(target) {
-  if (target.kind === 'jump') { if (target.entry.ramp) jumpToRamp(target.label); else if (target.entry.wreck) jumpToWreck(target.label); else if (target.entry.yard) jumpToYard(target.label); else if (target.entry.depot) jumpToDepot(target.label); else jumpTo(target.entry); return; }
+  if (target.kind === 'jump') { if (target.entry.ramp) jumpToRamp(target.label); else if (target.entry.wreck) jumpToWreck(target.label); else if (target.entry.yard) jumpToYard(target.label); else if (target.entry.depot) jumpToDepot(target.label); else if (target.entry.plane) jumpToPlane(target.entry); else jumpTo(target.entry); return; }
   const s = target.spot;
   if (s.room) { jumpBelow(s.room, s, target.label); return; }   // #277 / #591: a ring or a room below
   placeOnRoad(s.x, s.z, s.th, target.label);
