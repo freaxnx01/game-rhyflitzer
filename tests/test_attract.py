@@ -614,6 +614,20 @@ def test_back_to_menu_restarts_tour(server):
     assert errors == []
 
 
+def test_run_started_mid_fade_drops_the_stills(server):
+    """#2317: the last loading still already fading when the player starts a run -- the hidden overlay fires no
+    transitionend, so the picture must go with the click, not with the 1.5 s fallback."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.wait_for_function("() => window.__mm.stills().state === 'fading'", timeout=60000)
+        page.click("#cruisebtn")
+        stills = page.evaluate("() => window.__mm.stills()")
+        b.close()
+    assert stills["state"] == "off" and stills["on"] is False, stills
+    assert errors == []
+
+
 def test_no_tour_on_the_result_screen(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server)
