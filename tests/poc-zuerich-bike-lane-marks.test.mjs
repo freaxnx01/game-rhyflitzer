@@ -42,9 +42,9 @@ test('bikeLaneDashes_eastRoadCycleRight_lineTwoMetresInOnTheOsmRight', () => {
 
 test('bikeLaneDashes_threeMetreDashThreeMetreGap', () => {
   const dashes = bikeLaneDashes({ ...EAST, mark: 'cycle-right' });
-  const sorted = [...dashes].sort((a, b) => Math.min(...a.flat()) - Math.min(...b.flat()));
+  const sorted = [...dashes].sort((a, b) => Math.min(...a.map(([x]) => x)) - Math.min(...b.map(([x]) => x)));
   sorted.forEach((quad, k) => {
-    const xs = quad.flatMap(([x]) => x);
+    const xs = quad.map(([x]) => x);
     const start = BIKE_LANE.endClear + k * (BIKE_LANE.dash + BIKE_LANE.gap);
     assert.ok(Math.abs(Math.min(...xs) - start) < 1e-9, `dash ${k} starts at ${Math.min(...xs)}, not ${start}`);
     assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - BIKE_LANE.dash) < 1e-9, `dash ${k} is not 3 m long`);
