@@ -8,6 +8,7 @@ import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
 import { createCuttingIndex } from './zuerich-cuttings.js';
+import { createCrossingIndex } from './zuerich-crossing-marks.js';
 import { parseZth } from './zuerich-zth.js';
 import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
@@ -97,13 +98,15 @@ function finish(steps) {
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
  * `global` the global JSON (water), `index` the tile index (its frame is the view's box), `tunnels` the frame's tunnels
- * (#1590, data/tunnels.json), `portals` their baked portals (#1940, data/portals.json) and `cuttings` the baked street cuttings
- * (#1989, data/cuttings.json) -- global like the water, answered by the view's `tunnels` and `cuttings` indexes.
+ * (#1590, data/tunnels.json), `portals` their baked portals (#1940, data/portals.json), `cuttings` the baked street cuttings
+ * (#1989, data/cuttings.json) and `crossings` the baked zebra crossings (#1902, data/crossings.json) -- global like the
+ * water, answered by the view's `tunnels`, `cuttings` and `crossings` indexes.
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [] }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [] }) {
   const field = createTerrainField(parseZth(coarse), grid);
   const tunnelIndex = createTunnelIndex(tunnels, portals);
   const cuttingIndex = createCuttingIndex(cuttings);
+  const crossingIndex = createCrossingIndex(crossings);
   const tiles = new Map();
   const listeners = new Set();
   let waiters = [];
@@ -211,6 +214,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     bridges,
     tunnels: tunnelIndex,
     cuttings: cuttingIndex,
+    crossings: crossingIndex,
     addTile(id, files) {
       finish(addTileSteps(id, files));
     },
