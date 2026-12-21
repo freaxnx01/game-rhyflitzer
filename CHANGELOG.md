@@ -47,6 +47,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-21 19:13` Mit <kbd>J</kbd> → **„Super Cub (startbereit)“** oder **„Venom (startbereit)“** sitzt Du sofort im Flugzeug auf der Piste, gegen den Wind ausgerichtet und bereit zum Start. Das Auto bleibt am Flugplatz stehen.
+  - en: <kbd>J</kbd> → **"Super Cub (ready for take-off)"** or **"Venom (ready for take-off)"** puts you straight into the plane on the runway, facing into the wind and ready to roll. The car waits at the airfield.
 - `2026-12-21 12:13` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
   - en: In the **region editor** you can now click **your own house** on the map once the world is built and give it your colours: **facade**, **shutters**, **window frames** and **garage door**, the colour optionally picked from a **photo** with the eyedropper. The colours travel in the link and stay on your device otherwise — the photo never leaves it.
 - `2026-12-21 10:48` Das **Intro** hat eine neue Szene: Ein grüner **Mähdrescher** fährt über ein Feld, die **Haspel** dreht sich.

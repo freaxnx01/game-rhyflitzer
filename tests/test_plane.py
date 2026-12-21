@@ -87,6 +87,29 @@ def test_j_lands_beside_the_plane_and_e_boards_it(server):
     assert errors == []
 
 
+def jump_into(page, query):
+    page.keyboard.press("KeyJ")
+    page.keyboard.type(query)
+    page.keyboard.press("Enter")
+    return plane(page)
+
+
+@needs_world
+def test_j_seats_the_player_in_the_cub_or_the_venom_ready_for_take_off(server):
+    """J lists both aircraft: the pick parks the car at the airfield and seats the player on the runway, ready to roll."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        cub = jump_into(page, "super cub")
+        jet = jump_into(page, "venom (")
+        b.close()
+    assert cub["on"] is True and cub["kind"] == "cub" and cub["ground"] is True and cub["v"] == 0, cub
+    assert math.hypot(cub["x"] - THRESHOLD_07[0], cub["z"] - THRESHOLD_07[1]) < 0.5, cub
+    assert math.hypot(cub["car"]["x"] + 1117.3, cub["car"]["z"] - 4684.8) < 1.0, "the car waits where the airfield's own J parks it"
+    assert jet["on"] is True and jet["kind"] == "venom" and jet["ground"] is True and jet["v"] == 0, "from the Cub straight into the Venom"
+    assert errors == []
+
+
 FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"
 HEADING_07 = math.atan2(RUNWAY_B[1] - RUNWAY_A[1], RUNWAY_B[0] - RUNWAY_A[0])
 

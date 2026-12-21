@@ -64,7 +64,7 @@ def test_venom_is_a_landmark_and_gone_in_1952(server):
         page.keyboard.type("venom")
         past = page.evaluate("() => window.__mm.jumpList()")
         b.close()
-    assert [r["n"] for r in listed] == ["Venom J-1648", "Random spot"], listed   # jumpRows() always trails a Random spot row (#1430)
+    assert [r["n"] for r in listed] == ["Venom J-1648", "Venom (ready for take-off)", "Random spot"], listed   # jumpRows() always trails a Random spot row (#1430); the take-off row after the landmark
     assert math.hypot(c["x"] + 1020, c["z"] - 4700) < 25, c
     assert [r["n"] for r in past if r["n"].startswith("Venom")] == [], past
     assert not errors, errors
