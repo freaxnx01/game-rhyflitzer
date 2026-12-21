@@ -7,8 +7,9 @@
 // the wing walls' coping all read the same graded heights. #2123: the batter holds in front of the cutting too (BATTER.apron),
 // where the crest towards the street used to fray into pieces, and around the mouth of an open portal (batterOfMouth), whose
 // closing wall used to stand against the raw hillside. Pure: no three.js, no DOM.
-// zuerich-portals.js reads batterOf/gradedHeightAt back from here, which is why the two modules import each other; both only
-// ever call across at call time, so the cycle resolves.
+// zuerich-portals.js reads batterOf/batterOfMouth/gradedHeightAt back from here and itself cycles with zuerich-tunnels.js,
+// so the three modules stand in one import cycle; every call across it happens inside a function body, never while a module
+// is loading, so the cycle resolves.
 
 import { PORTAL, toWorld } from './zuerich-portals.js';
 

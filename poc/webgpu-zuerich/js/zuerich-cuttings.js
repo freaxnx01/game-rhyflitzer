@@ -186,7 +186,8 @@ function cuttingsOnSide(lane, side, context) {
   // #2123: the run-in -- a run's top fades in from the ground at its first and last sample to full over CUTTING.runIn m, no
   // steeper than 0.7 m per m for a wall within it. The wall, the bench behind it and the lift liftAt gives all read the baked
   // top, so all three rise out of the ground together; at a cutting's mouth the bench used to jump out within one sample and
-  // the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+  // the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44). The ground at the wall's foot can
+  // read below the road's floor (a dip, a culvert), so the faded value is held to the floor like every top here is.
   const groundAtWall = (i) => heightAt(wall[i][0], wall[i][1]);
   return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
@@ -197,8 +198,8 @@ function cuttingsOnSide(lane, side, context) {
       const top = Math.max(floors[i], edge ? groundAtWall(i) : tops[i]);
       const runIn = Math.min(i - from, to - i) * CUTTING.sample;
       const ground = groundAtWall(i);
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]),
-        round2(ground + (top - ground) * Math.min(1, runIn / CUTTING.runIn))]);
+      const faded = Math.max(floors[i], ground + (top - ground) * Math.min(1, runIn / CUTTING.runIn));
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(faded)]);
     }
     return { road: lane.road, hw, side, pts: pointsOf };
   });

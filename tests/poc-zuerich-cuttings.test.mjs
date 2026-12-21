@@ -134,6 +134,17 @@ test('buildCuttings_ends_fallToTheGround', () => {
   }
 });
 
+// #2123: the ground at a run's end can read below the road's floor there (a dip, a culvert), and the run-in fades towards that
+// ground -- the faded top has to hold the floor like every top here does, or the wall renders an inverted quad where it does not.
+test('buildCuttings_groundBelowTheFloorAtARunsEnd_topHoldsTheFloor', () => {
+  const culvert = (x, z) => (Math.abs(z) <= 6 ? (x <= 8 && Math.abs(z) >= 5 ? -2 : 0) : 7);
+  for (const cutting of cuttingsOf({ heightAt: culvert })) {
+    for (const [x, , floor, top] of cutting.pts) {
+      assert.ok(top >= floor, `top ${top} under the floor ${floor} at x ${x}`);
+    }
+  }
+});
+
 test('buildCuttings_tunnelSamples_skipped', () => {
   // #1940 owns the ground in a tube and in a hill portal's cutting
   const tunnels = { at: (x) => (x >= 40 && x <= 60 ? { floor: 0 } : null), portals: [] };
