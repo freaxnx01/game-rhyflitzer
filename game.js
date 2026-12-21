@@ -22,6 +22,7 @@ import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
 import { HOLZ, orientEastWest, joinPolylines, frameStations, pierStations, chapelOpenings, wallCover, inOpening, chapelPlan, BORDER, BORDER_PICK_WIDTH, borderCrossing, pickedBorder } from './holzbruecke.js';
 import { isBodenacker6, bodenackerLayout, bodenackerHouse, bodenackerPlinth, bodenackerDoorway, BODENACKER6 } from './bodenacker6.js';
+import { isWinkelacker10, winkelackerParts, winkelackerStreetPoint, winkelToWorld, WINKELACKER10 } from './winkelacker10.js';
 import { AO, AO_ROLES, wallShade, wallRows, wallColumns, concaveCorners, stripOuter } from './ao.js';   // #1366: baked wall AO + the contact strip; ao.js is pure and node-tested
 import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's diffuse HDRI ambient, 9 SH coefficients computed offline
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
@@ -344,6 +345,36 @@ TEX.meadow = makeTex(256, 256, (g, w, h) => { noise(g, w, h, '#cfcfb8', 22, 2400
 TEX.water = makeTex(512, 512, (g, w, h) => { noise(g, w, h, '#3f6f96', 16, 2500); g.strokeStyle = 'rgba(210,230,245,.28)'; g.lineWidth = 2; for (let i = 0; i < 160; i++) { const y = rr(0, h), x = rr(0, w), L = rr(20, 90); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + L / 2, y + rr(-4, 4), x + L, y); g.stroke(); } g.fillStyle = 'rgba(20,50,80,.25)'; for (let i = 0; i < 60; i++) g.fillRect(rr(0, w), rr(0, h), rr(30, 120), 2); });
 TEX.current = makeTex(512, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(235,245,255,.55)'; g.lineWidth = 1.5; for (let i = 0; i < 90; i++) { const y = rr(0, h), x = rr(0, w), L = rr(40, 160); g.beginPath(); g.moveTo(x, y); g.lineTo(x + L, y + rr(-2, 2)); g.stroke(); } }, { alpha: true }); TEX.current.wrapS = TEX.current.wrapT = THREE.RepeatWrapping;
 TEX.wood = makeTex(256, 256, (g, w, h) => { g.fillStyle = '#9a6a3c'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 32) { g.fillStyle = `rgb(${140 + rr(-20, 20)},${95 + rr(-15, 15)},${55 + rr(-10, 10)})`; g.fillRect(x + 2, 0, 28, h); g.fillStyle = 'rgba(40,20,5,.6)'; g.fillRect(x, 0, 2, h); } for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(60,35,15,.3)'; g.fillRect(rr(0, w), rr(0, h), 1, rr(10, 60)); } });
+// #2359: Winkelackerstrasse 10 -- wood-look boards, the window panel (lowered grey blinds, white sill), the solar-panel
+// railing and the grey concrete east side. Own LCG, never rr(): the seeded sequence stays the same for every later building.
+{
+  let seed = 2359;
+  const lr = (a, b) => { seed = (seed * 1103515245 + 12345) % 2147483648; return a + (b - a) * seed / 2147483648; };
+  TEX.woodFacade = makeTex(256, 256, (g, w, h) => {
+    for (let x = 0; x < w; x += 16) {
+      g.fillStyle = `rgb(${158 + lr(-14, 14) | 0},${96 + lr(-10, 10) | 0},${54 + lr(-8, 8) | 0})`; g.fillRect(x, 0, 16, h);
+      g.fillStyle = 'rgba(50,25,10,.45)'; g.fillRect(x, 0, 1, h);
+    }
+    for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(70,38,16,.25)'; g.fillRect(lr(0, w), lr(0, h), 1, lr(12, 50)); }
+  });
+  TEX.blindWindow = makeTex(128, 100, (g, w, h) => {
+    g.fillStyle = '#2a2c2e'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1c2126'; g.fillRect(4, 4, w - 8, h - 14);
+    g.fillStyle = '#767b80'; for (let y = 4; y < 4 + (h - 14) * 0.75; y += 4) g.fillRect(4, y, w - 8, 3);
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, h - 6, w, 6);
+  });
+  TEX.solarRail = makeTex(256, 64, (g, w, h) => {
+    g.fillStyle = '#1b2130'; g.fillRect(0, 0, w, h); g.fillStyle = '#3b4456';
+    for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 1, h);
+    for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 1);
+    g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, w, 3);
+  });
+  TEX.exposedConcrete = makeTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#c6c7c4'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 400; i++) { const v = 180 + lr(-18, 18) | 0; g.fillStyle = `rgba(${v},${v},${v - 2},.35)`; g.fillRect(lr(0, w), lr(0, h), lr(2, 8), lr(2, 8)); }
+    g.fillStyle = 'rgba(120,120,118,.5)'; g.fillRect(0, h / 2, w, 1); g.fillRect(w / 2, 0, 1, h);
+  });
+}
 TEX.stone = makeTex(256, 256, (g, w, h) => { g.fillStyle = '#8c8a84'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 64) { const o = (y / 32) % 2 ? 32 : 0; g.fillStyle = `rgb(${150 + rr(-18, 18)},${146 + rr(-18, 18)},${138 + rr(-18, 18)})`; g.fillRect(x + o + 2, y + 2, 60, 28); } });
 TEX.gravel = makeTex(256, 256, (g, w, h) => noise(g, w, h, '#a89c88', 30, 3000));
 // #1260: board-formed concrete for the underpass trough walls, one tile = 6 m x 6 m (v = 0 is the foot of the wall): 25 cm boards with
@@ -1337,6 +1368,20 @@ function facadeTileFor(b) {
 }
 // #1366: baked AO, recorded while osmBuilding runs -- the __mm.aoBuilding hook reads it, __mm.aoRoleMin the build-wide map
 const AO_BUILD = new Map(), AO_ROLE_MIN = new Map(); let AO_REC = null;
+// #2359: Winkelackerstrasse 10 (Sisseln) from its own parts (winkelacker10.js) instead of a plaster gable house:
+// wood-clad storeys, a white roof slab, a set-back top floor, a concrete east side, solar railings, a SW loggia on the road.
+const WINKELACKER_TILE = { woodFacade: [4, 3], exposedConcrete: [4, 4], solarRail: [2, 1], plasterWhite: [4, 3], blindWindow: [1.8, 1.4] };
+function winkelackerHouse(b) {
+  const [cx, cz, w, d, rot] = b.rect, s = winkelackerStreetPoint(b.rect), street = winkelToWorld(cx, cz, rot, s.u, s.v);
+  const base = terrainH(street.x, street.z);   // on the ground at the street front; the boxes reach 2.4 m below it (the back lies ~1.1 m lower)
+  for (const p of winkelackerParts(b.rect)) {
+    const { x, z } = winkelToWorld(cx, cz, rot, p.u, p.v);
+    box(p.lu, p.h, p.lv, x, base + p.y, z, rot, col(p.c), p.role, WINKELACKER_TILE[p.role], p.dark);
+  }
+  pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + WINKELACKER10.top, bldg: true });
+  contactStrip(b.ring);
+  window.__mm.counts.winkelacker10 = (window.__mm.counts.winkelacker10 || 0) + 1;
+}
 function osmBuilding(b) {
   AO_REC = { footMin: 1, eaveMin: 1, corners: 0, flat: 0, verts: 0, stripVerts: 0 };
   const r = osmBuildingDraw(b);
@@ -1367,6 +1412,7 @@ function osmBuildingDraw(b) {
     const wc = b.fc ? col(b.fc) : wc0, rc = b.rc ? col(b.rc) : rc0;   // #1316: a colour tag beats the palette draw
     const h = dsm ? b.h : floors * 3 + 0.4; const _doorCoin = rnd() < 0.5 ? 'wall' : 'wallDoor';   // #901: still drawn for the seeded sequence; gableHouseWalls places the one real door
     if (landmarkReplaces(b, base)) return;   // #649: after all the branch's rr()/rnd() draws, so every later building keeps its colours
+    if (isWinkelacker10(b)) { winkelackerHouse(b); return; }   // #2359: own model, after the branch's draws
     const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly -- same roles, colours and geometry
     if (row) box(w, h + 3, d, cx, base - 3, cz, rot, col('#ffffff'), 'rowHouse', rowHouseTile(b), 3.1);
     else gableHouseWalls(b, base, h, wc, tile ? { wall: `fac_${tile.type}_${tile.n}`, door: tile.door ? `fac_${tile.type}_${tile.n}Door` : 'wallDoor', c: col('#ffffff'), doorUv: tile.door ? 'full' : 'facadeDoor' } : undefined);
@@ -2564,7 +2610,7 @@ function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT &&
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
 const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null };
-const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
+const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
   STAGE2.houses.push({ b, seed, solids: [solid], tick: ROLE_TICK.n++ });
@@ -4152,15 +4198,15 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 const STYLES = {
   original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320 * GFX.view, 1400 * GFX.view), hemi: ORIGINAL_LIGHT.hemi, sunI: ORIGINAL_LIGHT.sunI, shadows: true, shadowRadius: ORIGINAL_LIGHT.shadowRadius, carShadow: ORIGINAL_LIGHT.carShadow, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshLambertMaterial({ map: FACADE_TEX[role]?.orig, vertexColors: true });   // #1368: the 256 px photo tile carries its colour; the vertex colour stays white
-      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, stone: TEX.stone, retaining: TEX.retaining, silo: TEX.silo, ribMetal: TEX.ribMetal, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: ORIGINAL_LIGHT.stripOpacity, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth; #1435: 60 % material opacity, so the baked line does not double up with the real shadow beside it
+      const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, woodFacade: TEX.woodFacade, exposedConcrete: TEX.exposedConcrete, solarRail: TEX.solarRail, blindWindow: TEX.blindWindow, stone: TEX.stone, retaining: TEX.retaining, silo: TEX.silo, ribMetal: TEX.ribMetal, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: ORIGINAL_LIGHT.stripOpacity, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth; #1435: 60 % material opacity, so the baked line does not double up with the real shadow beside it
       const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, flatShading: role === 'field' || role === 'meadow' });   // #2147: the face normal the non-indexed mesh stored, now from the derivatives
       if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
   smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095 / GFX.view), hemi: 0.55, sunI: 1.6, shadows: true, shadowRadius: 1, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshStandardMaterial({ map: FACADE_TEX[role]?.smooth, flatShading: true, roughness: 0.95, metalness: 0 });   // #1368: the @2x photo tile, plain map without tint, the wall's roughness
-      const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', stone: '#b6b0a4', retaining: '#b3b2ae', silo: '#bdb8ac', ribMetal: '#cfd3d6', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
+      const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', woodFacade: '#a0643c', exposedConcrete: '#c6c7c4', solarRail: '#1b2130', blindWindow: '#2a2e33', stone: '#b6b0a4', retaining: '#b3b2ae', silo: '#bdb8ac', ribMetal: '#cfd3d6', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
       if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true }); m.visible = false; return m; }   // #1366: Smooth casts real shadows (#1369); the baked strip is Original-only and the renderer skips an invisible material
-      const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'stone', 'retaining', 'silo', 'ribMetal', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
+      const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'woodFacade', 'exposedConcrete', 'solarRail', 'blindWindow', 'stone', 'retaining', 'silo', 'ribMetal', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
       if (role === 'tree') m.visible = false; return m; } },
 };
 let styleKey = 'original';
