@@ -19,6 +19,9 @@ export function lv95ToWgs(E, N) {
   return [p * 100 / 36, l * 100 / 36];
 }
 
+// #1340: a building ring of the world file (game coordinates: x = E - origin.E, z = origin.N - N) as Leaflet [lat, lng]s
+export const ringToLatLngs = (ring, origin) => ring.map(([x, z]) => lv95ToWgs(origin.E + x, origin.N - z));
+
 const snap = (v) => Math.round(v / GRID) * GRID;
 
 export function snapRect([a, b, c, d]) {

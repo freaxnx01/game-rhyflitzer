@@ -36,6 +36,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-21 12:13` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
+  - en: In the **region editor** you can now click **your own house** on the map once the world is built and give it your colours: **facade**, **shutters**, **window frames** and **garage door**, the colour optionally picked from a **photo** with the eyedropper. The colours travel in the link and stay on your device otherwise — the photo never leaves it.
 - `2026-12-20 23:37` Auf der **Karte** und der **Minimap** sind jetzt die **Piste** und das Gelände vom **Flugplatz Schupfart** eingezeichnet, als Landehilfe.
   - en: The **map** and the **minimap** now show the **runway** and the grounds of the **Schupfart airfield**, as a landing aid.
 - `2026-12-20 23:21` Das **Intro** hat eine neue Szene: Der **Rhy Boxer** rast mit **Höchsttempo** über eine lange gerade Strecke der A3, die **Nitro-Flammen** brennen die ganze Szene.

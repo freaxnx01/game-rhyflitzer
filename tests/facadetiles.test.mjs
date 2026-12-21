@@ -30,6 +30,12 @@ test('facadeType_excluded_returnsNull', () => {
   assert.equal(facadeType(B({}), { ...H, isBodenacker6: () => true }), null);
 });
 
+// #1340: the player's own house is painted with its own canvas texture (shutters, frames), so it leaves the photo path
+// even when only shutters or frames are set and there is no facade colour
+test('facadeType_ownHouse_null (#1340)', () => {
+  assert.equal(facadeType(B({ own: { shutters: '#5a6b4a', frames: null, garage: null } }), H), null);
+});
+
 test('facadeVariant_anyId_stableAndInRange', () => {
   for (const id of [0, 1, 171822842, -5, 2 ** 53 - 1, 'w123']) {
     const v = facadeVariant(id, 3); assert.ok(Number.isInteger(v) && v >= 0 && v < 3); assert.equal(facadeVariant(id, 3), v);

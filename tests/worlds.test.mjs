@@ -155,3 +155,7 @@ test('unpackWorldZip refuses a too big file, missing parts and bad content', asy
 test('worldSearch drops the old link\'s jt so jump targets stay with their world (#1313)', () => {
   assert.equal(W.worldSearch('?world=aaaaaaaaaaaa&jt=Weg%201&vehicle=delorean', ID), `?vehicle=delorean&world=${ID}`);
 });
+
+test('worldSearch drops the old link\'s my so the own house stays with its world (#1340)', () => {
+  assert.equal(W.worldSearch('?world=aaaaaaaaaaaa&my=101.ffeedd.-.-.-&vehicle=delorean', ID), `?vehicle=delorean&world=${ID}`);
+});

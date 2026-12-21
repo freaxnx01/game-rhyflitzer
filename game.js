@@ -31,6 +31,7 @@ import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';  
 import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
+import { loadMyHouse, applyMyHouse, garageColumn } from './myhouse.js';   // #1340
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
@@ -298,7 +299,8 @@ const VP = (arr) => arr.map(p => V(p[0], p[1]));
 
 // ---------- procedural textures ----------
 function makeTex(w, h, draw, opts = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = opts.alpha ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-function noise(g, w, h, base, amt, n = 1800) { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = Math.floor(rr(-amt, amt)); g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},.35)`; g.fillRect(rr(0, w), rr(0, h), rr(2, 8), rr(2, 8)); } }
+// r: where the speckle comes from -- rr() (the world seed) by default; a local LCG for a texture that must not move the seeded world (#1340)
+function noise(g, w, h, base, amt, n = 1800, r = rr) { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = Math.floor(r(-amt, amt)); g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},.35)`; g.fillRect(r(0, w), r(0, h), r(2, 8), r(2, 8)); } }
 // #1062/#1302: the season, once at world build -- September to November the deciduous crowns wear autumn colours, December to
 // February they stand bare and the ground is dull. ?season=autumn|winter|green overrides the date, for screenshots. It lives
 // above the texture build: the winter tree texture and atlas (below TEX.tree) are drawn only when it is winter.
@@ -313,6 +315,47 @@ const ASPHALT = await new Promise((res) => { const i = new Image(); i.onload = (
 function asphalt(g, w, h, nx, ny) { if (!ASPHALT) return; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) g.drawImage(ASPHALT, x * w / nx, y * h / ny, w / nx, h / ny); g.fillStyle = 'rgba(38,38,44,.3)'; g.fillRect(0, 0, w, h); }
 TEX.facade = makeTex(256, 192, (g, w, h) => { noise(g, w, h, '#d8d2c6', 14, 600); for (const wx of [40, 150]) { g.fillStyle = '#e8e4da'; g.fillRect(wx - 6, 44, 76, 108); g.fillStyle = '#2b3140'; g.fillRect(wx, 50, 64, 96); g.fillStyle = '#6a7d95'; g.fillRect(wx + 4, 54, 24, 40); g.fillRect(wx + 36, 54, 24, 40); g.fillRect(wx + 4, 102, 24, 38); g.fillRect(wx + 36, 102, 24, 38); g.fillStyle = '#f0ece2'; g.fillRect(wx - 8, 146, 80, 8); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(wx - 6, 44, 76, 6); } g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, h - 10, w, 10); });
 TEX.facadeDoor = makeTex(256, 192, (g, w, h) => { noise(g, w, h, '#d8d2c6', 14, 600); g.fillStyle = '#e8e4da'; g.fillRect(34, 44, 76, 108); g.fillStyle = '#2b3140'; g.fillRect(40, 50, 64, 96); g.fillStyle = '#6a7d95'; g.fillRect(44, 54, 24, 40); g.fillRect(76, 54, 24, 40); g.fillRect(44, 102, 24, 38); g.fillRect(76, 102, 24, 38); g.fillStyle = '#5a3a22'; g.fillRect(150, 60, 62, 132); g.fillStyle = '#3a2414'; g.fillRect(156, 66, 22, 120); g.fillRect(184, 66, 22, 120); g.fillStyle = '#e0c060'; g.fillRect(178, 130, 4, 4); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, h - 10, w, 10); });
+// #1340: the player's own house -- the TEX.facade / TEX.facadeDoor drawing above, but with their window-frame colour as
+// the surround and, when they picked one, a shutter leaf beside every window. Everything else (glass, panes, sill, door)
+// stays as the generated houses have it, so the house still reads as one of the village's.
+const darken = (hex, k) => `#${[1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('')}`;
+function paintFacade(g, w, h, { frame, shutter, door }, lr) {
+  noise(g, w, h, '#d8d2c6', 14, 600, lr);
+  for (const wx of door ? [40] : [40, 150]) {
+    if (shutter) for (const lx of [wx - 20, wx + 70]) {   // one 14 px leaf each side of the opening, slats 3 px darker
+      g.fillStyle = shutter; g.fillRect(lx, 44, 14, 108);
+      g.fillStyle = darken(shutter, 0.75); for (let y = 47; y < 150; y += 10) g.fillRect(lx, y, 14, 3);
+    }
+    g.fillStyle = frame; g.fillRect(wx - 6, 44, 76, 108);
+    g.fillStyle = '#2b3140'; g.fillRect(wx, 50, 64, 96);
+    g.fillStyle = '#6a7d95'; g.fillRect(wx + 4, 54, 24, 40); g.fillRect(wx + 36, 54, 24, 40); g.fillRect(wx + 4, 102, 24, 38); g.fillRect(wx + 36, 102, 24, 38);
+    g.fillStyle = '#f0ece2'; g.fillRect(wx - 8, 146, 80, 8);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(wx - 6, 44, 76, 6);
+  }
+  if (door) { g.fillStyle = '#5a3a22'; g.fillRect(150, 60, 62, 132); g.fillStyle = '#3a2414'; g.fillRect(156, 66, 22, 120); g.fillRect(184, 66, 22, 120); g.fillStyle = '#e0c060'; g.fillRect(178, 130, 4, 4); }
+  g.fillStyle = `rgba(0,0,0,${door ? 0.18 : 0.12})`; g.fillRect(0, h - 10, w, 10);
+}
+// a sectional garage door in the picked colour: six panels, a darker joint and a lighter lip per panel edge
+function paintGarage(g, w, h, colour) {
+  g.fillStyle = colour; g.fillRect(0, 0, w, h);
+  const panel = h / 6;
+  for (let i = 0; i < 6; i++) {
+    const y = i * panel;
+    g.fillStyle = darken(colour, 0.72); g.fillRect(0, y, w, 4);
+    g.fillStyle = darken(colour, 1.1); g.fillRect(0, y + 4, w, 3);
+  }
+  g.fillStyle = darken(colour, 0.6); g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h); g.fillRect(0, h - 4, w, 4);
+  g.fillStyle = darken(colour, 0.5); g.fillRect(w / 2 - 20, h - panel / 2 - 5, 40, 10);   // the handle, readable from the street
+}
+let OWN_TEX = null;   // #1340: { ownWall, ownDoor, ownGarage }, built only when a my= house was matched in this world
+// never rr(): the own textures are painted while the seeded world is being built, so their speckle comes from a local LCG (seed 1340, the TEX.concrete pattern)
+function ownTextures(own) {
+  let s = 1340; const lr = (a, b) => a + (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * (b - a);
+  const look = { frame: own.frames || '#e8e4da', shutter: own.shutters };
+  return { ownWall: makeTex(256, 192, (g, w, h) => paintFacade(g, w, h, { ...look, door: false }, lr)),
+    ownDoor: makeTex(256, 192, (g, w, h) => paintFacade(g, w, h, { ...look, door: true }, lr)),
+    ownGarage: own.garage ? makeTex(256, 224, (g, w, h) => paintGarage(g, w, h, own.garage)) : null };
+}
 TEX.roof = makeTex(256, 128, (g, w, h) => { noise(g, w, h, '#cfc4b8', 10, 300); g.strokeStyle = 'rgba(70,40,30,.55)'; g.lineWidth = 2; for (let y = 0; y < h; y += 16) { g.beginPath(); for (let x = 0; x <= w; x += 16) { g.moveTo(x, y + 8); g.quadraticCurveTo(x + 8, y - 4, x + 16, y + 8); } g.stroke(); g.fillStyle = 'rgba(60,30,20,.35)'; g.fillRect(0, y + 14, w, 2); } });
 TEX.hall = makeTex(256, 256, (g, w, h) => { g.fillStyle = '#d2d6da'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { g.fillStyle = x % 16 ? '#c2c7cc' : '#e2e6ea'; g.fillRect(x, 0, 4, h); } g.fillStyle = '#3a4048'; g.fillRect(0, h - 30, w, 30); g.fillStyle = '#5b7c9a'; g.fillRect(20, 40, w - 40, 26); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 100, w, 3); });
 // DSM-Firmenich look: white cladding with panel seams, a dark window strip per floor and the blue band under it (no rr: keeps the hand path's RNG sequence)
@@ -838,6 +881,12 @@ const partsModern = {}, partsPast = {}; let ERA_COLLECT = false, ERA_PAST = fals
 const ERA_AREA = L && eraAvailable(WORLD) ? villageRing(L.boundaries, ERA_VILLAGE) : null;
 const eraOut = (x, z) => outsideRing(ERA_AREA, x, z);
 const ERA_OUT_ROLES = new Set(); let ERA_OUT = false;
+// #1340: the player's own house, picked in the editor and carried in the link as my= (else remembered on this device for
+// this world). applyMyHouse marks its building (b.fc, b.own) before anything is drawn; only a generated world has one.
+// MY_DRAW rides along while that one building is built and records the roles it pushed, which is what __mm.myHouse() reports.
+const MY_HOUSE = REGION.generated ? loadMyHouse(location.search, (() => { try { return localStorage; } catch (e) { return null; } })(), WORLD_ID) : null;
+const MY_B = L ? applyMyHouse(L.buildings, MY_HOUSE) : null;
+const MY_STATE = { roles: new Set(), garage: null, seedAfter: 0 }; let MY_DRAW = false;
 function eraBuild(x, z, build) { ERA_COLLECT = ERA_OUT = eraOut(x, z); build(); ERA_COLLECT = ERA_OUT = false; }
 const partsFuture = {}; let FUTURE_COLLECT = false;   // #582: the same for a building that stands only in the future state
 // #1754: the mirror of that -- a building a planned Rhine crossing clears stands today and is gone while the future
@@ -860,11 +909,12 @@ const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in her
 function push(role, geo) { partList(role).push(geo.index ? geo.clone() : geo); }
 // #2200: push for a geometry built for this push alone (a disc's ring): nothing else holds it, so no defensive clone
 function pushFresh(role, geo) { partList(role).push(geo); }
-function partList(role) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); return (target[role] ||= []); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function partList(role) { if (ERA_OUT) ERA_OUT_ROLES.add(role); if (MY_DRAW) MY_STATE.roles.add(role);   /* #1340 */ const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); return (target[role] ||= []); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
 function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); pushFresh(role, g); }   // #2200: g is this box's own, no clone; #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
-const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
+const GABLE_END_WALL = { role: 'plaster', uv: null, attic: 'wall' };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
+const OWN_GABLE_END = { role: 'plaster', uv: null, attic: 'ownWall' };   // #1340: the same end, but the attic window carries the own house's frame and shutters
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
   const hw = w / 2 + over, hd = d / 2 + over, y0 = h0 - 0.05, y1 = h0 + rh; const pos = [], uv = [], nrm = [];
   const q = (a, b, c, d2, n) => { for (const v of [a, b, c, a, c, d2]) { pos.push(...v); nrm.push(...n); } const L = w / 2, Sl = Math.hypot(hd, rh); uv.push(0, 0, L, 0, L, Sl, 0, 0, L, Sl, 0, Sl); };
@@ -875,13 +925,14 @@ function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_E
     const tri = (a, b, c, n) => { gp.push(...a, ...b, ...c); gn.push(...n, ...n, ...n); gu.push(...endUV); };
     tri([hw2, h0, hd2], [hw2, h0, -hd2], [hw2, h0 + rh, 0], [1, 0, 0]); tri([-hw2, h0, -hd2], [-hw2, h0, hd2], [-hw2, h0 + rh, 0], [-1, 0, 0]); rawGeo(gp, gn, gu, rot, x, z, wallC, end.role);
     // #901: one whole attic window per end when it fits under both slopes with a margin; the window frame of TEX.facade
-    if (end === GABLE_END_WALL) {
+    // (end.attic names the role it draws with -- #1340's own house paints its own; an end without one has no attic window)
+    if (end.attic) {
       const gw = gableWindow(d, rh);
       if (gw) for (const sx of [1, -1]) {
         const g = new THREE.PlaneGeometry(gw.w, gw.h), u = g.attributes.uv;
         for (let i = 0; i < u.count; i++) u.setXY(i, 34 / 256 + u.getX(i) * 76 / 256, 1 - 152 / 192 + u.getY(i) * 108 / 192);
         g.rotateY(sx * Math.PI / 2); g.translate(sx * (hw2 + FACADE.door.off), h0 + gw.y + gw.h / 2, 0);
-        g.rotateY(-rot); g.translate(x, 0, z); colorize(g, wallC); push('wall', g);
+        g.rotateY(-rot); g.translate(x, 0, z); colorize(g, wallC); push(end.attic, g);
       }
     }
 }
@@ -1258,7 +1309,7 @@ function extrudeFootprint(ring, base, h, c, role, roofC = null, tile = [4, 3], u
 // (so the rows line up at the corners), and a row the ground along that wall covers is left out instead of cut -- plain
 // plaster below the first kept row, above the band, and on a sliver wall or one with no row left. The maths is world.js'
 // facadeRows / facadeColumns / edgeHigh / wallRowStart (node-tested); no rr()/rnd() draw, so the seeded colours stay put.
-function flatFacadeWalls(b, base, wallH, c, roofC) {
+function flatFacadeWalls(b, base, wallH, c, roofC, wallRole = 'wall') {   // #1340: wallRole 'ownWall' for the player's own house
   const ring = outwardRing(b.ring), concave = concaveCorners(ring), rows = facadeRows(base, wallH, base), edges = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], e = ring[(i + 1) % ring.length], len = Math.hypot(e[0] - a[0], e[1] - a[1]);
@@ -1267,7 +1318,7 @@ function flatFacadeWalls(b, base, wallH, c, roofC) {
     const y0 = rows.floor0 + k0 * rows.sh, piece = { a, b: e, ca: concave[i], cb: concave[(i + 1) % ring.length] };
     if (n > 0 && k0 < rows.floors) {
       wallQuads([piece], base, y0 - base, c, 'plaster', [4, 3]);   // the plinth carries the 2 m skirt and the rows the ground covers
-      wallQuads([piece], y0, (rows.floors - k0) * rows.sh, c, 'wall', [2 * cw, rows.sh], 0);
+      wallQuads([piece], y0, (rows.floors - k0) * rows.sh, c, wallRole, [2 * cw, rows.sh], 0);
       if (base + wallH - rows.bandTop > 0.01) wallQuads([piece], rows.bandTop, base + wallH - rows.bandTop, c, 'plaster', [4, 3], 0);
     } else wallQuads([piece], base, wallH, c, 'plaster', [4, 3]);   // a sliver wall, a shed, or a wall the ground covers to the top
     edges.push({ len, n, cw, floor0: rows.floor0, sh: rows.sh, floors: rows.floors, k0, high, top: base + wallH });
@@ -1350,9 +1401,23 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   g.rotateY(-rot + k * Math.PI / 2);
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
   colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); pushFresh(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
+  if (b.own && b.own.garage) garageDoor(kf, L, n, cw, Math.floor((n - 1) / 2), [nx, nz], rot, k, rows.floor0);   // #1340: beside the front door
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
   HOUSE_DOORS.set(b.id, door); FACADE_LAYOUT.set(b.id, layout); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
+}
+// #1340: the own house's garage door -- a 2.4 x 2.1 m plane on the street face, standing on the door's ground, centred in
+// the window column next to the front door (right of it, else left of it). A face with one single column has no room: skipped.
+const GARAGE = { w: 2.4, h: 2.1 };
+function garageDoor(kf, L, n, cw, j, [nx, nz], rot, k, floor0) {
+  const column = n ? garageColumn(n, j) : null;
+  if (column === null) { MY_STATE.garage = 'skipped'; return; }
+  const t = (column + 0.5) * cw, p = [kf.a[0] + (kf.b[0] - kf.a[0]) * t / L, kf.a[1] + (kf.b[1] - kf.a[1]) * t / L];
+  const g = new THREE.PlaneGeometry(GARAGE.w, GARAGE.h);
+  g.rotateY(-rot + k * Math.PI / 2);
+  g.translate(p[0] + nx * FACADE.door.off, floor0 + GARAGE.h / 2, p[1] + nz * FACADE.door.off);
+  colorize(g, col('#ffffff')); push('ownGarage', g);   // the colour is in the texture, so the vertex colour stays white
+  MY_STATE.garage = 'placed';
 }
 const BUILDING_TOP = new Map();   // #1200: OSM building id -> the top of its solid (__mm.buildingTop)
 // #1368: the photo tile of an OSM building ({type, n, door} per facadetiles.js), or null for the canvas path. Runs after
@@ -1415,10 +1480,12 @@ function osmBuildingDraw(b) {
     if (isWinkelacker10(b)) { winkelackerHouse(b); return; }   // #2359: own model, after the branch's draws
     const tile = facadeTileFor(b);   // #1368: null keeps the canvas path exactly -- same roles, colours and geometry
     if (row) box(w, h + 3, d, cx, base - 3, cz, rot, col('#ffffff'), 'rowHouse', rowHouseTile(b), 3.1);
-    else gableHouseWalls(b, base, h, wc, tile ? { wall: `fac_${tile.type}_${tile.n}`, door: tile.door ? `fac_${tile.type}_${tile.n}Door` : 'wallDoor', c: col('#ffffff'), doorUv: tile.door ? 'full' : 'facadeDoor' } : undefined);
+    else if (tile) gableHouseWalls(b, base, h, wc, { wall: `fac_${tile.type}_${tile.n}`, door: tile.door ? `fac_${tile.type}_${tile.n}Door` : 'wallDoor', c: col('#ffffff'), doorUv: tile.door ? 'full' : 'facadeDoor' });
+    else if (b.own) gableHouseWalls(b, base, h, wc, { wall: 'ownWall', door: 'ownDoor', c: wc, doorUv: 'facadeDoor' });   // #1340: the own house's painted facade, tinted with its facade colour
+    else gableHouseWalls(b, base, h, wc);
     const rise = typeof b.rh === 'number' ? b.rh : Math.min(w, d) * 0.4;   // #1316: a tagged roof rise
     if (b.roof === 'hipped' && !row) hipped(w, d, base + h, rise, cx, cz, rot, rc);   // #1316: no gable ends, no attic window
-    else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : GABLE_END_WALL);
+    else gable(w, d, base + h, rise, cx, cz, rot, rc, row ? col('#ffffff') : wc, 0.45, row ? ROW_GABLE_END : b.own ? OWN_GABLE_END : GABLE_END_WALL);
     pushOBB({ x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + h, bldg: true });   // #1200: bldg: a buried building part cannot block
     contactStrip([[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([lx, lz]) => [cx + lx * Math.cos(rot) - lz * Math.sin(rot), cz + lx * Math.sin(rot) + lz * Math.cos(rot)])); return;   // #1366: the strip around the rect the walls stand on
   }
@@ -1432,7 +1499,7 @@ function osmBuildingDraw(b) {
   else if (tile) extrudeFootprint(b.ring, base, wallH, col('#ffffff'), `fac_${tile.type}_${tile.n}`, b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84'), tile.type === 'industrial' ? [8, wallH] : [4, 3]);
   else {
     const role = flatWallRole(b), fc = b.fc ? col(b.fc) : wc, rc = b.rc ? col(b.rc) : col(ind ? INDUSTRIAL.roof : '#8f8a84');   // #1629: HALL_IDS draw as a hall
-    if (role === 'wall') flatFacadeWalls(b, base, wallH, fc, rc);   // #2225: whole window columns and rows per wall
+    if (role === 'wall') flatFacadeWalls(b, base, wallH, fc, rc, b.own ? 'ownWall' : 'wall');   // #2225: whole window columns and rows per wall; #1340: a flat own house gets the painted facade (no garage door)
     else fittedHallWalls(b.ring, base, wallH, fc, role, flatWallTile(role, wallH), rc);   // #2225: whole cladding tiles per wall
   }
   const solid = { x: cx, z: cz, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: base + wallH, ring: b.ring, bldg: true }; pushOBB(solid); BUILDING_TOP.set(b.id, solid.h);   // #36: walls drawn from the ring collide as the ring; the rectangle stays for the grid, free() and the camera
@@ -3151,9 +3218,13 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (L) window.__mm.counts.eraOutside = hideOutsideVillage(L.buildings, eraOut);   // #1969: and outside Sisseln nothing stands in 1952, swissBUILDINGS3D landmarks included -- after clearExempt, so the Stein churches go and the Fridolinskapelle stays
   window.__mm.counts.chLandmarks = { placed: [], replaced: [] };
   window.__mm.counts.houseDoors = 0; window.__mm.counts.eraHouseDoors = 0;   // #901: one per drawn gable house; #530: the traced 1952 houses count apart
+  // #1340: the player's own house -- the link's my= (else this device's memory for this world), marked on its building
+  // before the loop below draws it. Only a generated world has one; no rr()/rnd() draw is added, removed or moved.
+  if (MY_B) OWN_TEX = ownTextures(MY_B.own);
   // #715: a landmark without an OSM building in the world file (the Reformierte Kirche, #716) is solid as its own rect up to its top
   for (const c of CH_LM) if (c.rect) { const [x, z, w, d, rot] = c.rect; eraBuild(x, z, () => pushOBB({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h: Math.max(terrainH(x, z) + 3, c.top) })); }   // #1969: outside Sisseln the rect goes off in 1952, like its model
-  if (L) for (const b of L.buildings) { if (stageTwoHouse(b)) deferHouse(b); else osmHouse(b, osmBuilding); }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer
+  if (L) for (const b of L.buildings) { if (stageTwoHouse(b)) deferHouse(b); else { MY_DRAW = b === MY_B; osmHouse(b, osmBuilding); MY_DRAW = false; } }   // #530: modern buildings collect into the time layer; osmBuilding itself is unchanged; #1754: one in a planned crossing's lane collects into the present layer; #1340: MY_DRAW records the own house's roles
+  MY_STATE.seedAfter = seed;   // #1340: the seed right after the building loop -- identical with and without my=, which is the proof that no other building's colours moved
   if (L && L.eraHouses.length) { const seed0 = seed; ERA_PAST = true; for (const b of L.eraHouses) osmBuilding(b); ERA_PAST = false; seed = seed0; window.__mm.counts.eraHouses = L.eraHouses.length; }   // #530: the traced 1952 houses, built into the past layer; the seed is put back so no later colour or tree moves
   STAGE2_COLLECT = false;
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
@@ -4198,12 +4269,14 @@ heli.rotation.order = 'YZX';   // yaw outermost, then pitch, then roll about the
 const STYLES = {
   original: { nameKey: 'styleOriginal', sky: ['#3d6fb5', '#e8bd8c'], fog: () => new THREE.Fog(col('#e8bd8c'), 320 * GFX.view, 1400 * GFX.view), hemi: ORIGINAL_LIGHT.hemi, sunI: ORIGINAL_LIGHT.sunI, shadows: true, shadowRadius: ORIGINAL_LIGHT.shadowRadius, carShadow: ORIGINAL_LIGHT.carShadow, pixel: Math.min(1.5, window.devicePixelRatio || 1), trees: 'bill', tone: THREE.NoToneMapping, carEnv: 0.45,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshLambertMaterial({ map: FACADE_TEX[role]?.orig, vertexColors: true });   // #1368: the 256 px photo tile carries its colour; the vertex colour stays white
+      if (role.startsWith('own')) return new THREE.MeshLambertMaterial({ map: OWN_TEX?.[role], vertexColors: true });   // #1340: the own house's painted facade, tinted with its facade colour
       const map = { wall: TEX.facade, wallDoor: TEX.facadeDoor, plaster: TEX.plaster, rowHouse: TEX.rowHouse, bodenacker: TEX.bodenacker, bodenackerLoggia: TEX.bodenackerLoggia, plasterWhite: TEX.plasterWhite, roof: TEX.roof, roofFlat: TEX.gravel, hall: TEX.hall, hallBand: TEX.hallBand, road: TEX.road, roadOsm: TEX.asphaltOnly, roadPlain: TEX.roadPlain, motorway: TEX.motorway, grass: TEX.grass, field: TEX.field, meadow: TEX.meadow, water: TEX.water, current: TEX.current, wood: TEX.wood, woodFacade: TEX.woodFacade, exposedConcrete: TEX.exposedConcrete, solarRail: TEX.solarRail, blindWindow: TEX.blindWindow, stone: TEX.stone, retaining: TEX.retaining, silo: TEX.silo, ribMetal: TEX.ribMetal, gravel: TEX.gravel, rail: TEX.rail, dome: null, tree: SEASON === 'winter' ? TEX.treeAtlas : TEX.tree }[role]; if (role === 'water') return new THREE.MeshPhongMaterial({ map, vertexColors: true, shininess: 160, specular: 0xd8e8ff, transparent: true, opacity: 0.96, side: THREE.DoubleSide }); if (role === 'current') return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: ORIGINAL_LIGHT.stripOpacity, depthWrite: false, fog: true });   // #1366: the ground strip -- black with per-vertex alpha, fades with the fog, never writes depth; #1435: 60 % material opacity, so the baked line does not double up with the real shadow beside it
       const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, flatShading: role === 'field' || role === 'meadow' });   // #2147: the face normal the non-indexed mesh stored, now from the derivatives
       if (role === 'tree') { m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.transparent = true; seasonBillboardShader(m); } if (role === 'roof') m.side = THREE.DoubleSide;   // #901: the overhang's underside draws seen from below
       return m; } },
   smooth: { nameKey: 'styleSmooth', sky: ['#5d9be0', '#f2d9c4'], fog: () => new THREE.FogExp2(col('#f2d9c4'), 0.00095 / GFX.view), hemi: 0.55, sunI: 1.6, shadows: true, shadowRadius: 1, carShadow: 0.3, pixel: Math.min(2, window.devicePixelRatio || 1), trees: 'cone', tone: THREE.ACESFilmicToneMapping, carEnv: 1.0,
     mat: (role) => { if (role.startsWith('fac_')) return new THREE.MeshStandardMaterial({ map: FACADE_TEX[role]?.smooth, flatShading: true, roughness: 0.95, metalness: 0 });   // #1368: the @2x photo tile, plain map without tint, the wall's roughness
+      if (role.startsWith('own')) return new THREE.MeshStandardMaterial({ map: OWN_TEX?.[role], vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 });   // #1340: unlike 'wall', the own house keeps its windows and its colour in Smooth too
       const flat = { road: '#3f4148', roadOsm: '#3f4148', roadPlain: '#3f4148', motorway: '#3a3c44', grass: snowy(SEASON === 'winter' ? WINTER_GRASS : '#7aa356'), field: '#c2b06e', meadow: '#8aa84f', water: '#4f95cf', current: '#ffffff', wall: '#efe4cf', wallDoor: '#efe4cf', plaster: '#efe4cf', rowHouse: '#f4f1ea', bodenacker: '#f1efe8', bodenackerLoggia: '#f1efe8', plasterWhite: '#f1efe8', glass: '#bfd6e4', roof: '#b0533f', roofFlat: '#9aa0a8', hall: '#d7dde3', hallBand: '#e8ecf0', wood: '#a8784c', woodFacade: '#a0643c', exposedConcrete: '#c6c7c4', solarRail: '#1b2130', blindWindow: '#2a2e33', stone: '#b6b0a4', retaining: '#b3b2ae', silo: '#bdb8ac', ribMetal: '#cfd3d6', gravel: '#c9bda6', rail: '#7a7468', dome: '#2f6d6a', tree: '#000000' }[role];   // #1302: the smooth terrain has no vertex colours, so only its flat grass changes; field/meadow multiply the parcel colour and stay
       if (role === 'current') return new THREE.MeshBasicMaterial({ map: TEX.current, transparent: true, opacity: 0.22, depthWrite: false }); if (role === 'glass') return new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.35, shininess: 140, specular: 0xe8f4ff, side: THREE.DoubleSide, depthWrite: false }); if (role === 'contactShade') { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true }); m.visible = false; return m; }   // #1366: Smooth casts real shadows (#1369); the baked strip is Original-only and the renderer skips an invisible material
       const m = new THREE.MeshStandardMaterial({ color: col(flat), vertexColors: !['road', 'roadOsm', 'roadPlain', 'motorway', 'grass', 'water', 'wall', 'wallDoor', 'plaster', 'rowHouse', 'bodenacker', 'bodenackerLoggia', 'hall', 'hallBand', 'wood', 'woodFacade', 'exposedConcrete', 'solarRail', 'blindWindow', 'stone', 'retaining', 'silo', 'ribMetal', 'gravel'].includes(role), flatShading: true, roughness: role === 'water' ? 0.35 : 0.95, metalness: 0, transparent: role === 'water', opacity: role === 'water' ? 0.9 : 1, side: role === 'water' || role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });   // #901: the overhang's underside draws seen from below
@@ -6608,6 +6681,10 @@ window.__mm.ao = () => ({ AO, meshes: [['today', MESH, null], ['modern', ERA.mes
 window.__mm.sunlight = () => ({ intensity: sun.intensity, radius: sun.shadow.radius, shadows: renderer.shadowMap.enabled, cast: sun.castShadow, strip: MESH.contactShade ? MESH.contactShade.material.opacity : null, stripVisible: MESH.contactShade ? MESH.contactShade.material.visible : null });   // #1435: the live sun-shadow state, for the test
 // #1368: the facade types counted over the drawn OSM buildings, and how many drew with a photo tile role
 window.__mm.facadeTypes = () => ({ byType: { ...(window.__mm.counts.facadeByType || {}) }, photo: window.__mm.counts.facadePhoto || 0 });
+// #1340: the player's own house -- what the link asked for, whether this world has that building, and what it drew.
+// seedAfter is the world seed right after the building loop: identical with and without my=, so no other building moved.
+window.__mm.myHouse = () => ({ id: MY_HOUSE ? MY_HOUSE.id : null, found: !!MY_B, fc: MY_B ? MY_B.fc ?? null : null,
+  roles: [...MY_STATE.roles], garage: MY_STATE.garage, seedAfter: MY_STATE.seedAfter });
 // #1368: whether each style's material for a role carries a texture map; null when the role was never drawn
 window.__mm.roleMaps = (role) => window.__mm.roles().includes(role)
   ? { original: !!STYLES.original.mat(role).map, smooth: !!STYLES.smooth.mat(role).map } : null;
