@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrossingIndex } from '../poc/webgpu-zuerich/js/zuerich-crossing-marks.js';
-import { crossingTileSteps } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
+import { crossingTileSteps, ribbonCellSteps, addBarOnRibbon, CELL, ROAD_LIFT, MARK_LIFT } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
 import { CROSSING_PAINT, MARKING_COLOURS, crossingPaintResponse, greenPerRedLimit } from '../poc/webgpu-zuerich/js/zuerich-marking-colours.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
@@ -247,4 +247,33 @@ test('crossingPaintResponse_blue_scalesWithRed', () => {
 
 test('crossingPaintResponse_noLight_isBlack', () => {
   assert.deepEqual(crossingPaintResponse([0, 0, 0]), [0, 0, 0]);
+});
+
+// #2378: the ribbon laying is shared with the bike lanes, not copied. Exported: ribbonCellSteps (taking the wanted cell set
+// itself), addBarOnRibbon, CELL, ROAD_LIFT. The refactor must not change the zebra: the mesh over the flat ribbon fixture
+// carries the same 24 vertices as the baseline before the export (six stripes of four corners, none cut -- the sheet covers
+// the whole crossing).
+test('ribbonCellSteps_exported_zebraCountUnchanged', () => {
+  assert.equal(vertices(buildOver(sheet(3.25))).length, 24, 'the zebra mesh over the ribbon fixture');
+  assert.equal(CELL, 4);
+  assert.equal(ROAD_LIFT, 0.06);
+  assert.equal(MARK_LIFT, 0.04);
+
+  // the sheet's two triangles reach the cells the crossing's stripes can: i 1..3, j 0..2 (crossingCells' reach)
+  const ribbon = sheet(3.25);
+  const wanted = new Set();
+  for (let i = 1; i <= 3; i++) for (let j = 0; j <= 2; j++) wanted.add(`${i},${j}`);
+  const cells = finish(ribbonCellSteps(ribbon, wanted));
+  assert.equal(cells.size, wanted.size);
+  for (const key of wanted) assert.deepEqual(cells.get(key), [0, 3], `${key}: both sheet triangles`);
+
+  // addBarOnRibbon lays one bar over the ribbon: four corners, 0.04 m over its plane, facing up
+  const surface = { positions: [], indices: [] };
+  const onGround = (x, z) => groundAt(x, z) + ROAD_LIFT;
+  const bar = [[8.5, 2.25], [8.5, 2.75], [11.5, 2.75], [11.5, 2.25]];
+  const added = addBarOnRibbon(surface, bar, ribbon, cells, onGround(10, 5), onGround);
+  assert.equal(added, 4);
+  for (const [x, y, z] of vertices({ geometry: { getAttribute: () => ({ array: surface.positions }) } })) {
+    assert.ok(Math.abs(y - (3.25 + MARK_LIFT)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}`);
+  }
 });

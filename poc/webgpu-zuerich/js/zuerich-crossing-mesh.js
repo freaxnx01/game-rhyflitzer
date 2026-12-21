@@ -10,13 +10,14 @@ import { startStep, spend } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-const ROAD_LIFT = 0.06;   // ROAD_LIFT in zuerich-roads.js: how high the ribbon lies over its ground
+export const ROAD_LIFT = 0.06;   // ROAD_LIFT in zuerich-roads.js: how high the ribbon lies over its ground
 
-/** How high the stripes lie over the ribbon, so no z-fighting shows where they meet it. */
+/** How high the stripes lie over the ribbon, so no z-fighting shows where they meet it. Also the bike-lane lines' (#2378). */
 export const MARK_LIFT = 0.04;
 
 const STRIPE_VERTICES = 4;
-const CELL = 4;            // m: the grid the ribbon triangles under the crossings are sorted into
+/** m: the grid the ribbon triangles under the markings are sorted into (#2378: shared with the bike-lane lines). */
+export const CELL = 4;
 const TRIANGLE_BATCH = 256;
 
 // Without a ribbon (a tile built without its roads stage): one stripe as one quad (two triangles), its four corners on the
@@ -42,9 +43,12 @@ function crossingCells(crossings) {
   return cells;
 }
 
-// The ribbon's triangles (their first index) sorted into the cells the crossings reach; the rest of the tile is left out.
-function* ribbonCellSteps(ribbon, crossings) {
-  const wanted = crossingCells(crossings);
+/**
+ * The ribbon's triangles (their first index) sorted into the cells `wanted` (a Set of "i,j", as crossingCells or the
+ * bike-lane dash cells build them); the rest of the tile is left out (#2378: shared with the bike-lane lines). A generator
+ * that yields between bounded clip tests and returns the Map of cell -> triangle starts.
+ */
+export function* ribbonCellSteps(ribbon, wanted) {
   const cells = new Map();
   const { positions: p, indices } = ribbon;
   for (let t = 0; t < indices.length; t += 3) {
@@ -165,9 +169,9 @@ function addPiece(out, piece, plane) {
  * crossing's centre) or from the ground under the piece, whichever is higher (`onGround`) -- on that
  * triangle's plane, so it lies exactly MARK_LIFT over the road everywhere and nowhere past the road's edge. A piece whose
  * middle lies under a higher reachable triangle (the street under the deck running over its bank) is hidden there and
- * left out. Returns the vertices added.
+ * left out. Returns the vertices added. #2378: exported for the bike-lane lines, which are laid the same way.
  */
-function addBarOnRibbon(out, corners, ribbon, cells, street, onGround) {
+export function addBarOnRibbon(out, corners, ribbon, cells, street, onGround) {
   const before = out.positions.length;
   for (const t of trianglesUnder(cells, corners)) {
     const piece = clipToTriangle(corners, ribbon, t);
@@ -198,7 +202,7 @@ export function* crossingTileSteps(index, box, groundAt, materials, cell, lib = 
   startStep();
   const crossings = index.inBox(box);
   if (crossings.length === 0) return null;
-  const cells = ribbon ? yield* ribbonCellSteps(ribbon, crossings) : null;
+  const cells = ribbon ? yield* ribbonCellSteps(ribbon, crossingCells(crossings)) : null;
   const surface = emptySurface();
   const onGround = (px, pz) => groundAt(px, pz) + ROAD_LIFT;
   for (const [x, z, deg, width] of crossings) {
