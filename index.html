@@ -479,7 +479,10 @@ body.hud-off #planeplate{visibility:hidden}
 #jethud{position:fixed;inset:0;pointer-events:none}
 body.jethud :is(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg){display:none}
 @media (max-width:600px){#fl-nav{left:calc(16px + env(safe-area-inset-left,0px));transform:none;top:calc(118px + env(safe-area-inset-top,0px))}}   /* under the mission plate -- centred it would touch the small map at the top right */
-@media (max-height:500px){#planeplate .plate{padding:3px 10px}#planeplate .plate .lbl{font-size:10px}#planeplate b{font-size:16px}}   /* a short landscape phone: the cells stay clear of the map above and the thumbs below */
+@media (max-height:500px){
+  #planeplate .plate{padding:3px 10px}#planeplate .plate .lbl{font-size:10px}#planeplate b{font-size:16px}
+  #planeplate #fl-alt,#planeplate #fl-eng{top:180px}   /* the free band between the menu/context pair (ends ~158) and the stick (starts ~270) */
+}   /* a short landscape phone: the cells stay clear of the map above and the thumbs below */
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
