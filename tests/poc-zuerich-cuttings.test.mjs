@@ -44,11 +44,24 @@ test('buildCuttings_roadInSevenMetreTrench_cuttingOnBothSides', () => {
     assert.equal(cutting.hw, HW);
     assert.equal(cutting.id, `1:${cutting.side}:0`);
     assert.deepEqual(spanOf(cutting), [0, 100]);
-    // #2123: the top fades in from the ground at the wall (0 m here) over runIn m at both ends, full in between
-    for (const [x, , floor, top] of cutting.pts) {
+    // a cutting that is not on the run-in list keeps the plain top: the ground at the wall on its end samples, full elsewhere
+    for (const [k, [x, , floor, top]] of cutting.pts.entries()) {
       assert.ok(Math.abs(floor - 0) < 0.05, `floor ${floor} at x ${x}`);
-      const want = 7 * Math.min(1, Math.min(x, 100 - x) / CUTTING.runIn);
-      assert.ok(Math.abs(top - want) < 0.05, `top ${top} at x ${x}, want ${want.toFixed(2)}`);
+      const want = k === 0 || k === cutting.pts.length - 1 ? 0 : 7;
+      assert.ok(Math.abs(top - want) < 0.05, `top ${top} at x ${x}, want ${want}`);
+    }
+  }
+});
+
+// #2123: the run-in is limited to the cuttings on CUTTING.runInCuttings (the Wasserwerkstrasse one); every other cutting bakes as before.
+test('buildCuttings_runInList_onlyListedCuttingsFadeIn', () => {
+  assert.deepEqual([...CUTTING.runInCuttings], ['25956729:-1:0']);
+  const listed = buildCuttings({ roads: ROADS, buildings: [], heightAt: SEVEN, runInCuttings: ['1:-1:0'] });
+  for (const cutting of listed) {
+    const faded = cutting.id === '1:-1:0';
+    for (const [x, , , top] of cutting.pts) {
+      const want = faded ? 7 * Math.min(1, Math.min(x, 100 - x) / CUTTING.runIn) : (x === 0 || x === 100 ? 0 : 7);
+      assert.ok(Math.abs(top - want) < 0.05, `${cutting.id}: top ${top} at x ${x}, want ${want.toFixed(2)}`);
     }
   }
 });
@@ -198,7 +211,7 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
 // CUTTING.runIn m, never steeper than 0.7 m per m: at the mouth of a cutting the bench used to jump out of the ground within one
 // sample, and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
 test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
-  const index = createCuttingIndex(cuttingsOf());
+  const index = createCuttingIndex(cuttingsOf({ runInCuttings: ['1:-1:0', '1:1:0'] }));
   for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {
     const lift = index.liftAt(x, 2, 0);
     assert.ok(lift <= bound + 0.01, `the lift ${lift.toFixed(2)} m at ${x} m from the run's end is steeper than 0.7 m per m`);
