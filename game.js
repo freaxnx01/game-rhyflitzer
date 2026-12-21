@@ -127,7 +127,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -11113,11 +11113,11 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
+ const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0 };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
-const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer', tanker: 'tanker', harvester: 'harvester' };   // #2318: the tanker drives the tour with its own fixed livery
-const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint, harvester: VEHICLES[ATTRACT_CARS.harvester].defaultPaint };   // #2252: the tour Mazda, E-Type and harvester always wear their factory paint; scenes without an entry keep the clone's own look
+const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer', tanker: 'tanker', harvester: 'harvester', coupe: 'coupe' };   // #2318: the tanker drives the tour with its own fixed livery; #2393: the drift scene drives the Rhy Coupé
+const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint, harvester: VEHICLES[ATTRACT_CARS.harvester].defaultPaint, coupe: VEHICLES[ATTRACT_CARS.coupe].defaultPaint };   // #2252: the tour Mazda, E-Type and harvester always wear their factory paint; #2393: the coupé its factory orange; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
 
@@ -11231,8 +11231,12 @@ function failAttractScene(scene, err) {
   ATTRACT.failed.add(scene.id);
 }
 // the shape a scene's entry needs: a camera (path or follow rule) and, but for the cable car and the vehicle-less kind
-// ('none', #2316: the camera path alone is the scene), a vehicle path
-const attractEntryOk = (entry, scene) => !!entry && !!entry.camera && (scene.vehicle === 'cablecar' || scene.vehicle === 'none' ? true : !!entry.vehicle?.points?.length);
+// ('none', #2316: the camera path alone is the scene), a vehicle path. #2393: an entry of hard-cut `shots` is ok when
+// it has at least one shot and every shot has that shape of its own -- the car may change place at a cut, so each shot
+// carries its own vehicle track and camera.
+const attractEntryOk = (entry, scene) => !entry ? false
+  : entry.shots ? entry.shots.length > 0 && entry.shots.every((s) => !!s.camera && (scene.vehicle === 'cablecar' || scene.vehicle === 'none' ? true : !!s.vehicle?.points?.length))
+  : !!entry.camera && (scene.vehicle === 'cablecar' || scene.vehicle === 'none' ? true : !!entry.vehicle?.points?.length);
 
 // ---------- the tour's vehicles ----------
 // #2252: GLTF_CARS[id].scene.clone(true) shares materials with the cached scene, so a repaint has to land on the
@@ -11317,6 +11321,7 @@ function hideAttractVehicles() {
   for (const v of ATTRACT.vehicles) v.node.visible = parkedTourVisible(v.borrowed, FLY.on);   // #2253: a real false -- an undefined node is still drawn; the helicopter is the player's again (leaveVehicleSwap restores it the same way)
   ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
   ATTRACT.roll = null; ATTRACT.aim = false;
+  ATTRACT.shots = null; ATTRACT.shot = null; ATTRACT.slip = null; ATTRACT.slipAt = 0;   // #2393: the shots go with the scene that played them
 }
 // the tour is over: every mesh it built is gone, so nothing of it is left in the player's world
 function freeAttractVehicles() {
@@ -11336,10 +11341,17 @@ function placeAttractScene(scene) {
   if (scene.vehicle === 'train' && TRAIN.mesh) { TRAIN.mesh.visible = false; ATTRACT.parkedLoco = TRAIN.mesh; console.info('Attract tour: the parked loco is hidden while the train scene runs.'); }   // #2250: the tour loco drives the same rails
   setTourLayer(scene.layer);
   const entry = ATTRACT.tracks.scenes[scene.id];
-  ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
-  ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
-  ATTRACT.follow = entry.camera.follow ?? null;
-  ATTRACT.roll = entry.roll ?? null; ATTRACT.aim = entry.camera.aim === 'vehicle';
+  /* #2393: an entry of hard-cut shots becomes ATTRACT.shots -- every shot with its own track, camera and slip, the
+     seconds summed by shotAt. drawAttractScene switches the scene-level fields to the shot the clock is in, so an
+     entry with shots leaves them unset here. */
+  if (entry.shots) {
+    ATTRACT.shots = entry.shots.map((s) => ({ seconds: s.seconds, track: trackOf(s.vehicle), camTrack: s.camera.follow ? null : trackOf(s.camera), follow: s.camera.follow ?? null, roll: s.roll ?? null, aim: s.camera.aim === 'vehicle', slip: s.slip ?? null }));
+  } else {
+    ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
+    ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
+    ATTRACT.follow = entry.camera.follow ?? null;
+    ATTRACT.roll = entry.roll ?? null; ATTRACT.aim = entry.camera.aim === 'vehicle';
+  }
   ATTRACT.cabin = scene.vehicle === 'cablecar' ? pickTourCabin() : null;
   ATTRACT.vehicles = tourVehiclesFor(scene);
   ATTRACT.t = 0;
@@ -11366,15 +11378,32 @@ const attractPose = (track, t) => {
   const pose = poseAlong(track, t);
   return ATTRACT_ON_ROAD.has(ATTRACT.scene?.vehicle) ? snapToGround(pose, WV.groundAt) : pose;
 };
+/* #2393: with shots, the scene clock picks the hard-cut shot the scene is in -- that shot's track, camera, roll, aim
+   and slip stand in for the scene-level fields, and the rest of the draw runs on the shot's local time, so the cut is
+   hard: no dip, no fade, nothing else changes. Reduced motion holds the first shot at its first frame, as every other
+   scene holds its first pose. */
 function drawAttractScene(t, dt = 0) {
+  if (ATTRACT.shots) {
+    const shot = shotAt(ATTRACT.shots, reducedMotion() ? 0 : t);
+    ATTRACT.shot = shot.index;
+    ATTRACT.track = ATTRACT.shots[shot.index].track;
+    ATTRACT.camTrack = ATTRACT.shots[shot.index].camTrack;
+    ATTRACT.follow = ATTRACT.shots[shot.index].follow;
+    ATTRACT.roll = ATTRACT.shots[shot.index].roll;
+    ATTRACT.aim = ATTRACT.shots[shot.index].aim;
+    ATTRACT.slip = ATTRACT.shots[shot.index].slip;
+    t = shot.local;
+  }
   const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? attractPose(ATTRACT.track, t) : null;
+  const slipAt = ATTRACT.slip ? rollAt(ATTRACT.slip, t) : 0;   // #2393: the slip turns the body past its direction of travel -- the handbrake turn
+  ATTRACT.slipAt = slipAt;
   const poses = [lead, ATTRACT.track2 ? attractPose(ATTRACT.track2, t) : null];
   for (const [i, v] of ATTRACT.vehicles.entries()) {
     const pose = poses[i] ?? lead;
     if (!pose) continue;
     v.node.position.set(pose.x, pose.y, pose.z);
     const roll = i === 0 ? rollAt(ATTRACT.roll, t) : 0;   // #2254: only the lead vehicle rocks; no keys, no roll
-    v.node.rotation.set(roll, -pose.yaw, pose.pitch);
+    v.node.rotation.set(roll, -(pose.yaw + (i === 0 ? slipAt : 0)), pose.pitch);
     const flame = v.node.userData.flame;
     if (flame?.visible) flame.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // as showPlaneFlame flickers it
     for (const cone of v.node.userData.nitro?.children ?? []) cone.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // #2319: each cone flickers as the player's do
@@ -11460,7 +11489,7 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z, reel: v.node.userData.reels?.[0]?.node.rotation.x ?? null })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null, trailerWheel: ATTRACT.vehicles[0]?.node.userData.trailer?.wheels[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, #2318: the tour tanker's trailer-wheel angle, both read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z, reel: v.node.userData.reels?.[0]?.node.rotation.x ?? null })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, shot: ATTRACT.shot, slip: ATTRACT.slipAt, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null, trailerWheel: ATTRACT.vehicles[0]?.node.userData.trailer?.wheels[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, #2318: the tour tanker's trailer-wheel angle, both read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene; #2393: the shot the clock is in and the slip applied to the body yaw
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;
