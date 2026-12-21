@@ -120,10 +120,7 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
   // #2418: the metre grid's switch follows the panel's lead: a click must not copy the lines above, and the checkbox
   // state is main.js's to own -- onGrid carries it there (and back via setGrid when K toggles the grid)
   gridLabel.addEventListener('click', (event) => event.stopPropagation());
-  if (gridBox) {
-    gridBox.addEventListener('change', () => onGrid(gridBox.checked));
-    // the click that checks the box bubbles through the label, which already stopped it above
-  }
+  gridBox.addEventListener('change', () => onGrid(gridBox.checked));
 
   function set(value) {
     on = value;
