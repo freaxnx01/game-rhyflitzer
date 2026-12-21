@@ -1,10 +1,10 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -234,8 +234,9 @@ test('parkedTourVisible_BorrowedWhileFlying_True', () => {
 // ---------- the tour cars stand on the road (#2251) ----------
 
 test('ATTRACT_ON_ROAD_ExactlyTheGroundSnappedKinds', () => {
-  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'harvester', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker, #2317 harvester
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'coupe', 'duck', 'harvester', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker, #2317 harvester, #2393 coupé
   assert.ok(ATTRACT_ON_ROAD.has('tanker'), 'the tanker drives on the road, so its pose is snapped to it');
+  assert.ok(ATTRACT_ON_ROAD.has('coupe'), 'the coupé drifts on the road, so its pose is snapped to it');
 });
 
 test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
@@ -263,6 +264,44 @@ test('snapToGround_PassesTheAuthoredYAsTheDeckHintAndTheSnappedYForTheNeighbours
   snapToGround({ x: 0, y: 11.8, z: 0, yaw: 0, pitch: 0 }, (x, z, y) => { hints.push(y); return 11; });
   assert.equal(hints[0], 11.8);
   assert.deepEqual(hints.slice(1), [11, 11]);
+});
+
+// ---------- the coupé drift scene: shots and slip (#2393) ----------
+
+test('ATTRACT_SCENES_CoupeDrift_FirstModernFifteenSeconds', () => {
+  assert.deepEqual(ATTRACT_SCENES[0], { id: 'coupe-drift', vehicle: 'coupe', layer: 'modern', seconds: 15 });
+  assert.equal(attractOrder(ATTRACT_SCENES)[0].id, 'coupe-drift');   // it opens the tour, before the planes and the Venom
+  assert.ok(ATTRACT_TIMING.sceneMax >= 15, `sceneMax ${ATTRACT_TIMING.sceneMax} s cannot hold the 15 s scene`);
+});
+
+test('shotAt_Boundaries_PicksTheShotAndLocalTime', () => {
+  const shots = [{ seconds: 3.5 }, { seconds: 3.5 }, { seconds: 5 }, { seconds: 3 }];
+  assert.deepEqual(shotAt(shots, 0), { index: 0, local: 0 });
+  assert.deepEqual(shotAt(shots, 3.49), { index: 0, local: 3.49 });
+  assert.deepEqual(shotAt(shots, 3.5), { index: 1, local: 0 });   // the hard cut: shot 2 starts exactly at its second
+  assert.equal(shotAt(shots, 7).index, 2);
+  const late = shotAt(shots, 14.9);
+  assert.equal(late.index, 3);
+  assert.ok(Math.abs(late.local - 2.9) < 1e-9, `${late.local} s into the last shot`);
+  assert.deepEqual(shotAt(shots, 20), { index: 3, local: 8 });   // past the scene the last shot holds
+});
+
+test('slipSmokeRate_BelowTenDegrees_IsZero', () => {
+  for (const deg of [0, 5, 9.9, 10, -7]) assert.equal(slipSmokeRate(deg * Math.PI / 180), 0, `${deg} deg slips, nothing smokes`);
+});
+
+test('slipSmokeRate_AtFortyDegrees_IsTheMaximum', () => {
+  assert.equal(slipSmokeRate(40 * Math.PI / 180), 24);   // the most: 24 puffs/s fit the smoke pool
+  assert.equal(slipSmokeRate(-40 * Math.PI / 180), 24);  // the sign of the slip does not matter
+  assert.equal(slipSmokeRate(2 * Math.PI), 24);           // and past 40 degrees it stays at the most
+  const at40 = slipSmokeRate(40 * Math.PI / 180);
+  let previous = 0;
+  for (let deg = 10.5; deg <= 40; deg += 0.5) {
+    const rate = slipSmokeRate(deg * Math.PI / 180);
+    assert.ok(rate >= previous && rate <= 24, `${deg} deg: ${rate} puffs/s`);
+    previous = rate;
+  }
+  assert.equal(previous, at40);   // monotone up to the maximum
 });
 
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
