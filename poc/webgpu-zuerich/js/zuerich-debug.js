@@ -29,8 +29,6 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
   const note = document.getElementById('debugnote');
-  const gridBox = document.getElementById('debug-grid');
-  const gridLabel = document.getElementById('debug-grid-label');
   const fps = { frames: 0, since: 0, value: 0, ms: 0 };
   let on = false;
   let lastRefresh = 0;
@@ -117,9 +115,12 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     openMap(button.dataset.map);
     button.blur();
   });
-  // #2418: the metre grid's switch follows the panel's lead: a click must not copy the lines above, and the checkbox
-  // state is main.js's to own -- onGrid carries it there (and back via setGrid when K toggles the grid)
-  gridLabel.addEventListener('click', (event) => event.stopPropagation());
+  // #2418: the metre grid's switch follows the panel's lead: a click on the row (label or checkbox) must not copy the
+  // lines above -- the listener sits on the LABEL, the checkbox's clicks bubble through it -- and the checkbox state is
+  // main.js's to own: onGrid carries it there (and back via setGrid when K toggles the grid)
+  const gridRow = panel.querySelector('.debug-grid');
+  const gridBox = document.getElementById('debug-grid');
+  gridRow.addEventListener('click', (event) => event.stopPropagation());
   gridBox.addEventListener('change', () => onGrid(gridBox.checked));
 
   function set(value) {

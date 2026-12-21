@@ -55,7 +55,7 @@ def grid_page(request, server):
 
 def wait_frames(page, count, timeout=60000):
     frames = page.evaluate("window.__poc.frames")
-    page.wait_for_function("(n) => window.__poc.frames > n + count", arg=frames, timeout=timeout)
+    page.wait_for_function(f"(n) => window.__poc.frames > n + {count}", arg=frames, timeout=timeout)
 
 
 def test_grid_defaultOff_keyToggles(grid_page):
