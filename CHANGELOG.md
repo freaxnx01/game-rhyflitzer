@@ -10,6 +10,11 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+### Fixed
+
+- `2026-12-21 12:16` Auf dem **Tablet** lässt sich das **☰ Touch-Menü** wieder **scrollen**: Die Einträge erben nicht mehr `touch-action:none` von den Rundenbuttons, die Liste fängt ihr eigenes `overscroll` ab, und lange **deutsche** Beschriftungen **umbrechen** im Rahmen statt ihn zu berühren. Die **Höhe** richtet sich nach `100dvh`, damit die letzte Reihe auch mit ausgeblendeter Adressleiste im Sichtbereich liegt.
+  - en: On a **tablet** the **☰ touch menu** **scrolls** again: the rows no longer inherit `touch-action:none` from the round buttons, the list contains its own `overscroll`, and long **German** labels **wrap** inside the frame instead of touching it. The **height** follows `100dvh`, so the last row stays in view even with the address bar hidden.
+
 ### Changed
 
 - `2026-12-21 00:09` Das **Holzhaus** an der Winkelackerstrasse 10 in Sisseln sieht aus wie in echt: **Holzfassade** mit grauen Storen, weit auskragendes Flachdach, zurückversetztes Attikageschoss, graue Betonseite und **Solarpanel-Geländer**.
