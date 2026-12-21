@@ -5192,7 +5192,7 @@ document.addEventListener('pointerdown', lightTouch, true);
 setInterval(() => { $('touch').classList.toggle('faded', touchFaded(lastTouchMs, performance.now())); }, 250);
 function closeTouchMenu() { $('tMenuList').hidden = true; $('tMenu').setAttribute('aria-expanded', 'false'); }
 function openTouchMenu() {
-  $('tMenuList').innerHTML = menuEntries(controlContext()).map(m => `<button type="button" data-cmd="${m.cmd}">${tr(m.label)}</button>`).join('');
+  $('tMenuList').innerHTML = menuEntries(controlContext()).map(m => `<button type="button" data-cmd="${m.cmd}"><span class="t-menu-icon" aria-hidden="true">${m.icon}</span><span class="t-menu-label">${tr(m.label)}</span></button>`).join('');
   $('tMenuList').hidden = false; $('tMenu').setAttribute('aria-expanded', 'true');
 }
 document.getElementById('tMenu').addEventListener('click', () => { if (document.getElementById('tMenuList').hidden) openTouchMenu(); else closeTouchMenu(); });
