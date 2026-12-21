@@ -674,7 +674,7 @@ function parseMMH(buf) {
    reads the step state (stillAdvance, #2306) and waits for the fade to have been seen, so a long blocking stage
    steps at most once per tick instead of jumping the index by however many slots it covered.
    Hochrhein pictures, so only the Hochrhein world shows them (never a generated world on ?world=). */
-const STILLS = { timer: null, step: -1, changedAt: 0, outgoingDone: true, layers: [], onEnd: [null, null], state: 'off', tick: 0, heldMs: 0, playFrames: 0 };
+const STILLS = { timer: null, step: -1, changedAt: 0, outgoingDone: true, layers: [], onEnd: [null, null], state: 'off', tick: 0, heldMs: 0, playFrames: 0, finishFade: null };
 // #2307: the most one frame may add to the held still's patience, clamped the way the loop clamps its own dt -- a
 // stage that blocks the main thread for seconds must not eat the hold and cut the still before the tour ever plays
 const STILL_HOLD_FRAME_MS = 100;
@@ -745,6 +745,7 @@ function holdAttractStills() {
 }
 // the one crossfade out: the still's own 1 s opacity transition, over the scene that is already moving under it
 function stopAttractStills() {
+  if (STILLS.state === 'fading' && document.getElementById('overlay').hidden) { STILLS.finishFade(); return; }   // #2317: a run started mid-fade -- the hidden layer fires no transitionend, so the pictures go now, not with the fallback
   if (STILLS.state !== 'holding') return;
   STILLS.state = 'fading';
   console.info('The tour plays: the game still crossfades out.');
@@ -756,6 +757,7 @@ function stopAttractStills() {
     box.classList.remove('on');
     for (const img of layers) img.removeAttribute('src');   // the pictures are not decoded any more
   };
+  STILLS.finishFade = finish;
   for (const [i, img] of layers.entries()) { img.removeEventListener('transitionend', STILLS.onEnd[i]); img.classList.remove('shown'); }
   if (document.getElementById('overlay').hidden) { finish(); return; }   // a started run or a sub-panel hid the overlay: a hidden layer fires no transitionend and nobody could see the fade anyway, so the pictures go now
   if (shown) shown.addEventListener('transitionend', finish, { once: true });
