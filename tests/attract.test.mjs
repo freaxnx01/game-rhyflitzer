@@ -1,10 +1,10 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -234,8 +234,9 @@ test('parkedTourVisible_BorrowedWhileFlying_True', () => {
 // ---------- the tour cars stand on the road (#2251) ----------
 
 test('ATTRACT_ON_ROAD_ExactlyTheGroundSnappedKinds', () => {
-  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'harvester', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker, #2317 harvester
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'coupe', 'duck', 'harvester', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker, #2317 harvester, #2393 coupé
   assert.ok(ATTRACT_ON_ROAD.has('tanker'), 'the tanker drives on the road, so its pose is snapped to it');
+  assert.ok(ATTRACT_ON_ROAD.has('coupe'), 'the coupé drifts on the road, so its pose is snapped to it');
 });
 
 test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
@@ -265,12 +266,54 @@ test('snapToGround_PassesTheAuthoredYAsTheDeckHintAndTheSnappedYForTheNeighbours
   assert.deepEqual(hints.slice(1), [11, 11]);
 });
 
+// ---------- the coupé drift scene: shots and slip (#2393) ----------
+
+test('ATTRACT_SCENES_CoupeDrift_FirstModernFifteenSeconds', () => {
+  assert.deepEqual(ATTRACT_SCENES[0], { id: 'coupe-drift', vehicle: 'coupe', layer: 'modern', seconds: 15 });
+  assert.equal(attractOrder(ATTRACT_SCENES)[0].id, 'coupe-drift');   // it opens the tour, before the planes and the Venom
+  assert.ok(ATTRACT_TIMING.sceneMax >= 15, `sceneMax ${ATTRACT_TIMING.sceneMax} s cannot hold the 15 s scene`);
+});
+
+test('shotAt_Boundaries_PicksTheShotAndLocalTime', () => {
+  const shots = [{ seconds: 3.5 }, { seconds: 3.5 }, { seconds: 5 }, { seconds: 3 }];
+  assert.deepEqual(shotAt(shots, 0), { index: 0, local: 0 });
+  assert.deepEqual(shotAt(shots, 3.49), { index: 0, local: 3.49 });
+  assert.deepEqual(shotAt(shots, 3.5), { index: 1, local: 0 });   // the hard cut: shot 2 starts exactly at its second
+  assert.equal(shotAt(shots, 7).index, 2);
+  const late = shotAt(shots, 14.9);
+  assert.equal(late.index, 3);
+  assert.ok(Math.abs(late.local - 2.9) < 1e-9, `${late.local} s into the last shot`);
+  assert.deepEqual(shotAt(shots, 20), { index: 3, local: 8 });   // past the scene the last shot holds
+});
+
+test('slipSmokeRate_BelowTenDegrees_IsZero', () => {
+  for (const deg of [0, 5, 9.9, 10, -7]) assert.equal(slipSmokeRate(deg * Math.PI / 180), 0, `${deg} deg slips, nothing smokes`);
+});
+
+test('slipSmokeRate_AtFortyDegrees_IsTheMaximum', () => {
+  assert.equal(slipSmokeRate(40 * Math.PI / 180), 24);   // the most: 24 puffs/s fit the smoke pool
+  assert.equal(slipSmokeRate(-40 * Math.PI / 180), 24);  // the sign of the slip does not matter
+  assert.equal(slipSmokeRate(2 * Math.PI), 24);           // and past 40 degrees it stays at the most
+  const at40 = slipSmokeRate(40 * Math.PI / 180);
+  let previous = 0;
+  for (let deg = 10.5; deg <= 40; deg += 0.5) {
+    const rate = slipSmokeRate(deg * Math.PI / 180);
+    assert.ok(rate >= previous && rate <= 24, `${deg} deg: ${rate} puffs/s`);
+    previous = rate;
+  }
+  assert.equal(previous, at40);   // monotone up to the maximum
+});
+
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+// #2393: an entry with `shots` plays its hard-cut shots one after another -- each shot is a little scene of its own
+// (its own vehicle path, camera and seconds). The track tests read an entry shot by shot; an entry without shots is
+// its own one shot.
+const unitsOf = (entry) => (entry.shots?.length ? entry.shots : [entry]);
 
 test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
   assert.equal(TRACKS.format, 'rhyflitzer-attract');
@@ -282,25 +325,37 @@ test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
 test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
   for (const scene of ATTRACT_SCENES) {
     const entry = TRACKS.scenes[scene.id];
-    assert.ok(entry.camera, `${scene.id}: no camera`);
-    const paths = pathsOf(entry);
     const followsCabin = scene.vehicle === 'cablecar';   // the cable car scene follows one of the line's own cabins: a follow rule and no path of its own
-    assert.ok(paths.length >= 1 || followsCabin, `${scene.id}: no campath at all`);
-    for (const [key, raw] of paths) {
-      const read = parseCamPath(raw);
-      assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
-      assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
-    }
-    if (entry.camera.follow) {
-      assert.ok(entry.vehicle || followsCabin, `${scene.id}: a follow camera needs a vehicle to follow`);
-      for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
+    for (const [i, unit] of unitsOf(entry).entries()) {
+      const what = entry.shots ? ` shot ${i + 1}` : '';
+      assert.ok(unit.camera, `${scene.id}${what}: no camera`);
+      const paths = pathsOf(unit);
+      assert.ok(paths.length >= 1 || followsCabin, `${scene.id}${what}: no campath at all`);
+      for (const [key, raw] of paths) {
+        const read = parseCamPath(raw);
+        assert.ok(read.path, `${scene.id}${what}.${key}: ${read.error}`);
+        assert.equal(read.path.region, 'hochrhein', `${scene.id}${what}.${key}`);
+      }
+      if (unit.camera.follow) {
+        assert.ok(unit.vehicle || followsCabin, `${scene.id}${what}: a follow camera needs a vehicle to follow`);
+        for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof unit.camera.follow[key], 'number', `${scene.id}${what}.follow.${key}`);
+      }
     }
   }
 });
 
 test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
   for (const scene of ATTRACT_SCENES) {
-    for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
+    const entry = TRACKS.scenes[scene.id];
+    if (entry.shots) {
+      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's
+      for (const [i, shot] of entry.shots.entries()) {
+        const track = buildTrack(parseCamPath(shot.vehicle).path);
+        assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `${scene.id} shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+      }
+      continue;
+    }
+    for (const [key, raw] of pathsOf(entry)) {
       const track = buildTrack(parseCamPath(raw).path);
       assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
       // #2319: the Boxer runs its straight at a fixed 95 m/s, so its track is a touch longer than the scene and the
@@ -320,6 +375,39 @@ test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
     assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
     assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
   }
+});
+
+// ---------- the coupé drift tracks (#2393) ----------
+
+const COUPE_DRIFT = () => TRACKS.scenes['coupe-drift'];
+
+test('attractTracks_CoupeDrift_FourHardCutShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'coupe-drift');
+  const shots = COUPE_DRIFT().shots;
+  assert.equal(shots.length, 4, 'the approach, the chase, the handbrake turn and the exit');
+  assert.deepEqual(shots.map((s) => s.seconds), [3.5, 3.5, 5, 3]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  for (const shot of shots) assert.ok(shot.vehicle && shot.camera, 'every shot drives its own car in front of its own camera');
+});
+
+test('attractTracks_CoupeDrift_EveryShot_KeepsAPlausibleSpeed', () => {
+  const floors = [5, 5, 2, 5];   // the handbrake shot brakes into the hairpin and crawls around the spin -- only the driving shots keep driving speed
+  COUPE_DRIFT().shots.forEach((shot, i) => {
+    const track = buildTrack(parseCamPath(shot.vehicle).path);
+    const metres = track.segs.reduce((sum, s) => sum + s.len, 0);
+    const speed = metres / track.duration;
+    assert.ok(speed <= 35, `shot ${i + 1}: ${speed.toFixed(1)} m/s is too fast for a road`);
+    assert.ok(speed >= floors[i], `shot ${i + 1}: ${speed.toFixed(1)} m/s barely moves`);
+  });
+});
+
+test('attractTracks_CoupeDrift_HandbrakeTurn_ReachesTheSpinWithASmokeWindow', () => {
+  const keys = COUPE_DRIFT().shots[2].slip;   // shot 3: the handbrake turn
+  assert.ok(keys?.length >= 2, 'shot 3 carries slip keys');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 150, 'the car turns past 150 degrees on the handbrake');
+  let smoking = 0;
+  for (let t = 0; t <= 5; t += 0.05) if (slipSmokeRate(rollAt(keys, t)) > 0) smoking++;
+  assert.ok(smoking * 0.05 >= 1, `the tyres smoke for only ${(smoking * 0.05).toFixed(1)} s of the 5 s shot`);
 });
 
 const VENOM = () => TRACKS.scenes['venom-action'];
