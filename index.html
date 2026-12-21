@@ -453,11 +453,25 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #touch button#tMenu{width:48px;height:48px;border-radius:0;font-size:24px;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
-#planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
-#planeplate.cockpit{bottom:auto;top:70%}   /* #1927: in the Cub's cockpit view the plate sits on the black glareshield (NDC -0.32..-0.48), clear of the four dials under it */
-#planeplate.cockpit.jet{bottom:auto;top:18%}   /* #2132: in the Venom's cockpit the glareshield carries the gunsight, so the plate goes into the sky band under the canopy's bow -- 18% is NDC 0.64, below the bow (0.67) and well above the reflector glass (up to 0.37) */
-#planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
+/* #2133: #planeplate is the transparent, click-through layer its flight cells sit in -- heading and wind top
+   centre, AGL and vertical speed at the left edge, g and throttle at the right edge. The old one-row plate
+   (#1430), its glareshield position (#1927) and the Venom's sky band (#2132) are gone: the cells sit at the
+   edges, clear of the cabin panel in every view, and the Venom's cockpit view draws the green HUD instead
+   (body.jethud below). */
+#planeplate{position:fixed;inset:0;pointer-events:none}
+#planeplate .plate{position:static;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 12px}
+#planeplate .plate .lbl{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l);line-height:1}
+#planeplate b{font-family:Bungee,sans-serif;font-size:20px;font-weight:400;color:var(--sun);white-space:nowrap;line-height:1.1}
+#planeplate .flval{display:flex;flex-direction:column;align-items:center}
+#fl-nav{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+#fl-wind{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--cream);white-space:nowrap}   /* #2183: the wind sentence, no label of its own */
+#fl-alt{position:absolute;left:calc(16px + env(safe-area-inset-left,0px));top:42%;transform:translateY(-50%)}
+#fl-eng{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));top:42%;transform:translateY(-50%)}
+#planeplate [hidden]{display:none}   /* after the .plate rules: a hidden cell leaves its place, it does not keep a shape */
+#planeplate.stall .plate{border-color:#ff4d4d}
+#planeplate.stall :is(.lbl,b,#fl-wind){color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
+@media (max-width:600px){#fl-nav{top:calc(118px + env(safe-area-inset-top,0px))}}   /* under the mission plate and #tc's band, as the hint card */
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
@@ -809,7 +823,20 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="altplate" class="plate" hidden><span data-i18n="altitudeLabel">Altitude</span> <b id="alt"></b></div>
   </div>
   <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h<small id="altline" hidden></small></div>   <!-- #1181: the dial's number, for phones; #539: the altitude under it -->
-  <div id="planeplate" class="plate" aria-live="off" hidden></div>   <!-- #1430: height above ground and throttle in the plane -->
+  <div id="planeplate" aria-live="off" hidden>   <!-- #2133: the flight values in cells over the picture -- heading and wind top centre, AGL and vertical speed left, g and throttle right; heading/VS/g are the Venom's, the Cub keeps the values it always had (#1430), and the green HUD replaces the doubled cells in the Venom's cockpit view (body.jethud below) -->
+    <div id="fl-nav">
+      <span class="plate" id="fl-hdg" hidden><small class="lbl"></small><b></b></span>
+      <span class="plate" id="fl-wind" hidden></span>
+    </div>
+    <span class="plate" id="fl-alt">
+      <span class="flval" id="fl-agl"><small class="lbl"></small><b></b></span>
+      <span class="flval" id="fl-vs" hidden><small class="lbl"></small><b></b></span>
+    </span>
+    <span class="plate" id="fl-eng">
+      <span class="flval" id="fl-g" hidden><small class="lbl"></small><b></b></span>
+      <span class="flval" id="fl-thr"><small class="lbl"></small><b></b></span>
+    </span>
+  </div>
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">
