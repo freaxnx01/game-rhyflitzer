@@ -60,6 +60,13 @@ test('startEarly_handsEachResponseOutOnce_thenFetchesAfresh', async () => {
   assert.deepEqual(asked, ['./a.bin', './a.bin']);
 });
 
+test('startEarly_worldFileFirst_theRestAtLowPriority', () => {
+  const opts = [];
+  startEarly(['./w.json', './t.mmh'], (u, o) => { opts.push(o); return Promise.resolve(u); });
+  assert.deepEqual(opts, [undefined, { priority: 'low' }]);
+  dropEarly();
+});
+
 test('startEarly_offline_theTakerSeesTheRejection', async () => {
   startEarly(['./b.bin'], () => Promise.reject(new Error('offline')));
   await assert.rejects(earlyFetch('./b.bin'), /offline/);

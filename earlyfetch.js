@@ -23,9 +23,11 @@ export function earlyUrls({ search, profile }) {
 
 const EARLY = new Map();
 
-export function startEarly(urls, fetchFn = (u) => fetch(u)) {
-  for (const url of urls) {
-    const got = fetchFn(url);
+// the world file is parsed first (the map stage), the rest a stage later: on a line that cannot carry them all at once,
+// it goes first where the server honours the priority hint
+export function startEarly(urls, fetchFn = (u, o) => fetch(u, o)) {
+  for (const [i, url] of urls.entries()) {
+    const got = fetchFn(url, i === 0 ? undefined : { priority: 'low' });
     got.catch(() => {});   // handled here, so an offline start logs no stray rejection; the taker still sees it reject
     EARLY.set(url, got);
   }
