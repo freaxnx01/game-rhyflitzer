@@ -4,7 +4,6 @@
 // Pure: no three.js, no DOM -- a cell's own geometry never needs to exist as an object, only its numbers do.
 // #2200: every cell is written in place into the merged arrays (no per-cell arrays, no copy), and groundInto(x, z, out)
 // may replace groundVertex so no { h, c } object is allocated per vertex.
-import { snapSeamEdge } from './world.js';
 import { vertexNormals } from './normals.js';
 import { BED, WOOD } from './groundbake.js';
 
@@ -46,7 +45,7 @@ function cellIndex(index, o0, v0, n, flips) {
 // set (and order) the old scan found -- every vertex within 1e-3 of the side's line, sorted along it -- as the
 // sub-cells are >= 1 m apart and a side vertex lies within a few float32 ulps of the line; checked, else scanned.
 function sideVertices(position, v0, n, horizontal, last, edgeAxis, at) {
-  const W = n + 1, eps = 1e-3, side = new Array(W);
+  const W = n + 1, eps = 1e-3, side = sideScratch(W);
   for (let k = 0; k < W; k++) {
     const v = v0 + (horizontal ? (last ? n : 0) * W + k : k * W + (last ? n : 0));
     if (!(Math.abs(position[v * 3 + edgeAxis] - at) < eps)) return null;
@@ -54,6 +53,9 @@ function sideVertices(position, v0, n, horizontal, last, edgeAxis, at) {
   }
   return side;
 }
+// #2200: one reused array for sideVertices (a fresh one per side was ~280 k arrays on light); its first W entries are the side
+let SIDE = new Int32Array(0);
+function sideScratch(W) { if (SIDE.length !== W) SIDE = new Int32Array(W); return SIDE; }
 function scanSide(position, v0, n, edgeAxis, alongAxis, at) {
   const W = n + 1, eps = 1e-3, side = [];
   for (let v = v0; v < v0 + W * W; v++) if (Math.abs(position[v * 3 + edgeAxis] - at) < eps) side.push(v);
@@ -62,21 +64,31 @@ function scanSide(position, v0, n, edgeAxis, alongAxis, at) {
 }
 
 // #1243: a fine patch side next to a coarser cell lies on that cell's straight edge -- game.js's old snapSeams
+// #2200: world.js's snapSeamEdge done in place on the arrays (the same expression, per sample): it keeps every step-th
+// sample and only writes the ones between, from those kept ones, so reading them back from the arrays is the same
 function snapCellSeams(out, v0, grid, i, j, n, cellRes) {
   const { position, color } = out, x0 = grid.x0 + i * grid.dx, z0 = grid.z0 + j * grid.dz;
-  // [di, dj, the side is a row (along x), the side is the last row/column, the line it lies on]
-  for (const [di, dj, horizontal, last, at] of SIDES(x0, z0, grid)) {
+  // the four sides: [di, dj, the side is a row (along x), the side is the last row/column, the line it lies on]
+  for (let s = 0; s < 4; s++) {
+    const horizontal = s >= 2, last = s % 2 === 1, di = horizontal ? 0 : last ? 1 : -1, dj = horizontal ? (last ? 1 : -1) : 0;
+    const at = horizontal ? (last ? z0 + grid.dz : z0) : (last ? x0 + grid.dx : x0);
     const i2 = i + di, j2 = j + dj;
     if (i2 < 0 || j2 < 0 || i2 >= grid.nx || j2 >= grid.nz) continue;
     const res = cellRes(i2, j2); if (res >= n) continue;
     const edgeAxis = horizontal ? 2 : 0, alongAxis = horizontal ? 0 : 2;
     const side = sideVertices(position, v0, n, horizontal, last, edgeAxis, at) || scanSide(position, v0, n, edgeAxis, alongAxis, at);
-    const step = n / res, ys = snapSeamEdge(side.map((v) => position[v * 3 + 1]), step);
-    const cs = [0, 1, 2].map((c) => snapSeamEdge(side.map((v) => color[v * 3 + c]), step));
-    side.forEach((v, k) => { position[v * 3 + 1] = ys[k]; for (let c = 0; c < 3; c++) color[v * 3 + c] = cs[c][k]; });
+    snapSide(position, 3, 1, side, n / res);
+    for (let c = 0; c < 3; c++) snapSide(color, 3, c, side, n / res);
   }
 }
-const SIDES = (x0, z0, grid) => [[-1, 0, false, false, x0], [1, 0, false, true, x0 + grid.dx], [0, -1, true, false, z0], [0, 1, true, true, z0 + grid.dz]];
+// snapSeamEdge(side's values, step) written back: values[a] + (values[a + step] - values[a]) * k / step between kept samples
+function snapSide(arr, stride, c, side, step) {
+  if (step <= 1) return;
+  for (let a = 0; a + step < side.length; a += step) {
+    const p = arr[side[a] * stride + c], q = arr[side[a + step] * stride + c];
+    for (let k = 1; k < step; k++) arr[side[a + k] * stride + c] = p + (q - p) * k / step;
+  }
+}
 
 /**
  * Builds every cut/fit cell's patch directly into one set of typed arrays, merged in `cells`' order (today's push

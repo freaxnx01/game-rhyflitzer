@@ -21,9 +21,17 @@ export const FIELD_LIFT = 0.02, FIELD_EDGE = 48, FIELD_TOL = 0.3, FIELD_MIN_EDGE
 export function topologyFrom(f, coarse, { depotRect }) {
   if (!coarse.length) return null;
   let { pts, tris } = subdivideTris([f.ring, ...(f.holes || [])].flat(), coarse, FIELD_EDGE);
-  if (depotRect) ({ pts, tris } = cutRect(pts, tris, depotRect));   // #1409: keep off the depot's slab
+  if (depotRect && !boxMisses(pts, depotRect)) ({ pts, tris } = cutRect(pts, tris, depotRect));   // #1409: keep off the depot's slab
   if (!tris.length) return null;
   return { pts, tris };
+}
+
+// #2200: true when the box of all the points misses the rect -- then cutRect's own per-triangle test keeps every triangle as
+// it is (each one's box lies in the points' box) and only copies the arrays, so the caller can skip it
+function boxMisses(pts, { x0, x1, z0, z1 }) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let k = 0; k < pts.length; k++) { const p = pts[k]; if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; if (p[1] < minZ) minZ = p[1]; if (p[1] > maxZ) maxZ = p[1]; }
+  return maxX <= x0 || minX >= x1 || maxZ <= z0 || minZ >= z1;
 }
 
 // #2212: the 2D part -- triangulate (earcut, the expensive step), then topologyFrom. Same on the live and baked path.
@@ -109,11 +117,11 @@ export function bandsMiss(pts, bands) {
 export function fieldArrays(pts, tris, y, cx, cz, dir, base, tile = 20) {
   const vertexOf = new Int32Array(pts.length).fill(-1), order = [], index = new Uint32Array(tris.length * 3);
   for (let t = 0; t < tris.length; t++) {
-    const [a, b, c] = tris[t], A = pts[a], B = pts[b], C = pts[c];
+    const tri = tris[t], a = tri[0], b = tri[1], c = tri[2], A = pts[a], B = pts[b], C = pts[c];
     const flip = (B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0;   // face up (+y), as drapedFrom
-    const corners = [a, flip ? c : b, flip ? b : c];
+    // #2200: the three corners in turn, without a corner array per triangle
     for (let k = 0; k < 3; k++) {
-      const id = corners[k];
+      const id = k === 0 ? a : (k === 1) !== flip ? b : c;
       if (vertexOf[id] < 0) { vertexOf[id] = order.length; order.push(id); }
       index[t * 3 + k] = vertexOf[id];
     }
