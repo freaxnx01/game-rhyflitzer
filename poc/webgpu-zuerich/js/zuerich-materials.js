@@ -2,6 +2,7 @@
 // (MIT, (c) Mr.doob -- see LICENSE) and trimmed: no city-config.js, no Manhattan bounds, no Times Square neon.
 // Kept as they were: the shared time-of-day uniforms, the noise and bump helpers, and the puddle / wetness masks
 // that make `R` (wet roads) work. New here: village plaster, industrial wall, roof, field and river materials.
+import { MARKING_COLOURS } from './zuerich-marking-colours.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -216,13 +217,23 @@ function createTunnelFloorMaterial() {
   return createRoadSurfaceMaterial(float(0));
 }
 
-/** #1902: the painted road markings (a zebra crossing's stripes) -- worn off-white and matte, pushed towards the eye by the
- * polygon offset so the flat stripes never z-fight with the ribbon they lie on. */
-function createRoadMarkingMaterial() {
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, color: 0xe9e7e0 });
+// A painted marking: matte, pushed towards the eye by the polygon offset so the flat paint never z-fights with the ribbon
+// it lies on.
+function createPaintMaterial(color) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, color });
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -2;
   return mat;
+}
+
+/** #1902: the white road markings (lane lines, bike lanes, #2378) -- worn off-white. */
+function createRoadMarkingMaterial() {
+  return createPaintMaterial(MARKING_COLOURS.line);
+}
+
+/** #1902: a zebra crossing's stripes -- traffic yellow, as the Swiss Fussgängerstreifen are (SSV Art. 77). */
+function createCrossingMaterial() {
+  return createPaintMaterial(MARKING_COLOURS.crossing);
 }
 
 // Camera-independent wall frame: resolve the dominant axis in the vertex shader and keep it flat across the face.
@@ -464,6 +475,7 @@ export {
   createRoadSurfaceMaterial,
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
+  createCrossingMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,

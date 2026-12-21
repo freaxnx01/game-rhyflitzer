@@ -115,19 +115,20 @@ function buildLampPosts(spots, groundAt, materials, cell, lib) {
 
 /**
  * The roads of one tile (or of the whole slice): { surface (the `roads` mesh, or null), lamps (a group, or null), spots (the lamp
- * spots with their y) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
+ * spots with their y), ribbon (the plain surface the mesh was made from: the markings lie on it, #1902) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
  * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). A generator that
  * yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
  */
 export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib) {
   startStep();
   const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
-  const surface = yield* roadMeshSteps(yield* roadSurfaceSteps(roads, groundAt, bridges, lib), material, cell, lib);
+  const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib);
+  const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;
   const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
   const lamps = buildLampPosts(spots, lampGround, materials, cell, lib);
-  return { surface, lamps, spots };
+  return { surface, lamps, spots, ribbon };
 }
 
 export const buildRoadTile = (...args) => finish(roadTileSteps(...args));

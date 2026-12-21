@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrossingIndex } from '../poc/webgpu-zuerich/js/zuerich-crossing-marks.js';
 import { crossingTileSteps } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
+import { MARKING_COLOURS } from '../poc/webgpu-zuerich/js/zuerich-marking-colours.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
@@ -45,12 +46,12 @@ test('crossingTileSteps_withoutCrossings_isNull', () => {
   assert.equal(finish(crossingTileSteps(createCrossingIndex(), BOX, groundAt, stubCache(), 7, fakeLib)), null);
 });
 
-test('crossingTileSteps_buildsOneStripesMeshOnTheRoadMarkingMaterial', () => {
+test('crossingTileSteps_buildsOneStripesMeshOnTheCrossingMaterial', () => {
   const group = build(createCrossingIndex([CROSSING]));
   assert.equal(group.name, 'crossings');
   assert.deepEqual(group.children.map((mesh) => mesh.name), ['crossing-stripes']);
   const mesh = group.children[0];
-  assert.deepEqual(mesh.material, { key: 'roadMarking', layer: 'detail' });
+  assert.deepEqual(mesh.material, { key: 'crossing', layer: 'detail' });
   assert.equal(mesh.receiveShadow, true);
   assert.equal(mesh.castShadow, false);
   const cell = mesh.geometry.getAttribute('tileCell');
@@ -99,4 +100,91 @@ test('crossingTileSteps_manyCrossings_yieldsBetweenBoundedSteps', () => {
   let small = 0;
   for (;;) { const step = one.next(); if (step.done) break; small++; }
   assert.equal(small, 0, 'one crossing is one step');
+});
+
+// #1902 v2: the stripes lie on the road surface as it is drawn, not on the ground under it. The ribbon is a plane over each
+// cross-section's edge samples, so over a dip it lies a chord above the ground (up to 0.17 m at Löwenplatz, 269.4/445.0), and
+// at a bridgehead the deck piece runs over the bank (Rudolf-Brun-Brücke, 20.9/-270.8: the deck 1 m over the ground there).
+// A ribbon here: one flat quad over the whole box at `y` (wound up), as the roads stage hands its plain surface on.
+const sheet = (y, box = BOX) => ({
+  positions: [box.x0, y, box.z0, box.x0, y, box.z1, box.x1, y, box.z1, box.x1, y, box.z0],
+  indices: [0, 1, 2, 0, 2, 3]
+});
+const layered = (...sheets) => sheets.reduce((out, part) => {
+  const base = out.positions.length / 3;
+  return { positions: [...out.positions, ...part.positions], indices: [...out.indices, ...part.indices.map((k) => base + k)] };
+}, { positions: [], indices: [] });
+const MARK = 0.04;
+const buildOver = (ribbon, crossing = CROSSING) =>
+  finish(crossingTileSteps(createCrossingIndex([crossing]), BOX, groundAt, stubCache(), 7, fakeLib, ribbon)).children[0];
+
+test('crossingTileSteps_ribbonAChordAboveTheGround_liesOverTheDrawnRibbon', () => {
+  for (const [x, y, z] of vertices(buildOver(sheet(3.25)))) {
+    assert.ok(Math.abs(y - (3.25 + MARK)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not ${MARK} m over the drawn ribbon at 3.25`);
+  }
+});
+
+test('crossingTileSteps_bridgehead_liesOnTheDeckRunningOverTheBank', () => {
+  // the ground ribbon at ground + 0.06 and a deck 1 m higher over the same spot: the deck is what is drawn on top
+  for (const [x, y, z] of vertices(buildOver(layered(sheet(3.1), sheet(4.05))))) {
+    assert.ok(Math.abs(y - (4.05 + MARK)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, under the deck at 4.05`);
+  }
+});
+
+test('crossingTileSteps_underABridge_staysOnTheRoadBelow', () => {
+  // a deck 5 m over the street the crossing is on: the stripes stay on the street
+  for (const [x, y, z] of vertices(buildOver(layered(sheet(3.1), sheet(8.1))))) {
+    assert.ok(Math.abs(y - (3.1 + MARK)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not on the street ribbon at 3.1`);
+  }
+});
+
+// The stripes are drawn only where the road is drawn: a crossing wider than its ribbon (a merged one, #2408, or a node whose
+// way the tiler simplified) is cut at the ribbon's edge, so no bar runs onto the pavement and no corner drops to the ground
+// under the higher edge of the ribbon (-500.9/3141.4: bars shredded at the road edge).
+const facesUp = (mesh) => {
+  const positions = mesh.geometry.getAttribute('position').array;
+  const indices = mesh.geometry.index.array;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    const up = (positions[b + 2] - positions[a + 2]) * (positions[c] - positions[a])
+      - (positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]);
+    if (up <= 0) return false;
+  }
+  return true;
+};
+
+test('crossingTileSteps_crossingWiderThanItsRoad_isClippedToTheRoadEdge', () => {
+  // the bars lie at z 2.25-2.75, 3.25-3.75 ... 7.25-7.75; the road ends at z 5.5, through the bar at 5.25-5.75
+  const road = { x0: 0, x1: 20, z0: 0, z1: 5.5 };
+  const mesh = buildOver(sheet(3.2, road));
+  const verts = vertices(mesh);
+  assert.ok(verts.every(([, , z]) => z <= 5.5 + 1e-9), 'a bar runs past the road edge at z 5.5');
+  assert.ok(verts.some(([, , z]) => Math.abs(z - 5.5) < 1e-9), 'the bar over the edge is cut there, not dropped');
+  assert.ok(verts.every(([, y]) => Math.abs(y - (3.2 + MARK)) < 1e-6), 'every vertex lies on the road');
+  assert.ok(facesUp(mesh), 'a clipped bar faces down');
+});
+
+test('crossingTileSteps_barAtARoadEdgeAboveTheGround_staysOverTheRoad', () => {
+  // the ribbon's edge lies 0.4 m over the ground (a chord over a dip): the bar ends on it, not on the ground under it
+  const road = { x0: 0, x1: 20, z0: 0, z1: 5.6 };   // the edge crosses the bar at z 5.25 ... 5.75
+  for (const [x, y, z] of vertices(buildOver(sheet(3.4, road)))) {
+    assert.ok(y >= 3.4 + 0.02, `the vertex at (${x}, ${z}) lies at ${y}, under the road at 3.4`);
+  }
+});
+
+// Swiss Fussgängerstreifen are yellow (SSV Art. 77, VSS); lane lines and bike lanes stay white (#2378)
+const hsl = (hex) => {
+  const [r, g, b] = [16, 8, 0].map((shift) => ((hex >> shift) & 255) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+  const h = max === min ? 0 : max === r ? 60 * (((g - b) / (max - min)) % 6) : max === g ? 60 * ((b - r) / (max - min) + 2) : 60 * ((r - g) / (max - min) + 4);
+  return { h: (h + 360) % 360, s, l };
+};
+
+test('markingColours_crossingIsTrafficYellow_linesStayWhite', () => {
+  const yellow = hsl(MARKING_COLOURS.crossing);
+  assert.ok(yellow.h >= 44 && yellow.h <= 52, `crossing hue ${yellow.h.toFixed(1)}: yellow, neither orange nor lemon`);
+  assert.ok(yellow.s >= 0.85, `crossing saturation ${yellow.s.toFixed(2)}: a strong yellow, not washed out`);
+  const white = hsl(MARKING_COLOURS.line);
+  assert.ok(white.s <= 0.2 && white.l >= 0.85, `line colour s ${white.s.toFixed(2)} l ${white.l.toFixed(2)}: white`);
 });
