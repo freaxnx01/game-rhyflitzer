@@ -76,6 +76,9 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 .fs-toggle { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 18px; line-height: 1; padding: 6px 10px; }
 .fs-toggle:hover { border-color: #8fd8e8; }
 .fs-toggle[hidden] { display: none; }
+/* #2162: the Street View button opens the panorama at the car's position in one named tab */
+.streetview-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 13px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
+.streetview-btn:hover { border-color: #8fd8e8; }
 .hud-bottom-center { bottom: 34px; left: 50%; transform: translateX(-50%); }
 .hud-bottom-right { bottom: 34px; right: 12px; }
 .hud-bottom-left { bottom: 34px; left: 12px; }

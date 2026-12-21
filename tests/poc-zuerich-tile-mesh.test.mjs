@@ -227,9 +227,29 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
+});
+
+// #2378: the markings stage draws the Velostreifen lines after the crossings -- a `bike-lane` group on the ribbon the roads
+// stage drew, one `bike-lane-lines` mesh on the shared crossing material. A tile whose roads carry no cycle mark gets none.
+test('buildTile_cycleRoads_getABikeLaneGroup', () => {
+  const materials = stubCache();
+  const group = build('1_1', materials, ['roads', 'markings']);
+  const names = group.children.map((child) => child.name);
+  assert.ok(names.includes('bike-lane'), `${names}: no bike-lane group`);
+  const lane = group.children.find((child) => child.name === 'bike-lane');
+  assert.deepEqual(lane.children.map((mesh) => mesh.name), ['bike-lane-lines']);
+  assert.equal(lane.children[0].material.key, 'crossing', 'the shared crossing material, so the yellow tuning reaches the lines');
+  assert.ok(materials.keys().includes('crossing'));
+
+  const tile = view.tile('1_1');
+  const bare = { ...tile, data: { ...tile.data, roads: tile.data.roads.filter((road) => !(road.mark || '').startsWith('cycle')) } };
+  const steps = buildTile(bare, view, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  assert.ok(!step.value.children.some((child) => child.name === 'bike-lane'), 'a bike-lane group without cycle roads');
 });
 
 // #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
@@ -807,4 +827,45 @@ test('buildTile_streetCutting_laysTheRibbonOnTheFloorAndWallsTheBank', () => {
   const onFloor = ribbon.filter(([x, y, z]) => Math.hypot(x - middle[0], z - middle[1]) < cutting.hw + 1
     && Math.abs(y - (middle[2] + RIBBON_LIFT)) < 0.2);
   assert.ok(onFloor.length > 0, `no ribbon vertex on the cutting floor ${middle[2]} near (${middle[0]}, ${middle[1]})`);
+});
+
+// #1902 v2: the stripes lie on the road surface the roads stage drew, not on the ground under it. At the Walchebrücke's west
+// end (as at the Rudolf-Brun-Brücke, 20.9/-270.8) the deck piece runs over the bank, 1.1 m over the ground 3 m in from its end,
+// and the ground street's ribbon is a chord over its edge samples: on the ground the stripes lay under the deck, out of sight.
+// Every corner here lies 0.04 m over the highest drawn ribbon triangle under it (one that a street at the crossing reaches).
+function drawnTop(mesh, x, z, reach) {
+  const p = mesh.geometry.getAttribute('position').array;
+  const index = mesh.geometry.index.array;
+  let top = null;
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+    const d = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / d;
+    const l2 = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+    const y = l1 * p[a + 1] + l2 * p[b + 1] + l3 * p[c + 1];
+    if (y <= reach && (top === null || y > top)) top = y;
+  }
+  return top;
+}
+
+test('buildTile_crossingAtABridgehead_liesOnTheDrawnDeckNotUnderIt', () => {
+  const crossing = [-23.0, -759.4, 166, 7, 0];   // 3 m in from the Walchebrücke's west deck end, tile 1_0
+  const crossingView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, crossings: [crossing] });
+  crossingView.addTile('1_0', out.tiles.get('1_0'));
+  const steps = buildTile(crossingView.tile('1_0'), crossingView, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const meshes = meshesOf(step.value);
+  const roads = meshes.find((mesh) => mesh.name === 'roads');
+  const stripes = meshes.find((mesh) => mesh.name === 'crossing-stripes');
+  assert.ok(stripes, 'no crossing-stripes mesh');
+  const reach = crossingView.heightAt(crossing[0], crossing[1]) + RIBBON_LIFT + 1.5;
+  for (const [x, y, z] of vertices(stripes)) {
+    const top = drawnTop(roads, x, z, reach);
+    assert.ok(top !== null, `no ribbon drawn under the corner (${x}, ${z})`);
+    assert.ok(Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the drawn ribbon at ${top.toFixed(3)}`);
+  }
 });

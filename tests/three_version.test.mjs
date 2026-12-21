@@ -19,11 +19,19 @@ test('the importmap pins three.js 0.187.0 (one version, jsDelivr, no range)', ()
   assert.ok(!map[1].includes('@latest') && !map[1].includes('@>'), 'no range or @latest');
 });
 
-test('three@ appears only in the importmap, nowhere else in index.html or game.js', () => {
+// #2200: the two modulepreload links repeat the importmap's three.module.js and its three.core.js; the next test keeps
+// them on the importmap's version
+test('three@ appears only in the importmap and its two modulepreload links, nowhere else in index.html or game.js', () => {
   const lines = PAGE_SOURCE.split('\n');
-  const hits = lines.filter(l => l.includes('three@'));
+  const hits = lines.filter(l => l.includes('three@') && !l.startsWith('<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@'));
   // the importmap is one line; the Draco path now uses import.meta.resolve, so it must not appear here
   assert.equal(hits.length, 1, `expected only the importmap line to mention three@, found: ${hits.map(l => l.slice(0, 80))}`);
+});
+
+test('the modulepreload links are the importmap three.module.js and the three.core.js next to it', () => {
+  const three = JSON.parse(HTML.match(/<script type="importmap">(.+?)<\/script>/s)[1]).imports.three;
+  const hrefs = [...HTML.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, [three, three.replace(/three\.module\.js$/, 'three.core.js')]);
 });
 
 test('the Draco decoder path is derived from the importmap via import.meta.resolve', () => {

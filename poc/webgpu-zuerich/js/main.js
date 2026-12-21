@@ -28,6 +28,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
@@ -91,13 +92,13 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
-    loadOptionalJson(`${DATA_URL}cuttings.json`),
+    loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
@@ -105,6 +106,7 @@ async function loadFrame(setStatus) {
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
+    crossings: crossings.crossings ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
@@ -237,7 +239,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -255,7 +257,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings });
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -519,6 +521,30 @@ async function initApp() {
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
   });
+  // #2162: the Street View link -- the button and G open the panorama at the car's (while flying, the camera's) position and
+  // heading in one named tab: a second press updates that tab instead of opening another one
+  const streetViewBtn = document.getElementById('streetview-btn');
+  const streetViewHint = document.getElementById('hint-streetview');
+  function openStreetView() {
+    const target = streetViewTarget(meta.origin ?? index.origin, flight.viewpoint);
+    if (!target) return showSpotLabel(streetViewStrings(currentLang()).noPosition);
+    const tab = window.open(target.url, 'rhyflitzer-streetview');   // a named target, so every press reuses the same tab
+    if (tab) tab.opener = null;
+  }
+  function applyStreetViewStrings() {
+    const strings = streetViewStrings(currentLang());
+    if (streetViewBtn) {
+      streetViewBtn.textContent = strings.button;
+      streetViewBtn.title = strings.title;
+    }
+    if (streetViewHint) streetViewHint.querySelector('span').textContent = strings.hint;
+  }
+  applyStreetViewStrings();
+  window.addEventListener('gg-langchange', applyStreetViewStrings);
+  streetViewBtn?.addEventListener('click', () => {
+    openStreetView();
+    streetViewBtn.blur();   // Enter / Space must not click it again
+  });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -611,7 +637,8 @@ async function initApp() {
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
-    } else return;
+    } else if (isStreetViewKey(event)) return openStreetView();
+    else return;
     applyLook();
   });
 

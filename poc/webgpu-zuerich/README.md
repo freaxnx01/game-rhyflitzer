@@ -281,6 +281,40 @@ the bench the top, and a wall is a collision ring, so the car cannot climb the b
 `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
 the page behaves as it did before.
 
+## Zebra crossings (#1902)
+
+The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
+(the Swiss Fussgängerstreifen; `crossing=traffic_signals` and `uncontrolled` without a markings tag are not) — on ways the game
+draws as drivable road ribbons at ground level. Bridges and tunnels are left out: the stripes would not lie on their decks or
+floors, and a crossing node on two road ways becomes one crossing of the wider way. Crossings whose stripes would overlap become one (#2408): two
+nodes a few metres apart on one carriageway — one per parallel or merging way, or one on each one-way half of a dual
+carriageway — with axes within 20°, centres less than a stripe length (3 m) apart along the axis and stripe bands that overlap
+or leave less than one regular 0.5 m gap, transitively (three ways side by side are one crossing). The merged crossing takes the
+widest way's axis and spans the union of the ways' widths (2100 nodes → 2068 crossings, 30 merged). They come as the **baked sidecar
+`data/crossings.json`** (format `CRX1`: `[[x, z, deg, width, kind], ...]`, x/z world metres at 0.1 m, `deg` the road axis 0..179,
+`width` the road width, `kind` 0 zebra / 1 marked — both drawn the same), so **no re-tile is needed** and the tiles stay as they
+are (`pipeline/crossings_osm.py`, `pipeline/tests/test_crossings_osm.py`). The count and the 150 kB file budget are checked in the
+Weltbau step below.
+
+Each crossing is drawn as **yellow** stripes — Swiss Fussgängerstreifen are yellow (SSV Art. 77, VSS norm), not white as in most
+of Europe; lane lines and bike lanes stay white (#2378) — 3.0 m long along the road axis, 0.5 m wide with 0.5 m gaps, spread over
+the road width minus 0.6 m and centred on the OSM node (`js/zuerich-crossing-marks.js`, pure, node-tested): the stripes follow the
+node and its baked axis, not the tile polyline, which the tiler simplifies by up to about 1 m. They lie 0.04 m over the road surface
+**as the roads stage drew it** (polygon offset against z-fighting): each bar is cut to the ribbon triangles under it that a
+street at the crossing reaches (the car's 1.5 m deck reach, from the centre's ground or the piece's own, whichever is higher) and
+each piece lies on its triangle's plane, so the stripes lie exactly 0.04 m over the road and **end at the road's edge** — a merged
+crossing or a node on a way the tiler simplified no longer runs onto the pavement, and no corner drops to the ground under the
+higher edge of the ribbon (-500.9/3141.4 was shredded there). A piece whose middle lies under a higher reachable triangle (the
+street under a deck that runs over its bank) is left out. The ribbon is a plane over each cross-section's edge samples, so over a
+dip it lies a chord above the ground (0.17 m at 269.4/445.0), and at a bridgehead the deck piece runs over the bank (Rudolf-Brun-
+Brücke, 20.9/-270.8: the deck 1 m over the ground) — on the ground the stripes lay under the drawn surface there, cut up or out of
+sight. A bridge overhead is out of reach, so a crossing under it stays on its street. The ribbon is the ground the road lies on — in a
+street cutting its floor, in front of a portal its apron; a tile built without its roads stage lays each bar as one quad on that
+ground. One `crossings` mesh per tile in the `markings` stage after `roads` (`js/zuerich-crossing-mesh.js`, the `crossing` material; colours in
+`js/zuerich-marking-colours.js`). A crossing belongs to the tile holding its centre, so one on a tile edge is drawn once. **Without
+`data/crossings.json` the page loads and draws no stripes** (`loadOptionalJson` answers an empty list), so the code ships before
+the data does. Bike lanes and tram rails in the pavement are the follow-up #2378.
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -490,6 +524,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/portals.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs
+python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).

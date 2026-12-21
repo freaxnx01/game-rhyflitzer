@@ -427,12 +427,20 @@ test('the leg-after-the-ride hint names the Murger Weg and Sisseln, capitalised 
 });
 
 test('plane strings exist in both languages (#1430)', () => {
-  for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
+  for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge',
+    'planeLblHdg', 'planeLblAgl', 'planeLblVs', 'planeLblG', 'planeLblThr',
     'notCountedPlane', 'barThrottleUp', 'barThrottleDown', 'barBank', 'barPullUp', 'barPushDown']) {
     for (const l of ['en', 'de']) assert.ok(STRINGS[l][key] !== undefined, `${l} ${key}`);
   }
-  assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
-  assert.equal(translate('en', 'planeAlt', 120, 80), '↑ 120 m · throttle 80 %');
+  assert.equal(translate('en', 'planeLblHdg'), 'HDG');
+  assert.equal(translate('de', 'planeLblHdg'), 'Kurs');
+  assert.equal(translate('de', 'planeLblAgl'), 'ü. Grund');
+  assert.doesNotMatch(translate('de', 'planeLblAgl'), /ue\./, 'a real umlaut, no substitute (#2133)');
+  assert.equal(translate('en', 'planeLblVs'), 'VS');
+  assert.equal(translate('de', 'planeLblVs'), 'Steigen');
+  assert.equal(translate('de', 'planeLblG'), 'G');
+  assert.equal(translate('en', 'planeLblThr'), 'throttle');
+  assert.equal(translate('de', 'planeLblThr'), 'Gas');
   assert.match(translate('de', 'planePrompt'), /^E: /);
 });
 

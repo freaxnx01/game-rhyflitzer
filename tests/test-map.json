@@ -55,6 +55,7 @@
   "underwater.js": ["test_underwater.py"],
   "lights.js": ["test_lights.py"],
   "debug.js": ["test_debug.py"],
+  "groundgap.js": ["test_ground_grid.py"],
   "i18n.js": ["test_i18n.py"],
   "strings.js": ["test_i18n.py"],
   "escape.js": ["test_xss.py"],

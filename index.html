@@ -8,6 +8,12 @@
 <!-- #1076: the installed app (fullscreen/standalone) has no browser bar, so it shows Reload buttons; see html.installed -->
 <script>if (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) document.documentElement.classList.add('installed');</script>
 <title>Rhyflitzer – Map Madness</title>
+<!-- #2200: three.js comes from the CDN in two steps -- three.module.js, and only once that is in, the three.core.js it
+     imports. Both are asked for right away, next to game.js; the importmap goes first (a module request before it would void it). -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&display=swap">
 <style>
 :root{color-scheme:dark;--charcoal:#1c1f26;--ink:#14171d;--sun:#ffc61a;--signal:#ff7a1a;--burnt:#c24a00;--cream:#f5efe0;--steel:#7d8593;--steel-l:#b9bfc9;--go:#7fe0a0;--red:#e0322d}
@@ -18,7 +24,7 @@ body.mono #gl{filter:grayscale(1) contrast(1.05)}body.mono #oldphoto{display:blo
 .plate{position:fixed;background:rgba(20,23,29,.82);border:4px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);padding:6px 14px;box-sizing:border-box}
 #hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
 /* #305: Ctrl+H -- a clean view; the toast still says what happened, the dialogs and the lift pads still open */
-body.hud-off #tl,body.hud-off #tc>:not(#toast),body.hud-off #tr,body.hud-off #navi,body.hud-off #bl,body.hud-off #speedplate,body.hud-off #br,body.hud-off #pausebtn,body.hud-off #debug,body.hud-off #touch,body.hud-off #game-nav,body.hud-off #radiobtn,body.hud-off #radiopanel{visibility:hidden}
+body.hud-off #tl,body.hud-off #tc>:not(#toast),body.hud-off #tr,body.hud-off #navi,body.hud-off #bl,body.hud-off #speedplate,body.hud-off #br,body.hud-off #pausebtn,body.hud-off #debug,body.hud-off #touch,body.hud-off #game-nav,body.hud-off #radiobtn,body.hud-off #radiopanel,body.hud-off #jethud{visibility:hidden}
 body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast readable -- a camera path wants a clean frame */
 #tl{left:16px;top:calc(16px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px;min-width:200px}
 #tl .mode{font-size:16px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel-l)}
@@ -120,12 +126,12 @@ body:has(#overlay:not([hidden])) #patrol,body:has(#worlds:not([hidden])) #patrol
 #debugpaset{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}#debugpaset input,#debugpaset select{font:inherit;color:#8fd8e8;background:#14171d;border:1px solid #3a404b;padding:1px 6px}#debugpaset input{width:5.5ch}#debugpaset input.bad{border-color:#e55}#debugpaset label{font:inherit;color:#8fd8e8}
 #debugpaback{margin-top:4px}
 #debugjump{display:flex;gap:6px;align-items:center;margin-top:6px;white-space:normal}#debugjump[hidden]{display:none}#debugspots{display:flex;gap:6px;align-items:center;margin-top:6px;white-space:normal}#debugspots[hidden]{display:none}#debugspots select{max-width:22em}#debugjump select,#debugjump button{font:inherit;color:#8fd8e8;background:#14171d;border:1px solid #3a404b;padding:1px 6px}#debugjump select{min-width:0;flex:1}#debugjump button{cursor:pointer}
-#knockreset{display:block;margin-top:6px;padding:4px 10px;font:inherit;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
+#knockreset,#debuggrid{display:block;margin-top:6px;padding:4px 10px;font:inherit;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
 /* #439: a real phone lays out at its device width (#354), so the panel stops at the viewport edge and its lines wrap, keeping the ? on screen */
 #debug{padding-right:36px;box-sizing:border-box;max-width:calc(100vw - 32px)}#debugtext>div{white-space:pre-wrap}#debughelp{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font:inherit;line-height:18px;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
 /* the open legend must not push the panel (and its ? button) off screen: the panel is a column capped at the room its anchor leaves (below),
    and the legend is the one part that gives, so it scrolls instead of the panel growing past the screen edge (#415, #439) */
-#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px))}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset{flex:none}
+#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px))}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset,#debuggrid{flex:none}#debuggrid[aria-pressed="true"]{border-color:#b6ff7a}
 #debugcampath{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;white-space:normal}#debugcampath button{font:inherit;color:#8fd8e8;background:none;border:1px solid #3a404b;padding:1px 6px;cursor:pointer}
 @media (max-width:900px){#debug{max-height:calc(100vh - 166px - env(safe-area-inset-bottom,0px))}}
 @media (min-width:901px){#debug{max-width:min(508px,calc(50vw - 180px))}}   /* #965: stay left of the centred key toast (322 px wide at 1280) */
@@ -447,11 +453,36 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #touch button#tMenu{width:48px;height:48px;border-radius:0;font-size:24px;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 /* #1181: on a phone the dial gives way to a number plate between the thumbs, the minimap shrinks to 140x70 under the clock */
 #speedplate{display:none}
-#planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
-#planeplate.cockpit{bottom:auto;top:70%}   /* #1927: in the Cub's cockpit view the plate sits on the black glareshield (NDC -0.32..-0.48), clear of the four dials under it */
-#planeplate.cockpit.jet{bottom:auto;top:18%}   /* #2132: in the Venom's cockpit the glareshield carries the gunsight, so the plate goes into the sky band under the canopy's bow -- 18% is NDC 0.64, below the bow (0.67) and well above the reflector glass (up to 0.37) */
-#planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
+/* #2133: #planeplate is the transparent, click-through layer its flight cells sit in -- heading and wind top
+   centre, AGL and vertical speed at the left edge, g and throttle at the right edge. The old one-row plate
+   (#1430), its glareshield position (#1927) and the Venom's sky band (#2132) are gone: the cells sit at the
+   edges, clear of the cabin panel in every view, and the Venom's cockpit view draws the green HUD instead
+   (body.jethud below). */
+#planeplate{position:fixed;inset:0;pointer-events:none}
+#planeplate .plate{position:static;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 12px}
+#planeplate .plate .lbl{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l);line-height:1}
+#planeplate b{font-family:Bungee,sans-serif;font-size:20px;font-weight:400;color:var(--sun);white-space:nowrap;line-height:1.1}
+#planeplate .flval{display:flex;flex-direction:column;align-items:center}
+#fl-nav{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+#fl-wind{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--cream);white-space:nowrap}   /* #2183: the wind sentence, no label of its own */
+#planeplate #fl-alt,#planeplate #fl-eng{position:absolute;top:max(42%, 210px)}   /* two ids, so the .plate rule's static loses; 210px clears the small map and the pause/radio pair on short screens */
+#fl-alt{left:calc(16px + env(safe-area-inset-left,0px))}
+#fl-eng{right:calc(16px + env(safe-area-inset-right,0px))}
+#planeplate [hidden]{display:none}   /* after the .plate rules: a hidden cell leaves its place, it does not keep a shape */
+#planeplate.stall .plate{border-color:#ff4d4d}
+#planeplate.stall :is(.lbl,b,#fl-wind){color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
+/* #2133: the Venom's green cockpit HUD -- a full-screen 2D canvas over the scene (jethud.js draws it), shown
+   only in the jet's cockpit view (body.jethud, game.js stepPlanePlate); Ctrl+H hides it with the rest above.
+   In that view the HUD is the one readout: the speedometer, the speed plate with its altitude line, the
+   altitude plate and the doubled flight cells go; the wind cell, damage, map and clock stay. */
+#jethud{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}   /* the size in CSS: a canvas sized only by its width attribute (innerWidth·dpr) would spill past the right edge on a scaled screen */
+body.jethud :is(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg){display:none}
+@media (max-width:600px){#fl-nav{left:calc(16px + env(safe-area-inset-left,0px));transform:none;top:calc(118px + env(safe-area-inset-top,0px))}}   /* under the mission plate -- centred it would touch the small map at the top right */
+@media (max-height:500px){
+  #planeplate .plate{padding:3px 10px}#planeplate .plate .lbl{font-size:10px}#planeplate b{font-size:16px}
+  #planeplate #fl-alt,#planeplate #fl-eng{top:180px}   /* the free band between the menu/context pair (ends ~158) and the stick (starts ~270) */
+}   /* a short landscape phone: the cells stay clear of the map above and the thumbs below */
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
 body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
@@ -676,6 +707,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 <div id="oldphoto" aria-hidden="true"></div>
 
 <div id="hud">
+  <canvas id="jethud" width="0" height="0"></canvas>   <!-- #2133: the Venom's green cockpit HUD, drawn over the scene by jethud.js; the DOM plates paint above it -->
   <div id="tl" class="plate">
     <div class="mode" id="modetext">Time trial · Hochrhein</div>
     <div class="cps"><span id="cpn">0</span> / <span id="cpt">5</span> <span data-i18n="checkpointsLabel">checkpoints</span></div>
@@ -803,7 +835,20 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="altplate" class="plate" hidden><span data-i18n="altitudeLabel">Altitude</span> <b id="alt"></b></div>
   </div>
   <div id="speedplate" class="plate" aria-hidden="true"><b id="kmhplate">0</b>km/h<small id="altline" hidden></small></div>   <!-- #1181: the dial's number, for phones; #539: the altitude under it -->
-  <div id="planeplate" class="plate" aria-live="off" hidden></div>   <!-- #1430: height above ground and throttle in the plane -->
+  <div id="planeplate" aria-live="off" hidden>   <!-- #2133: the flight values in cells over the picture -- heading and wind top centre, AGL and vertical speed left, g and throttle right; heading/VS/g are the Venom's, the Cub keeps the values it always had (#1430), and the green HUD replaces the doubled cells in the Venom's cockpit view (body.jethud below) -->
+    <div id="fl-nav">
+      <span class="plate" id="fl-hdg" hidden><small class="lbl"></small><b></b></span>
+      <span class="plate" id="fl-wind" hidden></span>
+    </div>
+    <span class="plate" id="fl-alt">
+      <span class="flval" id="fl-agl"><small class="lbl"></small><b></b></span>
+      <span class="flval" id="fl-vs" hidden><small class="lbl"></small><b></b></span>
+    </span>
+    <span class="plate" id="fl-eng">
+      <span class="flval" id="fl-g" hidden><small class="lbl"></small><b></b></span>
+      <span class="flval" id="fl-thr"><small class="lbl"></small><b></b></span>
+    </span>
+  </div>
   <div id="liftpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="freightpad" hidden><div class="padtitle" data-i18n="liftPadTitle">Lift</div><div class="padgrid"></div></div>
   <div id="br">
@@ -820,7 +865,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <button type="button" data-radio="down" aria-label="Quieter" data-i18n-aria="radioDownBtn">−</button>
     <button type="button" data-radio="up" aria-label="Louder" data-i18n-aria="radioUpBtn">+</button>
   </div>
-  <div id="debug" hidden title="Click to copy"><button id="debugfold" type="button" aria-expanded="false" aria-controls="debugtext" aria-label="Show or hide the debug values" data-i18n-aria="dbgFoldBtn">Debug</button><div id="debugtext"></div><div id="debugpa" hidden><div id="debugpatitle" data-i18n="dbgPaTitle">Postauto</div><div id="debugpaclock"></div><div id="debugpaset"><input id="debugpatime" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="Fleet time (HH:MM)" data-i18n-aria="dbgPaTimeLabel"> <button id="debugpasetgo" type="button" data-i18n="dbgPaSet">Set</button> <button id="debugpawall" type="button" data-i18n="dbgPaWall">Real time</button> <label for="debugpaspeed" data-i18n="dbgPaSpeed">Time-lapse</label> <select id="debugpaspeed"></select></div><div id="debugparows"></div><button id="debugpaback" type="button" hidden data-i18n="dbgPaBack">Back to car</button></div><div id="debuglinks" hidden><button type="button" data-map="osm" data-i18n-title="mapOsm" title="Open in OpenStreetMap (new tab)">OSM</button><button type="button" data-map="maps" data-i18n-title="mapGoogle" title="Open in Google Maps (new tab)">Maps</button><button type="button" data-map="street" data-i18n-title="mapStreetView" title="Open in Google Street View (new tab) — only where Google has images; otherwise use Maps">Street View</button></div><button id="debughelp" type="button" aria-expanded="false" aria-controls="debuglegend" aria-label="Explain the debug values" data-i18n-aria="dbgLegendBtn">?</button><div id="debuglegend" hidden data-i18n="dbgLegend"></div><div id="debugjump" hidden><label for="debugjumpsel" data-i18n="dbgJumpLabel">Hideout</label> <select id="debugjumpsel"></select> <button id="debugjumpgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugspots" hidden><label for="debugspotsel" data-i18n="dbgSpotsLabel">Crossings</label> <select id="debugspotsel"></select> <button id="debugspotgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugcampath"><span id="debugcampathtitle" data-i18n="dbgCamPathTitle">Camera path</span> <span id="debugcampathcount"></span> <button id="debugcampathplay" type="button" data-i18n="dbgCamPathPlay">Play</button> <button id="debugcampathrec" type="button" data-i18n="dbgCamPathRecord">Play + record</button> <button id="debugcampathexport" type="button" data-i18n="dbgCamPathExport">Export</button> <button id="debugcampathimport" type="button" data-i18n="dbgCamPathImport">Import</button> <button id="debugcampathclear" type="button" data-i18n="dbgCamPathClear">Clear</button><input id="debugcampathfile" type="file" accept=".json,application/json" hidden></div><button id="knockreset" type="button" data-i18n="knockReset">Set up props</button></div>
+  <div id="debug" hidden title="Click to copy"><button id="debugfold" type="button" aria-expanded="false" aria-controls="debugtext" aria-label="Show or hide the debug values" data-i18n-aria="dbgFoldBtn">Debug</button><div id="debugtext"></div><div id="debugpa" hidden><div id="debugpatitle" data-i18n="dbgPaTitle">Postauto</div><div id="debugpaclock"></div><div id="debugpaset"><input id="debugpatime" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="Fleet time (HH:MM)" data-i18n-aria="dbgPaTimeLabel"> <button id="debugpasetgo" type="button" data-i18n="dbgPaSet">Set</button> <button id="debugpawall" type="button" data-i18n="dbgPaWall">Real time</button> <label for="debugpaspeed" data-i18n="dbgPaSpeed">Time-lapse</label> <select id="debugpaspeed"></select></div><div id="debugparows"></div><button id="debugpaback" type="button" hidden data-i18n="dbgPaBack">Back to car</button></div><div id="debuglinks" hidden><button type="button" data-map="osm" data-i18n-title="mapOsm" title="Open in OpenStreetMap (new tab)">OSM</button><button type="button" data-map="maps" data-i18n-title="mapGoogle" title="Open in Google Maps (new tab)">Maps</button><button type="button" data-map="street" data-i18n-title="mapStreetView" title="Open in Google Street View (new tab) — only where Google has images; otherwise use Maps">Street View</button></div><button id="debughelp" type="button" aria-expanded="false" aria-controls="debuglegend" aria-label="Explain the debug values" data-i18n-aria="dbgLegendBtn">?</button><div id="debuglegend" hidden data-i18n="dbgLegend"></div><div id="debugjump" hidden><label for="debugjumpsel" data-i18n="dbgJumpLabel">Hideout</label> <select id="debugjumpsel"></select> <button id="debugjumpgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugspots" hidden><label for="debugspotsel" data-i18n="dbgSpotsLabel">Crossings</label> <select id="debugspotsel"></select> <button id="debugspotgo" type="button" data-i18n="dbgJumpGo">Go</button></div><div id="debugcampath"><span id="debugcampathtitle" data-i18n="dbgCamPathTitle">Camera path</span> <span id="debugcampathcount"></span> <button id="debugcampathplay" type="button" data-i18n="dbgCamPathPlay">Play</button> <button id="debugcampathrec" type="button" data-i18n="dbgCamPathRecord">Play + record</button> <button id="debugcampathexport" type="button" data-i18n="dbgCamPathExport">Export</button> <button id="debugcampathimport" type="button" data-i18n="dbgCamPathImport">Import</button> <button id="debugcampathclear" type="button" data-i18n="dbgCamPathClear">Clear</button><input id="debugcampathfile" type="file" accept=".json,application/json" hidden></div><button id="debuggrid" type="button" aria-pressed="false" data-i18n="dbgGroundGrid">Ground grid</button><button id="knockreset" type="button" data-i18n="knockReset">Set up props</button></div>
   <!-- #1698: the patrol's findings — shown while a patrol runs and whenever earlier findings are still stored -->
   <div id="patrol" hidden><div id="patroltitle" data-i18n="patrolTitle">Patrol</div><div id="patrolprogress"></div><div id="patrolcounts"></div><div id="patrolrows"></div><div id="patrolbtns"><button id="patrolcopy" type="button" data-i18n="patrolCopy">Copy findings</button><button id="patrolclear" type="button" data-i18n="patrolClear">Clear list</button><button id="patrolend" type="button" data-i18n="patrolEnd">End</button></div></div>
 </div>
@@ -1326,7 +1371,6 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 <script type="module" src="./game.js"></script>
 
 <!-- game-nav (hub overlay: version badge, links, star). Centred and raised

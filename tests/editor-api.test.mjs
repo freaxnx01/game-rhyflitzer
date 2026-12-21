@@ -35,6 +35,16 @@ test('shareUrl / driveUrl: the targets ride along as jt=, only when there are so
   assert.equal(shareUrl(ID), `https://rhyflitzer.ch/?world=${ID}`);
 });
 
+test('shareUrl / driveUrl: the house rides along as my=, after jt=, only when a colour is set (#1340)', () => {
+  const house = { id: '42', colours: { facade: '#ffeedd' } };
+  const u = new URL(shareUrl(ID, [{ street: 'Dorfweg', no: '3' }], house));
+  assert.equal(u.searchParams.get('my'), '42.ffeedd.-.-.-');
+  assert.ok(u.search.indexOf('jt=') < u.search.indexOf('my='));
+  assert.equal(driveUrl(ID, [], house), `../?world=${ID}&my=42.ffeedd.-.-.-`);
+  assert.equal(shareUrl(ID, [], { id: '42', colours: {} }), `https://rhyflitzer.ch/?world=${ID}`);
+  assert.equal(shareUrl(ID, [], null), `https://rhyflitzer.ch/?world=${ID}`);
+});
+
 test('isWorldId: 12 lowercase hex, nothing else goes into a URL', () => {
   assert.equal(isWorldId(ID), true);
   for (const s of ['', '0123456789AB', '0123456789a', '0123456789abc', '../x', '0123456789a<', null, undefined, 12]) assert.equal(isWorldId(s), false, String(s));

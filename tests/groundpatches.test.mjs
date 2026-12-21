@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { snapSeamEdge } from '../world.js';
-import { buildPatches, groundPlaneArrays } from '../groundpatches.js';
+import { buildPatches, groundPlaneArrays, keptCellsIndex } from '../groundpatches.js';
 
 // three r187 PlaneGeometry(width, height, widthSegments, heightSegments): vertices/uvs/indices in iy-outer/ix-inner
 // order -- ported verbatim (PlaneGeometry.js constructor)
@@ -171,4 +171,20 @@ test('groundPlaneArrays (#2200) matches PlaneGeometry(GW, GD, nx, nz) -> rotateX
   for (let i = 0; i < moved.length; i += 3) { assert.equal(got.position[i], moved[i]); assert.equal(got.position[i + 2], moved[i + 2]); }
   assert.deepEqual(Array.from(got.uv), Array.from(wantUv));
   assert.deepEqual(Array.from(got.index), index);
+});
+
+test('keptCellsIndex (#2200) keeps exactly the triangles the old centroid scan kept, in order', () => {
+  const G = { x0: -4688.660478663165, z0: -2349.79941922077, nx: 9, nz: 7, GW: 9 * 16, GD: 7 * 16, dx: 16, dz: 16 };
+  const { position: pa, index: idx } = groundPlaneArrays(G);
+  const drop = new Uint8Array(G.nx * G.nz);
+  for (const c of [0, 5, 13, 14, 30, 62]) drop[c] = 1;
+  // game.js's old scan: each triangle's centroid -> its cell -> dropped or kept
+  const want = [];
+  for (let k = 0; k < idx.length; k += 3) {
+    const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
+    const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
+    const i = Math.floor((cx - G.x0) / G.dx), j = Math.floor((cz - G.z0) / G.dz);
+    if (!drop[i + j * G.nx]) want.push(idx[k], idx[k + 1], idx[k + 2]);
+  }
+  assert.deepEqual(Array.from(keptCellsIndex(idx, G.nx, G.nz, drop)), want);
 });

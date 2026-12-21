@@ -13,9 +13,13 @@ export function fnv1a(bytes) {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+// light road gap fix: the coarse fit lattice's own version (fitN < 4, the light profile) -- bump by hand on a change to
+// terrainpatch.js's output that only the coarse lattice sees, so full's key and the bakes chained to it stay as they are
+export const COARSE_FIT_VERSION = 2;
+
 /** The staleness key: the two input files' bytes, the fit density and the bake format together. */
 export function bakeKey({ worldHash, terrainHash, fitN }) {
-  return `${worldHash}-${terrainHash}-n${fitN}-v${BAKE_VERSION}`;
+  return `${worldHash}-${terrainHash}-n${fitN}${fitN < 4 ? `c${COARSE_FIT_VERSION}` : ''}-v${BAKE_VERSION}`;
 }
 
 function cellXZ(key, grid) {

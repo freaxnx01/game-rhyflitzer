@@ -13,6 +13,12 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
+  - en: The **pedestrian crossings** are now a strong yellow in **sunlight** instead of a pale butter yellow, and in the shade they stay yellow instead of turning greenish.
+- `2026-12-21 15:27` Die **Fussgängerstreifen** sind jetzt **gelb** wie in der Schweiz, und sie liegen auf der gezeichneten Fahrbahn: am Brückenkopf der **Rudolf-Brun-Brücke** auf dem Deck statt unsichtbar darunter, an Kreuzungen ganz statt zerstückelt.
+  - en: The **pedestrian crossings** are now **yellow**, as in Switzerland, and they lie on the drawn carriageway: at the **Rudolf-Brun-Brücke** bridgehead on the deck instead of hidden under it, at junctions whole instead of cut up.
+- `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.
+  - en: The **glazed office building at Milchbuck** no longer floats on the **far side of the tunnel tube**: over the tube every wall foot rests on its **drawn top**, beside it on the **terrain** again — the **dark gap** under the wall is gone.
 - `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
   - en: Streets that lie well below the ground beside them, like the **Tunnelstrasse**, now run between **retaining walls** with level ground on top; the car can no longer drive up the bank, and no lamp stands on the slope.
 - `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
@@ -24,6 +30,12 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-21 18:50` Auf den Fahrbahnseiten der **Velostreifen** läuft jetzt eine **gelbe gestrichelte Linie** am Fahrbahnrand mit — 15 cm breit, 3 m Strich auf 3 m Lücke, auf der gezeichneten Fahrbahn, keinen Strich auf Brücken, an Wegenden oder an Fussgängerquerungen.
+  - en: The **bike lane** sides of the carriageway now carry a **yellow dashed line** at the road edge — 15 cm wide, a 3 m dash every 6 m, on the drawn carriageway, none on bridges, at way ends or at pedestrian crossings.
+- `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
+  - en: The city's pedestrian crossings now have **zebra stripes**: white bars across the carriageway, on the same ground as the street — in a cutting too — but not on bridges or in tunnels.
+- `2026-12-21 00:06` Oben rechts öffnet ein **Button** — oder die Taste <kbd>G</kbd> — **Google Street View** an der Position und in der Blickrichtung des Autos (beim Fliegen die der Kamera), in einem eigenen Tab, den jeder weitere Druck aktualisiert: um die gerenderte Szene mit der echten Strasse zu vergleichen.
+  - en: Top right a **button** — or the key <kbd>G</kbd> — opens **Google Street View** at the car's position and heading (the camera's while flying), in one tab that every further press updates: to compare the rendered scene with the real street.
 - `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
   - en: The **patrol** now reports **street lamps that stand on the road**.
 - `2026-12-13 15:33` Die grosse **Karte** (<kbd>M</kbd>, <kbd>Tab</kbd>) lässt sich mit gedrückter **linker Maustaste verschieben**, und sie bleibt beim **Zoomen scharf**: Strassen, Wasser und Grün werden in Bildschirmauflösung neu gezeichnet statt vergrössert.

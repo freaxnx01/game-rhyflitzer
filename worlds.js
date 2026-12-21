@@ -108,7 +108,7 @@ export function worldIdFromQuery(search) {
 }
 export function worldSearch(search, id) {
   const p = new URLSearchParams(search);
-  p.delete('region'); p.delete('world'); p.delete('jt'); p.set('world', id);
+  p.delete('region'); p.delete('world'); p.delete('jt'); p.delete('my'); p.set('world', id);   // #1313 / #1340: the targets and the own house belong to the world they were picked in
   return `?${p}`;
 }
 

@@ -2,6 +2,7 @@
 // (MIT, (c) Mr.doob -- see LICENSE) and trimmed: no city-config.js, no Manhattan bounds, no Times Square neon.
 // Kept as they were: the shared time-of-day uniforms, the noise and bump helpers, and the puddle / wetness masks
 // that make `R` (wet roads) work. New here: village plaster, industrial wall, roof, field and river materials.
+import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -38,7 +39,10 @@ import {
   sqrt,
   fwidth,
   select,
-  If
+  If,
+  exp,
+  vec4,
+  output
 } from 'three/tsl';
 
 // Shared live uniforms controlled by the lighting / time-of-day presets (lighting.js writes them).
@@ -214,6 +218,43 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
  * shows the mirror puddles or damp stains that make a road look rained on. */
 function createTunnelFloorMaterial() {
   return createRoadSurfaceMaterial(float(0));
+}
+
+// A painted marking: matte, pushed towards the eye by the polygon offset so the flat paint never z-fights with the ribbon
+// it lies on.
+function createPaintMaterial(color) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, color });
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  return mat;
+}
+
+/** #1902: the white road markings (lane lines, bike lanes, #2378) -- worn off-white. */
+function createRoadMarkingMaterial() {
+  return createPaintMaterial(MARKING_COLOURS.line);
+}
+
+// #1902: crossingPaintResponse() of zuerich-marking-colours.js in TSL, on the lit colour (`output`: after the lights and the
+// fog, before the tone mapper). The why and the numbers are there.
+const crossingPaintOutput = Fn(() => {
+  const { knee, ceiling, minGreenPerRed, maxGreenPerRed, shadeGreenPerRed } = CROSSING_PAINT;
+  const red = max(output.r, 0.0001);
+  const span = ceiling - knee;
+  const overKnee = max(red.sub(knee), 0);
+  const limited = min(red, knee).add(float(1).sub(exp(overKnee.div(span).negate())).mul(span));
+  const greenPerRedLimit = mix(shadeGreenPerRed, maxGreenPerRed, clamp(red.div(knee), 0, 1));
+  const greenPerRed = clamp(output.g.div(red), minGreenPerRed, greenPerRedLimit);
+  return vec4(limited, limited.mul(greenPerRed), output.b.mul(limited.div(red)), output.a);
+});
+
+/**
+ * #1902: a zebra crossing's stripes -- traffic yellow, as the Swiss Fussgängerstreifen are (SSV Art. 77). The paint holds its
+ * yellow in full sun and in the shade (crossingPaintOutput); the white markings keep the plain paint material.
+ */
+function createCrossingMaterial() {
+  const mat = createPaintMaterial(MARKING_COLOURS.crossing);
+  mat.outputNode = crossingPaintOutput();
+  return mat;
 }
 
 // Camera-independent wall frame: resolve the dominant axis in the vertex shader and keep it flat across the face.
@@ -454,6 +495,8 @@ export {
   roadWetMasks,
   createRoadSurfaceMaterial,
   createTunnelFloorMaterial,
+  createRoadMarkingMaterial,
+  createCrossingMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,
