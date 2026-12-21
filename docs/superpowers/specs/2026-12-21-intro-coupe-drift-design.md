@@ -47,8 +47,8 @@ A new first scene `coupe-drift` in the attract tour: the Rhy Coupé in orange, d
 - **A10** [med] Tyre smoke gets its own white-grey pool. Rejected: reusing `emitPuffAt` (dark wreck smoke, 24 sprites, `game.js:5304`), which reads as a fire, not tyre smoke.
 - **A11** [med] The lane test (`tests/attract-lane.test.mjs:14`) is not extended to the coupé: its 25 deg heading rule fails in the spin. Shots 1, 2 and 4 are authored in the right lane by hand; the plan's node test checks shot 1 and 2 against the road with the same helpers.
 - **A12** [med] Camera positions and the car's scale against the 5.5 m Lampet lane (the scout did not place the car) are authored from the road geometry and judged on the PR's GPU Tests run and by the maintainer's look. The car overhanging the road in the spin is accepted.
-- **A13** [med] With reduced motion the scene holds the first frame of shot 1, as every other scene holds its first pose (`aimAttractCamera`, `game.js:11149`).
-- **A14** [med] The new scene goes through the existing skip rule: until the coupé model is loaded it is skipped for that loop (`attractRunnable`, `game.js:11012`); `wantTourModels` asks for it with the other cars.
+- **A13** [med] With reduced motion the scene holds the first frame of shot 1, as every other scene holds its first pose (`aimAttractCamera`, `game.js:11186`).
+- **A14** [med] The new scene goes through the existing skip rule: until the coupé model is loaded it is skipped for that loop (`attractRunnable`, `game.js:11007`); `wantTourModels` asks for it with the other cars.
 
 ## Consequences
 
