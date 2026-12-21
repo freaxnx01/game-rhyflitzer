@@ -7,6 +7,8 @@ from WSL2 or Docker Linux containers.
 - **N instances** (`-Instances`, default 3, max 4): `gpu-desktop-1..N`, labels `self-hosted, gpu-browser, Windows, gpu-windows`, each a
   service of its own with its own work dir `C:\gh-runner\<i>\_work` and its own Chromium debug port `9222 + i` (`GH_CDP_PORT` in the
   instance's `.env`). The workflow's Windows step starts Chromium on that port and points `PW_CDP_ENDPOINT` at it.
+  Re-running with a different `-Instances` (e.g. 3 → 4) is supported: the script stops the running services first (a job in flight is
+  aborted and re-run), `sc.exe delete`s the old instance services, deletes their dirs, and re-registers with `--replace` — no remove token needed.
 - Files: `install-runner.ps1` (setup, pause/resume, remove), `gpu-chrome.ps1` (start/restart Chromium, copied to `C:\gh-runner\hooks`,
   the workflow runs the checked-out copy), `job-started.ps1` (the pre-job cleanup hook).
 - The hook empties the instance's work dir and stops only the `chrome.exe` started with its own `--remote-debugging-port`.
