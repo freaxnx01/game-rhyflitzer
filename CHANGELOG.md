@@ -78,6 +78,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
+  - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
 - `2026-12-20 22:46` Die **Wind-Tafel** am Flugplatz Schupfart ist kürzer und passt wieder ganz drauf: nur noch **Wind** und **Startrichtung** („Start nach Westen“), keine Pistennummer mehr.
   - en: The **wind board** at Schupfart airfield is shorter and fits again: just the **wind** and the **take-off direction** („Take off to the west“), no runway number any more.
 - `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.

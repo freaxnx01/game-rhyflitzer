@@ -75,3 +75,11 @@ test('winkelackerParts_windows_sitOnTheStoreysAndClearOfTheCorners', () => {
     else assert.ok(Math.abs(p.v) + p.lv / 2 <= d / 2 - 1.0 + 1e-9, `${p.name} near a corner`);
   }
 });
+
+test('winkelackerParts_cornerPost_staysBehindTheBalconyRails', () => {
+  // the post's outer faces in the rails' outer planes z-fought (flicker where post and rail cross)
+  const post = byName('cornerPost'), west = byName('balconyRailWest'), south = byName('balconyRailSouth');
+  const outer = (c, half) => Math.abs(c) + half;
+  assert.ok(outer(west.v, west.lv / 2) - outer(post.v, post.lv / 2) >= 0.1, 'post behind the west rail');
+  assert.ok(outer(south.u, south.lu / 2) - outer(post.u, post.lu / 2) >= 0.1, 'post behind the south rail');
+});
