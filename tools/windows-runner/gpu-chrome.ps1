@@ -45,7 +45,7 @@ $profile = Join-Path $temp ("chrome-$Port-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $arguments = @(
     '--headless=new', "--remote-debugging-port=$Port", "--user-data-dir=`"$profile`"", '--no-first-run',
-    '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'
+    '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--mute-audio'
 )
 Start-Process -FilePath (Find-Chrome) -ArgumentList $arguments -WindowStyle Hidden | Out-Null
 if (-not (Wait-ForDebugPort $Port $WaitSeconds)) { throw "Chromium did not open its debug port $Port" }

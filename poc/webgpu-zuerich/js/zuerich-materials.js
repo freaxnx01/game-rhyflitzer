@@ -216,6 +216,15 @@ function createTunnelFloorMaterial() {
   return createRoadSurfaceMaterial(float(0));
 }
 
+/** #1902: the painted road markings (a zebra crossing's stripes) -- worn off-white and matte, pushed towards the eye by the
+ * polygon offset so the flat stripes never z-fight with the ribbon they lie on. */
+function createRoadMarkingMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, color: 0xe9e7e0 });
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  return mat;
+}
+
 // Camera-independent wall frame: resolve the dominant axis in the vertex shader and keep it flat across the face.
 const wallNormal = varying(normalize(modelNormalMatrix.mul(normalLocal)), 'vWallNormal');
 
@@ -454,6 +463,7 @@ export {
   roadWetMasks,
   createRoadSurfaceMaterial,
   createTunnelFloorMaterial,
+  createRoadMarkingMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,

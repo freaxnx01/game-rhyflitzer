@@ -227,8 +227,8 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 

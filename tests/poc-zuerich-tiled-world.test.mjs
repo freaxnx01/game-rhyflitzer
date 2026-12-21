@@ -333,6 +333,16 @@ test('groundAt_onADeckOverACutting_staysOnTheDeck', () => {
   assert.notEqual(view.bridges.groundAt(x, z, y), cutting.pts[1][2]);
 });
 
+// #1902: the baked zebra crossings -- global like the cuttings, answered by view.crossings; an empty index draws none
+test('crossings_answeredByTheView_emptyWithoutTheParameter', () => {
+  const box = { x0: -10, x1: 10, z0: -10, z1: 10 };
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID,
+    crossings: [[0, 0, 0, 7, 0], [10, 5, 90, 5.5, 1]] });
+  assert.deepEqual(view.crossings.inBox(box), [[0, 0, 0, 7, 0]]);
+  assert.deepEqual(view.crossings.inBox({ x0: 10, x1: 20, z0: 0, z1: 20 }), [[10, 5, 90, 5.5, 1]]);
+  assert.deepEqual(tiledWith(['1_1']).crossings.inBox(box), [], 'without the parameter nothing is drawn');
+});
+
 test('groundAt_withoutCuttings_isTheChainAsItWas', () => {
   const view = tiledWith(ALL_IDS);
   const random = seeded(1989);

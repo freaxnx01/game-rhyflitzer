@@ -102,6 +102,22 @@ The Gemeinde is where the place lies by OpenStreetMap, which is why Bahnhof Siss
 
 **Generated world**: a region built from any Swiss rectangle with the **region editor** (`editor.html`); it has a 12-character hex id and is loaded with `?world=<id>`.
 
+## Load time and bakes
+
+**Graphics profile (`gfx`)**: **full** (default on desktops) or **light** (weak devices such as the Galaxy Tab A8, ~2 GB RAM; picked automatically or with `?gfx=light`, setting *Grafik*). Light uses a coarser 8 m terrain lattice, thinner detail and the bakes below; full builds everything live.
+
+**Load stage**: one step of building the world before the start menu (`map`, `terrain`, `ground`, `roads`, `markings`, `bridges`, `houses`, `props`, `trees`, `paint` …). The console logs each one („the ground stage took N ms“); **start** is the time before the first stage (page, scripts, first downloads).
+
+**Load line**: the debug panel's **Laden** row (`?debug`): `load 23.2 s · far +29.1 · ground 5.2 · …` gives the time to the menu, when the far houses were done, and the four slowest stages. Made to time loads on the tablet without a stopwatch (#2200).
+
+**Bake**: a result computed once on the developer's machine (`pipeline/bake_*.mjs`) and shipped as a binary file `data/bake_hochrhein_<profile>_<part>.bin`, so the browser only reads it instead of computing it. Parts: **terrain** (TPB), **fine** (TFB1, the fine cells, light), **fields** (light), **roads** (RPB: ribbons, markings, discs, rails), **ground** (GPB1, light). Not the same as *baking* lighting into a texture (graphics glossary).
+
+**Bake key / live fallback**: each bake carries the key of the terrain it was computed from; if it does not match the browser's terrain, that bake is ignored and the part is built **live**. A single item missing from a bake (e.g. one road after an OSM update) is built live too. `?nobake=1` ignores every bake; `node pipeline/bake_<part>.mjs --check` tells whether a committed bake still matches the code (**drift check**). All light bakes together stay under **5 MB** gzip.
+
+**Stage 2 / far houses**: in light, the OSM houses further than 1.5 km from the start are built only **after** the start menu shows, a slice per frame (`?stage2=`, #2200 B3). Until then they are missing in the distance; the load line's **far +N** says when they were done.
+
+**Early fetch**: the world file, the terrain and all bakes are requested at once right at the start (`earlyfetch.js`), instead of one after the other as each stage needs them.
+
 ## Workflow
 
 **#123 / PR#123**: an issue is written `#123`, a pull request `PR#123`.
@@ -115,3 +131,9 @@ The Gemeinde is where the place lies by OpenStreetMap, which is why Bahnhof Siss
 **GPU browser**: the always-on Chromium with a real graphics card in the homelab that local test runs connect to; on GitHub runners and the agent box WebGL runs in software (SwiftShader) and is much slower.
 
 **`test-todo.md`**: the manual playtests still owed, ticked off after playing in the browser.
+
+**World fingerprint**: a test that loads the finished world and compares thousands of probe values (heights, geometry digests, counts) with a recorded baseline in `tests/world_fingerprint/`. It proves a change (e.g. a load speed-up) left the world exactly as it was. `test_world_fingerprint.py` checks the **full** profile (today, 1952, future); `test_world_fingerprint_light.py` checks **light**. A baseline is re-recorded only on purpose, when the world is meant to change.
+
+**Gate**: the browser tests run on the GPU browser before a merge, around 120 tests and about an hour, in two halves so a crash keeps the results. A PR passes when nothing new is red.
+
+**Known reds**: tests already red on `main` for a known, separate reason (today mostly the underpass and TLM height tests). In the gate they must fail exactly as on `main`, byte for byte; a different failure text counts as a new red.
