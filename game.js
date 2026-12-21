@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
-import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
+import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -16,6 +16,7 @@ import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R 
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping, CAM_LAG, lagClamp } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping; #2340: CAM_LAG/lagClamp keep a steep dive in frame
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
+import { airfieldShape, AIRFIELD_PAD } from './airfieldmap.js';   // #2267: the Schupfart airfield strip, outline and label on the map
 import { parseWind, intoWindEnd, endPose, sockPose, sockSpine, sockPlacement, boardPlacement, windBoardLines, windText } from './wind.js';   // #2183: the Schupfart windsock -- live wind from Open-Meteo, take-off into the wind; #2330: the readable sock and the wind board
 import { gaugeAngles } from './cubshape.js';   // #1866: the gauge scales (#1946: the pilot's eye and #2132: the dial table and the cabin's probe points come from the flyer table)
 import { filterHelpRows, isHoldCommand, commandAction, commandEventInit, moveSelection } from './helpfilter.js';
@@ -34,9 +35,10 @@ import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, pac
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
 import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData
-import { bakeKey, decodeTerrainBake, fnv1a } from './terrainbake.js';   // #2215: the baked terrain patches
+import { bakeKey, decodeTerrainBake, fnv1a, fineBakeKey, decodeFineBake } from './terrainbake.js';   // #2215: the baked terrain patches; #2200: the fine cells
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
 import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
+import { ringArrays, ringIndexArray } from './ringdisc.js';   // #2200: a disc's ring straight into typed arrays
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
 import { loadGallery } from './gallery.js';
 import { encodeCode, decodeCode, parseMessage, cleanName, encodePose, parsePose, CODE_TTL, CLASSES, MAX_PLAYERS, joinLinkFor, readJoinHash } from './netcodec.js';   // #834: multiplayer codes and messages; #835: the binary pose record; #980: join-link helpers
@@ -58,7 +60,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { FLYERS, gearDown } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
+import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
 import { ENTERPRISE, enterprisePlacement, enterpriseHover, letteringFrame, ringMean, columnIndex, columnExtent, SPACE_LOOK, HOLODECK, starField, DEDICATION } from './enterprise.js';   // #491 / #607: ringMean paints out the baked registry
@@ -139,8 +141,9 @@ import { LOCO, wheelTurn, rodOffset } from './loco.js';
 import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
-import { drapeField, drapeFieldBaked } from './fielddrape.js';   // #2210: bake step 1; #2212: drapeFieldBaked, bake step 3
-import { buildPatches } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays
+import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
+import { buildPatches, groundPlaneArrays } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
+import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
 import { createTowerLift, TOWER_LIFT } from './towerlift.js';   // #411: its lift, 11 stops
@@ -721,7 +724,9 @@ const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null)
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? fetch('./data/bake_hochrhein_light_fine.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
 const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
+let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in the markings stage, read (and dropped) in the river stage
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
@@ -754,11 +759,22 @@ const WOODS = L ? clearWoods(L.forests, REGION.openWoods) : [], FOREST = forestI
 if (L) { ROADS = L.roads; BRIDGES = []; }
 const NO_PROFILE = !REAL || new URLSearchParams(location.search).get('noprofile') === '1';   // A/B for the cost measurement — #1579: the profiles are measured on the real heightmap; without it they would lift the fallback ground into houses
 const HIDE = makeHide({ L, REAL, REGION, meshH, found: (() => { try { return localStorage.getItem(HIDEOUT.key) === '1'; } catch (e) { return false; } })() });
-const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist });
+// #2200: the fine bake answers the fine cells prepareTerrainInputs would draw (exactly: the same floats), keyed on the terrain
+// bake's key for these hashes; any cell it lacks, or no/stale/undecodable file at all, is drawn live
+const FINE = await (async () => {
+  if (!FINE_FETCH || !L || !REAL || NO_PROFILE || !HDATA.worldHash || !HDATA.terrainHash) return null;
+  const buf = await FINE_FETCH; if (!buf) return null;
+  try { const fb = decodeFineBake(new Uint8Array(buf)), want = fineBakeKey(bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN: GFX.fitN }));
+    if (fb.header.key !== want) { console.warn(`fine cells: built live: key mismatch (bake ${fb.header.key}, expected ${want})`); return null; }
+    const stats = { baked: 0, live: 0 };
+    return { stats, get: (call, key) => { const p = fb.get(call, key); stats[p ? 'baked' : 'live']++; return p; } };
+  } catch (e) { console.warn(`fine cells: built live: decode failed (${e.message})`); return null; }
+})();
+const PREP = prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, clamp, segDist, fine: FINE });
 const { ROAD_CUTS, ROAD_DECKS, DUAL_PAIRS, roadsFrom,
   STONE_AXIS, DECK_TWINS, WALL_SLACK, PATCH_BLEED, cutDepth, WALLS, SLOPES, onBank, CUTS, GRADE_CUTS, switchUnder, ARMS, FIT_STATS, DUAL_DRAWN,
   profileWeight, gradedH, FINE_BANKS, uncutH, TWIN_MATCHED } = PREP;
-const RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist });   // #2239: the road stage maths (hochrhein-roadbuild.js)
+const RB = makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist });   // #2239: the road stage maths (hochrhein-roadbuild.js)
 window.__mm = { layout: L ? 'osm' : 'hand', camView: 0, counts: L ? { roads: L.roads.length, buildings: L.buildings.length, water: L.water.length } : {}, physMs: 0 };
 window.__mm.region = REGION.id;
 window.__mm.world = GEN ? { id: WORLD_ID, from: GEN.from, name: REGION.name } : null;   // #167
@@ -784,6 +800,7 @@ const PATCHES = runTerrainPatches(PREP, BAKED);
 // them reachable for the rest of the session
 const BAKED_KEY = BAKED ? BAKED.header.key : null;
 BAKED = null;
+window.__mm.fineBake = FINE ? FINE.stats : null;   // #2200: { baked, live } fine cells, null when the fine bake was not used
 window.__mm.terrainPatches = () => {
   const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
   const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));
@@ -840,9 +857,12 @@ const UWS = { on: false };   // #101: true while the camera is under the water s
 // #201: cave mode -- on while the car is under the hill (caveInside); group = the lobby's lights and platform, drawn only then (setCave)
 const CAVE_MODE = { on: false, group: null, dark: null, veil: null, k: 0 };
 const BORDER_LINES = [];   // #396: the Holzbrücke's border lines, built in heroWood and added to the scene once it exists
-function push(role, geo) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); (target[role] ||= []).push(geo.index ? geo.clone() : geo); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
+function push(role, geo) { partList(role).push(geo.index ? geo.clone() : geo); }
+// #2200: push for a geometry built for this push alone (a disc's ring): nothing else holds it, so no defensive clone
+function pushFresh(role, geo) { partList(role).push(geo); }
+function partList(role) { if (ERA_OUT) ERA_OUT_ROLES.add(role); const layer = CLEARED_COLLECT ? partsCleared : FUTURE_COLLECT ? partsFuture : PRESENT_COLLECT ? partsPresent : ERA_PAST ? partsPast : ERA_COLLECT ? partsModern : parts, target = STAGE2_COLLECT ? STAGE2_PARTS.get(layer) : layer; noteRole(layer, role); assertOpen(target[role], role); return (target[role] ||= []); }   // #1065: mergeRole decides indexed or not; #582: future geometry goes to its own layer; #1754: a cleared building's to the present one, before the time layer it is also in; #2111: a field piece a crossing clears to the cleared one; #2150: assertOpen throws if this role was already merged
 function colorize(geo, c, shade = null) { const p = geo.attributes.position, n = p.count, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const f = shade ? shade(i) : 1; arr[i * 3] = c.r * f; arr[i * 3 + 1] = c.g * f; arr[i * 3 + 2] = c.b * f; } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return geo; }   // #1366: shade(i) -> factor bakes the AO per vertex (null: flat 1, as before)
-function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); push(role, g); }   // #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
+function box(w, h, d, x, y, z, rot, c, role, tile = [4, 3], dark = 0.1) { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); let su = 1, sv = 1; if (f < 2) { su = d / tile[0]; sv = h / tile[1]; } else if (f > 3) { su = w / tile[0]; sv = h / tile[1]; } else { su = w / tile[0]; sv = d / tile[0]; } uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); } g.translate(0, h / 2, 0); g.rotateY(-rot); g.translate(x, y, z); colorize(g, c, dark ? (i) => (g.attributes.position.getY(i) <= y + dark ? 0.72 : 1) : null); pushFresh(role, g); }   // #2200: g is this box's own, no clone; #1366: box() houses keep today's darkBottom foot (0.72); the stronger AO.foot is for OSM walls only
 function rawGeo(pos, nrm, uv, rot, x, z, c, role) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (rot) g.rotateY(-rot); g.translate(x, 0, z); colorize(g, c); push(role, g); return g; }
 const GABLE_END_WALL = { role: 'plaster', uv: null };   // #87/#901: default gable end -- plain plaster, no window tile runs into the triangle
 function gable(w, d, h0, rh, x, z, rot, roofC, wallC, over = 0.45, end = GABLE_END_WALL) {
@@ -890,6 +910,7 @@ function waterPolys() {
 // #2111: only the Hochrhein world with a tour has the crossings; never the 1952 strips (fieldMeshes' second caller)
 const FIELD_BANDS = L && !REGION.generated && tourFor(REGION) ? RHINE_CROSSINGS.flatMap((c) => crossingFieldBands(c)) : [];
 // #2111: one parcel's triangles ([[x, y, z] x 3]) as a drawable geometry -- the attributes are the same as before the split
+// (#2200: only a parcel a crossing band touches still goes this way; the rest take fieldArrays, bit-identical)
 function fieldGeo(tris, cx, cz, dir, base) {
   const { pos, index } = weldTris(tris), uv = [], colr = [];   // #2147: shared corners, so the merged role is stored indexed
   for (let i = 0; i < pos.length; i += 3) { uv.push(...fieldUV(pos[i], pos[i + 2], cx, cz, dir)); colr.push(base.r, base.g, base.b); }
@@ -899,6 +920,16 @@ function fieldGeo(tris, cx, cz, dir, base) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.setIndex(index);
   g.computeVertexNormals();
+  return g;
+}
+// #2200: fieldArrays' typed arrays as a drawable geometry, without copying them -- attributes in fieldGeo's order
+function arraysGeo({ position, normal, uv, color, index }) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
 // #2212: fieldMeshes' own baked-path bookkeeping, read by window.__mm.fieldBake -- never added to window.__mm.counts
@@ -918,18 +949,21 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   let live = 0;
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
-    let d;
-    if (baked) { const rec = baked.get(idx); const r = drapeFieldBaked(f, rec && rec.y, opts, bakedCoarse(rec)); d = r.d; if (r.live) live++; }
-    else d = drapeField(f, opts);
-    if (!d) return;
-    const { draped, cx, cz } = d;
-    if (idx % 100 === 0 && draped.length) FIELD_BAKE_SAMPLE[countsKey].push(draped[0].flat());   // #2212: a sample of the triangulator's actual output, read by the browser check
+    let s;
+    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec)); s = r.s; if (r.live) live++; }
+    else s = surfaceLive(f, opts);
+    if (!s) return;
+    const { pts, tris, y } = s, { cx, cz } = ringCentroid(f);
+    if (idx % 100 === 0 && tris.length) FIELD_BAKE_SAMPLE[countsKey].push(drapedFrom(f, pts, [tris[0]], y).draped[0].flat());   // #2212: a sample of the triangulator's actual output, read by the browser check
     const jit = 0.94 + 0.12 * rng(idx * 7919 + 17)(), base = col(snowy(fieldColour(f.kind, SEASON))).multiplyScalar(jit);   // #1302: the season's colour; the role stays the kind's
+    counts.n++; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
+    // #2200: a parcel no crossing band touches (nearly all) goes straight from its topology to typed arrays
+    if (!bands.length || bandsMiss(pts, bands)) { pushFresh(spec.role, arraysGeo(fieldArrays(pts, tris, y, cx, cz, f.dir, base))); counts.tris += tris.length; return; }
     // #2111: what a planned crossing's band covers is drawn in its own layer, which the future hides
-    const { inside, outside } = bands.length ? splitByBands(draped, bands) : { inside: [], outside: draped };
-    if (outside.length) push(spec.role, fieldGeo(outside, cx, cz, f.dir, base));
-    if (inside.length) { CLEARED_COLLECT = true; push(spec.role, fieldGeo(inside, cx, cz, f.dir, base)); CLEARED_COLLECT = false; }
-    counts.n++; counts.tris += inside.length + outside.length; counts[f.src === 'osm' ? 'osm' : 'lwb']++;
+    const { inside, outside } = splitByBands(drapedFrom(f, pts, tris, y).draped, bands);
+    if (outside.length) pushFresh(spec.role, fieldGeo(outside, cx, cz, f.dir, base));
+    if (inside.length) { CLEARED_COLLECT = true; pushFresh(spec.role, fieldGeo(inside, cx, cz, f.dir, base)); CLEARED_COLLECT = false; }
+    counts.tris += inside.length + outside.length;
   });
   if (baked && live) console.warn(`fields: ${live} ${countsKey} parcel(s) drape live (baked path, point-count mismatch)`);
   FIELD_BAKE_LIVE += live;
@@ -996,7 +1030,16 @@ function cellGeo(tris, colAt, flip = false) {
 }
 // #2240: a RingGeometry(0, r, seg, 3) oriented and placed flat at (x, z), heights not set yet -- the live and baked
 // disc paths share it, then each sets p's y its own way before finishDisc
-function ringGeo(x, z, r, seg = 14) { const g = new THREE.RingGeometry(0, r, seg, 3); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; }
+// #2200: built from ringdisc.js's typed arrays (the same float32 values, checked against three.js), not a RingGeometry
+// rotated and moved; the normal is the one RingGeometry's (0, 0, 1) ends as after rotateX + translate, read off a template
+const RING_NORMAL = (() => { const g = new THREE.RingGeometry(0, 1, 3, 1); g.rotateX(-Math.PI / 2); g.translate(1, 0, 1); return g.attributes.normal.array.slice(0, 3); })();
+function ringGeo(x, z, r, seg = 14) {
+  const { pos, uv, count } = ringArrays(x, z, r, seg), nrm = new Float32Array(count * 3), g = new THREE.BufferGeometry();
+  for (let k = 0; k < count; k++) nrm.set(RING_NORMAL, k * 3);
+  g.setIndex(new THREE.BufferAttribute(ringIndexArray(seg), 1));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
 // #2240: discTris(g): one flat [x, y, z] x 3 per triangle, every corner expanded -- kept only for the bake-vs-live
 // debug sample (game.js ~2498), which wants a self-contained snapshot cheap to diff, not for DISC_GRID storage.
 function discTris(g) { const p = g.attributes.position; return Array.from(g.index.array, (k) => [p.getX(k), p.getY(k), p.getZ(k)]).flat(); }
@@ -1007,7 +1050,7 @@ const RING_INDEX_CACHE = new Map();
 function ringIndex(g) { const n = g.attributes.position.count; let idx = RING_INDEX_CACHE.get(n); if (!idx) RING_INDEX_CACHE.set(n, idx = Uint16Array.from(g.index.array)); return idx; }
 // #2240: DISC_GRID registration (for a drivable 'roadPlain' disc), the uv scale and the push -- the live and baked disc paths share it, once heights are set
 // #2275: stored compactly -- 60 vertex positions (verts, Float64: the heights must stay bit-identical to the live build) plus the shared index, not 756 expanded doubles
-function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 4, uv.getY(i) * r / 4); colorize(g, c); push(role, g); }
+function finishDisc(g, x, z, r, role, c) { if (role === 'roadPlain') gridAdd(DISC_GRID, x - r, z - r, x + r, z + r, { x, z, r, verts: Float64Array.from(g.attributes.position.array), index: ringIndex(g), modern: ERA_COLLECT }); const uv = g.attributes.uv.array; for (let k = 0; k < uv.length; k++) uv[k] = uv[k] * r / 4; colorize(g, c); pushFresh(role, g); }   // #2200: the uv array itself, as setXY(getX * r / 4) wrote it
 function disc(x, z, r, y, role, c, seg = 14) { const g = ringGeo(x, z, r, seg); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); p.setY(i, RB.discY(vx, vz, y)); } finishDisc(g, x, z, r, role, c); }
 
 // ---------- placement bookkeeping ----------
@@ -1021,8 +1064,8 @@ function addPropSolid(o) { if (ERA_COLLECT) { o.modern = true; o.prop = true; ER
 // Exact for any threshold <= reach: segments were inserted with r.w/2+2 padding, so every segment within `reach` is found; beyond that 1e9 compares like the true distance.
 // distance to the nearest railway centre line (trees and fields keep off the track)
 let RAIL_GRID = null;   // built on first use (RAIL_PTS is defined further down)
-function railDist(x, z) { if (!RAIL_GRID) { RAIL_GRID = makeGrid(64); for (const pts of (L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS])) for (let i = 0; i < pts.length - 1; i++) gridAddSegment(RAIL_GRID, ...pts[i], ...pts[i + 1], 12, [pts[i], pts[i + 1]]); } let m = 1e9; for (const [a, b] of gridQuery(RAIL_GRID, x, z, 1)) m = Math.min(m, segDist(x, z, ...a, ...b)); return m; }
-function roadDist(x, z, reach = 32) { let m = 1e9; for (const { r, i } of gridQuery(ROAD_GRID, x, z, reach)) m = Math.min(m, segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) - r.w / 2); return m; }
+function railDist(x, z) { if (!RAIL_GRID) { RAIL_GRID = makeGrid(64); for (const pts of (L ? [...L.rail, ...L.railBridges.map(b => b.pts)] : [RAIL_PTS])) for (let i = 0; i < pts.length - 1; i++) gridAddSegment(RAIL_GRID, ...pts[i], ...pts[i + 1], 12, [pts[i], pts[i + 1]]); } let m = 1e9; for (const [a, b] of gridItems(RAIL_GRID, x, z, 1)) m = Math.min(m, segDist(x, z, a[0], a[1], b[0], b[1])); return m; }
+function roadDist(x, z, reach = 32) { let m = 1e9; for (const { r, i } of gridItems(ROAD_GRID, x, z, reach)) { const a = r.pts[i], b = r.pts[i + 1]; m = Math.min(m, segDist(x, z, a[0], a[1], b[0], b[1]) - r.w / 2); } return m; }
 const YARD = L ? yardFor(REGION.id) : null;   // #415: the Crash-Platz keeps trees, fields and houses out
 const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: the ostrich paddock, Hochrhein world only (as DEPOT_S)
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
@@ -1058,7 +1101,7 @@ const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).ge
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
 const flyer = () => FLYERS[PLANE.kind];   // #1946: the boarded aircraft's own config, stand, cameras, side view and pilot's eye
-function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridQuery(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of [...CPS, FINISH]) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
+function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridItems(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of CPS) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(FINISH.x - x, FINISH.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 // #1422: the Christmas tree with the Advent calendar. GIFT = the running gifts in seconds (never saved: a reload ends them); ADV = the tree's meshes and the dialog.
 let GIFT = { ...ZERO_GIFT };
@@ -1306,7 +1349,7 @@ function gableHouseWalls(b, base, h, wc, roles = { wall: 'wall', door: 'wallDoor
   const nx = -(kf.b[1] - kf.a[1]) / L, nz = (kf.b[0] - kf.a[0]) / L;
   g.rotateY(-rot + k * Math.PI / 2);
   g.translate(dp[0] + nx * FACADE.door.off, rows.floor0 + FACADE.door.h / 2, dp[1] + nz * FACADE.door.off);
-  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); push(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
+  colorize(g, col('#ffffff'), AO_ROLES.has(roles.door) ? (i) => wallShade(g.attributes.position.getY(i), dg, null, false) : null); pushFresh(roles.door, g);   // #1366: the door's foot matches the wall beside it; a photo door tile keeps its own colours
   const door = { x: dp[0], z: dp[1], y: rows.floor0, k };
   HOUSE_DOORS.set(b.id, door); FACADE_LAYOUT.set(b.id, layout); window.__mm.counts[ERA_PAST ? 'eraHouseDoors' : 'houseDoors']++;
   return door;
@@ -1412,6 +1455,17 @@ function wallQuads(walls, base, h, c, role, tile, below = 2, eave = null) {
 // shared-vertex indexed grid -- the split costs about as little as a soup that duplicated every row. Roles outside
 // AO_ROLES keep exactly the single quad of before with a shade of 1. UVs stay linear in u and y, so the tile mapping
 // is the unsplit wall's at every point.
+// #2200: the AO walls' arrays are views into shared 256 KB slabs instead of one small ArrayBuffer each -- tens of
+// thousands of walls, every one merged into its role (which copies) and then garbage; a slab goes once its walls are
+const SLAB = { buf: null, off: 0, size: 1 << 18 };
+function slabCopy(Type, src, n) {
+  const bytes = (n * Type.BYTES_PER_ELEMENT + 3) & ~3;
+  if (!SLAB.buf || SLAB.off + bytes > SLAB.size) { SLAB.buf = new ArrayBuffer(SLAB.size); SLAB.off = 0; }
+  const out = new Type(SLAB.buf, SLAB.off, n); SLAB.off += bytes;
+  for (let i = 0; i < n; i++) out[i] = src[i];
+  return out;
+}
+const AO_WALL_SCRATCH = { pos: new Float32Array(60), nrm: new Float32Array(60), uv: new Float32Array(40), colr: new Float32Array(60), ridx: new Int32Array(20), cbase: new Int32Array(4), idx: new Uint16Array(72) };   // wallColumns <= 4 cuts, wallRows 5 rows
 function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
   const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L2, nz = (b[0] - a[0]) / L2;
   if (!AO_ROLES.has(role)) {
@@ -1420,32 +1474,35 @@ function aoWall(a, b, y0, y1, u0, v0, tile, c, role, eave, ca, cb) {
       [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
       [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], 0, 0, 0, c, role);
   }
-  const pos = [], nrm = [], uv = [], colr = [], idx = [];
-  const cols = wallColumns(L2, ca, cb).map((t, j, all) => {
-    const x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z);
-    const rows = wallRows(y0, y1, g, eave), ur = [], ridx = [];   // ur: the distinct rows; ridx: the row's index in ur
+  // #2200: written into scratch arrays (at most 4 columns x 5 rows), copied out once and pushed without push()'s defensive
+  // clone -- the geometry is this call's own; values, order and the Uint16 index are exactly the old JS-array build's
+  const ts = wallColumns(L2, ca, cb), nc = ts.length, { pos, nrm, uv, colr, ridx, cbase, idx } = AO_WALL_SCRATCH; let nv = 0;
+  for (let j = 0; j < nc; j++) {
+    const t = ts[j], x = a[0] + (b[0] - a[0]) * t / L2, z = a[1] + (b[1] - a[1]) * t / L2, g = terrainH(x, z), corner = (j === 0 && ca) || (j === nc - 1 && cb);
+    const rows = wallRows(y0, y1, g, eave); let nu = 0, last = 0;   // nu: the distinct rows; ridx: the row's index among them
     for (let k = 0; k < rows.length; k++) {
-      if (k > 0 && rows[k] <= ur[ur.length - 1] + 1e-9) { ridx.push(ridx[ridx.length - 1]); continue; }
-      ridx.push(ur.length); ur.push(rows[k]);
-      const y = rows[k], s = wallShade(y, g, eave, (j === 0 && ca) || (j === all.length - 1 && cb));
-      pos.push(x, y, z); nrm.push(nx, 0, nz); uv.push(u0 + t / tile[0], v0 + (y - y0) / tile[1]); colr.push(c.r * s, c.g * s, c.b * s);
-      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (s === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, s); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, s); if (s < 1 && ((j === 0 && ca) || (j === all.length - 1 && cb))) AO_REC.corners++; }
-      if (s < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, s);
+      if (k > 0 && rows[k] <= last + 1e-9) { ridx[j * 5 + k] = ridx[j * 5 + k - 1]; continue; }
+      ridx[j * 5 + k] = nu++; last = rows[k];
+      const y = rows[k], sh = wallShade(y, g, eave, corner), v = nv++;
+      pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nrm[v * 3] = nx; nrm[v * 3 + 1] = 0; nrm[v * 3 + 2] = nz; uv[v * 2] = u0 + t / tile[0]; uv[v * 2 + 1] = v0 + (y - y0) / tile[1]; colr[v * 3] = c.r * sh; colr[v * 3 + 1] = c.g * sh; colr[v * 3 + 2] = c.b * sh;
+      if (AO_REC && y >= g - 0.05) { AO_REC.verts++; if (sh === 1) AO_REC.flat++; if (Math.abs(y - g) <= 0.05) AO_REC.footMin = Math.min(AO_REC.footMin, sh); if (eave != null && Math.abs(y - eave) <= 0.05) AO_REC.eaveMin = Math.min(AO_REC.eaveMin, sh); if (sh < 1 && corner) AO_REC.corners++; }
+      if (sh < (AO_ROLE_MIN.get(role) ?? 1)) AO_ROLE_MIN.set(role, sh);
     }
-    return { ridx, base: pos.length / 3 - ur.length };
-  });
-  for (let j = 0; j < cols.length - 1; j++) for (let k = 0; k < 4; k++) {
-    const A = cols[j], B = cols[j + 1], a0 = A.base + A.ridx[k], a1 = A.base + A.ridx[k + 1], b0 = B.base + B.ridx[k], b1 = B.base + B.ridx[k + 1];
+    cbase[j] = nv - nu;
+  }
+  let ni = 0;
+  for (let j = 0; j < nc - 1; j++) for (let k = 0; k < 4; k++) {
+    const a0 = cbase[j] + ridx[j * 5 + k], a1 = cbase[j] + ridx[j * 5 + k + 1], b0 = cbase[j + 1] + ridx[(j + 1) * 5 + k], b1 = cbase[j + 1] + ridx[(j + 1) * 5 + k + 1];
     if (a0 === a1 && b0 === b1) continue;   // the band is empty on both columns
-    idx.push(a0, b0, b1, a0, b1, a1);   // where one column's band is empty the second triangle just degenerates
+    idx[ni++] = a0; idx[ni++] = b0; idx[ni++] = b1; idx[ni++] = a0; idx[ni++] = b1; idx[ni++] = a1;   // where one column's band is empty the second triangle just degenerates
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-  geo.setIndex(idx);
-  push(role, geo);
+  geo.setAttribute('position', new THREE.BufferAttribute(slabCopy(Float32Array, pos, nv * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(slabCopy(Float32Array, nrm, nv * 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(slabCopy(Float32Array, uv, nv * 2), 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(slabCopy(Float32Array, colr, nv * 3), 3));
+  geo.setIndex(new THREE.BufferAttribute(slabCopy(Uint16Array, idx, ni), 1));
+  pushFresh(role, geo);
   return geo;
 }
 // #1366: the contact strip -- a AO.stripW-wide band around a footprint, black with alpha AO.ground at the wall fading
@@ -1492,7 +1549,7 @@ function contactStrip(ring) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4));
   geo.setIndex(idx);
-  push('contactShade', geo);
+  pushFresh('contactShade', geo);   // #2200: its own geometry, no defensive clone
   if (AO_REC) AO_REC.stripVerts += 2 * M;
 }
 // #410: a glass pane at local u spanning v0..v1 (side of a porch), facing +u; and one at local v spanning u0..u1 (street face)
@@ -2128,11 +2185,11 @@ function parkingMeshes(lots) {
     const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z));
     const tris = THREE.ShapeUtils.triangulateShape(v2(lot.ring), (lot.holes || []).map(v2));
     const { pts, tris: fine } = subdivideTris([lot.ring, ...(lot.holes || [])].flat(), tris, 5);
-    const pos = [], uv = [];
+    const pos = [], uv = [], hAt = new Float64Array(pts.length).fill(NaN);   // #2200: one terrainH per shared point, not one per corner
     for (let [a, b, c] of fine) {
       const A = pts[a], B = pts[b], C = pts[c];
-      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) [b, c] = [c, b];   // face up (+y), as in waterPolys
-      for (const k of [a, b, c]) { const [x, z] = pts[k]; pos.push(x, terrainH(x, z) + 0.03, z); uv.push(x / 4, z / 4); }
+      if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) { const t = b; b = c; c = t; }   // face up (+y), as in waterPolys
+      for (let n = 0; n < 3; n++) { const k = n === 0 ? a : n === 1 ? b : c, x = pts[k][0], z = pts[k][1]; let h = hAt[k]; if (h !== h) h = hAt[k] = terrainH(x, z); pos.push(x, h + 0.03, z); uv.push(x / 4, z / 4); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     ERA_COLLECT = !!lot.modern; if (ERA_COLLECT) ERA.lots++; colorize(g, col('#b8b0a0')); push('roadPlain', g);   // #530: a lot that is not there in 1952 goes into the time layer
@@ -2482,8 +2539,23 @@ function pickGeometry(g) {
   // the index is the topology: without it Mesh.raycast reads `position` as a plain triangle stream (0-1-2, 3-4-5, ...),
   // which is a different mesh wherever an indexed role shares vertices between triangles -- wrong hits, not an error
   if (g.index) pick.setIndex(g.index);
-  g.computeBoundingSphere(); g.computeBoundingBox(); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
+  computeBounds(g); pick.boundingSphere = g.boundingSphere; pick.boundingBox = g.boundingBox;
   return pick;
+}
+// #2200: computeBoundingSphere + computeBoundingBox in one pass over the position array -- three r187's own arithmetic
+// (Box3 min/max per point, the centre (min + max) * 0.5, the radius the sqrt of the largest distanceToSquared), without
+// a Vector3 read per vertex. Morph targets or an interleaved position take three's own path.
+function computeBounds(g) {
+  const p = g.attributes.position;
+  if (g.morphAttributes.position || p.isInterleavedBufferAttribute || !p.count) { g.computeBoundingSphere(); g.computeBoundingBox(); return; }
+  const a = p.array, n = p.count * 3;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z); }
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  let r2 = 0;
+  for (let i = 0; i < n; i += 3) { const dx = cx - a[i], dy = cy - a[i + 1], dz = cz - a[i + 2]; r2 = Math.max(r2, dx * dx + dy * dy + dz * dz); }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
 }
 function raycastPositions(raycaster, hits) { const full = this.geometry; this.geometry = this.userData.pick; try { THREE.Mesh.prototype.raycast.call(this, raycaster, hits); } finally { this.geometry = full; } }
 function freeCpuCopy(m) {
@@ -2497,8 +2569,9 @@ function withIndex(g) { if (!g.index) g.setIndex(new THREE.BufferAttribute(Uint3
 function compactAttribute(g, name, Type, scale, w) {
   const a = g.attributes[name]; if (!a) return;
   const n = a.itemSize; if (n !== 3 && n !== 4) return;
-  const lo = Type === Int8Array ? -1 : 0, out = new Type(a.count * 4);
-  for (let i = 0; i < a.count; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(clamp(a.array[i * n + c], lo, 1) * scale); out[i * 4 + 3] = n === 4 ? Math.round(clamp(a.array[i * 4 + 3], lo, 1) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
+  const lo = Type === Int8Array ? -1 : 0, count = a.count, src = a.array, out = new Type(count * 4);
+  // #2200: clamp(v, lo, 1) spelled out -- Math.max(lo, Math.min(1, v)), the same expression
+  for (let i = 0; i < count; i++) { const s = i * n, d = i * 4; out[d] = Math.round(Math.max(lo, Math.min(1, src[s])) * scale); out[d + 1] = Math.round(Math.max(lo, Math.min(1, src[s + 1])) * scale); out[d + 2] = Math.round(Math.max(lo, Math.min(1, src[s + 2])) * scale); out[d + 3] = n === 4 ? Math.round(Math.max(lo, Math.min(1, src[s + 3])) * scale) : w; }   // #1366: a 4-component colour keeps its per-vertex alpha (the contact strip)
   g.setAttribute(name, new THREE.BufferAttribute(out, 4, true));
 }
 function gpuStats(g, corners) {
@@ -2506,10 +2579,25 @@ function gpuStats(g, corners) {
   for (const [n, a] of Object.entries(g.attributes)) { formats[n] = a.array.constructor.name + '/' + a.itemSize; bytes += a.array.byteLength; }
   return { verts: g.attributes.position.count, index: g.index ? g.index.count : 0, formats, bytes, flatBytes: corners * 44 };
 }
+// #2200: mergeGeometries for indexed parts, with the merged index written into a typed array instead of a JS array of
+// index.getX(j) + offset pushes (then setIndex(array)'s Uint16/Uint32 choice) -- the same index, the same attributes
+function mergeIndexed(parts) {
+  let total = 0; for (const p of parts) total += p.index.count;
+  const index = new Uint32Array(total); let o = 0, offset = 0, wide = false;
+  for (const p of parts) {
+    const a = p.index.array, n = p.index.count;
+    for (let j = 0; j < n; j++) { const v = a[j] + offset; index[o++] = v; if (v >= 65535) wide = true; }
+    offset += p.attributes.position.count;
+  }
+  const saved = parts.map((p) => p.index); for (const p of parts) p.index = null;
+  let g; try { g = mergeGeometries(parts, false); } finally { parts.forEach((p, k) => { p.index = saved[k]; }); }
+  if (g) g.setIndex(wide ? new THREE.BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));   // the array type setIndex(array) picks; the Uint32 one without a copy
+  return g;
+}
 function mergeRole(list) {
   const corners = list.reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count), 0), stored = list.reduce((s, g) => s + g.attributes.position.count, 0);
   const indexed = list.some((g) => g.index) && stored * GPU_VERTEX_BYTES + corners * 4 < corners * GPU_VERTEX_BYTES;
-  const g = mergeGeometries(list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), false);
+  const parts = list.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), g = indexed ? mergeIndexed(parts) : mergeGeometries(parts, false);
   compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
@@ -2535,16 +2623,34 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
 // ---------- build the world ----------
 {
   await loadStage('ground');
-  const { GW, GD } = TGRID;
-  const ground = new THREE.PlaneGeometry(GW, GD, TGRID.nx, TGRID.nz); ground.rotateX(-Math.PI / 2); ground.translate(TGRID.x0 + GW / 2, 0, TGRID.z0 + GD / 2);
+  // #2200: PlaneGeometry(GW, GD, nx, nz) -> rotateX(-PI/2) -> translate, bit for bit, built on plain arrays (groundpatches.js)
+  const ground = new THREE.BufferGeometry(), plane = groundPlaneArrays(TGRID);
+  ground.setIndex(new THREE.BufferAttribute(plane.index, 1));
+  ground.setAttribute('position', new THREE.BufferAttribute(plane.position, 3));
+  ground.setAttribute('normal', new THREE.BufferAttribute(plane.normal, 3));
+  ground.setAttribute('uv', new THREE.BufferAttribute(plane.uv, 2));
   const BED_COL = col('#8c7b5a');   // #101: the sandy riverbed
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
   const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
-  const groundVertex = (x, z) => { const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null; return wl === null ? { h, c: groundCol(h, x, z) } : { h: Math.min(h, wl - bedDepth(rd)), c: BED_COL }; };
-  { const p = ground.attributes.position, uv = ground.attributes.uv, cArr = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const { h, c } = groundVertex(x, z); p.setY(i, h); uv.setXY(i, uv.getX(i) * GW / 20, uv.getY(i) * GD / 20); cArr[i * 3] = c.r; cArr[i * 3 + 1] = c.g; cArr[i * 3 + 2] = c.b; } ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3)); ground.computeVertexNormals(); }
+  // the ground's height and colour at (x, z), written into o ({ h, r, g, b }) -- #2200: groundCol's lerps spelled out
+  // (Color.lerp: c += (target - c) * alpha, the same arithmetic), so no Color or { h, c } object per vertex
+  const groundInto = (x, z, o) => {
+    const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null;
+    if (wl !== null) { o.h = Math.min(h, wl - bedDepth(rd)); o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
+    const t = sm(h / 90), [A, B, k] = t < 0.5 ? [lo, mid, t * 2] : [mid, hi, (t - 0.5) * 2];
+    let r = A.r + (B.r - A.r) * k, g = A.g + (B.g - A.g) * k, b = A.b + (B.b - A.b) * k;
+    if (FOREST.inside(x, z)) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
+    o.h = h; o.r = r; o.g = g; o.b = b;
+  };
+  { // #2200: straight on the arrays (no getX/setY per vertex; groundPlaneArrays already scaled the uv), and three's computeVertexNormals on them (normals.js)
+    const pa = plane.position, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
+    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
+    ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
+    vertexNormals(pa, plane.index, plane.normal);
+  }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const pa = ground.attributes.position.array, idx = ground.index.array, keep = [];
+    const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;
     // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
     const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
     for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
@@ -2552,20 +2658,21 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
       const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
       const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
       const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) { keep[kept++] = idx[k]; keep[kept++] = idx[k + 1]; keep[kept++] = idx[k + 2]; }
     }
-    ground.setIndex(keep);
+    const kidx = keep.subarray(0, kept), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
+    ground.setIndex(new (wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(kidx, 1));
   }
   noteRole(parts, 'grass'); parts.grass = [ground];
   // #201: the cells of the cave system (the hall alone is 450 of the 1 m patches' 512 triangles each): drawn through cellTris,
   // which keeps a 4 m sub-block that is wholly flat floor or wholly lid at 2 triangles
   const caveCells = new Set(); if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), TGRID)) caveCells.add(i + ',' + j);
   // (a sub-block of flat floor or of unlowered hill is planar on the grid's own split, so cellTris' 2 triangles are exact there)
-  // one cell drawn as an n x n patch, heights and colours from groundVertex (so from terrainH): #76's cuts at CUT_N, #1152's fits at FIT_N
+  // one cell drawn as an n x n patch, heights and colours from groundInto (so from terrainH): #76's cuts at CUT_N, #1152's fits at FIT_N
   // #1243: a patch side next to a coarser cell lies on that cell's straight edge (height and colour), else the lowered riverbed
   // leaves the coarse edge and a slit opens. Same or finer neighbours, grid-border sides and the shared corners stay as they are.
   // (a cave cell is in CUT_CELLS, so it counts as CUT_N: it is drawn through cellTris and no patch snaps to it)
-  const cellRes = (i, j) => { const k = i + ',' + j; return CUT_CELLS.has(k) ? CUT_N : FIT_CELLS.has(k) ? FIT_N : 1; };
+  const cellRes = (i, j) => { const n = j * CUT_CELLS.nx1 + i; return CUT_CELLS.at[n] !== undefined ? CUT_N : FIT_CELLS.at[n] !== undefined ? FIT_N : 1; };   // #2200: IndexedCells' array, not a string key (i, j inside the grid)
   // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
   // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
   const patchCellList = [];
@@ -2578,14 +2685,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
   if (patchCellList.length) {
     const { position, normal, uv, color, index } = buildPatches(patchCellList, {
-      grid: TGRID, groundVertex, cellRes,
+      grid: TGRID, groundInto, cellRes,
       flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    const g = new THREE.BufferGeometry();   // #2200: the arrays themselves, not copies
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     parts.grass.push(g);
   }
@@ -2669,7 +2776,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     const runs = ROAD_BAKED ? ROAD_BAKED.marks.map((rec) => ({ key: keys[rec.keyIndex].key, modern: rec.modern, data: stripData(rec.left, rec.right, rec.hl, rec.hr, rec.dist, rec.tileLen) })) : live.runs;
     for (const { key, spec } of keys) { geosModern[key] = []; mats[key] = new THREE.MeshBasicMaterial({ map: markTex(spec.color === 'yellow' ? '#f2c21a' : '#f4f1e6', spec.dash, spec.gap), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); geos[key] = []; }
     roadMarkRuns = runs.length;
-    runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(data.pos.slice(0, 18)); });
+    runs.forEach(({ key, modern, data }, i) => { (modern ? geosModern : geos)[key].push(stripGeo(data.pos, data.nrm, data.uv)); roadMarkVerts += data.pos.length; if (i % 50 === 0) roadMarkSample.push(Array.from(data.pos.slice(0, 18))); });
     const markMesh = (list, key) => { const m = new THREE.Mesh(mergeGeometries(list, false), mats[key]); roadMarkMeshes.push(m); return m; };
     for (const key in geos) if (geos[key].length) marks.add(markMesh(geos[key], key));
     for (const key in geosModern) if (geosModern[key].length) { ERA.group.add(markMesh(geosModern[key], key)); }   // #530: a modern road's markings belong to the time layer
@@ -2682,13 +2789,14 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #530: a junction disc that touches no old road goes with the new roads
   // #2240: RB.endDiscs/RB.junctionDiscs do not run on the baked path -- ROAD_BAKED.discs is already endDiscs then junctionDiscs, in order
   const roadDiscs = ROAD_BAKED ? ROAD_BAKED.discs : [...RB.endDiscs(ROADS), ...RB.junctionDiscs()];
+  const discWhite = col('#ffffff');   // #2200: one colour for all ~10 000 discs (colorize only reads it)
   roadDiscs.forEach((rec, i) => {
     ERA_COLLECT = rec.modern;
     const g = ringGeo(rec.x, rec.z, rec.r);
     const p = g.attributes.position;
-    if (ROAD_BAKED && rec.y.length === p.count) for (let k = 0; k < p.count; k++) p.setY(k, rec.y[k]);
+    if (ROAD_BAKED && rec.y.length === p.count) { const a = p.array; for (let k = 0; k < p.count; k++) a[k * 3 + 1] = rec.y[k]; }   // #2200: setY's own store
     else { if (ROAD_BAKED) roadDiscLive++; for (let k = 0; k < p.count; k++) { const vx = p.getX(k), vz = p.getZ(k); p.setY(k, RB.discY(vx, vz, 0.05)); } }
-    finishDisc(g, rec.x, rec.z, rec.r, 'roadPlain', col('#ffffff'));
+    finishDisc(g, rec.x, rec.z, rec.r, 'roadPlain', discWhite);
     if (i % 500 === 0) roadDiscSample.push(discTris(g));
     ERA_COLLECT = false;
   });
@@ -2696,6 +2804,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // fields the test hook reports, so nothing here still reaches the decoded marks/discs (with their y/left/right/
   // hl/hr/cum/dist) once this stage is done with them
   const roadDiscCount = roadDiscs.length, ROAD_BAKE_SOURCE = ROAD_BAKED ? 'baked' : 'live', ROAD_BAKED_KEY = ROAD_BAKED ? ROAD_BAKED.header.key : null;
+  let RAIL_BAKED = ROAD_BAKED ? ROAD_BAKED.rails : null; BOUND_BAKED = ROAD_BAKED ? ROAD_BAKED.bounds : null;   // #2200: the rail and boundary heights, read in the bridges and river stages below
   ROAD_BAKED = null;
   window.__mm.roadBake = () => ({ source: ROAD_BAKE_SOURCE, reason: ROAD_BAKE_REASON, key: ROAD_BAKED_KEY,
     ribbons: { n: ribbonCount, live: ribbonLive }, marks: { runs: roadMarkRuns, verts: roadMarkVerts }, discs: { n: roadDiscCount, live: roadDiscLive }, sample: { marks: roadMarkSample, discs: roadDiscSample } });
@@ -2879,12 +2988,19 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #576: every rail deck whose footprint reaches the piece (half: its half length) -- also a deck of a crossing without a cut of
   // its own, and both of two tracks side by side (Koenigsweg, 3.8 m apart on 5.5 m wide decks): the piece is under the lowest
   // #1044: decks = RAIL_DECKS, plus the road decks over a road-cut piece
-  const decksOver = (x, z, half, decks = RAIL_DECKS) => decks.map((deck) => ({ deck, n: nearestOnPolyline(deck.r.pts, x, z) })).filter(({ deck, n }) => n.d <= deck.hw + half);
+  // #2200: a deck whose box (grown by its reach + 1 m) misses (x, z) is farther than its reach -- skipped before the nearest-point search
+  const deckBox = new Map(), boxOf = (deck) => { let b = deckBox.get(deck); if (!b) deckBox.set(deck, b = polylineBox(deck.r.pts, 0)); return b; };
+  const decksOver = (x, z, half, decks = RAIL_DECKS) => decks.filter((deck) => { const [x0, z0, x1, z1] = boxOf(deck), pad = deck.hw + half + 1; return x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad; })
+    .map((deck) => ({ deck, n: nearestOnPolyline(deck.r.pts, x, z) })).filter(({ deck, n }) => n.d <= deck.hw + half);
   // review of #156: the run stops WALL_SLACK (declared by cutFloorMin) short of the other road's wall face, so no piece end reaches into that
   // road's corridor; wallSpans finds that point to the centimetre, so the slack is also the whole notch left open at the corner (under
   // the 0.3 m a wall covers in __mm.openCutFaces)
   // #1044: pass = roads a run goes on through (a road cut's decks and their bank roads: the trough runs on under the deck, the bank road keeps its ground)
-  const otherRoad = (road, pass) => (x, z) => [...gridQuery(ROAD_GRID, x, z, 8)].some(({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
+  // #2200: gridQuery(ROAD_GRID, x, z, 8).some(...) without building the Set first -- an OR over the same segments, so a repeat or the order cannot change it
+  const otherRoad = (road, pass) => (x, z) => anyInGrid(ROAD_GRID, x, z, 8, ({ r, i }) => r !== road && !pass.has(r) && segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) < r.w / 2 + UNDERPASS.margin + WALL_SLACK);
+  function anyInGrid(g, x, z, r, test) { const c = g.cell;
+    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = g.m.get(i + ',' + j); if (a) for (const it of a) if (test(it)) return true; }
+    return false; }
   const byRoad = new Map(); for (const a of ARMS) { if (!byRoad.has(a.road)) byRoad.set(a.road, []); byRoad.get(a.road).push(a); }
   const kneeEnds = [];   // #1681: run ends near their road's polyline end, to pair across a bend where two cut arms join
   for (const [road, arms] of byRoad) {
@@ -2984,7 +3100,10 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   }
   // railway Basel–Koblenz line (stand-in) and the two stations
   // level crossings: the track lies on the road surface where it crosses one, else on the terrain
-  for (const pts of (L ? L.rail : [RAIL_PTS])) { const g = ribbonGeo(pts, 2.5, 0.03, 4, true, (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1]))); colorize(g, col('#ffffff')); push('rail', g); }
+  // #2200: RB.lineData('rail') is ribbonGeo(pts, 2.5, 0.03, 4, true, max(terrain, road surface)) -- with the baked edge heights where the bake has this line
+  let railLive = 0;
+  (L ? L.rail : [RAIL_PTS]).forEach((pts, i) => { const { data, live } = RB.lineData('rail', pts, RAIL_BAKED?.[i] ?? null); if (live && RAIL_BAKED) railLive++; const g = geoOf(data); colorize(g, col('#ffffff')); push('rail', g); });
+  { const baked = !!RAIL_BAKED; window.__mm.railBake = () => ({ baked, n: L ? L.rail.length : 1, live: railLive }); RAIL_BAKED = null; }
   // #1728: a wooden ramp on a support frame: plank deck (both windings, seen from below), side boards, lip board, posts
   // and cross beams under the deck -- role 'wood', the Holzbrücke's timber. A grid, not four corners: the ground is not planar (#98)
   function rampMesh() { const { x0, x1, z0, z1, h } = RAMP, NX = 12, timber = col('#c8a880'), dark = col('#b08a60');
@@ -3219,7 +3338,7 @@ await loadStage('river');
 const FISH = { mesh: null, schools: [], t: 0 }, wreck = new THREE.Group(); scene.add(wreck);
 const BED = { stones: null, weed: null };   // the boulders and the waterweed, InstancedMeshes (buildUnderwater)
 // one InstancedMesh for a list of { x, y, z, sx, sy, yaw, c }: scaled (sx, sy, sx), turned by yaw, coloured c; hidden until under the surface
-function bedInstances(geo, mat, list) { const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(); mesh.count = list.length; list.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.yaw), sc.set(o.sx, o.sy, o.sx)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(o.c)); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.visible = false; scene.add(mesh); return mesh; }
+function bedInstances(geo, mat, list) { const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), tint = new Map(), tintOf = (h) => tint.get(h) ?? tint.set(h, new THREE.Color(h)).get(h); mesh.count = list.length; list.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.yaw), sc.set(o.sx, o.sy, o.sx)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, tintOf(o.c)); }); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.visible = false; scene.add(mesh); return mesh; }   // #2200: tintOf parses each colour string once
 // a blade of waterweed: a plane tapered to the tip and bent over a little, standing on the bed
 function weedBlade(h) { const g = new THREE.PlaneGeometry(0.28, h, 1, 4), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const t = q.getY(i) / h + 0.5; q.setX(i, q.getX(i) * (1 - t * 0.85) + t * t * 0.45); q.setY(i, t * h); } g.computeVertexNormals(); return g; }
 function buildUnderwater() {
@@ -3424,9 +3543,13 @@ if (INT.housingGeo) {   // #411: 6c's housing over the stair tower, its own mesh
   on.add(INT.doorPlug);
 }
 // Gemeinde boundaries (#48, OSM admin_level 8): a magenta strip on the ground, the road or the water, hidden until G; its own group outside MESH, so applyStyle and the collision code never see it
-const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(riverDist(x, z), L && REAL ? WATER.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
+const boundaryY = RB.boundaryY;   // #2200: hochrhein-roadbuild.js, shared with the road bake
 const BOUNDS = new THREE.Group(); BOUNDS.visible = false; scene.add(BOUNDS);
-if (L && L.boundaries.length) BOUNDS.add(new THREE.Mesh(mergeGeometries(L.boundaries.map(b => ribbonGeo(b.pts, 0.75, 0, 4, false, p => boundaryY(p[0], p[1]))), false), new THREE.MeshBasicMaterial({ color: 0xff3fb4, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+// #2200: RB.lineData('boundary') is ribbonGeo(b.pts, 0.75, 0, 4, false, boundaryY) -- with the baked edge heights where the bake has this line
+let boundLive = 0;
+const boundGeo = (b, i) => { const { data, live } = RB.lineData('boundary', b.pts, BOUND_BAKED?.[i] ?? null); if (live && BOUND_BAKED) boundLive++; return geoOf(data); };
+if (L && L.boundaries.length) BOUNDS.add(new THREE.Mesh(mergeGeometries(L.boundaries.map(boundGeo), false), new THREE.MeshBasicMaterial({ color: 0xff3fb4, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+{ const baked = !!BOUND_BAKED; window.__mm.boundBake = () => ({ baked, n: L ? L.boundaries.length : 0, live: boundLive }); BOUND_BAKED = null; }
 // #397: the national borders, new (Rhine centre line, yellow) and old (Talweg of 1808, white) -- hidden until Y, same strip as the Gemeinde boundaries.
 // The old line is an approximation (oldNationalBorder); it is drawn only where it leaves the new one, so the two never z-fight.
 const NATB = new THREE.Group(); NATB.visible = false; scene.add(NATB);
@@ -3503,16 +3626,16 @@ function bareAttribute(count, bare, instanced) { const arr = new Float32Array(co
 // one InstancedMesh per species and part for trees [x, z, h, y, kind]; jitter[i] = [u1, u2] is the tree's colour jitter (the caller's rng, in its order)
 function speciesMeshes(trees, G, jitter, shadows) {
   const by = new Map(SPECIES.map(s => [s, []])); trees.forEach((t, i) => by.get(treeSpecies(t[0], t[1], t[4])).push(i));
-  const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  const out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), at = new THREE.Vector3(), size = new THREE.Vector3();   // #2200: at/size reused per tree (compose only reads them)
   for (const [s, idx] of by) {
     if (!idx.length) continue;
     const kinds = treeParts(s, 1), crown = new THREE.InstancedMesh(G.crowns[s], TREE_MAT.crown, idx.length), trunk = new THREE.InstancedMesh(G.trunks[kinds.trunk.kind], TREE_MAT[kinds.trunk.kind], idx.length);
     idx.forEach((ti, i) => {
       const [x, z, h, y] = trees[ti], p = treeParts(s, h), [u1, u2] = jitter[ti];
       q.setFromAxisAngle(TREE_UP, u1 * Math.PI * 2);   // the ball's facets turned per tree, so a row never looks stamped
-      m.compose(new THREE.Vector3(x, y + p.crown.y, z), q, new THREE.Vector3(p.crown.sx, p.crown.sy, p.crown.sx)); crown.setMatrixAt(i, m);
+      m.compose(at.set(x, y + p.crown.y, z), q, size.set(p.crown.sx, p.crown.sy, p.crown.sx)); crown.setMatrixAt(i, m);
       c.setHSL(...snowTreeHSL(treeColour(s, u1, u2, treeHash(z, x), SEASON), SNOW)); crown.setColorAt(i, c);   // #734: u3 = a second hash of the position picks the colour variety
-      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(p.trunk.sx, p.trunk.sy, p.trunk.sx)); trunk.setMatrixAt(i, m);
+      m.compose(at.set(x, y, z), q, size.set(p.trunk.sx, p.trunk.sy, p.trunk.sx)); trunk.setMatrixAt(i, m);
     });
     for (const im of [crown, trunk]) { im.castShadow = shadows; im.computeBoundingSphere(); im.userData.species = s; im.userData.part = im === crown ? 'crown' : 'trunk'; out.push(im); }
   }
@@ -3982,7 +4105,7 @@ function wireWheels(g, root) {
 }
 function wheelNames(root) { const names = []; root.traverse(o => names.push(o.name)); return names; }
 function addBlinkers(spots) { const m = new THREE.MeshBasicMaterial({ color: 0xff9a1a }); for (const [x, y, z] of spots) for (const [side, s] of [['left', -1], ['right', 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.22), m); b.position.set(x, y, s * z); BLINK[side].add(b); } }
-function addFlames(spots) { const m = new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }); for (const [x, y, z] of spots) { const f = new THREE.Mesh(new THREE.ConeGeometry(EXHAUST.flameR, EXHAUST.flameLen, 10), m); f.rotation.z = Math.PI / 2; f.position.set(x, y, z); flames.add(f); } }
+function addFlames(spots, into = flames) { const m = new THREE.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.85 }); for (const [x, y, z] of spots) { const f = new THREE.Mesh(new THREE.ConeGeometry(EXHAUST.flameR, EXHAUST.flameLen, 10), m); f.rotation.z = Math.PI / 2; f.position.set(x, y, z); into.add(f); } }
 function buildGltfVehicle(g, v) {
   const e = GLTF_CARS[v.gltf.id], root = e.scene.clone(true); g.userData.gltfId = v.gltf.id;
   const tail = v.trailer?.exhaustAt && root.getObjectByName('trailer'); wireWheels(g, root); addFlames(exhaustSpots(new THREE.Box3().setFromObject(root), v.exhaustPipes, tail ? v.trailer.exhaustAt : v.exhaustAt)); if (tail) tail.add(flames); g.add(root);   // #1122: a trailer vehicle's flames hang on the trailer node at its tail (trailer metres) and swing with it; the next build's car.add(flames) takes them back
@@ -6588,7 +6711,7 @@ window.__mm.roleDigestKeys = (roles) => {
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
-  return { flag: STAGE2_FLAG, mode: STAGE2.mode, pending: STAGE2.pending, deferred: STAGE2.total, mismatch: STAGE2.mismatch, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
+  return { flag: STAGE2_FLAG, mode: STAGE2.mode, pending: STAGE2.pending || LOOKS_WARM.pending, deferred: STAGE2.total, mismatch: STAGE2.mismatch, roles: all.length, unstyled: unstyled.map((m) => m.userData.role) };
 };
 // #1803: the R1 look baselines -- the clocks the loop only ever adds dt to (tree wind, the water's flow) back to zero, so a
 // stepped frame grabbed after it shows them in the same phase on every run
@@ -6604,6 +6727,7 @@ window.__mm.profiled = () => L ? L.roads.filter((r) => r.zp && !r.bridge).map((r
 window.__mm.mapPixel = (x, z) => { const cv = { z: 1, cx: MW / 2, cy: MH / 2, ow: MW, oh: MH }, g = MAPBASE.scratch.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1f2a22'; g.fillRect(0, 0, MW, MH); paintScene(g, cv); return Array.from(g.getImageData(Math.round(MX(x)), Math.round(MZ(z)), 1, 1).data).join(','); };   // #1063: painted on demand at 1x, the baked map canvas is gone
 window.__mm.motorwayLabels = () => MOTORWAY_LABELS.map(l => ({ ...l }));   // #226
 window.__mm.minimapNames = () => MAP_NAMES.map(l => ({ ...l }));
+window.__mm.airfield = () => AIRFIELD ? { strip: AIRFIELD.strip, outline: AIRFIELD.outline, label: tr('airfieldName') } : null;   // #2267: a browser check reads the painted shapes and the translated label
 window.__mm.cutDepth = (x, z) => cutDepth(x, z);
 window.__mm.roadSigns = () => ROAD_SIGNS.map(s => ({ ...s, shown: !(s.modern && ERA.on) && futureShown(s, FUTURE.on) }));   // #42, #1150: a modern sign is hidden in 1952; #582: a site sign is gone in the future state
 // #42: at (x, z) the grade profile (null outside every grade's corridor), the ground and the uncut mesh
@@ -9401,8 +9525,13 @@ function jetNear() {
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
   const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 // #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
-// itself, so it rolls the strip's full length into the wind; the Venom's own stand (on the strip already) is unchanged
-function planeStartPose() { if (PLANE.kind !== 'cub') return flyer().stand; return endPose(RUNWAY, intoWindEnd(RUNWAY, WIND.cur)); }
+// itself, so it rolls the strip's full length into the wind; #2376: so does the Venom, JET_INSET in from that end --
+// with no wind reading (or calm) it keeps its east-end stand
+function planeStartPose() {
+  const end = intoWindEnd(RUNWAY, WIND.cur);
+  if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
+  return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
+}
 function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
@@ -10066,7 +10195,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderContact(); renderLobby(); renderNetBoard(); MAPBASE.ver++; }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too; #2267: the airfield label is translated, so the cached map base layer repaints
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -10113,6 +10242,7 @@ const readMapScale = () => { const r = mapC.getBoundingClientRect(); if (!r.widt
 new ResizeObserver(readMapScale).observe(mapC);
 addEventListener('resize', readMapScale);
 const MAP_NAMES = L ? minimapNames(REGION.villages, L.anchors.labels) : [];
+const AIRFIELD = L ? airfieldShape(RUNWAY, PLANE_STAND, AIRFIELD_PAD) : null;   // #2267: painted in the cached base layer (paintScene)
 const MOTORWAY_LABELS = L && REGION.motorwayRef ? motorwayLabelSpots(ROADS).map(s => ({ t: REGION.motorwayRef, x: s.x, z: s.z })) : [];   // #226
 // #1063: the terrain tint is the map's only raster -- 4 px cells, smoothed when drawn into the cache; repainted by toggleEra()
 function paintMapShade() { const g = mapShade.getContext('2d'); g.clearRect(0, 0, MW, MH); for (let cx = 0; cx < MW; cx += 4) for (let cy = 0; cy < MH; cy += 4) { const x = (cx + 2 - (MW - (MB.x1 - MB.x0) * MS) / 2) / MS + MB.x0, z = (cy + 2 - (MH - (MB.z1 - MB.z0) * MS) / 2) / MS + MB.z0; const h = HIDE && WV.roofedAt(x, z) ? WV.coarseHeightAt(x, z) : WV.heightAt(x, z); if (h > 4) { g.fillStyle = `rgba(120,140,90,${Math.min(0.55, h / 200)})`; g.fillRect(cx, cy, 4, 4); } } }
@@ -10133,9 +10263,20 @@ function paintScene(g, cv) { const cp = mapCp(cv), box = mapSeenBox(cv), seen = 
   g.fillStyle = '#4a515e'; for (const o of OBB) { if (o.bridge || o.secret || ((o.modern || o.past || o.future) && o.off)) continue; if (!seen(o, [[o.x - o.hw - o.hd, o.z - o.hd - o.hw], [o.x + o.hw + o.hd, o.z + o.hd + o.hw]])) continue; const [ox, oy] = cp(MX(o.x), MZ(o.z)); g.save(); g.translate(ox, oy); g.rotate(Math.atan2(o.s, o.c)); g.fillRect(-o.hw * MS * cv.z, -o.hd * MS * cv.z, o.hw * 2 * MS * cv.z, o.hd * 2 * MS * cv.z); g.restore(); }
   for (const r of ROADS) { if (r.modern && ERA.on) continue; if (!seen(r, r.pts)) continue; g.strokeStyle = r.n === 'A3' || r.cls === 'motorway' ? '#b05050' : r.trail ? '#c9bda6' : '#8d96a3'; g.lineWidth = Math.max(2, r.w * MS * cv.z); g.beginPath(); r.pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
   for (const b of BRIDGES) { if (!seen(b, [b.a, b.b])) continue; g.strokeStyle = b.kind === 'wood' ? '#c08a4a' : '#d0d6de'; g.lineWidth = Math.max(3, b.hw * 2 * MS * cv.z + 1); g.beginPath(); const A = cp(MX(b.a[0]), MZ(b.a[1])), B = cp(MX(b.b[0]), MZ(b.b[1])); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); }
+  if (AIRFIELD && seen(AIRFIELD, AIRFIELD.outline)) {   // #2267: the Schupfart airfield -- outline fill + edge, then the strip; the strip centre is stroked so it never gets thinner than 3 px (strip ⊆ outline, so one bbox check covers both)
+    const af = (pts) => pts.map(([x, z]) => cp(MX(x), MZ(z)));
+    const ol = af(AIRFIELD.outline);
+    g.beginPath(); ol.forEach((p, i) => { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath();
+    g.fillStyle = 'rgba(120,170,100,.35)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(220,235,200,.8)'; g.stroke();
+    const sp = af(AIRFIELD.strip);
+    g.beginPath(); sp.forEach((p, i) => { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath();
+    g.fillStyle = '#cfd8c0'; g.fill();
+    const A = cp(MX(RUNWAY.a[0]), MZ(RUNWAY.a[1])), B = cp(MX(RUNWAY.b[0]), MZ(RUNWAY.b[1]));
+    g.lineWidth = Math.max(3, RUNWAY.width * MS * cv.z); g.strokeStyle = '#cfd8c0'; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke();
+  }
   g.strokeStyle = '#6a6458'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); for (const pts of (L ? [...L.rail, ...L.railBridges.map(br => br.pts)] : [RAIL_PTS])) pts.forEach((p, i) => { const [px, py] = cp(MX(p[0]), MZ(p[1])); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(245,239,224,.9)'; g.font = '700 15px "Barlow Condensed", sans-serif';
-  if (L) { for (const lb of MAP_NAMES) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.fillText(lb.t, px, py); } g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.strokeText(lb.t, px, py); g.fillText(lb.t, px, py); } }
+  if (L) { for (const lb of MAP_NAMES) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.fillText(lb.t, px, py); } if (AIRFIELD) { const [px, py] = cp(MX(AIRFIELD.label[0]), MZ(AIRFIELD.label[1])); g.fillText(tr('airfieldName'), px, py); } g.lineWidth = 3; g.strokeStyle = 'rgba(31,42,34,.9)'; for (const lb of ERA.on ? [] : MOTORWAY_LABELS) { const [px, py] = cp(MX(lb.x), MZ(lb.z)); g.strokeText(lb.t, px, py); g.fillText(lb.t, px, py); } }
   else for (const [t, lx, ly] of [['BAD SÄCKINGEN', 300, 395], ['STEIN', 600, 770], ['SISSELN', 1640, 350], ['SISSLERFELD', 1000, 520], ['RHEIN', 1450, 240], ['RHEIN', 200, 740], ['HOLZBRÜCKE', 520, 440], ['A3', 1500, 830]]) { const [x, z] = W(lx, ly), [px, py] = cp(MX(x), MZ(z)); g.fillText(t, px, py); } }
 // #48: the Gemeinde boundaries as a dashed vector overlay, painted into the cache only while G is on
 function paintBounds(g, cv) { if (!L) return; const cp = mapCp(cv), box = mapSeenBox(cv); g.strokeStyle = '#ff3fb4'; g.lineWidth = 2; g.lineCap = 'round'; g.setLineDash([6, 4]); for (const b of L.boundaries) { if (!bboxOverlap(featureBBox(b, b.pts), box)) continue; g.beginPath(); b.pts.forEach(([x, z], i) => { const [px, py] = cp(MX(x), MZ(z)); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); } g.setLineDash([]); }
@@ -10765,7 +10906,7 @@ window.__mm.campath = {   // #875 builds on these
 const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false };
 scene.add(ATTRACT.group);
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
-const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus' };
+const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer' };
 const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint };   // #2252: the tour Mazda and E-Type always wear their factory paint; scenes without an entry keep the clone's own look
 const ATTRACT_URL = './data/attract-hochrhein.json';
 const attractScene = (id) => ATTRACT_SCENES.find((s) => s.id === id) ?? null;
@@ -10920,6 +11061,16 @@ function buildTourVenom() {
   jet.userData.flame.visible = true;
   return jet;
 }
+// #2319: the Rhy Boxer at top speed -- the nitro cones sit behind its tail like the player's (same exhaustSpots), lit for the
+// whole scene. The tour car is a clone, so the cones are its own group, never the player's `flames`. scale is 1.0 (boxer.js),
+// so the body box of the clone is already in the car's own metres.
+function buildTourBoxer() {
+  const g = buildTourCar(ATTRACT_CARS.boxer, ATTRACT_PAINTS.boxer);
+  const nitro = new THREE.Group();
+  addFlames(exhaustSpots(new THREE.Box3().setFromObject(g.children[0]), VEHICLES.boxer.exhaustPipes, VEHICLES.boxer.exhaustAt), nitro);
+  g.add(nitro); g.userData.nitro = nitro;
+  return g;
+}
 function buildTourVehicles(scene) {
   if (scene.vehicle === 'none') return [];                                       // #2316: no vehicle, the camera path alone is the scene
   if (scene.vehicle === 'cablecar') return [];                                   // the cable car runs itself while the future layer is up
@@ -10928,6 +11079,7 @@ function buildTourVehicles(scene) {
   if (scene.vehicle === 'venom') return [addTourVehicle(buildTourVenom())];
   if (scene.vehicle === 'train') return [addTourVehicle(buildLoco())];
   if (scene.vehicle === 'postauto') return [addTourVehicle(buildTourBus())];
+  if (scene.vehicle === 'boxer') return [addTourVehicle(buildTourBoxer())];
   return [addTourVehicle(buildTourCar(ATTRACT_CARS[scene.vehicle], ATTRACT_PAINTS[scene.vehicle]))];
 }
 // built once per scene and kept for as long as the tour runs, so a loop round costs no rebuild -- the Venom's decal
@@ -11013,6 +11165,7 @@ function drawAttractScene(t, dt = 0) {
     v.node.rotation.set(roll, -pose.yaw, pose.pitch);
     const flame = v.node.userData.flame;
     if (flame?.visible) flame.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // as showPlaneFlame flickers it
+    for (const cone of v.node.userData.nitro?.children ?? []) cone.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));   // #2319: each cone flickers as the player's do
     if (v.rotor) rotor.rotation.y += dt * ROTOR_SPIN;   // the blades keep turning while the helicopter flies its track
     if (v.node.userData.prop) v.node.userData.prop.rotation.x += dt * PROP_SPIN;   // #1430: the Super Cub's propeller, as drawPlane spins it
     if (v.node.userData.drivers) turnLocoWheels(v.node, wheelTurn(trackSpeed(ATTRACT.track) * dt, LOCO.driverR));   // #2334: the loco's wheels and rods turn with the track, as when driving it yourself
@@ -11093,12 +11246,15 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, read-only for the test
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null });   // #2334: the tour loco's driving-wheel angle, read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;
   drawAttractScene(t);
-  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray() };
+  const cone = ATTRACT.vehicles[0]?.node.userData.nitro?.children[0];
+  let flame = null;
+  if (cone) { camera.updateMatrixWorld(); ATTRACT.vehicles[0].node.updateMatrixWorld(true); const v = cone.getWorldPosition(new THREE.Vector3()).project(camera); flame = [v.x, v.y, v.z]; }   // #2319: the first cone in NDC, read-only for the test
+  return { rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, pos: ATTRACT.vehicles[0]?.node.position.toArray() ?? null, cam: camera.position.toArray(), flame };
 };
 window.__mm.stills = () => ({ state: STILLS.state, heldMs: Math.round(STILLS.heldMs), playFrames: STILLS.playFrames, on: document.getElementById('attractstills').classList.contains('on') });   // #2307: where the last still stands in its handover, read-only for the tests
 window.__mm.attractLed = () => ATTRACT.vehicles.map((v) => v.node.userData.led).find(Boolean) ?? null;   // the tour Postauto's baked rear display, for the thank-you check
@@ -11337,7 +11493,12 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #201: compile the cave look up front (the lit materials' programs differ with the lights and the fog type), so the door costs no hitch.
 // #734: the outside look too -- a material whose meshes first come into view later (the water along a drive, a role the start
 // frustum never shows) otherwise compiles on first sight, mid-drive, which reads as a hitch and as "new" programs in a test.
-{ // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
+// #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
+// later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
+// __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
+const LOOKS_WARM = { pending: true, frames: 0 };
+function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
+function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
   // first sight mid-drive costs no hitch (and no program the load did not already have).
   const g = new THREE.BufferGeometry();
@@ -11385,7 +11546,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4))); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4))); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }

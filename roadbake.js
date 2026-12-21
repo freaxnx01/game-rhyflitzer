@@ -5,7 +5,9 @@
 // bump by hand on any change to hochrhein-roadbuild.js's output (markLines/keptRuns/surfFolds/surfTriAt, ribbonFrame/
 // ribbonHeights/ribbonFinish) or the disc ring. v2 (#2240 A2): adds the ribbons section (each road's pre-extension
 // edge heights, hl/hr as float32) -- an RPB1 (v1) file is rejected like a bad magic, the whole roads bake falls back live.
-export const ROAD_BAKE_VERSION = 2;
+// v3 (#2200): adds the rails and bounds sections (each L.rail / L.boundaries line's edge heights, RB.lineHeights -- the
+// rail's #290 lift included), same record as a road ribbon's.
+export const ROAD_BAKE_VERSION = 3;
 
 const MAGIC = 'RPB1';
 const TILE = 500;   // m, the tile a record is grouped under (the 500 m cell its first point falls in)
@@ -147,7 +149,7 @@ function decodeDiscRecord(dv, pos, end) {
 }
 
 /**
- * Encodes the baked ribbon heights, markings and road discs as RPB2.
+ * Encodes the baked ribbon heights, rail heights, markings and road discs (RPB1 magic, version ROAD_BAKE_VERSION).
  * @param {object} opts
  * @param {string} opts.terrainKey  the baked terrain's `bakeKey(...)` for this profile (C4: the roads load only with it)
  * @param {string} opts.profile  `'full'` | `'light'`
@@ -157,9 +159,13 @@ function decodeDiscRecord(dv, pos, end) {
  * @param {{n: number, hl: Float32Array, hr: Float32Array}[]} [opts.ribbons]  #2240 (A2): one per road buildRoadSurfaces
  *   emits, in its own iteration order (array index = roadIndex) -- the pre-extension edge heights (ribbonHeights'
  *   own output). Defaults to `[]` so marks/discs-only callers (tests) are unaffected.
+ * @param {{n: number, hl: Float32Array, hr: Float32Array}[]} [opts.rails]  #2200: one per L.rail line, in its order --
+ *   the rail ribbon's edge heights (RB.lineHeights('rail'), the #290 lift included). Defaults to `[]`.
+ * @param {{n: number, hl: Float32Array, hr: Float32Array}[]} [opts.bounds]  #2200: one per L.boundaries line, in its order
+ *   (RB.lineHeights('boundary')). Defaults to `[]`.
  * @returns {Uint8Array}
  */
-export function encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbons = [] }) {
+export function encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbons = [], rails = [], bounds = [] }) {
   const key = roadBakeKey(terrainKey);
   const markTiles = new Map(), discTiles = new Map();
   const addTo = (map, tx, tz, rec) => { const tk = tx + ',' + tz; let t = map.get(tk); if (!t) map.set(tk, t = { tx, tz, records: [] }); t.records.push(rec); };
@@ -179,30 +185,33 @@ export function encodeRoadBake({ terrainKey, profile, keys, marks, discs, ribbon
   // spatial query needed (unlike marks/discs, which SURF_GRID-style streaming may one day want by tile)
   const ribbonChunks = ribbons.map(encodeRibbonRecord);
   const ribbonBytes = ribbonChunks.reduce((s, b) => s + b.byteLength, 0);
+  const railChunks = [...rails, ...bounds].map(encodeRibbonRecord), railBytes = railChunks.reduce((s, b) => s + b.byteLength, 0);   // rails, then bounds
   const markSection = section(markTiles, encodeMarkRecord);
   const discSection = section(discTiles, encodeDiscRecord);
 
   const header = {
     format: MAGIC, version: ROAD_BAKE_VERSION, key, terrainKey, profile, keys, tile: TILE,
     ribbons: { count: ribbons.length },
+    rails: { count: rails.length },
+    bounds: { count: bounds.length },
     marks: { tiles: markSection.tileHeader, count: marks.length },
     discs: { tiles: discSection.tileHeader, count: discs.length },
   };
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
-  const out = new Uint8Array(4 + 4 + headerBytes.length + ribbonBytes + markSection.bytes + discSection.bytes);
+  const out = new Uint8Array(4 + 4 + headerBytes.length + ribbonBytes + railBytes + markSection.bytes + discSection.bytes);
   const dv = new DataView(out.buffer);
   out.set(new TextEncoder().encode(MAGIC), 0);
   dv.setUint32(4, headerBytes.length, true);
   out.set(headerBytes, 8);
   let pos = 8 + headerBytes.length;
-  for (const buf of [...ribbonChunks, ...markSection.chunks, ...discSection.chunks]) { out.set(buf, pos); pos += buf.byteLength; }
+  for (const buf of [...ribbonChunks, ...railChunks, ...markSection.chunks, ...discSection.chunks]) { out.set(buf, pos); pos += buf.byteLength; }
   return out;
 }
 
 /**
  * Decodes an RPB2 buffer.
  * @param {Uint8Array} u8
- * @returns {{ header: object, ribbons: object[], marks: object[], discs: object[] }}  ribbons in roadIndex order; marks/discs sorted back into their original (order) sequence
+ * @returns {{ header: object, ribbons: object[], rails: object[], bounds: object[], marks: object[], discs: object[] }}  ribbons in roadIndex order, rails/bounds in L.rail/L.boundaries order; marks/discs sorted back into their original (order) sequence
  */
 export function decodeRoadBake(u8) {
   if (u8.byteLength < 8) throw new Error('roadbake: truncated header');
@@ -216,11 +225,15 @@ export function decodeRoadBake(u8) {
   const end = u8.byteLength;
   const ribbons = [];
   for (let i = 0; i < header.ribbons.count; i++) { const { record, pos: next } = decodeRibbonRecord(dv, pos, end); pos = next; ribbons.push(record); }
+  const rails = [];
+  for (let i = 0; i < header.rails.count; i++) { const { record, pos: next } = decodeRibbonRecord(dv, pos, end); pos = next; rails.push(record); }
+  const bounds = [];
+  for (let i = 0; i < header.bounds.count; i++) { const { record, pos: next } = decodeRibbonRecord(dv, pos, end); pos = next; bounds.push(record); }
   const marks = [];
   for (let i = 0; i < header.marks.count; i++) { const { record, pos: next } = decodeMarkRecord(dv, pos, end); pos = next; marks.push(record); }
   const discs = [];
   for (let i = 0; i < header.discs.count; i++) { const { record, pos: next } = decodeDiscRecord(dv, pos, end); pos = next; discs.push(record); }
   marks.sort((a, b) => a.order - b.order);
   discs.sort((a, b) => a.order - b.order);
-  return { header, ribbons, marks, discs };
+  return { header, ribbons, rails, bounds, marks, discs };
 }

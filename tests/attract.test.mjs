@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
+import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit'];
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -18,7 +19,7 @@ function nextAction(state, ctx, dt = 0.1, frames = 400) {
   throw new Error('the scheduler handed back no action');
 }
 
-test('ATTRACT_SCENES_NineScenesOfTheSpec_IdsLayersAndLengths', () => {
+test('ATTRACT_SCENES_TenScenesOfTheSpec_IdsLayersAndLengths', () => {
   assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
   for (const s of ATTRACT_SCENES) {
     assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
@@ -226,8 +227,8 @@ test('parkedTourVisible_BorrowedWhileFlying_True', () => {
 
 // ---------- the tour cars stand on the road (#2251) ----------
 
-test('ATTRACT_ON_ROAD_ExactlyTheFourCarKinds', () => {
-  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['car', 'duck', 'postauto', 'sportscar']);
+test('ATTRACT_ON_ROAD_ExactlyTheFiveCarKinds', () => {
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'postauto', 'sportscar']);   // #2319: the Boxer joins the kinds that drive on the road
 });
 
 test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
@@ -295,13 +296,16 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
     for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
       const track = buildTrack(parseCamPath(raw).path);
       assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
-      assert.ok(Math.abs(track.duration - scene.seconds) < 0.01, `${scene.id}.${key}: ${track.duration} s, the scene lasts ${scene.seconds} s`);
+      // #2319: the Boxer runs its straight at a fixed 95 m/s, so its track is a touch longer than the scene and the
+      // car never slows down; every other track still matches its scene's seconds.
+      const slack = scene.id === 'boxer-nitro' ? 0.45 : 0.01;
+      assert.ok(Math.abs(track.duration - scene.seconds) <= slack, `${scene.id}.${key}: ${track.duration} s, the scene lasts ${scene.seconds} s`);
     }
   }
 });
 
 test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
-  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120 };
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise
   for (const scene of ATTRACT_SCENES) {
     const raw = TRACKS.scenes[scene.id].vehicle;
     if (!raw) continue;
@@ -408,4 +412,20 @@ test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () =>
   const sweep = (angleOf(points[points.length - 1]) - angleOf(points[0]) + 360) % 360;
   assert.ok(Math.abs(sweep - 180) <= 5, `the orbit sweeps ${sweep.toFixed(1)} degrees, not half a round`);
   assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
+});
+
+// ---------- the Boxer's nitro straight (#2319) ----------
+
+test('ATTRACT_SCENES_BoxerNitro_ModernSevenSecondsOnTheRoad', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'boxer-nitro');
+  assert.deepEqual({ vehicle: scene.vehicle, layer: scene.layer, seconds: scene.seconds }, { vehicle: 'boxer', layer: 'modern', seconds: 7 });
+  assert.ok(ATTRACT_ON_ROAD.has('boxer'));
+});
+
+test('TrackSpeed_BoxerNitro_TopNitroAndLongEnoughForTheScene', () => {
+  const tracks = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
+  const track = buildTrack(parseCamPath(tracks.scenes['boxer-nitro'].vehicle).path);
+  const length = track.segs.reduce((sum, s) => sum + s.len, 0);
+  assert.ok(Math.abs(length / track.duration - BOXER.drive.topNitro) < 0.5, `${length / track.duration} m/s`);
+  assert.ok(track.duration >= 7, `${track.duration} s ends before the scene does`);
 });

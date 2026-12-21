@@ -14,18 +14,34 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-21 00:09` Das **Holzhaus** an der Winkelackerstrasse 10 in Sisseln sieht aus wie in echt: **Holzfassade** mit grauen Storen, weit auskragendes Flachdach, zurückversetztes Attikageschoss, graue Betonseite und **Solarpanel-Geländer**.
   - en: The **wood house** at Winkelackerstrasse 10 in Sisseln now looks like the real one: a **wood façade** with grey blinds, a wide-cantilevered flat roof, a set-back top floor, a grey concrete side and a **solar-panel railing**.
+- `2026-12-20 23:38` **Looping** mit beiden Fliegern: Er beginnt erst, wenn Du <kbd>S</kbd>/<kbd>↓</kbd> etwa **1,5 Sekunden** am Anschlag hältst, vorher steigst Du nur. Und er läuft nur, solange Du ziehst: **Loslassen** oder <kbd>A</kbd>/<kbd>D</kbd> bzw. <kbd>←</kbd>/<kbd>→</kbd> beendet ihn, auf dem Rücken dreht sich der Flieger mit einer halben Rolle wieder aufrecht.
+  - en: **Loops** in both planes: one starts only once you hold <kbd>S</kbd>/<kbd>↓</kbd> at the stop for about **1.5 seconds** — before that you just climb. And it lasts only while you pull: **letting go** or <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> ends it; on its back the plane rights itself with a half roll.
+- `2026-12-20 23:38` Der **Venom** steht beim Einsteigen jetzt wie die Super Cub am Pistenende **gegen den Wind**.
+  - en: Boarding the **Venom** now puts it on the runway end **into the wind**, like the Super Cub.
 - `2026-12-20 21:58` Der **LANDI-Turm** in Eiken sieht jetzt aus wie das echte Vorbild: zwei Blöcke aus bewittertem **Ortbeton**, verbunden durch einen schmalen Teil mit Verkleidung aus Rippenblech, ein Wellblech-**Ladevordach** über der Zufahrt, eine kleine Plattform, ein Dachgeländer und seine kleinen Fenster.
   - en: The **LANDI tower** in Eiken now looks like the real one: two blocks of weathered **cast concrete** joined by a narrow part clad in ribbed metal, a corrugated **loading canopy** over the lane, a small platform, a roof railing and its small windows.
+- `2026-12-20 19:41` Auf **schwachen Geräten** lädt die Welt schneller: **Bäume**, **Häuser**, Parkplätze und Bushaltestellen sind schneller gebaut, und die restlichen **Shader** werden erst hinter dem Startmenü vorbereitet.
+  - en: On **slow devices** the world loads faster: **trees**, **houses**, car parks and bus stops are built faster, and the remaining **shaders** are prepared behind the start menu.
+- `2026-12-20 19:27` Auf **schwachen Geräten** lädt die Welt schneller: **Strassen**, **Markierungen**, **Brücken**, **Bahnlinie** und **Rhein** sind in rund der Hälfte der Zeit gebaut.
+  - en: On **slow devices** the world loads faster: the **roads**, **markings**, **bridges**, **railway** and **Rhine** are built in about half the time.
+- `2026-12-20 19:25` Auf **schwachen Geräten** lädt die Welt schneller: das **Gelände** unter Brücken und Unterführungen ist rund dreimal so schnell vorbereitet, die Welt bleibt dabei genau gleich.
+  - en: On **slow devices** the world loads faster: the **terrain** under bridges and underpasses is prepared about three times as fast, and the world stays exactly the same.
+- `2026-12-20 19:23` Auf **schwachen Geräten** lädt die Welt schneller: **Boden**, **Felder** und Wiesen sind in etwa der halben Zeit gebaut, und die Welt sieht genau gleich aus.
+  - en: On **slow devices** the world loads faster: the **ground**, **fields** and meadows are built in about half the time, and the world looks exactly the same.
 - `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).
   - en: In the **debug panel** the „load“ line on weak devices also shows how many seconds after the menu the **far houses** were done („far +23.5“).
+
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 
 ### Added
 
+- `2026-12-20 23:37` Auf der **Karte** und der **Minimap** sind jetzt die **Piste** und das Gelände vom **Flugplatz Schupfart** eingezeichnet, als Landehilfe.
+  - en: The **map** and the **minimap** now show the **runway** and the grounds of the **Schupfart airfield**, as a landing aid.
+- `2026-12-20 23:21` Das **Intro** hat eine neue Szene: Der **Rhy Boxer** rast mit **Höchsttempo** über eine lange gerade Strecke der A3, die **Nitro-Flammen** brennen die ganze Szene.
+  - en: The **Intro** has a new scene: the **Rhy Boxer** races at **top speed** along a long straight stretch of the A3, its **nitro flames** lit the whole scene.
 - `2026-12-20 22:01` Die **Intro**-Tour hat eine neue Szene: Die Kamera schwebt in acht Sekunden eine **halbe Runde** um die **Plattform Sisslerfeld** und zeigt Treppe und Aussichtsdeck von zwei Seiten.
   - en: The **intro** tour has a new scene: in eight seconds the camera floats a **half orbit** around the **Plattform Sisslerfeld**, showing the stair and the viewing deck from two sides.
-
 - `2026-12-20 15:21` Das Flugzeug lässt sich jetzt mit <kbd>W</kbd> oder <kbd>↑</kbd> bis etwa **70°** in den **Sturzflug** drücken, dabei wird es **schneller**.
   - en: The plane can now be pushed into a **dive** of about **70°** nose-down with <kbd>W</kbd> or <kbd>↑</kbd>, and it picks up **speed**.
 

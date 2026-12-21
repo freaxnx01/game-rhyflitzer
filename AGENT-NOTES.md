@@ -104,13 +104,27 @@ before `ERA`/`FUTURE`/`HIDE` exist — snapshotting a value instead would keep 1
 | `handRiver`, `handBridges` | `RIVER`, `BRIDGES` | the water and the decks where there is no layout |
 | `scale` | `S` | the hand-traced plan's m/px, for the made-up hills |
 
-## CI runners (#1566)
+## No SwiftShader (2026-12-20)
+
+Browser tests run only on a GPU browser. Without one, `tests/conftest.py` blocks every local `chromium.launch()` with
+`SoftwareGlBlocked`: a local Chromium would render WebGL in SwiftShader, about 10x slower and not what players see.
+`PW_ALLOW_SOFTWARE_GL=1` is the only opt-out; `tests.yml` sets it just for the hosted path (fork PRs, `hosted=true`).
+CI's GPU shards also check the renderer at start (`scripts/gpu_browser_check.py`) and fail on software rendering.
+
+**Pipeline agents (ai-implement, self-fix) run on GitHub-hosted runners without a GPU browser.** There:
+
+- Write the browser tests the plan asks for, but do **not** run Playwright tests (`tests/test_*.py` that open a page). They
+  fail with `SoftwareGlBlocked` by design. Do not set `PW_ALLOW_SOFTWARE_GL` to get around it.
+- Run the node tests (`node --test tests/*.test.mjs`) and the pure-Python tests that open no browser.
+- Push and open the draft PR: the PR's `Tests` workflow runs the browser tests on the GPU runners. That run is the RED/GREEN
+  evidence for browser tests; say so in the PR body. A red shard there is fixed in the PR (self-fix).
+
 
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
 
 - **GPU pool**, label `self-hosted, gpu-browser`. Same-repo `pull_request` jobs, `workflow_dispatch` and the nightly (`schedule`) ask for no OS, so they use Linux and Windows and get the faster Windows shards (PRs since 2026-12-19; before that PRs asked for `Linux` too). Fork PRs never reach the GPU pool. Linux members (`X64, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
 - **Windows members** (labels `self-hosted, X64, Windows, gpu-windows, gpu-browser`): gpu-desktop-1..3, three instances on one desktop (AMD Radeon RX 7700 XT, ANGLE D3D11), each with its own Chromium over CDP (ports 9223..9225, `tools/windows-runner/`). They are faster than gpu-cirrus but share one GPU. They are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN, so **no pull_request job runs there** (the nightly and manual runs do, since 2026-12-10). They were pulled out of the pool on 2026-12-09 (PR#1618) while their bash step failed; #1598 fixed that and a smoke run on 2026-12-10 passed on all three. A run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.
-- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. When the variable is set and nothing answers, the run fails (`NoGpuBrowser`); it never falls back to a local SwiftShader launch. CI does not set it, so CI is unchanged. Keep the endpoints out of the repo.
+- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. When nothing answers, or the variable is unset, browser tests fail (`NoGpuBrowser` / `SoftwareGlBlocked`); they never fall back to a local SwiftShader launch (see "No SwiftShader"). Keep the endpoints out of the repo.
 - A test red only on one runner or OS is a runner/GPU finding for #1566, not a game bug. Compare with a Linux run before fixing game code.
 - The Pipeline's App token cannot push `.github/workflows/` changes; such edits go through a PR from a person.
 - Time zone: Git Bash `date` on the Windows runners reports WEST, not Europe/Zurich. The browser tests set `timezone_id` themselves or use UTC, so none depends on it; the `plan` job runs on hosted Linux. The browsers differ too: the Windows Chromium reports `Europe/Zurich`, the Linux one `UTC` (measured 2026-12-10).

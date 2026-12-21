@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fnv1a, bakeKey, BAKE_VERSION, encodeTerrainBake, decodeTerrainBake } from '../terrainbake.js';
+import { fnv1a, bakeKey, BAKE_VERSION, encodeTerrainBake, decodeTerrainBake, fineBakeKey, FINE_BAKE_VERSION, encodeFineBake, decodeFineBake } from '../terrainbake.js';
 
 test('fnv1a: the known 32-bit FNV-1a hash of "a"', () => {
   assert.equal(fnv1a(new TextEncoder().encode('a')), 'e40c292c');
@@ -56,4 +56,28 @@ test('encodeTerrainBake: a non-finite value throws', () => {
   const p = Float32Array.from({ length: cutLen }, () => 1); p[3] = NaN;
   const cut = new Map([['0,0', { p, base: null, flips: null }]]);
   assert.throws(() => encodeTerrainBake({ key: 'k', profile: 'full', fitN: 2, CUT_N, grid: GRID, cut, fit: new Map() }));
+});
+
+// #2200: the fine bake (TFB1)
+const fineCell = (v) => Float32Array.from({ length: 9 }, (_, k) => v + k * 0.1234567);
+test('fineBakeKey_TerrainKey_ChainsFineVersion', () => {
+  assert.equal(fineBakeKey('aa-bb-n2-v1'), `aa-bb-n2-v1-f${FINE_BAKE_VERSION}`);
+});
+test('encodeFineBake/decodeFineBake_TwoCalls_RoundTripExactPerCall', () => {
+  const a = fineCell(10), b = fineCell(-3.3), c = fineCell(400.5);
+  const fb = decodeFineBake(encodeFineBake({ key: 'k', profile: 'light', CUT_N: 2, calls: [[{ key: '1,2', p: a }, { key: '3,4', p: b }], [{ key: '1,2', p: c }]] }));
+  assert.equal(fb.header.key, 'k');
+  assert.deepEqual(Array.from(fb.get(0, '1,2')), Array.from(a));   // exact: float32 in, float32 out
+  assert.deepEqual(Array.from(fb.get(0, '3,4')), Array.from(b));
+  assert.deepEqual(Array.from(fb.get(1, '1,2')), Array.from(c));   // the same cell drawn again in a later call
+  assert.equal(fb.get(1, '3,4'), undefined);
+  assert.equal(fb.get(2, '1,2'), undefined);
+  assert.notEqual(fb.get(0, '1,2'), fb.get(0, '1,2'));   // a fresh copy each time
+});
+test('decodeFineBake_TruncatedBody_Throws', () => {
+  const u8 = encodeFineBake({ key: 'k', profile: 'light', CUT_N: 2, calls: [[{ key: '0,0', p: fineCell(1) }]] });
+  assert.throws(() => decodeFineBake(u8.subarray(0, u8.byteLength - 1)), /length mismatch/);
+});
+test('encodeFineBake_WrongCellLength_Throws', () => {
+  assert.throws(() => encodeFineBake({ key: 'k', profile: 'light', CUT_N: 2, calls: [[{ key: '0,0', p: new Float32Array(4) }]] }), /length mismatch/);
 });

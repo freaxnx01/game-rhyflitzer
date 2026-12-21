@@ -41,7 +41,7 @@ def open_page(p, server, query):
 
 def load_terrain_patches(p, server, query):
     br, page = open_page(p, server, query)
-    out = page.evaluate("() => window.__mm.terrainPatches()")
+    out = page.evaluate("() => ({ ...window.__mm.terrainPatches(), fine: window.__mm.fineBake })")
     errors = list(page.errors)
     br.close()
     return out, errors
@@ -59,6 +59,12 @@ def test_baked_terrain_matches_live(server, gfx):
 
     assert baked["source"] == "baked", baked
     assert live["source"] == "live", live
+    # #2200: light draws its fine cells from the fine bake, every one of them; full and ?nobake=1 draw them live
+    if gfx == "light":
+        assert baked["fine"] and baked["fine"]["baked"] > 0 and baked["fine"]["live"] == 0, baked["fine"]
+    else:
+        assert baked["fine"] is None, baked["fine"]
+    assert live["fine"] is None, live["fine"]
     assert baked["cut"] == live["cut"] and baked["fit"] == live["fit"], (baked, live)
     assert baked["keysHash"] == live["keysHash"], (baked["keysHash"], live["keysHash"])
     for kind in ("cut", "fit"):

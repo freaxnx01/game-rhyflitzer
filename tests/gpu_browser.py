@@ -5,7 +5,11 @@ Fallbacks: PW_CDP_FALLBACKS is an optional comma-separated list of further CDP e
 PW_CDP_ENDPOINT is tried first, with the restart/wait logic below; if it is down, each fallback is tried once, and the first that
 answers is used (and stays first for the rest of the session). When PW_CDP_FALLBACKS is set and no listed browser answers, the run
 fails with NoGpuBrowser: it never falls back to a local SwiftShader launch. CI does not set it, so CI behaves as before.
-Local sessions get the variable from direnv; the endpoints themselves never go into the repo."""
+Local sessions get the variable from direnv; the endpoints themselves never go into the repo.
+
+No SwiftShader: without a GPU browser (unset or unreachable) a local Chromium would render WebGL in software -- slow and
+unrealistic. conftest.py then blocks every local chromium.launch() with SoftwareGlBlocked, unless PW_ALLOW_SOFTWARE_GL=1
+(only CI's hosted path for fork PRs sets it)."""
 import socket
 import subprocess
 import time
@@ -19,6 +23,7 @@ RESTART_ENV = "PW_CDP_RESTART"   # #746: a shell command that restarts the brows
 CONNECT_TIMEOUT_MS = 30000       # #746: Playwright's 180 s let one hung browser run every later test of a shard into its 30 min
 FALLBACKS_ENV = "PW_CDP_FALLBACKS"   # comma-separated further endpoints, tried once each after PW_CDP_ENDPOINT
 COMEBACK_S = 60                  # how long to wait for a browser that is restarting
+ALLOW_SOFTWARE_ENV = "PW_ALLOW_SOFTWARE_GL"   # "1": a local SwiftShader Chromium is allowed (CI's hosted fork path only)
 
 
 def endpoint_from(env):
@@ -34,6 +39,29 @@ def restart_from(env):
 def fallbacks_from(env):
     parts = (env.get(FALLBACKS_ENV) or "").split(",")
     return [part.strip() for part in parts if part.strip()]
+
+
+def software_allowed(env):
+    return (env.get(ALLOW_SOFTWARE_ENV) or "").strip() == "1"
+
+
+def local_launch_reason(env, warning):
+    """Why the tests would fall back to a local (software) Chromium: the unreachable-endpoint warning, or no endpoint."""
+    return warning or f"{ENV} is not set"
+
+
+class SoftwareGlBlocked(RuntimeError):
+    """A local Chromium would render WebGL in SwiftShader, and PW_ALLOW_SOFTWARE_GL is not set."""
+
+
+def blocked_launch(original, reason):
+    """A BrowserType.launch replacement for runs without a GPU browser: chromium refuses to start (it would be SwiftShader)."""
+    def launch(self, *args, **kwargs):
+        if self.name != "chromium":
+            return original(self, *args, **kwargs)
+        raise SoftwareGlBlocked(f"no GPU browser ({reason}), and a local Chromium would render in SwiftShader. Set {ENV} "
+                                f"to a GPU browser, or {ALLOW_SOFTWARE_ENV}=1 to accept software rendering on purpose.")
+    return launch
 
 
 class NoGpuBrowser(RuntimeError):
