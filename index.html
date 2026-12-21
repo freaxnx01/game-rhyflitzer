@@ -476,7 +476,7 @@ body.hud-off #planeplate{visibility:hidden}
    only in the jet's cockpit view (body.jethud, game.js stepPlanePlate); Ctrl+H hides it with the rest above.
    In that view the HUD is the one readout: the speedometer, the speed plate with its altitude line, the
    altitude plate and the doubled flight cells go; the wind cell, damage, map and clock stay. */
-#jethud{position:fixed;inset:0;pointer-events:none}
+#jethud{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}   /* the size in CSS: a canvas sized only by its width attribute (innerWidth·dpr) would spill past the right edge on a scaled screen */
 body.jethud :is(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg){display:none}
 @media (max-width:600px){#fl-nav{left:calc(16px + env(safe-area-inset-left,0px));transform:none;top:calc(118px + env(safe-area-inset-top,0px))}}   /* under the mission plate -- centred it would touch the small map at the top right */
 @media (max-height:500px){

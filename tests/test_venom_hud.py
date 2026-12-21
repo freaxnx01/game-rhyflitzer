@@ -50,9 +50,9 @@ def apart(a, b):
     return a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"] or a["y"] + a["h"] <= b["y"] or b["y"] + b["h"] <= a["y"]
 
 
-def page_in(b, server, errors, viewport, has_touch=False):
+def page_in(b, server, errors, viewport, has_touch=False, scale=1):
     """A second page on the same GPU browser, in its own viewport -- a phone's view of the same world."""
-    ctx = b.new_context(viewport=viewport, has_touch=has_touch, locale="en-US")
+    ctx = b.new_context(viewport=viewport, has_touch=has_touch, locale="en-US", device_scale_factor=scale)
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
@@ -146,6 +146,35 @@ def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
         assert top < ndc["topRail"], (name, "below the canopy bow", top, ndc)
         assert bottom > ndc["panelTop"], (name, "above the glareshield", bottom, ndc)
     assert hud_off, "Ctrl+H hides the canvas too"
+    assert not errors, errors
+
+
+@needs_world
+def test_the_green_hud_fits_a_scaled_screen_and_hides_while_looking_back(server):
+    """At 125 % display scaling the canvas covers exactly the window (the altitude tape inside the right edge);
+    B held or a drag look-around turns the projected HUD off, letting go brings it back."""
+    errors = []
+    with sync_playwright() as p:
+        b, first, errors = open_page(p, server)
+        page = page_in(b, server, errors, {"width": 1280, "height": 720}, scale=1.25)
+        board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        to_cockpit(page)
+        level_flight(page, -math.pi / 2)
+        page.evaluate(FRAMES)
+        rect = page.evaluate("() => { const r = document.getElementById('jethud').getBoundingClientRect(); return { w: r.width, h: r.height, iw: innerWidth, ih: innerHeight }; }")
+        ahead = page.evaluate("() => window.__mm.jetHud()")
+        page.keyboard.down("KeyB")
+        page.evaluate(FRAMES)
+        back = page.evaluate("() => window.__mm.jetHud()")
+        green_back = page.evaluate(GREEN_PIXELS)
+        page.keyboard.up("KeyB")
+        page.evaluate(FRAMES)
+        again = page.evaluate("() => window.__mm.jetHud()")
+        b.close()
+    assert abs(rect["w"] - rect["iw"]) < 1 and abs(rect["h"] - rect["ih"]) < 1, rect
+    assert ahead["drawn"] is True, ahead
+    assert back["drawn"] is False and green_back == 0, (back, green_back)
+    assert again["drawn"] is True, again
     assert not errors, errors
 
 
