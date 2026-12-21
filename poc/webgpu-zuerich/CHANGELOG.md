@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
+  - en: The **pedestrian crossings** are now a strong yellow in **sunlight** instead of a pale butter yellow, and in the shade they stay yellow instead of turning greenish.
 - `2026-12-21 15:27` Die **Fussgängerstreifen** sind jetzt **gelb** wie in der Schweiz, und sie liegen auf der gezeichneten Fahrbahn: am Brückenkopf der **Rudolf-Brun-Brücke** auf dem Deck statt unsichtbar darunter, an Kreuzungen ganz statt zerstückelt.
   - en: The **pedestrian crossings** are now **yellow**, as in Switzerland, and they lie on the drawn carriageway: at the **Rudolf-Brun-Brücke** bridgehead on the deck instead of hidden under it, at junctions whole instead of cut up.
 - `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrossingIndex } from '../poc/webgpu-zuerich/js/zuerich-crossing-marks.js';
 import { crossingTileSteps } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
-import { MARKING_COLOURS } from '../poc/webgpu-zuerich/js/zuerich-marking-colours.js';
+import { CROSSING_PAINT, MARKING_COLOURS, crossingPaintResponse, greenPerRedLimit } from '../poc/webgpu-zuerich/js/zuerich-marking-colours.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
@@ -187,4 +187,64 @@ test('markingColours_crossingIsTrafficYellow_linesStayWhite', () => {
   assert.ok(yellow.s >= 0.85, `crossing saturation ${yellow.s.toFixed(2)}: a strong yellow, not washed out`);
   const white = hsl(MARKING_COLOURS.line);
   assert.ok(white.s <= 0.2 && white.l >= 0.85, `line colour s ${white.s.toFixed(2)} l ${white.l.toFixed(2)}: white`);
+});
+
+// #1902: what the yellow paint sends to the tone mapper. Scene-linear radiance as measured on the page: about (1.9, 1.0, 0)
+// in the midday sun, about (0.29, 0.24, 0) in the shade under the blue sky.
+const SUNLIT = [1.9, 1.0, 0.02];
+const SHADED = [0.29, 0.24, 0.01];
+const greenPerRed = ([r, g]) => g / r;
+
+test('crossingPaintResponse_sunlitPaint_staysUnderTheCeilingTheToneMapperBleaches', () => {
+  const [red] = crossingPaintResponse(SUNLIT);
+  assert.ok(red <= CROSSING_PAINT.ceiling, `red ${red.toFixed(3)} is over the ceiling ${CROSSING_PAINT.ceiling}`);
+  assert.ok(red > CROSSING_PAINT.knee, `red ${red.toFixed(3)}: sunlit paint is still brighter than the knee`);
+});
+
+test('crossingPaintResponse_shadedPaint_keepsItsBrightness', () => {
+  assert.equal(crossingPaintResponse(SHADED)[0], SHADED[0]);
+});
+
+test('crossingPaintResponse_blueSkyLightInTheShade_doesNotTurnThePaintGreen', () => {
+  const limit = greenPerRedLimit(SHADED[0]);
+  assert.ok(greenPerRed(SHADED) > limit, 'the fixture must be greener than the band allows');
+  assert.ok(Math.abs(greenPerRed(crossingPaintResponse(SHADED)) - limit) < 1e-9);
+});
+
+test('crossingPaintResponse_sunlitPaintLitTooGreen_isHeldAtTheSunLimit', () => {
+  const lit = crossingPaintResponse([1.9, 1.5, 0]);
+  assert.ok(Math.abs(greenPerRed(lit) - CROSSING_PAINT.maxGreenPerRed) < 1e-9, `green per red ${greenPerRed(lit)}`);
+});
+
+test('greenPerRedLimit_fromBlackToTheKnee_narrowsFromTheShadeLimitToTheSunLimit', () => {
+  const { knee, maxGreenPerRed, shadeGreenPerRed } = CROSSING_PAINT;
+  assert.equal(greenPerRedLimit(0), shadeGreenPerRed);
+  assert.equal(greenPerRedLimit(knee), maxGreenPerRed);
+  assert.equal(greenPerRedLimit(knee * 4), maxGreenPerRed);
+  assert.ok(greenPerRedLimit(knee / 2) < shadeGreenPerRed && greenPerRedLimit(knee / 2) > maxGreenPerRed);
+});
+
+test('crossingPaintResponse_warmLowSun_doesNotTurnThePaintOrange', () => {
+  const lit = crossingPaintResponse([1.0, 0.3, 0]);
+  assert.ok(Math.abs(greenPerRed(lit) - CROSSING_PAINT.minGreenPerRed) < 1e-9, `green per red ${greenPerRed(lit)}`);
+});
+
+test('crossingPaintResponse_brighterLight_staysBrighter', () => {
+  const reds = [0.1, 0.4, 0.5, 0.6, 1, 2, 4].map((red) => crossingPaintResponse([red, red * 0.5, 0])[0]);
+  reds.slice(1).forEach((red, i) => assert.ok(red > reds[i], `red ${red} after ${reds[i]}: shading must survive the ceiling`));
+});
+
+test('crossingPaintResponse_atTheKnee_hasNoStep', () => {
+  const below = crossingPaintResponse([CROSSING_PAINT.knee - 1e-6, 0.25, 0])[0];
+  const above = crossingPaintResponse([CROSSING_PAINT.knee + 1e-6, 0.25, 0])[0];
+  assert.ok(above - below < 1e-5, `a step of ${above - below} at the knee`);
+});
+
+test('crossingPaintResponse_blue_scalesWithRed', () => {
+  const [red, , blue] = crossingPaintResponse(SUNLIT);
+  assert.ok(Math.abs(blue / red - SUNLIT[2] / SUNLIT[0]) < 1e-9);
+});
+
+test('crossingPaintResponse_noLight_isBlack', () => {
+  assert.deepEqual(crossingPaintResponse([0, 0, 0]), [0, 0, 0]);
 });
