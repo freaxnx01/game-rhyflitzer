@@ -4,7 +4,7 @@ import { padBounds, padFloorAt } from './stairhall.js';
 
 export function terrainPatches(inputs) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS, YIELD_CELLS,
-    FIT_ROADS, FIT_GRID, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
+    FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH,
     underLiftedDeck, fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads } = inputs;
   let PADS = null;   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab -- set by buildCutNetwork, read by fillCutCells
@@ -89,6 +89,7 @@ export function terrainPatches(inputs) {
     if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), G)) YIELD_CELLS.add(i + ',' + j);
   }
   function buildFit() {
+    if (FIT_N < FIT_FULL_N) { buildCoarseFit(); return; }
     const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5;
     yieldCells();
     for (const f of FIT_ROADS) for (const [i, j] of gradeCells(f, G)) {   // gradeCells reads only pts and outer
@@ -101,6 +102,49 @@ export function terrainPatches(inputs) {
         const x = G.x0 + (i + k / FIT_N) * G.dx, z = G.z0 + (j + b / FIT_N) * G.dz, m = meshH(x, z);
         const w = free ? 1 : profileWeight(x, z), d = (w ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0) + (w < 1 ? (1 - w) * fitCutRoads(x, z, m) : 0);   // #1265: at the patch edge (w 0) what the patch took
         const y = Math.min(m + d, underLiftedDeck(x, z)); p[b * W + k] = y; if (Math.abs(y - m) > FIT.eps) moved = true;   // #1272: never through a lifted deck
+      }
+      if (moved) FIT_CELLS.set(key, p);
+    }
+    Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
+  }
+  // light road gap fix: light's coarse lattice (FIT_N 2, 8 m) takes full's fit at its nodes, so its ground meets the roads as
+  // full's does. An 8 m triangle can still rise over a carriageway where full's 4 m one bends down to it (a cut's bank node 8 m
+  // out): every node of an 8 m square is lowered by the most its triangles stand over a road profile inside that square (1 m
+  // test points), and a node takes the most of its four squares. Every value is a function of the node's position alone, so a
+  // node two cells share gets the same height in both (no crack)
+  function buildCoarseFit() {
+    const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), sx = G.dx / FIT_N, sz = G.dz / FIT_N;
+    yieldCells();
+    const EXCESS_N = 8, fitted = new Map(), excess = new Map(), lowered = new Map();   // test points 1 m apart
+    const nodeXZ = (I, J) => [G.x0 + I * sx, G.z0 + J * sz];
+    // full's fit at a node, as buildFit computes it for a vertex (w: profileWeight is 1 wherever buildFit's `free` holds)
+    const fitAtNode = (I, J) => { const key = I + ',' + J; let y = fitted.get(key); if (y !== undefined) return y;
+      const [x, z] = nodeXZ(I, J), m = meshH(x, z), cands = gridQuery(FIT_GRID, x, z, 0.5), w = cands.size ? profileWeight(x, z) : 1;
+      const d = (w && cands.size ? w * roadFitAt(cands, x, z, m, FIT_MARGIN) : 0) + (w < 1 ? (1 - w) * fitCutRoads(x, z, m) : 0);
+      y = Math.min(m + d, underLiftedDeck(x, z)); fitted.set(key, y); return y; };
+    // a segment's foot from (x, z): distance and station
+    const foot = ({ f, i }, x, z) => { const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0; return { d: Math.hypot(x - ax - u * dx, z - az - u * dz), t: f.cum[i] + u * Math.sqrt(L2) }; };
+    // the lowest road profile over (x, z) among segs, or null off every carriageway
+    const profileOver = (segs, x, z) => { let y = null;
+      for (const c of segs) { const { d, t } = foot(c, x, z); if (d >= c.f.hw) continue; const h = c.f.at ? c.f.at(t, x, z, d) : c.f.h(t); if (y === null || h < y) y = h; }
+      return y; };
+    // how far the 8 m square (I, J)..(I + 1, J + 1) stands over a road profile inside it, drawn as patchH splits it
+    const squareExcess = (I, J) => { const key = I + ',' + J; let e = excess.get(key); if (e !== undefined) return e; e = 0;
+      const [x0, z0] = nodeXZ(I, J), cx = x0 + sx / 2, cz = z0 + sz / 2, half = Math.hypot(sx, sz) / 2;
+      const segs = [...gridQuery(FIT_GRID, cx, cz, half + 0.5)].filter((c) => foot(c, cx, cz).d < c.f.hw + half);   // a carriageway reaching into the square
+      if (segs.length) { const q = [fitAtNode(I, J), fitAtNode(I + 1, J), fitAtNode(I, J + 1), fitAtNode(I + 1, J + 1)];
+        for (let b = 0; b <= EXCESS_N; b++) for (let k = 0; k <= EXCESS_N; k++) { const u = k / EXCESS_N, v = b / EXCESS_N, y = profileOver(segs, x0 + u * sx, z0 + v * sz); if (y === null) continue;
+          e = Math.max(e, patchH(q, 1, u, v) - y); } }
+      excess.set(key, e); return e; };
+    const nodeH = (I, J) => { const key = I + ',' + J; let y = lowered.get(key); if (y !== undefined) return y;
+      y = fitAtNode(I, J) - Math.max(squareExcess(I - 1, J - 1), squareExcess(I, J - 1), squareExcess(I - 1, J), squareExcess(I, J)); lowered.set(key, y); return y; };
+    for (const f of FIT_ROADS) for (const [i, j] of gradeCells(f, G)) {
+      const key = i + ',' + j; if (seen.has(key) || YIELD_CELLS.has(key)) continue; seen.add(key);
+      if (!gridQuery(FIT_GRID, G.x0 + (i + 0.5) * G.dx, G.z0 + (j + 0.5) * G.dz, Math.hypot(G.dx, G.dz) / 2 + 0.5).size) continue;
+      const p = new Float32Array(W * W); let moved = false;
+      for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) {
+        const y = nodeH(i * FIT_N + k, j * FIT_N + b), [x, z] = nodeXZ(i * FIT_N + k, j * FIT_N + b); p[b * W + k] = y; if (Math.abs(y - meshH(x, z)) > FIT.eps) moved = true;
       }
       if (moved) FIT_CELLS.set(key, p);
     }

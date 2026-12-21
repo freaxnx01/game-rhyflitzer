@@ -12,6 +12,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Changed
 
+- `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.
+  - en: On **slow devices** the world loads faster: the **ground** with its riverbed, forest floor and **streams** is precomputed and built in much less time, and the world looks exactly the same.
+- `2026-12-21 12:01` Auf **schwachen Geräten** und langsamen Leitungen geht das Laden schneller: die **Kartendaten** (Welt, Gelände, vorberechnete Teile) kommen **gleichzeitig** statt nacheinander, und die **3D-Grafikbibliothek** wird sofort angefordert.
+  - en: On **slow devices** and slow connections loading is quicker: the **map data** (world, terrain, precomputed parts) arrives **all at once** instead of one file after the other, and the **3D graphics library** is requested right away.
+- `2026-12-21 11:57` Auf **schwachen Geräten** sind die **fernen Häuser** früher fertig, und ihr Abschluss **ruckelt** kaum noch: Sie werden stückweise zusammengesetzt statt in einem langen Bild am Schluss.
+  - en: On **slow devices** the **far houses** are done sooner and finishing them barely **stutters** any more: they are put together piece by piece instead of in one long frame at the end.
 - `2026-12-21 00:09` Das **Holzhaus** an der Winkelackerstrasse 10 in Sisseln sieht aus wie in echt: **Holzfassade** mit grauen Storen, weit auskragendes Flachdach, zurückversetztes Attikageschoss, graue Betonseite und **Solarpanel-Geländer**.
   - en: The **wood house** at Winkelackerstrasse 10 in Sisseln now looks like the real one: a **wood façade** with grey blinds, a wide-cantilevered flat roof, a set-back top floor, a grey concrete side and a **solar-panel railing**.
 - `2026-12-20 23:38` **Looping** mit beiden Fliegern: Er beginnt erst, wenn Du <kbd>S</kbd>/<kbd>↓</kbd> etwa **1,5 Sekunden** am Anschlag hältst, vorher steigst Du nur. Und er läuft nur, solange Du ziehst: **Loslassen** oder <kbd>A</kbd>/<kbd>D</kbd> bzw. <kbd>←</kbd>/<kbd>→</kbd> beendet ihn, auf dem Rücken dreht sich der Flieger mit einer halben Rolle wieder aufrecht.
@@ -80,6 +86,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
   - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
+- `2026-12-21 13:16` Auf **schwachen Geräten** (Grafik «leicht») liegt die **Fahrbahn** wieder auf dem Boden: Am **Smile-Kreisel**, in der Kurve der **Hauptstrasse** in Sisseln und überall sonst schwebten die Strassen bis zu einem halben Meter über der Wiese, jetzt trifft der Boden die Strassenränder wie bei Grafik «voll».
+  - en: On **slow devices** (graphics "light") the **roads** lie on the ground again: at the **Smile roundabout**, on the bend of the **Hauptstrasse** in Sisseln and everywhere else they floated up to half a metre over the grass; the ground now meets the road edges as it does on "full" graphics.
 - `2026-12-20 22:46` Die **Wind-Tafel** am Flugplatz Schupfart ist kürzer und passt wieder ganz drauf: nur noch **Wind** und **Startrichtung** („Start nach Westen“), keine Pistennummer mehr.
   - en: The **wind board** at Schupfart airfield is shorter and fits again: just the **wind** and the **take-off direction** („Take off to the west“), no runway number any more.
 - `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.

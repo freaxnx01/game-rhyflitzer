@@ -35,9 +35,10 @@ import { loadMyHouse, applyMyHouse, garageColumn } from './myhouse.js';   // #13
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
-import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData
+import { resample, makeRoadBuild, stripData, ribbonFrame, ribbonFinish } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData; #2200: the baked streams' frame + finish
 import { bakeKey, decodeTerrainBake, fnv1a, fineBakeKey, decodeFineBake } from './terrainbake.js';   // #2215: the baked terrain patches; #2200: the fine cells
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
+import { decodeGroundBake, groundBakeKey, groundCellFinder, BED as GROUND_BED, WOOD as GROUND_WOOD } from './groundbake.js';   // #2200: the baked ground flags/bed heights and stream heights
 import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
 import { ringArrays, ringIndexArray } from './ringdisc.js';   // #2200: a disc's ring straight into typed arrays
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
@@ -114,6 +115,7 @@ import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCh
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
@@ -143,7 +145,7 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
-import { buildPatches, groundPlaneArrays } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
+import { buildPatches, groundPlaneArrays, keptCellsIndex, groundSampler } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
 import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
@@ -280,6 +282,7 @@ const GFX = (() => {
   if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
   return { ...pick, ...profileSettings(pick.profile), armed: true, tabToken };
 })();
+startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -759,18 +762,20 @@ function stopAttractStills() {
   setTimeout(finish, 1500);   // the fallback: a blocked main thread can swallow the transitionend of a fade it made invisible
 }
 startAttractStills();
-const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => fetch(u), idbGet, regions: REGIONS });
+const HFILE = await loadHochrheinWorldFile({ search: location.search, href: location.href, fetch: (u) => earlyFetch(u), idbGet, regions: REGIONS });
 REGION = HFILE.region; REGION_FALLBACK = HFILE.regionFallback; GEN = HFILE.gen; WORLD_GONE = HFILE.worldGone;
 const WORLD = HFILE.world;
 await loadStage('terrain');
 const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null))(new URLSearchParams(location.search).get('stage2'));   // #2338: ?stage2=houses builds the whole houses stage into the stage-2 meshes -- the B1 check that two meshes per role draw the same world; #2200 B3: ?stage2=radius / off force the two-stage build on / off
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
-const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
-const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
-const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? fetch('./data/bake_hochrhein_light_fine.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
-const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
+const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : earlyFetch(bakeUrl(GFX.profile, 'terrain')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
+const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? earlyFetch(bakeUrl(GFX.profile, 'fields')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const GROUND_FETCH = (BAKE_FETCH && GFX.profile === 'light' && new URLSearchParams(location.search).get('groundbake') !== '0') ? earlyFetch(bakeUrl(GFX.profile, 'ground')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the ground stage's flags/bed heights/stream heights (light only; ?groundbake=0 samples live)
+const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? earlyFetch(bakeUrl(GFX.profile, 'fine')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
+const ROAD_FETCH = BAKE_FETCH ? earlyFetch(bakeUrl(GFX.profile, 'roads')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
 let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in the markings stage, read (and dropped) in the river stage
-const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => fetch(u), idbGet, parseMmh: parseMMH }) };
+const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => earlyFetch(u), idbGet, parseMmh: parseMMH }) };
+dropEarly();   // #2200: what was fetched early and nobody took (an uploaded terrain) is let go
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
    final and before any query runs, and never reassigned. The game state the world has to read -- ERA, FUTURE, the
@@ -2669,14 +2674,15 @@ function mergeRole(list) {
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
 }
-function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
+function roleMesh(role, list) { return roleMeshOf(role, mergeRole(list)); }
+function roleMeshOf(role, geo) { const m = new THREE.Mesh(geo); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
 // #530: modern buildings collect into the time layer; #1754: one in a planned crossing's lane into the present layer
 function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); const r = build(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; return r; }
 // #2200 B3: the two-stage build (light). An OSM house further than STAGE2_R from the start is deferred: stage 1 keeps its
 // RNG draws (skipped by count) and pushes its solid, so trees, props and every later draw see the single pass's world;
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
-const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null };
+const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null, queue: null, lastSlice: 0 };
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
@@ -2700,34 +2706,59 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
   const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
-  // the ground's height and colour at (x, z), written into o ({ h, r, g, b }) -- #2200: groundCol's lerps spelled out
-  // (Color.lerp: c += (target - c) * alpha, the same arithmetic), so no Color or { h, c } object per vertex
-  const groundInto = (x, z, o) => {
-    const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null;
-    if (wl !== null) { o.h = Math.min(h, wl - bedDepth(rd)); o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
-    const t = sm(h / 90), [A, B, k] = t < 0.5 ? [lo, mid, t * 2] : [mid, hi, (t - 0.5) * 2];
+  // #2200: the ground bake (groundbake.js) -- each plane/patch vertex's bed/wood flags and bed height, and the streams' edge
+  // heights -- loaded only against the terrain bake above (as the field bake); any other case, or a cell or stream it lacks,
+  // samples live (groundSampler), with the same result bit for bit
+  let GROUND_BAKED = null, GROUND_BAKE_REASON = null;
+  const GROUND_LIVE = { plane: 0, cells: 0, streams: 0 };
+  // #2200 test hook (?groundhash=1 only): FNV-1a of the plane's, the patches' and the streams' arrays, so a check can compare
+  // the baked build against ?groundbake=0 bit for bit
+  const GROUND_HASH = new URLSearchParams(location.search).get('groundhash') === '1' ? {} : null;
+  const bytesHash = (a) => fnv1a(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+  if (!BAKED_KEY) GROUND_BAKE_REASON = 'terrain built live';
+  else if (!GROUND_FETCH) GROUND_BAKE_REASON = GFX.profile !== 'light' ? 'baked for the light profile only' : 'disabled by ?groundbake=0';
+  else {
+    const buf = await GROUND_FETCH; if (!buf) GROUND_BAKE_REASON = 'fetch failed';
+    else { try { const decoded = decodeGroundBake(new Uint8Array(buf)); if (decoded.header.key === groundBakeKey(BAKED_KEY)) GROUND_BAKED = decoded; else GROUND_BAKE_REASON = 'terrain key mismatch'; }
+      catch (e) { GROUND_BAKE_REASON = `decode failed (${e.message})`; } }
+  }
+  if (GROUND_BAKED) console.info(`ground: baked (cells ${GROUND_BAKED.cells.count}, streams ${GROUND_BAKED.streams.size})`);
+  else console.warn(`ground: sampled live: ${GROUND_BAKE_REASON}`);
+  const sampleGround = groundSampler({ terrainH, riverDist, openWaterAt, bedDepth, abutmentAt, forestInside: (x, z) => FOREST.inside(x, z) });
+  // the ground's colour from its height and flags, written into o -- #2200: groundCol's lerps spelled out (Color.lerp:
+  // c += (target - c) * alpha, the same arithmetic), so no Color, { h, c } or [A, B, k] array per vertex
+  const colourInto = (h, flags, o) => {
+    if (flags & GROUND_BED) { o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
+    const t = sm(h / 90), lower = t < 0.5, A = lower ? lo : mid, B = lower ? mid : hi, k = lower ? t * 2 : (t - 0.5) * 2;
     let r = A.r + (B.r - A.r) * k, g = A.g + (B.g - A.g) * k, b = A.b + (B.b - A.b) * k;
-    if (FOREST.inside(x, z)) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
-    o.h = h; o.r = r; o.g = g; o.b = b;
+    if (flags & GROUND_WOOD) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
+    o.r = r; o.g = g; o.b = b;
   };
+  // the ground's height and colour at (x, z), written into o ({ h, r, g, b })
+  const gs = { h: 0, flags: 0 };
+  const groundInto = (x, z, o) => { sampleGround(x, z, gs); o.h = gs.h; colourInto(gs.h, gs.flags, o); };
+  // #2200: the same from the bake, one vertex after the other: the flags from cur.F at cur.fo, a bed vertex's height from
+  // cur.Y at cur.bo (every other vertex's height is still terrainH's) -- one cursor, reset per cell, so no closure per cell
+  const cur = { F: null, fo: 0, Y: null, bo: 0 };
+  const bakedInto = (x, z, o) => { const f = cur.F[cur.fo++], h = f & GROUND_BED ? cur.Y[cur.bo++] : terrainH(x, z); o.h = h; colourInto(h, f, o); };
+  const planeBaked = !!GROUND_BAKED && GROUND_BAKED.header.nx === TGRID.nx && GROUND_BAKED.header.nz === TGRID.nz;
+  if (GROUND_BAKED && !planeBaked) GROUND_LIVE.plane = 1;
   { // #2200: straight on the arrays (no getX/setY per vertex; groundPlaneArrays already scaled the uv), and three's computeVertexNormals on them (normals.js)
     const pa = plane.position, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
-    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
+    let into = groundInto; if (planeBaked) { cur.F = GROUND_BAKED.plane.flags; cur.fo = 0; cur.Y = GROUND_BAKED.plane.bedY; cur.bo = 0; into = bakedInto; }
+    for (let i = 0; i < n; i++) { into(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
     ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
     vertexNormals(pa, plane.index, plane.normal);
+    if (GROUND_HASH) GROUND_HASH.plane = [pa, cArr, plane.normal].map(bytesHash).join('');
   }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;
-    // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
+    // #2200: the dropped cells as a mask over the grid, and the plane's triangles dropped by their cell's number (keptCellsIndex),
+    // not by a centroid per triangle (1.77 M of them on light: 0.3 s on the GPU browser)
     const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
-    for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
-    for (let k = 0; k < idx.length; k += 3) {
-      const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
-      const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
-      const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) { keep[kept++] = idx[k]; keep[kept++] = idx[k + 1]; keep[kept++] = idx[k + 2]; }
-    }
-    const kidx = keep.subarray(0, kept), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
+    const dropKey = (key) => { const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; };
+    for (const key of CUT_CELLS.keys()) dropKey(key);
+    for (const key of FIT_CELLS.keys()) dropKey(key);
+    const kidx = keptCellsIndex(plane.index, nx, nz, drop), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
     ground.setIndex(new (wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(kidx, 1));
   }
   noteRole(parts, 'grass'); parts.grass = [ground];
@@ -2743,18 +2774,27 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
   // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
   const patchCellList = [];
+  // #2200: cell k's baked sampler (the cursor set to its flags and bed heights), or null (a cell the bake lacks: groundInto)
+  const bakedCellSampler = () => {
+    if (!GROUND_BAKED) return null;
+    const find = groundCellFinder(GROUND_BAKED), { flagAt, bedAt } = GROUND_BAKED.cells;
+    cur.F = GROUND_BAKED.flags; cur.Y = GROUND_BAKED.bedY;
+    return (cell, k) => { const b = find(cell.i, cell.j, cell.n, k); if (b < 0) { GROUND_LIVE.cells++; return null; } cur.fo = flagAt[b]; cur.bo = bedAt[b]; return bakedInto; };
+  };
+  // #2200: a cell's flips looked up once by its own key (#1265: only a cut cell can be flipped), not by a key string built per cell
+  const flipsOf = (key) => (CUT_FLIPS.size && CUT_FLIPS.get(key)) || null;
   for (const key of CUT_CELLS.keys()) {
-    const [i, j] = key.split(',').map(Number), cave = caveCells.has(key);
+    const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1), cave = caveCells.has(key);
     const g = cave ? cellGeo(cellTris(i, j, terrainH, () => true, () => true), groundCol) : null;
     if (g) { HIDE.floorTris += g.attributes.position.count / 3; parts.grass.push(g); continue; }
-    patchCellList.push({ i, j, n: CUT_N });
+    patchCellList.push({ i, j, n: CUT_N, flips: flipsOf(key) });
   }
-  for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
+  for (const key of FIT_CELLS.keys()) { const c = key.indexOf(','); patchCellList.push({ i: +key.slice(0, c), j: +key.slice(c + 1), n: FIT_N, flips: flipsOf(key) }); }   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
   if (patchCellList.length) {
     const { position, normal, uv, color, index } = buildPatches(patchCellList, {
-      grid: TGRID, groundInto, cellRes,
-      flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
+      grid: TGRID, groundInto, cellRes, flipsFor: (i, j, cell) => cell.flips, samplerFor: bakedCellSampler(),
     });
+    if (GROUND_HASH) GROUND_HASH.patches = [position, normal, uv, color, index].map(bytesHash).join('');
     const g = new THREE.BufferGeometry();   // #2200: the arrays themselves, not copies
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
@@ -2777,7 +2817,20 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     }
   }
   // streams: water draped on the ground like a road (a flat level cannot follow a stream that falls 25 m), 2 cm under road height
-  if (L) for (const st of L.streams) { const g = ribbonGeo(st.pts, st.w / 2, 0.02, 6, true); colorize(g, col('#ffffff')); push('water', g); g.userData.surf.name = st.name; registerSurface(g.userData.surf, STREAM_GRID); }
+  // #2200: a baked stream takes its edge heights (ribbonHeights' result) from the ground bake; one it lacks, or whose frame no
+  // longer has that many points, drapes live
+  const streamGeo = (st, idx) => {
+    const rec = GROUND_BAKED && GROUND_BAKED.streams.get(idx);
+    if (rec) { const frame = ribbonFrame(st.pts, st.w / 2, true, null); if (frame.left.length === rec.hl.length) return geoOf(ribbonFinish(frame, rec.hl, rec.hr, st.w / 2, 6)); }
+    if (GROUND_BAKED) GROUND_LIVE.streams++;
+    return ribbonGeo(st.pts, st.w / 2, 0.02, 6, true);
+  };
+  const streamHashes = [];
+  if (L) L.streams.forEach((st, idx) => { const g = streamGeo(st, idx); if (GROUND_HASH) streamHashes.push(bytesHash(Float64Array.from([...g.userData.surf.hl, ...g.userData.surf.hr])) + bytesHash(g.attributes.position.array)); colorize(g, col('#ffffff')); push('water', g); g.userData.surf.name = st.name; registerSurface(g.userData.surf, STREAM_GRID); });
+  if (GROUND_HASH) GROUND_HASH.streams = fnv1a(new TextEncoder().encode(streamHashes.join('')));
+  const GROUND_BAKE_SOURCE = GROUND_BAKED ? 'baked' : 'live';
+  GROUND_BAKED = null;   // #2275: the streams are the last read of the decoded bake
+  window.__mm.groundBake = () => ({ source: GROUND_BAKE_SOURCE, reason: GROUND_BAKE_REASON, live: GROUND_LIVE, hash: GROUND_HASH });
   // fields: the whole rotated rectangle must stay off roads and the river, and it is draped on the terrain
   const fieldClear = (x, z, w, d, rot) => { const c = Math.cos(rot), s = Math.sin(rot), nu = Math.ceil(w / 5), nv = Math.ceil(d / 5); for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++) { const u = -w / 2 + w * a / nu, v = -d / 2 + d * b / nv, px = x + u * c + v * s, pz = z - u * s + v * c; if (roadDist(px, pz) < 3 || riverDist(px, pz) < 20 || streamH(px, pz) > -Infinity || FOREST.inside(px, pz)) return false; } return true; };
   for (let i = 0; i < 40; i++) { const x = rr(-2400, 2400), z = rr(-1100, 1240), w = rr(120, 260), d = rr(90, 200), rot = rr(-0.3, 0.3); if (riverDist(x, z) < 200 || terrainH(x, z) > 2.5 || Math.abs(terrainH(x + w / 2, z + d / 2) - terrainH(x - w / 2, z - d / 2)) > 1.5 || !fieldClear(x, z, w, d, rot)) continue; const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 20), Math.ceil(d / 20)); g.rotateX(-Math.PI / 2); g.rotateY(rot); g.translate(x, 0, z); const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, terrainH(p.getX(k), p.getZ(k)) + 0.02); const u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * w / 20, u.getY(k) * d / 20); g.computeVertexNormals(); colorize(g, col(snowy(rnd() < 0.5 ? (SEASON === 'winter' ? '#a09060' : '#b9a86a') : (SEASON === 'winter' ? '#8d8a5c' : '#8fa04e')))); if (!(L && L.fields.length)) push('field', g); }   // #506: real parcels replace the scatter, but the rr() calls above must keep running (#439)
@@ -3563,22 +3616,60 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
-const BLOCK_AT = new Map();   // #2338: where each layer's role block starts among its parent's children (fixed at the first take)
-function takeStage2() {
-  for (const ms of MESH_SETS) {
-    const [layer, set, set2, parent] = ms, l2 = STAGE2_PARTS.get(layer);
-    if (!BLOCK_AT.has(ms)) { const first = Object.values(set)[0]; BLOCK_AT.set(ms, first ? parent.children.indexOf(first) : parent.children.length); }
+// #2200: a stage-2 role is merged in chunks -- every slice merges and compacts what it built (chunkStage2), the last one
+// only joins those few compact pieces (mergeStage2Role), so finishing no longer stalls a frame on thousands of small
+// parts. The same mesh as mergeRole over the whole list: the indexed choice is made on the same totals, a chunk is
+// turned indexed / non-indexed exactly as its parts would have been, and compacting is per vertex, before or after.
+const STAGE2_CHUNKS = new Map(PART_LAYERS.map((l) => [l, {}]));   // layer -> role -> { chunks, corners, stored, indexed }
+function chunkStage2() {
+  for (const layer of PART_LAYERS) {
+    const l2 = STAGE2_PARTS.get(layer), acc = STAGE2_CHUNKS.get(layer);
     for (const role in l2) {
-      const m = ROLE_SEAL.take(l2, role), at = BLOCK_AT.get(ms) + Object.keys(set).length + Object.keys(set2).length;
-      m.userData.stage2 = true; parent.add(m); parent.children.splice(parent.children.indexOf(m), 1); parent.children.splice(at, 0, m); set2[role] = m;   // into the role block, where a single pass has it, not after what joined the parent since
+      const list = l2[role]; if (!list.length) continue;
+      const c = (acc[role] ||= { chunks: [], corners: 0, stored: 0, indexed: false }), indexed = list.some((g) => g.index);
+      for (const g of list) { c.corners += g.index ? g.index.count : g.attributes.position.count; c.stored += g.attributes.position.count; }
+      const g = indexed ? mergeIndexed(list.map(withIndex)) : mergeGeometries(list, false);
+      compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
+      c.chunks.push(g); c.indexed ||= indexed; list.length = 0;   // emptied, not deleted: the role keeps its first-push place
     }
   }
 }
+function mergeStage2Role(c) {
+  const indexed = c.indexed && c.stored * GPU_VERTEX_BYTES + c.corners * 4 < c.corners * GPU_VERTEX_BYTES;
+  if (c.chunks.length === 1 && !!c.chunks[0].index === indexed) { c.chunks[0].userData.gpu = gpuStats(c.chunks[0], c.corners); return c.chunks[0]; }   // one chunk already in its final form
+  const parts = c.chunks.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), g = indexed ? mergeIndexed(parts) : mergeGeometries(parts, false);
+  g.userData.gpu = gpuStats(g, c.corners);
+  return g;
+}
+const BLOCK_AT = new Map();   // #2338: where each layer's role block starts among its parent's children (fixed at the first take)
+function takeStage2() { chunkStage2(); for (const [ms, role] of stage2Queue()) takeStage2Role(ms, role); }
+const stage2Queue = () => MESH_SETS.flatMap((ms) => Object.keys(STAGE2_PARTS.get(ms[0])).map((role) => [ms, role]));   // each layer's roles in first-push order: the order takeStage2 adds them in
+function takeStage2Role(ms, role) {
+  const [layer, set, set2, parent] = ms, l2 = STAGE2_PARTS.get(layer), acc = STAGE2_CHUNKS.get(layer);
+  if (!BLOCK_AT.has(ms)) { const first = Object.values(set)[0]; BLOCK_AT.set(ms, first ? parent.children.indexOf(first) : parent.children.length); }
+  const m = roleMeshOf(role, mergeStage2Role(acc[role])), at = BLOCK_AT.get(ms) + Object.keys(set).length + Object.keys(set2).length;
+  freeCpuCopy(m); delete l2[role]; delete acc[role];
+  m.userData.stage2 = true; parent.add(m); parent.children.splice(parent.children.indexOf(m), 1); parent.children.splice(at, 0, m); set2[role] = m;   // into the role block, where a single pass has it, not after what joined the parent since
+  return m;
+}
 takeStage2();
 // #2200 B3: stage 2 -- the deferred houses, a slice per frame (loop), each from the seed it had in stage 1; the seed the
-// game runs on is put back after every slice. The last slice merges the stage-2 meshes, styles them and unlocks the modes.
+// game runs on is put back after every slice. Once all are built, the next slices merge the stage-2 meshes -- at least one
+// role per frame, added and styled at once, so no single frame merges and uploads them all -- and a last one unlocks the modes.
+// #2200: the slice budget. While driving a quarter of the last frame (6..30 ms), so the frame rate holds; on the menu at
+// least as long as the rest of the last frame took (60..150 ms) -- a slow device then spends half its menu frames on the
+// far houses instead of a fixed 60 ms of a long frame, and the modes unlock sooner.
+function stage2Budget(menu, frameMs) { return menu ? Math.max(60, Math.min(150, frameMs - STAGE2.lastSlice)) : Math.max(6, Math.min(30, frameMs / 4)); }
 function stage2Slice(ms) {
-  const t0 = performance.now(), keep = seed;
+  const t0 = performance.now();
+  if (STAGE2.next < STAGE2.houses.length) buildStage2Houses(t0, ms);
+  else if (!STAGE2.queue) STAGE2.queue = stage2Queue();
+  else if (STAGE2.queue.length) { do { const [set, role] = STAGE2.queue.shift(); styleRoleMesh(takeStage2Role(set, role), STYLES[styleKey]); } while (STAGE2.queue.length && performance.now() - t0 < ms / 2); }
+  else finishStage2();
+  STAGE2.lastSlice = performance.now() - t0; STAGE2.ms += STAGE2.lastSlice;
+}
+function buildStage2Houses(t0, ms) {
+  const keep = seed;
   STAGE2_COLLECT = true;
   while (STAGE2.next < STAGE2.houses.length && performance.now() - t0 < ms) {
     const h = STAGE2.houses[STAGE2.next++], n0 = RND_N; seed = h.seed; STAGE2_SOLIDS = h.solids; ROLE_TICK.at = h.tick; ROLE_TICK.sub = 0;
@@ -3586,15 +3677,11 @@ function stage2Slice(ms) {
     if (RND_N - n0 !== osmDraws(h.b) || STAGE2_SOLIDS.length) STAGE2.mismatch++;
     STAGE2_SOLIDS = null; ROLE_TICK.at = null;
   }
-  STAGE2_COLLECT = false; seed = keep; STAGE2.ms += performance.now() - t0;
-  if (STAGE2.next === STAGE2.houses.length) finishStage2();
+  STAGE2_COLLECT = false; seed = keep; chunkStage2();
 }
 function finishStage2() {
-  const before = new Set(MESH_SETS.flatMap(([, , set2]) => Object.values(set2)));
-  takeStage2();
-  for (const [, , set2] of MESH_SETS) for (const role in set2) if (!before.has(set2[role])) styleRoleMesh(set2[role], STYLES[styleKey]);
-  STAGE2.pending = false; STAGE2.houses = []; STAGE2.doneMs = Math.round(performance.now());   // the debug panel's load line shows it after the menu
-  paintMapShade(); MAPBASE.ver++; renderModeButtons();
+  STAGE2.pending = false; STAGE2.houses = []; STAGE2.queue = null; STAGE2.doneMs = Math.round(performance.now());   // the debug panel's load line shows it after the menu
+  renderModeButtons();   // #2200: no map repaint -- the heights the map shades come from the solids stage 1 already pushed, so the shade came out pixel for pixel the same, and the base rebuild it forced cost the longest frame
   console.info(`Building the world: stage 2 built the far houses in ${Math.round(STAGE2.ms)} ms of slices, done after ${STAGE2.doneMs} ms.`);
 }
 const stage1Twin = (m) => { for (const [, set, set2] of MESH_SETS) if (set2[m.userData.role] === m) return set[m.userData.role] || null; return null; };
@@ -11625,7 +11712,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4))); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
