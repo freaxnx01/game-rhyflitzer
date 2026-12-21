@@ -209,7 +209,10 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
     }
   }
   const CUTS = [], ARMS = [], WALLS = [], SLOPES = [];
-  const FIT_MARGIN = fitMargin(FIT_N), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
+  // light road gap fix: the fit is full's (fitN 4) on every profile -- its band, bank and sag. light's coarse lattice (fitN 2) takes
+  // that fit at its nodes (terrainpatch.js buildCoarseFit); its own wider band (11.8 m) and sag (one 11.3 m diagonal of fall) laid the
+  // ground 0.3-0.6 m under Sisseln's roads on a grade and pulled it down to any lower road within 11.8 m
+  const FIT_FULL_N = 4, FIT_MARGIN = fitMargin(Math.max(FIT_N, FIT_FULL_N)), FIT_GRID = makeGrid(32), FIT_ROADS = [], YIELD_CELLS = new Set();
   const FIT_STATS = { roads: 0, cells: 0, triangles: 0, ms: 0 };
   // #1265: the roads a road cut's capped ramp runs on into a tail (the cap applies only there) and their paired carriageways: their fit does not yield to
   // the 1 m patches, the patches take it in full instead (fitCutRoads), so the road stays on its profile from the cut on --
@@ -468,7 +471,7 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   return { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_N, FIT_CELLS, terrainH, meshH, baseH, unfittedH, OSM_BRIDGES, RAIL_DECKS, BRIDGE_GRID, ROAD_GRID,
     ROAD_CUTS, ROAD_GUARDS, ROAD_DECKS, STONE_AXIS, roadsFrom, sampleH, bankHeight, reachAt, approachPieces, addApproach, buildStoneChain, seatGenericEnds,
     shareTwinEnds, seatApproachEnds, fillTlmDecks, railEndCentres, EMBANK_DECKS, fillBridgeHeights, EMBANK_REACH, deckBox, embankFill, ARMS_BY_ROAD,
-    ARMS_INDEXED, armsOf, walledArm, inGradeBand, switchUnder, seatSwitchEnds, CUTS, ARMS, WALLS, SLOPES, FIT_MARGIN, FIT_GRID, FIT_ROADS, YIELD_CELLS,
+    ARMS_INDEXED, armsOf, walledArm, inGradeBand, switchUnder, seatSwitchEnds, CUTS, ARMS, WALLS, SLOPES, FIT_FULL_N, FIT_MARGIN, FIT_GRID, FIT_ROADS, YIELD_CELLS,
     FIT_STATS, CUT_FIT_ROADS, RAMPED, onRamp, fitCutRoads, besideLowerRoads, rampWeight, inWalledArm, LIFTED_DECKS, LIFTED_BOXES, liftedBox,
     underLiftedDeck, DECK_TWIN_LEVEL, DECK_TWINS, DECK_BESIDE, levelTwins, DUAL_PAIRS, DUAL_ENDS, DUAL_DRAWN, TAPER_ENDS, drawnHw, GRADE_CUTS, gradedH,
     FINE_BANKS, FINE_KEYS, addFineCentres, fineAt, patchGround, railEmbankH, uncutH, PATCH_BLEED, yieldBaseH, DECK_LIFT, liftBankProfiles,
@@ -481,11 +484,11 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
 // uncutH/profileWeight -- see A1), but the cell filling, the fit loop and sealFitEdges are replaced by the bake
 export function runTerrainPatches(P, baked = null) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS,
-    YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
+    YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
     fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads } = P;
   const PATCHES = terrainPatches({ L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS,
-    YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
+    YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
     fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads });
   if (L && !NO_PROFILE) PATCHES.fitRoads();
