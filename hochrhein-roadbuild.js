@@ -1,5 +1,5 @@
 // #2239: the road stage maths, moved verbatim from game.js so Node can build and bake it
-import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns } from './world.js';
+import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface } from './world.js';
 
 function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
 
@@ -7,9 +7,19 @@ export { resample };
 
 // #2240: the mitred strip's quad expansion -- ribbonData's own last loop, pulled out so the pipeline bake (baked
 // markings/discs) and the live build expand the same vertex data into geometry. No closure: pure arrays in, pos/nrm/uv out.
+// #2200: written into Float64Arrays sized up front (the same numbers the old pushes made, float64 as before -- the
+// pipeline reads them back exactly), not six corner arrays spread per quad
 export function stripData(left, right, hl, hr, dist, tileLen) {
-  const L = left.length, pos = [], uv = [], nrm = [];
-  for (let i = 0; i < L - 1; i++) { const A = [left[i][0], hl[i], left[i][1]], B = [right[i][0], hr[i], right[i][1]], C = [right[i + 1][0], hr[i + 1], right[i + 1][1]], D = [left[i + 1][0], hl[i + 1], left[i + 1][1]]; for (const v of [A, B, C, A, C, D]) { pos.push(...v); nrm.push(0, 1, 0); } const v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen; uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1); }
+  const quads = Math.max(0, left.length - 1), pos = new Float64Array(quads * 18), uv = new Float64Array(quads * 12), nrm = new Float64Array(quads * 18);
+  for (let i = 0; i < quads; i++) {
+    const o = i * 18, l0 = left[i], r0 = right[i], r1 = right[i + 1], l1 = left[i + 1];
+    const ax = l0[0], ay = hl[i], az = l0[1], bx = r0[0], by = hr[i], bz = r0[1], cx = r1[0], cy = hr[i + 1], cz = r1[1], dx = l1[0], dy = hl[i + 1], dz = l1[1];
+    pos[o] = ax; pos[o + 1] = ay; pos[o + 2] = az; pos[o + 3] = bx; pos[o + 4] = by; pos[o + 5] = bz; pos[o + 6] = cx; pos[o + 7] = cy; pos[o + 8] = cz;   // A, B, C
+    pos[o + 9] = ax; pos[o + 10] = ay; pos[o + 11] = az; pos[o + 12] = cx; pos[o + 13] = cy; pos[o + 14] = cz; pos[o + 15] = dx; pos[o + 16] = dy; pos[o + 17] = dz;   // A, C, D
+    for (let k = 1; k < 18; k += 3) nrm[o + k] = 1;
+    const u = i * 12, v0 = dist[i] / tileLen, v1 = dist[i + 1] / tileLen;
+    uv[u + 1] = v0; uv[u + 2] = 1; uv[u + 3] = v0; uv[u + 4] = 1; uv[u + 5] = v1; uv[u + 7] = v0; uv[u + 8] = 1; uv[u + 9] = v1; uv[u + 11] = v1;
+  }
   return { pos, nrm, uv };
 }
 
@@ -22,7 +32,15 @@ export function stripData(left, right, hl, hr, dist, tileLen) {
 export function ribbonFrame(src, hw, resampled, clip = null) {
   const clean = dropRepeats(src), pts = resampled ? resample(clean, 4) : clean;
   const L = pts.length, left = [], right = [], dist = [0], ns = [], scs = []; for (let i = 1; i < L; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  for (let i = 0; i < L; i++) { const p = pts[i]; const d0 = i > 0 ? [p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]] : null, d1 = i < L - 1 ? [pts[i + 1][0] - p[0], pts[i + 1][1] - p[1]] : null; const nz = (d) => { const l = Math.hypot(d[0], d[1]); return [-d[1] / l, d[0] / l]; }; let n; let sc = hw; if (d0 && d1) { const a = nz(d0), b = nz(d1); n = [a[0] + b[0], a[1] + b[1]]; const l = Math.hypot(n[0], n[1]) || 1; n = [n[0] / l, n[1] / l]; sc = hw / Math.max(0.35, n[0] * a[0] + n[1] * a[1]); } else n = nz(d0 || d1); ns.push(n); scs.push(sc); left.push([p[0] - n[0] * sc, p[1] - n[1] * sc]); right.push([p[0] + n[0] * sc, p[1] + n[1] * sc]); }
+  // #2200: the mitre normal in scalars (the same operations in the same order as the old [x, z] pairs, without them)
+  for (let i = 0; i < L; i++) {
+    const p = pts[i], has0 = i > 0, has1 = i < L - 1;
+    const d0x = has0 ? p[0] - pts[i - 1][0] : 0, d0z = has0 ? p[1] - pts[i - 1][1] : 0, d1x = has1 ? pts[i + 1][0] - p[0] : 0, d1z = has1 ? pts[i + 1][1] - p[1] : 0;
+    let nx, nzz, sc = hw;
+    if (has0 && has1) { const la = Math.hypot(d0x, d0z), ax = -d0z / la, az = d0x / la, lb = Math.hypot(d1x, d1z), bx = -d1z / lb, bz = d1x / lb, sx = ax + bx, sz = az + bz, l = Math.hypot(sx, sz) || 1; nx = sx / l; nzz = sz / l; sc = hw / Math.max(0.35, nx * ax + nzz * az); }
+    else { const dx = has0 ? d0x : d1x, dz = has0 ? d0z : d1z, l = Math.hypot(dx, dz); nx = -dz / l; nzz = dx / l; }
+    ns.push([nx, nzz]); scs.push(sc); left.push([p[0] - nx * sc, p[1] - nzz * sc]); right.push([p[0] + nx * sc, p[1] + nzz * sc]);
+  }
   // #1231: a strip clipped at a paired carriageway is drawn only to its share of the gap (its edges move in along the
   // vertex normal); the heights and the lift below are taken on the drawn strip, so two paired strips meet at one height
   // at the seam. The surface (userData.surf) is the drawn strip extended linearly to the full width; lim is its drawn reach.
@@ -52,7 +70,7 @@ export function ribbonFinish(frame, hl, hr, hw, tileLen) {
   return { pos, nrm, uv, surf: { pts, hw, hl: shl, hr: shr, ...(lim ? { lim: { l: lim.l, r: lim.r } } : {}) }, drawn: lim ? { l: left, r: right, hl, hr } : null };
 }
 
-export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
+export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist }) {
   const terrainH = HW.terrain.terrainH;
   const SURF_GRID = HW.surfaces.surfGrid, registerSurface = HW.surfaces.registerSurface, roadSurfH = HW.surfaces.roadSurfH, roadTopH = HW.surfaces.roadTopH;
   const onBridge = HW.bridges.onBridge;
@@ -107,6 +125,24 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   // #530: a junction disc that touches no old road goes with the new roads
   const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
   const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
+  // #2200: the drawn lines whose edge heights the road bake carries (roadbake.js rails/bounds) -- each is
+  // ribbonData(pts, hw, y, tileLen, lift, h) split so the heights can come baked. rail: a railway line (bridges stage),
+  // 0.03 m over the higher of the terrain and the road surface, lifted (#290); boundary: a Gemeinde boundary (#48, river
+  // stage), 0.25 m over the ground, the road or the water, not lifted
+  const boundaryY = (x, z) => Math.max(terrainH(x, z), roadSurfH(x, z), waterSurface(HW.water.riverDist(x, z), L && REAL ? HW.water.index.levelAt(x, z) : 0) ?? -Infinity) + 0.25;
+  const LINES = {
+    rail: { hw: 2.5, y: 0.03, tileLen: 4, lift: true, h: (p) => Math.max(terrainH(p[0], p[1]), roadSurfH(p[0], p[1])) },
+    boundary: { hw: 0.75, y: 0, tileLen: 4, lift: false, h: (p) => boundaryY(p[0], p[1]) },
+  };
+  const lineFrame = (kind, pts) => ribbonFrame(pts, LINES[kind].hw, true, null);
+  function lineHeightsOf(kind, frame) { const spec = LINES[kind]; return ribbonHeights(frame, (p) => spec.h(p) + spec.y, spec.lift); }
+  /** { hl, hr } of a kind's line over pts, computed live -- what the pipeline bakes */
+  function lineHeights(kind, pts) { return lineHeightsOf(kind, lineFrame(kind, pts)); }
+  // baked: a { n, hl, hr } record (roadbake.js) or null; one whose n is not this frame's sample count (OSM drift) builds live
+  function lineData(kind, pts, baked = null) {
+    const spec = LINES[kind], frame = lineFrame(kind, pts), rec = baked && baked.n === frame.left.length ? baked : null, { hl, hr } = rec ?? lineHeightsOf(kind, frame);
+    return { data: ribbonFinish(frame, hl, hr, spec.hw, spec.tileLen), live: !rec };
+  }
 
   // #2302 + #2314: emit(r, d) draws the ribbon (game.js) before the surface is registered, as ribbon() did
   // #2240 (A2, Task 1): heightsFor(r, roadIndex, frame) -> { hl, hr } | null -- the baked edge heights for this
@@ -139,5 +175,5 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, segDist }) {
   function endDiscs(ROADS) { const out = []; if (L) for (const r of ROADS) if (!r.bridge) { const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) out.push({ x: p[0], z: p[1], r: drawnHw(r, t) + 0.3, modern: !!r.modern }); } return out; }
   function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
 
-  return { ribbonData, markData, discY, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
+  return { ribbonData, markData, discY, boundaryY, lineHeights, lineData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
 }

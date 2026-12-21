@@ -1,7 +1,7 @@
 // postauto.js (#500): Postautos drive their line by the weekday timetable. Pure: no DOM, no three.js, node --test only.
 // World metres, x east, z south; heading th = atan2(dz, dx) like route.js. A bus is kinematic: progress s along its route,
 // drawn on the lane line; it is never pushed (spec A0b, A1).
-import { makeGrid, gridAddSegment, gridQuery } from './world.js';
+import { makeGrid, gridAddSegment, gridQuery, gridItems } from './world.js';
 import { cumulative, pointAt, isRoutable, routeSignals, blinkerAt, trackRoute, targetSpeed, routeLaneOffset } from './route.js';
 import { BUS } from './bus.js';
 
@@ -41,13 +41,22 @@ function segDist(a, b, x, z) {
 }
 
 // the routable world road nearest each segment's midpoint (identity matters: routeSignals compares road objects)
+// #2200: the grid of the routable segments is built once per road list (and length and reach), not once per bus route
+const ROAD_GRIDS = new WeakMap();
+function routableGrid(roads, reach) {
+  const hit = ROAD_GRIDS.get(roads);
+  if (hit && hit.n === roads.length && hit.reach === reach) return hit.grid;
+  const grid = makeGrid(32);
+  roads.forEach((r, ri) => { if (isRoutable(r)) for (let i = 0; i < r.pts.length - 1; i++) gridAddSegment(grid, ...r.pts[i], ...r.pts[i + 1], reach, [ri, i]); });
+  ROAD_GRIDS.set(roads, { n: roads.length, reach, grid });
+  return grid;
+}
 function segmentRoads(pts, roads, cfg) {
-  const grid = makeGrid(32), out = [];
-  roads.forEach((r, ri) => { if (isRoutable(r)) for (let i = 0; i < r.pts.length - 1; i++) gridAddSegment(grid, ...r.pts[i], ...r.pts[i + 1], cfg.reach, [ri, i]); });
+  const grid = routableGrid(roads, cfg.reach), out = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const mx = (pts[i][0] + pts[i + 1][0]) / 2, mz = (pts[i][1] + pts[i + 1][1]) / 2;
     let best = null;
-    for (const [ri, k] of gridQuery(grid, mx, mz, 0)) {
+    for (const [ri, k] of gridItems(grid, mx, mz, 0)) {
       const { d } = segDist(roads[ri].pts[k], roads[ri].pts[k + 1], mx, mz);
       if (d <= cfg.reach && (!best || d < best.d)) best = { d, r: roads[ri] };
     }
