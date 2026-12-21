@@ -15,6 +15,7 @@ import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
+import { bikeLaneTileSteps } from './zuerich-bike-lane-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -83,11 +84,14 @@ export const STAGES = {
     context.ribbon = ribbon;
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
-  // where it runs over the bank), on the same ground where no ribbon lies
+  // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
+  // cycle-marked roads, laid the same way, after the crossings
   *markings(context) {
     const { tile, view, materials, lib, group } = context;
     const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (crossings) group.add(crossings);
+    const bikeLane = yield* bikeLaneTileSteps(tile.data.roads, view.crossings.crossings, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
+    if (bikeLane) group.add(bikeLane);
   },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;

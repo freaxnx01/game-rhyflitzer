@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-21 18:50` Auf den Fahrbahnseiten der **Velostreifen** läuft jetzt eine **gelbe gestrichelte Linie** am Fahrbahnrand mit — 15 cm breit, 3 m Strich auf 3 m Lücke, auf der gezeichneten Fahrbahn, keinen Strich auf Brücken, an Wegenden oder an Fussgängerquerungen.
+  - en: The **bike lane** sides of the carriageway now carry a **yellow dashed line** at the road edge — 15 cm wide, a 3 m dash every 6 m, on the drawn carriageway, none on bridges, at way ends or at pedestrian crossings.
 - `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
   - en: The city's pedestrian crossings now have **zebra stripes**: white bars across the carriageway, on the same ground as the street — in a cutting too — but not on bridges or in tunnels.
 - `2026-12-21 00:06` Oben rechts öffnet ein **Button** — oder die Taste <kbd>G</kbd> — **Google Street View** an der Position und in der Blickrichtung des Autos (beim Fliegen die der Kamera), in einem eigenen Tab, den jeder weitere Druck aktualisiert: um die gerenderte Szene mit der echten Strasse zu vergleichen.
