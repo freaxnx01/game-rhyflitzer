@@ -5502,7 +5502,7 @@ function stepTrainSmoke(dt) { for (const s of TRAIN_SMOKE.pool) { const u = s.us
 // wreck's dark smoke would read as a fire), shorter-lived and low-rising like rubber smoke off the road. acc carries
 // the puff fraction between frames, side alternates the two rear wheels.
 const TOUR_SMOKE = { smokeLife: 1.6, smokeRise: 0.6, smokeMax: 40, pool: [], acc: 0, side: 1 };
-{ const tex = SMOKE.pool[0].material.map; for (let i = 0; i < TOUR_SMOKE.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xdcdcdc, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0, dx: 0, dz: 0 }; scene.add(s); TOUR_SMOKE.pool.push(s); } }
+{ const tex = SMOKE.pool[0].material.map; for (let i = 0; i < TOUR_SMOKE.smokeMax; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xdcdcdc, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.userData = { age: -1, x: 0, y0: 0, z: 0, dx: 0, dz: 0 }; TOUR_SMOKE.pool.push(s); } }   // added to ATTRACT.group below: tour smoke, not world
 // one puff at a rear wheel of the tour car (model x -1.33, z +-0.746, the same offset arithmetic emitPuff uses for the
 // engine), drifting a little away from the body heading -- behind the sliding tail
 function emitTourPuff(node, bodyYaw, side) {
@@ -11130,6 +11130,7 @@ window.__mm.campath = {   // #875 builds on these
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
 const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0 };
 scene.add(ATTRACT.group);
+for (const s of TOUR_SMOKE.pool) ATTRACT.group.add(s);   // #2393: the tyre smoke belongs to the tour, so the world fingerprint leaves it out like the tour's vehicles
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
 const ATTRACT_CARS = { car: 'hatchback', sportscar: 'etype', duck: ERA_CAR, postauto: 'bus', boxer: 'boxer', tanker: 'tanker', harvester: 'harvester', coupe: 'coupe' };   // #2318: the tanker drives the tour with its own fixed livery; #2393: the drift scene drives the Rhy Coupé
 const ATTRACT_PAINTS = { car: DEFAULT_CHOICE.paint, sportscar: VEHICLES[ATTRACT_CARS.sportscar].defaultPaint, harvester: VEHICLES[ATTRACT_CARS.harvester].defaultPaint, coupe: VEHICLES[ATTRACT_CARS.coupe].defaultPaint };   // #2252: the tour Mazda, E-Type and harvester always wear their factory paint; #2393: the coupé its factory orange; scenes without an entry keep the clone's own look
