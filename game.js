@@ -7180,11 +7180,14 @@ const viewEye = (k) => k === 'cockpit' && chairOn() ? VEH.camera.chair.eye.map(c
 let SWAY_S = { roll: 0, pitch: 0 };   // #463: the chair's sway state, stepped only in the cockpit view with the chair on
 let camView = 0;
 const CAM = { prevView: -1, back: false, snapOnce: false, t: 0, aim: new THREE.Vector3(), aiming: false, pull: { pull: 1, hold: 0 }, th: null };   // #65: B held = look back (read each frame in stepCamera); #93: the drone's clock, lagging aim point and whether it is seeded; #777: pull = the chase cam's eased obstacle pull-in (camera.js pullStep), th = last frame's heading for the yaw rate (null until the first camera step seeds it, so the spawn heading reads as no spin)
+// #2133: the jet's cockpit view replaces the cells with the green HUD (index.html hides the doubled values). Also called
+// when C changes the view, so the HUD follows the view at once and not only on the next drawn frame.
+function syncJetHudClass() { document.body.classList.toggle('jethud', PLANE.on && PLANE.kind === 'venom' && !!PLANE_VIEWS[PLANE.view].eye); }
 // #1676: in the plane C steps its own view list, so the car keeps the view it was parked in; PLANE.cam = null re-seeds the
 // chase ease from where the camera really is, so the change glides instead of cutting
 function cycleCamera(dir = 1) {
   lookReset();   // #1700: switching the view snaps the look to the front at once (also cockpit -> bumper, both eye views)
-  if (PLANE.on) { PLANE.view = nextView(PLANE.view, dir, PLANE_VIEWS.length); PLANE.cam = null; toast(tr('camera', tr(PLANE_VIEWS[PLANE.view].nameKey))); return; }
+  if (PLANE.on) { PLANE.view = nextView(PLANE.view, dir, PLANE_VIEWS.length); PLANE.cam = null; syncJetHudClass(); toast(tr('camera', tr(PLANE_VIEWS[PLANE.view].nameKey))); return; }
   camView = nextView(camView, dir, CAM_VIEWS.length); window.__mm.camView = camView; toast(tr('camera', tr(CAM_VIEWS[camView].nameKey)));
 }
 // #10: one heli chase cam, behind and above, looking ahead and down; C does nothing while flying
@@ -9780,7 +9783,7 @@ function stepPlaneMode(dt) {
 // stall, hidden everywhere else. The Cub shows only what it always had (#2278); heading, VS and g are the jet's
 // (#1946). In the Venom's cockpit view body.jethud (below) hides the doubled cells and the green HUD draws them.
 function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
-  document.body.classList.toggle('jethud', PLANE.on && PLANE.kind === 'venom' && !!PLANE_VIEWS[PLANE.view].eye);   // #2133: the jet's cockpit view replaces the cells with the green HUD (index.html hides the doubled values); it runs every frame, so it never sticks on after leaving
+  syncJetHudClass();   // #2133: it runs every frame, so the class never sticks on after leaving
   const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return;
   const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
   flCell('fl-hdg', 'planeLblHdg', `${String(headingDeg(s.th)).padStart(3, '0')}°`, venom);
