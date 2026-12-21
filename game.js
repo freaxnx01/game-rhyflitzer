@@ -2602,14 +2602,15 @@ function mergeRole(list) {
   g.userData.gpu = gpuStats(g, corners);   // the arrays are dropped after upload (#323), so the byte count is kept here
   return g;
 }
-function roleMesh(role, list) { const m = new THREE.Mesh(mergeRole(list)); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
+function roleMesh(role, list) { return roleMeshOf(role, mergeRole(list)); }
+function roleMeshOf(role, geo) { const m = new THREE.Mesh(geo); m.userData.role = role; m.receiveShadow = true; m.castShadow = !['grass', 'field', 'meadow', 'water', 'current', 'road', 'roadOsm', 'roadPlain', 'motorway', 'rail', 'gravel', 'contactShade'].includes(role); if (role === 'contactShade') { m.raycast = () => {}; m.userData.noRay = true; } if (role === 'current') m.renderOrder = 2; return m; }   // #1366: the strip neither casts a shadow nor answers any ray (freeCpuCopy keeps the flag)
 // #530: modern buildings collect into the time layer; #1754: one in a planned crossing's lane into the present layer
 function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT && eraOut(b.rect[0], b.rect[1]); PRESENT_COLLECT = crossingClears(b); const r = build(b); ERA_COLLECT = ERA_OUT = PRESENT_COLLECT = false; return r; }
 // #2200 B3: the two-stage build (light). An OSM house further than STAGE2_R from the start is deferred: stage 1 keeps its
 // RNG draws (skipped by count) and pushes its solid, so trees, props and every later draw see the single pass's world;
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
-const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null };
+const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null, queue: null, lastSlice: 0 };
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
@@ -3492,22 +3493,60 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
-const BLOCK_AT = new Map();   // #2338: where each layer's role block starts among its parent's children (fixed at the first take)
-function takeStage2() {
-  for (const ms of MESH_SETS) {
-    const [layer, set, set2, parent] = ms, l2 = STAGE2_PARTS.get(layer);
-    if (!BLOCK_AT.has(ms)) { const first = Object.values(set)[0]; BLOCK_AT.set(ms, first ? parent.children.indexOf(first) : parent.children.length); }
+// #2200: a stage-2 role is merged in chunks -- every slice merges and compacts what it built (chunkStage2), the last one
+// only joins those few compact pieces (mergeStage2Role), so finishing no longer stalls a frame on thousands of small
+// parts. The same mesh as mergeRole over the whole list: the indexed choice is made on the same totals, a chunk is
+// turned indexed / non-indexed exactly as its parts would have been, and compacting is per vertex, before or after.
+const STAGE2_CHUNKS = new Map(PART_LAYERS.map((l) => [l, {}]));   // layer -> role -> { chunks, corners, stored, indexed }
+function chunkStage2() {
+  for (const layer of PART_LAYERS) {
+    const l2 = STAGE2_PARTS.get(layer), acc = STAGE2_CHUNKS.get(layer);
     for (const role in l2) {
-      const m = ROLE_SEAL.take(l2, role), at = BLOCK_AT.get(ms) + Object.keys(set).length + Object.keys(set2).length;
-      m.userData.stage2 = true; parent.add(m); parent.children.splice(parent.children.indexOf(m), 1); parent.children.splice(at, 0, m); set2[role] = m;   // into the role block, where a single pass has it, not after what joined the parent since
+      const list = l2[role]; if (!list.length) continue;
+      const c = (acc[role] ||= { chunks: [], corners: 0, stored: 0, indexed: false }), indexed = list.some((g) => g.index);
+      for (const g of list) { c.corners += g.index ? g.index.count : g.attributes.position.count; c.stored += g.attributes.position.count; }
+      const g = indexed ? mergeIndexed(list.map(withIndex)) : mergeGeometries(list, false);
+      compactAttribute(g, 'normal', Int8Array, 127, 0); compactAttribute(g, 'color', Uint8Array, 255, 255);
+      c.chunks.push(g); c.indexed ||= indexed; list.length = 0;   // emptied, not deleted: the role keeps its first-push place
     }
   }
 }
+function mergeStage2Role(c) {
+  const indexed = c.indexed && c.stored * GPU_VERTEX_BYTES + c.corners * 4 < c.corners * GPU_VERTEX_BYTES;
+  if (c.chunks.length === 1 && !!c.chunks[0].index === indexed) { c.chunks[0].userData.gpu = gpuStats(c.chunks[0], c.corners); return c.chunks[0]; }   // one chunk already in its final form
+  const parts = c.chunks.map((p) => indexed ? withIndex(p) : p.index ? p.toNonIndexed() : p), g = indexed ? mergeIndexed(parts) : mergeGeometries(parts, false);
+  g.userData.gpu = gpuStats(g, c.corners);
+  return g;
+}
+const BLOCK_AT = new Map();   // #2338: where each layer's role block starts among its parent's children (fixed at the first take)
+function takeStage2() { chunkStage2(); for (const [ms, role] of stage2Queue()) takeStage2Role(ms, role); }
+const stage2Queue = () => MESH_SETS.flatMap((ms) => Object.keys(STAGE2_PARTS.get(ms[0])).map((role) => [ms, role]));   // each layer's roles in first-push order: the order takeStage2 adds them in
+function takeStage2Role(ms, role) {
+  const [layer, set, set2, parent] = ms, l2 = STAGE2_PARTS.get(layer), acc = STAGE2_CHUNKS.get(layer);
+  if (!BLOCK_AT.has(ms)) { const first = Object.values(set)[0]; BLOCK_AT.set(ms, first ? parent.children.indexOf(first) : parent.children.length); }
+  const m = roleMeshOf(role, mergeStage2Role(acc[role])), at = BLOCK_AT.get(ms) + Object.keys(set).length + Object.keys(set2).length;
+  freeCpuCopy(m); delete l2[role]; delete acc[role];
+  m.userData.stage2 = true; parent.add(m); parent.children.splice(parent.children.indexOf(m), 1); parent.children.splice(at, 0, m); set2[role] = m;   // into the role block, where a single pass has it, not after what joined the parent since
+  return m;
+}
 takeStage2();
 // #2200 B3: stage 2 -- the deferred houses, a slice per frame (loop), each from the seed it had in stage 1; the seed the
-// game runs on is put back after every slice. The last slice merges the stage-2 meshes, styles them and unlocks the modes.
+// game runs on is put back after every slice. Once all are built, the next slices merge the stage-2 meshes -- at least one
+// role per frame, added and styled at once, so no single frame merges and uploads them all -- and a last one unlocks the modes.
+// #2200: the slice budget. While driving a quarter of the last frame (6..30 ms), so the frame rate holds; on the menu at
+// least as long as the rest of the last frame took (60..150 ms) -- a slow device then spends half its menu frames on the
+// far houses instead of a fixed 60 ms of a long frame, and the modes unlock sooner.
+function stage2Budget(menu, frameMs) { return menu ? Math.max(60, Math.min(150, frameMs - STAGE2.lastSlice)) : Math.max(6, Math.min(30, frameMs / 4)); }
 function stage2Slice(ms) {
-  const t0 = performance.now(), keep = seed;
+  const t0 = performance.now();
+  if (STAGE2.next < STAGE2.houses.length) buildStage2Houses(t0, ms);
+  else if (!STAGE2.queue) STAGE2.queue = stage2Queue();
+  else if (STAGE2.queue.length) { do { const [set, role] = STAGE2.queue.shift(); styleRoleMesh(takeStage2Role(set, role), STYLES[styleKey]); } while (STAGE2.queue.length && performance.now() - t0 < ms / 2); }
+  else finishStage2();
+  STAGE2.lastSlice = performance.now() - t0; STAGE2.ms += STAGE2.lastSlice;
+}
+function buildStage2Houses(t0, ms) {
+  const keep = seed;
   STAGE2_COLLECT = true;
   while (STAGE2.next < STAGE2.houses.length && performance.now() - t0 < ms) {
     const h = STAGE2.houses[STAGE2.next++], n0 = RND_N; seed = h.seed; STAGE2_SOLIDS = h.solids; ROLE_TICK.at = h.tick; ROLE_TICK.sub = 0;
@@ -3515,15 +3554,11 @@ function stage2Slice(ms) {
     if (RND_N - n0 !== osmDraws(h.b) || STAGE2_SOLIDS.length) STAGE2.mismatch++;
     STAGE2_SOLIDS = null; ROLE_TICK.at = null;
   }
-  STAGE2_COLLECT = false; seed = keep; STAGE2.ms += performance.now() - t0;
-  if (STAGE2.next === STAGE2.houses.length) finishStage2();
+  STAGE2_COLLECT = false; seed = keep; chunkStage2();
 }
 function finishStage2() {
-  const before = new Set(MESH_SETS.flatMap(([, , set2]) => Object.values(set2)));
-  takeStage2();
-  for (const [, , set2] of MESH_SETS) for (const role in set2) if (!before.has(set2[role])) styleRoleMesh(set2[role], STYLES[styleKey]);
-  STAGE2.pending = false; STAGE2.houses = []; STAGE2.doneMs = Math.round(performance.now());   // the debug panel's load line shows it after the menu
-  paintMapShade(); MAPBASE.ver++; renderModeButtons();
+  STAGE2.pending = false; STAGE2.houses = []; STAGE2.queue = null; STAGE2.doneMs = Math.round(performance.now());   // the debug panel's load line shows it after the menu
+  renderModeButtons();   // #2200: no map repaint -- the heights the map shades come from the solids stage 1 already pushed, so the shade came out pixel for pixel the same, and the base rebuild it forced cost the longest frame
   console.info(`Building the world: stage 2 built the far houses in ${Math.round(STAGE2.ms)} ms of slices, done after ${STAGE2.doneMs} ms.`);
 }
 const stage1Twin = (m) => { for (const [, set, set2] of MESH_SETS) if (set2[m.userData.role] === m) return set[m.userData.role] || null; return null; };
@@ -11548,7 +11583,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(!$('overlay').hidden ? 60 : Math.max(6, Math.min(30, (now - last) / 4))); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
