@@ -105,6 +105,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
   - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
 - `2026-12-21 13:16` Auf **schwachen Geräten** (Grafik «leicht») liegt die **Fahrbahn** wieder auf dem Boden: Am **Smile-Kreisel**, in der Kurve der **Hauptstrasse** in Sisseln und überall sonst schwebten die Strassen bis zu einem halben Meter über der Wiese, jetzt trifft der Boden die Strassenränder wie bei Grafik «voll».
   - en: On **slow devices** (graphics "light") the **roads** lie on the ground again: at the **Smile roundabout**, on the bend of the **Hauptstrasse** in Sisseln and everywhere else they floated up to half a metre over the grass; the ground now meets the road edges as it does on "full" graphics.
+- `2026-12-21 12:16` Auf dem **Tablet** lässt sich das **☰ Menü** jetzt **scrollen**, auch die untersten Einträge sind erreichbar, und lange Beschriftungen **brechen um**, statt am Rahmen anzustossen.
+  - en: On a **tablet** the **☰ menu** now **scrolls**, the bottom entries can be reached, and long labels **wrap** instead of touching the frame.
 - `2026-12-20 22:46` Die **Wind-Tafel** am Flugplatz Schupfart ist kürzer und passt wieder ganz drauf: nur noch **Wind** und **Startrichtung** („Start nach Westen“), keine Pistennummer mehr.
   - en: The **wind board** at Schupfart airfield is shorter and fits again: just the **wind** and the **take-off direction** („Take off to the west“), no runway number any more.
 - `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.
