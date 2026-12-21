@@ -17,6 +17,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-21 19:41` Eine **Rolle** lässt sich jetzt wie der **Looping** abbrechen: Mit <kbd>↑</kbd> oder <kbd>↓</kbd> während der Rolle geht die Nase sofort nach unten oder oben, und die Flügel richten sich auf. Erst nach dem Loslassen der Seitentaste rollt das Flugzeug wieder. Gilt für Super Cub und Venom.
+  - en: A **roll** can now be broken off like a **loop**: <kbd>↑</kbd> or <kbd>↓</kbd> mid-roll moves the nose down or up at once while the wings level. The plane only rolls again once the bank key has been let go. Applies to the Super Cub and the Venom.
 - `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.
   - en: On **slow devices** the world loads faster: the **ground** with its riverbed, forest floor and **streams** is precomputed and built in much less time, and the world looks exactly the same.
 - `2026-12-21 12:01` Auf **schwachen Geräten** und langsamen Leitungen geht das Laden schneller: die **Kartendaten** (Welt, Gelände, vorberechnete Teile) kommen **gleichzeitig** statt nacheinander, und die **3D-Grafikbibliothek** wird sofort angefordert.
