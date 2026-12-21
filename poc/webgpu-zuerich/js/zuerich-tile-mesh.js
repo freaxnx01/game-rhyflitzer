@@ -15,7 +15,7 @@ import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
-import { bikeLaneTileSteps } from './zuerich-bike-lane-mesh.js';
+import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -85,12 +85,16 @@ export const STAGES = {
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
   // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
-  // cycle-marked roads, laid the same way, after the crossings
+  // cycle-marked roads, laid the same way, after the crossings -- their dash filter asks only the crossings near the
+  // tile (inBox, as the crossings stage), the box grown by the clear distance a zebra replaces dashes from, so one just
+  // past the edge still does
   *markings(context) {
     const { tile, view, materials, lib, group } = context;
     const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (crossings) group.add(crossings);
-    const bikeLane = yield* bikeLaneTileSteps(tile.data.roads, view.crossings.crossings, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
+    const box = tile.box;
+    const nearBox = { x0: box.x0 - CROSSING_CLEAR, x1: box.x1 + CROSSING_CLEAR, z0: box.z0 - CROSSING_CLEAR, z1: box.z1 + CROSSING_CLEAR };
+    const bikeLane = yield* bikeLaneTileSteps(tile.data.roads, view.crossings.inBox(nearBox), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (bikeLane) group.add(bikeLane);
   },
   *rail(context) {

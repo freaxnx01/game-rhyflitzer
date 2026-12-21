@@ -2,6 +2,7 @@
 // lane's centre line, 1.5 m in from the road edge, on the marked side(s) of the road. The tiles already carry the side in
 // `mark` = cycle-left | cycle-right | cycle (OSM cycleway(:left|:right|:both)=lane, pipeline/world_roads.py). Pure: no three.js,
 // no DOM, so node --test can load it.
+import { ribbonNormals } from './zuerich-geom.js';
 
 /** The Velostreifen line, as the SSV and the Bern city standard give it. */
 export const BIKE_LANE = Object.freeze({
@@ -29,18 +30,13 @@ function withoutRepeats(pts) {
 
 /**
  * The lane's centre line of one side: every vertex moved `off` along its averaged normal -- the road ribbon's own rule
- * (zuerich-geom.js ribbonNormals), so the line stays parallel to the drawn road edge instead of pinching at the corner.
- * With z south, the normal (-dz, dx) points to the OSM right of the way, so `off` > 0 draws the right side (#2378 A6).
+ * (ribbonNormals, imported from zuerich-geom.js), so the line stays parallel to the drawn road edge instead of pinching
+ * at the corner. With z south, the normal (-dz, dx) points to the OSM right of the way, so `off` > 0 draws the right
+ * side (#2378 A6).
  */
 function offsetLine(pts, off) {
-  return pts.map((_, i) => {
-    const before = pts[Math.max(i - 1, 0)];
-    const after = pts[Math.min(i + 1, pts.length - 1)];
-    const dx = after[0] - before[0];
-    const dz = after[1] - before[1];
-    const length = Math.hypot(dx, dz) || 1;
-    return [pts[i][0] + (-dz / length) * off, pts[i][1] + (dx / length) * off];
-  });
+  const normals = ribbonNormals(pts);
+  return pts.map(([x, z], i) => [x + normals[i][0] * off, z + normals[i][1] * off]);
 }
 
 // One dash piece from arc length `from` to `to` inside segment i of the offset `line`: a quad across the line,

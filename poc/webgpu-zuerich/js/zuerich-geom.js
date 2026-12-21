@@ -80,8 +80,9 @@ function withoutRepeats(pts) {
   return out;
 }
 
-// The outward normal at point i: the average of the neighbouring segment normals, so joints do not pinch.
-function ribbonNormals(pts) {
+// The outward normal at point i: the average of the neighbouring segment normals, so joints do not pinch. #2378: the bike
+// lanes move their centre line along the same normals (zuerich-bike-lane-marks.js offsetLine).
+export function ribbonNormals(pts) {
   const normals = [];
   for (let i = 0; i < pts.length; i++) {
     const before = pts[Math.max(i - 1, 0)];

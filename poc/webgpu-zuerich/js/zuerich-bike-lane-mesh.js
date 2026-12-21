@@ -14,7 +14,8 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 const DASH_VERTICES = 4;
 
 // m: a zebra crossing replaces the line within this reach of its centre -- no dash is painted over the bars' approach.
-const CROSSING_CLEAR = 3;
+// The markings stage also grows the tile's box by it to pick the crossings a tile's dashes can reach (inBox).
+export const CROSSING_CLEAR = 3;
 
 // A quad's centre on the road: the midpoint of its diagonal.
 const centreOf = (quad) => [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
@@ -45,20 +46,33 @@ function addDash(out, corners, roadAt) {
  * The Velostreifen lines of one tile as a Group named `bike-lane`: one `bike-lane-lines` mesh on the shared yellow
  * crossing material, 0.04 m over the road surface as drawn (#1902's laying, shared): `roads` the tile's roads (the ones
  * with `mark` = cycle-left | cycle-right | cycle carry the line, none on a bridge or a road too narrow or too short),
- * `crossings` the baked zebra centres (`[[x, z, deg, width], ...]`, data/crossings.json CRX1) -- a dash whose middle
- * lies within 3 m of one is left out, the crossing replaces the line. `ribbon` the roads stage's plain surface
+ * `crossings` the zebra centres near the tile (`[[x, z, deg, width], ...]`, data/crossings.json CRX1 -- the markings
+ * stage passes the index's inBox of the tile's box grown by CROSSING_CLEAR) -- a dash whose middle lies within 3 m of
+ * one is left out, the crossing replaces the line. `ribbon` the roads stage's plain surface
  * ({ positions, indices }); without one each dash is one quad on `groundAt`, the ground the roads stage hands its
  * ribbon, plus the ribbon's lift. `cell` stamps the geometry for the tile fade. Null where no dash is left. A generator
- * that yields between bounded steps (once per road) and returns the group.
+ * that yields between bounded steps (a road's lane line, every dash's crossing check, every dash laid) and returns
+ * the group.
  */
 export function* bikeLaneTileSteps(roads, crossings = [], groundAt, materials, cell, lib = threeLib, ribbon = null) {
   startStep();
   const perRoad = [];
   for (const road of roads || []) {
-    const dashes = bikeLaneDashes(road).filter((quad) => {
+    const drawn = bikeLaneDashes(road);
+    if (drawn.length === 0) continue;
+    if (spend('point', (road.pts ?? []).length)) yield;   // the lane line: the road's points offset along their normals
+    const dashes = [];
+    for (const quad of drawn) {
       const [mx, mz] = centreOf(quad);
-      return (crossings || []).every(([x, z]) => Math.hypot(x - mx, z - mz) >= CROSSING_CLEAR);
-    });
+      let clear = true;
+      let tests = 0;
+      for (const [x, z] of crossings || []) {
+        tests += 1;
+        if (Math.hypot(x - mx, z - mz) < CROSSING_CLEAR) { clear = false; break; }
+      }
+      if (clear) dashes.push(quad);
+      if (spend('segment', tests)) yield;   // one distance test per crossing the dash asked
+    }
     if (dashes.length > 0) perRoad.push(dashes);
   }
   if (perRoad.length === 0) return null;
