@@ -12,8 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Fixed
 
-- `2026-12-21 12:16` Auf dem **Tablet** lässt sich das **☰ Touch-Menü** wieder **scrollen**: Die Einträge erben nicht mehr `touch-action:none` von den Rundenbuttons, die Liste fängt ihr eigenes `overscroll` ab, und lange **deutsche** Beschriftungen **umbrechen** im Rahmen statt ihn zu berühren. Die **Höhe** richtet sich nach `100dvh`, damit die letzte Reihe auch mit ausgeblendeter Adressleiste im Sichtbereich liegt.
-  - en: On a **tablet** the **☰ touch menu** **scrolls** again: the rows no longer inherit `touch-action:none` from the round buttons, the list contains its own `overscroll`, and long **German** labels **wrap** inside the frame instead of touching it. The **height** follows `100dvh`, so the last row stays in view even with the address bar hidden.
+- `2026-12-21 12:16` Auf dem **Tablet** lässt sich das **☰ Menü** jetzt **scrollen**, auch die untersten Einträge sind erreichbar, und lange Beschriftungen **brechen um**, statt am Rahmen anzustossen.
+  - en: On a **tablet** the **☰ menu** now **scrolls**, the bottom entries can be reached, and long labels **wrap** instead of touching the frame.
 
 ### Changed
 
