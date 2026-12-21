@@ -2,8 +2,331 @@
  "format": "rhyflitzer-attract",
  "version": 1,
  "region": "hochrhein",
- "note": "#2071 attract tour: one entry per scene of attract.js. Vehicle and camera paths are rhyflitzer-campath v1 in world metres (x east, z south, y up); a camera may instead be a follow rule (back/side metres behind and beside the vehicle, up metres over it, look metres over it to aim at). The per-point dt is the scene's own clock: they add up to the scene's seconds in ATTRACT_SCENES. A scene may carry `roll` keyframes ([seconds, degrees], for the lead vehicle) and a camera path with `aim: \"vehicle\"` (the camera looks at the lead vehicle instead of along its own path). #2251: a car scene (attract.js ATTRACT_ON_ROAD) drives in the right-hand lane -- half a lane, the road's width / 4, right of its centreline in data/world_hochrhein.json, checked by tests/attract-lane.test.mjs -- and the game snaps its y and pitch to the ground, so the `y` and `pitch` of such a path are only the hint that picks a bridge deck over the river bed.",
+ "note": "#2071 attract tour: one entry per scene of attract.js. Vehicle and camera paths are rhyflitzer-campath v1 in world metres (x east, z south, y up); a camera may instead be a follow rule (back/side metres behind and beside the vehicle, up metres over it, look metres over it to aim at). The per-point dt is the scene's own clock: they add up to the scene's seconds in ATTRACT_SCENES. A scene may carry `roll` keyframes ([seconds, degrees], for the lead vehicle) and a camera path with `aim: \"vehicle\"` (the camera looks at the lead vehicle instead of along its own path). #2251: a car scene (attract.js ATTRACT_ON_ROAD) drives in the right-hand lane -- half a lane, the road's width / 4, right of its centreline in data/world_hochrhein.json, checked by tests/attract-lane.test.mjs -- and the game snaps its y and pitch to the ground, so the `y` and `pitch` of such a path are only the hint that picks a bridge deck over the river bed. #2393: an entry may instead carry `shots` -- { seconds, vehicle, camera, slip? } per hard-cut shot, the seconds adding up to the scene's -- and `slip` keyframes ([seconds, degrees], read like `roll` but on the body yaw alone) turn the car further than its direction of travel (the handbrake turn).",
  "scenes": {
+  "coupe-drift": {
+   "shots": [
+    {
+     "seconds": 3.5,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1141.7,
+        "y": 150.9,
+        "z": 3426.0,
+        "yaw": -40.0,
+        "pitch": 0.0
+       },
+       {
+        "x": 1150.9,
+        "y": 150.07,
+        "z": 3418.2,
+        "yaw": -44.0,
+        "pitch": 0.0,
+        "dt": 1.75
+       },
+       {
+        "x": 1158.4,
+        "y": 149.31,
+        "z": 3409.9,
+        "yaw": -48.0,
+        "pitch": 0.0,
+        "dt": 1.75
+       }
+      ]
+     },
+     "camera": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1157.5,
+        "y": 151.05,
+        "z": 3413.1,
+        "yaw": 141.0,
+        "pitch": 0.0
+       },
+       {
+        "x": 1157.5,
+        "y": 151.05,
+        "z": 3413.1,
+        "yaw": 141.0,
+        "pitch": 0.0,
+        "dt": 3.5
+       }
+      ],
+      "aim": "vehicle"
+     }
+    },
+    {
+     "seconds": 3.5,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1141.7,
+        "y": 150.9,
+        "z": 3426.0,
+        "yaw": -40.34,
+        "pitch": 0.0
+       },
+       {
+        "x": 1150.09,
+        "y": 150.14,
+        "z": 3418.87,
+        "yaw": -40.34,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1157.75,
+        "y": 149.37,
+        "z": 3410.59,
+        "yaw": -48.28,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1164.77,
+        "y": 148.58,
+        "z": 3401.69,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1170.42,
+        "y": 147.78,
+        "z": 3392.23,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1176.1,
+        "y": 146.98,
+        "z": 3382.8,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1181.5,
+        "y": 146.11,
+        "z": 3371.83,
+        "yaw": -66.83,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1186.21,
+        "y": 145.25,
+        "z": 3360.82,
+        "yaw": -66.83,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1190.05,
+        "y": 144.39,
+        "z": 3349.2,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1193.23,
+        "y": 143.54,
+        "z": 3337.65,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1196.4,
+        "y": 142.7,
+        "z": 3326.1,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       }
+      ]
+     },
+     "camera": {
+      "follow": {
+       "back": 7,
+       "up": 2.2,
+       "side": 0,
+       "look": 1.0
+      }
+     }
+    },
+    {
+     "seconds": 5,
+     "slip": [[0, 0], [1.2, 0], [2.4, 70], [3.6, 180], [5, 180]],
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -930.6,
+        "y": 242.72,
+        "z": 5154.5,
+        "yaw": 56.0,
+        "pitch": 0.0
+       },
+       {
+        "x": -926.5,
+        "y": 243.17,
+        "z": 5157.8,
+        "yaw": 67.0,
+        "pitch": 0.0,
+        "dt": 2.0
+       },
+       {
+        "x": -924.3,
+        "y": 243.7,
+        "z": 5163.3,
+        "yaw": 78.0,
+        "pitch": 0.0,
+        "dt": 3.0
+       }
+      ]
+     },
+     "camera": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -920.6,
+        "y": 254.16,
+        "z": 5165.4,
+        "yaw": -127.0,
+        "pitch": 0.0
+       },
+       {
+        "x": -920.6,
+        "y": 254.16,
+        "z": 5165.4,
+        "yaw": -127.0,
+        "pitch": 0.0,
+        "dt": 5.0
+       }
+      ],
+      "aim": "vehicle"
+     }
+    },
+    {
+     "seconds": 3,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -945.4,
+        "y": 247.24,
+        "z": 5180.3,
+        "yaw": -177.15,
+        "pitch": 0.0
+       },
+       {
+        "x": -948.9,
+        "y": 247.68,
+        "z": 5180.13,
+        "yaw": -177.15,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -952.4,
+        "y": 248.11,
+        "z": 5179.96,
+        "yaw": -177.15,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -956.23,
+        "y": 248.53,
+        "z": 5179.86,
+        "yaw": 173.25,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -959.7,
+        "y": 248.91,
+        "z": 5180.3,
+        "yaw": 173.25,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -964.27,
+        "y": 249.33,
+        "z": 5180.99,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -967.86,
+        "y": 249.72,
+        "z": 5182.72,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -971.45,
+        "y": 250.09,
+        "z": 5184.44,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -974.8,
+        "y": 250.44,
+        "z": 5187.7,
+        "yaw": 134.12,
+        "pitch": 0.0,
+        "dt": 0.375
+       }
+      ]
+     },
+     "camera": {
+      "follow": {
+       "back": 3,
+       "up": 1.8,
+       "side": 8,
+       "look": 0.9
+      }
+     }
+    }
+   ]
+  },
   "sisseln-car": {
    "vehicle": {
     "format": "rhyflitzer-campath",

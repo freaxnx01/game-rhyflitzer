@@ -310,6 +310,10 @@ import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+// #2393: an entry with `shots` plays its hard-cut shots one after another -- each shot is a little scene of its own
+// (its own vehicle path, camera and seconds). The track tests read an entry shot by shot; an entry without shots is
+// its own one shot.
+const unitsOf = (entry) => (entry.shots?.length ? entry.shots : [entry]);
 
 test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
   assert.equal(TRACKS.format, 'rhyflitzer-attract');
@@ -321,25 +325,37 @@ test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
 test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
   for (const scene of ATTRACT_SCENES) {
     const entry = TRACKS.scenes[scene.id];
-    assert.ok(entry.camera, `${scene.id}: no camera`);
-    const paths = pathsOf(entry);
     const followsCabin = scene.vehicle === 'cablecar';   // the cable car scene follows one of the line's own cabins: a follow rule and no path of its own
-    assert.ok(paths.length >= 1 || followsCabin, `${scene.id}: no campath at all`);
-    for (const [key, raw] of paths) {
-      const read = parseCamPath(raw);
-      assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
-      assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
-    }
-    if (entry.camera.follow) {
-      assert.ok(entry.vehicle || followsCabin, `${scene.id}: a follow camera needs a vehicle to follow`);
-      for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
+    for (const [i, unit] of unitsOf(entry).entries()) {
+      const what = entry.shots ? ` shot ${i + 1}` : '';
+      assert.ok(unit.camera, `${scene.id}${what}: no camera`);
+      const paths = pathsOf(unit);
+      assert.ok(paths.length >= 1 || followsCabin, `${scene.id}${what}: no campath at all`);
+      for (const [key, raw] of paths) {
+        const read = parseCamPath(raw);
+        assert.ok(read.path, `${scene.id}${what}.${key}: ${read.error}`);
+        assert.equal(read.path.region, 'hochrhein', `${scene.id}${what}.${key}`);
+      }
+      if (unit.camera.follow) {
+        assert.ok(unit.vehicle || followsCabin, `${scene.id}${what}: a follow camera needs a vehicle to follow`);
+        for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof unit.camera.follow[key], 'number', `${scene.id}${what}.follow.${key}`);
+      }
     }
   }
 });
 
 test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
   for (const scene of ATTRACT_SCENES) {
-    for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
+    const entry = TRACKS.scenes[scene.id];
+    if (entry.shots) {
+      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's
+      for (const [i, shot] of entry.shots.entries()) {
+        const track = buildTrack(parseCamPath(shot.vehicle).path);
+        assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `${scene.id} shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+      }
+      continue;
+    }
+    for (const [key, raw] of pathsOf(entry)) {
       const track = buildTrack(parseCamPath(raw).path);
       assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
       // #2319: the Boxer runs its straight at a fixed 95 m/s, so its track is a touch longer than the scene and the
@@ -359,6 +375,39 @@ test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
     assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
     assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
   }
+});
+
+// ---------- the coupé drift tracks (#2393) ----------
+
+const COUPE_DRIFT = () => TRACKS.scenes['coupe-drift'];
+
+test('attractTracks_CoupeDrift_FourHardCutShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'coupe-drift');
+  const shots = COUPE_DRIFT().shots;
+  assert.equal(shots.length, 4, 'the approach, the chase, the handbrake turn and the exit');
+  assert.deepEqual(shots.map((s) => s.seconds), [3.5, 3.5, 5, 3]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  for (const shot of shots) assert.ok(shot.vehicle && shot.camera, 'every shot drives its own car in front of its own camera');
+});
+
+test('attractTracks_CoupeDrift_EveryShot_KeepsAPlausibleSpeed', () => {
+  const floors = [5, 5, 2, 5];   // the handbrake shot brakes into the hairpin and crawls around the spin -- only the driving shots keep driving speed
+  COUPE_DRIFT().shots.forEach((shot, i) => {
+    const track = buildTrack(parseCamPath(shot.vehicle).path);
+    const metres = track.segs.reduce((sum, s) => sum + s.len, 0);
+    const speed = metres / track.duration;
+    assert.ok(speed <= 35, `shot ${i + 1}: ${speed.toFixed(1)} m/s is too fast for a road`);
+    assert.ok(speed >= floors[i], `shot ${i + 1}: ${speed.toFixed(1)} m/s barely moves`);
+  });
+});
+
+test('attractTracks_CoupeDrift_HandbrakeTurn_ReachesTheSpinWithASmokeWindow', () => {
+  const keys = COUPE_DRIFT().shots[2].slip;   // shot 3: the handbrake turn
+  assert.ok(keys?.length >= 2, 'shot 3 carries slip keys');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 150, 'the car turns past 150 degrees on the handbrake');
+  let smoking = 0;
+  for (let t = 0; t <= 5; t += 0.05) if (slipSmokeRate(rollAt(keys, t)) > 0) smoking++;
+  assert.ok(smoking * 0.05 >= 1, `the tyres smoke for only ${(smoking * 0.05).toFixed(1)} s of the 5 s shot`);
 });
 
 const VENOM = () => TRACKS.scenes['venom-action'];
