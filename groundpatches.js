@@ -87,7 +87,7 @@ const SIDES = (x0, z0, grid) => [[-1, 0, false, false, x0], [1, 0, false, true, 
  * @param {(x: number, z: number, out: { h: number, r: number, g: number, b: number }) => void} [opts.groundInto]
  *   the same sample written into `out` (no allocation); used instead of groundVertex when given
  * @param {(i: number, j: number) => number} opts.cellRes
- * @param {(i: number, j: number) => (Uint8Array|null)} opts.flipsFor
+ * @param {(i: number, j: number, cell: object) => (Uint8Array|null)} opts.flipsFor  the cell's flips (#1265), given the cell itself too
  * @returns {{ position: Float32Array, normal: Float32Array, uv: Float32Array, color: Float32Array, index: Uint32Array }}
  */
 export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, flipsFor }) {
@@ -98,11 +98,11 @@ export function buildPatches(cells, { grid, groundVertex, groundInto, cellRes, f
   const sample = groundInto || ((x, z, o) => { const { h, c } = groundVertex(x, z); o.h = h; o.r = c.r; o.g = c.g; o.b = c.b; });
   const gv = { h: 0, r: 0, g: 0, b: 0 };
   let v0 = 0, o0 = 0;
-  for (const { i, j, n } of cells) {
-    const count = (n + 1) * (n + 1), tris = n * n * 6;
+  for (const cell of cells) {
+    const { i, j, n } = cell, count = (n + 1) * (n + 1), tris = n * n * 6;
     cellVertices(out, v0, grid, i, j, n, sample, gv);
     snapCellSeams(out, v0, grid, i, j, n, cellRes);
-    cellIndex(out.index, o0, v0, n, flipsFor(i, j));
+    cellIndex(out.index, o0, v0, n, flipsFor(i, j, cell));
     vertexNormals(out.position, out.index, out.normal, o0, o0 + tris, v0, v0 + count);
     v0 += count; o0 += tris;
   }
@@ -136,4 +136,23 @@ export function groundPlaneArrays({ x0, z0, nx, nz, GW, GD }, tile = 20) {
     }
   }
   return { position, normal: new Float32Array(count * 3), uv, index };
+}
+
+/**
+ * #2200: groundPlaneArrays' index without the cells `drop` marks (Uint8Array, cell i + j * nx), in index order -- what
+ * game.js's old per-triangle scan kept: a triangle's centroid lies 1/3 or 2/3 into its own cell, so the cell its
+ * centroid falls in is always the cell whose 6 indices it sits among (cell i + j * nx at 6 * (i + j * nx)).
+ * @param {Uint32Array} index  groundPlaneArrays' index (nx * nz * 6)
+ * @returns {Uint32Array} the kept indices (a fresh array of exactly that length)
+ */
+export function keptCellsIndex(index, nx, nz, drop) {
+  const cells = nx * nz; let kept = 0;
+  for (let c = 0; c < cells; c++) if (!drop[c]) kept++;
+  const out = new Uint32Array(kept * 6);
+  for (let c = 0, o = 0; c < cells; c++) {
+    if (drop[c]) continue;
+    const s = c * 6;
+    out[o] = index[s]; out[o + 1] = index[s + 1]; out[o + 2] = index[s + 2]; out[o + 3] = index[s + 3]; out[o + 4] = index[s + 4]; out[o + 5] = index[s + 5]; o += 6;
+  }
+  return out;
 }

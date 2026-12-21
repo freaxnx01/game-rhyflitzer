@@ -142,7 +142,7 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
-import { buildPatches, groundPlaneArrays } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
+import { buildPatches, groundPlaneArrays, keptCellsIndex } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
 import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
@@ -2650,17 +2650,13 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     vertexNormals(pa, plane.index, plane.normal);
   }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;
-    // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
+    // #2200: the dropped cells as a mask over the grid, and the plane's triangles dropped by their cell's number (keptCellsIndex),
+    // not by a centroid per triangle (1.77 M of them on light: 0.3 s on the GPU browser)
     const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
-    for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
-    for (let k = 0; k < idx.length; k += 3) {
-      const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
-      const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
-      const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) { keep[kept++] = idx[k]; keep[kept++] = idx[k + 1]; keep[kept++] = idx[k + 2]; }
-    }
-    const kidx = keep.subarray(0, kept), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
+    const dropKey = (key) => { const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; };
+    for (const key of CUT_CELLS.keys()) dropKey(key);
+    for (const key of FIT_CELLS.keys()) dropKey(key);
+    const kidx = keptCellsIndex(plane.index, nx, nz, drop), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
     ground.setIndex(new (wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(kidx, 1));
   }
   noteRole(parts, 'grass'); parts.grass = [ground];
@@ -2676,17 +2672,18 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
   // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
   const patchCellList = [];
+  // #2200: a cell's flips looked up once by its own key (#1265: only a cut cell can be flipped), not by a key string built per cell
+  const flipsOf = (key) => (CUT_FLIPS.size && CUT_FLIPS.get(key)) || null;
   for (const key of CUT_CELLS.keys()) {
-    const [i, j] = key.split(',').map(Number), cave = caveCells.has(key);
+    const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1), cave = caveCells.has(key);
     const g = cave ? cellGeo(cellTris(i, j, terrainH, () => true, () => true), groundCol) : null;
     if (g) { HIDE.floorTris += g.attributes.position.count / 3; parts.grass.push(g); continue; }
-    patchCellList.push({ i, j, n: CUT_N });
+    patchCellList.push({ i, j, n: CUT_N, flips: flipsOf(key) });
   }
-  for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
+  for (const key of FIT_CELLS.keys()) { const c = key.indexOf(','); patchCellList.push({ i: +key.slice(0, c), j: +key.slice(c + 1), n: FIT_N, flips: flipsOf(key) }); }   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
   if (patchCellList.length) {
     const { position, normal, uv, color, index } = buildPatches(patchCellList, {
-      grid: TGRID, groundInto, cellRes,
-      flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
+      grid: TGRID, groundInto, cellRes, flipsFor: (i, j, cell) => cell.flips,
     });
     const g = new THREE.BufferGeometry();   // #2200: the arrays themselves, not copies
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
