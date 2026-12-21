@@ -284,3 +284,32 @@ test('actionFor_Heli_QEStrafe_BLooksBack (#762)', () => {
   assert.ok(!menuEntries('heli').some(e => ['strafe', 'lookBack'].includes(e.action)));
   assert.deepEqual(conflicts().filter(c => c.context === 'heli'), []);
 });
+
+// #2390: every ☰ menu row carries a small icon in front of its label, so the list reads at a glance on a tablet
+test('menuEntries_EveryRow_HasANonEmptyIcon (#2390)', () => {
+  for (const c of CONTEXTS) {
+    for (const e of menuEntries(c)) {
+      assert.equal(typeof e.icon, 'string', `${c} ${e.action} icon is a string`);
+      assert.ok(e.icon.length > 0, `${c} ${e.action} icon is non-empty`);
+    }
+  }
+});
+
+test('menuEntries_IconIsStablePerAction_SameActionSameIcon (#2390)', () => {
+  // an action that shows up in more than one context (getOut, jump, camera, ...) keeps one icon across them
+  const byAction = new Map();
+  for (const c of CONTEXTS) for (const e of menuEntries(c)) {
+    if (byAction.has(e.action)) assert.equal(e.icon, byAction.get(e.action), `${e.action} same icon in ${c}`);
+    else byAction.set(e.action, e.icon);
+  }
+  assert.ok(byAction.size > 0, 'there is at least one menu action');
+});
+
+test('menuEntries_IconIsASingleGlyphOrShortEmoji_ClampedWidth (#2390)', () => {
+  // an icon is one code point (an emoji or a single arrow) -- the icon column stays fixed-width
+  for (const c of CONTEXTS) for (const e of menuEntries(c)) {
+    const cps = [...e.icon];
+    assert.ok(cps.length >= 1 && cps.length <= 2, `${c} ${e.action} icon length: ${e.icon}`);
+    assert.ok(e.icon.length <= 8, `${c} ${e.action} icon byte length: ${e.icon.length}`);
+  }
+});

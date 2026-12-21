@@ -19,6 +19,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
+  - en: Every entry in the **☰ touch menu** now carries a small **icon** before the label (horn 📯, camera 🎥, land 🛬, reset ↺ …) in a fixed column, and the list looks a little fresher: more space between rows, a subtle row background and a pressed state. It reads at a glance on a tablet.
 - `2026-12-21 19:41` Eine **Rolle** lässt sich jetzt wie der **Looping** abbrechen: Mit <kbd>↑</kbd> oder <kbd>↓</kbd> während der Rolle geht die Nase sofort nach unten oder oben, und die Flügel richten sich auf. Erst nach dem Loslassen der Seitentaste rollt das Flugzeug wieder. Gilt für Super Cub und Venom.
   - en: A **roll** can now be broken off like a **loop**: <kbd>↑</kbd> or <kbd>↓</kbd> mid-roll moves the nose down or up at once while the wings level. The plane only rolls again once the bank key has been let go. Applies to the Super Cub and the Venom.
 - `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.

@@ -511,12 +511,15 @@ body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and T
   #touch button#tE{left:calc(72px + env(safe-area-inset-left,0px));top:calc(var(--tlbottom) + 8px + env(safe-area-inset-top,0px));bottom:auto}
 }
 /* open, the list is what you are reading: it takes the whole left side and may cover the controls and the speedometer behind it */
-#tMenuList{position:absolute;pointer-events:auto;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 32px));max-height:calc(100vh - 120px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 120px - env(safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;background:rgba(20,23,29,.92);border:3px solid var(--steel);padding:6px;box-sizing:border-box}
+#tMenuList{position:absolute;pointer-events:auto;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 32px));max-height:calc(100vh - 120px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 120px - env(safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;background:rgba(20,23,29,.92);border:3px solid var(--steel);padding:6px;box-sizing:border-box}
 #tMenuList[hidden],#touch button[hidden]{display:none}
 /* #1181: idle for touchFaded's 4 s, the controls dim to .3 (touch.js TOUCH_FADE); they keep taking input, any pointerdown lights them again */
 #touch>:not(#tMenuList){transition:opacity .4s}
 #touch.faded>:not(#tMenuList){opacity:.3}
-#tMenuList button{position:static;width:100%;height:auto;min-height:44px;border-radius:0;font-size:16px;text-align:left;padding:10px 14px;touch-action:pan-y;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+#tMenuList button{position:static;width:100%;height:auto;min-height:44px;border-radius:0;font-size:16px;text-align:left;padding:10px 14px;touch-action:pan-y;white-space:normal;overflow-wrap:anywhere;line-height:1.25;display:flex;align-items:center;gap:10px;background:rgba(125,133,147,.06);border:1px solid transparent}
+#tMenuList button:active{background:rgba(125,133,147,.22);border-color:var(--steel-l)}
+#tMenuList .t-menu-icon{flex:0 0 28px;width:28px;text-align:center;font-size:18px;line-height:1.25;user-select:none}
+#tMenuList .t-menu-label{flex:1 1 auto;min-width:0}
 #touch:not([data-ctx=car]):not([data-ctx=plane]) :is(#tB,#tH){display:none}   /* brake and handbrake are the car's; on foot Gas is the jump */
 #touch[data-ctx=plane] #tH{display:none}   /* #1430: in the plane ▲ ▼ are the throttle, the stick banks and pitches */
 #touch:is([data-ctx=heli],[data-ctx=train]) :is(#tStick,#tG){display:none}   /* helicopter and loco: the menu (Z is in it, #1181), dedicated controls are a follow-up */
