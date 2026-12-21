@@ -34,9 +34,10 @@ import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // 
 import { worldIdFromQuery, worldSearch, worldHost, savedKey, unpackWorldZip, packWorldZip, editorUrl, MAX_ZIP } from './worlds.js';
 import { isMmh2, decodeMmh2 } from './mmh2.js';
 import { makeHide, prepareTerrainInputs, runTerrainPatches } from './hochrhein-patchprep.js';   // #2211
-import { resample, makeRoadBuild, stripData } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData
+import { resample, makeRoadBuild, stripData, ribbonFrame, ribbonFinish } from './hochrhein-roadbuild.js';   // #2239; #2240: stripData; #2200: the baked streams' frame + finish
 import { bakeKey, decodeTerrainBake, fnv1a, fineBakeKey, decodeFineBake } from './terrainbake.js';   // #2215: the baked terrain patches; #2200: the fine cells
 import { decodeFieldBake } from './fieldbake.js';   // #2212: the baked light-profile field ground
+import { decodeGroundBake, groundBakeKey, groundCellFinder, BED as GROUND_BED, WOOD as GROUND_WOOD } from './groundbake.js';   // #2200: the baked ground flags/bed heights and stream heights
 import { decodeRoadBake } from './roadbake.js';   // #2240: the baked road markings and discs
 import { ringArrays, ringIndexArray } from './ringdisc.js';   // #2200: a disc's ring straight into typed arrays
 import { STATION, wallQuads as stationWalls, canopyPosts, boardSize, boardFaces, boardFontPx } from './stations.js';   // #1619: wallQuads under its own name -- the façade wallQuads is already here
@@ -142,7 +143,7 @@ import { buildLoco, buildTurntable } from './locomesh.js';
 import { WALKWAY, walkwayFloor, walkwayCeiling, headBump, walkwayPush, emptyWalkways } from './walkways.js';   // #412: indoor slabs, ramps, walls, ceilings
 import { STAIRHALL, GROUND_DEPTH_OFFSET, groundSlabs, terrainPads, padFloorAt, padBounds, stairHall, hallRoofSlab, hallArea, bodyColliderOff, doorShouldClose, wallByTag, hallLevels, floorAtY, hudFloorText, keypadLabel } from './stairhall.js';   // #411: the stair hall of 6c as walkways
 import { drapedFrom, surfaceLive, surfaceBaked, ringCentroid, bandsMiss, fieldArrays } from './fielddrape.js';   // #2210: bake step 1; #2212: the baked y, bake step 3; #2200: the parcel's arrays straight from its topology
-import { buildPatches, groundPlaneArrays } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
+import { buildPatches, groundPlaneArrays, keptCellsIndex, groundSampler } from './groundpatches.js';   // #2285 (A1): the cut/fit ground patches, built directly into typed arrays; #2200: the ground plane too
 import { vertexNormals } from './normals.js';   // #2200: computeVertexNormals on plain arrays (the ground plane)
 import { triangulateRing } from './triangulate.js';   // #2212: the vendored earcut wrapper, shared with the pipeline bake
 import { PLATTFORM, plattformFrame, facingToRoad, stairTreads, plattformWalk, plattformEntrance, plattformYard, plattformCoreCollider, stairHeadTarget, plattformHop, plattformHopLanding, plattformOnDeck, sectorPoly, coreSlats, roofRafters, parapetStraight, eaveFrame, centrePostTop, SLAT, HANDRAIL, RAFTER, EAVE } from './plattform.js';   // #413: the Plattform Sisslerfeld, true to the builder's plans; #526: the KSL yard; #567: the core's car collider; #855: the real look's slats and rafters
@@ -724,6 +725,7 @@ const STAGE2_FLAG = ((q) => (['houses', 'radius', 'off'].includes(q) ? q : null)
 const NO_BAKE = new URLSearchParams(location.search).get('nobake') === '1';   // #2215: forces the live build, skipping the baked terrain patches
 const BAKE_FETCH = (NO_BAKE || REGION.id !== 'hochrhein' || GEN) ? null : fetch(`./data/bake_hochrhein_${GFX.profile}_terrain.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);   // started now, awaited once PREP exists (A5: the bundled Hochrhein world only)
 const FIELD_FETCH = (BAKE_FETCH && !GFX.fieldRefine) ? fetch('./data/bake_hochrhein_light_fields.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2212: light profile only, baked against the terrain bake above
+const GROUND_FETCH = (BAKE_FETCH && GFX.profile === 'light' && new URLSearchParams(location.search).get('groundbake') !== '0') ? fetch('./data/bake_hochrhein_light_ground.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the ground stage's flags/bed heights/stream heights (light only; ?groundbake=0 samples live)
 const FINE_FETCH = (BAKE_FETCH && GFX.profile === 'light') ? fetch('./data/bake_hochrhein_light_fine.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2200: the fine cells drawn before the cuts, exact (light only)
 const ROAD_FETCH = BAKE_FETCH ? fetch(`./data/bake_hochrhein_${GFX.profile}_roads.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;   // #2240: both profiles, baked against the terrain bake above
 let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in the markings stage, read (and dropped) in the river stage
@@ -2633,34 +2635,59 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #101: a terrain vertex inside the Rhine goes down to the bed, in sand (the smooth style ignores vertex colours: green there)
   // #336: under a deck too (the Fridolinsbrücke stood on a 6 m ridge); an abutment or a deck end's fill is solid, so it keeps the terrain
   const abutmentAt = (x, z) => { const ob = onBridge(x, z, 1e4); return !!ob && !!(ob.b.approach || ob.fill); };
-  // the ground's height and colour at (x, z), written into o ({ h, r, g, b }) -- #2200: groundCol's lerps spelled out
-  // (Color.lerp: c += (target - c) * alpha, the same arithmetic), so no Color or { h, c } object per vertex
-  const groundInto = (x, z, o) => {
-    const h = terrainH(x, z), rd = riverDist(x, z), wl = rd < 0 && !abutmentAt(x, z) ? openWaterAt(x, z) : null;
-    if (wl !== null) { o.h = Math.min(h, wl - bedDepth(rd)); o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
-    const t = sm(h / 90), [A, B, k] = t < 0.5 ? [lo, mid, t * 2] : [mid, hi, (t - 0.5) * 2];
+  // #2200: the ground bake (groundbake.js) -- each plane/patch vertex's bed/wood flags and bed height, and the streams' edge
+  // heights -- loaded only against the terrain bake above (as the field bake); any other case, or a cell or stream it lacks,
+  // samples live (groundSampler), with the same result bit for bit
+  let GROUND_BAKED = null, GROUND_BAKE_REASON = null;
+  const GROUND_LIVE = { plane: 0, cells: 0, streams: 0 };
+  // #2200 test hook (?groundhash=1 only): FNV-1a of the plane's, the patches' and the streams' arrays, so a check can compare
+  // the baked build against ?groundbake=0 bit for bit
+  const GROUND_HASH = new URLSearchParams(location.search).get('groundhash') === '1' ? {} : null;
+  const bytesHash = (a) => fnv1a(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+  if (!BAKED_KEY) GROUND_BAKE_REASON = 'terrain built live';
+  else if (!GROUND_FETCH) GROUND_BAKE_REASON = GFX.profile !== 'light' ? 'baked for the light profile only' : 'disabled by ?groundbake=0';
+  else {
+    const buf = await GROUND_FETCH; if (!buf) GROUND_BAKE_REASON = 'fetch failed';
+    else { try { const decoded = decodeGroundBake(new Uint8Array(buf)); if (decoded.header.key === groundBakeKey(BAKED_KEY)) GROUND_BAKED = decoded; else GROUND_BAKE_REASON = 'terrain key mismatch'; }
+      catch (e) { GROUND_BAKE_REASON = `decode failed (${e.message})`; } }
+  }
+  if (GROUND_BAKED) console.info(`ground: baked (cells ${GROUND_BAKED.cells.count}, streams ${GROUND_BAKED.streams.size})`);
+  else console.warn(`ground: sampled live: ${GROUND_BAKE_REASON}`);
+  const sampleGround = groundSampler({ terrainH, riverDist, openWaterAt, bedDepth, abutmentAt, forestInside: (x, z) => FOREST.inside(x, z) });
+  // the ground's colour from its height and flags, written into o -- #2200: groundCol's lerps spelled out (Color.lerp:
+  // c += (target - c) * alpha, the same arithmetic), so no Color, { h, c } or [A, B, k] array per vertex
+  const colourInto = (h, flags, o) => {
+    if (flags & GROUND_BED) { o.r = BED_COL.r; o.g = BED_COL.g; o.b = BED_COL.b; return; }
+    const t = sm(h / 90), lower = t < 0.5, A = lower ? lo : mid, B = lower ? mid : hi, k = lower ? t * 2 : (t - 0.5) * 2;
     let r = A.r + (B.r - A.r) * k, g = A.g + (B.g - A.g) * k, b = A.b + (B.b - A.b) * k;
-    if (FOREST.inside(x, z)) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
-    o.h = h; o.r = r; o.g = g; o.b = b;
+    if (flags & GROUND_WOOD) { r += (floor.r - r) * 0.5; g += (floor.g - g) * 0.5; b += (floor.b - b) * 0.5; }
+    o.r = r; o.g = g; o.b = b;
   };
+  // the ground's height and colour at (x, z), written into o ({ h, r, g, b })
+  const gs = { h: 0, flags: 0 };
+  const groundInto = (x, z, o) => { sampleGround(x, z, gs); o.h = gs.h; colourInto(gs.h, gs.flags, o); };
+  // #2200: the same from the bake, one vertex after the other: the flags from cur.F at cur.fo, a bed vertex's height from
+  // cur.Y at cur.bo (every other vertex's height is still terrainH's) -- one cursor, reset per cell, so no closure per cell
+  const cur = { F: null, fo: 0, Y: null, bo: 0 };
+  const bakedInto = (x, z, o) => { const f = cur.F[cur.fo++], h = f & GROUND_BED ? cur.Y[cur.bo++] : terrainH(x, z); o.h = h; colourInto(h, f, o); };
+  const planeBaked = !!GROUND_BAKED && GROUND_BAKED.header.nx === TGRID.nx && GROUND_BAKED.header.nz === TGRID.nz;
+  if (GROUND_BAKED && !planeBaked) GROUND_LIVE.plane = 1;
   { // #2200: straight on the arrays (no getX/setY per vertex; groundPlaneArrays already scaled the uv), and three's computeVertexNormals on them (normals.js)
     const pa = plane.position, n = ground.attributes.position.count, cArr = new Float32Array(n * 3), o = { h: 0, r: 0, g: 0, b: 0 };
-    for (let i = 0; i < n; i++) { groundInto(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
+    let into = groundInto; if (planeBaked) { cur.F = GROUND_BAKED.plane.flags; cur.fo = 0; cur.Y = GROUND_BAKED.plane.bedY; cur.bo = 0; into = bakedInto; }
+    for (let i = 0; i < n; i++) { into(pa[i * 3], pa[i * 3 + 2], o); pa[i * 3 + 1] = o.h; cArr[i * 3] = o.r; cArr[i * 3 + 1] = o.g; cArr[i * 3 + 2] = o.b; }
     ground.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
     vertexNormals(pa, plane.index, plane.normal);
+    if (GROUND_HASH) GROUND_HASH.plane = [pa, cArr, plane.normal].map(bytesHash).join('');
   }
   if (CUT_CELLS.size || FIT_CELLS.size) { // #76: drop the coarse cells under a cut (#1152: under a fit) and draw their patches (the same heights terrainH returns)
-    const pa = ground.attributes.position.array, idx = ground.index.array, keep = new Uint32Array(idx.length); let kept = 0;
-    // #2200: the dropped cells as a mask over the grid, not a string key per triangle (2 M of them on light: 0.6 s on the GPU browser)
+    // #2200: the dropped cells as a mask over the grid, and the plane's triangles dropped by their cell's number (keptCellsIndex),
+    // not by a centroid per triangle (1.77 M of them on light: 0.3 s on the GPU browser)
     const nx = TGRID.nx, nz = TGRID.nz, drop = new Uint8Array(nx * nz);
-    for (const key of [...CUT_CELLS.keys(), ...FIT_CELLS.keys()]) { const [i, j] = key.split(',').map(Number); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; }
-    for (let k = 0; k < idx.length; k += 3) {
-      const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
-      const cx = (pa[a] + pa[b] + pa[c]) / 3, cz = (pa[a + 2] + pa[b + 2] + pa[c + 2]) / 3;
-      const i = Math.floor((cx - TGRID.x0) / TGRID.dx), j = Math.floor((cz - TGRID.z0) / TGRID.dz);
-      if (i >= 0 && i < nx && j >= 0 && j < nz ? !drop[i + j * nx] : !CUT_CELLS.has(i + ',' + j) && !FIT_CELLS.has(i + ',' + j)) { keep[kept++] = idx[k]; keep[kept++] = idx[k + 1]; keep[kept++] = idx[k + 2]; }
-    }
-    const kidx = keep.subarray(0, kept), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
+    const dropKey = (key) => { const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1); if (i >= 0 && i < nx && j >= 0 && j < nz) drop[i + j * nx] = 1; };
+    for (const key of CUT_CELLS.keys()) dropKey(key);
+    for (const key of FIT_CELLS.keys()) dropKey(key);
+    const kidx = keptCellsIndex(plane.index, nx, nz, drop), wide = kidx.some((v) => v >= 65535);   // setIndex(array)'s own Uint16/Uint32 choice
     ground.setIndex(new (wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(kidx, 1));
   }
   noteRole(parts, 'grass'); parts.grass = [ground];
@@ -2676,18 +2703,27 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // #2285 (A1): every non-cave cut/fit cell's patch, built directly into typed arrays (groundpatches.js) instead of
   // one THREE.PlaneGeometry + snapSeams + computeVertexNormals per cell -- today's push order (cuts, then fits)
   const patchCellList = [];
+  // #2200: cell k's baked sampler (the cursor set to its flags and bed heights), or null (a cell the bake lacks: groundInto)
+  const bakedCellSampler = () => {
+    if (!GROUND_BAKED) return null;
+    const find = groundCellFinder(GROUND_BAKED), { flagAt, bedAt } = GROUND_BAKED.cells;
+    cur.F = GROUND_BAKED.flags; cur.Y = GROUND_BAKED.bedY;
+    return (cell, k) => { const b = find(cell.i, cell.j, cell.n, k); if (b < 0) { GROUND_LIVE.cells++; return null; } cur.fo = flagAt[b]; cur.bo = bedAt[b]; return bakedInto; };
+  };
+  // #2200: a cell's flips looked up once by its own key (#1265: only a cut cell can be flipped), not by a key string built per cell
+  const flipsOf = (key) => (CUT_FLIPS.size && CUT_FLIPS.get(key)) || null;
   for (const key of CUT_CELLS.keys()) {
-    const [i, j] = key.split(',').map(Number), cave = caveCells.has(key);
+    const c = key.indexOf(','), i = +key.slice(0, c), j = +key.slice(c + 1), cave = caveCells.has(key);
     const g = cave ? cellGeo(cellTris(i, j, terrainH, () => true, () => true), groundCol) : null;
     if (g) { HIDE.floorTris += g.attributes.position.count / 3; parts.grass.push(g); continue; }
-    patchCellList.push({ i, j, n: CUT_N });
+    patchCellList.push({ i, j, n: CUT_N, flips: flipsOf(key) });
   }
-  for (const key of FIT_CELLS.keys()) patchCellList.push({ i: Number(key.split(',')[0]), j: Number(key.split(',')[1]), n: FIT_N });   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
+  for (const key of FIT_CELLS.keys()) { const c = key.indexOf(','); patchCellList.push({ i: +key.slice(0, c), j: +key.slice(c + 1), n: FIT_N, flips: flipsOf(key) }); }   // #1152: the fitted cells, FIT_N x FIT_N, heights from terrainH (the fit)
   if (patchCellList.length) {
     const { position, normal, uv, color, index } = buildPatches(patchCellList, {
-      grid: TGRID, groundInto, cellRes,
-      flipsFor: (i, j) => CUT_FLIPS.get(i + ',' + j) || null,   // #1265: only a cut cell can be flipped
+      grid: TGRID, groundInto, cellRes, flipsFor: (i, j, cell) => cell.flips, samplerFor: bakedCellSampler(),
     });
+    if (GROUND_HASH) GROUND_HASH.patches = [position, normal, uv, color, index].map(bytesHash).join('');
     const g = new THREE.BufferGeometry();   // #2200: the arrays themselves, not copies
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
@@ -2710,7 +2746,20 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
     }
   }
   // streams: water draped on the ground like a road (a flat level cannot follow a stream that falls 25 m), 2 cm under road height
-  if (L) for (const st of L.streams) { const g = ribbonGeo(st.pts, st.w / 2, 0.02, 6, true); colorize(g, col('#ffffff')); push('water', g); g.userData.surf.name = st.name; registerSurface(g.userData.surf, STREAM_GRID); }
+  // #2200: a baked stream takes its edge heights (ribbonHeights' result) from the ground bake; one it lacks, or whose frame no
+  // longer has that many points, drapes live
+  const streamGeo = (st, idx) => {
+    const rec = GROUND_BAKED && GROUND_BAKED.streams.get(idx);
+    if (rec) { const frame = ribbonFrame(st.pts, st.w / 2, true, null); if (frame.left.length === rec.hl.length) return geoOf(ribbonFinish(frame, rec.hl, rec.hr, st.w / 2, 6)); }
+    if (GROUND_BAKED) GROUND_LIVE.streams++;
+    return ribbonGeo(st.pts, st.w / 2, 0.02, 6, true);
+  };
+  const streamHashes = [];
+  if (L) L.streams.forEach((st, idx) => { const g = streamGeo(st, idx); if (GROUND_HASH) streamHashes.push(bytesHash(Float64Array.from([...g.userData.surf.hl, ...g.userData.surf.hr])) + bytesHash(g.attributes.position.array)); colorize(g, col('#ffffff')); push('water', g); g.userData.surf.name = st.name; registerSurface(g.userData.surf, STREAM_GRID); });
+  if (GROUND_HASH) GROUND_HASH.streams = fnv1a(new TextEncoder().encode(streamHashes.join('')));
+  const GROUND_BAKE_SOURCE = GROUND_BAKED ? 'baked' : 'live';
+  GROUND_BAKED = null;   // #2275: the streams are the last read of the decoded bake
+  window.__mm.groundBake = () => ({ source: GROUND_BAKE_SOURCE, reason: GROUND_BAKE_REASON, live: GROUND_LIVE, hash: GROUND_HASH });
   // fields: the whole rotated rectangle must stay off roads and the river, and it is draped on the terrain
   const fieldClear = (x, z, w, d, rot) => { const c = Math.cos(rot), s = Math.sin(rot), nu = Math.ceil(w / 5), nv = Math.ceil(d / 5); for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++) { const u = -w / 2 + w * a / nu, v = -d / 2 + d * b / nv, px = x + u * c + v * s, pz = z - u * s + v * c; if (roadDist(px, pz) < 3 || riverDist(px, pz) < 20 || streamH(px, pz) > -Infinity || FOREST.inside(px, pz)) return false; } return true; };
   for (let i = 0; i < 40; i++) { const x = rr(-2400, 2400), z = rr(-1100, 1240), w = rr(120, 260), d = rr(90, 200), rot = rr(-0.3, 0.3); if (riverDist(x, z) < 200 || terrainH(x, z) > 2.5 || Math.abs(terrainH(x + w / 2, z + d / 2) - terrainH(x - w / 2, z - d / 2)) > 1.5 || !fieldClear(x, z, w, d, rot)) continue; const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 20), Math.ceil(d / 20)); g.rotateX(-Math.PI / 2); g.rotateY(rot); g.translate(x, 0, z); const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, terrainH(p.getX(k), p.getZ(k)) + 0.02); const u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * w / 20, u.getY(k) * d / 20); g.computeVertexNormals(); colorize(g, col(snowy(rnd() < 0.5 ? (SEASON === 'winter' ? '#a09060' : '#b9a86a') : (SEASON === 'winter' ? '#8d8a5c' : '#8fa04e')))); if (!(L && L.fields.length)) push('field', g); }   // #506: real parcels replace the scatter, but the rr() calls above must keep running (#439)
