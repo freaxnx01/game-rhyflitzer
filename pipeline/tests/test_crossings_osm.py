@@ -135,3 +135,47 @@ def test_main_writesTheCrossingsFile(tmp_path) -> None:
     assert written["format"] == "CRX1"
     # node 4 is on a footway and node 5 has no stripes: one crossing
     assert written["crossings"] == [[round(x, 1), round(z, 1), deg, 5.5, C.ZEBRA]]
+
+
+# #2408: two OSM crossing nodes a few metres apart on one carriageway (one per parallel or merging way, or one on each
+# one-way half of a dual carriageway) drew two sets of stripes over each other. Their stripe bands (3 m along the axis,
+# the stripes spread over the width) overlap or nearly touch: they become one crossing over both ways' widths.
+def test_mergeOverlapping_pairOnOneCarriageway_becomesOneOverBothWidths() -> None:
+    # axis along x: the across offset is in z; the ways span z -3.5..3.5 and 1.9..5.9, so one crossing 9.4 m wide at z 1.2
+    merged = C.merge_overlapping([[0, 0, 0, 7, C.MARKED], [0.2, 3.9, 0, 4, C.ZEBRA]])
+    assert merged == [[0.1, 1.2, 0, 9.4, C.ZEBRA]]
+
+
+def test_mergeOverlapping_twoArmsOfAJunction_stayApart() -> None:
+    arms = [[0, 0, 0, 7, C.ZEBRA], [4, 4, 90, 7, C.ZEBRA]]
+    assert C.merge_overlapping(arms) == arms
+
+
+def test_mergeOverlapping_sameAxisTenMetresApart_stayApart() -> None:
+    along = [[0, 0, 0, 7, C.ZEBRA], [10, 0, 0, 7, C.ZEBRA]]
+    across = [[0, 0, 0, 7, C.ZEBRA], [0, 10, 0, 7, C.ZEBRA]]
+    assert C.merge_overlapping(along) == along
+    assert C.merge_overlapping(across) == across
+
+
+def test_mergeOverlapping_bandsAMetreApart_stayApart() -> None:
+    # two 8 m carriageways with a 1 m island between them (1652.0/714.5 in the bake): two crossings, a gap between
+    split = [[0, 0, 0, 8, C.ZEBRA], [0, 9, 0, 8, C.ZEBRA]]
+    assert C.merge_overlapping(split) == split
+
+
+def test_mergeOverlapping_chainOfThree_becomesOne() -> None:
+    # Löwenstrasse at 269.4/445.0: ways of 9, 4 and 9 m side by side, each with its own crossing node
+    chain = [[269.4, 445.0, 145, 9, C.ZEBRA], [271.6, 448.4, 145, 4, C.ZEBRA], [273.9, 452.3, 146, 9, C.ZEBRA]]
+    [one] = C.merge_overlapping(chain)
+    assert one[2] == 145
+    # the outer ways' centres lie 8.6 m apart across the axis: 8.6 + 9 m between their far edges
+    assert 17 <= one[3] <= 18, f"the merged crossing spans {one[3]} m, not the three ways"
+    assert abs(one[0] - 271.8) < 0.5 and abs(one[1] - 448.5) < 0.5, one
+
+
+def test_crossingRecords_mergesOverlappingNodes() -> None:
+    near = node(5, 10, 3.9, highway="crossing", crossing="zebra")
+    lane = way(101, [4, 5, 6], [[0, 3.9], [10, 3.9], [20, 3.9]], highway="residential")
+    records = C.crossing_records([ON_ROAD, near], [ROAD, lane])
+    assert len(records) == 1, records

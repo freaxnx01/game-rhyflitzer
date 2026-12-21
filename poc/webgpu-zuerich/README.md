@@ -286,7 +286,11 @@ the page behaves as it did before.
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
 (the Swiss Fussgängerstreifen; `crossing=traffic_signals` and `uncontrolled` without a markings tag are not) — on ways the game
 draws as drivable road ribbons at ground level. Bridges and tunnels are left out: the stripes would not lie on their decks or
-floors, and a crossing node on two road ways becomes one crossing of the wider way. They come as the **baked sidecar
+floors, and a crossing node on two road ways becomes one crossing of the wider way. Crossings whose stripes would overlap become one (#2408): two
+nodes a few metres apart on one carriageway — one per parallel or merging way, or one on each one-way half of a dual
+carriageway — with axes within 20°, centres less than a stripe length (3 m) apart along the axis and stripe bands that overlap
+or leave less than one regular 0.5 m gap, transitively (three ways side by side are one crossing). The merged crossing takes the
+widest way's axis and spans the union of the ways' widths (2100 nodes → 2068 crossings, 30 merged). They come as the **baked sidecar
 `data/crossings.json`** (format `CRX1`: `[[x, z, deg, width, kind], ...]`, x/z world metres at 0.1 m, `deg` the road axis 0..179,
 `width` the road width, `kind` 0 zebra / 1 marked — both drawn the same), so **no re-tile is needed** and the tiles stay as they
 are (`pipeline/crossings_osm.py`, `pipeline/tests/test_crossings_osm.py`). The count and the 150 kB file budget are checked in the
