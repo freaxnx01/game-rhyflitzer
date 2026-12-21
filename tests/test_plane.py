@@ -106,9 +106,10 @@ def plane_pose(page, **pose):
     return page.evaluate("(p) => window.__mm.planePose(p)", pose)
 
 
-# #1927: the #planeplate HUD plate's top and bottom edge as NDC y, like cockpitNdc()'s values, and its gap to the bottom edge in px
-PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
-             " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h, gap: h - r.bottom }; }")
+# #2133: the three flight-cell regions' rectangles as NDC y (like cockpitNdc()'s values), with their CSS x/width
+CELL_NDC = ("() => { const nd = id => { const r = document.getElementById(id).getBoundingClientRect(), h = window.innerHeight;"
+            " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h, x: r.x, w: r.width }; };"
+            " return { nav: nd('fl-nav'), alt: nd('fl-alt'), eng: nd('fl-eng') }; }")
 
 PLATE_SHOWN = "() => !document.getElementById('planeplate').hidden"   # hud() un-hides it on a real frame; a slow CI renderer may not have drawn one yet
 
@@ -128,12 +129,12 @@ def test_w_takes_off_from_the_grass_and_the_altitude_plate_shows(server):
         taxi = plane_sim(page, 2)
         up = plane_sim(page, 20, ["Space"])
         page.evaluate(FRAMES)
-        plate = page.evaluate("() => { const el = document.getElementById('planeplate'); return { hidden: el.hidden, text: el.textContent }; }")
+        plate = page.evaluate("() => { const el = document.getElementById('planeplate'); return { hidden: el.hidden, agl: document.getElementById('fl-agl').textContent }; }")
         kmh = text(page, "#kmhplate")
         b.close()
     assert taxi["ground"] is True
     assert up["ground"] is False and up["agl"] > 5, up
-    assert plate["hidden"] is False and "m" in plate["text"], plate
+    assert plate["hidden"] is False and "m" in plate["agl"], plate   # #2133: the AGL cell carries the height
     assert abs(int(kmh) - round(up["v"] * 3.6)) <= 15, (kmh, up["v"])
     assert errors == []
 
@@ -392,7 +393,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         cam = page.evaluate("() => window.__mm.cam()")
         ndc = page.evaluate("() => window.__mm.cockpitNdc()")
         page.wait_for_function(PLATE_SHOWN, timeout=120000)
-        plate = page.evaluate(PLATE_NDC)
+        cells = page.evaluate(CELL_NDC)
         g1 = plane(page)["gauges"]
         plane_pose(page, x=x, z=z, agl=120, th=HEADING_07 + 1.0, v=40)
         plane_sim(page, 1, ["Space"])       # faster, turned a radian, the throttle open
@@ -402,7 +403,7 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         page.evaluate(step, 2)
         near_out = page.evaluate("() => window.__mm.cam().near")
         page.wait_for_function(PLATE_SHOWN, timeout=120000)
-        plate_out = page.evaluate(PLATE_NDC)
+        cells_out = page.evaluate(CELL_NDC)
         page.keyboard.press("Shift+KeyC")      # back into the cockpit, then out of the plane altogether
         page.evaluate(step, 2)
         plane_pose(page, x=STAND[0], z=STAND[1], agl=0, th=HEADING_07, v=0)
@@ -414,8 +415,9 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
     assert ndc["panelTop"] < -0.35, ndc                         # the panel keeps to the bottom third
     assert 0.4 < ndc["topRail"] < 0.75, ndc                     # the top rail in the upper half, skylight above it
     assert -0.35 < ndc["cowlEnd"] < -0.1, ndc                   # the nose ends just under the horizon
-    assert ndc["shieldFront"] > plate["top"] and plate["bottom"] > ndc["gaugeTop"], (ndc, plate)   # #1927: the plate sits on the glareshield, clear of the dials
-    assert abs(plate_out["gap"] - 150) < 1, plate_out           # every other view keeps it 150 px over the bottom edge, as before
+    assert cells["alt"]["bottom"] > ndc["panelTop"] and cells["eng"]["bottom"] > ndc["panelTop"], (ndc, cells)   # #2133: the cells sit at the screen edges, clear of the panel in the cockpit too
+    assert cells["alt"]["x"] + cells["alt"]["w"] < cells["nav"]["x"], cells     # left cell left of the top-centre one
+    assert abs(cells_out["alt"]["top"] - cells["alt"]["top"]) < 1, (cells, cells_out)   # and every view keeps them in the same place -- the cockpit rule is gone
     assert set(g1) == {"airspeed", "altitude", "rpm", "compass"}, g1
     assert g2["airspeed"] > g1["airspeed"] + 10, (g1, g2)
     assert g2["compass"] != g1["compass"], (g1, g2)

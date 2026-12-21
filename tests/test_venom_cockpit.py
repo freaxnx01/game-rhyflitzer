@@ -1,7 +1,7 @@
 """#2132: the Venom J-1648 has a drawn cockpit. In the seat view a dark panel with four round dials, a reflector
 gunsight over the glareshield and the canopy's bow sit around the eye, the nose deck runs out to the pod's nose, the
-needles follow speed, throttle and heading on the jet's own scales, and the altitude plate moves into the sky band
-under the bow, clear of the panel and the sight. The Cub's own cockpit (#1866/#1927) is untouched.
+needles follow speed, throttle and heading on the jet's own scales, and the green flight HUD (#2133) draws over the
+sight's band while the flight cells hide. The Cub's own cockpit (#1866/#1927) is untouched.
 Real world file (the airfield is in it). Slow (Playwright): run in the foreground."""
 import math
 
@@ -9,20 +9,17 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from test_carselect import wait_frames
+from test_plane import CELL_NDC, PLATE_SHOWN
 from test_venom_flight import CAM_STEP, CUB_STAND, VENOM_AT, board_at, needs_world, open_page, plane, plane_pose, plane_sim
 
-# the #planeplate HUD plate's top and bottom edge as NDC y, the same frame cockpitNdc() reports in (test_plane.py)
-PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
-             " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h }; }")
-PLATE_SHOWN = "() => !document.getElementById('planeplate').hidden"   # hud() un-hides it on a real frame, which a slow renderer may owe us
 # the two classes a camera-path flight sets for a clean frame (game.js): HUD off, and the toast with it. Only the
 # screenshots want this -- the plate the assertions read is measured before it goes on.
 CLEAN_FRAME = "() => document.body.classList.add('hud-off', 'campath-play')"
 
-# the reflector glass's own top edge in NDC y: the pane is 0.24 m tall, leaning back 22 degrees, centred 0.05 m over the
-# eye line 0.77 m ahead (jetcockpit.js), so its top corner sits 0.161 m up at 0.725 m ahead -- NDC 0.37. The plate has to
-# stay over that, not merely over the reticle row cockpitNdc() reports as `sight`.
-SIGHT_GLASS_TOP = 0.37
+# whether the Venom's cockpit view has the green HUD on (game.js stepPlanePlate), and whether the flight
+# cells it doubles are hidden by its body class (index.html)
+JETHUD_JS = ("() => ({ on: document.body.classList.contains('jethud'),"
+             " cellsHidden: ['fl-alt', 'fl-eng', 'fl-hdg'].every(id => getComputedStyle(document.getElementById(id)).display === 'none') })")
 
 
 def to_cockpit(page):
@@ -43,8 +40,8 @@ def level_flight(page, th, v=120.0, throttle=0.6):
 
 @needs_world
 def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp_path):
-    """The four cabin edges land where the spec puts them, the near plane is the cockpit's, and the plate sits in the
-    sky band between the bow and the gunsight's glass."""
+    """The four cabin edges land where the spec puts them, the near plane is the cockpit's, and the green flight
+    HUD (#2133) is on with the doubled cells hidden."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
         board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
@@ -54,7 +51,7 @@ def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp
         ndc = page.evaluate("() => window.__mm.cockpitNdc()")
         cam = page.evaluate("() => window.__mm.cam()")
         page.wait_for_function(PLATE_SHOWN, timeout=120000)
-        plate = page.evaluate(PLATE_NDC)
+        hud = page.evaluate(JETHUD_JS)
         page.evaluate(CLEAN_FRAME)                                 # the HUD and the camera toast out of the way, as campath does
         page.evaluate(CAM_STEP, 2)
         page.screenshot(path=str(tmp_path / "venom-cockpit-level.png"))
@@ -71,8 +68,7 @@ def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp
     assert 0.5 < ndc["topRail"] < 0.8, ndc         # the canopy's bow over the eye, the sky open under it
     assert 0 < ndc["sight"] < 0.2, ndc             # the reticle sits on the horizon in level flight
     assert -0.35 < ndc["noseEnd"] < -0.1, ndc      # the nose deck ends just under the horizon
-    assert ndc["topRail"] > plate["top"] > plate["bottom"] > SIGHT_GLASS_TOP, (ndc, plate)
-    assert plate["bottom"] > ndc["panelTop"] and plate["bottom"] > ndc["sight"], (ndc, plate)
+    assert hud == {"on": True, "cellsHidden": True}, hud   # #2133: the green HUD on, the cells it doubles hidden
     assert not errors, errors
 
 
@@ -104,14 +100,14 @@ def test_the_venom_needles_follow_speed_throttle_and_heading_on_the_jets_scales(
 
 @needs_world
 def test_the_cubs_own_cockpit_is_unchanged_next_to_the_jets(server):
-    """Both aircraft report their own cabin edges through the one cockpitNdc() hook, and the Cub keeps the five keys
-    and the glareshield plate position it has had since #1927."""
+    """Both aircraft report their own cabin edges through the one cockpitNdc() hook; the Venom's seat view has
+    the green HUD on with the doubled cells hidden, the Cub keeps its cells at the screen edges and no HUD (#2133)."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
         board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
         to_cockpit(page)
         level_flight(page, -math.pi / 2)
-        jet_classes = page.evaluate("() => document.getElementById('planeplate').className")
+        jet_hud = page.evaluate(JETHUD_JS)
         stand = plane(page)["stand"]
         plane_pose(page, x=stand["x"], z=stand["z"], agl=0, v=0, throttle=0)
         page.keyboard.press("KeyE")                                # out of the jet, into the parked car
@@ -124,16 +120,17 @@ def test_the_cubs_own_cockpit_is_unchanged_next_to_the_jets(server):
         page.evaluate(CAM_STEP, 3)
         cub_ndc = page.evaluate("() => window.__mm.cockpitNdc()")
         page.wait_for_function(PLATE_SHOWN, timeout=120000)
-        cub_plate = page.evaluate(PLATE_NDC)
-        cub_classes = page.evaluate("() => document.getElementById('planeplate').className")
+        cub_cells = page.evaluate(CELL_NDC)
+        cub_hud = page.evaluate(JETHUD_JS)
         b.close()
 
-    assert "jet" in jet_classes.split() and "cockpit" in jet_classes.split(), jet_classes
+    assert jet_hud == {"on": True, "cellsHidden": True}, jet_hud
     assert cub["kind"] == "cub" and cub["cockpit"], cub
     assert sorted(cub_ndc) == ["cowlEnd", "gaugeTop", "panelTop", "shieldFront", "topRail"], cub_ndc
     assert cub_ndc["panelTop"] < -0.35, cub_ndc
     assert 0.4 < cub_ndc["topRail"] < 0.75, cub_ndc
     assert -0.35 < cub_ndc["cowlEnd"] < -0.1, cub_ndc
-    assert cub_ndc["shieldFront"] > cub_plate["top"] > cub_plate["bottom"] > cub_ndc["gaugeTop"], (cub_ndc, cub_plate)
-    assert "jet" not in cub_classes.split(), cub_classes          # the Cub's plate keeps the glareshield rule alone
+    assert cub_hud == {"on": False, "cellsHidden": False}, cub_hud   # no green HUD in the Cub, and its cells stay
+    assert cub_cells["alt"]["bottom"] > cub_ndc["panelTop"] and cub_cells["eng"]["bottom"] > cub_ndc["panelTop"], (cub_ndc, cub_cells)   # #2133: the cells sit at the edges, clear of the panel
+    assert cub_cells["alt"]["x"] + cub_cells["alt"]["w"] < cub_cells["nav"]["x"], cub_cells
     assert not errors, errors
