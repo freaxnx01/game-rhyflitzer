@@ -47,6 +47,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-21 19:19` Das **Intro** startet jetzt mit einer neuen Szene: Ein oranger **Rhy Coupé** fährt die Eikerstrasse hinab und dreht am Lampet eine **Handbremskehre** mit **Reifenqualm** — gezeigt in vier harten Kameraschnitten.
+  - en: The **Intro** now opens with an orange **Rhy Coupé** on the Eikerstrasse and the Lampet hairpin: four camera cuts and a **handbrake turn** with tyre smoke.
 - `2026-12-21 19:13` Mit <kbd>J</kbd> → **„Super Cub (startbereit)“** oder **„Venom (startbereit)“** sitzt Du sofort im Flugzeug auf der Piste, gegen den Wind ausgerichtet und bereit zum Start. Das Auto bleibt am Flugplatz stehen.
   - en: <kbd>J</kbd> → **"Super Cub (ready for take-off)"** or **"Venom (ready for take-off)"** puts you straight into the plane on the runway, facing into the wind and ready to roll. The car waits at the airfield.
 - `2026-12-21 12:13` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.

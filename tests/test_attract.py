@@ -56,7 +56,7 @@ def loaded(page):
 # cable car) need no file. Jumping while the file is still loading makes the scheduler skip the scene, and a skip
 # costs a whole tour loop before the scene is asked again -- more than the play wait below on a slow runner.
 SCENE_MODEL = {"sisseln-car": "hatchback", "postauto-thanks": "bus", "sportscar-country": "etype",
-               "duck-1952": "duck", "boxer-nitro": "boxer"}
+               "duck-1952": "duck", "boxer-nitro": "boxer", "coupe-drift": "coupe"}
 
 
 def go(page, scene_id):
@@ -387,6 +387,39 @@ def test_car_scenes_stand_on_the_road(server):
     assert errors == []
 
 
+def test_coupe_scene_cuts_slips_and_smokes(server):
+    """#2393: the tour opens on the coupé -- four hard-cut shots (the clock picks the shot, the car jumps place at a
+    cut), the handbrake turn slips the body past its direction of travel and the rear tyres smoke, all on the ground."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "coupe-drift")
+        at = lambda t: page.evaluate(f"""() => {{ window.__mm.attractDraw({t});      // the pose is read in the same tick: the tour's own clock runs on
+          const a = window.__mm.attract(); return {{ shot: a.shot, slip: a.slip }}; }}""")
+        cuts = {t: at(t) for t in (1, 5, 9, 13)}
+        jump = page.evaluate("""() => {
+          const a = window.__mm.attractDraw(6.99), b = window.__mm.attractDraw(7.01);   // the cut into the hairpin
+          return Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
+        }""")
+        page.wait_for_function("() => window.__mm.attract().t >= 10.5", timeout=30000)   # the live tour reaches the spin
+        spinning = page.evaluate("() => { const a = window.__mm.attract(); return { slip: a.slip, smoke: a.smoke }; }")
+        ground = page.evaluate("""() => {
+          let worst = 0;
+          for (let t = 0; t <= 15.0001; t += 0.5) {
+            const s = window.__mm.attractDraw(t);
+            worst = Math.max(worst, Math.abs(s.pos[1] - window.__mm.ground(s.pos[0], s.pos[2], s.pos[1])));
+          }
+          return worst;
+        }""")
+        b.close()
+    assert [cuts[t]["shot"] for t in (1, 5, 9, 13)] == [0, 1, 2, 3], cuts   # the shots start at 0 / 3.5 / 7 / 12 s
+    assert jump > 100, f"the car changes place at the hard cut into the hairpin: only {jump:.0f} m"
+    assert spinning["slip"] > 2.0, spinning        # the handbrake turn: the body points past 115 degrees of slip
+    assert spinning["smoke"] > 0, spinning        # and the rear tyres smoke while it spins
+    assert ground < 0.05, f"the coupé stands on the ground in every shot: {ground:.3f} m off"
+    assert errors == []
+
+
 # #2316: the Plattform Sisslerfeld orbit -- the tower stands at (304.8, 427.1), the camera path stays within 20 m of it
 # (a 16 m radius) and sweeps half a round, so it moves well over 20 m between t = 0 and t = 7.
 PLATTFORM_TOWER = (304.8, 427.1)
@@ -584,6 +617,7 @@ def test_subpanel_stops_and_restarts_tour(server):
         b, page, errors, _ = boot(p, server, full_world=True)
         loaded(page)
         go(page, "duck-1952")
+        page.wait_for_function("() => window.__mm.gltfVehicle('coupe').state === 'ready'", timeout=120000)   # #2393: the tour now restarts at the coupé scene, whose model has to be in
         page.click("#carbtn")
         page.wait_for_function("() => !window.__mm.attract().on", timeout=20000)
         inside = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
@@ -593,7 +627,7 @@ def test_subpanel_stops_and_restarts_tour(server):
         back = page.evaluate("() => window.__mm.attract()")
         b.close()
     assert inside["attract"]["vehicles"] == 0 and inside["era"] is False and inside["future"] is False, inside
-    assert back["scene"] == "sisseln-car", f"the tour restarts at scene 1: {back}"
+    assert back["scene"] == "coupe-drift", f"the tour restarts at scene 1: {back}"
     assert errors == []
 
 
@@ -602,6 +636,7 @@ def test_back_to_menu_restarts_tour(server):
         b, page, errors, _ = boot(p, server)
         loaded(page)
         page.wait_for_function(TOURING, timeout=60000)
+        page.wait_for_function("() => window.__mm.gltfVehicle('coupe').state === 'ready'", timeout=120000)   # #2393: the tour now restarts at the coupé scene, whose model has to be in
         page.click("#cruisebtn")
         page.wait_for_timeout(300)
         page.evaluate("() => window.__mm.toMenu()")
@@ -609,7 +644,7 @@ def test_back_to_menu_restarts_tour(server):
         state = page.evaluate("""() => ({ attract: window.__mm.attract(),
           stills: document.querySelector('#attractstills').classList.contains('on') })""")
         b.close()
-    assert state["attract"]["on"] and state["attract"]["scene"] == "sisseln-car", state
+    assert state["attract"]["on"] and state["attract"]["scene"] == "coupe-drift", state
     assert state["stills"] is False, "the world is built, so no stills on the way back"
     assert errors == []
 
