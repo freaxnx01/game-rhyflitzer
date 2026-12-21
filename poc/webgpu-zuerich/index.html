@@ -86,6 +86,8 @@
 
   <div class="hud hud-top-right">
     <button type="button" id="fs-toggle" class="panel fs-toggle" title="Vollbild" aria-label="Vollbild" aria-pressed="false">⛶</button>
+    <!-- #2162: opens Google Street View at the car's position in one named tab; G does the same -->
+    <button type="button" id="streetview-btn" class="panel streetview-btn" title="Google Street View an dieser Position öffnen (neuer Tab)">Street View</button>
     <div class="panel" id="hud-state">
       <span id="hud-time">Golden Hour</span> · <span id="hud-wet">trocken</span> · <span id="hud-facade">Abgeleitet</span>
     </div>
@@ -97,7 +99,8 @@
       <span class="hint"><kbd>T</kbd> Tageszeit</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>F</kbd> Fassaden</span> · <span class="hint"><kbd>F</kbd> fliegen</span> ·
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> Reset</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
-      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
+      <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> ·
+      <span class="hint" id="hint-streetview"><kbd>G</kbd> <span>Street View</span></span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>
 

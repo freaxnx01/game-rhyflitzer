@@ -28,6 +28,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
@@ -519,6 +520,30 @@ async function initApp() {
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
   });
+  // #2162: the Street View link -- the button and G open the panorama at the car's (while flying, the camera's) position and
+  // heading in one named tab: a second press updates that tab instead of opening another one
+  const streetViewBtn = document.getElementById('streetview-btn');
+  const streetViewHint = document.getElementById('hint-streetview');
+  function openStreetView() {
+    const target = streetViewTarget(meta.origin ?? index.origin, flight.viewpoint);
+    if (!target) return showSpotLabel(streetViewStrings(currentLang()).noPosition);
+    const tab = window.open(target.url, 'rhyflitzer-streetview');   // a named target, so every press reuses the same tab
+    if (tab) tab.opener = null;
+  }
+  function applyStreetViewStrings() {
+    const strings = streetViewStrings(currentLang());
+    if (streetViewBtn) {
+      streetViewBtn.textContent = strings.button;
+      streetViewBtn.title = strings.title;
+    }
+    if (streetViewHint) streetViewHint.querySelector('span').textContent = strings.hint;
+  }
+  applyStreetViewStrings();
+  window.addEventListener('gg-langchange', applyStreetViewStrings);
+  streetViewBtn?.addEventListener('click', () => {
+    openStreetView();
+    streetViewBtn.blur();   // Enter / Space must not click it again
+  });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -611,7 +636,8 @@ async function initApp() {
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
-    } else return;
+    } else if (isStreetViewKey(event)) return openStreetView();
+    else return;
     applyLook();
   });
 
