@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-21 15:27` Die **Fussgängerstreifen** sind jetzt **gelb** wie in der Schweiz, und sie liegen auf der gezeichneten Fahrbahn: am Brückenkopf der **Rudolf-Brun-Brücke** auf dem Deck statt unsichtbar darunter, an Kreuzungen ganz statt zerstückelt.
+  - en: The **pedestrian crossings** are now **yellow**, as in Switzerland, and they lie on the drawn carriageway: at the **Rudolf-Brun-Brücke** bridgehead on the deck instead of hidden under it, at junctions whole instead of cut up.
 - `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.
   - en: The **glazed office building at Milchbuck** no longer floats on the **far side of the tunnel tube**: over the tube every wall foot rests on its **drawn top**, beside it on the **terrain** again — the **dark gap** under the wall is gone.
 - `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
