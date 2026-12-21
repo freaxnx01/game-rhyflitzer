@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JET, JET_LIFT, JET_STAND, JET_EYE, JET_CAMS, JET_SIDE, FLYERS, standOnRunway, GEAR, gearDown } from '../jet.js';
-import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane, touchdown } from '../plane.js';
-import { CUB_EYE } from '../cubshape.js';
+import { PLANE, STAND, PLANE_CAMS, PLANE_SIDE, RUNWAY, onStrip, runwayFrame, planeStart, stepPlane, touchdown, looping, rolling } from '../plane.js';
+import { CUB_EYE, GAUGE } from '../cubshape.js';
+import { JET_GAUGE, cockpitAt } from '../jetcockpit.js';
 import { VENOM } from '../venom.js';
 
 const DT = 1 / 60;
@@ -20,6 +21,29 @@ test('JET: three to four times the Cub, with the jet\'s own stall, roll and land
   assert.equal(JET.yawV, 60);
   assert.equal(JET.maxAgl, PLANE.maxAgl, 'the same ceiling as the Cub');
   assert.ok(JET.reachCar > PLANE.reachCar && JET.reachFoot > PLANE.reachFoot, 'a bigger aircraft is boarded from further out');
+});
+
+// #1939: the jet loops and rolls too, from its own speeds, with a slower, bigger loop
+test('JET: loops from 80 m/s at 0.8 rad/s, rolls from its vFull 45 m/s after the 0.6 s hold', () => {
+  assert.equal(JET.vLoop, 80);
+  assert.equal(JET.loopRate, 0.8);
+  assert.equal(JET.vRoll, JET.vFull);
+  assert.equal(JET.vRoll, 45);
+  assert.ok(JET.vLoop > JET.vFull);
+});
+
+test('JET: a held pull at 85 m/s loops and comes out level; a bank key held past the hold rolls, a short one turns', () => {
+  const air = (o) => ({ x: 0, z: 0, y: 400, th: 0, v: 85, vy: 0, pitch: JET.trim, roll: 0, throttle: 0.6, ground: false, stalled: false, ...o });
+  let s = run(air(), { throttle: 0, bank: 0, pitch: 1 }, 0.5 + JET.loopHoldS + 0.3, JET);   // #2373: the pull held at the stop first
+  assert.ok(looping(s, JET), `looping: ${s.pitch}`);
+  let minV = Infinity, top = 0;
+  for (let i = 0; i < 12 * 60 && (top < 1.5 * Math.PI || looping(s, JET)); i++) { s = stepPlane(s, { throttle: 0, bank: 0, pitch: 1 }, DT, 0, JET); top = Math.max(top, s.pitch); minV = Math.min(minV, s.v); }   // #2374: only while the pull is held
+  s = run(s, { throttle: 0, bank: 0, pitch: 0 }, 0.5, JET);
+  assert.ok(!looping(s, JET) && minV > JET.vStall, `out level: pitch ${s.pitch}, slowest ${minV}`);
+  const R = { throttle: 0, bank: 1, pitch: 0 };
+  assert.ok(rolling(run(air({ v: 100 }), R, 2.2, JET), JET), 'held long: rolling');
+  assert.ok(!rolling(run(air({ v: 100 }), R, 1.2, JET), JET), 'held short: a turn');
+  assert.ok(!rolling(run(air({ v: 40, throttle: 0.3 }), R, 3, JET), JET), 'below vRoll: never');
 });
 
 test('JET_STAND: 30 m in from threshold 25 on the centreline, nose towards 07', () => {
@@ -95,6 +119,19 @@ test('FLYERS: the Cub row is the Cub\'s own constants, the Venom row is boarded 
   assert.equal(FLYERS.venom.side, JET_SIDE);
   assert.equal(FLYERS.venom.eye, JET_EYE);
   assert.deepEqual(FLYERS.venom.board, { x: VENOM.at[0], z: VENOM.at[1] });
+});
+
+// #2132: each row also carries the dial table its needles are read off and the cabin points cockpitNdc projects
+test('FLYERS: the Cub reads its own dials, the Venom the jet scale, and both name the points cockpitNdc probes', () => {
+  assert.equal(FLYERS.cub.gauge, GAUGE);
+  assert.equal(FLYERS.venom.gauge, JET_GAUGE);
+  assert.deepEqual(Object.keys(FLYERS.cub.probe), ['panelTop', 'topRail', 'cowlEnd', 'shieldFront', 'gaugeTop']);
+  assert.deepEqual(Object.keys(FLYERS.venom.probe), ['panelTop', 'topRail', 'sight', 'noseEnd']);
+  for (const row of Object.values(FLYERS)) for (const [k, p] of Object.entries(row.probe)) {
+    assert.equal(p.length, 2, `${k} is an [x, y] pair`);
+    assert.ok(p.every(Number.isFinite), `${k} is a pair of numbers`);
+  }
+  assert.deepEqual(FLYERS.venom.probe, cockpitAt(JET_EYE).probe, 'the jet\'s come from its cockpit numbers, eye and all');
 });
 
 test('gearDown_OnTheGround_AlwaysDown', () => {

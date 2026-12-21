@@ -152,6 +152,16 @@ their drawn parapet altogether. `tests/poc-zuerich-altstetten-decks.test.mjs` me
 0.3 m of the terrain, no wall and no drawn parapet 1 m or more inside another road deck at its height in the Europabrücke box,
 the two sidewalks within 0.5 m of their carriageway.
 
+**Deck joints at one height** (#2055). #1789 bounded the step within one deck's own profile but left the step between two decks
+meeting at a joint unmeasured: at the Brunau junction 137881933's swissTLM3D axis starts only at t=88, so its first 88 m ran flat
+at its extrapolated 42.12 m while the decks it meets there, 78508613 and 438296341, measure 44.33 m at the same point. A measured
+deck end whose nearest axis sample is 4 m or more away now takes the measured height of the piece it joins there and ramps to its
+first measured sample, in steps no larger than `DECK_STEP`, unless that ramp would climb steeper than 1 m per metre (keeping its
+measured height instead, as `seatFits` does for a seat). `tests/poc-zuerich-brunau-joints.test.mjs` measures every such joint in
+the Brunau box. The rebake changed 16 deck ends in 7 tiles; 14 lie outside the Brunau box, at the Sihlhochstrasse, the Letten and
+the Hardbrücke junctions (377438208, 14379153, 28196360, 377211840, 5880361, 527811417, 401789568, 401789569, 502711245,
+656681144, 17051721, 609261196, 609261198, 38687027).
+
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
 starts and ends on land, is 8 m long or more and reaches 3 m or more into the water is split there, and that stretch (2 m onto
@@ -242,6 +252,34 @@ lies in its own shadow rather than being lit through the hill.
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
+
+## Street cuttings
+
+Where a street lies well below the ground beside it, it runs in a **cutting between retaining walls**, not in a trench of soft
+earth mounds (#1989, `js/zuerich-cuttings.js`, baked into `data/cuttings.json` CUT1). At the Tunnelstrasse the car stood at
+y 16.6 m and the houses beside it at 23.7 m, the mounds reached up to the facades, lamps stood on the bank, and the car could
+drive up between the houses.
+
+A road side is a cutting where the **bank** — the ground 8 m past the carriageway edge over the road's own ground, less the
+slope that carries on to 16 m out — reaches **3 m** and holds, down to 1.5 m, over at least **12 m**. The second term is what
+keeps an ordinary hillside street out: there the ground keeps rising past the probe. A sample is dropped where the wall would
+stand within half a metre of a house, in another road's carriageway at the floor's own level (the other carriageway of a twin, a
+side street climbing out, a junction — a street along the *top* of the bank does not count, the wall belongs between the two of
+them), or inside a tunnel tube or a hill portal's cutting, which #1940 owns. Over the committed frame that is **470 cuttings and
+18.7 km of wall**: Tunnelstrasse, Rämistrasse, Seilergraben, Wasserwerkstrasse, Manessestrasse, the Sihlhölzlistrasse and the
+motorway trenches.
+
+A cutting is drawn like a portal's: the terrain loses the corridor between the far carriageway edge and the wall line
+(`hw + 1.5 m`, the back of the pavement) along the same exact clip, the grid points from a cell inside the wall out to the probe
+are **lifted** to the top of the wall so the ground up there lies level instead of sagging in, a paved floor fills the corridor
+and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` tile stage, `js/zuerich-cutting-mesh.js`, the
+portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
+the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
+
+**`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
+`node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
+`tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
+the page behaves as it did before.
 
 ## Landmarks
 
@@ -451,6 +489,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/portals.mjs
+node poc/webgpu-zuerich/tools/cuttings.mjs
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).

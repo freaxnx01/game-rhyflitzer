@@ -1,0 +1,99 @@
+// attract.js (#2071): the attract tour behind the main menu -- which scenes there are, in which order they play and
+// when the scheduler places, plays or skips one. Pure: no DOM, no three.js (node --test imports it, game.js owns the
+// side effects -- tour vehicles, camera, layer switches).
+// A scene is { id, vehicle, layer, seconds, hook? }. The layer names the world layer the scene needs; the hook is the
+// one extra thing a scene asks the game for (the Postauto's rear display). A vehicle of 'none' is a scene with no
+// vehicle at all -- the camera path alone is the scene (#2316, the Plattform Sisslerfeld orbit).
+import { BODY_PITCH, bodySlope } from './bodypitch.js';
+
+export const ATTRACT_SCENES = [
+  { id: 'sisseln-car', vehicle: 'car', layer: 'modern', seconds: 7 },
+  { id: 'postauto-thanks', vehicle: 'postauto', layer: 'modern', seconds: 8, hook: 'thanks' },
+  { id: 'planes-rhine', vehicle: 'planes', layer: 'modern', seconds: 8 },
+  { id: 'venom-action', vehicle: 'venom', layer: 'modern', seconds: 8 },
+  { id: 'heli-holzbruecke', vehicle: 'heli', layer: 'modern', seconds: 7 },
+  { id: 'train', vehicle: 'train', layer: 'modern', seconds: 7 },
+  { id: 'cablecar-future', vehicle: 'cablecar', layer: 'future', seconds: 7 },
+  { id: 'duck-1952', vehicle: 'duck', layer: '1952', seconds: 7 },
+  { id: 'sportscar-country', vehicle: 'sportscar', layer: 'modern', seconds: 7 },
+  { id: 'plattform-orbit', vehicle: 'none', layer: 'modern', seconds: 8 },
+  { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
+  { id: 'tanker-suedspange', vehicle: 'tanker', layer: 'modern', seconds: 7 },
+];
+
+// minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
+// fadeOut: the last stretch of a scene's own seconds spent fading to black, before the dip (#2249); the dip CSS fades
+// both ways over the same duration.
+// thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
+export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4, fadeOut: 0.6 };
+
+// #2251: the vehicle kinds that drive on the road. Their pose is snapped to the ground, so the authored y of such a
+// track is only the hint that picks a bridge deck over the river bed -- everything else keeps its authored pose.
+export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer', 'tanker']);
+
+// pose = { x, y, z, yaw, pitch } (radians) -> the same pose standing on groundAt, nose along the slope like the player
+// car (game.js stepCar: 0.8 * atan(slope), with bodySlope dropping a kerb or deck-edge sample). The authored y goes in
+// as the height hint of the centre sample; the two neighbours ask from the snapped height, so a deck stays one deck.
+export function snapToGround(pose, groundAt) {
+  const reach = BODY_PITCH.reach, fx = Math.cos(pose.yaw), fz = Math.sin(pose.yaw);
+  const y = groundAt(pose.x, pose.z, pose.y);
+  const slope = bodySlope(y, groundAt(pose.x + fx * reach, pose.z + fz * reach, y), groundAt(pose.x - fx * reach, pose.z - fz * reach, y), reach);
+  return { ...pose, y, pitch: Math.atan(slope) * 0.8 };
+}
+
+const LAYER_GROUPS = ['modern', 'future', '1952'];   // one loop switches layers three times, the wrap back to modern included
+
+// the playback order: the layer groups in turn, the list order kept inside each group
+export function attractOrder(scenes) {
+  return LAYER_GROUPS.flatMap((layer) => scenes.filter((s) => s.layer === layer));
+}
+
+// #2254: the roll of a scripted manoeuvre at second t, in radians. keys = [[seconds, degrees], ...] sorted by seconds;
+// held at the first and last key, smoothstep in between. No keys, no roll.
+export function rollAt(keys, t) {
+  if (!keys?.length) return 0;
+  const rad = (deg) => deg * Math.PI / 180;
+  if (t <= keys[0][0]) return rad(keys[0][1]);
+  for (let i = 1; i < keys.length; i++) {
+    const [t0, a0] = keys[i - 1], [t1, a1] = keys[i];
+    if (t > t1) continue;
+    const u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))), s = u * u * (3 - 2 * u);
+    return rad(a0 + (a1 - a0) * s);
+  }
+  return rad(keys[keys.length - 1][1]);
+}
+
+export function attractInit(scenes) {
+  return { order: attractOrder(scenes), index: 0, phase: 'dip', t: 0, placed: false, skipped: new Set() };
+}
+
+const advance = (state, index) => ({ ...state, index, skipped: index === 0 ? new Set() : state.skipped });   // a new loop asks the skipped scenes again
+
+// one frame of the scheduler. ctx = { ready, runnable(scene) }: `ready` is the game's word that the current scene is
+// placed (layer switched, vehicles there), `runnable` whether a scene can run at all right now.
+// -> { state, action }, action = null | { type: 'place' | 'play' | 'skip', scene }
+// phase 'play' -> 'out' at scene.seconds - fadeOut (the dip starts fading in, vehicle and camera keep moving),
+// 'out' -> 'dip' at scene.seconds (the fade has finished, the next scene can be placed in the black).
+export function attractStep(state, dt, ctx) {
+  const scene = state.order[state.index];
+  const t = state.t + dt;
+  if (state.phase === 'play' || state.phase === 'out') {
+    if (t < scene.seconds) return { state: { ...state, t, phase: t >= scene.seconds - ATTRACT_TIMING.fadeOut ? 'out' : 'play' }, action: null };
+    const next = (state.index + 1) % state.order.length;
+    return { state: { ...advance(state, next), phase: 'dip', t: 0, placed: false }, action: null };
+  }
+  if (!state.placed) {
+    if (!ctx.runnable(scene)) {
+      const next = (state.index + 1) % state.order.length;
+      const skipped = new Set([...state.skipped, scene.id]);
+      return { state: { ...advance({ ...state, skipped }, next), t }, action: { type: 'skip', scene } };
+    }
+    return { state: { ...state, t, placed: true }, action: { type: 'place', scene } };
+  }
+  if (t < ATTRACT_TIMING.minDip || !ctx.ready) return { state: { ...state, t }, action: null };
+  return { state: { ...state, phase: 'play', t: 0 }, action: { type: 'play', scene } };
+}
+
+// a tour vehicle out of its scene (#2253): only a borrowed one (the parked helicopter) comes back, and only while the
+// player flies it. Always a real boolean -- three.js skips a node only when visible === false, an undefined one is drawn.
+export const parkedTourVisible = (borrowed, flyOn) => borrowed === true && flyOn === true;

@@ -2,6 +2,7 @@
 Slow (Playwright): run in the foreground."""
 import pytest
 from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from conftest import start_ready
 
@@ -224,6 +225,58 @@ def test_youtube_link_sits_in_the_bar_without_making_the_phone_bar_taller(server
     assert phone["secH"] <= 88, phone                     # two rows, as before the link
     assert phone["textBottom"] <= phone["barTop"] + 1, phone
     assert errors == [] and errors2 == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+def test_menu_bar_stays_under_the_loading_intro(server, locale):
+    """#2288: the Intro stills (#attractstills.on) are position:absolute and cover the whole bar, but #timegroup (#2261)
+    and the music switch's .sw-track are position:relative, so they painted above the stills instead of under them --
+    1952, Zukunft and the music toggle stayed visible, and clickable, while the world was still loading."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1920, "height": 1080}, locale=locale).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        try:
+            page.wait_for_selector("#attractstills.on", timeout=15000)
+        except PlaywrightTimeout:
+            b.close()
+            pytest.skip("the game stills never turned on in this environment (needs the Hochrhein world and a non-light GFX profile)")
+        got = page.evaluate("""() => {
+            const inBar = (x, y) => !!document.elementFromPoint(x, y)?.closest('#overlay .bar');
+            const centre = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+            return {
+                era: inBar(...centre('#erabtn')),
+                future: inBar(...centre('#futurebtn')),
+                music: inBar(...centre('#musicbtn .sw-track')),
+            };
+        }""")
+        b.close()
+    assert got == {"era": False, "future": False, "music": False}, got
+    assert errors == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+def test_timegroup_pair_shares_the_first_rows_baseline(server, locale):
+    """#2261: the ZEITREISE/Time travel label above #timegroup used to grow the pair taller than the other first-row
+    buttons, so the row's shared cross size grew with it and 1952/Future hung ~20px below HERUMFAHREN and friends.
+    #2288 then dropped the visible label outright, so there is nothing left to float above the pair and push it down;
+    1952 and Future's bottom edge still matches the row's other buttons, and the group keeps an accessible name."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=(1920, 1080), locale=locale)
+        got = page.evaluate("""() => {
+            const cruise = document.getElementById('cruisebtn').getBoundingClientRect().bottom;
+            const pair = [...document.querySelectorAll('#timegroup .btn')].map(el => el.getBoundingClientRect().bottom);
+            return { cruise, pair, timelblGone: document.getElementById('timelbl') === null, ariaLabel: document.getElementById('timegroup').getAttribute('aria-label') };
+        }""")
+        b.close()
+    assert all(abs(bottom - got["cruise"]) < 1 for bottom in got["pair"]), got
+    assert got["timelblGone"], got                  # #2288: the visible label is gone
+    expected = "Zeitreise" if locale == "de-CH" else "Time travel"
+    assert got["ariaLabel"] == expected, got        # ...but screen readers still get an accessible name
+    assert errors == []
 
 
 @pytest.mark.parametrize("locale", ["en-US", "de-CH"])

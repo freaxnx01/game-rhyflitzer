@@ -38,7 +38,7 @@ body.campath-play #toast{visibility:hidden}   /* #900: hud-off keeps the toast r
 #dist:empty{display:none}   /* a tutorial step with nothing to point at leaves it empty: no bare frame */
 #cpname{font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-shadow:2px 2px 0 var(--ink)}
 #tuthint{max-width:min(560px,calc(100vw - 32px));margin-top:4px;padding:6px 12px;box-sizing:border-box;background:rgba(20,23,29,.88);border:3px solid var(--sun);color:var(--cream);font-size:18px;font-weight:700;letter-spacing:.5px;line-height:1.25;text-align:center;text-shadow:none}#tuthint:empty{display:none}   /* #534: the tutorial's instruction, its own line so a toast never replaces it */
-#tuthint kbd,#keybar kbd{display:inline-block;min-width:1.1em;text-align:center}#tuthint kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px;line-height:1.2}
+#tuthint kbd,#keybar kbd,#toast kbd{display:inline-block;min-width:1.1em;text-align:center}#tuthint kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px;line-height:1.2}#toast kbd{font:inherit;border:2px solid var(--ink);padding:0 5px}   /* #2311: ink border to match the toast's own ink text, not the tutorial hint's sun/steel scheme */
 .caps{display:inline-flex;gap:2px;vertical-align:baseline}.caps.cross{display:inline-grid;grid-template-columns:repeat(3,auto);gap:2px;vertical-align:middle}.caps.cross kbd:first-child{grid-column:2}.caps.cross kbd:nth-child(2){grid-area:2/1}.caps.cross kbd:nth-child(3){grid-area:2/2}.caps.cross kbd:nth-child(4){grid-area:2/3}   /* #700: W / ↑ on top, the other three below -- all four cells explicit: the row flow would fill row 1 around the top key */
 #tr{right:16px;top:calc(16px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:flex-end}
 #tr .lbl{font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel-l)}
@@ -208,7 +208,9 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #br.full{left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:20}#br.full #map{width:min(92vw,calc((100vh - 80px) * 2));height:auto}
 /* #346 "Sunset Steel": the start screen is full-bleed over the live scene; the mockup's sky stops carry alpha, so the
    scene shows through and the title still reads as sunset over whatever sky the current style renders. */
-#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 55%,rgba(10,8,20,.55)),linear-gradient(180deg,rgba(26,18,54,.78),rgba(90,38,71,.62) 35%,rgba(200,83,47,.45) 62%,rgba(240,147,60,.35) 80%,rgba(247,198,94,.3))}
+/* #2071: the stops are lighter than the original mockup's, so the attract tour behind the menu stays visible; the
+   buttons, the slot and the tags carry their own opaque backgrounds, so they read over any scene. */
+#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}
 #overlay[hidden]{display:none}
 .panel{max-width:640px;width:100%;background:linear-gradient(#3a404b,#23272f);border:5px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);box-shadow:8px 8px 0 var(--ink);padding:26px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .panel h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(40px,8vw,72px);line-height:.9;color:var(--sun);transform:skewX(-8deg);text-shadow:4px 4px 0 #c24a00,8px 8px 0 var(--ink);text-wrap:balance}
@@ -252,20 +254,60 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #loadmsg{margin:0;font-size:19px;font-weight:600;line-height:1.35;min-height:2.7em}
 .loadbar{height:12px;margin:12px 0 8px;background:#2a2e38;border:2px solid var(--ink)}.loadbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--burnt),var(--sun));transition:width .3s}
 #loadstep{margin:0;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#8d96a3}
+/* #2071 attract mode. The stills run behind the load box while the Hochrhein world is built -- the canvas is still
+   blank then, so these are real screenshots of the game. Two <img> layers crossfade; the Ken Burns pan is a CSS
+   transform, so it keeps running on the compositor while the synchronous world build blocks the main thread.
+   Both blocks sit before .start in the markup, so they cover the canvas and the overlay's gradient, and the menu
+   (logo, slot, load box, steel bar) still paints on top of them. */
+#attractstills{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none}
+#attractstills.on{display:block}
+#attractstills img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s linear;will-change:transform,opacity}
+#attractstills img.shown{opacity:1}
+#attractstills img.ken{animation:attract-ken 4s linear forwards}
+@keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
+/* #2288: the stills are position:absolute and paint over the bar's own non-positioned content, but #timegroup (#2261)
+   and the music switch's .sw-track are position:relative, so they paint on top of the stills instead -- 1952, Zukunft
+   and the music toggle floated visibly over the loading screen. Hide the bar outright while the world is built.
+   #2307: only while it is built -- the last still is then held over the finished menu until the tour's first scene
+   plays, and the player must be able to press a start button during that hold. */
+#overlay.loading:has(#attractstills.on) .bar{visibility:hidden}
+/* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
+   that happen in the black are never seen as a cut; lifting it fades the next scene in */
+#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
+#attractdip.on{opacity:1;transition:opacity .6s ease-in}
+/* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
+   through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a
+   button is hovered or focused by keyboard (.live); the logo yields height on short screens; the credits are one line. */
+#overlay.touring .start h1{font-size:clamp(48px,min(11vw,14vh),150px)}
+#overlay.touring .mid{padding:0 32px;flex:1 1 0;min-height:0}
+#overlay.touring .slot{position:absolute;left:32px;bottom:12px;z-index:1;opacity:0;pointer-events:none;transition:opacity .15s}
+#overlay.touring .slot.live{opacity:1}
+/* #2256: a result in the slot is read and clicked -- its buttons and links are the only way on from the closing screen,
+   and the tour is over by then anyway, so the slot comes back whole and not just while a bar button is pointed at */
+#overlay.touring .slot:has(#result:not([hidden])){opacity:1;pointer-events:auto}
+#overlay.touring .bar{background:linear-gradient(rgba(102,112,126,.42),rgba(35,39,47,.3));box-shadow:none;border-top-color:rgba(158,167,179,.6)}
+#overlay.touring .foot{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+@media (prefers-reduced-motion:reduce){#overlay.touring .slot{transition:none}}
+@media (prefers-reduced-motion:reduce){#attractstills img.ken{animation:none;transform:scale(1.04)}}
 #sticker{position:absolute;right:10%;bottom:30%;max-width:260px;padding:12px 18px;transform:rotate(-7deg);background:var(--sun);border:5px solid var(--charcoal);box-shadow:8px 8px 0 var(--charcoal);color:var(--charcoal);font-size:20px;font-weight:800;font-style:italic;line-height:1.05;text-transform:uppercase;text-align:center}#sticker[hidden]{display:none}
 .bar{padding:18px 32px 14px;background:linear-gradient(#66707e,#3a404b 40%,#23272f);border-top:5px solid #9ea7b3;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
 .bar .row{justify-content:center;gap:16px}.bar .row.secondary{margin-top:12px;gap:10px}
 html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none}   /* #1076 */
 #ytbtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;text-decoration:none;text-transform:none}#ytbtn b{color:#ff0033}   /* the freax.games channel; the NFZ article names only rhyflitzer.ch */
 .bar .row:not(.secondary) .btn{min-width:180px}
-/* #1969: one Time travel item -- a small label over the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
-#timegroup{display:flex;flex-direction:column;align-self:flex-end;gap:4px}#timegroup[hidden]{display:none}
-#timelbl{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:var(--steel-l)}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap}.bar .row:not(.secondary) #timegroup .btn{min-width:85px;flex:1;padding:0 10px}
+/* #1969: one Time travel item -- the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
+#timegroup{align-self:flex-end}#timegroup[hidden]{display:none}
+.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173/#2261: no label to grow #timegroup past the other buttons' height and skew the row's shared baseline */
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
-.foot p{margin:0}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
+.foot p{margin:0}#loadtime{flex-basis:100%;font-size:12px;color:var(--steel-l);opacity:.7}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
+/* #2071: the credits are one line, "Sources ▸", that opens in place */
+.sources{flex-basis:100%}.sources summary{display:inline-block;padding:2px 10px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;letter-spacing:1px;color:var(--steel-l);background:rgba(20,23,29,.75);border:2px solid #4a515e}
+.sources summary::-webkit-details-marker{display:none}.sources summary::after{content:" \25B8"}.sources[open] summary::after{content:" \25BE"}
+.sources summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.sources[open]>p{padding:6px 10px;background:rgba(20,23,29,.82)}.sources[open]>p:first-of-type{margin-top:6px}
+.mmhline{flex-basis:100%;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
@@ -407,9 +449,11 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #speedplate{display:none}
 #planeplate{left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-family:Bungee,sans-serif;font-size:18px;color:var(--sun);white-space:nowrap;pointer-events:none}   /* #1430 */
 #planeplate.cockpit{bottom:auto;top:70%}   /* #1927: in the Cub's cockpit view the plate sits on the black glareshield (NDC -0.32..-0.48), clear of the four dials under it */
+#planeplate.cockpit.jet{bottom:auto;top:18%}   /* #2132: in the Venom's cockpit the glareshield carries the gunsight, so the plate goes into the sky band under the canopy's bow -- 18% is NDC 0.64, below the bow (0.67) and well above the reflector glass (up to 0.37) */
 #planeplate.stall{color:#ff4d4d;border-color:#ff4d4d}
 body.hud-off #planeplate{visibility:hidden}
 body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's cabin there is no speed, gear or trip to read */
+body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and Trip are car readouts; Damage, speed and altitude stay */
 /* #1392: with a standings plate #pausebtn hangs under it and the Navi under the button (48px button + 8px gap);
    on a touch layout the button sits in the thumb column instead, so the Navi follows the plate directly -- the 0px
    is set in the (pointer:coarse) block below, not by a negated query: `not (pointer:coarse)` is Media Queries 4
@@ -451,7 +495,7 @@ body.cableride :is(#bl,#speedplate){display:none}   /* #581: in the cable car's 
 #keybar kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px}
 #keybar .ctx{color:var(--ink);background:var(--sun);padding:0 6px}#keybar .ctx kbd{color:var(--ink);border-color:var(--ink)}
 @media (pointer:coarse){#keybar,#setkeybarrow{display:none!important}}
-body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,body:has(#abandon:not([hidden])) #keybar,body:has(#help:not([hidden])) #keybar,body:has(#jump:not([hidden])) #keybar,body:has(#borderinfo:not([hidden])) #keybar,body:has(#timetable:not([hidden])) #keybar,body:has(#advent:not([hidden])) #keybar{display:none}
+body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,body:has(#abandon:not([hidden])) #keybar,body:has(#help:not([hidden])) #keybar,body:has(#jump:not([hidden])) #keybar,body:has(#borderinfo:not([hidden])) #keybar,body:has(#timetable:not([hidden])) #keybar,body:has(#advent:not([hidden])) #keybar,body:has(#studio:not([hidden])) #keybar{display:none}
 /* #1093: the hint card -- looks like the key bar, and like it a row of #tc, so on a desktop it sits under the bar and
    moves down with the mirror. stepHints hides it behind every dialog, so no :has() rule is needed here. */
 #hintcard{max-width:min(560px,calc(100vw - 32px));margin-bottom:6px;display:flex;align-items:flex-start;gap:8px;padding:6px 10px;box-sizing:border-box;background:rgba(20,23,29,.82);border:3px solid var(--sun);color:var(--cream);font-size:16px;font-weight:700;line-height:1.25;text-align:left;pointer-events:auto;cursor:pointer}
@@ -488,9 +532,13 @@ body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,b
   #radiopanel{top:calc(72px + env(safe-area-inset-top,0px));right:calc(151px + env(safe-area-inset-right,0px))}
 }
 /* #83: light, even dim so the frozen scene, HUD and debug panel stay readable behind the menu */
-#pause,#abandon{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.55);padding:16px;box-sizing:border-box;overflow:auto}
-#pause[hidden],#abandon[hidden]{display:none}
-#pause .panel,#abandon .panel{max-width:420px}
+#pause,#abandon,#studio{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.55);padding:16px;box-sizing:border-box;overflow:auto}
+#pause[hidden],#abandon[hidden],#studio[hidden]{display:none}
+#pause .panel,#abandon .panel,#studio .panel{max-width:420px}
+#studio h1{font-size:clamp(26px,9vw,38px);overflow-wrap:anywhere}
+#studiolist{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;text-align:left;font-size:20px}
+#studiolist label{display:flex;align-items:center;gap:10px;cursor:pointer}
+#studiolist input{width:22px;height:22px;accent-color:var(--sun);margin:0}
 /* #396: the info popup on the Holzbrücke's border lines -- the backdrop takes the click outside, the box looks like #jump */
 #borderinfo{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}#borderinfo[hidden]{display:none}
 #borderinfo .box{width:460px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;padding:14px 18px 16px;background:rgba(20,23,29,.92);border:4px solid;border-color:#4a515e #0b0d12 #0b0d12 #4a515e;box-shadow:5px 5px 0 var(--ink);color:#fff;font-weight:700;font-size:17px;line-height:1.3}
@@ -525,8 +573,8 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #adventgrid button.opened{background:#3a4049;color:var(--steel-l)}
 #adventgrid button:disabled{background:#23262c;border-color:#3a4049 #14161a #14161a #3a4049;color:#6a7280;cursor:default}
 #adventfoot{display:block;margin-top:12px;color:var(--steel-l);font-size:15px;font-weight:600}
-#pause .col,#abandon .col{display:flex;flex-direction:column;gap:12px}
-#pause .btn,#abandon .btn{width:100%;height:auto;min-height:56px;padding:8px 14px;font-size:clamp(18px,5.5vw,26px);white-space:normal;overflow-wrap:anywhere}
+#pause .col,#abandon .col,#studio .col{display:flex;flex-direction:column;gap:12px}
+#pause .btn,#abandon .btn,#studio .btn{width:100%;height:auto;min-height:56px;padding:8px 14px;font-size:clamp(18px,5.5vw,26px);white-space:normal;overflow-wrap:anywhere}
 #abandon h1{font-size:clamp(26px,9vw,44px);overflow-wrap:anywhere}
 #pause small,#abandon small{font-size:15px;font-weight:600;color:var(--steel-l)}
 /* #834 multiplayer part 1: the connect dialog and the lobby -- the pause menu's frame and dim over the start screen */
@@ -591,7 +639,7 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 .cs-stat .cs-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:1px}
 .cs-cells{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}.cs-cells i{display:block;height:16px;background:#2a2e38}.cs-cells i.lit{background:var(--sun)}.cs-cells i.tip{background:#ff9a1a}
 .cs-score{font-size:20px;font-weight:800;text-align:right}
-.cs-swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cs-swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
 .cs-swatches button{height:clamp(40px,5.5vh,56px);cursor:pointer;padding:0;border:4px solid;border-color:#fff #3a404b #3a404b #fff}
 .cs-swatches button[aria-pressed=true]{border:5px solid var(--cream);box-shadow:0 0 0 3px var(--sun),4px 4px 0 var(--ink)}
 .cs-swatches button:disabled{cursor:default;opacity:.4}
@@ -618,6 +666,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 /* #749: the recording indicator -- DOM, so it is never in the video; a red blinking dot plus the running time */
 #rec{position:fixed;right:16px;top:calc(126px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;padding:4px 12px;background:rgba(20,23,29,.82);border:3px solid var(--steel-l);font-size:20px;font-weight:800;font-style:italic;color:var(--red)}
 #rec[hidden]{display:none}
+#studiostop{position:fixed;right:16px;top:calc(84px + env(safe-area-inset-top,0px));padding:6px 14px;background:rgba(20,23,29,.82);border:3px solid var(--steel-l);font:inherit;font-size:18px;font-weight:800;color:#8fd8e8;cursor:pointer}
+#studiostop[hidden]{display:none}
 #rec i{width:12px;height:12px;border-radius:50%;background:var(--red);animation:recblink 1s steps(1) infinite}
 @keyframes recblink{50%{opacity:.25}}
 </style>
@@ -664,6 +714,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
     <div id="netboard" hidden></div>
   </div>
   <div id="rec" hidden><i></i><span id="recout">0:00</span></div>
+  <!-- #2074: stops a playing scene; DOM, so it is never in the video, and hud-off does not hide it -->
+  <button id="studiostop" hidden type="button" data-i18n="studioStop">Stop</button>
   <div id="navi" hidden><svg id="navarrow" viewBox="0 0 160 120" aria-hidden="true"><polygon points="80,4 156,84 118,84 118,116 42,116 42,84 4,84" fill="#3ddcff" stroke="#1c1f26" stroke-width="6" stroke-linejoin="round"/></svg><div id="navdist"></div><div id="navtext"></div><div id="navdest"></div></div>
   <div id="help" hidden><div style="font-weight:800;font-size:20px" data-i18n="helpTitle">Commands · Ctrl+P or F1 closes</div><input id="helpq" type="search" autocomplete="off" spellcheck="false" aria-label="Search commands" placeholder="Search commands" data-i18n-aria="helpSearch" data-i18n-placeholder="helpSearch"><div class="keys">
       <kbd data-cmd="hold">Space</kbd><span data-i18n="keyAccel">accelerate (W or ↑ also work)</span>
@@ -697,6 +749,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyHop">Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyTimetable">at a PostAuto stop's board: the timetable (on foot or in the car)</span>
       <kbd data-cmd="none">W · N · S · Q · E · H · A · D</kbd><span data-i18n="keyTrain">in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable</span>
+      <kbd data-cmd="none">↓ ↑ · Space · Alt</kbd><span data-i18n="keyPlane">in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyLeave">inside a building: straight out, in front of the entrance</span>
       <kbd data-cmd="none">0-9 · D</kbd><span data-i18n="keyLift">in the lift: 0-9 pick the floor (0 = ground floor), D the roof</span>
       <kbd data-cmd="KeyU">U</kbd><span data-i18n="keyPontoon">pontoon bridge: build · remove (at the Rhine bank)</span>
@@ -787,6 +840,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
 <!-- #346 "Sunset Steel" start screen (title mockup A): full-bleed, no card. One text slot under the logo carries the
      error state, the result and the mode text of whichever mode has focus or hover; the steel bar is 4 + 2 buttons. -->
 <div id="overlay" class="loading">
+  <!-- #2071 attract mode: the loading stills and the dip between two tour scenes, both behind the menu itself -->
+  <div id="attractstills" aria-hidden="true"><img alt=""><img alt=""></div>
+  <div id="attractdip" aria-hidden="true"></div>
   <div class="start">
     <div class="tags">
       <div class="sub">Map Madness · <span id="subversion"></span></div>
@@ -817,8 +873,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="huntbtn" class="btn" type="button" disabled data-i18n="hunt">Surprise hunt</button>
         <button id="viewbtn" class="btn" type="button" disabled data-i18n="view">Viewpoints</button>
         <button id="tutorialbtn" class="btn" type="button" disabled data-i18n="tutorial">Tutorial</button>
-        <div id="timegroup" role="group" aria-labelledby="timelbl">
-          <span id="timelbl" data-i18n="timeTravel">Time travel</span>
+        <div id="timegroup" role="group" data-i18n-aria="timeTravel" aria-label="Time travel">
           <div class="row">
             <button id="erabtn" class="btn" type="button" disabled data-i18n="era1952">1952</button>
             <button id="futurebtn" class="btn" type="button" disabled data-i18n="futureShort">Future</button>
@@ -839,10 +894,14 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       </div>
     </div>
     <div class="foot">
+      <p id="loadtime" hidden></p>
       <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
-      <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
-      <p class="status"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>
+      <details id="sources" class="sources">   <!-- #2071: the credits fold to one line so the attract tour behind the menu has room; one click opens them, the attribution stays reachable -->
+        <summary data-i18n="sourcesLink">Sources</summary>
+        <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
+      </details>
+      <p class="status mmhline"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>   <!-- #2071: outside the fold, one line: the terrain state stays in view (full credits in the fold and in About) -->
     </div>
   </div>
 </div>
@@ -948,6 +1007,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <li><a data-link="midtown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path fill="currentColor" d="M6 4h14v9H6z"/><path fill="var(--ink)" d="M6 4h3.5v3H6zm7 0h3.5v3H13zM9.5 7H13v3H9.5zm7 0H20v3h-3.5zM6 10h3.5v3H6zm7 0h3.5v3H13z"/></svg><span><small data-i18n="aboutLinkInspired"></small><span data-i18n="aboutInspired"></span></span></a></li>
         <li><a data-link="nfz"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 4h16v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path fill="currentColor" d="M7 7h5v5H7z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14 8h3M14 11h3M7 15h10"/></svg><span><small data-i18n="aboutLinkPress"></small><span data-i18n="aboutPress"></span></span></a></li>
         <li><a data-link="youtube"><b aria-hidden="true">▶</b><span><small data-i18n="aboutLinkYoutube"></small><span data-i18n="aboutYoutube"></span></span></a></li>
+        <li><a data-link="faq"><b aria-hidden="true">?</b><span><small data-i18n="aboutLinkFaq"></small><span data-i18n="aboutFaq"></span></span></a></li>
       </ul>
       <h2 data-i18n="aboutPrivacyTitle">Anonymous statistics</h2>
       <p class="ab-fine" data-i18n="aboutPrivacy"></p>
@@ -962,12 +1022,12 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
           <small data-i18n="creditEiffel"></small><small data-i18n="creditAtomium"></small><small data-i18n="creditManneken"></small><small data-i18n="creditTitanic"></small>
           <small data-i18n="creditHatchback"></small><small data-i18n="creditMini"></small><small data-i18n="creditBus"></small>
           <small data-i18n="creditModelT"></small><small data-i18n="creditDuck"></small><small data-i18n="creditRally"></small><small data-i18n="creditBeetle"></small>
-          <small data-i18n="creditNewBeetle"></small><small data-i18n="creditEnterprise"></small><small data-i18n="creditDs9"></small><small data-i18n="creditDefiant"></small><small data-i18n="creditTumbler"></small><small data-i18n="creditCoupe"></small><small data-i18n="creditHyper"></small><small data-i18n="creditMclaren"></small><small data-i18n="creditWedge"></small><small data-i18n="creditBulldog"></small><small data-i18n="creditWobbler"></small><small data-i18n="creditMixer"></small><small data-i18n="creditFizz"></small><small data-i18n="creditHarvester"></small><small data-i18n="creditKnight"></small><small data-i18n="creditBlaze"></small><small data-i18n="creditEstate"></small><small data-i18n="creditTourer"></small><small data-i18n="creditPony"></small><small data-i18n="creditDelorean"></small><small data-i18n="creditTanker"></small><small data-i18n="creditBoxer"></small>
+          <small data-i18n="creditNewBeetle"></small><small data-i18n="creditEnterprise"></small><small data-i18n="creditDs9"></small><small data-i18n="creditDefiant"></small><small data-i18n="creditTumbler"></small><small data-i18n="creditCoupe"></small><small data-i18n="creditHyper"></small><small data-i18n="creditMclaren"></small><small data-i18n="creditWedge"></small><small data-i18n="creditBulldog"></small><small data-i18n="creditWobbler"></small><small data-i18n="creditMixer"></small><small data-i18n="creditFizz"></small><small data-i18n="creditHarvester"></small><small data-i18n="creditKnight"></small><small data-i18n="creditBlaze"></small><small data-i18n="creditEstate"></small><small data-i18n="creditTourer"></small><small data-i18n="creditPony"></small><small data-i18n="creditDelorean"></small><small data-i18n="creditTanker"></small><small data-i18n="creditBoxer"></small><small data-i18n="creditEtype"></small><small data-i18n="creditRumble"></small>
         </dd>
         <dt data-i18n="aboutMusic"></dt>
         <dd><small data-i18n="creditMusicCoolRider"></small><small data-i18n="creditMusicNeonAfterglow"></small><small data-i18n="creditMusicCalifornia"></small><small data-i18n="creditMusicMelrose"></small><small data-i18n="creditMusicMenu"></small><small data-i18n="creditSrf3"></small><small data-i18n="creditArgovia"></small></dd>
         <dt data-i18n="aboutData"></dt>
-        <dd><a data-link="osm" data-i18n="aboutOsm"></a><br><a data-link="swisstopo" data-i18n="aboutSwisstopo"></a><br><a data-link="lgl" data-i18n="aboutLgl"></a><br><a data-link="agis" data-i18n="aboutAgis"></a><br><a data-link="gwr" data-i18n="aboutGwr"></a><br><a data-link="mapillary" data-i18n="aboutMapillary"></a><br><a data-link="hist" data-i18n="aboutHist"></a><br><a data-link="copernicus" data-i18n="aboutCopernicus"></a><br><a data-link="otd" data-i18n="aboutTimetable"></a></dd>
+        <dd><a data-link="osm" data-i18n="aboutOsm"></a><br><a data-link="swisstopo" data-i18n="aboutSwisstopo"></a><br><a data-link="lgl" data-i18n="aboutLgl"></a><br><a data-link="agis" data-i18n="aboutAgis"></a><br><a data-link="gwr" data-i18n="aboutGwr"></a><br><a data-link="mapillary" data-i18n="aboutMapillary"></a><br><a data-link="hist" data-i18n="aboutHist"></a><br><a data-link="copernicus" data-i18n="aboutCopernicus"></a><br><a data-link="otd" data-i18n="aboutTimetable"></a><br><a data-link="openMeteo" data-i18n="aboutOpenMeteo"></a></dd>
         <dt>Plattform Sisslerfeld</dt>
         <dd><a data-link="plattform" data-i18n="creditPlattform"></a></dd>
         <dt data-i18n="aboutFuture"></dt>
@@ -1068,6 +1128,15 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <button id="sethintsreset" class="btn small" type="button" data-i18n="setHintsReset">Reset seen hints</button>
         <p class="st-cap" data-i18n="setHintsCap">short tips while you drive, each one only once</p>
         <p id="sethintsresetcap" class="st-cap"></p></div>
+      <!-- #2199: opens the debug panel (Ctrl+D / F3 / ?debug) -- a session toggle like the key bar's, not persisted -->
+      <div class="st-row"><span class="st-label" id="setdebuglabel" data-i18n="setDebug">Debug panel</span>
+        <button id="setdebug" class="sw" type="button" role="switch" aria-checked="false" aria-labelledby="setdebuglabel"><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button></div>
+      <!-- #2146: a light graphics profile for tablets and older devices, picked by pickProfile (gfxprofile.js) --
+           a query override, the crash-loop guard, this stored choice, or an iOS / low-memory default -->
+      <div class="st-row"><span class="st-label" id="setgfxlabel" data-i18n="setGfx">Graphics</span>
+        <select id="setgfx" class="btn small" aria-labelledby="setgfxlabel"></select>
+        <button id="setgfxreload" class="btn small" type="button" data-i18n="setGfxReload" hidden>Reload now</button>
+        <p id="setgfxcap" class="st-cap"></p></div>
     </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>
@@ -1200,6 +1269,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <button id="pauseabout" class="btn" type="button" data-i18n="aboutBtn">About</button>
       <!-- #842: Settings after About, like the start screen -->
       <button id="pausesettings" class="btn" type="button" data-i18n="settingsBtn">Settings</button>
+      <!-- #2074: the video studio plays a written scene on its own and records it; hidden in a shared drive -->
+      <button id="pausestudio" class="btn" type="button" data-i18n="studioBtn">Video studio</button>
       <button id="pauserestart" class="btn" type="button" data-i18n="pauseRestart">Restart race</button>
       <!-- #1110: the host's change-mode button, only in a shared drive -->
       <button id="pauselobby" class="btn" type="button" hidden data-i18n="pauseMpMode">Change mode (lobby)</button>
@@ -1238,6 +1309,20 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <button id="abandonok" class="btn" type="button" data-i18n="abandonOk">Abandon run</button>
     </div>
     <small data-i18n="abandonHint">Esc: keep driving</small>
+  </div>
+</div>
+
+<!-- #2074: the video studio -- the scene list comes from scenes/index.json, filled by openStudio() -->
+<div id="studio" hidden role="dialog" aria-modal="true" aria-labelledby="studiotitle">
+  <div class="panel">
+    <h1 id="studiotitle" data-i18n="studioTitle">Video studio</h1>
+    <div id="studiolist" role="radiogroup" aria-labelledby="studiotitle"></div>
+    <div class="col">
+      <button id="studiorecord" class="btn primary" type="button" data-i18n="studioRecord">Record</button>
+      <button id="studiopreview" class="btn" type="button" data-i18n="studioPreview">Preview</button>
+      <button id="studioback" class="btn" type="button" data-i18n="studioBack">Back</button>
+    </div>
+    <small data-i18n="studioHint">Esc: back · C · B switch the camera while a scene plays</small>
   </div>
 </div>
 

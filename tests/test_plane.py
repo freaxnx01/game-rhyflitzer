@@ -10,11 +10,23 @@ from playwright.sync_api import sync_playwright
 
 WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 MMH_ROUTE = "**/data/terrain_hochrhein.mmh"
+WIND_ROUTE = "https://api.open-meteo.com/**"   # #2183: blocked in every plane test below, so a real reading never makes the takeoff end non-deterministic
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 STAND = (-1112.0, 4676.0)
 RUNWAY_A, RUNWAY_B = (-1523.8, 4700.6), (-1014.3, 4556.7)
 needs_world = pytest.mark.skipif(not WORLD.exists() or "flugplatzSchupfart" not in json.loads(WORLD.read_text(encoding="utf-8"))["anchors"]["landmarks"],
                                  reason="world without the Schupfart airfield (#47)")
+
+
+# #2183: with no wind reading (WIND_ROUTE blocked below) boarding always picks runway end 07 (the calm tie-break) --
+# the threshold 25 m in from RUNWAY_A, facing along the strip towards RUNWAY_B
+def _runway_unit():
+    ln = math.hypot(RUNWAY_B[0] - RUNWAY_A[0], RUNWAY_B[1] - RUNWAY_A[1])
+    return (RUNWAY_B[0] - RUNWAY_A[0]) / ln, (RUNWAY_B[1] - RUNWAY_A[1]) / ln
+
+
+_UX, _UZ = _runway_unit()
+THRESHOLD_07 = (RUNWAY_A[0] + _UX * 25, RUNWAY_A[1] + _UZ * 25)
 
 
 def open_page(p, server, errors=None):
@@ -23,6 +35,7 @@ def open_page(p, server, errors=None):
     if errors is not None:
         page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))
     page.goto(f"{server}/index.html?advent=0")
     page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn", timeout=180000)
@@ -68,7 +81,9 @@ def test_j_lands_beside_the_plane_and_e_boards_it(server):
     assert pl["shown"] is True
     assert pl["drawCalls"] <= 5
     assert math.hypot(pl["car"]["x"] - c["x"], pl["car"]["z"] - c["z"]) < 0.01, "the car stays parked where it was"
-    assert math.hypot(pl["x"] - STAND[0], pl["z"] - STAND[1]) < 0.5, "the player sits in the plane on its stand"
+    # #2183: no wind reading (blocked by WIND_ROUTE) -- boarding puts the Cub on the 07 threshold, not the apron stand
+    assert math.hypot(pl["x"] - THRESHOLD_07[0], pl["z"] - THRESHOLD_07[1]) < 0.5, pl
+    assert abs(pl["th"] - HEADING_07) < 1e-6, pl
     assert errors == []
 
 
@@ -95,6 +110,8 @@ def plane_pose(page, **pose):
 PLATE_NDC = ("() => { const r = document.getElementById('planeplate').getBoundingClientRect(), h = window.innerHeight;"
              " return { top: 1 - 2 * r.top / h, bottom: 1 - 2 * r.bottom / h, gap: h - r.bottom }; }")
 
+PLATE_SHOWN = "() => !document.getElementById('planeplate').hidden"   # hud() un-hides it on a real frame; a slow CI renderer may not have drawn one yet
+
 
 def text(page, sel):
     return page.evaluate("(s) => document.querySelector(s).textContent", sel)
@@ -109,7 +126,7 @@ def test_w_takes_off_from_the_grass_and_the_altitude_plate_shows(server):
         x, z = strip(40)
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
         taxi = plane_sim(page, 2)
-        up = plane_sim(page, 20, ["KeyW"])
+        up = plane_sim(page, 20, ["Space"])
         page.evaluate(FRAMES)
         plate = page.evaluate("() => { const el = document.getElementById('planeplate'); return { hidden: el.hidden, text: el.textContent }; }")
         kmh = text(page, "#kmhplate")
@@ -154,7 +171,8 @@ def test_a_soft_touchdown_on_the_strip_lands_and_off_it_crashes_back_to_the_stan
     assert crashed["last"] == "crash", crashed
     assert crashed["crashes"] == before + 1
     assert crashed["on"] is True
-    assert math.hypot(crashed["x"] - STAND[0], crashed["z"] - STAND[1]) < 2, crashed
+    # #2183: a crash puts it back on the 07 threshold too (the same wind-driven start boarding uses), not the apron stand
+    assert math.hypot(crashed["x"] - THRESHOLD_07[0], crashed["z"] - THRESHOLD_07[1]) < 2, crashed
     assert errors == []
 
 
@@ -165,7 +183,7 @@ def test_e_on_the_stand_gets_out_into_the_parked_car(server):
         jump_to_airfield(page)
         parked = car(page)
         page.keyboard.press("KeyE")
-        plane_sim(page, 1, ["KeyW"])
+        plane_sim(page, 1, ["Space"])
         moving = plane(page)
         page.keyboard.press("KeyE")                   # still rolling: stays in
         still_in = plane(page)["on"]
@@ -178,6 +196,34 @@ def test_e_on_the_stand_gets_out_into_the_parked_car(server):
     assert still_in is True
     assert out["on"] is False
     assert math.hypot(c["x"] - parked["x"], c["z"] - parked["z"]) < 0.01, (c, parked)
+
+
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_cub_and_come_back_in_the_car(server):
+    """#2278: Gear and Trip are car readouts; Damage and Altitude stay."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
+        page.evaluate(FRAMES)
+        in_car = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        board(page)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        plane_sim(page, 1, ["Space"])
+        page.keyboard.press("KeyR")                   # back to the stand, stopped (as the stand test)
+        page.keyboard.press("KeyE")
+        page.wait_for_function("() => !document.body.classList.contains('planeflight')")
+        page.evaluate(FRAMES)
+        back = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert in_car == {"gearplate": True, "tripplate": True, "dmgplate": True}, in_car
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
+    assert back == in_car, back
 
 
 @needs_world
@@ -345,15 +391,17 @@ def test_the_cockpit_has_a_low_panel_live_gauges_and_a_skylight(server):
         page.evaluate(step, 2)
         cam = page.evaluate("() => window.__mm.cam()")
         ndc = page.evaluate("() => window.__mm.cockpitNdc()")
+        page.wait_for_function(PLATE_SHOWN, timeout=120000)
         plate = page.evaluate(PLATE_NDC)
         g1 = plane(page)["gauges"]
         plane_pose(page, x=x, z=z, agl=120, th=HEADING_07 + 1.0, v=40)
-        plane_sim(page, 1, ["KeyW"])       # faster, turned a radian, the throttle open
+        plane_sim(page, 1, ["Space"])       # faster, turned a radian, the throttle open
         page.evaluate(step, 2)
         g2 = plane(page)["gauges"]
         page.keyboard.press("KeyC")            # on to the drone view: the near plane goes back out
         page.evaluate(step, 2)
         near_out = page.evaluate("() => window.__mm.cam().near")
+        page.wait_for_function(PLATE_SHOWN, timeout=120000)
         plate_out = page.evaluate(PLATE_NDC)
         page.keyboard.press("Shift+KeyC")      # back into the cockpit, then out of the plane altogether
         page.evaluate(step, 2)
@@ -391,12 +439,12 @@ def test_n_boosts_the_cub_endlessly_with_a_flame(server):
         car_before = page.evaluate("() => window.__mm.nitroTank()")
         x, z = strip(40)
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
-        plain = plane_sim(page, 2, ["KeyW"])
+        plain = plane_sim(page, 2, ["Space"])
         plane_pose(page, x=x, z=z, agl=0, th=HEADING_07, v=0)
-        boosted = plane_sim(page, 2, ["KeyW", "KeyN"])
+        boosted = plane_sim(page, 2, ["Space", "KeyN"])
         car_after = page.evaluate("() => window.__mm.nitroTank()")
         page.keyboard.down("KeyN")                 # held for real: planeSim lets go of its own keys when it returns, and the loop's next frame would then read N as released
-        plane_sim(page, 10, ["KeyW"])              # endless: ten seconds of holding N, the throttle open
+        plane_sim(page, 10, ["Space"])              # endless: ten seconds of holding N, the throttle open
         ten = page.evaluate("() => window.__mm.planeNitro()")
         plane_sim(page, 0.1)
         flaming = page.evaluate("() => window.__mm.planeNitro()")
@@ -444,4 +492,72 @@ def test_j_in_the_plane_beams_it_into_the_air_over_the_target(server):
     assert flown["on"] is True and flown["ground"] is False and flown["stalled"] is False, flown
     assert flown["agl"] > 100, flown
     assert after["car"] == parked
+    assert errors == []
+
+
+@needs_world
+def test_a_held_pull_loops_and_a_held_bank_key_rolls_the_cub(server):
+    """#1939: a held ↓ carries the Cub over the top, with the Looping! toast; a held → rolls it through.
+    #2373: the pull first sits 1.5 s at the climb stop; #2374: letting go on its back half-rolls it upright."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
+        climb = plane_sim(page, 1.2, ["ArrowDown"])  # at the stop, still a climb
+        plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
+        page.keyboard.down("ArrowDown")              # held for real: planeSim lets go of its own keys, a live frame between calls would end the loop
+        pulled = plane_sim(page, 2.5)
+        toast = text(page, "#toast")
+        over = plane_sim(page, 1.5)                  # still held: over the top
+        page.keyboard.up("ArrowDown")
+        out = plane_sim(page, 5)                     # let go on its back
+        plane_pose(page, x=x, z=z, agl=250, v=45, throttle=0.6)
+        rolled = plane_sim(page, 2.4, ["ArrowRight"])   # ~1.75 s to the roll, then it spins
+        released = plane_sim(page, 4)
+        b.close()
+    assert abs(climb["pitch"] - 0.35) < 1e-6, climb            # held at the climb stop, no loop yet
+    assert pulled["pitch"] > 0.35, pulled                      # past pitchMax: in the loop
+    assert "Looping" in toast, toast
+    assert over["pitch"] > math.pi / 2, over                   # on its back over the top
+    assert abs(out["pitch"]) <= 0.35 and abs(out["roll"]) < 0.1, out   # rolled upright and flying on
+    assert abs(rolled["roll"]) > 0.7, rolled                   # past the usual bank clamp
+    assert abs(released["roll"]) < 0.1, released               # level again after the release
+    assert errors == []
+
+
+@needs_world
+def test_a_bank_key_leaves_a_loop(server):
+    """#2374 (replaces #2339's roll inside the loop): left/right during a loop ends it and banks the Cub that way."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=250, v=48, throttle=1)
+        page.keyboard.down("ArrowDown")                        # held for real, as above
+        pulled = plane_sim(page, 2.5)                          # into the loop
+        turned = plane_sim(page, 1.0, ["ArrowRight"])          # → in the loop, the pull still held
+        page.keyboard.up("ArrowDown")
+        b.close()
+    assert pulled["pitch"] > 0.35, pulled                     # in the loop
+    assert turned["pitch"] <= 0.35 + 1e-6, turned              # out of it, the nose back at the climb stop or lower
+    assert turned["roll"] > 0.3, turned                        # banked right
+    assert errors == []
+
+
+@needs_world
+def test_a_steep_dive_reaches_about_70_degrees_and_gains_speed(server):
+    """#2340: a held ↑ pushes the nose down to about 70°, well past the old 20° pitchMax, and the Cub speeds up."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=500, v=30, throttle=0.6)
+        dived = plane_sim(page, 3, ["ArrowUp"])
+        b.close()
+    assert -1.23 <= dived["pitch"] <= -1.1, dived
+    assert dived["v"] > 40, dived
     assert errors == []

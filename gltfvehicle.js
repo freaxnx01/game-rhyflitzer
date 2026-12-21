@@ -91,6 +91,16 @@ export function floorFaces(pos, index, floor) {
   return out;
 }
 
+// #2130: which materials draw both sides, opt-in per model (def.gltf.doubleSided) rather than blanket -- #723 found that drawing every
+// material from both sides hid the bus's yellow paint under its own inside face. A model opts in when its source panels are single
+// faces, many facing inward (the Ente's SketchUp export): every material draws double-sided except glass, which stays as the file set it.
+// mats: [{ name, glass }]. Fails fast on an empty list: a model with no materials at all means the scene did not load as expected.
+export function doubleSidedMaterials(def, mats) {
+  if (!def.gltf?.doubleSided) return [];
+  if (!mats.length) throw new Error('gltfvehicle: doubleSidedMaterials given no materials');
+  return mats.filter((m) => !m.glass).map((m) => m.name);
+}
+
 // parts that turn all the time about their node's local x axis (the mixer's drum): def.spin [{ node, rate rad/s }];
 // fails fast when the model lacks a named node
 export function spinPlan(def, nodeNames) {

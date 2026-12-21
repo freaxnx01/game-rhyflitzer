@@ -1,4 +1,5 @@
 """#745: the smiley speed display in Sisseln lights up for cars from the Smile-Kreisel. Slow (Playwright): foreground."""
+import math
 from pathlib import Path
 
 import pytest
@@ -45,4 +46,17 @@ def test_speed_display_shows_speed_and_smiley_for_cars_from_the_kreisel(server):
         assert page.evaluate("() => window.__mm.speedDisplay(2.05).state") == {"on": False}
         assert page.evaluate("() => window.__mm.speedDisplay().redraws") >= 3
         assert not errors
+        b.close()
+
+@needs_world
+def test_a_car_cannot_drive_through_the_radar_pole(server):
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        sign = page.evaluate("() => window.__mm.speedDisplay()")
+        dx, dz = math.cos(TH), math.sin(TH)
+        sx, sz = sign["x"] - dx * 12, sign["z"] - dz * 12
+        r = page.evaluate(f"() => window.__mm.sim({sx}, {sz}, {TH}, 10, 2)")
+        past = (r["x"] - sign["x"]) * dx + (r["z"] - sign["z"]) * dz
+        assert past < 0, f"the car drove through the radar pole: {past:.2f} m past it"
+        assert errors == []
         b.close()

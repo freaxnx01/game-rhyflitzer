@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STRINGS, translate } from '../strings.js';
+import { pickSaying } from '../sayings.js';
 
 const render = (v) => (typeof v === 'function' ? v(...Array(v.length).fill('x')) : v);
 
@@ -38,11 +39,11 @@ test('German strings use Swiss spelling (no sharp s)', () => {
   for (const [key, value] of Object.entries(STRINGS.de)) assert.ok(!render(value).includes('ß'), key);
 });
 
-test('translate picks the language, falls back to English, then to the key', () => {
-  assert.equal(translate('de', 'fishes'), 'Grüss mir die Fische!');
-  assert.equal(translate('en', 'fishes'), 'Sleep with the fishes!');
-  assert.equal(translate('fr', 'fishes'), 'Sleep with the fishes!');
-  assert.equal(translate(undefined, 'fishes'), 'Sleep with the fishes!');
+test('translate falls back to English, then to the key; the water saying moved to sayings.js (#2139)', () => {
+  assert.equal(pickSaying('water', 'de', () => 0, -1).text, 'Grüss mir die Fische!');
+  assert.equal(pickSaying('water', 'en', () => 0, -1).text, 'Sleep with the fishes!');
+  assert.equal(pickSaying('water', 'fr', () => 0, -1).text, 'Sleep with the fishes!');
+  assert.equal(pickSaying('water', undefined, () => 0, -1).text, 'Sleep with the fishes!');
   assert.equal(translate('de', 'no-such-key'), 'no-such-key');
 });
 
@@ -164,6 +165,13 @@ test('car selection texts exist in both languages (#7)', () => {
   assert.equal(translate('de', 'veh_delorean_class'), 'Edelstahl-Coupé');
   for (const k of ['veh_delorean_class', 'veh_delorean_desc']) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k, `${l} ${k}`);
   for (const k of ['carselTitle', 'carselPrev', 'carselNext', 'carselRotate', 'statTop', 'statAccel', 'statHandling', 'statMass', 'paintLabel', 'paintFixed', 'paintNavy', 'paintSunflower', 'paintSignal', 'paintSwiss', 'paintFlamingo', 'paintPlum', 'paintRhine', 'paintIce', 'paintMeadow', 'paintCream', 'paintCharcoal', 'carselBack', 'veh_compact_desc']) assert.notEqual(translate('de', k), k, k);
+});
+
+test('the Rhy Cat names itself unbranded, its model is credited in both languages (#867)', () => {
+  assert.equal(translate('en', 'veh_etype_name'), 'Rhy Cat');
+  assert.equal(translate('de', 'veh_etype_name'), 'Rhy Katz');
+  for (const k of ['veh_etype_class', 'veh_etype_desc']) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k, `${l} ${k}`);
+  for (const l of ['en', 'de']) assert.match(translate(l, 'creditEtype'), /1962 Jaguar XKE Coupe.*tonielpro520.*CC BY 4\.0/);
 });
 
 test('hideout strings exist in both languages (#102)', () => {
@@ -394,14 +402,46 @@ test('#1682: the cable-car tour hint names the get-out and board keys; touch nam
   }
 });
 
+test('#2195: the way-to-the-car hint names the Murger Weg and the get-in key, capitalised Du in German', () => {
+  for (const lang of ['en', 'de']) {
+    assert.equal(typeof STRINGS[lang].tourToCar, 'function', `${lang} is a template`);
+    const text = STRINGS[lang].tourToCar('Z');
+    assert.match(text, /Z/, `${lang} names the get-in key`);
+    assert.match(text, /Murger Weg/, `${lang} names the Murger Weg`);
+    assert.equal(STRINGS.en.tourToCar.length, 1, 'EN arity');
+    assert.equal(STRINGS.de.tourToCar.length, 1, 'DE arity');
+  }
+  assert.match(STRINGS.de.tourToCar('Z'), /\bDu\b/);
+  assert.match(STRINGS.de.tourToCar('Z'), /\bDein/);
+});
+
+test('the leg-after-the-ride hint names the Murger Weg and Sisseln, capitalised Du in German (#2112)', () => {
+  assert.equal(typeof STRINGS.en.tourHintDrueben, 'string');
+  assert.equal(typeof STRINGS.de.tourHintDrueben, 'string');
+  assert.match(STRINGS.en.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.en.tourHintDrueben, /Sisseln/);
+  assert.match(STRINGS.de.tourHintDrueben, /Murger Weg/);
+  assert.match(STRINGS.de.tourHintDrueben, /\bDu\b/);
+  assert.match(STRINGS.de.tourHintDrueben, /über/);
+  assert.doesNotMatch(STRINGS.de.tourHintDrueben, /ueber/);
+});
+
 test('plane strings exist in both languages (#1430)', () => {
   for (const key of ['planePrompt', 'planeIn', 'planeGround', 'planeLanded', 'planeHard', 'planeCrash', 'planeStall', 'planeEdge', 'planeAlt',
-    'notCountedPlane', 'barThrottle', 'barBank', 'barPullUp', 'barPushDown']) {
+    'notCountedPlane', 'barThrottleUp', 'barThrottleDown', 'barBank', 'barPullUp', 'barPushDown']) {
     for (const l of ['en', 'de']) assert.ok(STRINGS[l][key] !== undefined, `${l} ${key}`);
   }
   assert.equal(translate('de', 'planeAlt', 120, 80), '↑ 120 m · Gas 80 %');
   assert.equal(translate('en', 'planeAlt', 120, 80), '↑ 120 m · throttle 80 %');
   assert.match(translate('de', 'planePrompt'), /^E: /);
+});
+
+test('plane hints name the flight-sim keys (#1955)', () => {
+  for (const l of ['en', 'de']) {
+    assert.ok(STRINGS[l].keyPlane.includes('Alt'), `${l} keyPlane`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('Space') || STRINGS[l][k].includes('Leertaste'), `${l} ${k}`);
+    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('↓'), `${l} ${k}`);
+  }
 });
 
 test('#1700: the look-around help row exists in both languages and index.html carries it', () => {

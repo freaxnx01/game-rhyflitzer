@@ -29,6 +29,47 @@ test('roadEdgeDist: distance to the nearest asphalt edge, negative on the road',
   assert.equal(roadEdgeDist(0, 0, []), Infinity);
 });
 
+// #2190: a grid-backed roadEdgeDist must answer exactly like the pre-#2190 linear scan, kept here as the oracle
+function refSegDist(x, z, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+  const t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2)) : 0;
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+}
+function refRoadEdgeDist(x, z, roads) {
+  let m = Infinity;
+  for (const r of roads) { const p = r.pts; for (let i = 0; i < p.length - 1; i++) { const d = refSegDist(x, z, p[i], p[i + 1]) - r.w / 2; if (d < m) m = d; } }
+  return m;
+}
+const lcg = (seed) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+test('roadEdgeDist_RandomRoadsAndPoints_BitIdenticalToLinearScan', () => {
+  const rnd = lcg(2190);
+  const roads = Array.from({ length: 60 }, () => {
+    const n = 2 + Math.floor(rnd() * 6), pts = [[rnd() * 1000, rnd() * 1000]];
+    for (let k = 1; k < n; k++) pts.push([pts[k - 1][0] + (rnd() - 0.5) * 120, pts[k - 1][1] + (rnd() - 0.5) * 120]);
+    return road(pts, [3, 6, 20][Math.floor(rnd() * 3)]);
+  });
+  for (let q = 0; q < 3000; q++) {
+    const x = rnd() * 1300 - 150, z = rnd() * 1300 - 150;   // inside, on the edge and far outside the roads
+    assert.ok(Object.is(roadEdgeDist(x, z, roads), refRoadEdgeDist(x, z, roads)), `point ${x},${z}`);
+  }
+});
+
+test('roadEdgeDist_FarPointsAndDegenerateSegments_FallBackToTheFullScan', () => {
+  const roads = [road([[0, 0], [0, 0], [10, 0]], 20), road([[500, 500], [500, 500]], 6)];   // zero-length segments, a 20 m wide road
+  for (const [x, z] of [[5, 0], [5, 900], [-4000, 4000], [500, 500], [31.9, 0], [32.1, 0], [10, 33], [10, 43]]) {
+    assert.ok(Object.is(roadEdgeDist(x, z, roads), refRoadEdgeDist(x, z, roads)), `point ${x},${z}`);
+  }
+  assert.equal(roadEdgeDist(1, 1, []), Infinity);
+});
+
+test('roadEdgeDist_RoadsArrayGrows_SeesTheNewRoad', () => {
+  const roads = [road([[0, 0], [50, 0]])];
+  assert.ok(Object.is(roadEdgeDist(25, 40, roads), refRoadEdgeDist(25, 40, roads)));
+  roads.push(road([[0, 40], [50, 40]]));
+  assert.ok(Object.is(roadEdgeDist(25, 40, roads), refRoadEdgeDist(25, 40, roads)));
+});
+
 test('stopLayout: a straight stop stays put, pole 0.6 m beyond the point away from the road, shelter behind it', () => {
   const roads = [road([[0, 0], [200, 0]], 6)];
   const stop = { uic: '1', name: 'S', s: 100, x: 100, z: 3.5, rot: 0 };            // w/2 + 0.5 right of eastward travel
@@ -113,6 +154,19 @@ test('sheetLines_RowsOfTwoLines_EachLineOnceSorted', () => {
 
 // the real world: every stop point lays out clear of buses and roads; the count comes from the world file
 const WORLD = new URL('../data/world_hochrhein.json', import.meta.url);
+
+test('world_hochrhein: roadEdgeDist is bit-identical to the linear scan at every stop pole and shelter corner (#2190)', { skip: !fs.existsSync(WORLD) }, () => {
+  const L = JSON.parse(fs.readFileSync(WORLD, 'utf8'));
+  const G = buildGraph(L.roads), byKey = new Map();
+  for (const br of L.busRoutes) { const R = busRoute(br, L.roads, G); for (const st of R.stops) { const k = stopKey(st); if (!byKey.has(k)) byKey.set(k, { st, poses: [] }); byKey.get(k).poses.push(busPose(R, st.s)); } }
+  let checked = 0;
+  for (const { st, poses } of byKey.values()) {
+    const lay = stopLayout(st, poses, L.roads);
+    for (const p of [lay.pole, ...(lay.shelter ? lay.shelter.corners : [])]) { assert.ok(Object.is(roadEdgeDist(...p, L.roads), refRoadEdgeDist(...p, L.roads)), `${st.name}`); checked++; }
+  }
+  assert.ok(checked > 100);
+});
+
 test('world_hochrhein: every stop point lays out clear of every standing bus and every road', { skip: !fs.existsSync(WORLD) }, () => {
   const L = JSON.parse(fs.readFileSync(WORLD, 'utf8'));
   const G = buildGraph(L.roads), byKey = new Map(), shelterless = [], FAR_SHIFT = { 'Frick Bahnhof': 9 };   // #808 A8

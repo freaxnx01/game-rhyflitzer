@@ -110,11 +110,11 @@ function roadPuddleField(wx, wz) {
 }
 
 /**
- * Wetness masks over the puddle field, driven by cityUniforms.uRoadWetness (0 = bone dry ... 1 = after a downpour):
- * x = damp stains (darker, satin), y = standing water (mirror-smooth), z = the wet film over everything.
+ * Wetness masks over the puddle field, driven by `wetness` (0 = bone dry ... 1 = after a downpour; cityUniforms.uRoadWetness
+ * by default): x = damp stains (darker, satin), y = standing water (mirror-smooth), z = the wet film over everything.
  */
-function roadWetMasks(field, drainage = 0.0) {
-  const w = cityUniforms.uRoadWetness;
+function roadWetMasks(field, drainage = 0.0, wetness = cityUniforms.uRoadWetness) {
+  const w = wetness;
   const level = mix(float(0.86), float(0.56), clamp(w.sub(0.1).div(0.55), 0.0, 1.0)).add(drainage);
   const damp = smoothstep(level.sub(0.09), level.sub(0.015), field);
   const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
@@ -125,8 +125,10 @@ function roadWetMasks(field, drainage = 0.0) {
 /**
  * Swiss village asphalt: a quieter surface than Manhattan's (no utility-cut patches, tar snakes or manholes), with
  * the same puddle field so `R` turns it wet and SSR puts the sky and the street lamps back into the standing water.
+ * `wetness` defaults to the live uniform (so `R` keeps working); #1983's createTunnelFloorMaterial fixes it at 0 instead, for a
+ * surface that is never wet, however the HUD's wetness is set.
  */
-function createRoadSurfaceMaterial() {
+function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
 
   // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
@@ -141,7 +143,7 @@ function createRoadSurfaceMaterial() {
 
   const pixelSize = length(fwidth(positionWorld.xz));
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
-  const wet = roadWetMasks(puddleField);
+  const wet = roadWetMasks(puddleField, 0.0, wetness);
   const damp = wet.x;
   const puddle = wet.y;
   const film = wet.z;
@@ -206,6 +208,12 @@ function createRoadSurfaceMaterial() {
   })();
 
   return mat;
+}
+
+/** #1983: the floor of a road tube, sheltered from the rain -- the road surface with its wetness fixed at 0, so a tunnel never
+ * shows the mirror puddles or damp stains that make a road look rained on. */
+function createTunnelFloorMaterial() {
+  return createRoadSurfaceMaterial(float(0));
 }
 
 // Camera-independent wall frame: resolve the dominant axis in the vertex shader and keep it flat across the face.
@@ -445,6 +453,7 @@ export {
   roadPuddleField,
   roadWetMasks,
   createRoadSurfaceMaterial,
+  createTunnelFloorMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,

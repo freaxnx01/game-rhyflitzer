@@ -58,6 +58,17 @@ export function digestEntry(count, sums, instanceSum) {
   return entry;
 }
 
+// folds a mesh's (count, sums, instanceSum) into a running total, raw -- before digestEntry's milli rounding; a stage-2
+// role mesh adds into its stage-1 twin's total this way, so the two-mesh build digests the same as a one-mesh build (#2338)
+export function digestAdd(acc, count, sums, instanceSum) {
+  if (!acc) return { count, sums: [...sums], inst: instanceSum };
+  return { count: acc.count + count, sums: acc.sums.map((s, i) => s + sums[i]), inst: acc.inst === undefined && instanceSum === undefined ? undefined : (acc.inst || 0) + (instanceSum || 0) };
+}
+
+export function digestOf(acc) {
+  return digestEntry(acc.count, acc.sums, acc.inst);
+}
+
 export function digestLabel(object) {
   const m = object.material, mat = Array.isArray(m) ? m.map((x) => x.name).join('|') : m ? m.name : '';
   return `${object.type}:${object.name || mat || ''}`;

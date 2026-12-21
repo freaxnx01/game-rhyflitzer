@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CEILING, MOUTH, SLAB, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
-import { tunnelGeometry, TUBE } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
+import { tunnelGeometry, TUBE, PARTS } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 // A straight tube along x, rising 2 m over its 100 m, with a portal at each end; the box holds all of it.
 const ROAD = Object.freeze({ id: 1, kind: 'road', name: 'A', cls: '4m Strasse', w: 7, pts: [[0, 0, 10], [100, 0, 12]], portals: [true, true] });
@@ -43,6 +44,15 @@ function centroids({ positions, indices }) {
 }
 
 const triangles = (parts) => Object.values(parts).reduce((sum, part) => sum + part.indices.length / 3, 0);
+
+// #1983: the floor inside a tube is sheltered from the rain -- its own cache key, so it never shares the apron's material
+// (which still follows the HUD's wetness, in front of the portal where the weather actually reaches it).
+test('tunnelParts_floor_usesTheShelteredFloorMaterial', () => {
+  const keys = [];
+  const materials = { get: (key) => { keys.push(key); return {}; } };
+  PARTS.find((part) => part.name === 'tunnel-floor').material(materials, {});
+  assert.deepEqual(keys, ['tunnel/floor']);
+});
 
 test('tunnelGeometry_roadTube_floorLiesOnTheTunnelFloorAndReachesOutOfBothPortals', () => {
   const { floor } = partsOf([ROAD], HILL);
@@ -81,7 +91,7 @@ test('tunnelGeometry_openPortal_wallStandsOverTheMouthAndLeavesTheTubeOpen', () 
     // the opening is the tube's width: under the arch's springing line nothing stands between the carriageway's edges
     const low = wall.filter(([, y]) => y < portal.crown - TUBE.portal.arch);
     assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) >= halfWidth, 'the wall reaches into the opening');
-    assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) <= halfWidth + TUBE.portal.side, 'the wall misses the opening');
+    assert.ok(Math.min(...low.map(([, , z]) => Math.abs(z))) <= halfWidth + PORTAL.close, 'the wall misses the opening');
   }
 });
 
@@ -107,9 +117,9 @@ test('tunnelGeometry_edgeEnd_isClosedByAWallAcrossTheTube', () => {
 
 test('tunnelGeometry_pieceBeyondTheBoxReach_isLeftToTheNeighbourTile', () => {
   // the tube's body reaches w/2 past its axis, so that much and TUBE.reach past the box edge still belongs to this tile; its
-  // portal's wall reaches a pier and TUBE.portal.side further, and past that nothing of the tunnel is this tile's work
+  // portal's wall reaches a pier and PORTAL.close further, and past that nothing of the tunnel is this tile's work
   const beside = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth - 1, y]) };
-  const away = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth + PORTAL.pier + TUBE.portal.side + 1, y]) };
+  const away = { ...ROAD, pts: ROAD.pts.map(([x, , y]) => [x, BOX.z1 + TUBE.reach + halfWidth + PORTAL.pier + PORTAL.close + 1, y]) };
   assert.ok(triangles(partsOf([beside], HILL)) > 0);
   assert.equal(triangles(partsOf([away], HILL)), 0);
 });
@@ -406,4 +416,41 @@ test('tunnelGeometry_deepGround_keepsTheFullCeiling', () => {
   const tops = vertices(partsOf([ROAD], () => 60).walls).filter(([, y]) => y > 15);
   assert.ok(tops.length > 0, 'no ceiling was drawn');
   for (const [x, y] of tops) assert.ok(Math.abs(y - (floorAt(x) + CEILING.road)) < 1e-6, `the ceiling at x = ${x} is ${y}`);
+});
+
+// #2043: a twin tube's two carriageways start 5.66 m apart (one merged opening) and diverge deeper in. Each tube's own ceiling
+// quad reaches only its own hw around its own axis, so once the axes pull apart by more than hwA + hwB a strip between the two
+// ceilings is left uncovered -- the ground above it is single-sided terrain, culled when seen from below, so the sky shows
+// through (the Ulmbergtunnel, where tunnels 64 and 66 pass 7 m apart around 22 m in).
+const TWIN_DIVERGE = [
+  { ...ROAD, id: 1, name: 'U', pts: [[0, 0, 10], [100, 0, 10]], portals: [true, 'edge'] },
+  { ...ROAD, id: 2, name: 'U', pts: [[0, 5.66, 10], [100, 9, 10]], portals: [true, 'edge'] }
+];
+const divergeIndex = indexOf(TWIN_DIVERGE, SLOPE);
+const divergeParts = tunnelGeometry(divergeIndex, BOX);
+
+// A downward-facing triangle of `walls` whose plan footprint holds (x, z): the ceiling that would hide the sky there.
+function ceilingCovers(parts, x, z) {
+  return facings(parts.walls).some(({ corners, normal }) => normal[1] < -1e-9
+    && pointInRing(x, z, corners.map(([cx, , cz]) => [cx, cz])));
+}
+
+test('tunnelGeometry_divergingTwinTubes_ceilingBridgesTheGapOnceTheAxesPullApart', () => {
+  assert.equal(divergeIndex.portals.length, 1);
+  const [tubeA, tubeB] = divergeIndex.tubes;
+  let checked = 0;
+  for (let x = tubeA.shell[0] + 5; x <= 90; x += 5) {
+    const zB = 5.66 + (9 - 5.66) * (x / 100);
+    const gap = zB - 3.5 - tubeA.hw;
+    if (gap <= 0) continue;
+    checked++;
+    const mid = zB / 2;
+    assert.ok(ceilingCovers(divergeParts, x, mid), `no ceiling over the gap at x = ${x}, z = ${mid}`);
+  }
+  assert.ok(checked > 0, 'the axes never pull apart within the sampled range: the test has nothing to show');
+});
+
+test('tunnelGeometry_divergingTwinTubes_eachTubesOwnCeilingStaysUntouched', () => {
+  const [tubeA] = divergeIndex.tubes;
+  assert.ok(ceilingCovers(divergeParts, 50, 0), 'tube A lost its own ceiling over its own axis');
 });

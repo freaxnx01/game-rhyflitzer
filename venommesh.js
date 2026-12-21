@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VENOM, ATLAS, podRadius, wingOutline, mountPosts, tileUV, boomRadius, boomSurfacePoint } from './venom.js';
 import { JET_LIFT } from './jet.js';   // #1946: how far the flying twin's airframe is sunk inside its group, so the wheels roll on the origin
+import { buildJetCockpit } from './venomcockpit.js';   // #2132: what the seat view draws around the eye
 
 const PROUD = 0.01;        // how far a decal stands off the surface it is painted on
 const SEG = 12;            // segments round a pod, a boom, a tank or a post
@@ -80,7 +81,7 @@ function airframe(cfg) {
   add(wing, C.body);
   for (const side of [-1, 1]) {
     const F = cfg.fence, zf = side * F.z;
-    add(box(F.len, F.h, 0.04, leadingAt(zf, cfg) - F.len / 2, W.y + W.t / 2 + F.h / 2, zf), C.yellow);
+    add(box(F.len, F.h, 0.04, leadingAt(zf, cfg) - F.len / 2, W.y + W.t / 2 + F.h / 2, zf), C.body);
     for (const z of cfg.stubs.z) { const [sw, sh, sd] = cfg.stubs.size, zs = side * z; add(box(sw, sh, sd, leadingAt(zs, cfg) - 0.6, W.y - W.t / 2 - sh / 2, zs), C.yellow); }
   }
 
@@ -280,12 +281,12 @@ export function buildVenom(cfg = VENOM) {
   return group;
 }
 
-// #1946 / #2015: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft, plus a glow sprite
+// #1946 / #2015 / #2145: the afterburner at the jet pipe -- an orange cone with a blue core, trailing aft, plus a glow sprite
 // for the chase/near/drone views where the cones are seen end-on. The cone's axis is y, so a quarter turn about z
-// points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length. The plume runs
-// past the booms' end (x -4.5) and the tailplane (x -4.3) so it shows from the side and the drone; from astern it is
-// end-on, which is what the glow is for.
-const FLAME = { outer: { r: 0.40, len: 5.0, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.22, len: 2.8, colour: 0x6ab8ff, opacity: 0.95 } };
+// points it along -x and showPlaneFlame's scale.y flicker still stretches it along its own length. The plume ends ahead
+// of the tailplane (x -4.3) even at the top of the flicker (scale.y 1.2), so it no longer seems to strike the tail; from
+// astern it is end-on, which is what the glow is for.
+const FLAME = { outer: { r: 0.40, len: VENOM.flame.outer.len, colour: 0xff8a2a, opacity: 0.8 }, core: { r: 0.22, len: VENOM.flame.core.len, colour: 0x6ab8ff, opacity: 0.95 } };
 const GLOW = { size: 2.2, aft: 0.4 };
 
 // a 64x64 radial gradient, built once -- the twin is built once per page, so there is nothing to cache per instance
@@ -349,14 +350,19 @@ export function buildVenomJet(cfg = VENOM) {
   const paint = new THREE.Mesh(mergePaint(decals(cfg)), paintMaterial());
   paint.name = 'venomjet-paint';
   const flame = jetFlame(cfg);
-  const cockpit = new THREE.Group();   // #1946: phase 1's cockpit view is the bare seat view -- nothing drawn in place of the exterior
+  // #1946 phase 1 left this group empty -- the cockpit view was the bare seat view. #2132 fills it: the drawn cabin,
+  // its panes and the four needles, in the group's own frame (not the sunk `frame`), where JET_EYE is measured.
+  const cockpit = new THREE.Group();
   cockpit.name = 'venomjet-cockpit';
   cockpit.visible = false;
+  const cabin = buildJetCockpit(cfg);
+  cockpit.add(cabin.group);
   frame.add(body, bay, paint, flame);
   group.add(frame, cockpit);
   group.userData.role = 'venomjet';
   group.userData.flame = flame;
   group.userData.cockpit = cockpit;
+  group.userData.needles = cabin.needles;   // #2132: the four dials tickCockpit turns (planemesh.js)
   group.userData.gear = bay;   // #1994: game.js toggles bay.visible with gearDown()
   group.userData.aroundEye = [body, paint];   // what showCockpit (planemesh.js) takes away in the seat view
   group.userData.tris = tris(body.geometry) + tris(gear.geometry) + tris(paint.geometry);

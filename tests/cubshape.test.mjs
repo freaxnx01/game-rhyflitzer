@@ -227,6 +227,22 @@ test('gaugeAngles_scales_sweep270DegreesAndWrapHonestly', () => {
   assert.equal(at({ th: Math.PI / 2 }).compass, -180, 'flying south north is behind');
 });
 
+// #2132: gaugeAngles took a second argument (the dial table) so the jet can bring its own scales. Called the way it
+// always was it must still read exactly the Cub's own dials -- these five samples are today's values, frozen.
+test('gaugeAngles_withoutAScale_readsTheCubsOwnDialsUnchanged', () => {
+  const samples = [
+    [{ v: 0, altitude: 0, throttle: 0, th: 0 }, { airspeed: -135, altitude: 0, rpm: -81, compass: -90 }],
+    [{ v: 25, altitude: 120, throttle: 0.5, th: 1 }, { airspeed: -13.5, altitude: 43.2, rpm: 9, compass: -147.29577951308232 }],
+    [{ v: 40, altitude: 1480, throttle: 1, th: -Math.PI / 2 }, { airspeed: 59.400000000000006, altitude: 172.8, rpm: 99, compass: 0 }],
+    [{ v: 56, altitude: -250, throttle: 0.25, th: 2.5 }, { airspeed: 135, altitude: 270, rpm: -36, compass: -233.2394487827058 }],
+    [{ v: 12, altitude: NaN, throttle: 0.8, th: Math.PI }, { airspeed: -76.67999999999999, altitude: 0, rpm: 63, compass: -270 }],
+  ];
+  for (const [input, want] of samples) {
+    assert.deepEqual(gaugeAngles(input), want, JSON.stringify(input));
+    assert.deepEqual(gaugeAngles(input, GAUGE), want, 'and naming the Cub\'s own table reads the same');
+  }
+});
+
 test('wingStruts_bothSides_runFromTheBellyOutUnderTheWing', () => {
   for (const s of [-1, 1]) for (const [a, b] of wingStruts(s)) {
     assert.ok(Math.sign(a[2]) === s && Math.sign(b[2]) === s, 'one side at a time');

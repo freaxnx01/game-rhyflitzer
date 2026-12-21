@@ -10,11 +10,234 @@ entries written before this rule show unchanged in both languages. The Zürich P
 changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ## [Unreleased]
+### Changed
+
+- `2026-12-21 00:09` Das **Holzhaus** an der Winkelackerstrasse 10 in Sisseln sieht aus wie in echt: **Holzfassade** mit grauen Storen, weit auskragendes Flachdach, zurückversetztes Attikageschoss, graue Betonseite und **Solarpanel-Geländer**.
+  - en: The **wood house** at Winkelackerstrasse 10 in Sisseln now looks like the real one: a **wood façade** with grey blinds, a wide-cantilevered flat roof, a set-back top floor, a grey concrete side and a **solar-panel railing**.
+- `2026-12-20 23:38` **Looping** mit beiden Fliegern: Er beginnt erst, wenn Du <kbd>S</kbd>/<kbd>↓</kbd> etwa **1,5 Sekunden** am Anschlag hältst, vorher steigst Du nur. Und er läuft nur, solange Du ziehst: **Loslassen** oder <kbd>A</kbd>/<kbd>D</kbd> bzw. <kbd>←</kbd>/<kbd>→</kbd> beendet ihn, auf dem Rücken dreht sich der Flieger mit einer halben Rolle wieder aufrecht.
+  - en: **Loops** in both planes: one starts only once you hold <kbd>S</kbd>/<kbd>↓</kbd> at the stop for about **1.5 seconds** — before that you just climb. And it lasts only while you pull: **letting go** or <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> ends it; on its back the plane rights itself with a half roll.
+- `2026-12-20 23:38` Der **Venom** steht beim Einsteigen jetzt wie die Super Cub am Pistenende **gegen den Wind**.
+  - en: Boarding the **Venom** now puts it on the runway end **into the wind**, like the Super Cub.
+- `2026-12-20 21:58` Der **LANDI-Turm** in Eiken sieht jetzt aus wie das echte Vorbild: zwei Blöcke aus bewittertem **Ortbeton**, verbunden durch einen schmalen Teil mit Verkleidung aus Rippenblech, ein Wellblech-**Ladevordach** über der Zufahrt, eine kleine Plattform, ein Dachgeländer und seine kleinen Fenster.
+  - en: The **LANDI tower** in Eiken now looks like the real one: two blocks of weathered **cast concrete** joined by a narrow part clad in ribbed metal, a corrugated **loading canopy** over the lane, a small platform, a roof railing and its small windows.
+- `2026-12-20 19:41` Auf **schwachen Geräten** lädt die Welt schneller: **Bäume**, **Häuser**, Parkplätze und Bushaltestellen sind schneller gebaut, und die restlichen **Shader** werden erst hinter dem Startmenü vorbereitet.
+  - en: On **slow devices** the world loads faster: **trees**, **houses**, car parks and bus stops are built faster, and the remaining **shaders** are prepared behind the start menu.
+- `2026-12-20 19:27` Auf **schwachen Geräten** lädt die Welt schneller: **Strassen**, **Markierungen**, **Brücken**, **Bahnlinie** und **Rhein** sind in rund der Hälfte der Zeit gebaut.
+  - en: On **slow devices** the world loads faster: the **roads**, **markings**, **bridges**, **railway** and **Rhine** are built in about half the time.
+- `2026-12-20 19:25` Auf **schwachen Geräten** lädt die Welt schneller: das **Gelände** unter Brücken und Unterführungen ist rund dreimal so schnell vorbereitet, die Welt bleibt dabei genau gleich.
+  - en: On **slow devices** the world loads faster: the **terrain** under bridges and underpasses is prepared about three times as fast, and the world stays exactly the same.
+- `2026-12-20 19:23` Auf **schwachen Geräten** lädt die Welt schneller: **Boden**, **Felder** und Wiesen sind in etwa der halben Zeit gebaut, und die Welt sieht genau gleich aus.
+  - en: On **slow devices** the world loads faster: the **ground**, **fields** and meadows are built in about half the time, and the world looks exactly the same.
+- `2026-12-20 18:38` Im **Debug-Panel** zeigt die Zeile „load“ auf schwachen Geräten auch, wie viele Sekunden nach dem Menü die **fernen Häuser** fertig waren („far +23.5“).
+  - en: In the **debug panel** the „load“ line on weak devices also shows how many seconds after the menu the **far houses** were done („far +23.5“).
+
+- `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
+  - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 
 ### Added
 
-- `2026-12-14 21:44` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
+- `2026-12-21 12:13` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
   - en: In the **region editor** you can now click **your own house** on the map once the world is built and give it your colours: **facade**, **shutters**, **window frames** and **garage door**, the colour optionally picked from a **photo** with the eyedropper. The colours travel in the link and stay on your device otherwise — the photo never leaves it.
+- `2026-12-20 23:37` Auf der **Karte** und der **Minimap** sind jetzt die **Piste** und das Gelände vom **Flugplatz Schupfart** eingezeichnet, als Landehilfe.
+  - en: The **map** and the **minimap** now show the **runway** and the grounds of the **Schupfart airfield**, as a landing aid.
+- `2026-12-20 23:21` Das **Intro** hat eine neue Szene: Der **Rhy Boxer** rast mit **Höchsttempo** über eine lange gerade Strecke der A3, die **Nitro-Flammen** brennen die ganze Szene.
+  - en: The **Intro** has a new scene: the **Rhy Boxer** races at **top speed** along a long straight stretch of the A3, its **nitro flames** lit the whole scene.
+- `2026-12-20 23:08` Das **Intro** hat eine neue Szene: Der **Rhy Tanker** mit seinem Anhänger fährt die **Südspange** entlang, von der Seite gefilmt, leicht erhöht.
+  - en: The **Intro** has a new scene: the **Rhy Tanker** with its drawbar trailer drives along the **Südspange**, filmed from the side, slightly high.
+- `2026-12-20 22:01` Die **Intro**-Tour hat eine neue Szene: Die Kamera schwebt in acht Sekunden eine **halbe Runde** um die **Plattform Sisslerfeld** und zeigt Treppe und Aussichtsdeck von zwei Seiten.
+  - en: The **intro** tour has a new scene: in eight seconds the camera floats a **half orbit** around the **Plattform Sisslerfeld**, showing the stair and the viewing deck from two sides.
+- `2026-12-20 15:21` Das Flugzeug lässt sich jetzt mit <kbd>W</kbd> oder <kbd>↑</kbd> bis etwa **70°** in den **Sturzflug** drücken, dabei wird es **schneller**.
+  - en: The plane can now be pushed into a **dive** of about **70°** nose-down with <kbd>W</kbd> or <kbd>↑</kbd>, and it picks up **speed**.
+
+- `2026-12-20 14:07` Zwei **Windsäcke** neben den Pistenenden sehen jetzt aus wie echte, zeigen auch **leichten Wind** deutlich, und eine **Windtafel** am Flugplatz nennt Stärke, Richtung und die Piste, von der man starten soll.
+  - en: Two **windsocks** beside the runway ends now look like real ones and show **light wind** clearly, and a **wind board** at the airfield gives the strength, direction and the runway to take off from.
+
+- `2026-12-20 13:01` Im **Looping** lässt sich das Flugzeug jetzt mit <kbd>A</kbd>/<kbd>D</kbd> oder <kbd>←</kbd>/<kbd>→</kbd> **rollen**. Der Looping läuft dabei weiter.
+  - en: During a **loop** the plane can now **roll** with <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd>. The loop keeps running.
+
+- `2026-12-20 02:43` Auch beim **Zu-Fuss-Hinweis** und in den **Tour-Hinweisen** (Seilbahn, Weg zum Auto) werden die Tasten <kbd>Z</kbd> und <kbd>E</kbd> jetzt als **Taste** dargestellt.
+  - en: The **on-foot hint** and the **tour hints** (cable car, way back to the car) now draw the <kbd>Z</kbd> and <kbd>E</kbd> keys as **key caps**.
+
+- `2026-12-19 22:59` Im **Tutorial** wird die <kbd>E</kbd>-Taste bei der Treppe (hoch und runter) jetzt als **Taste** dargestellt, genau wie die Pfeiltasten.
+  - en: In the **tutorial**, the <kbd>E</kbd> key at the stair (up and down) is now drawn as a **key cap**, just like the arrow keys.
+
+- `2026-12-19 22:55` In der Kabine der **Seilbahn** sagt die Tour schon beim Einsteigen, wie man sich **umschaut** (Maus, oder Wischen auf Touch).
+  - en: In the cable car's cabin the tour now tells you right away how to **look around** (mouse, or swipe on touch).
+
+- `2026-12-19 20:42` Das **Intro** hat eine neue Szene: Der **Venom** fliegt einen **Looping** vor einer seitlichen Kamera und wackelt beim Wegfliegen mit den Flügeln. Die Cub fliegt jetzt allein den Rhein entlang.
+  - en: The **Intro** has a new scene: the **Venom** flies a **loop** past a side camera and then rocks its wings as it flies off. The Cub flies the Rhine alone.
+
+- `2026-12-19 10:41` Beim Start sagt jemand etwas: der **Super Cub** und der **Venom**-Jet beim Abheben und Landen, der Venom beim **Nachbrenner** (<kbd>N</kbd>), der **Helikopter** beim Start und die **Dampflok** bei der Abfahrt — je ein zufälliger Spruch aus einer kleinen Liste, auf Deutsch oder Englisch je nach Spracheinstellung.
+  - en: Something gets said on start-off: the **Super Cub** and the **Venom** jet on take-off and landing, the Venom on the **afterburner** (<kbd>N</kbd>), the **helicopter** on take-off and the **steam loco** on departure — a random pick from a short list each time, in German or English depending on the language setting.
+
+### Changed
+
+- `2026-12-20 15:29` Auf **schwachen Geräten** (Grafik light) kannst Du schneller losfahren: Die **fernen Häuser** werden erst gebaut, wenn das Menü schon da ist. Bis sie stehen, geht nur **Cruise**.
+- `2026-12-19 23:25` Im **Intro** fliegt der **Venom** näher an der Kamera und füllt viel mehr vom Bild, und er wackelt langsamer und ruhiger mit den **Flügeln**. Der Looping bleibt.
+  - en: In the **Intro** the **Venom** flies closer to the camera and fills much more of the frame, and it rocks its **wings** slower and smoother. The loop stays.
+
+### Fixed
+
+- `2026-12-20 22:46` Die **Wind-Tafel** am Flugplatz Schupfart ist kürzer und passt wieder ganz drauf: nur noch **Wind** und **Startrichtung** („Start nach Westen“), keine Pistennummer mehr.
+  - en: The **wind board** at Schupfart airfield is shorter and fits again: just the **wind** and the **take-off direction** („Take off to the west“), no runway number any more.
+- `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.
+  - en: In Sisseln you can no longer drive through the **info steles** at the village entrances or the pole of the **smiley speed display**: they are now **solid** like houses and fences.
+- `2026-12-20 21:32` Die **Bild-für-Bild-Aufnahme** (Videostudio) hält das Spiel zwischen zwei Bildern wieder an.
+  - en: The **frame-by-frame capture** (video studio) holds the game between two frames again.
+- `2026-12-20 18:05` Im **Intro** bleibt das **letzte Ladebild** stehen, bis die **erste Szene** läuft, und blendet dann einmal in sie über — kein Schwarz und kein harter Schnitt mehr dazwischen.
+  - en: In the **Intro** the **last loading still** now stays on screen until the **first scene** is running, then crossfades into it once — no black and no hard cut in between.
+- `2026-12-20 14:50` Die **Ladebilder** beim Aufbau der Welt **überholen** sich nicht mehr: jedes Bild blendet vollständig ins nächste über, der Reihe nach, auch wenn ein Ladeschritt lange dauert.
+  - en: The **loading stills** no longer **overtake** each other while the world is built: each picture crossfades fully into the next, in order, even when a build stage takes long.
+- `2026-12-20 10:24` In der **Intro**-Zugszene drehen sich die **Räder und Stangen der Lok** jetzt mit der gefahrenen Strecke mit, genau wie beim Selberfahren — bei Stillstand stehen sie still.
+  - en: In the **Intro**'s train scene the **loco's wheels and rods** now turn with the distance driven, exactly as when driving it yourself — they stand still when the track speed is 0.
+- `2026-12-19 23:39` Die **Ente** hat wieder ihre **Türen** und **Seitenteile**, die Sitze scheinen nicht mehr durch die Karosserie.
+  - en: The **Tin Snail** has its **doors** and **side panels** back; the seats no longer show through the body.
+- `2026-12-19 22:37` Beim Herausfahren aus dem **Hideout-Tunnel** kommt das Tageslicht gleichmässig zurück, kein plötzliches Aufblitzen in der Öffnung mehr.
+  - en: Driving out of the **Hideout tunnel** the daylight now comes back evenly, no sudden flash in the opening.
+- `2026-12-19 21:08` Die **Rütistrasse** in Stein senkt sich hinter dem **A3**-Deck nicht mehr in die Erde und hebt sich danach nicht mehr einen Meter über den Rasen: der Graben und die Schwelle hinter dem Autobahndeck sind weg. Auch vor dem Deck fällt die Strasse nicht mehr in einen **Graben**.
+  - en: The **Rütistrasse** in Stein no longer dips into the ground behind the **A3** deck and then rises a metre over the grass: the trench and the hump behind the motorway deck are gone. The road also no longer drops into a **trench** before the deck.
+
+- `2026-12-19 21:50` Die **Autos** der Rundfahrt im Startmenü fahren auf der **rechten Spur** und stehen auf der **Strasse**, statt darüber zu schweben — auf der Sisseler Brücke folgen sie dem Brückendeck.
+  - en: The **cars** of the start-menu tour drive in the **right-hand lane** and stand on the **road** instead of floating over it — on the Sisseln bridge they follow the deck.
+- `2026-12-19 20:59` Im **Intro** fahren die **Ente** und der **Mazda** nicht mehr durcheinander durch: die Fahrzeuge früherer Szenen bleiben nicht mehr auf der Strasse stehen.
+  - en: In the **Intro** the **Ente** and the **Mazda** no longer drive through each other: vehicles of earlier scenes no longer stay parked on the road.
+
+- `2026-12-19 19:40` In der **Intro** fährt die **Tour-Lok** nicht mehr durch die **geparkte Lok**: sie ist aus dem Bild, solange die Zugszene läuft.
+  - en: In the **Intro**, the **tour loco** no longer drives through the **parked loco**: it is out of the shot while the train scene runs.
+
+- `2026-12-19 20:05` Während die Welt lädt, sind **1952**, **Zukunft** und der **Musik**-Schalter im Startmenü nicht mehr sichtbar und anklickbar über dem Ladebild; das Label **Zeitreise** ist weg (die Buttons bleiben für Screenreader angekündigt).
+  - en: While the world loads, **1952**, **Future** and the **Music** switch in the start menu no longer show through, and are no longer clickable over, the loading intro; the **Time travel** label is gone (the buttons stay announced for screen readers).
+
+- `2026-12-19 19:45` Der **Mazda** im **Intro** ist immer **dunkelblau** und der **E-Type** immer britisch-rennsportgrün, egal welche Farbe Du gewählt hast.
+  - en: The **Mazda** in the **Intro** is always **dark blue** and the **E-Type** always British racing green, whatever paint you picked.
+
+- `2026-12-19 19:41` Im **Videostudio** passt die Überschrift jetzt ins Fenster und läuft nicht mehr über den Rand.
+  - en: In the **video studio** the title now fits inside the window instead of running past its edge.
+- `2026-12-19 19:15` Die **Flügelleisten** der **Venom** sind jetzt **grau** wie die Airframe-Farbe (nur die **Stummel** unter dem Flügel bleiben gelb), und ihre **Flamme** endet vor dem **Leitwerk**, statt es von der Seite und der Drohne scheinbar zu treffen.
+  - en: The **Venom**'s **wing fences** are now **grey** like the airframe colour (only the **pylon stubs** under the wing stay yellow), and its **flame** ends before the **tailplane** instead of seeming to strike it from the side and the drone view.
+
+- `2026-12-19 18:59` Im **Flugzeug** (Super Cub und Venom) blendet das Cockpit-HUD die Auto-Anzeigen **Gang** und **Trip** aus; im Auto sind sie wieder da.
+  - en: In the **plane** (Super Cub and Venom) the HUD hides the car readouts **Gear** and **Trip**; they are back in the car.
+- `2026-12-19 14:55` Die **Hochrheinbahn** auf der deutschen Seite hat wieder **Gleise** über die ganze Karte, auch am **Bahnhof Bad Säckingen**.
+- `2026-12-19 13:46` Nach der **Seilbahnfahrt** in „Sisslerfeld morgen" bleibt der Tour-Hinweis sichtbar, bis Du im **Auto** sitzt: er nennt jetzt auch die Taste zum Einsteigen (<kbd>Z</kbd>).
+  - en: After the **cable car** ride in „Sisslerfeld morgen" the tour hint stays visible until you're in the **car**: it now also names the key to get in (<kbd>Z</kbd>).
+
+- `2026-12-19 09:50` Das **Zeitreise**-Paar (**1952** und **Zukunft**) im Startmenü hängt nicht mehr tiefer als die anderen Knöpfe der ersten Reihe.
+  - en: The **time travel** pair (**1952** and **Future**) in the start menu no longer hangs lower than the other buttons in the first row.
+
+- `2026-12-19 09:20` Das **Ergebnis** am Ende einer Fahrt ist wieder zu sehen und anzuklicken: seit dem neuen Startbildschirm blieb der Textkasten im Menü unsichtbar, die **Zeit**, der Rekord und das **Schlussbild der Zukunftstour** mit dem Knopf *Zurück zum Hauptmenü* lagen durchsichtig hinter dem Titel.
+  - en: The **result** at the end of a run shows and clicks again: since the new start screen the menu's text box stayed invisible, so the **time**, the record and the **future tour's closing screen** with its *Back to main menu* button sat see-through behind the title.
+
+- `2026-12-18 23:32` Auf der **Rheinbrücke** der Zukunftstour wirst du nicht mehr aufgefordert, eine **Pontonbrücke** zu bauen.
+  - en: On the **Rhine bridge** of the Future tour you are no longer asked to build a **pontoon bridge**.
+
+- `2026-12-18 22:32` Die **Rolle** der Flugzeuge baut sich auf und klingt ab wie im Flugsimulator: kein **Ruck** mehr, wenn eine gehaltene <kbd>←</kbd> / <kbd>→</kbd> aus der Kurve in die Rolle durchbricht, und losgelassen rollt die Maschine erst aus, bevor sie sich aufrichtet.
+  - en: The **roll** of the planes builds up and dies away like in a flight simulator: no more **kick** when a held <kbd>←</kbd> / <kbd>→</kbd> breaks through from the turn into the roll, and when let go the plane rolls out before it levels itself.
+
+- `2026-12-18 22:34` **Keine halben Fenster** mehr an den Häusern: Fensterreihen enden an jeder Hausecke **ganz**, werden vom **Gelände** am Hang nicht mehr angeschnitten (die unterste Reihe bleibt dort einfach weg) und hören unter der **Dachkante** auf.
+  - en: **No half windows** on the houses any more: window rows end **whole** at every corner, the **ground** on a slope no longer cuts the bottom row (it is simply left out there), and the rows stop under the **roof edge**.
+
+- `2026-12-16 16:31` Die **Zeitreise**-Gruppe im Startmenü rückt gerade: das Label **ZEITREISE** sitzt mittig über **1952** und **Zukunft**, und beide Tasten haben wieder Rand — vorher hing das Label links und **ZUKUNFT** quetschte an den Rand.
+  - en: The **Time travel** group in the start menu lays out cleanly: the **ZEITREISE** label sits centred over **1952** and **Future**, and both buttons have padding again — before, the label hung left and **ZUKUNFT** touched the edge.
+
+### Added
+
+- `2026-12-19 09:53` Am Flugplatz Schupfart steht jetzt ein **Windsack**, der den echten, aktuellen Wind zeigt (Open-Meteo); die Super Cub startet beim Einsteigen auf der Schwelle der Piste **gegen den Wind**, und das Cockpit-HUD zeigt z. B. „Wind 3 m/s aus 240°".
+  - en: A **windsock** now stands at Flugplatz Schupfart, showing the real, live wind (Open-Meteo); the Super Cub starts on the runway threshold **into the wind** when you board it, and the cockpit HUD shows e.g. "Wind 3 m/s from 240°".
+
+- `2026-12-19 11:00` Die **Venom** hat ein **Cockpit**: in der Sitzansicht (<kbd>C</kbd>) sitzt du hinter einem dunklen **Instrumentenbrett** mit vier Rundinstrumenten — Fahrt bis 1000 km/h, Höhe, Schub und Kompass —, davor ein **Reflexvisier** mit Ring und Punkt auf dem Horizont, darüber der **Kabinendachbügel** mit der schrägen Frontscheibe, und voraus läuft die **Rumpfnase** bis zur Spitze. Die Höhenanzeige rückt dabei in das Himmelsband unter den Bügel.
+  - en: The **Venom** has a **cockpit**: in the seat view (<kbd>C</kbd>) you sit behind a dark **instrument panel** with four round dials — airspeed up to 1000 km/h, altitude, thrust and compass —, a **reflector gunsight** with its ring and dot on the horizon ahead of it, the **canopy bow** with the raked windscreen above, and the **nose** running out to its point in front. The altitude plate moves into the sky band under the bow.
+
+- `2026-12-19 18:35` Die Debug-Anzeige hat eine Zeile **Build**: Spielversion und wann sie veröffentlicht wurde, z.B. „build v0.48.2 · 2026-12-19 18:10“. So siehst Du, ob das Gerät schon den neusten Stand hat.
+  - en: The debug panel has a **build** line: the game version and when it was deployed, e.g. “build v0.48.2 · 2026-12-19 18:10”, so you can tell whether a device runs the latest version.
+
+- `2026-12-19 11:29` Die Debug-Zeile **load** nennt nach der Gesamtzeit die **vier langsamsten Ladeschritte**, z.B. „load 70.2 s · paint 31.0 · ground 9.1 · …“.
+  - en: The debug line **load** lists the **four slowest loading steps** after the total, e.g. “load 70.2 s · paint 31.0 · ground 9.1 · …”.
+
+- `2026-12-19 09:10` Unten im **Startmenü** steht klein, wie lange das Laden gedauert hat („Geladen in 43.6 s“), und im Debug-Panel die Zeile **load**: Messen ohne Stoppuhr.
+  - en: The **start menu** shows in small print how long loading took (“Loaded in 43.6 s”), and the debug panel has a **load** line: measuring without a stopwatch.
+
+- `2026-12-19 00:04` Der **Startbildschirm** zeigt jetzt das Spiel: während die Welt gebaut wird, laufen hinter dem Ladebalken **Bilder aus dem Spiel**, danach eine **Rundfahrt** durch acht Szenen — ein Auto durch Sisseln, das Postauto mit „Vielen Dank!" auf der Heckanzeige, beide Flugzeuge über dem Rhein, der Helikopter an der Holzbrücke, der Zug, die Seilbahn in der Zukunft, die Ente von 1952 und ein Sportwagen auf der Landstrasse. Ein Klick auf einen Modus startet wie immer.
+  - en: The **start screen** now shows the game: while the world is built, **pictures from the game** run behind the loading bar, and after that a **tour** through eight scenes — a car through Sisseln, the Postauto with "Thank you!" on its rear display, both planes over the Rhine, the helicopter at the Holzbrücke, the train, the cable car in the future, the Ente of 1952 and a sports car on a country road. Clicking a mode starts it as always.
+
+- `2026-12-18 23:25` Die Station **Rhyflitzer FM Cruise** hat ein neues Instrumental, **Rhyflitzer FM Cruise**: melancholischer Indie-Pop mit gezupfter Gitarre und weichen Synths.
+  - en: The station **Rhyflitzer FM Cruise** has a new instrumental, **Rhyflitzer FM Cruise**: melancholic indie-pop with fingerpicked guitar and soft synths.
+
+- `2026-12-18 11:09` In den **Einstellungen** lässt sich die **Debug-Anzeige** jetzt auch auf Handy und Tablet einschalten (⏸ → Einstellungen).
+  - en: The **debug panel** can now be switched on in the **Settings** on phones and tablets too (⏸ → Settings).
+
+- `2026-12-16 18:37` Die Flugzeuge bekommen ein **Seitenruder**: <kbd>Q</kbd> / <kbd>E</kbd> drehen die Nase in der Luft nach links / rechts (zum Halten, ohne zu kippen).
+  - en: The planes get a **rudder**: <kbd>Q</kbd> / <kbd>E</kbd> yaw the nose left / right in the air (held, no bank change).
+
+- `2026-12-16 16:38` Bank und Rolle im Flugzeug sind jetzt eine **smooth** Bewegung: ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> kippt ein wenig und die Neigung bleibt, voll gehalten rollt es ohne Ruck.
+  - en: Banking and rolling in the planes are now one **smooth** motion: a tap tilts a little and stays, holding rolls without a jerk.
+
+- `2026-12-16 15:29` In der **Super Cub** kippt ein Tip auf <kbd>←</kbd> / <kbd>→</kbd> das Flugzeug ein wenig und die **Neigung bleibt**; die Gegenrichtung kippt zurück. Voll gehalten rollt es weiter.
+  - en: In the **Super Cub** a tap on <kbd>←</kbd> / <kbd>→</kbd> now **tilts** a little and the plane **stays** banked; the opposite key tilts it back. Holding at full bank still rolls.
+
+- `2026-12-16 11:40` **Leichte Grafik** für Tablets und ältere Geräte: iPads und Geräte mit wenig Speicher starten damit, und bricht das Laden ab, nimmt der nächste Start sie von selbst. Umstellen unter Einstellungen → **Grafik**.
+  - en: **Light graphics** for tablets and older devices: iPads and low-memory devices start with it, and if loading breaks off, the next start switches to it by itself. Change it in Settings → **Graphics**.
+
+### Changed
+
+- `2026-12-20 02:32` Die **Strassen** laden schneller: ihre Randhöhen kommen jetzt **vorgebacken** aus der Pipeline statt beim Start im Browser berechnet zu werden, besonders auf schwachen Tablets spürbar. Die Strasse sieht exakt gleich aus.
+  - en: **Roads** load faster: their edge heights now come **pre-baked** from the pipeline instead of being computed in the browser at start, especially on weaker tablets. The road looks exactly the same.
+
+- `2026-12-19 19:42` Die **Übergänge** zwischen den Szenen im **Intro** werden **weich**: statt eines Schnitts auf Schwarz blendet der Bildschirm jetzt aus und wieder ein.
+  - en: The **transitions** between scenes in the **Intro** are now **soft**: instead of a cut to black, the screen now fades out and back in.
+
+- `2026-12-19 16:48` Die **Debug-Anzeige** bleibt eingeschaltet, wenn Du die Seite neu lädst: das Spiel merkt sich den Schalter in den Einstellungen (und <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
+  - en: The **debug panel** stays on when you reload the page: the game remembers the switch in Settings (and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>F3</kbd>).
+
+- `2026-12-19 13:49` Mit der Grafik **leicht** (schwache Geräte) zeigt das Laden nur den Ladebalken, ohne **Bilder aus dem Spiel**, und hinter dem Menü steht ein ruhiges Bild statt der **Rundfahrt**: Das spart Speicher und Rechenzeit.
+  - en: With **light** graphics (weak devices) loading shows only the progress bar, without the **pictures from the game**, and the menu sits on a still frame instead of the **tour**: this saves memory and computing time.
+
+- `2026-12-19 09:01` Das **Sissler Wappen** auf den Infostelen am Dorfeingang ist jetzt **originalgetreu** gezeichnet: grüner Schild, der weisse Rhein mit der einmündenden Sissle und oben links das dreizackige **Fischspeereisen**.
+  - en: The **Sisseln coat of arms** on the info steles at the village entrance is now drawn **true to the original**: a green shield, the white Rhine with the Sissle flowing into it and the three-pronged **fish spear head** in the upper left.
+
+- `2026-12-19 03:22` Die **Strassenmarkierungen** und **Kreuzungsscheiben** kommen jetzt **vorgebacken** aus der Pipeline: die Welt lädt einige Sekunden schneller, besonders auf schwachen Tablets.
+  - en: Road **markings** and **junction discs** now come **pre-baked** from the pipeline: the world loads a few seconds faster, especially on weaker tablets.
+- `2026-12-19 00:33` Die **Infotafeln** am Dorfeingang und -ausgang von **Sisseln** sehen jetzt aus wie in echt: hohe **Stele** mit Wappen, „Herzlich willkommen“ und blauer Welle, der **Bildschirm** seitlich zur Strasse; in der Adventszeit mit **Adventskranz**.
+  - en: The **info boards** at the entrance and exit of **Sisseln** now look like the real ones: a tall **stele** with the coat of arms, "Herzlich willkommen" and the blue wave, the **screen** hanging out sideways towards the road; in Advent with an **Advent wreath**.
+- `2026-12-18 23:49` Die **Strassenmarkierungen** sind beim Laden schneller gebaut: das Spiel ist **gut eine Sekunde früher** fahrbereit.
+  - en: The **road markings** are built faster while loading: the game is driveable **over a second sooner**.
+- `2026-12-18 22:52` Im **leichten Grafikprofil** lädt die Welt schneller: die **Felder** liegen fertig berechnet bei, statt beim Start dem Gelände angepasst zu werden.
+  - en: In the **light graphics profile** the world loads faster: the **fields** ship already fitted to the ground instead of being fitted at start.
+- `2026-12-18 21:23` Die Welt lädt schneller: das **Gelände** an Strassen und Unterführungen kommt fertig berechnet mit, statt beim Start im Browser gebaut zu werden.
+  - en: The world loads faster: the **terrain** along roads and underpasses ships precomputed instead of being built in the browser at start.
+- `2026-12-18 11:19` Die **Felder** sind beim Laden schneller angepasst: in voller Grafik startet das Spiel bis zu **~4 s früher**.
+  - en: The **fields** are fitted faster while loading: with full graphics the game starts up to **~4 s sooner**.
+- `2026-12-16 21:10` Das Spiel **lädt schneller**: die **Postauto-Haltestellen** suchen die nächste Strasse nur noch in der Nähe statt in der ganzen Karte, das spart etwa 1-2 Sekunden beim Start.
+  - en: The game **loads faster**: the **Postauto stops** look for the nearest road only nearby instead of across the whole map, saving about 1-2 seconds at start.
+- `2026-12-16 19:12` Die Welt **lädt schneller**: rund 14 Sekunden weniger bis zum Losfahren (voll 58 → 44 s, leicht 46 → 37 s auf dem Testrechner), auf schwachen Geräten entsprechend mehr. Die Welt sieht exakt gleich aus.
+  - en: The world **loads faster**: about 14 seconds less until you can drive (full 58 → 44 s, light 46 → 37 s on the test machine), more on slow devices. The world looks exactly the same.
+- `2026-12-16 16:31` Die Welt braucht beim **Laden** weniger **Speicher**: jeder Teil wird gleich zusammengefügt, sobald er fertig ist, statt alle am Schluss. Das hilft iPads, die beim Laden abstürzten.
+  - en: Building the world needs less **memory** while **loading**: each part is merged as soon as it is complete instead of all at the end. This helps iPads that crashed while loading.
+
+- `2026-12-16 15:58` Das **Gelände** lädt schneller: die Höhendaten sind rund **2,8 MB kleiner** (neues Format, Höhen auf den Zentimeter genau).
+  - en: The **terrain** loads faster: the height data is about **2.8 MB smaller** (new format, heights exact to the centimetre).
+- `2026-12-15 19:41` Neue Reihenfolge in **„Sisslerfeld morgen"**: Südspange, Bachem, dann die **Seilbahn** über den Rhein, und zuletzt fährst Du vom deutschen Ufer über die **Rheinbrücke** zurück nach Sisseln. Nach der Seilbahnfahrt wartet Dein Auto auf dem Murger Weg, geh zu ihm und steig mit <kbd>Z</kbd> ein.
+  - en: New order in **„Sisslerfeld morgen"**: Südspange, Bachem, then the **cable car** over the Rhine, and finally you drive from the German bank over the **Rhine bridge** back to Sisseln. After the ride your car waits on the Murger Weg, walk to it and get in with <kbd>Z</kbd>.
+- `2026-12-15 11:47` Das **Flugzeug** fliegt sich jetzt wie im **Flugsimulator**: <kbd>↓</kbd> zieht die Nase hoch, <kbd>↑</kbd> drückt sie runter, <kbd>Leertaste</kbd> gibt Gas, <kbd>Alt</kbd> nimmt es weg. Gilt für die Super Cub und die Venom.
+  - en: The **plane** now flies like in a **flight simulator**: <kbd>↓</kbd> pulls the nose up, <kbd>↑</kbd> pushes it down, <kbd>Space</kbd> opens the throttle, <kbd>Alt</kbd> takes it back. For the Super Cub and the Venom.
+
+### Fixed
+
+- `2026-12-16 16:42` In der **Future**-Tour folgt der gelbe Pfeil jetzt der **Strasse** zur nächsten Station, statt quer über die Felder zu zeigen.
+  - en: In the **Future** tour the yellow arrow now follows the **road** to the next station instead of pointing straight across the fields.
+
+### Added
+
+- `2026-12-15 21:01` Neue **FAQ-Seite** unter rhyflitzer.ch/faq/ mit Antworten für Spielende, Presse und Schulen, auch im Info-Dialog verlinkt.
+  - en: New **FAQ page** at rhyflitzer.ch/faq/ with answers for players, press and schools, also linked from the About dialog.
+- `2026-12-15 15:07` **Loopings** und **Rollen** im Flugzeug: mit genug Tempo (Super Cub ab 137 km/h) trägt <kbd>↓</kbd> die Maschine durch einen ganzen Looping. Wer <kbd>←</kbd> oder <kbd>→</kbd> bei vollem Einschlag länger als eine halbe Sekunde hält (Cub ab 86 km/h, Venom ab 162 km/h), macht eine **Rolle**; loslassen richtet sie wieder auf. Normale Kurven bleiben, wie sie sind.
+  - en: **Loops** and **rolls** in the plane: with enough speed (Super Cub from 137 km/h) a held <kbd>↓</kbd> carries it through a full loop. Hold <kbd>←</kbd> or <kbd>→</kbd> at full bank for more than half a second (Cub from 86 km/h, Venom from 162 km/h) and it **rolls**; let go and it levels again. Normal turns stay as they are.
+- `2026-12-15 00:01` Neues Auto **Rhy Rumble**, ein **Roadster** von 1930, offen und ab Werk in Rheinblau: ein Vierzylinder mit **105 km/h**, drei Gänge, ein Rumble-Sitz hinten und die Ahooga-Hupe. Lackierbar in jeder Farbe. 3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Rumble**, a 1930s **roadster**, open and Rhine blue from the factory: a four-cylinder with **105 km/h**, three gears, a rumble seat in the back and the ahooga horn. Paintable in any colour. 3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0.
+- `2026-12-14 23:39` Neues Auto **Rhy Katz**, ein **klassischer Sportwagen** der Sechziger ab Werk in **British Racing Green**: ein Reihensechser unter der langen Motorhaube, 240 km/h, vier Gänge, die runden Scheinwerfer hinter Glasklappen. Lackierbar in jeder Farbe. 3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0.
+  - en: New car **Rhy Cat**, a **classic sports car** of the sixties in **British racing green** from the factory: a straight six under the long bonnet, 240 km/h, four gears, the round headlamps under glass covers. Paintable in any colour. 3D model „1962 Jaguar XKE Coupe" by tonielpro520 (Sketchfab), CC BY 4.0.
+- `2026-12-14 21:56` Neu im Pausenmenü: das **Videostudio**. Es spielt eine vorbereitete **Szene** von selbst ab (fahren mit dem Autopiloten, aussteigen, schweben, umschauen) und **nimmt sie mit Ton auf**. Mit <kbd>C</kbd> und <kbd>B</kbd> wechselst Du dabei die Kamera, <kbd>Esc</kbd> bricht ab. Erste Szene: vom Bahnhof Sisseln zur Plattform Sisslerfeld.
+  - en: New in the pause menu: the **video studio**. It plays a prepared **scene** by itself (driving on autopilot, getting out, hovering, looking around) and **records it with sound**. <kbd>C</kbd> and <kbd>B</kbd> still switch the camera, <kbd>Esc</kbd> stops it. First scene: from Bahnhof Sisseln to the Plattform Sisslerfeld.
 - `2026-12-14 15:54` Am **Übergang Stein–Bad Säckingen** in „Sisslerfeld morgen" steht jetzt an beiden Enden ein **Fahrverbot** mit der Zusatztafel „Bus, Velo gestattet" — drüberfahren geht trotzdem.
   - en: At the **Stein–Bad Säckingen crossing** in „Sisslerfeld morgen" a **no-vehicles sign** with a „Bus, Velo gestattet" plate now stands at both ends — you can still drive over it.
 - `2026-12-14 01:12` Neues Auto **Ente**, ein grauer **Kleinwagen** der Fünfziger mit **Stoffdach**: ein knatternder Zweizylinder vorn, 65 km/h, vier Gänge, und eine Federung, die sich in jede Kurve legt. Ab Werk grau, lackierbar in jeder Farbe. 3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0.
@@ -36,8 +259,17 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-13 14:16` Im **Zukunfts-Rundgang** reisst das rote **Eröffnungsband** auf der Südspange, wenn Du hindurchfährst: die Hälften fallen flatternd zu den Pfosten. Beim nächsten Rundgang ist es wieder ganz.
   - en: In the **future tour** the red **opening ribbon** on the Südspange tears when you drive through: the halves flap down to the posts. The next tour shows it whole again.
 
+### Changed
+
+- `2026-12-15 11:35` In **„Sisslerfeld morgen"** bleibt der Text einer Station jetzt so lange stehen, wie man zum **Lesen** braucht: kurze Texte rund 9 Sekunden, der lange Text zur **Rheinbrücke** knapp 18 Sekunden.
+  - en: In **„Sisslerfeld morgen"** a station's text now stays up as long as it takes to **read**: short texts about 9 seconds, the long **Rhine bridge** text almost 18 seconds.
+
 ### Fixed
 
+- `2026-12-15 12:09` In „Sisslerfeld morgen“ verschwindet die **Zufahrt** zur geplanten **Rheinbrücke Sisseln** nicht mehr im **Feld**: Äcker und Wiesen machen der neuen Strasse auf beiden Ufern Platz.
+  - en: In „Sisslerfeld morgen“ the **approach road** to the planned **Rhine bridge Sisseln** no longer sinks into the **field**: crops and meadows give way to the new road on both banks.
+- `2026-12-15 11:57` In der **Gondelbahn** verschwindet der Rhein nicht mehr aus den Fenstern der Kabine, wenn Du von weit her auf ihn schaust: das Glas wird jetzt immer nach dem Fluss gezeichnet.
+  - en: In the **cable car**, the Rhine no longer disappears from the cabin's windows when you look out at it from far away: the glass is now always drawn after the river.
 - `2026-12-14 15:11` Der Text auf dem Startbildschirm springt beim Überfahren der Buttons nicht mehr: das Feld hat eine **feste Höhe**.
   - en: The start screen no longer jumps when you hover the buttons: the text box has a **fixed height**.
 - `2026-12-13 23:39` Die neuen **Rheinquerungen** bei Sisseln und Stein stehen in der Zukunft jetzt als **massive Brücken** im Fluss: vom Ufer und von der Seite sieht man Träger, Unterseite und Geländer statt nur der Pfeiler.

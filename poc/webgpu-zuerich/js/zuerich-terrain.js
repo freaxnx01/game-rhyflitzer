@@ -45,17 +45,21 @@ export function terrainSurface(terrain, box, cut = null) {
  * with a shape near its centroid is split along every one of them and the pieces `drops` accepts are left out -- that is the hole
  * the ground has over a tunnel tube, in front of its mouth and in a portal's cutting, cut exactly along those shapes rather than
  * by dropping whole 4 m triangles. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
+ * #1989: `cut.liftAt(x, z, y)` (optional) raises a grid vertex before the triangles are built, so the ground behind a street
+ * cutting's retaining wall lies level at the top of the wall instead of sagging into the cutting.
  */
 export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
   const columns = xs.length;
+  const liftAt = cut?.liftAt ?? null;
   const grid = new Float32Array(columns * zs.length * 3);
   for (let j = 0; j < zs.length; j++) {
     const z = zs[j];
     for (let i = 0; i < columns; i++) {
       const at = (j * columns + i) * 3;
+      const ground = heightAt(terrain, xs[i], z);
       grid[at] = xs[i];
-      grid[at + 1] = heightAt(terrain, xs[i], z);
+      grid[at + 1] = liftAt === null ? ground : liftAt(xs[i], z, ground);
       grid[at + 2] = z;
     }
     if (spend('sample', columns)) yield;

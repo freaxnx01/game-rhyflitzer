@@ -12,11 +12,15 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from test_carselect import ARGS, MMH_ROUTE, wait_frames
+from test_plane import WIND_ROUTE
 
 WORLD = Path(__file__).parents[1] / "data" / "world_hochrhein.json"
 VENOM_AT = (-1020.0, 4700.0)
 CUB_STAND = (-1112.0, 4676.0)
 RUNWAY_A, RUNWAY_B = (-1523.8, 4700.6), (-1014.3, 4556.7)
+# #2132: what the seat view draws now that the Venom has a cockpit -- the opaque cabin, the one glass mesh carrying every
+# pane, the gunsight's reticle and the four needles. The exterior, the gear and the afterburner are all hidden from it.
+COCKPIT_CALLS = 7
 needs_world = pytest.mark.skipif(
     not WORLD.exists() or "flugplatzSchupfart" not in json.loads(WORLD.read_text(encoding="utf-8"))["anchors"]["landmarks"],
     reason="world without the Schupfart airfield (#47)")
@@ -30,6 +34,7 @@ def open_page(p, server):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))   # #2376: no live wind, so the Venom boards on its east-end stand
     page.goto(f"{server}/index.html?advent=0")
     page.wait_for_function("() => window.__mm && window.__mm.sim && window.__mm.venom && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn", timeout=180000)
@@ -62,8 +67,8 @@ def audio(page, hold=(), frames=4):
 
 
 def sim_with_nitro(page, secs):
-    """planeSim with W and N held, and the nitro state read in the same JS turn -- planeSim clears the keys when it returns."""
-    return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['KeyW', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
+    """planeSim with Space and N held, and the nitro state read in the same JS turn -- planeSim clears the keys when it returns."""
+    return page.evaluate("(s) => ({ plane: window.__mm.planeSim(s, ['Space', 'KeyN']), nitro: window.__mm.planeNitro() })", secs)
 
 
 CAM_STEP = "(n) => { for (let i = 0; i < n; i++) window.__mm.camStep(1 / 60); }"
@@ -88,7 +93,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         boarded = plane(page)
         display = page.evaluate("() => window.__mm.venom()")
 
-        # C cycles the five views; the seat view hides the exterior, so the jet draws nothing of itself
+        # C cycles the five views; the seat view hides the exterior and draws the cockpit instead (#2132)
         views = []
         for _ in range(5):
             page.evaluate(CAM_STEP, 2)
@@ -97,16 +102,16 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         page.evaluate(CAM_STEP, 2)
         back_to_chase = plane(page)["view"]
 
-        # W and Space take it off the strip
-        off = plane_sim(page, 10, ["KeyW", "Space"])
+        # Space and S take it off the strip
+        off = plane_sim(page, 10, ["Space", "KeyS"])
 
         # full throttle in level flight runs past 150 m/s
         plane_pose(page, x=-1300, z=4200, th=-math.pi / 2, agl=300, v=100, throttle=1)
-        fast = plane_sim(page, 40, ["KeyW"])
+        fast = plane_sim(page, 40, ["Space"])
 
         # the jet voice plays and the prop voice is silent; N multiplies the roar and lights the flame
-        dry = audio(page, ["KeyW"])
-        burn = audio(page, ["KeyW", "KeyN"])
+        dry = audio(page, ["Space"])
+        burn = audio(page, ["Space", "KeyN"])
         lit = sim_with_nitro(page, 1)
         endured = sim_with_nitro(page, 10)
 
@@ -120,7 +125,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
         # and the next E by the Cub's own stand still boards the Cub, which drones instead of roaring
         cub_action = board_at(page, *CUB_STAND)
         cub = plane(page)
-        cub_voice = audio(page, ["KeyW"])
+        cub_voice = audio(page, ["Space"])
         b.close()
 
     assert action == "board", action
@@ -131,7 +136,7 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert math.hypot(boarded["x"] - RUNWAY_B[0], boarded["z"] - RUNWAY_B[1]) < 40, boarded
 
     assert [v["view"] for v in views] == ["chase", "near", "cockpit", "drone", "side"], views
-    assert views[2]["cockpit"] and views[2]["drawCalls"] == 0, views[2]
+    assert views[2]["cockpit"] and views[2]["drawCalls"] == COCKPIT_CALLS, views[2]
     assert views[0]["drawCalls"] == 3 and views[3]["drawCalls"] == 3, views  # #1994: +1 for the gear, down on the stand
     assert back_to_chase == "chase", back_to_chase
 
@@ -152,6 +157,26 @@ def test_e_by_the_venom_flies_the_jet_with_afterburner_and_back_out(server):
     assert cub["on"] and cub["kind"] == "cub", cub
     assert cub_voice["prop"]["gain"] > 0, cub_voice["prop"]
     assert cub_voice["jet"]["whineGain"] == 0 and cub_voice["jet"]["roarGain"] == 0, cub_voice["jet"]
+    assert not errors, errors
+
+
+SHOWN = """(id) => { const e = document.getElementById(id); if (!e) return false;
+  const cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return !e.hidden && cs.display !== 'none' && b.width > 0 && b.height > 0; }"""
+
+
+@needs_world
+def test_the_car_gauges_hide_in_the_venom(server):
+    """#2278: in the jet too, Gear and Trip are hidden; Damage stays."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server)
+        page.evaluate("() => window.__mm.setDamage(0.3)")   # a damaged car keeps the dmg plate awake (hudfade hides it at 0 %)
+        action = board_at(page, VENOM_AT[0], VENOM_AT[1] + 12)
+        page.wait_for_function("() => document.body.classList.contains('planeflight')")
+        flying = {k: page.evaluate(SHOWN, k) for k in ("gearplate", "tripplate", "dmgplate")}
+        b.close()
+    assert action == "board", action
+    assert flying == {"gearplate": False, "tripplate": False, "dmgplate": True}, flying
     assert not errors, errors
 
 
@@ -206,7 +231,7 @@ def test_the_venom_folds_its_gear_in_flight(server):
     assert seat_climbing["cockpit"] and seat_climbing["gear"] is False, seat_climbing
     assert chase_climbing["view"] == "chase" and chase_climbing["gear"] is True, chase_climbing
     assert high["gear"] is False, high
-    assert seat["cockpit"] and seat["drawCalls"] == 0, seat
+    assert seat["cockpit"] and seat["drawCalls"] == COCKPIT_CALLS, seat
     assert chase_high["view"] == "chase" and chase_high["gear"] is False and chase_high["drawCalls"] == 2, chase_high
     assert low_from_up["gear"] is False, low_from_up        # 12 m: between 10 and 15, it keeps its state
     assert near_ground["gear"] is True, near_ground
@@ -243,7 +268,7 @@ def test_jet_dial_plume_and_chase_distance(server):
 
         lit = sim_with_nitro(page, 1)
         plume = lit["nitro"]["plume"]
-        plane_sim(page, 1, ["KeyW"])  # N released
+        plane_sim(page, 1, ["Space"])  # N released
         off = page.evaluate("() => window.__mm.planeNitro()")
 
         stand = boarded["stand"]
@@ -263,7 +288,7 @@ def test_jet_dial_plume_and_chase_distance(server):
 
     assert abs(chase_d - 22.75) < 0.6, chase_d
 
-    assert plume == {"glow": True, "len": 5}, plume
+    assert plume == {"glow": True, "len": 2.6}, plume   # #2145: the outer cone is now 2.6 m so its tip ends ahead of the tailplane
     assert off["flame"] is False and off["plume"]["glow"] is False, off
 
     assert out_hud["labels"] == road_labels, out_hud["labels"]

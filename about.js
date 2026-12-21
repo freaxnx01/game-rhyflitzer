@@ -5,6 +5,7 @@ export const ABOUT_LINKS = Object.freeze({
   nfz: 'https://www.nfz.ch/mit-dem-rhyflitzer-wird-das-fricktal-zur-spielwelt',   // the NFZ article of 19.11.2026
   nfzFuture: 'https://www.nfz.ch/keine-seilbahn-ber-den-rhein',   // #582: „Keine Seilbahn über den Rhein", 18.06.2026 -- the Sisslerfeld transport plan
   youtube: 'https://www.youtube.com/@freax-games',
+  faq: 'https://rhyflitzer.ch/faq/',   // #2068: the static FAQ page
   osm: 'https://www.openstreetmap.org/copyright',
   otd: 'https://opentransportdata.swiss/',   // #500: Postauto timetable (terms 5.1: cite as source)
   swisstopo: 'https://www.swisstopo.admin.ch/',
@@ -23,6 +24,7 @@ export const ABOUT_LINKS = Object.freeze({
   argovia: 'https://www.argovia.ch/',   // #1723
   agis: 'https://geodienste.ch/services/lwb_nutzungsflaechen',   // #506: the Aargau farm parcels
   copernicus: 'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',   // #593: the horizon backdrop
+  openMeteo: 'https://open-meteo.com/',   // #2183: the Schupfart windsock's live wind
   plattform: 'https://www.plattform-sisslerfeld.com/',
   privacy: 'https://github.com/freaxnx01/game-rhyflitzer#datenschutz--privacy',   // #538
   threejs: 'https://threejs.org/',

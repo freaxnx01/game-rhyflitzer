@@ -33,6 +33,10 @@ const NORTH = -Math.PI / 2;   // both stations face along the line, which runs d
 export const CABLECAR = {
   valley: { x: VALLEY.x, z: VALLEY.z, th: NORTH, y: VALLEY.y, g: VALLEY.g },
   top: { x: TOP.x, z: TOP.z, th: NORTH, y: TOP.y, g: TOP.g },
+  // #1957 / #2110: the boarding cabin's window panes -- a pale, clear tint, never writing depth, drawn after the river
+  // (water renderOrder 0, current 2): with depth written and the same order, the 6 km river mesh sorted behind the
+  // panes whenever its far-off centre was behind the camera, and the Rhine vanished from the windows
+  glass: { colour: 0xdcebf2, opacity: 0.12, order: 3 },
   supports: SUPPORTS,
   towers: SUPPORTS.slice(2, 4).map(s => ({ x: s.x, z: s.z, g: s.g, y: s.y, h: s.y - s.g })),   // h = the mast's height over its ground
   station: { w: 13, d: 32, h: 13 },         // ~380 m² footprint, as the study's Weissenstein example

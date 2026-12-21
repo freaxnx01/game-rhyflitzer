@@ -1,0 +1,432 @@
+// #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround } from '../attract.js';
+import { BOXER } from '../boxer.js';
+
+const SCENE_IDS = ['sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange'];
+const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
+const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
+
+// one step per frame: run the scheduler until it hands back an action, so a test reads the next decision, not a null frame
+function nextAction(state, ctx, dt = 0.1, frames = 400) {
+  let at = state;
+  for (let i = 0; i < frames; i++) {
+    const got = stepOn(at, dt, ctx);
+    at = got.state;
+    if (got.action) return got;
+  }
+  throw new Error('the scheduler handed back no action');
+}
+
+test('ATTRACT_SCENES_TenScenesOfTheSpec_IdsLayersAndLengths', () => {
+  assert.deepEqual(ATTRACT_SCENES.map((s) => s.id), SCENE_IDS);
+  for (const s of ATTRACT_SCENES) {
+    assert.ok(s.seconds >= ATTRACT_TIMING.sceneMin && s.seconds <= ATTRACT_TIMING.sceneMax, `${s.id}: ${s.seconds} s`);
+    assert.ok(['modern', 'future', '1952'].includes(s.layer), `${s.id}: ${s.layer}`);
+    assert.ok(typeof s.vehicle === 'string' && s.vehicle, `${s.id}: ${s.vehicle}`);
+  }
+  const thanks = ATTRACT_SCENES.find((s) => s.id === 'postauto-thanks');
+  assert.equal(thanks.hook, 'thanks');
+  assert.ok(thanks.seconds >= ATTRACT_TIMING.thanksSeconds + 1, `${thanks.seconds} s is too short for the rear display`);
+  assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === 'future').map((s) => s.id), ['cablecar-future']);
+  assert.deepEqual(ATTRACT_SCENES.filter((s) => s.layer === '1952').map((s) => s.id), ['duck-1952']);
+});
+
+test('ATTRACT_SCENES_PlattformOrbit_NoVehicleModernEightSeconds', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'plattform-orbit');
+  assert.ok(scene, 'no plattform-orbit scene');
+  assert.equal(scene.vehicle, 'none');   // #2316: the platform is the subject, no vehicle
+  assert.equal(scene.layer, 'modern');
+  assert.equal(scene.seconds, 8);
+  assert.equal(scene.hook, undefined);
+});
+
+test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
+  const order = attractOrder(ATTRACT_SCENES);
+  assert.deepEqual(order.map((s) => s.id).sort(), [...SCENE_IDS].sort());
+  const layers = order.map((s) => s.layer);
+  assert.deepEqual([...new Set(layers)], ['modern', 'future', '1952']);
+  let changes = 0;
+  for (let i = 0; i < layers.length; i++) if (layers[i] !== layers[(i + 1) % layers.length]) changes++;   // around the loop, the wrap back to the first scene included
+  assert.equal(changes, 3);
+  const modern = order.filter((s) => s.layer === 'modern').map((s) => s.id);
+  assert.deepEqual(modern, ATTRACT_SCENES.filter((s) => s.layer === 'modern').map((s) => s.id));   // the list order holds inside a group
+});
+
+test('attractInit_FreshState_DipOnTheFirstSceneOfTheOrder', () => {
+  const state = attractInit(ATTRACT_SCENES);
+  assert.deepEqual(state.order.map((s) => s.id), attractOrder(ATTRACT_SCENES).map((s) => s.id));
+  assert.equal(state.index, 0);
+  assert.equal(state.phase, 'dip');
+  assert.equal(state.t, 0);
+  assert.equal(state.skipped.size, 0);
+});
+
+test('attractStep_DipStart_PlacesTheNextScene', () => {
+  const got = stepOn(attractInit(ATTRACT_SCENES), 0.016, ctxOf(false));
+  assert.equal(got.action.type, 'place');
+  assert.equal(got.action.scene.id, attractOrder(ATTRACT_SCENES)[0].id);
+  assert.equal(got.state.phase, 'dip');
+});
+
+test('attractStep_ShortDipOrNotReady_NoPlayYet', () => {
+  const placed = stepOn(attractInit(ATTRACT_SCENES), 0, ctxOf(true)).state;
+  const early = stepOn(placed, 0.4, ctxOf(true));
+  assert.equal(early.action, null);
+  assert.equal(early.state.phase, 'dip');
+  const notReady = stepOn(early.state, 0.6, ctxOf(false));           // past minDip, but the scene is not placed yet
+  assert.equal(notReady.action, null);
+  assert.equal(notReady.state.phase, 'dip');
+});
+
+test('attractStep_ReadyAfterMinDip_PlaysTheScene', () => {
+  const placed = stepOn(attractInit(ATTRACT_SCENES), 0, ctxOf(true)).state;
+  const played = stepOn(placed, ATTRACT_TIMING.minDip + 0.1, ctxOf(true));
+  assert.equal(played.action.type, 'play');
+  assert.equal(played.action.scene.id, placed.order[0].id);
+  assert.equal(played.state.phase, 'play');
+  assert.equal(played.state.t, 0);
+});
+
+test('attractStep_SceneNotRunnable_SkipsItAndPlacesTheNextInTheSameDip', () => {
+  const ctx = ctxOf(true, (scene) => scene.id !== 'planes-rhine');
+  let state = attractInit(ATTRACT_SCENES);
+  const order = state.order.map((s) => s.id);
+  const planes = order.indexOf('planes-rhine');
+  state = { ...state, index: planes };
+  const skip = stepOn(state, 0, ctx);
+  assert.deepEqual([skip.action.type, skip.action.scene.id], ['skip', 'planes-rhine']);
+  assert.equal(skip.state.phase, 'dip');
+  assert.ok(skip.state.skipped.has('planes-rhine'));
+  const place = stepOn(skip.state, 0, ctx);
+  assert.deepEqual([place.action.type, place.action.scene.id], ['place', order[planes + 1]]);
+});
+
+test('attractStep_SkippedScene_TriedAgainInTheNextLoop', () => {
+  let missing = true;
+  const ctx = { ready: true, runnable: (scene) => scene.id !== 'planes-rhine' || !missing };
+  let state = attractInit(ATTRACT_SCENES);
+  const seen = [];
+  const plays = () => seen.filter((s) => s.startsWith('play:')).length;
+  while (plays() < state.order.length * 2 - 1) {
+    const got = nextAction(state, ctx);
+    state = got.state;
+    if (got.action.type !== 'place') seen.push(`${got.action.type}:${got.action.scene.id}`);
+    if (got.action.type === 'play' && got.action.scene.id === 'duck-1952') missing = false;   // the glTF arrives while the first loop ends
+  }
+  const firstLoop = seen.slice(0, seen.indexOf('play:duck-1952') + 1);
+  assert.ok(firstLoop.includes('skip:planes-rhine'), firstLoop);                       // loop 1: the scene cannot run
+  assert.ok(!firstLoop.includes('play:planes-rhine'), firstLoop);
+  assert.ok(seen.includes('play:planes-rhine'), seen);                                 // loop 2: asked again and played
+  assert.equal(seen.filter((s) => s === 'skip:planes-rhine').length, 1, seen);
+});
+
+test('attractStep_SceneOver_WrapsToTheFirstSceneOfTheOrder', () => {
+  const ctx = ctxOf(true);
+  let state = attractInit(ATTRACT_SCENES);
+  const ids = [];
+  for (let i = 0; i < state.order.length + 1; i++) {
+    const place = nextAction(state, ctx);
+    const play = nextAction(place.state, ctx);
+    assert.equal(play.action.type, 'play');
+    ids.push(play.action.scene.id);
+    state = play.state;
+    let over = stepOn(state, play.action.scene.seconds + 0.1, ctx);   // the scene runs out
+    assert.equal(over.state.phase, 'dip');
+    state = over.state;
+  }
+  assert.deepEqual(ids.slice(0, -1), state.order.map((s) => s.id));
+  assert.equal(ids[ids.length - 1], state.order[0].id);
+});
+
+test('attractStep_SceneRunning_StaysInPlayUntilItsSecondsAreUp', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds;
+  const mid = stepOn(state, seconds - 1, ctx);
+  assert.equal(mid.action, null);
+  assert.equal(mid.state.phase, 'play');
+  assert.equal(mid.state.index, 0);
+});
+
+test('attractStep_SceneRunning_StaysInPlayUntilTheFadeOutStarts', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds;
+  const stillPlaying = stepOn(state, seconds - ATTRACT_TIMING.fadeOut - 0.1, ctx);
+  assert.equal(stillPlaying.action, null);
+  assert.equal(stillPlaying.state.phase, 'play');
+});
+
+test('attractStep_SceneTail_EntersOutPhaseForTheFadeOut', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds, index = state.index;
+  const at = seconds - ATTRACT_TIMING.fadeOut + 0.05;
+  const out = stepOn(state, at, ctx);
+  assert.equal(out.action, null);
+  assert.equal(out.state.phase, 'out');
+  assert.equal(out.state.index, index);
+  assert.ok(Math.abs(out.state.t - at) < 1e-9, out.state.t);
+});
+
+test('attractStep_OutPhase_DipAfterTheSceneSeconds', () => {
+  const ctx = ctxOf(true);
+  let state = nextAction(nextAction(attractInit(ATTRACT_SCENES), ctx).state, ctx).state;
+  const seconds = state.order[0].seconds, index = state.index, orderLength = state.order.length;
+  const out = stepOn(state, seconds - ATTRACT_TIMING.fadeOut + 0.05, ctx);
+  const over = stepOn(out.state, ATTRACT_TIMING.fadeOut + 0.1, ctx);
+  assert.equal(over.state.phase, 'dip');
+  assert.equal(over.state.t, 0);
+  assert.equal(over.state.placed, false);
+  assert.equal(over.state.index, (index + 1) % orderLength);
+});
+
+test('ATTRACT_TIMING_FadeOut_MatchesTheDipCss', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const rule = html.match(/#attractdip\.on\s*\{[^}]*\}/);
+  assert.ok(rule, 'no #attractdip.on rule found');
+  const transition = rule[0].match(/transition:\s*opacity\s*([\d.]+)s/);
+  assert.ok(transition, `no opacity transition duration in: ${rule[0]}`);
+  assert.equal(Number(transition[1]), ATTRACT_TIMING.fadeOut);
+});
+
+test('rollAt_NoKeys_IsZero', () => {
+  assert.equal(rollAt(null, 3), 0);
+  assert.equal(rollAt([], 3), 0);
+});
+
+test('rollAt_BeforeFirstAndAfterLastKey_HoldsThatKey', () => {
+  const keys = [[1, 0], [2, 40]];
+  assert.equal(rollAt(keys, 0), 0);
+  assert.ok(Math.abs(rollAt(keys, 9) - 40 * Math.PI / 180) < 1e-9);
+});
+
+test('rollAt_BetweenKeys_EasesAndHitsTheMiddle', () => {
+  const keys = [[0, 0], [2, 40]];
+  assert.ok(Math.abs(rollAt(keys, 1) - 20 * Math.PI / 180) < 1e-9);   // smoothstep is 0.5 in the middle
+  assert.ok(rollAt(keys, 0.2) < 0.1 * 40 * Math.PI / 180 + 1e-9);     // eased: slow start
+});
+
+test('rollAt_SignChange_PassesThroughZero', () => {
+  const keys = [[0, 40], [1, -40]];
+  assert.ok(Math.abs(rollAt(keys, 0.5)) < 1e-9);
+});
+
+test('parkedTourVisible_BuiltCloneOrBorrowedOnGround_StrictFalse', () => {
+  // #2253: three.js skips a node only when visible === false -- undefined is drawn
+  assert.equal(parkedTourVisible(undefined, false), false);
+  assert.equal(parkedTourVisible(undefined, true), false);
+  assert.equal(parkedTourVisible(true, false), false);
+});
+
+test('parkedTourVisible_BorrowedWhileFlying_True', () => {
+  assert.equal(parkedTourVisible(true, true), true);
+});
+
+// ---------- the tour cars stand on the road (#2251) ----------
+
+test('ATTRACT_ON_ROAD_ExactlyTheFiveCarKinds', () => {
+  assert.deepEqual([...ATTRACT_ON_ROAD].sort(), ['boxer', 'car', 'duck', 'postauto', 'sportscar', 'tanker']);   // #2319 Boxer, #2318 tanker
+  assert.ok(ATTRACT_ON_ROAD.has('tanker'), 'the tanker drives on the road, so its pose is snapped to it');
+});
+
+test('snapToGround_FlatGround_SnapsYAndLevelsPitch', () => {
+  const p = snapToGround({ x: 5, y: 13, z: 7, yaw: 0, pitch: 0.3 }, () => 10.8);
+  assert.equal(p.y, 10.8);
+  assert.equal(p.pitch, 0);
+  assert.deepEqual([p.x, p.z, p.yaw], [5, 7, 0]);   // the authored place and heading are untouched
+});
+
+test('snapToGround_RisingAlongHeading_NoseUpByTheBodyRule', () => {
+  // 0.1 m rise per metre along +x, heading east (yaw 0)
+  const p = snapToGround({ x: 0, y: 5, z: 0, yaw: 0, pitch: 0 }, (x) => 10 + 0.1 * x);
+  assert.ok(Math.abs(p.y - 10) < 1e-9);
+  assert.ok(Math.abs(p.pitch - Math.atan(0.1) * 0.8) < 1e-9);
+});
+
+test('snapToGround_KerbStepOverOneMetreAhead_IgnoredLikeThePlayerCar', () => {
+  const p = snapToGround({ x: 0, y: 5, z: 0, yaw: 0, pitch: 0 }, (x) => (x > 1 ? 14 : 10));
+  assert.equal(p.y, 10);
+  assert.equal(p.pitch, 0);
+});
+
+test('snapToGround_PassesTheAuthoredYAsTheDeckHintAndTheSnappedYForTheNeighbours', () => {
+  const hints = [];
+  snapToGround({ x: 0, y: 11.8, z: 0, yaw: 0, pitch: 0 }, (x, z, y) => { hints.push(y); return 11; });
+  assert.equal(hints[0], 11.8);
+  assert.deepEqual(hints.slice(1), [11, 11]);
+});
+
+// ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
+import { readFileSync } from 'node:fs';
+import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
+
+const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
+const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+
+test('attractTracks_File_IsTheHochrheinTrackSetOfTheSceneList', () => {
+  assert.equal(TRACKS.format, 'rhyflitzer-attract');
+  assert.equal(TRACKS.version, 1);
+  assert.equal(TRACKS.region, 'hochrhein');
+  assert.deepEqual(Object.keys(TRACKS.scenes).sort(), [...SCENE_IDS].sort());
+});
+
+test('attractTracks_EveryScene_HasACameraAndParsesAsACamPath', () => {
+  for (const scene of ATTRACT_SCENES) {
+    const entry = TRACKS.scenes[scene.id];
+    assert.ok(entry.camera, `${scene.id}: no camera`);
+    const paths = pathsOf(entry);
+    const followsCabin = scene.vehicle === 'cablecar';   // the cable car scene follows one of the line's own cabins: a follow rule and no path of its own
+    assert.ok(paths.length >= 1 || followsCabin, `${scene.id}: no campath at all`);
+    for (const [key, raw] of paths) {
+      const read = parseCamPath(raw);
+      assert.ok(read.path, `${scene.id}.${key}: ${read.error}`);
+      assert.equal(read.path.region, 'hochrhein', `${scene.id}.${key}`);
+    }
+    if (entry.camera.follow) {
+      assert.ok(entry.vehicle || followsCabin, `${scene.id}: a follow camera needs a vehicle to follow`);
+      for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof entry.camera.follow[key], 'number', `${scene.id}.follow.${key}`);
+    }
+  }
+});
+
+test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
+  for (const scene of ATTRACT_SCENES) {
+    for (const [key, raw] of pathsOf(TRACKS.scenes[scene.id])) {
+      const track = buildTrack(parseCamPath(raw).path);
+      assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${scene.id}.${key}: ${track.duration} s`);
+      // #2319: the Boxer runs its straight at a fixed 95 m/s, so its track is a touch longer than the scene and the
+      // car never slows down; every other track still matches its scene's seconds.
+      const slack = scene.id === 'boxer-nitro' ? 0.45 : 0.01;
+      assert.ok(Math.abs(track.duration - scene.seconds) <= slack, `${scene.id}.${key}: ${track.duration} s, the scene lasts ${scene.seconds} s`);
+    }
+  }
+});
+
+test('attractTracks_GroundVehicles_KeepAPlausibleSpeed', () => {
+  const topSpeed = { car: 25, postauto: 20, duck: 20, sportscar: 35, train: 30, planes: 60, heli: 40, venom: 120, boxer: 95.5, tanker: 22 };   // #2319: the Boxer's 95 m/s plus the arc table's float noise; tanker: 80 km/h, the limit for a truck with a trailer
+  for (const scene of ATTRACT_SCENES) {
+    const raw = TRACKS.scenes[scene.id].vehicle;
+    if (!raw) continue;
+    const track = buildTrack(parseCamPath(raw).path), metres = track.segs.reduce((sum, s) => sum + s.len, 0);
+    assert.ok(metres / track.duration <= topSpeed[scene.vehicle], `${scene.id}: ${(metres / track.duration).toFixed(1)} m/s`);
+    assert.ok(metres / track.duration >= 5, `${scene.id} barely moves: ${(metres / track.duration).toFixed(1)} m/s`);
+  }
+});
+
+const VENOM = () => TRACKS.scenes['venom-action'];
+
+test('attractTracks_VenomAction_SideCameraThatAimsAtTheVehicle', () => {
+  const entry = VENOM();
+  assert.ok(!entry.camera.follow, 'a follow camera keeps the jet at one height in the picture');
+  assert.equal(entry.camera.aim, 'vehicle');
+  assert.ok(parseCamPath(entry.camera).path, 'the camera is a campath');
+});
+
+test('attractTracks_VenomAction_PitchRunsThroughAFullLoopWithoutAJump', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  let previous = sampleTrack(track, 0).pitch, top = previous, lowest = Infinity;
+  for (let t = 0.05; t <= track.duration + 1e-9; t += 0.05) {
+    const at = sampleTrack(track, Math.min(t, track.duration));
+    assert.ok(Math.abs(at.pitch - previous) < 20 * Math.PI / 180, `pitch jumps at ${t.toFixed(2)} s`);   // no wrap-around
+    previous = at.pitch; top = Math.max(top, at.pitch);
+    if (t > 1.8 && t < 4.8) lowest = Math.min(lowest, at.y);
+  }
+  assert.ok(top >= 2 * Math.PI - 0.1, `the loop turns the nose through ${(top * 180 / Math.PI).toFixed(0)} degrees only`);
+  assert.ok(lowest >= 60, `the loop dips to y ${lowest.toFixed(1)}`);
+});
+
+test('attractTracks_VenomAction_LoopPeaksWellAboveTheApproach', () => {
+  const track = buildTrack(parseCamPath(VENOM().vehicle).path);
+  const ys = Array.from({ length: 161 }, (_, i) => sampleTrack(track, i * 0.05).y);
+  assert.ok(Math.max(...ys) - ys[0] >= 80);
+});
+
+test('attractTracks_VenomAction_ManoeuvreIsOverBeforeTheFadeOut', () => {
+  const keys = VENOM().roll, scene = ATTRACT_SCENES.find((s) => s.id === 'venom-action');
+  const fade = ATTRACT_TIMING.fadeOut ?? 0.6;   // #2249 adds fadeOut; 0.6 s is its value
+  assert.ok(keys.length >= 4, 'the wings rock more than once');
+  assert.ok(keys[keys.length - 1][0] <= scene.seconds - fade, 'the last roll key is inside the fade-out');
+  assert.equal(rollAt(keys, scene.seconds - fade), 0, 'the wings are level again when the fade starts');
+  assert.ok(Math.max(...keys.map((k) => Math.abs(k[1]))) >= 15, 'big enough to see from the side');
+  assert.ok(keys[0][0] >= 4.7, 'rocking starts after the loop (4.8 s)');
+});
+
+test('attractTracks_VenomAction_RollRocksSlowlyAndSmoothly', () => {
+  const keys = VENOM().roll, deg = (t) => rollAt(keys, t) * 180 / Math.PI;
+  let peak = 0, maxAngle = 0, signChanges = 0, last = 0;
+  for (let t = 0; t < 8; t += 0.02) {
+    peak = Math.max(peak, Math.abs(deg(t + 0.02) - deg(t)) / 0.02);
+    maxAngle = Math.max(maxAngle, Math.abs(deg(t)));
+    const s = Math.sign(Math.round(deg(t)));
+    if (s && last && s !== last) signChanges++;
+    if (s) last = s;
+  }
+  assert.ok(peak <= 60, `peak ${peak.toFixed(0)} deg/s is too hectic`);
+  assert.ok(maxAngle >= 15 && maxAngle <= 25, `max ${maxAngle.toFixed(1)} deg`);
+  assert.ok(signChanges >= 1, 'the wings swing to both sides');
+  for (let i = 2; i < keys.length - 1; i++) assert.ok(keys[i][0] - keys[i - 1][0] >= 1.2, `swing ${i} is faster than 1.2 s`);
+  assert.equal(deg(7.4), 0);
+});
+
+test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
+  const jet = buildTrack(parseCamPath(VENOM().vehicle).path), eye = buildTrack(parseCamPath(VENOM().camera).path);
+  for (let t = 0; t <= 8; t += 0.05) {
+    const a = sampleTrack(jet, t), b = sampleTrack(eye, t);
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    assert.ok(d >= 25 && d <= 62, `${t.toFixed(2)} s: ${d.toFixed(0)} m from the jet`);
+  }
+});
+
+test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
+  for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
+  assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
+  assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
+});
+
+// ---------- the Plattform Sisslerfeld orbit (#2316) ----------
+// The tower stands at (304.8, 427.1); the ground there was measured once in the browser (window.__mm.ground) as G.
+const PLATTFORM = { x: 304.8, z: 427.1, ground: 20.5 };
+const angleOf = (p) => Math.atan2(p.z - PLATTFORM.z, p.x - PLATTFORM.x) * 180 / Math.PI;   // seen from the tower, [-180, 180]
+const shortTurn = (deg) => ((deg % 360) + 540) % 360 - 180;
+
+test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () => {
+  const entry = TRACKS.scenes['plattform-orbit'];
+  assert.ok(entry, 'no plattform-orbit entry');
+  assert.ok(entry.camera, 'no camera');
+  assert.equal(entry.vehicle, undefined, 'the platform is the subject, no vehicle');
+  const read = parseCamPath(entry.camera);
+  assert.ok(read.path, read.error);
+  const track = buildTrack(read.path), points = read.path.points;
+  assert.equal(points.length, 7, 'seven waypoints, 30 degrees apart');
+  for (const p of points) {
+    const d = Math.hypot(p.x - PLATTFORM.x, p.z - PLATTFORM.z);
+    assert.ok(Math.abs(d - 16) <= 0.5, `${d.toFixed(2)} m from the tower, not the 16 m orbit`);
+    const eye = p.y - PLATTFORM.ground;
+    assert.ok(eye >= 3 && eye <= 9, `${eye.toFixed(1)} m over the ground is no eye height`);
+    const yawToTower = Math.atan2(PLATTFORM.z - p.z, PLATTFORM.x - p.x) * 180 / Math.PI;
+    assert.ok(Math.abs(shortTurn(p.yaw - yawToTower)) <= 3, `yaw ${p.yaw} does not look at the tower (${yawToTower.toFixed(1)})`);
+  }
+  const sweep = (angleOf(points[points.length - 1]) - angleOf(points[0]) + 360) % 360;
+  assert.ok(Math.abs(sweep - 180) <= 5, `the orbit sweeps ${sweep.toFixed(1)} degrees, not half a round`);
+  assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
+});
+
+// ---------- the Boxer's nitro straight (#2319) ----------
+
+test('ATTRACT_SCENES_BoxerNitro_ModernSevenSecondsOnTheRoad', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'boxer-nitro');
+  assert.deepEqual({ vehicle: scene.vehicle, layer: scene.layer, seconds: scene.seconds }, { vehicle: 'boxer', layer: 'modern', seconds: 7 });
+  assert.ok(ATTRACT_ON_ROAD.has('boxer'));
+});
+
+test('TrackSpeed_BoxerNitro_TopNitroAndLongEnoughForTheScene', () => {
+  const tracks = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
+  const track = buildTrack(parseCamPath(tracks.scenes['boxer-nitro'].vehicle).path);
+  const length = track.segs.reduce((sum, s) => sum + s.len, 0);
+  assert.ok(Math.abs(length / track.duration - BOXER.drive.topNitro) < 0.5, `${length / track.duration} m/s`);
+  assert.ok(track.duration >= 7, `${track.duration} s ends before the scene does`);
+});

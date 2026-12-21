@@ -11,6 +11,17 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.
+  - en: Streets that lie well below the ground beside them, like the **Tunnelstrasse**, now run between **retaining walls** with level ground on top; the car can no longer drive up the bank, and no lamp stands on the slope.
+- `2026-12-15 10:55` An der **Milchbuck-Rampe** und an den anderen Tunnelportalen im Hang liegt neben den Flügelmauern jetzt eine glatte **Böschung** statt zerklüfteter Splitter, und die **Abschlusswand** des rechten Portals hängt nicht mehr als schwarze Platte über dem abfallenden Hang.
+  - en: At the **Milchbuck ramp** and the other tunnel portals in a hillside the ground beside the wing walls is now a smooth **bank** instead of jagged shards, and the right portal's **closing wall** no longer hangs over the falling slope as a black slab.
+- `2026-12-15 09:22` Bei der **Brunau** treffen die Brückendecks jetzt auf **gleicher Höhe** aufeinander — keine **2,2-m-Kante** mehr an der Stelle, wo sie zusammenstossen.
+  - en: At the **Brunau** junction the bridge decks now meet at **one height** — no more **2.2 m edge** where they join.
+- `2026-12-15 09:49` Die **Wand** im **Milchbuck-Tunnel** ist weg: Das Gebäude steht weiter, seine Wand endet über der **Tunnelröhre**.
+  - en: The **wall** in the **Milchbuck tunnel** is gone: the building stays, its wall ends above the **tunnel tube**.
+
 ### Added
 
 - `2026-12-13 23:35` Die **Patrouille** meldet jetzt **Laternen, die auf der Strasse stehen**.
@@ -55,6 +66,12 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-15 00:01` Auf der **Bahnbrücke über die Tunnelstrasse** liegen keine **blauen Splitter** mehr zwischen den Gleisen, und der **Tunnelboden** und die Strassen bei **trocken** haben keine spiegelnden **Pfützen** mehr.
+  - en: No more **blue slivers** between the tracks of the **rail bridge over Tunnelstrasse**, and the **tunnel floor** and the roads set to **dry** no longer show mirror-like **puddles**.
+- `2026-12-14 17:25` Beim **Ulmbergtunnel West** steht links am Einschnitt keine **Böschung mit Strassenbelag** mehr vor der Flügelmauer, und zwischen den beiden Röhren zeigt die **Decke** keinen **Himmelsstreifen** mehr, dort wo sie innen auseinanderlaufen.
+  - en: At **Ulmberg West** no more **road-textured bank** stands in front of the wing wall where the cutting flares out, and between the twin tubes the **ceiling** no longer shows a **sky stripe** where they diverge on the inside.
+- `2026-12-14 17:25` Der **Fussweg-Tunnel** neben dem Ulmbergtunnel steht an **beiden Enden** nicht mehr als **freier dunkler Kasten** im Gelände, beim Westportal über den Gleisen und beim Ostportal im Einschnitt: Beide Mündungen sitzen jetzt als Portal mit Stirnwand und Einschnitt im Hügel.
+  - en: The **footpath tube** beside the Ulmberg tunnel no longer stands as a **free-floating dark box** at **either end**, over the tracks at the west portal and in the cutting at the east portal: both mouths now sit in the hill as a portal with a head wall and a cutting.
 - `2026-12-14 00:15` Die **Rampe am Bahnhof Altstetten** reicht bis auf den Boden, auf der **Europabrücke** stehen keine **Brüstungsstücke** mehr auf der Fahrbahn, und die **Gehwege** der Brücke liegen auf der Höhe ihrer Fahrbahn statt metertief darunter.
   - en: The **Altstetten station ramp** reaches the ground; no more **parapet pieces** in the **Europabrücke** carriageway, and the bridge's **sidewalks** lie at their carriageway's height instead of metres below it.
 - `2026-12-13 23:53` Die Bögen von **Im Viadukt** in Kreis 5 sind jetzt ein **flacher Viadukt** unter der Bahn: keine Giebeldächer mehr, durch die die Gleise fahren.

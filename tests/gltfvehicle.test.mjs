@@ -1,9 +1,21 @@
 // #709: the bus floor, seen from inside. Pure module, no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { floorPlan, floorTriangles, archTriangles, floorFaces } from '../gltfvehicle.js';
+import { floorPlan, floorTriangles, archTriangles, floorFaces, doubleSidedMaterials } from '../gltfvehicle.js';
 
 const def = (floor) => ({ gltf: { id: 'bus', url: './assets/bus.glb', fallback: 'bus', ...(floor ? { floor } : {}) } });
+
+// #2130: the Ente's panels are single faces, many facing inward -- opt-in, not blanket (#723 blanket double-sided hid the bus's yellow)
+const dsDef = (doubleSided) => ({ gltf: { id: 'duck', url: './assets/duck.glb', fallback: 'compact', ...(doubleSided ? { doubleSided } : {}) } });
+test('doubleSidedMaterials_NoFlag_IsEmpty', () => {
+  assert.deepEqual(doubleSidedMaterials(dsDef(), [{ name: 'Body' }, { name: 'Glass', glass: true }]), []);
+});
+test('doubleSidedMaterials_FlagSet_IsEveryMaterialExceptGlass', () => {
+  assert.deepEqual(doubleSidedMaterials(dsDef(true), [{ name: 'Body' }, { name: 'Glass', glass: true }, { name: 'Seat' }]), ['Body', 'Seat']);
+});
+test('doubleSidedMaterials_FlagSetButNoMaterials_FailsFast', () => {
+  assert.throws(() => doubleSidedMaterials(dsDef(true), []), /no materials/);
+});
 
 test('floorPlan: none given gives null', () => {
   assert.equal(floorPlan(def(), ['Body', 'Plain_7']), null);

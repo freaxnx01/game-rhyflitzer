@@ -14,6 +14,7 @@ import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
+import { tubeTopUnder } from './zuerich-over-tube.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -34,7 +35,8 @@ export const KIND_LABELS = {
   waterOverRail: 'Wasser über Gleis',
   waterSliver: 'Wasser auf trockenem Boden',
   landmarkFloat: 'Landmark schwebt',
-  landmarkBuried: 'Landmark im Gelände'
+  landmarkBuried: 'Landmark im Gelände',
+  houseInTube: 'Haus ragt in Tunnelröhre'
 };
 
 export const THRESHOLDS = {
@@ -538,6 +540,20 @@ export function checkRoof(house, mode, limits = WEBGPU_LIMITS) {
 }
 
 /**
+ * #2072: a house whose drawn wall foot (`house.foot`) reaches below the top of a road tube under its footprint
+ * (`house.ring`) -- the tube's hollow interior is there whether or not the hill over it is drawn cut away, so a foot left
+ * under it hangs into the open tube. `ground` is the terrain (view.heightAt), `tunnels` the tunnel index (view.tunnels, or
+ * a falsy value for a view without one). `buildingPlan`/`buildTileBuildings` already clip the foot to this same top
+ * (zuerich-over-tube.js tubeTopUnder), so this judges a regression, not a design choice.
+ */
+export function checkHouseInTube(house, ground, tunnels) {
+  const top = tubeTopUnder(house.ring, ground, tunnels);
+  if (top === null || house.foot >= top) return null;
+  const value = top - house.foot;
+  return { kind: 'houseInTube', id: house.id, x: house.x, z: house.z, value, text: `Wandfuss ${m1(value)} m in der Tunnelröhre` };
+}
+
+/**
  * #1547: the car's body partly in the ground. Its four corners (the capsule's ends and sides, bulldog.js), turned by the body's
  * pitch (nose up positive) and roll (right side down positive) as zuerich-car.js tilts it, against the drawn ground: a finding
  * when one is more than THRESHOLDS.sinking under it. `car` is { x, z, y, th, pitch, roll }, where `y` is the height the body is
@@ -650,9 +666,15 @@ export function createViewpoints(roads) {
  */
 export const whereDetailed = (detailAt, entry) => ({ ...entry, check: () => (detailAt(entry.x, entry.z) === null ? [] : entry.check()) });
 
-/** The scanner entries of the roofs of `houses` (what zuerich-buildings.js drew), each checked in the facade mode shown then. */
-export function houseEntries(houses, facadeMode = () => 'procedural') {
-  return houses.map((house) => ({ x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode())] }));
+/**
+ * The scanner entries of the roofs of `houses` (what zuerich-buildings.js drew), each checked in the facade mode shown
+ * then, and (#2072) against the tunnels under its footprint -- `ground` and `tunnels` default to never finding one, for a
+ * caller without a tunnel index.
+ */
+export function houseEntries(houses, facadeMode = () => 'procedural', ground = () => 0, tunnels = null) {
+  return houses.map((house) => ({
+    x: house.x, z: house.z, check: () => [checkRoof(house, facadeMode()), checkHouseInTube(house, ground, tunnels)]
+  }));
 }
 
 const insideBox = (box, x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
@@ -731,7 +753,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel }) });
     if (count()) yield flush('buildings');
   }
-  entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode));
+  entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode, ground, view.tunnels));
   work += houses.length;
   yield flush('houses');
   const samples = yield* waterStage(waterSampleSteps(view.water, createKeepIndex(data.roads, data.buildings), box, perStep));

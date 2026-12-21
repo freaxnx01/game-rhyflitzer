@@ -33,6 +33,7 @@ def start_ready(hook="sim"):
     """JS predicate: the world is loaded and the start car is ready. #840 keeps the start bar disabled while the
     default glTF car (#830) loads, so '#worldstatus has text' alone lets a test press a disabled button."""
     return ("() => window.__mm && window.__mm." + hook + " && document.querySelector('#worldstatus')?.textContent"
+            " && !window.__mm.stage2?.().pending"   # #2200 B3: the world is complete only once stage 2 has built the far houses
             " && (() => { const id = window.__mm.carsel?.().id, d = id && window.__mm.vehicles?.()[id];"
             " return !!d && (!d.gltf || ['ready', 'failed'].includes(window.__mm.gltfVehicle(d.gltf.id).state)); })()")
 
@@ -42,6 +43,8 @@ def _install_gpu_hook(config):
     if warning:
         config.issue_config_time_warning(pytest.PytestConfigWarning(warning), stacklevel=2)
     if endpoint is None:
+        if not gpu_browser.software_allowed(os.environ):   # no SwiftShader: a browser test without a GPU browser fails fast
+            BrowserType.launch = gpu_browser.blocked_launch(BrowserType.launch, gpu_browser.local_launch_reason(os.environ, warning))
         return
     GPU["endpoint"], GPU["launch"] = endpoint, BrowserType.launch
     # the restart command belongs to the primary browser; a fallback that was chosen at start-up is not restarted

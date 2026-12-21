@@ -4,6 +4,8 @@
 // the main wheels, so the group pitched by groundPitch rests on the main wheels and the tailwheel. Five meshes, one material each:
 // airframe (vertex colours; #1952: two draw groups, the hull with the wing and the tail), glass, metal, tyres, propeller
 // (userData.prop, spun by the game).
+// #2132: the small geometry helpers below (painted, box, bar, merged, slab, disc, deck, gaugeFace, needle) are exported
+// because the Venom's cabin (venomcockpit.js) is built from the same pieces -- same dials, same decks, same frame bars.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
@@ -12,20 +14,20 @@ import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselag
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
 
-function painted(geo, hex) {
+export function painted(geo, hex) {
   const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return geo;
 }
 // an axis-aligned box from its x, y, z ranges
-function box(x0, x1, y0, y1, w) {
+export function box(x0, x1, y0, y1, w) {
   const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, w);
   g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
   return g;
 }
 // a round bar from a to b
-function bar(a, b, r) {
+export function bar(a, b, r) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), len = A.distanceTo(B);
   const g = new THREE.CylinderGeometry(r, r, len, 6);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()));
@@ -46,7 +48,7 @@ function skylit(g) {
   return g;
 }
 const bare = (g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
-const merged = (parts) => mergeGeometries(parts.map(bare), false);
+export const merged = (parts) => mergeGeometries(parts.map(bare), false);
 
 // a part of the fuselage loft. cubshape.js paints in sRGB channels, the way a hex literal reads; THREE.Color(hex) turns those
 // into the renderer's working space for every other part, so the loft's colours take the same step and its yellow matches the wing's.
@@ -119,9 +121,9 @@ function propeller() {
 }
 
 // an axis-aligned box from its x, y and z ranges -- box() centres its width on the centre line, this one does not
-const slab = ({ x0, x1, y0, y1, z0, z1 }) => box(x0, x1, y0, y1, Math.abs(z1 - z0)).translate(0, 0, (z0 + z1) / 2);
+export const slab = ({ x0, x1, y0, y1, z0, z1 }) => box(x0, x1, y0, y1, Math.abs(z1 - z0)).translate(0, 0, (z0 + z1) / 2);
 // a disc facing the pilot (its axis along x), from its x range and radius
-function disc(x0, x1, r, y, z) {
+export function disc(x0, x1, r, y, z) {
   const g = new THREE.CylinderGeometry(r, r, x1 - x0, 20);
   g.rotateZ(Math.PI / 2); g.translate((x0 + x1) / 2, y, z);
   return g;
@@ -129,7 +131,7 @@ function disc(x0, x1, r, y, z) {
 // #1866: a deck -- a box whose top and width differ at its two ends, each end pulled to its own top and width the way
 // halfPanel pulls a wing tip: the nose deck slopes down and narrows towards the spinner, the rear deck (#1952) rises and
 // narrows aft to meet the rear fuselage
-function deck({ x0, x1, y0, top, w }) {
+export function deck({ x0, x1, y0, top, w }) {
   const g = box(x0, x1, y0, top[0], w[0]), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     if (p.getX(i) < (x0 + x1) / 2) continue;                        // the x0 end is the box as built; only the x1 end moves
@@ -140,7 +142,7 @@ function deck({ x0, x1, y0, top, w }) {
   return g;
 }
 // #1866: one gauge's static parts -- the metal bezel, the dark face a hair in front of it and eight white ticks round the rim
-function gaugeFace(g) {
+export function gaugeFace(g) {
   const ticks = [];
   for (let k = 0; k < 8; k++) {
     const t = box(-0.002, 0.002, 0.052, 0.064, 0.004);
@@ -192,7 +194,7 @@ function nitroFlame() {
   m.visible = false;
   return m;
 }
-function needle(g) {
+export function needle(g) {
   const geo = new THREE.BoxGeometry(0.004, 0.06, 0.006);
   geo.translate(0, 0.03, 0);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: g.k === 'compass' ? COCKPIT_PAINT.north : COCKPIT_PAINT.needle }));

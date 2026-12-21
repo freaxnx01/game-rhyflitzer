@@ -8,6 +8,7 @@
 - Gebäude- und Wohnungsregister (GWR) © BFS, Open Data (freie Nutzung, Quellenangabe Pflicht) (https://public.madd.bfs.admin.ch/ag.zip)
 - Fahrplandaten (GTFS) © opentransportdata.swiss (https://opentransportdata.swiss), Nutzungsbedingungen https://opentransportdata.swiss/en/terms-of-use/, Quellenangabe Pflicht
 - Copernicus DEM GLO-30 (https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), free licence: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+- Weather data by Open-Meteo.com (https://open-meteo.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): the Schupfart windsock's live wind reading, fetched straight from the browser every 10 minutes while the plane is in the world, so the player's own IP reaches Open-Meteo
 - Helicopter handling, banking, chase camera and rotor-load sound adapted from slop-newyork (https://github.com/mrdoob/slop-newyork) © 2026 Mr.doob, MIT licence (https://github.com/mrdoob/slop-newyork/blob/main/LICENSE): code only, no assets; adapted code is marked in heli.js, sound.js and index.html
 - Music (#735), files and licences in `assets/music/`:
   - „Cool Rider" by Emmraan, https://pixabay.com/music/rock-cool-rider-243777/, Pixabay Content License
@@ -26,6 +27,7 @@
   - „Stadium Scale" by freaxnx01, made with Suno (paid plan), generated for this game
   - „Unison Riff" by freaxnx01, made with Suno (paid plan), generated for this game
   - „Motores Relentless" by freaxnx01, made with Suno (paid plan), generated for this game
+  - „Rhyflitzer FM Cruise" by freaxnx01, made with Suno (paid plan), generated for this game
   - „Menu / Running Title" by Rob Bery · Rob Bery Art (OpenGameArt user R0B B3RY), https://opengameart.org/content/menu-running-title, CC0 (re-encoded to 128 kbps)
 - Deep Space Nine in ring-2 room 1 (`assets/models/ds9.glb`, see its LICENSE.md): „Deep Space Nine - Star Trek" by rossrobotics (https://sketchfab.com/rossrobotics), source https://sketchfab.com/3d-models/deep-space-nine-star-trek-3e1743fc00be4d83848c7d890b8a5988, and „U.S.S. Defiant" by Feltman_Langer (https://sketchfab.com/Feltman_Langer), source https://sketchfab.com/3d-models/uss-defiant-8e875133c49240699d3b19de324826cf, both CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); decimated and scaled to 50 %
 - Flags in the rally hall (`assets/flags/`, see its LICENSE.md): Flag of Wales by Tobias Jakobs (Open Clipart Library) via Wikimedia Commons, public domain; Union Jack, public domain

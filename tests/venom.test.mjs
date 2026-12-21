@@ -54,3 +54,13 @@ test('ATLAS_SixTilesInsideTheCanvas', () => {
   for (const [x, y, w, h] of Object.values(ATLAS.tiles)) assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS.w && y + h <= ATLAS.h);
   assert.deepEqual(tileUV('shark'), { u0: 0, v0: 0, u1: 1, v1: 0.5 });   // canvas y runs down, v up
 });
+
+// #2145: the nitro flame ends before the tailplane even at the top of the flicker (scale.y 1.2).
+test('VENOM_FlameAtMaxFlicker_EndsForwardOfTailplane', () => {
+  const { pod, tailplane, flame } = VENOM;
+  assert.ok(flame, 'VENOM.flame is defined');
+  assert.ok(flame.core.len < flame.outer.len, 'core shorter than the outer cone');
+  const tip = pod.x0 - flame.outer.len * 1.2;   // the jet pipe is at pod.x0 (-0.6), the cone runs aft (-x)
+  assert.ok(tip > -4.0, `tip ${tip} forward of x -4.0`);
+  assert.ok(tip > tailplane.x + 0.3, `tip ${tip} clear of the tailplane leading edge ${tailplane.x}`);
+});

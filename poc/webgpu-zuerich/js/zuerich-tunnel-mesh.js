@@ -26,9 +26,9 @@ export const TUBE = Object.freeze({
   step: 1,       // m: the widest column of a head wall
   // a light strip under the ceiling: as long and as wide as this, every `spacing` m, hanging `drop` m under the ceiling
   light: Object.freeze({ spacing: 12, length: 4, width: 0.6, drop: 0.12 }),
-  // the wall of an open portal reaches `side` m beside the opening; the flat arch over an opening rises `rate` m per metre of its
-  // width, at least `arch` and at most `archMax`
-  portal: Object.freeze({ side: 2, arch: 0.6, archMax: 1.4, rate: 0.06 }),
+  // the flat arch over an opening rises `rate` m per metre of its width, at least `arch` and at most `archMax`; how far beside the
+  // opening the wall of an open portal reaches is PORTAL.close, which the bake needs as well (#2073)
+  portal: Object.freeze({ arch: 0.6, archMax: 1.4, rate: 0.06 }),
   voidDepth: 4,  // m behind a rail portal the black plane stands
   jamb: 0.05,    // m behind a hill portal's face the lining closes the part of an opening no tube stands behind
   jambStep: 0.05, // m between the lateral offsets the opening is asked at for that
@@ -94,7 +94,7 @@ function tubeMeets(box, tube) {
 // Whether a portal's own geometry belongs to this tile: the box of everything it is drawn from against the tile's.
 function portalMeets(box, portal) {
   const points = [portal.origin, ...(portal.ring ?? []), ...(portal.sill ?? []), ...(portal.wings ?? []).flat(),
-    ...portal.openings.flatMap(([lo, hi]) => [toWorld(portal, 0, lo - TUBE.portal.side), toWorld(portal, 0, hi + TUBE.portal.side)])];
+    ...portal.openings.flatMap(([lo, hi]) => [toWorld(portal, 0, lo - PORTAL.close), toWorld(portal, 0, hi + PORTAL.close)])];
   const span = (axis) => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))];
   const [x0, x1] = span(0);
   const [z0, z1] = span(1);
@@ -255,6 +255,72 @@ function addTube(parts, box, tube, insideTwin, heightAt) {
 
 const placeEnd = (tube, end) => (end === 0 ? tube.line[0] : tube.line[tube.line.length - 1]);
 
+// The point of `tube`'s axis nearest (x, z): its position and the arc length it falls at.
+function footOnAxis(tube, x, z) {
+  let best = null;
+  for (let i = 1; i < tube.line.length; i++) {
+    const [ax, az] = tube.line[i - 1];
+    const [bx, bz] = tube.line[i];
+    const ex = bx - ax, ez = bz - az;
+    const span = ex * ex + ez * ez || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / span));
+    const [fx, fz] = [ax + ex * u, az + ez * u];
+    const dist = Math.hypot(x - fx, z - fz);
+    if (!best || dist < best.dist) best = { dist, x: fx, z: fz, s: tube.lengths[i - 1] + u * (tube.lengths[i] - tube.lengths[i - 1]) };
+  }
+  return best;
+}
+
+/**
+ * The ceiling quads bridging the gap between twin tubes `a` and `b` where their axes stand further apart than the sum of their
+ * half widths: each tube's own ceiling (addTube) reaches only its own `hw` around its own axis, so once they pull apart a strip
+ * between the two is left without one -- the terrain over it is single-sided and culled seen from below, so the sky shows
+ * through it (the Ulmbergtunnel, where the twins run 7 m apart from about 22 m in). Walked along `a`'s own shell samples; a
+ * sample whose foot on `b` falls outside `b`'s own shell is left alone, since `b` draws no ceiling there either.
+ */
+function addTwinCeilingGap(out, box, a, b, heightAt) {
+  const shellA = shellRun(a, heightAt);
+  let prev = null;
+  for (let i = 0; i < shellA.pts.length; i++) {
+    const [x, z] = shellA.pts[i];
+    const foot = footOnAxis(b, x, z);
+    const open = foot.dist - a.hw - b.hw > 0 && foot.s >= b.shell[0] && foot.s <= b.shell[1] && pointMeets(box, a, x, z);
+    if (!open) {
+      prev = null;
+      continue;
+    }
+    const away = foot.dist || 1;
+    const [nx, nz] = [(x - foot.x) / away, (z - foot.z) / away];
+    const edgeA = [x - nx * a.hw, z - nz * a.hw];
+    const edgeB = [foot.x + nx * b.hw, foot.z + nz * b.hw];
+    const floorB = floorAlong(b, foot.s);
+    const here = { edgeA, edgeB, topA: shellA.tops[i], topB: floorB + ceilingAt(b, floorB, heightAt(foot.x, foot.z)),
+      depth: depthAlong(a, shellA.ss[i]) };
+    if (prev) {
+      addLiningQuad(out, downward([at(prev.edgeA, prev.topA), at(prev.edgeB, prev.topB), at(here.edgeB, here.topB), at(here.edgeA, here.topA)]),
+        [here.depth, here.depth, prev.depth, prev.depth]);
+    }
+    prev = here;
+  }
+}
+
+// The unordered pairs among `tubes` that share a TLM name: TLM's own convention for a twin tube's two carriageways, the only
+// case two tubes' ceilings ever need bridging (the rule `insideTwin` already uses to drop a wall between them).
+function* twinPairs(tubes) {
+  const byName = new Map();
+  for (const tube of tubes) {
+    if (!tube.tunnel.name) continue;
+    const group = byName.get(tube.tunnel.name);
+    if (group) group.push(tube);
+    else byName.set(tube.tunnel.name, [tube]);
+  }
+  for (const group of byName.values()) {
+    for (let a = 0; a < group.length; a++) {
+      for (let b = a + 1; b < group.length; b++) yield [group[a], group[b]];
+    }
+  }
+}
+
 /** The head wall's top at a lateral offset, between the two baked samples around it. */
 function topAt(portal, lat) {
   const line = portal.top;
@@ -370,13 +436,17 @@ function addApron(parts, portal) {
   }
 }
 
-/** The wall that closes an open portal: one plane at the mouth over the merged openings, up to the one baked top. */
+/**
+ * The wall that closes an open portal: one plane at the mouth over the merged openings, up to the one baked top. Its solid piers
+ * stand on the baked `foot` -- the lowest ground under the wall (#2073) -- so that none of it hangs over a slope falling away
+ * beside the mouth; the columns over an opening still start at the arch.
+ */
 function addClosingWall(out, portal) {
-  const lats = wallColumns(portal, TUBE.portal.side);
+  const lats = wallColumns(portal, PORTAL.close);
   for (let k = 1; k < lats.length; k++) {
     const [a, b] = [lats[k - 1], lats[k]];
     addUpright(out, toWorld(portal, 0, a), toWorld(portal, 0, b),
-      [columnFoot(portal, a, portal.floor), columnFoot(portal, b, portal.floor)], [portal.top, portal.top]);
+      [columnFoot(portal, a, portal.foot), columnFoot(portal, b, portal.foot)], [portal.top, portal.top]);
   }
 }
 
@@ -462,10 +532,17 @@ const NO_GROUND = () => Infinity;
  */
 export function* tunnelGeometrySteps(index, box, heightAt = NO_GROUND) {
   const parts = newParts();
+  const roadTubes = [];
   for (const tube of index.tubes) {
     if (tube.tunnel.kind !== 'road' || !tubeMeets(box, tube)) continue;
     addTube(parts, box, tube, index.insideTwin, heightAt);
+    roadTubes.push(tube);
     if (spend('point', tube.line.length)) yield;
+  }
+  for (const [a, b] of twinPairs(roadTubes)) {
+    addTwinCeilingGap(parts.walls, box, a, b, heightAt);
+    addTwinCeilingGap(parts.walls, box, b, a, heightAt);
+    if (spend('point', a.line.length)) yield;
   }
   for (const portal of index.portals) {
     if (!portalMeets(box, portal)) continue;
@@ -488,13 +565,16 @@ function createLightMaterial(lib) {
 const createVoidMaterial = (lib) => new lib.THREE.MeshBasicNodeMaterial({ color: 0x000000, side: lib.THREE.DoubleSide });
 
 const roadSurface = (materials) => materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
+// #1983: the floor inside a tube is sheltered from the rain, unlike the apron in front of a hill portal's cutting -- its own
+// material, fixed at zero wetness, so Shift+R and "trocken" never put a puddle on it.
+const tunnelFloor = (materials) => materials.get('tunnel/floor', 'detail', () => city.createTunnelFloorMaterial());
 const portalConcrete = (materials) => materials.get('tunnel/concrete', 'detail', () => city.createPortalConcreteMaterial());
 
 // One mesh per part that has any geometry, in the order they are drawn; `casts` marks the parts that stand in the sun -- the shell
 // among them, so the floor inside a tube lies in its own shadow instead of being lit through the hill.
-const PARTS = Object.freeze([
+export const PARTS = Object.freeze([
   { name: 'tunnel-apron', part: 'apron', material: roadSurface },
-  { name: 'tunnel-floor', part: 'floor', material: roadSurface },
+  { name: 'tunnel-floor', part: 'floor', material: tunnelFloor },
   { name: 'tunnel-shell', part: 'walls', casts: true,
     material: (materials) => materials.get('tunnel/lining', 'detail', () => city.createTunnelLiningMaterial()) },
   { name: 'tunnel-portals', part: 'portals', material: portalConcrete, casts: true },

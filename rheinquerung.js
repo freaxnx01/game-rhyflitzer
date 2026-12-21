@@ -11,7 +11,7 @@
 // A deck has the pontoon deck shape (a, b, len, ux, uz, hw, deckH, hNear, hFar, rampNear, rampFar, nBays, built),
 // so pontoonHit / pontoonSurfaceAt (pontoon.js) drive it unchanged -- no second set of surface maths.
 
-export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, bay: 6, endClear: 10,
+export const CROSSING_CFG = { maxGrade: 0.06, minRamp: 6, pierStep: 45, wallStep: 20, treeClear: 4, fieldClear: 1, bay: 6, endClear: 10,
   shellStep: 5, girderOver: 0.7, girderDepth: 1.3, parapetH: 1.0, parapetT: 0.4 };
 
 export const CROSSINGS = [
@@ -53,12 +53,39 @@ export function crossingDeck(c, env, cfg = CROSSING_CFG) {
 }
 
 // within hw + pad of the deck line or of any approach: where the crossing's own trees and forest-edge walls give way
+// #2200: the chain's points and box are kept per crossing; a point further than reach (+1e-6) off the box is off every
+// segment, so the trees and houses that ask ~40 000 times mostly stop there
+const CHAIN_BOX = new WeakMap();
+function chainBox(c) {
+  let e = CHAIN_BOX.get(c); if (e) return e;
+  const lines = crossingChain(c); let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const line of lines) for (const [px, pz] of line) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
+  e = { lines, box: [x0, z0, x1, z1] }; CHAIN_BOX.set(c, e); return e;
+}
 export function crossingCorridor(c, x, z, pad = 0) {
-  const reach = c.hw + pad;
-  for (const line of crossingChain(c)) for (let i = 0; i < line.length - 1; i++) {
-    if (segDist(x, z, ...line[i], ...line[i + 1]) <= reach) return true;
+  const reach = c.hw + pad, { lines, box } = chainBox(c), m = reach + 1e-6;
+  if (x < box[0] - m || x > box[2] + m || z < box[1] - m || z > box[3] + m) return false;
+  for (const line of lines) for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1];
+    if (segDist(x, z, a[0], a[1], b[0], b[1]) <= reach) return true;
   }
   return false;
+}
+
+// #2111: where the field parcels give way to a crossing in the future: every approach segment and endClear m of the
+// deck at each end (further out the deck is >= 0.6 m up, over any parcel), hw + fieldClear wide -- the pipeline keeps
+// parcels 1 m off every real road, and these roads are not in the world file. Each band runs fieldClear past both of
+// its ends, so a slight bend between two of them leaves no wedge.
+export function crossingFieldBands(c, cfg = CROSSING_CFG) {
+  const len = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]), ux = (c.b[0] - c.a[0]) / len, uz = (c.b[1] - c.a[1]) / len;
+  const at = (t) => [c.a[0] + ux * t, c.a[1] + uz * t];
+  const lines = [...c.approaches, [c.a, at(Math.min(len, cfg.endClear))], [at(Math.max(0, len - cfg.endClear)), c.b]];
+  const out = [];
+  for (const line of lines) for (let i = 0; i < line.length - 1; i++) {
+    const [ax, az] = line[i], [bx, bz] = line[i + 1], l = Math.hypot(bx - ax, bz - az), vx = (bx - ax) / l, vz = (bz - az) / l, e = cfg.fieldClear;
+    out.push({ a: [ax - vx * e, az - vz * e], b: [bx + vx * e, bz + vz * e], hw: c.hw + cfg.fieldClear });
+  }
+  return out;
 }
 
 // #1754: a building whose footprint the lane touches is cleared for the crossing, exactly as a tree is. #1738 put every
@@ -67,7 +94,9 @@ export function crossingCorridor(c, x, z, pad = 0) {
 // Sampled at the footprint's centre, corners and edge midpoints, so a long building reaching the lane with one end goes too.
 const RECT_SAMPLES = [[0, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, -0.5], [0, 0.5], [-0.5, 0], [0.5, 0]];
 export function crossingClearsRect(c, rect, pad = CROSSING_CFG.treeClear) {
-  const [x, z, w, d, rot] = rect, cs = Math.cos(rot), sn = Math.sin(rot);
+  const [x, z, w, d, rot] = rect, { box } = chainBox(c), m = c.hw + pad + Math.hypot(w, d) / 2 + 1e-6;
+  if (x < box[0] - m || x > box[2] + m || z < box[1] - m || z > box[3] + m) return false;   // #2200: every sample is within the half diagonal of the centre
+  const cs = Math.cos(rot), sn = Math.sin(rot);
   return RECT_SAMPLES.some(([u, v]) => {
     const ox = u * w, oz = v * d;
     return crossingCorridor(c, x + ox * cs - oz * sn, z + ox * sn + oz * cs, pad);

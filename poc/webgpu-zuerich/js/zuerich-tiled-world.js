@@ -7,7 +7,9 @@ import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
+import { createCuttingIndex } from './zuerich-cuttings.js';
 import { parseZth } from './zuerich-zth.js';
+import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
 
@@ -22,7 +24,7 @@ const WATER_CELL = 64;
  * @property {number} cell  tileCell(i, j)
  * @property {{x0: number, x1: number, z0: number, z1: number}} box
  * @property {object} data  the tile JSON
- * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1
+ * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the hill portals' batter written in (#2073)
  */
 
 function grow(box, pts) {
@@ -56,10 +58,11 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
-function* buildTileSteps(id, { json, zth }, grid, terrainAt) {
+function* buildTileSteps(id, { json, zth }, grid, terrainAt, portals) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   const { i, j } = parseTileId(id);
   const heights = parseZth(zth);
+  gradeTile(heights, portals);
   yield;
   const roadGrid = buildRoadGrid(data.roads);
   const roadCells = cellRange(roadGrid);
@@ -94,12 +97,13 @@ function finish(steps) {
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
  * `global` the global JSON (water), `index` the tile index (its frame is the view's box), `tunnels` the frame's tunnels
- * (#1590, data/tunnels.json) and `portals` their baked portals (#1940, data/portals.json) -- global like the water, answered by
- * the view's `tunnels` index.
+ * (#1590, data/tunnels.json), `portals` their baked portals (#1940, data/portals.json) and `cuttings` the baked street cuttings
+ * (#1989, data/cuttings.json) -- global like the water, answered by the view's `tunnels` and `cuttings` indexes.
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [] }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [] }) {
   const field = createTerrainField(parseZth(coarse), grid);
   const tunnelIndex = createTunnelIndex(tunnels, portals);
+  const cuttingIndex = createCuttingIndex(cuttings);
   const tiles = new Map();
   const listeners = new Set();
   let waiters = [];
@@ -123,7 +127,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
 
   function* addTileSteps(id, files) {
     if (tiles.has(id)) removeTile(id);
-    const tile = yield* buildTileSteps(id, files, grid, field.heightAt);
+    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals);
     tiles.set(id, tile);
     field.addTile(id, tile.record.heights);
     emit({ added: [id], removed: [] });
@@ -163,11 +167,14 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
   // #1590: inside a road tube the car's ground is the tunnel floor and the tube's walls come with the bridges' ones. A pose with
   // y = Infinity (setPose) is above every tube window, so it still lands on the hill over the tunnel.
   // #1940: in the cutting in front of a hill portal the ground is the tunnel floor too -- the car drives in level, not up the face.
+  // #1989: in a street cutting it is the cutting floor, on the bench behind a wall the top, and a wall is a collision ring, so the
+  // car cannot climb the bank. The decks come before it: a car on a bridge over a cutting stays on the deck.
   const bridges = {
     surfaceAt,
     wallsNear: (x, z, r, y) => [...tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
-      ...tunnelIndex.wallsNear(x, z, r, y)],
-    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? tunnelIndex.cuttingFloorAt(x, z) ?? surfaceAt(x, z, y) ?? field.heightAt(x, z),
+      ...tunnelIndex.wallsNear(x, z, r, y), ...cuttingIndex.wallsNear(x, z, r)],
+    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? tunnelIndex.cuttingFloorAt(x, z) ?? surfaceAt(x, z, y)
+      ?? cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
@@ -203,6 +210,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     water,
     bridges,
     tunnels: tunnelIndex,
+    cuttings: cuttingIndex,
     addTile(id, files) {
       finish(addTileSteps(id, files));
     },

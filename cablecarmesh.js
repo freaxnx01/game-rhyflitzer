@@ -97,9 +97,11 @@ function shell(c, mats, g) {
   for (const s of [-1, 1]) {
     g.add(boxAt(t, lower, d, s * (w / 2 - t / 2), y0, 0, mats.cabin));          // lower side walls
     g.add(boxAt(w, lower, t, 0, y0, s * (d / 2 - t / 2), mats.cabin));          // lower end walls (door wall too)
-    const pane = boxAt(0.02, h - lower - 0.15, d - 0.2, s * (w / 2 - t / 2), y0 + lower, 0, mats.glass);
-    const end = boxAt(w - 0.2, h - lower - 0.15, 0.02, 0, y0 + lower, s * (d / 2 - t / 2), mats.glass);
-    pane.userData.glass = end.userData.glass = true; g.add(pane, end);
+    const pane = boxAt(0.02, h - lower - 0.15, d - 0.2, s * (w / 2 - t / 2), y0 + lower, 0, mats.pane);
+    const end = boxAt(w - 0.2, h - lower - 0.15, 0.02, 0, y0 + lower, s * (d / 2 - t / 2), mats.pane);
+    pane.userData.glass = end.userData.glass = true;
+    pane.renderOrder = end.renderOrder = c.glass.order;
+    g.add(pane, end);
     for (const e of [-1, 1]) g.add(boxAt(0.1, h - 0.15, 0.1, s * (w / 2 - 0.05), y0, e * (d / 2 - 0.05), mats.cabin));   // corner posts
   }
   g.add(boxAt(w, 0.1, d, 0, y0 + h - 0.1, 0, mats.roof));                        // roof slab, below the hanger
@@ -112,6 +114,8 @@ export function buildCableCar(ground, boardFace, c = CABLECAR) {
   const mats = {
     concrete: lambert(COLOURS.concrete), glass: lambert(COLOURS.band, { transparent: true, opacity: 0.25, side: THREE.DoubleSide }), steel: lambert(COLOURS.steel),
     rope: lambert(COLOURS.rope), cabin: lambert(COLOURS.cabin), band: lambert(COLOURS.band), roof: lambert(COLOURS.roof), door: lambert(COLOURS.door),
+    // #1957/#2110: the boarding cabin's own panes -- clear and never writing depth, so the far-off river always sorts in front of them
+    pane: lambert(c.glass.colour, { transparent: true, opacity: c.glass.opacity, depthWrite: false }),
   };
   const group = new THREE.Group(), spots = stationSpots(c);
   const stations = spots.map(s => station(s, ground(s.x, s.z), c, mats));

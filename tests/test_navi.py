@@ -225,8 +225,8 @@ def test_the_navi_does_not_touch_the_race_the_car_or_the_turn_signals(server):
         assert page.evaluate(state) == before
         page.evaluate("() => window.__mm.naviSim(2)")
         assert page.evaluate(state) == before
-        assert before == {"flags": {"jumped": False, "flown": False, "walked": False, "auto": False, "pontoon": False, "swapped": False, "era": False},
-                          "blinker": None, "keys": []}
+        assert before["flags"] and not any(before["flags"].values()), before
+        assert before["blinker"] is None and before["keys"] == [], before
         assert page.evaluate("() => window.__mm.auto().on") is False
         b.close()
 
