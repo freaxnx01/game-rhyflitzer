@@ -2689,6 +2689,7 @@ function osmHouse(b, build) { ERA_COLLECT = !!b.modern; ERA_OUT = ERA_COLLECT &&
 // stage 2 builds its geometry after the menu shows, a slice per frame, from the seed it had, into the stage-2 meshes.
 const STAGE2_R = 1500;
 const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'radius' : 'off'), houses: [], next: 0, total: 0, mismatch: 0, pending: false, ms: 0, doneMs: null, queue: null, lastSlice: 0 };
+const LOOKS_WARM = { pending: true, frames: 0 };   // warmLooksDue (by loop()) below; declared here, as __mm.stage2 reads it while the module still awaits the world
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
@@ -10849,7 +10850,7 @@ const GGRID = { on: (() => { try { return localStorage.getItem(GGRID_STORE) === 
   grid: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fd8e8, transparent: true, opacity: 0.55 })),
   posts: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true })) };
 for (const o of [GGRID.grid, GGRID.posts]) { o.visible = false; o.frustumCulled = false; o.renderOrder = 9; scene.add(o); }
-const GGRID_H = { surf: (x, z) => roadSurfH(x, z), top: (x, z) => WV.roadTopAt(x, z), ground: (x, z) => WV.heightAt(x, z) };
+const GGRID_H = { surf: (x, z) => WV.roadSurfaceAt(x, z), top: (x, z) => WV.roadTopAt(x, z), ground: (x, z) => WV.heightAt(x, z) };
 function hideGroundGrid() { GGRID.grid.visible = GGRID.posts.visible = false; GGRID.stats = null; GGRID.x = NaN; }
 function buildGroundGrid(x, z) {
   const edges = edgeGaps(x, z, GGRID_R, 0.5, GGRID_H), posts = stiltSegments(edges);
@@ -11725,7 +11726,6 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
 // later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
 // __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
-const LOOKS_WARM = { pending: true, frames: 0 };
 function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
 function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
