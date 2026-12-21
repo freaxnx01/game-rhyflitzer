@@ -330,7 +330,26 @@ def test_postauto_scene_shows_thanks(server):
     assert errors == []
 
 
-CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952", "boxer-nitro", "tanker-suedspange"]
+
+def test_harvester_scene_reel_turns(server):
+    """#2317: the green combine harvester crosses its field with the reel turning. The full world: the field and the
+    model exist only there."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "harvester-field")
+        first = page.evaluate("() => window.__mm.attract().poses[0].reel")
+        page.wait_for_timeout(1500)
+        state = page.evaluate("() => window.__mm.attract()")
+        b.close()
+    assert state["scene"] == "harvester-field" and state["vehicles"] == 1, state
+    assert first is not None, "the tour harvester has a reel to turn"
+    assert state["poses"][0]["reel"] != first, "the reel turns while the scene plays"
+    assert errors == []
+
+
+CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952", "boxer-nitro", "tanker-suedspange",
+              "harvester-field"]
 # x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
 # the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
 # correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
@@ -347,8 +366,8 @@ ON_ROAD = """() => {
 
 
 def test_car_scenes_stand_on_the_road(server):
-    """#2251: a tour car stands on whatever the player's car would stand on there -- the Sisseln bridge deck included,
-    not the river bed under it. The full world, as the roads and the deck only exist there."""
+    """#2251: a tour car stands on whatever the player's car would stand on there (and the harvester on its field, #2317)
+    -- the Sisseln bridge deck included, not the river bed under it. The full world, as the roads and the deck only exist there."""
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server, full_world=True)
         loaded(page)
