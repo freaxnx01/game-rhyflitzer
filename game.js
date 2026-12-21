@@ -9820,10 +9820,11 @@ addEventListener('resize', resizeJetHud);
 // heading, vertical speed, g and throttle percentage
 function jetHudState() {
   if (!document.body.classList.contains('jethud') || document.body.classList.contains('hud-off') || !PLANE.on) return { on: false };
+  if (CAM.back || LOOKAT.st.yaw || LOOKAT.st.pitch) return { on: false };   // projected ahead: none while B looks back or a drag looks around
   const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
   return { on: true, speed: s.v * 3.6, alt: altitudeAsl(s.y, REAL?.hdr.base) ?? agl, agl, hdg: headingDeg(s.th), vs: verticalSpeed(s.vy), g: PLANE.g, thr: Math.round(s.throttle * 100), lang: window.GG_LANG, navLang: navigator.language };
 }
-window.__mm.jetHud = () => ({ on: document.body.classList.contains('jethud'), w: innerWidth, h: innerHeight, layout: hudLayout(innerWidth, innerHeight) });   // #2133: the drawn HUD's rectangles, so the browser test can check them against cockpitNdc()
+window.__mm.jetHud = () => ({ on: document.body.classList.contains('jethud'), drawn: jetHudState().on, w: innerWidth, h: innerHeight, layout: hudLayout(innerWidth, innerHeight) });   // #2133: the drawn HUD's rectangles, so the browser test can check them against cockpitNdc()
 // #1948 / #2015 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the
 // flame shows and whether the HUD row does. plume is the jet's afterburner plume only -- the Cub's flame is a bare
 // mesh with no 'jetflame-*' children, so it reports { glow: false, len: null }.

@@ -97,6 +97,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-21 20:23` Das grüne **HUD** im Venom-Cockpit passt jetzt auch bei **Bildschirmskalierung** (z. B. 125 %) aufs Bild: Die Mitte sitzt über dem Visier, das Höhenband rechts ist nicht mehr abgeschnitten. Beim **Blick nach hinten** (<kbd>B</kbd>) und beim Umschauen mit der Maus ist das HUD ausgeblendet.
+  - en: The green **HUD** in the Venom cockpit now fits the picture with **display scaling** too (e.g. 125 %): its centre sits over the gunsight and the altitude tape on the right is no longer cut off. **Looking back** (<kbd>B</kbd>) or looking around with the mouse hides the HUD.
 - `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
   - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
 - `2026-12-21 13:16` Auf **schwachen Geräten** (Grafik «leicht») liegt die **Fahrbahn** wieder auf dem Boden: Am **Smile-Kreisel**, in der Kurve der **Hauptstrasse** in Sisseln und überall sonst schwebten die Strassen bis zu einem halben Meter über der Wiese, jetzt trifft der Boden die Strassenränder wie bei Grafik «voll».
