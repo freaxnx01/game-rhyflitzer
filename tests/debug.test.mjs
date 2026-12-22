@@ -265,12 +265,13 @@ test('buildLine: version and deploy time in local time, a dash while unknown', (
   assert.equal(buildLine('0.48.2', 'not a date'), 'build v0.48.2 · –');
 });
 
-test('frameSplitLine_splitsTheFrameIntoSimDrawAndTheRest', () => {
-  assert.equal(frameSplitLine(31.4, 18.2, 66.7), '= 31 + 18 + 17');
+test('frameSplitLine_theFrameLineWithItsMsSplitIntoSimDrawAndRest', () => {
+  assert.equal(frameSplitLine(15.2, 31.4, 18.2, 66.7), 'fps 15 · 31+18+17 ms');
 });
 test('frameSplitLine_restNeverNegative', () => {
-  assert.equal(frameSplitLine(10, 10, 15), '= 10 + 10 + 0');
+  assert.equal(frameSplitLine(66, 10, 10, 15), 'fps 66 · 10+10+0 ms');
 });
 test('frameSplitLine_onTheFrameLine_keepsTheFrameLabel', () => {
-  assert.equal(lineLabelKey(`${fpsLine(15, 66.7)} ${frameSplitLine(31, 18, 66.7)}`), 'dbgLabFps');
+  assert.equal(lineLabelKey(frameSplitLine(15, 31, 18, 66.7)), 'dbgLabFps');
+  assert.ok(frameSplitLine(15, 31.4, 18.2, 66.7).length <= fpsLine(15, 166.7).length + 3);   // about as long as the line it replaces
 });
