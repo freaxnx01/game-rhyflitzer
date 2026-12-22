@@ -606,6 +606,105 @@ test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () =>
   assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
 });
 
+// ---------- the landmark scenes: camera-only orbits around our own models (#2429) ----------
+// A12: the buildings' world x, z and the ground measured once in the browser (window.__mm.ground; the Holzbruecke
+// row: the deck, the river bed there is -7.49); R is the orbit radius, eye the eye height over the ground, and
+// start/sweep the arc in degrees seen from the building. The points are the scouted, maintainer-approved ones (A8)
+// -- the geometry test pins them, it does not tune them.
+const LANDMARKS = {
+  chapel: { x: 1744, z: -425, ground: 19.75, R: 28, eye: 7, start: 225, sweep: 90 },
+  holz: { x: 1965, z: -323, ground: 20.53, R: 24, eye: 5, start: 60, sweep: 90 },
+  landi: { x: 1833, z: 628, ground: 21.36, R: 80, eye: 8, start: 300, sweep: 60 },
+  kamin: { x: 1065, z: 345, ground: 20.49, R: 135, eye: 15, start: 315, sweep: 60 },
+  wasser: { x: 1126, z: -94, ground: 20.81, R: 75, eye: 10, start: 90, sweep: 60 },
+  reform: { x: -1178, z: 796, ground: 15.47, R: 42, eye: 7, start: 135, sweep: 90 },
+  holzbruecke: { x: -1182.4, z: -83.4, ground: 3.27, R: 60, eye: 12.7, start: 105, sweep: 60 },
+};
+const LANDMARK_ORBITS = {
+  'landmarks-sisseln': ['chapel', 'holz'],
+  'landmarks-industrie': ['landi', 'kamin', 'wasser'],
+  'landmarks-stein': ['reform', 'holzbruecke'],   // the third Stein shot is the bridge flight, not an orbit
+};
+const angleFrom = (p, mark) => Math.atan2(p.z - mark.z, p.x - mark.x) * 180 / Math.PI;   // seen from the building, [-180, 180]
+
+test('attractTracks_LandmarkScenes_ShotsAreCameraOnlyAndSumToTheScene', () => {
+  const shotCounts = { 'landmarks-sisseln': 2, 'landmarks-industrie': 3, 'landmarks-stein': 3 };
+  for (const [id, count] of Object.entries(shotCounts)) {
+    const scene = ATTRACT_SCENES.find((s) => s.id === id);
+    assert.ok(scene, `no ${id} scene`);
+    const shots = TRACKS.scenes[id]?.shots;
+    assert.ok(shots, `no ${id} entry`);
+    assert.equal(shots.length, count, `${id}: one 4.5 s shot per landmark${id === 'landmarks-stein' ? ', plus the bridge flight' : ''}`);
+    for (const [i, shot] of shots.entries()) {
+      const seconds = id === 'landmarks-stein' && i === 2 ? 5.5 : 4.5;   // the third Stein shot flies through the bridge
+      assert.ok(!shot.vehicle, `${id} shot ${i + 1} drives no vehicle`);
+      const read = parseCamPath(shot.camera);
+      assert.ok(read.path, `${id} shot ${i + 1}: ${read.error}`);
+      assert.equal(read.path.region, 'hochrhein', `${id} shot ${i + 1}`);
+      assert.ok(!shot.camera.follow && !shot.camera.aim, `${id} shot ${i + 1}: the camera is its own path, no follow rule, no aim`);
+      assert.equal(shot.seconds, seconds, `${id} shot ${i + 1}: ${shot.seconds} s`);
+    }
+    assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, `${id}: the shot seconds add up to the scene`);
+  }
+});
+
+test('attractTracks_LandmarkOrbits_SitOnTheirCircleAndLookAtTheBuilding', () => {
+  for (const [id, orbitIds] of Object.entries(LANDMARK_ORBITS)) {
+    for (const [i, key] of orbitIds.entries()) {
+      const mark = LANDMARKS[key];
+      const read = parseCamPath(TRACKS.scenes[id]?.shots[i]?.camera);
+      assert.ok(read.path, `${key}: ${read.error ?? 'no orbit shot'}`);
+      const points = read.path.points;
+      let previous = null;
+      for (const p of points) {
+        const d = Math.hypot(p.x - mark.x, p.z - mark.z);
+        assert.ok(Math.abs(d - mark.R) <= 0.5, `${key}: ${d.toFixed(2)} m from the building, not the ${mark.R} m orbit`);
+        const yawToMark = Math.atan2(mark.z - p.z, mark.x - p.x) * 180 / Math.PI;
+        assert.ok(Math.abs(shortTurn(p.yaw - yawToMark)) <= 1, `${key}: yaw ${p.yaw} does not look at the building (${yawToMark.toFixed(1)})`);
+        const eye = p.y - mark.ground;
+        assert.ok(eye >= 2 && eye <= 20, `${key}: ${eye.toFixed(1)} m over the ground is no eye height`);
+        const angle = angleFrom(p, mark);
+        if (previous !== null) assert.ok(Math.abs(shortTurn(angle - previous)) <= 31, `${key}: ${Math.abs(shortTurn(angle - previous)).toFixed(1)} deg between two waypoints is a jerk, not a glide`);
+        previous = angle;
+      }
+      const sweep = (angleFrom(points[points.length - 1], mark) - angleFrom(points[0], mark) + 360) % 360;
+      assert.ok(Math.abs(sweep - mark.sweep) <= 1, `${key}: the orbit sweeps ${sweep.toFixed(1)} degrees, not the ${mark.sweep} of the plan`);
+    }
+  }
+});
+
+// A17: the bridge's walkway centreline (world x, z), from the Stein end towards Säckingen
+const BRIDGE = [[-1079.9, -75], [-1111.5, -79.5], [-1135.8, -81.8], [-1161.9, -81.5], [-1220.4, -86.8], [-1284.7, -94.2]];
+const segmentDistance = (x, z, [a, b]) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - (a[0] + t * dx), z - (a[1] + t * dz));
+};
+
+test('attractTracks_LandmarkScenes_BridgeFlightStaysOnTheDeckCentreline', () => {
+  const shots = TRACKS.scenes['landmarks-stein']?.shots;
+  assert.ok(shots?.length >= 3, 'no Stein scene with a bridge flight as its third shot');
+  const read = parseCamPath(shots[2].camera);
+  assert.ok(read.path, read.error);
+  const points = read.path.points;
+  assert.equal(points.length, 5, 'five waypoints, 15 m apart');
+  let previousX = Infinity;
+  for (const [i, p] of points.entries()) {
+    let best = Infinity, seg = [BRIDGE[0], BRIDGE[1]];
+    for (let s = 0; s < BRIDGE.length - 1; s++) {
+      const d = segmentDistance(p.x, p.z, [BRIDGE[s], BRIDGE[s + 1]]);
+      if (d < best) { best = d; seg = [BRIDGE[s], BRIDGE[s + 1]]; }
+    }
+    assert.ok(best <= 1.5, `waypoint ${i + 1} stands ${best.toFixed(2)} m off the bridge centreline`);
+    assert.ok(p.y >= 4.8 && p.y <= 6.0, `waypoint ${i + 1}: y ${p.y} is not the eye over the deck`);
+    assert.ok(Math.abs(p.pitch) <= 3, `waypoint ${i + 1} looks ${p.pitch} degrees, not along the walkway`);
+    const heading = Math.atan2(seg[1][1] - seg[0][1], seg[1][0] - seg[0][0]) * 180 / Math.PI;
+    assert.ok(Math.abs(shortTurn(p.yaw - heading)) <= 8, `waypoint ${i + 1}: yaw ${p.yaw} against the walkway's ${heading.toFixed(1)}`);
+    assert.ok(p.x < previousX, `waypoint ${i + 1} does not fly on towards Säckingen`);
+    previousX = p.x;
+  }
+});
+
 // ---------- the landscape views: three vehicle-less drone shots (#2440) ----------
 
 const LANDSCAPE_VIEWS = () => TRACKS.scenes['landscape-views'];
