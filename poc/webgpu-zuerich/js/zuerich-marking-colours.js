@@ -5,7 +5,7 @@
 export const MARKING_COLOURS = Object.freeze({
   line: 0xe9e7e0,     // worn off-white
   crossing: 0xf2b600,  // traffic yellow
-  tramRail: 0x3b3e43  // dark steel
+  tramRail: 0x25272b  // dark steel
 });
 
 // #1902: how the yellow paint answers the light, measured on the page. The colour above is right, the image was not:

@@ -155,7 +155,7 @@ test('tramTileSteps_pieceSpanningRoadAndGap_noThrowEveryVertexLaid', () => {
 
 // the tram rails are dark steel: what the material is made of (zuerich-materials.js createTramRailMaterial)
 test('markingColours_tramRailIsDarkSteel', () => {
-  assert.equal(MARKING_COLOURS.tramRail, 0x3b3e43);
+  assert.equal(MARKING_COLOURS.tramRail, 0x25272b);
   const [r, g, b] = [16, 8, 0].map((shift) => (MARKING_COLOURS.tramRail >> shift) & 255);
   assert.ok(r < 90 && g < 90 && b < 90, `rail colour too bright: r ${r} g ${g} b ${b}`);
 });
