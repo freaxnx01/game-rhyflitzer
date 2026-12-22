@@ -19,8 +19,9 @@ export const CUTTING = Object.freeze({
   smooth: 2,        // samples either side the floor and the top are averaged over
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
-  runIn: 12,        // m over which a listed run's top fades in from the ground at its first and last sample (#2123)
-  runInCuttings: Object.freeze(['25956729:-1:0']), // the cuttings the run-in applies to: the Wasserwerkstrasse one (#2123); the rest bake plain
+  runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
+  runInCuttings: Object.freeze(['25956729:-1:0']), // cuttings whose dead ends fade as well (the Wasserwerkstrasse one, #2123)
+  runInSkip: Object.freeze([]),   // cuttings kept plain per end where the fade looks wrong (#2404's look gate)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
@@ -197,22 +198,32 @@ function cuttingsOnSide(lane, side, context) {
       grounds.push(groundAtWall(i));
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
-    return { road: lane.road, hw, side, pts: pointsOf, grounds };
+    return { road: lane.road, hw, side, pts: pointsOf, grounds, free: [from < start, to > end] };
   });
 }
 
 /**
- * #2123: the run-in -- the top of a listed cutting fades in from the ground at the wall at its first and last sample to full over
- * CUTTING.runIn m, no steeper than 0.7 m per m for a wall within it. The wall, the bench behind it and the lift liftAt gives all
- * read the baked top, so all three rise out of the ground together; at a cutting's mouth the bench used to jump out within one
- * sample and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+ * #2123 / #2404: the run-in -- the top of a cutting fades in from the ground at the wall at its ends to full over
+ * CUTTING.runIn m, per end. An end is FREE when the road runs on past it on the ground (`cutting.free[e]`, the bake
+ * widened it to every free end in #2404); a DEAD end stops against something (a tunnel mouth, a house, another road, the
+ * end of the road) and fades only when the cutting is on `runInCuttings` (the Wasserwerkstrasse one, whose region B of
+ * #2123 needs it), and a cutting on `runInSkip` (#2404's look gate) stays plain. A cutting shorter than 2 x CUTTING.runIn
+ * fades over half its length, so its top still reaches full at its middle and never inverts (top >= floor holds as
+ * everywhere: the ground at the wall's foot can read below the road's floor there, a dip, a culvert). The wall, the
+ * bench behind it and the lift liftAt gives all read the baked top, so all three rise out of the ground together; at a
+ * plain mouth the bench used to jump out within one sample and the clip left shards of it standing (the Milchbuck ramp,
+ * between portals 37 and 44).
  */
-function fadeIn(cutting) {
-  const last = cutting.pts.length - 1;
+function fadeIn(cutting, runInCuttings, runInSkip) {
+  const n = cutting.pts.length;
+  const length = (n - 1) * CUTTING.sample;
+  const fades = [0, 1].map((e) => (cutting.free?.[e] || runInCuttings.includes(cutting.id)) && !runInSkip.includes(cutting.id));
+  if (!fades[0] && !fades[1]) return;
+  const D = Math.min(CUTTING.runIn, length / (fades[0] && fades[1] ? 2 : 1));
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
     const ground = cutting.grounds[i];
-    const faded = Math.max(floor, ground + (top - ground) * Math.min(1, Math.min(i, last - i) * CUTTING.sample / CUTTING.runIn));
-    return [x, z, floor, round2(faded)];
+    const f = Math.min(1, Math.min(...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D : Infinity))));
+    return [x, z, floor, round2(Math.max(floor, ground + (top - ground) * f))];
   });
 }
 
@@ -220,9 +231,12 @@ function fadeIn(cutting) {
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
  * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
- * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
+ * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out. `runInCuttings` are the cuttings whose
+ * dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate); every FREE end fades
+ * regardless. The output keeps `free` per cutting (the patrol check reads it, zuerich-patrol-checks.js); `grounds` stays out.
  */
-export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings }) {
+export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
+  runInSkip = CUTTING.runInSkip }) {
   const lanes = roads.filter(isDrivable).map((road) => ({
     road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
@@ -235,9 +249,9 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null,
     const k = counts.get(key) ?? 0;
     counts.set(key, k + 1);
     cutting.id = `${key}:${k}`;
-    if (runInCuttings.includes(cutting.id)) fadeIn(cutting);
+    fadeIn(cutting, runInCuttings, runInSkip);
   }
-  return out.map(({ id, road, hw, side, pts }) => ({ id, road, hw, side, pts }));
+  return out.map(({ id, road, hw, side, pts, free }) => ({ id, road, hw, side, pts, free }));
 }
 
 const WALL_LINES = new WeakMap();
