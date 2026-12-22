@@ -26,23 +26,35 @@ At the exact points `grassOverRoad` probes, on a GPU runner (77d78443,
 | Roads | probes | done | bad (> 5 mm) | worst |
 |---|---|---|---|---|
 | Südspange, 100 % | 66 | 66 | 0 | -0.035 m (grass below the road) |
-| all roads, 10 % (as the smoke test samples) | 3999 | 3995 | 2 | 0.019 m |
+| all roads, 10 % (the smoke test's sample, without its fixed `GRASS_SPOTS`) | 3999 | 3995 | 2 | 0.019 m |
 
 `__mm.roadScan(4)` also finds no spot on the Südspange. So the terrain needs no change.
 
 ## Design
 
-`grassOverRoad` collects its road and green meshes the way `rayHits` does: `MESH[role]`, plus `ERA.mesh[role]` while
-`ERA.group.visible`. Roles, probe points, the 5 mm limit and the returned fields stay as they are.
+`grassOverRoad` collects its road and green meshes the way `rolesTopAt` does: `MESH[role]` plus `ERA.mesh[role]`,
+whatever layer is shown. Roles, probe points, the 5 mm limit and the returned fields stay as they are.
 
 ## Approaches
 
-1. **Add the visible time-layer meshes (picked).** One place, same rule as `rayHits`.
-2. Rebuild `grassOverRoad` on `rolesTopAt`. Faster, but it changes a hook other tests use and also reads hidden meshes in 1952.
-3. Call `roadScan` in the test. Loses the test's own probe points and limit.
+1. **Always add the time-layer meshes (picked).** Same rule as `rolesTopAt`, so the result does not depend on the layer
+   shown, and it is what was measured above.
+2. Add them only while `ERA.group.visible`, as `rayHits` does. Flaky: the test stays on the main menu, where the tour runs
+   (`attractWanted`, `game.js:11371`) and reaches a 1952 scene (`duck-1952`, `attract.js:18`) that hides the group.
+3. Rebuild `grassOverRoad` on `rolesTopAt` itself. Faster, but a larger change to a hook other tests use.
+4. Call `roadScan` in the test. Loses the test's own probe points and limit.
 
 ## Non-goals
 
 - Grass spots on other roads (#1270, #1274, #1292), `tests/road_scan_known.json`.
 - `sinkCheck` (`game.js:7037`), which also reads `MESH` only.
-- Markings of modern roads (in `ERA.group`, not in `marks`): `marksSeen` / `marksBelow` keep covering today's set.
+- Markings of modern roads: they are in `ERA.group`, not in `marks`, and stay unread.
+
+## Side effects on the smoke test
+
+`test_smoke.py::test_grass_and_fields_stay_below_the_road[osm]` (#1292, red on `main`) calls the same hook for all roads:
+
+- It now also reaches modern roads. One of them, Leimatt at -3747.1 / 945.1, has grass 0.0101 m over the road, just past the
+  test's 0.01 m limit. #1292 has to deal with that spot too.
+- Points that found no road before now count the markings there, so `marksSeen` can rise. `marksBelow` can rise where a modern
+  road lies over an older road's marking. Not measured.
