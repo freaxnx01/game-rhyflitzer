@@ -131,6 +131,17 @@ test('tramTileSteps_longRailLeavingTheRoad_continuesOnTheGround', () => {
   assert.ok(verts.some(([, y, z]) => z > 6 && Math.abs(y - (3.25 + TRAM.lift)) > 1e-6), 'nothing lies on the ground beyond the edge');
 });
 
+// a track running off the end of the road: the ribbon's part ends at the edge, the ground's begins within half a
+// metre of it -- not a whole 4 m piece later
+test('tramTileSteps_trackLeavingTheRoadAlongItsLength_leavesAtMostASmallGap', () => {
+  const verts = vertices(build([[[5, 0], [85, 0]]], sheet(3.25, { x0: 0, x1: 40.3, z0: -10, z1: 10 })).children[0]);
+  const onRibbon = verts.filter(([, y]) => Math.abs(y - (3.25 + TRAM.lift)) < 1e-6).map(([x]) => x);
+  const onGround = verts.filter(([x, y, z]) => Math.abs(y - (groundAt(x, z) + ROAD_LIFT + TRAM.lift)) < 1e-6).map(([x]) => x);
+  assert.ok(Math.max(...onRibbon) <= 40.3 + 1e-9, 'a rail on the ribbon runs past its edge');
+  assert.ok(Math.min(...onGround) <= Math.max(...onRibbon) + 0.5 + 1e-9,
+    `the ground rail starts at ${Math.min(...onGround)}, the ribbon rail ends at ${Math.max(...onRibbon)}: a gap`);
+});
+
 // a deck 5 m over the street the rails run in: they stay on the street below, never on the deck
 test('tramTileSteps_underABridgeDeck_staysOnTheStreetBelow', () => {
   const mesh = build([[[5, 0], [15, 0]]], layered(sheet(3.1), sheet(8.1))).children[0];
