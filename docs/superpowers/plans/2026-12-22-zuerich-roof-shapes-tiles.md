@@ -4,7 +4,7 @@
 
 **Goal:** A node tool turns the roof records of part 1 into roof meshes (`rm`, drawn by part 2) in the shipped tiles: straight-skeleton roofs on level eaves, gable walls vertical, mansards in two stages, flat as the fallback.
 
-**Architecture:** `tools/roof-mesh.mjs` is pure (ring + record + an injected skeleton function → mesh). `tools/roof-shapes-tiles.mjs` patches `data/tiles/*.json`, `far.json` and `index.json` in place, as `tools/under-deck-tiles.mjs` does. The PR ships tools and tests; the data run is a session step after the merge.
+**Architecture:** `tools/roof-mesh.mjs` is pure (ring + record + an injected skeleton function → mesh). `tools/roof-shapes-tiles.mjs` patches `data/tiles/*.json`, `far.json` and `index.json` in place, as `tools/under-deck-tiles.mjs` does. The PR ships tools and tests; the data run follows in a session.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-zuerich-roof-shapes-design.md` (section 3)
 
@@ -109,7 +109,7 @@ test('bakedRoof_Ladder_HipWhenTheRolesFail_FlatWhenTheSkeletonFails', () => {
 test('patchTiles_ListedBuilding_GetsRoofRrRsRm_FarTopMovesByTheRise', () => {});   // old rise 3.1, rr 4.8: y1 + 1.7
 test('patchTiles_FlatRecordOnAGable_DropsRmRr_FarTopComesDown', () => {});
 test('patchTiles_FlatnessChanges_DropsPm_AndTheTilesRoofsFlag', () => {});         // #1630 samples it again
-test('patchTiles_UnlistedBuilding_Untouched', () => {});
+test('patchTiles_UnlistedOrUnderADeck_Untouched', () => {});
 test('patchTiles_SecondRun_ChangesNothing', () => {});
 test('patchTiles_Index_BytesFollowTheTile_SourceLineOnce', () => {});   // "Roof shapes: swissBUILDINGS3D © swisstopo"
 // poc-zuerich-roof-data.test.mjs, over the shipped data:
@@ -118,6 +118,6 @@ test('shippedTiles_FarBoxesMatchBuildings_MeanRmUnder300Bytes', () => {});
 ```
 
 - [ ] **Step 2: Run** — expected FAIL.
-- [ ] **Step 3: Implement.** Per listed building: `before = drawnRise(building)`; set `roof`, `rs: 'sb3d'`, and `rr` + `rm` or delete both; `far[tile][k][6] += drawnRise(building) - before` (one decimal). A building with `rs` that is no longer listed loses `rm`, `rr`, `rs`. `index.tiles[id].bytes` = bytes of the tile's `.json` + `.zth`. Write only changed tiles (`JSON.stringify`, as the other tools). Log before and after the run: counts per name, fallbacks, ms and bytes per roof, growth.
+- [ ] **Step 3: Implement.** Per listed building without `deck`: `before = drawnRise(building)`; set `roof`, `rs: 'sb3d'`, and `rr` + `rm` or delete both; `far[tile][k][6] += drawnRise(building) - before` (one decimal). A building with `rs` that is no longer listed loses `rm`, `rr`, `rs`. `index.tiles[id].bytes` = bytes of the tile's `.json` + `.zth`. Write only changed tiles (`JSON.stringify`, as the other tools). Log before and after: counts per name, fallbacks, ms and bytes per roof, growth.
 - [ ] **Step 4: Docs.** README "Roof shapes (#1661)": the bake command, `npm i --prefix <scratch> straight-skeleton@3.0.0`, the ladder, the order with #1630's roof bake.
 - [ ] **Step 5: Run** `node --test tests/poc-zuerich-roof-bake.test.mjs tests/poc-zuerich-roof-shapes-tiles.test.mjs tests/poc-zuerich-roof-data.test.mjs` — expected PASS. **Step 6: Commit** `feat(poc): bake Zürich skeleton roofs into the tiles (#1661)`

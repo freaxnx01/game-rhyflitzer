@@ -129,7 +129,8 @@ Faces are triangulated (ear clipping), welded and checked: plan area equals the 
 ring, `0 <= h <= rr`, level edges at 0. **Fallback ladder**: eaves polygon not simple, or the check fails → all edges `e`
 (a hip) → `roof: "flat"` without a mesh. Rings over 40 vertices are baked flat.
 
-The tool patches the shipped tiles in place: sets `roof`, `rr`, `rs`, `rm`; removes stale ones; moves the building's
+The tool patches the shipped tiles in place (a building under a rail-bridge deck, `deck`, is left alone): sets `roof`,
+`rr`, `rs`, `rm`; removes stale ones; moves the building's
 `far.json` box top by the change of its drawn rise; updates `index.json` byte counts and the source line. A building whose
 flat-ness changes loses `pm` and its tile loses `index.tiles[id].roofs`, so #1630's `aerial_bake.py --only roofs` samples
 it again. The run is idempotent. The skeleton package is installed outside the repo and passed with `--skeleton`
