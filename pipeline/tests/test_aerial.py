@@ -27,7 +27,7 @@ def _page(items, next_=None):
 
 
 def _fake_stac(monkeypatch, pages):
-    """Serve the given STAC pages in order; asserts themselves live in the page objects."""
+    """Serve the given STAC pages in call order."""
     def get(url, params=None, timeout=None):
         return _Resp(pages.pop(0))
 
