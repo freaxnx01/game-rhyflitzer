@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANE, stepPlane } from '../plane.js';
 import { JET } from '../jet.js';
-import { headingDeg, loadFactor, smoothG, verticalSpeed, formatG, formatSigned } from '../flighthud.js';
+import { headingDeg, loadFactor, smoothG, verticalSpeed, formatG, formatSigned, tourFlightValues } from '../flighthud.js';
 
 const DT = 1 / 60;
 const IDLE = { throttle: 0, bank: 0, pitch: 0, rudder: 0 };
@@ -103,4 +103,38 @@ test('formatSigned: whole numbers with a plus for climbs, a minus for sinks, bar
   assert.equal(formatSigned(4), '+4');
   assert.equal(formatSigned(-4), '-4');
   assert.equal(formatSigned(0), '0');
+});
+
+// ---------- the tour jet's own values, read off its scripted track (#2399) ----------
+// sample(t) -> { x, y, z, yaw } like poseAlong on a shot's track: the tour HUD and its dials read a path, not a
+// stepped flight state. Central differences give the velocity and the acceleration, so no simulation runs.
+
+test('tourFlightValues_StraightLevelPass_SpeedHeadingAndOneG', () => {
+  const sample = (t) => ({ x: 62 * t, y: 500, z: 300, yaw: 0 });   // 62 m/s east, level
+  const f = tourFlightValues(sample, 5);
+  assert.ok(Math.abs(f.speed - 62 * 3.6) <= 1, `${f.speed} km/h, not about 223`);
+  assert.equal(f.vs, 0, 'level flight sinks nothing');
+  assert.equal(f.hdg, 90, 'nose east reads 090');
+  assert.ok(Math.abs(f.g - 1) <= 0.02, `level flight reads g ${f.g}`);
+  assert.ok(Math.abs(f.v - 62) <= 0.01, `v in m/s for the dials: ${f.v}`);
+});
+
+test('tourFlightValues_LevelTurn_GIsRootOfOnePlusCentripetalSquared', () => {
+  // 62 m/s on a circle of R 300 m: centripetal 12.8 m/s², so g = sqrt(1 + (12.8/9.81)²) = 1.65
+  const R = 300, w = 62 / R;
+  const sample = (t) => ({ x: R * Math.sin(w * t), y: 400, z: -R * Math.cos(w * t), yaw: w * t });
+  const f = tourFlightValues(sample, 2);
+  assert.ok(Math.abs(f.g - 1.65) <= 0.05, `a level turn reads g ${f.g}, not sqrt(1 + centripetal²)`);
+  assert.ok(Math.abs(f.v - 62) <= 0.01, `the turn keeps its speed: ${f.v}`);
+});
+
+test('tourFlightValues_Descent_VerticalSpeedIsNegative', () => {
+  const sample = (t) => ({ x: 50 * t, y: 500 - 4 * t, z: 0, yaw: 0 });   // sinking 4 m/s on the way down the valley
+  const f = tourFlightValues(sample, 3);
+  assert.equal(f.vs, -4, 'a 4 m/s descent reads VS -4');
+});
+
+test('tourFlightValues_Heading_WrapsLikeTheCompass', () => {
+  const west = (t) => ({ x: 40 * t, y: 300, z: 0, yaw: -95 * Math.PI / 180 });   // 5 degrees west of north
+  assert.equal(tourFlightValues(west, 1).hdg, 355, 'yaw -95 degrees reads 355');
 });

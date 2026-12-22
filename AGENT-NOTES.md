@@ -108,19 +108,22 @@ before `ERA`/`FUTURE`/`HIDE` exist — snapshotting a value instead would keep 1
 
 Browser tests run only on a GPU browser. Without one, `tests/conftest.py` blocks every local `chromium.launch()` with
 `SoftwareGlBlocked`: a local Chromium would render WebGL in SwiftShader, about 10x slower and not what players see.
-`PW_ALLOW_SOFTWARE_GL=1` is the only opt-out; `tests.yml` sets it just for the hosted path (fork PRs, `hosted=true`).
+There is **no opt-out**: no environment variable lets a software renderer start, locally or in CI. For fork PRs (no GPU runner)
+`tests.yml` skips the browser job instead of running it in SwiftShader.
 CI's GPU shards also check the renderer at start (`scripts/gpu_browser_check.py`) and fail on software rendering.
 
 **Pipeline agents (ai-implement, self-fix) run on GitHub-hosted runners without a GPU browser.** There:
 
 - Write the browser tests the plan asks for, but do **not** run Playwright tests (`tests/test_*.py` that open a page). They
-  fail with `SoftwareGlBlocked` by design. Do not set `PW_ALLOW_SOFTWARE_GL` to get around it.
+  fail with `SoftwareGlBlocked` by design, and there is no variable to get around it.
+- An agent's own ad-hoc Playwright or probe scripts count too (a `sync_playwright()` snippet, a screenshot helper, a one-off
+  check): never launch a local Chromium in the pipeline, for tests or for anything else.
 - Run the node tests (`node --test tests/*.test.mjs`) and the pure-Python tests that open no browser.
 - Push and open the draft PR: the PR's `Tests` workflow runs the browser tests on the GPU runners. That run is the RED/GREEN
   evidence for browser tests; say so in the PR body. A red shard there is fixed in the PR (self-fix).
 
 
-Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
+Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners only. PRs from forks have no GPU runner, so their browser job is skipped (never run in SwiftShader).
 
 - **GPU pool**, label `self-hosted, gpu-browser`. Same-repo `pull_request` jobs, `workflow_dispatch` and the nightly (`schedule`) ask for no OS, so they use Linux and Windows and get the faster Windows shards (PRs since 2026-12-19; before that PRs asked for `Linux` too). Fork PRs never reach the GPU pool. Linux members (`X64, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
 - **Windows members** (labels `self-hosted, X64, Windows, gpu-windows, gpu-browser`): gpu-desktop-1..3, three instances on one desktop (AMD Radeon RX 7700 XT, ANGLE D3D11), each with its own Chromium over CDP (ports 9223..9225, `tools/windows-runner/`). They are faster than gpu-cirrus but share one GPU. They are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN, so **no pull_request job runs there** (the nightly and manual runs do, since 2026-12-10). They were pulled out of the pool on 2026-12-09 (PR#1618) while their bash step failed; #1598 fixed that and a smoke run on 2026-12-10 passed on all three. A run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.

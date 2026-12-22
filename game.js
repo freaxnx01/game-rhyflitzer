@@ -18,7 +18,7 @@ import { ADVENT, GIFTS, ZERO_GIFT, adventFor, doorState, openDoor, loadOpened, s
 import { TREE, conePoints, garlandPoints, starShape, boxRing, BAUBLE_R, LIGHT_R } from './adventtree.js';   // #1422: where the tree's decorations sit; #1726: the 30 m tiered crown
 import { LANDMARK_INFO, landmarkEntries, filterLandmarks, gemeindenOf, chipRows, faceToward, rampApproach, rampPosts } from './landmarks.js';
 import { PLANE as PLANE_CFG, STAND as PLANE_STAND, PLANE_CAM, RUNWAY, laneShades, PLANE_VIEWS, planeInput, planeStart, stepPlane, boundsTurn, planeLoad, onStrip, inRunwayKeep, touchdown, planeHitBox, hitOutcome, hitDamage, ROAD_LAND, onRoad, planeKeyAction, planeAltKey, beamState, beamHeading, looping, CAM_LAG, lagClamp } from './plane.js';   // #1430: the Super Cub at Flugplatz Schupfart -- pure rules; #1629: PLANE_CAM; #1676: its camera views; #1868: landing on roads; #1945: beam in the air; #1939: looping; #2340: CAM_LAG/lagClamp keep a steep dive in frame
-import { headingDeg, loadFactor, smoothG, verticalSpeed, formatG, formatSigned } from './flighthud.js';   // #2133: the flight HUD's own values -- heading, g, vertical speed, formatted per the OS region
+import { headingDeg, loadFactor, smoothG, verticalSpeed, formatG, formatSigned, tourFlightValues } from './flighthud.js';   // #2133: the flight HUD's own values -- heading, g, vertical speed, formatted per the OS region; #2399: tourFlightValues reads the tour jet's track
 import { hudLayout } from './hudtape.js';   // #2133: the green cockpit HUD's tick math and rectangles
 import { drawJetHud } from './jethud.js';   // #2133: the Venom's green cockpit HUD, onto the #jethud canvas
 import { buildCub, buildRunwayMarks, showCockpit, tickCockpit } from './planemesh.js';   // #1430; #1676: showCockpit; #1866: tickCockpit
@@ -9951,10 +9951,19 @@ addEventListener('resize', resizeJetHud);
 // what the HUD draws this frame: off, or the live speed (km/h), altitude (m ü. M., radar height beside it),
 // heading, vertical speed, g and throttle percentage
 function jetHudState() {
+  if (ATTRACT.on && ATTRACT.cockpit) return tourHudState();   // #2399: the tour's cockpit shot draws the tour jet's HUD, whatever the player flies; hud-off is the player's overlay, not the shot's picture
   if (!document.body.classList.contains('jethud') || document.body.classList.contains('hud-off') || !PLANE.on) return { on: false };
   if (CAM.back || LOOKAT.st.yaw || LOOKAT.st.pitch) return { on: false };   // projected ahead: none while B looks back or a drag looks around
   const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
   return { on: true, speed: s.v * 3.6, alt: altitudeAsl(s.y, REAL?.hdr.base) ?? agl, agl, hdg: headingDeg(s.th), vs: verticalSpeed(s.vy), g: PLANE.g, thr: Math.round(s.throttle * 100), lang: window.GG_LANG, navLang: navigator.language };
+}
+// #2399: the tour jet's own values while its cockpit shot runs: tourFlightValues on the shot's own track (the shot's
+// local time, set per frame by drawAttractScene), altitude as the player's HUD reads it. THR is a fixed 100 -- the
+// afterburner is lit in the tour jet (buildTourVenom). The pose fields ride along for the dials and the camera.
+function tourHudState(local = ATTRACT.drawnT) {
+  const f = tourFlightValues((tt) => poseAlong(ATTRACT.track, tt), local);
+  const agl = heliAltitude(f.y, planeGround(f.x, f.z)).agl;
+  return { on: true, ...f, alt: altitudeAsl(f.y, REAL?.hdr.base) ?? agl, agl, thr: 100, lang: window.GG_LANG, navLang: navigator.language };
 }
 window.__mm.jetHud = () => ({ on: document.body.classList.contains('jethud'), drawn: jetHudState().on, w: innerWidth, h: innerHeight, layout: hudLayout(innerWidth, innerHeight) });   // #2133: the drawn HUD's rectangles, so the browser test can check them against cockpitNdc()
 // #1948 / #2015 test hook: the plane's nitro -- endless, so no tank level/locked; whether the boost runs, whether the
@@ -11373,7 +11382,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0 };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0, cockpit: false };
 scene.add(ATTRACT.group);
 for (const s of TOUR_SMOKE.pool) ATTRACT.group.add(s);   // #2393: the tyre smoke belongs to the tour, so the world fingerprint leaves it out like the tour's vehicles
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
@@ -11579,6 +11588,7 @@ function buildTourBus() {
 }
 // between two scenes: the one that just ran goes out of sight, its meshes stay in the cache
 function hideAttractVehicles() {
+  setTourCockpit(false); ATTRACT.cockpit = false;   // #2399: a scene left mid-cockpit-shot keeps no cabin, no HUD, a level camera.up and the normal near plane
   if (ATTRACT.parkedLoco) { ATTRACT.parkedLoco.visible = true; ATTRACT.parkedLoco = null; }   // #2250: the parked loco is back in the world
   for (const v of ATTRACT.vehicles) v.node.visible = parkedTourVisible(v.borrowed, FLY.on);   // #2253: a real false -- an undefined node is still drawn; the helicopter is the player's again (leaveVehicleSwap restores it the same way)
   ATTRACT.vehicles = []; ATTRACT.track = ATTRACT.track2 = ATTRACT.camTrack = ATTRACT.follow = ATTRACT.cabin = null;
@@ -11608,7 +11618,7 @@ function placeAttractScene(scene) {
      seconds summed by shotAt. drawAttractScene switches the scene-level fields to the shot the clock is in, so an
      entry with shots leaves them unset here. */
   if (entry.shots) {
-    ATTRACT.shots = entry.shots.map((s) => ({ seconds: s.seconds, track: trackOf(s.vehicle), camTrack: s.camera.follow ? null : trackOf(s.camera), follow: s.camera.follow ?? null, roll: s.roll ?? null, aim: s.camera.aim === 'vehicle', slip: s.slip ?? null }));
+    ATTRACT.shots = entry.shots.map((s) => ({ seconds: s.seconds, track: trackOf(s.vehicle), camTrack: s.camera.follow || s.camera.cockpit ? null : trackOf(s.camera), follow: s.camera.follow ?? null, roll: s.roll ?? null, aim: s.camera.aim === 'vehicle', slip: s.slip ?? null, cockpit: s.camera.cockpit === true }));   // #2399: the cockpit camera is no path of its own -- aimAttractCamera sits it on the jet's eye
   } else {
     ATTRACT.track = trackOf(entry.vehicle); ATTRACT.track2 = trackOf(entry.vehicle2);
     ATTRACT.camTrack = entry.camera.follow ? null : trackOf(entry.camera);
@@ -11641,10 +11651,20 @@ const attractPose = (track, t) => {
   const pose = poseAlong(track, t);
   return ATTRACT_ON_ROAD.has(ATTRACT.scene?.vehicle) ? snapToGround(pose, WV.groundAt) : pose;
 };
+/* #2399: the cockpit shot's one switch, run when the shot changes: the menu chrome ghosts to 15 % (index.html,
+   #overlay.cockpit) so the HUD does not collide with the logo or the buttons, the lead jet's drawn cabin comes on
+   around the eye, and the near plane closes up for it; off restores the level camera the other shots aim -- the seat
+   view banks camera.up with the jet. Runs from hideAttractVehicles too, so a stopped tour leaves nothing of it. */
+function setTourCockpit(on) {
+  $('overlay').classList.toggle('cockpit', on);
+  showCockpit(ATTRACT.vehicles[0]?.node, on);
+  setCameraNear(on ? CAM_NEAR.cockpit : CAM_NEAR.out);
+  if (!on) camera.up.set(0, 1, 0);
+}
 /* #2393: with shots, the scene clock picks the hard-cut shot the scene is in -- that shot's track, camera, roll, aim
    and slip stand in for the scene-level fields, and the rest of the draw runs on the shot's local time, so the cut is
    hard: no dip, no fade, nothing else changes. Reduced motion holds the first shot at its first frame, as every other
-   scene holds its first pose. */
+   scene holds its first pose. #2399: the shot's camera kind rides along as ATTRACT.cockpit, switched on the cut. */
 function drawAttractScene(t, dt = 0) {
   if (ATTRACT.shots) {
     const shot = shotAt(ATTRACT.shots, reducedMotion() ? 0 : t);
@@ -11655,8 +11675,11 @@ function drawAttractScene(t, dt = 0) {
     ATTRACT.roll = ATTRACT.shots[shot.index].roll;
     ATTRACT.aim = ATTRACT.shots[shot.index].aim;
     ATTRACT.slip = ATTRACT.shots[shot.index].slip;
+    const cockpit = ATTRACT.shots[shot.index].cockpit;
+    if (cockpit !== ATTRACT.cockpit) { ATTRACT.cockpit = cockpit; setTourCockpit(cockpit); }
     t = shot.local;
   }
+  ATTRACT.drawnT = t;   // #2399: the shot-local time the picture was drawn at -- the HUD reads this, not the live clock, so a stepped attractDraw(t) and a real frame agree
   const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? attractPose(ATTRACT.track, t) : null;
   const slipAt = ATTRACT.slip ? rollAt(ATTRACT.slip, t) : 0;   // #2393: the slip turns the body past its direction of travel -- the handbrake turn
   ATTRACT.slipAt = slipAt;
@@ -11685,6 +11708,10 @@ function drawAttractScene(t, dt = 0) {
     TOUR_SMOKE.acc += dt * slipSmokeRate(slipAt);
     while (TOUR_SMOKE.acc >= 1) { TOUR_SMOKE.acc -= 1; TOUR_SMOKE.side = -TOUR_SMOKE.side; emitTourPuff(ATTRACT.vehicles[0].node, lead.yaw + slipAt, TOUR_SMOKE.side); }
   }
+  if (ATTRACT.cockpit && ATTRACT.vehicles[0]) {   // #2399: the cockpit shot turns the dials with the tour jet's own values, the afterburner's THR 100 the only fixed one
+    const f = tourHudState(t);
+    tickCockpit(ATTRACT.vehicles[0].node, gaugeAngles({ v: f.v, altitude: f.alt, throttle: 1, th: f.yaw }, FLYERS.venom.gauge));
+  }
   aimAttractCamera(t, lead);
 }
 const ROTOR_SPIN = 24, PROP_SPIN = 60;   // rad/s: the rates stepFly and stepPlaneMode turn the rotor and a cruising propeller at
@@ -11693,6 +11720,15 @@ const trackSpeed = (track) => (track ? track.segs.reduce((sum, s) => sum + s.len
    (negative = ahead of it), side on its right vector (-sin, cos, as the drone cam uses) and up above it.
    With prefers-reduced-motion the shot is fixed: the camera is placed once, for the vehicle's first pose. */
 function aimAttractCamera(t, lead) {
+  if (ATTRACT.cockpit && ATTRACT.vehicles[0]) {   // #2399: the cockpit shot -- the seat view on the tour jet's own eye (planeEyeCamera's maths), banking with it; placeAttractCamera is not used, it would reset the near plane
+    const g = ATTRACT.vehicles[0].node, e = FLYERS.venom.eye;
+    g.updateMatrixWorld(true);
+    const eye = g.localToWorld(new THREE.Vector3(e.x, e.y, e.z));
+    camPos.copy(eye); camera.position.copy(camPos);
+    camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
+    camera.lookAt(g.localToWorld(new THREE.Vector3(e.x + 40, e.y, e.z)));
+    return;
+  }
   const at = reducedMotion() ? 0 : t;
   if (ATTRACT.camTrack) {
     const c = sampleTrack(ATTRACT.camTrack, Math.min(at, ATTRACT.camTrack.duration));
@@ -11734,7 +11770,7 @@ function applyAttractBand(now) {
 }
 function clearAttractBand() { if (ATTRACT.band) camera.clearViewOffset(); ATTRACT.band = null; }
 function stepAttractScene(dt) {
-  applyAttractBand(performance.now());
+  if (ATTRACT.cockpit) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
@@ -11757,7 +11793,7 @@ function runAttractAction(action) {
   }
   console.info(`Attract tour: the ${action.scene.id} scene is placed, the dip can lift.`);
 }
-window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z, reel: v.node.userData.reels?.[0]?.node.rotation.x ?? null })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, shot: ATTRACT.shot, slip: ATTRACT.slipAt, smoke: TOUR_SMOKE.pool.reduce((n, p) => n + (p.userData.age >= 0 ? 1 : 0), 0), rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null, trailerWheel: ATTRACT.vehicles[0]?.node.userData.trailer?.wheels[0]?.rotation.z ?? null, markers: cpObjs.some((c) => c.g.visible) || finishG.visible });   // #2334: the tour loco's driving-wheel angle, #2318: the tour tanker's trailer-wheel angle, both read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene; #2393: the shot the clock is in, the slip applied to the body yaw and the tyre-smoke puffs alive
+window.__mm.attract = () => ({ on: ATTRACT.on, tracks: !!ATTRACT.tracks, scene: ATTRACT.scene?.id ?? null, layer: ERA.on ? '1952' : FUTURE.on ? 'future' : 'modern', phase: ATTRACT.state?.phase ?? null, t: ATTRACT.t, vehicles: ATTRACT.vehicles.length + (ATTRACT.cabin ? 1 : 0), poses: ATTRACT.vehicles.map((v) => ({ x: v.node.position.x, y: v.node.position.y, z: v.node.position.z, pitch: v.node.rotation.z, reel: v.node.userData.reels?.[0]?.node.rotation.x ?? null })), cabin: !!ATTRACT.cabin, mono: document.body.classList.contains('mono'), failed: [...ATTRACT.failed], skipped: [...(ATTRACT.state?.skipped ?? [])], dip: $('attractdip').classList.contains('on'), pos: camera.position.toArray(), locoShown: TRAIN.mesh ? TRAIN.mesh.visible : null, shot: ATTRACT.shot, slip: ATTRACT.slipAt, smoke: TOUR_SMOKE.pool.reduce((n, p) => n + (p.userData.age >= 0 ? 1 : 0), 0), rot: ATTRACT.vehicles[0]?.node.rotation.toArray().slice(0, 3) ?? null, flame: !!ATTRACT.vehicles[0]?.node.userData.flame?.visible, nitro: !!ATTRACT.vehicles[0]?.node.userData.nitro?.visible, gear: ATTRACT.vehicles[0]?.node.userData.gear?.visible ?? null, locoWheel: ATTRACT.vehicles[0]?.node.userData.drivers?.[0]?.rotation.z ?? null, trailerWheel: ATTRACT.vehicles[0]?.node.userData.trailer?.wheels[0]?.rotation.z ?? null, markers: cpObjs.some((c) => c.g.visible) || finishG.visible, cockpit: ATTRACT.cockpit, drawnCabin: ATTRACT.vehicles[0]?.node.userData.cockpit?.visible ?? null, hud: ATTRACT.cockpit ? tourHudState() : null });   // #2334: the tour loco's driving-wheel angle, #2318: the tour tanker's trailer-wheel angle, both read-only for the test; #2319: the tour Boxer's cones, lit for the whole scene; #2393: the shot the clock is in, the slip applied to the body yaw and the tyre-smoke puffs alive; #2399: the cockpit shot's state -- the class on #overlay, the drawn cabin on the tour jet and the HUD's own values -- so the browser test can check the cut without racing the frame clock
 // poses the running scene at second t and reports where the jet and the camera are (tests: no dependency on frame timing)
 window.__mm.attractDraw = (t) => {
   if (!ATTRACT.on || !ATTRACT.scene) return null;

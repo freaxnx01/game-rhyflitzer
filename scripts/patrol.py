@@ -5,7 +5,7 @@ build a video and 4x4 contact sheets, and write review.md for the /patrol review
     python scripts/patrol.py --route sisseln-eiken --out /tmp/patrol-xyz
 
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser. A software renderer (the local SwiftShader fallback, llvmpipe) is
-refused at once unless PW_ALLOW_SOFTWARE_GL=1 (#1708). ffmpeg must be on the PATH. No tokens, no CI.
+refused at once (#1708). ffmpeg must be on the PATH. No tokens, no CI.
 """
 from __future__ import annotations
 
