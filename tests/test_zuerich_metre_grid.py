@@ -207,3 +207,45 @@ def test_zz_diag(grid_page, tmp_path):
     page.keyboard.press("KeyK")
     print(f"\nDIAG {page.backend}: {info}")
     assert False, f"DIAG {page.backend}: {info}"
+
+
+DIAG_CLEAR = """async (mode) => {
+  const c = document.createElement('canvas');
+  c.id = 'diag-clear'; c.width = 200; c.height = 200;
+  c.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:200px;z-index:99999';
+  document.body.appendChild(c);
+  const adapter = await navigator.gpu.requestAdapter();
+  const device = await adapter.requestDevice();
+  const ctx = c.getContext('webgpu');
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  ctx.configure({ device, format, alphaMode: mode });
+  const draw = () => {
+    const enc = device.createCommandEncoder();
+    const p = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear',
+      clearValue: { r: 1, g: 0, b: 0, a: 1 }, storeOp: 'store' }] });
+    p.end();
+    device.queue.submit([enc.finish()]);
+  };
+  for (let i = 0; i < 5; i++) { draw(); await new Promise((r) => requestAnimationFrame(() => r())); }
+  draw();
+  const t = document.createElement('canvas'); t.width = 200; t.height = 200;
+  t.getContext('2d').drawImage(c, 0, 0);
+  const px = Array.from(t.getContext('2d').getImageData(100, 100, 1, 1).data);
+  return { format, px };
+}"""
+
+
+def test_zz_diag_clear(grid_page, tmp_path):
+    page = grid_page
+    if page.backend != "webgpu":
+        pytest.skip("webgpu only")
+    out = {}
+    for mode in ("opaque", "premultiplied"):
+        res = page.evaluate(DIAG_CLEAR, mode)
+        page.wait_for_timeout(500)
+        shot = page.screenshot(clip={"x": 0, "y": 0, "width": 200, "height": 200})
+        (tmp_path / f"clear-{mode}.png").write_bytes(shot)
+        image = Image.open(io.BytesIO(shot)).convert("RGB")
+        out[mode] = {"js": res, "shot_px": image.getpixel((100, 100))}
+        page.evaluate("document.getElementById('diag-clear').remove()")
+    assert False, f"DIAG CLEAR: {out}"
