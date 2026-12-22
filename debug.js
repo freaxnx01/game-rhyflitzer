@@ -82,7 +82,7 @@ export function mapLines(widthM, depthM) {
 export function fpsLine(fps, ms) { return `fps ${Math.round(fps)} · ${ms.toFixed(1)} ms`; }
 // #2200: where a frame's time goes -- the game's steps (sim), the render call (draw), and what is left of the frame (rest:
 // waiting on the GPU, the browser, garbage collection); mean ms over the last frames, appended to the frame line
-export function frameSplitLine(sim, draw, frame) { return `sim ${Math.round(sim)} · draw ${Math.round(draw)} · rest ${Math.max(0, Math.round(frame - sim - draw))} ms`; }
+export function frameSplitLine(sim, draw, frame) { return `= ${Math.round(sim)} + ${Math.round(draw)} + ${Math.max(0, Math.round(frame - sim - draw))}`; }   // short: a longer frame line wraps and pushes the panel's buttons down
 const count = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : `${n}`;
 export function gpuLine(info) { return `gpu ${info.render.calls} calls · ${count(info.render.triangles)} tris · ${info.memory.geometries} geo · ${info.memory.textures} tex`; }
 export function memLine(mem) {

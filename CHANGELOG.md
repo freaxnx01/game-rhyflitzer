@@ -12,8 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
-- `2026-12-22 18:08` Das **Debug-Panel** zeigt in der Zeile **Bild** nun auch, wohin die Millisekunden eines Bildes gehen: in die Schritte des Spiels (sim), in den Zeichenaufruf (draw) und in den Rest.
-  - en: The **debug panel**'s **frame** line now also shows where a frame's milliseconds go: the game's own steps (sim), the render call (draw) and the rest.
+- `2026-12-22 18:08` Das **Debug-Panel** zeigt in der Zeile **Bild** nun auch, wohin die Millisekunden eines Bildes gehen (= sim + draw + Rest): in die Schritte des Spiels, in den Zeichenaufruf und in den Rest.
+  - en: The **debug panel**'s **frame** line now also shows where a frame's milliseconds go (= sim + draw + rest): the game's own steps, the render call and the rest.
 - `2026-12-22 19:01` Das **Intro** hat drei neue **Landmark**-Szenen: Die Kamera gleitet ohne Auto um die **Fridolinskapelle** und das Holzhaus **Winkelacker 10**, um den **LANDI-Turm**, den **DSM-Kamin** und den **Wasserturm**, um die **Reformierte Kirche** und die **Holzbrücke** — und **fliegt durch die gedeckte Holzbrücke**.
   - en: The **Intro** has three new **landmark** scenes: the camera glides around the **Fridolinskapelle** and the wood house **Winkelacker 10**, around the **LANDI tower**, the **DSM chimney** and the **water tower**, around the **Reformed church** and the **Holzbrücke** — and **flies through the covered wooden bridge**.
 - `2026-12-22 18:04` Das **Intro** zeigt neu auch die **Landschaft** selbst: Drei harte Schnitte zu ruhigen Drohnenblicken — vom Jurakamm mit weiter Sicht übers Fricktal, vom Hügel südlich des Sisslerfelds und aus dem **Wiesental** bei Sisseln — zusammen 15 Sekunden.
