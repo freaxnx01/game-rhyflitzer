@@ -108,8 +108,42 @@ def grid_colours(png):
     return cyan, amber
 
 
+# #2420: a plain WebGPU clear to red on a canvas of its own, then a screenshot of it. The Windows GPU runners' headless Chrome
+# (gpu-desktop-*, AMD RDNA3, a real adapter) never composites a WebGPU canvas: neither this clear nor the PoC's frames reach a
+# screenshot or a 2D drawImage readback (all page background, #0b0d12), while WebGL2 canvases do. There no WebGPU pixel test can
+# see anything, so it is skipped with this reason instead of failing on byte-identical shots.
+PRESENT_PROBE = """async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  canvas.style.cssText = 'position:fixed;left:0;top:0;width:64px;height:64px;z-index:2147483647';
+  document.body.appendChild(canvas);
+  const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+  const context = canvas.getContext('webgpu');
+  context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+  for (let i = 0; i < 3; i++) {
+    const encoder = device.createCommandEncoder();
+    encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear',
+      clearValue: { r: 1, g: 0, b: 0, a: 1 }, storeOp: 'store' }] }).end();
+    device.queue.submit([encoder.finish()]);
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  canvas.id = 'present-probe';
+}"""
+
+
+def webgpu_canvas_presents(page):
+    """Whether a WebGPU canvas shows up in this browser's screenshots at all (see PRESENT_PROBE)."""
+    page.evaluate(PRESENT_PROBE)
+    shot = page.screenshot(clip={"x": 0, "y": 0, "width": 64, "height": 64})
+    page.evaluate("() => document.getElementById('present-probe').remove()")
+    r, g, b = Image.open(io.BytesIO(shot)).convert("RGB").getpixel((32, 32))
+    return r > 200 and g < 60 and b < 60
+
+
 def test_grid_changesPixels(grid_page, tmp_path):
     page = grid_page
+    if page.backend == "webgpu" and not webgpu_canvas_presents(page):
+        pytest.skip("this browser does not composite WebGPU canvases into screenshots (a plain WebGPU clear stays invisible, #2420)")
     assert page.evaluate("() => window.__poc.state().spot") == "Limmatquai"   # spot 1: standing on a road
     page.evaluate("() => window.__poc.waitTiles()")
     wait_frames(page, 2)
@@ -117,9 +151,12 @@ def test_grid_changesPixels(grid_page, tmp_path):
     box = page.locator("#canvas-container canvas").bounding_box()
     clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
     off = page.screenshot(clip=clip)
-    page.keyboard.press("KeyK")
-    wait_frames(page, 3)   # the grid must be in the drawn frames, not in the keydown alone
-    on = page.screenshot(clip=clip)
+    try:
+        page.keyboard.press("KeyK")
+        wait_frames(page, 3)   # the grid must be in the drawn frames, not in the keydown alone
+        on = page.screenshot(clip=clip)
+    finally:
+        page.evaluate("() => { window.__poc.grid = false; }")   # leave the grid as the test found it, also when it fails (#2420)
     assert on != off
     off_cyan, off_amber = grid_colours(off)
     on_cyan, on_amber = grid_colours(on)
@@ -127,7 +164,6 @@ def test_grid_changesPixels(grid_page, tmp_path):
     assert on_cyan - off_cyan >= 50, (off_cyan, on_cyan)
     assert on_amber - off_amber >= 50, (off_amber, on_amber)
     (tmp_path / f"metre-grid-on-{page.backend}.png").write_bytes(on)
-    page.keyboard.press("KeyK")   # leave the grid as the test found it: off
 
 
 def test_grid_strings_follow_the_language_toggle(grid_page):
@@ -142,110 +178,3 @@ def test_grid_strings_follow_the_language_toggle(grid_page):
     page.keyboard.press("KeyK")
     assert page.evaluate(SPOT_LABEL) == NOTES[other]["off"]
     page.evaluate("(lang) => window.ggSetLang(lang)", "en" if other == "de" else "de")   # back for the next run
-
-
-# TEMP #2420 diagnostics (Windows WebGPU): remove before merge
-DIAG_READBACK = """async () => {
-  await new Promise((r) => requestAnimationFrame(() => r()));
-  const c = document.querySelector('#canvas-container canvas');
-  const t = document.createElement('canvas');
-  t.width = c.width; t.height = c.height;
-  try { t.getContext('2d').drawImage(c, 0, 0); return t.toDataURL('image/png'); } catch (e) { return 'ERR ' + e; }
-}"""
-
-
-def diag_stats(png):
-    image = Image.open(io.BytesIO(png)).convert("RGB")
-    pixels = list(image.getdata())
-    mean = tuple(round(sum(p[i] for p in pixels) / len(pixels)) for i in range(3))
-    return {"size": image.size, "unique": len(set(pixels)), "mean": mean, "grid": grid_colours(png)}
-
-
-def diag_readback(page):
-    import base64
-    url = page.evaluate(DIAG_READBACK)
-    if not url.startswith("data:"):
-        return url, None
-    png = base64.b64decode(url.split(",", 1)[1])
-    return diag_stats(png), png
-
-
-def test_zz_diag(grid_page, tmp_path):
-    page = grid_page
-    logs = []
-    page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"[:300]))
-    info = {
-        "adapter": poc_backends.adapter_info(page),
-        "backend": poc_backends.page_backend(page),
-        "ua": page.evaluate("navigator.userAgent"),
-        "vis": page.evaluate("[document.visibilityState, document.hasFocus(), devicePixelRatio, innerWidth, innerHeight]"),
-        "canvas": page.evaluate("(() => { const c = document.querySelector('#canvas-container canvas'); return [c.width, c.height, c.getContext('webgpu') ? 'webgpu-ctx' : 'no-webgpu-ctx']; })()") if page.backend == "webgpu" else None,
-        "spot": page.evaluate("() => window.__poc.state().spot"),
-        "grid0": page.evaluate(GRID),
-    }
-    page.evaluate("() => window.__poc.waitTiles()")
-    wait_frames(page, 2)
-    page.add_style_tag(content=HIDE_HUD)
-    box = page.locator("#canvas-container canvas").bounding_box()
-    clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
-    f0 = page.evaluate("window.__poc.frames")
-    off = page.screenshot(clip=clip)
-    off_rb, off_rb_png = diag_readback(page)
-    page.keyboard.press("KeyK")
-    wait_frames(page, 3)
-    on = page.screenshot(clip=clip)
-    on_rb, on_rb_png = diag_readback(page)
-    info.update({
-        "frames": [f0, page.evaluate("window.__poc.frames")], "grid1": page.evaluate(GRID),
-        "shot_off": diag_stats(off), "shot_on": diag_stats(on), "shot_same": on == off,
-        "rb_off": off_rb, "rb_on": on_rb, "rb_same": off_rb_png == on_rb_png,
-        "logs": logs[:20],
-    })
-    for name, data in (("shot-off", off), ("shot-on", on), ("rb-off", off_rb_png), ("rb-on", on_rb_png)):
-        if data:
-            (tmp_path / f"{name}-{page.backend}.png").write_bytes(data)
-    page.keyboard.press("KeyK")
-    print(f"\nDIAG {page.backend}: {info}")
-    assert False, f"DIAG {page.backend}: {info}"
-
-
-DIAG_CLEAR = """async (mode) => {
-  const c = document.createElement('canvas');
-  c.id = 'diag-clear'; c.width = 200; c.height = 200;
-  c.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:200px;z-index:99999';
-  document.body.appendChild(c);
-  const adapter = await navigator.gpu.requestAdapter();
-  const device = await adapter.requestDevice();
-  const ctx = c.getContext('webgpu');
-  const format = navigator.gpu.getPreferredCanvasFormat();
-  ctx.configure({ device, format, alphaMode: mode });
-  const draw = () => {
-    const enc = device.createCommandEncoder();
-    const p = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear',
-      clearValue: { r: 1, g: 0, b: 0, a: 1 }, storeOp: 'store' }] });
-    p.end();
-    device.queue.submit([enc.finish()]);
-  };
-  for (let i = 0; i < 5; i++) { draw(); await new Promise((r) => requestAnimationFrame(() => r())); }
-  draw();
-  const t = document.createElement('canvas'); t.width = 200; t.height = 200;
-  t.getContext('2d').drawImage(c, 0, 0);
-  const px = Array.from(t.getContext('2d').getImageData(100, 100, 1, 1).data);
-  return { format, px };
-}"""
-
-
-def test_zz_diag_clear(grid_page, tmp_path):
-    page = grid_page
-    if page.backend != "webgpu":
-        pytest.skip("webgpu only")
-    out = {}
-    for mode in ("opaque", "premultiplied"):
-        res = page.evaluate(DIAG_CLEAR, mode)
-        page.wait_for_timeout(500)
-        shot = page.screenshot(clip={"x": 0, "y": 0, "width": 200, "height": 200})
-        (tmp_path / f"clear-{mode}.png").write_bytes(shot)
-        image = Image.open(io.BytesIO(shot)).convert("RGB")
-        out[mode] = {"js": res, "shot_px": image.getpixel((100, 100))}
-        page.evaluate("document.getElementById('diag-clear').remove()")
-    assert False, f"DIAG CLEAR: {out}"
