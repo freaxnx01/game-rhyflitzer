@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
+  - en: Rhyflitzer is on **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) shows news and **reels** about Rhyflitzer and the other games. The link is in the **press kit** and the **FAQ**.
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.
   - en: A grey **box** stands beside both **info boards** in Sisseln: <kbd>E</kbd> (on a tablet: the **Computer** button) opens the **SisselnOS** desktop with its **Infotafel** app — three short lines in four LED colours, and **Send** puts the text onto both boards at once, until **Reset the board** or a reload clears it.
 - `2026-12-22 11:59` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
