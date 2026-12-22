@@ -50,11 +50,11 @@ test('filterText_Umlauts_BothFormsMatch', () => {
   assert.equal(filterText('krueppel'), '***');
 });
 
-test('cleanLines_CapsToThreeLinesOfSixteenChars', () => {
+test('cleanLines_CapsToThreeLinesOfTwentyChars', () => {
   const lines = cleanLines(['  a'.repeat(9), 'b', 'c', 'd']);   // 27 chars, then three more lines
   assert.equal(lines.length, MAX_LINES);
   assert.ok(lines.every((l) => l.length <= MAX_CHARS), JSON.stringify(lines));
-  assert.deepEqual(lines, ['a  a  a  a  a  a', 'b', 'c']);
+  assert.deepEqual(lines, ['a  a  a  a  a  a  a', 'b', 'c']);   // cut at 20, the trailing space dropped
 });
 
 test('cleanLines_TrailingEmptyLines_Dropped', () => {

@@ -95,7 +95,7 @@ function mask(text, spans) {
  */
 export function cleanLines(rawLines) {
   const lines = (Array.isArray(rawLines) ? rawLines : [])
-    .map((l) => filterText(String(l ?? '').trim().slice(0, MAX_CHARS)))
+    .map((l) => filterText(String(l ?? '').trim().slice(0, MAX_CHARS).trimEnd()))
     .slice(0, MAX_LINES);
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   return lines;
