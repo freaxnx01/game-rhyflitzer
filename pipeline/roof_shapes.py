@@ -17,13 +17,19 @@ keeps the `posList` lines inside a `bldg:RoofSurface` reads the whole tile in 45
 """
 from __future__ import annotations
 
+import argparse
+import io
 import json
 import math
+import re
+import sys
+import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Iterator, NamedTuple
 
 import numpy as np
+import requests
 import shapely
 
 FLAT_TILT = 10.0        # degrees: a face tilted under this counts as flat
@@ -43,7 +49,14 @@ NARROW_EDGE = 2.0       # m: under this only the edge's midpoint is sampled, not
 EAVES_LEVEL = 0.2       # percentile of the pitched faces' lowest points that is the eaves level
 RIDGE_LEVEL = 0.95      # percentile of the faces' highest points that is the ridge
 
+STAC_ROOT = "https://data.geo.admin.ch/api/stac/v0.9"
 COLLECTION = "ch.swisstopo.swissbuildings3d_3_0"
+GML_ZIP_TYPE = "application/x.gml+zip"
+ITEM_ID = re.compile(r"_(\d{4})_(\d{4}-\d{2})$")      # ..._<survey year>_<map sheet>
+
+
+def log(message):
+    print(message, file=sys.stderr, flush=True)
 
 
 class RoofFace(NamedTuple):
@@ -328,3 +341,124 @@ def sidecar(measured: dict[str, list], items: list[dict], buildings: int) -> dic
         "stats": {"buildings": buildings, "listed": len(measured), **{name: names[name] for name in sorted(names)}},
         "roofs": {building_id: measured[building_id] for building_id in sorted(measured)},
     }
+
+
+# ---------------------------------------------------------------- the source tiles and the build
+
+
+def stac_items(lonlat_bbox) -> list[dict]:
+    """The newest tiled CityGML item per swisstopo map sheet over the bbox, sorted by item id.
+
+    Each item carries its `id`, `datetime`, the download `href` and the `sha256` the download is cached under.
+    Items without a `<year>_<sheet>` suffix are the fullcoverage ones (all of Switzerland in one file) and are
+    skipped, as are assets of another format or of the untiled variant."""
+    params = {"bbox": ",".join(f"{v:.6f}" for v in lonlat_bbox), "limit": 100}
+    url = f"{STAC_ROOT}/collections/{COLLECTION}/items"
+    newest: dict[str, tuple[str, dict]] = {}
+    while url:
+        response = requests.get(url, params=params, timeout=60)
+        response.raise_for_status()
+        page = response.json()
+        for feature in page.get("features", []):
+            found = _tiled_gml(feature)
+            if found is None:
+                continue
+            sheet, year, item = found
+            if sheet not in newest or year > newest[sheet][0]:
+                newest[sheet] = (year, item)
+        url = next((link["href"] for link in page.get("links", []) if link.get("rel") == "next"), None)
+        params = None       # the next link already carries the query
+    return [item for _, item in sorted(newest.values(), key=lambda pair: pair[1]["id"])]
+
+
+def _tiled_gml(feature: dict):
+    """A feature's sheet, survey year and item dict, or None when it carries no tiled CityGML asset."""
+    match = ITEM_ID.search(feature["id"])
+    if not match:
+        return None
+    for asset in feature.get("assets", {}).values():
+        if asset.get("type") == GML_ZIP_TYPE and asset.get("geoadmin:variant") == "tiled":
+            return match.group(2), match.group(1), {
+                "id": feature["id"],
+                "datetime": feature.get("properties", {}).get("datetime"),
+                "href": asset["href"],
+                "sha256": _sha256_of(asset.get("checksum:multihash")),
+            }
+    return None
+
+
+def _sha256_of(multihash: str | None) -> str | None:
+    """The SHA-256 inside a STAC `checksum:multihash`, whose `1220` prefix says sha2-256, 32 bytes."""
+    if not multihash or not multihash.startswith("1220"):
+        return None
+    return multihash[4:]
+
+
+def cached_download(item: dict, cache: Path) -> Path:
+    """The item's zip in the cache, downloaded only when it is not there yet -- a tile is 185 to 258 MB."""
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / f"{item['sha256']}.zip"
+    if target.exists():
+        return target
+    log(f"roofs: downloading {item['id']}")
+    with requests.get(item["href"], stream=True, timeout=600) as response:
+        response.raise_for_status()
+        part = target.with_suffix(".part")
+        with open(part, "wb") as out:
+            for chunk in response.iter_content(1 << 20):
+                out.write(chunk)
+        part.rename(target)
+    log(f"roofs: downloaded {item['id']} -> {target.name}")
+    return target
+
+
+def gml_lines(zip_path: Path) -> Iterator[str]:
+    """The CityGML member of a swisstopo tile zip as a line stream, so the 2.5 GB file is never held in memory."""
+    with zipfile.ZipFile(zip_path) as archive:
+        members = [name for name in archive.namelist() if name.lower().endswith(".gml")]
+        if not members:
+            raise ValueError(f"no .gml member in {zip_path.name}")
+        with archive.open(members[0]) as member:
+            yield from io.TextIOWrapper(member, encoding="utf-8", errors="replace")
+
+
+def build(tiles_dir, meta_path, cache, out_path) -> dict:
+    """Measure the roof over every shipped building and write the sidecar.
+
+    The footprint rings come from the shipped tiles, the roof triangles from the newest swisstopo tile of every map
+    sheet over the frame. Only the triangles that land on a footprint are kept, so the scan's memory stays flat."""
+    meta = json.loads(Path(meta_path).read_text())
+    rings = tile_rings(tiles_dir, meta["origin"])
+    items = stac_items(meta["bbox"]["lonlat"])
+    log(f"roofs: {len(rings)} footprints, {len(items)} swisstopo tiles")
+
+    assigned: dict[str, list[tuple[RoofFace, float]]] = {}
+    for item in items:
+        log(f"roofs: scanning {item['id']}")
+        zip_path = cached_download(item, Path(cache))
+        found = assign(rings, read_roof_triangles(gml_lines(zip_path)))
+        for building_id, faces in found.items():
+            assigned.setdefault(building_id, []).extend(faces)
+        log(f"roofs: scanned {item['id']}, {len(found)} buildings with roof triangles")
+
+    document = sidecar(records(rings, assigned), items, len(rings))
+    Path(out_path).write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    log(f"roofs: {document['stats']} -> {out_path}")
+    return document
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    builder = sub.add_parser("build", help="measure every shipped building's roof and write the sidecar")
+    builder.add_argument("--tiles", required=True, help="directory of the shipped tile json files")
+    builder.add_argument("--meta", required=True, help="meta.json of the world (bbox and origin)")
+    builder.add_argument("--cache", required=True, help="directory the swisstopo tile zips are cached in")
+    builder.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    build(args.tiles, args.meta, args.cache, args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

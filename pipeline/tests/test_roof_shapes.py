@@ -1,5 +1,6 @@
 """Zürich roof records from swissBUILDINGS3D (#1661 part 1): the line scan, the measurement and the sidecar."""
 import json
+import zipfile
 
 import numpy as np
 import pytest
@@ -135,3 +136,79 @@ def test_Sidecar_SortedKeysAndStats():
     assert list(out["roofs"]) == ["12", "5", "77"]
     assert out["source"] == {"collection": RS.COLLECTION, "items": items}
     assert out["stats"] == {"buildings": 9, "listed": 3, "flat": 1, "gable": 1, "hipped": 1}
+
+
+# ---------------------------------------------------------------- STAC and the build CLI
+
+SHA = "ab" * 32
+
+
+def stac_feature(item_id, datetime, href, variant="tiled"):
+    return {"id": item_id, "properties": {"datetime": datetime},
+            "assets": {"gml": {"type": RS.GML_ZIP_TYPE, "geoadmin:variant": variant, "href": href,
+                               "checksum:multihash": "1220" + SHA},
+                       "shp": {"type": "application/x.shapefile+zip", "geoadmin:variant": variant, "href": "no.zip"}}}
+
+
+class FakeStac:
+    """A two-page STAC answer; records every requested url so a test can show nothing was downloaded."""
+
+    def __init__(self, pages):
+        self.pages, self.urls = pages, []
+
+    def get(self, url, **kwargs):
+        self.urls.append(url)
+        return FakeStac._Response(self.pages[min(len(self.urls) - 1, len(self.pages) - 1)])
+
+    class _Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.payload
+
+
+def test_StacItems_NewestTiledGmlPerSheet_FollowsNext(monkeypatch):
+    page_one = {"features": [stac_feature("swissbuildings3d_3_0_2019_1091-41", "2019-05-01T00:00:00Z", "old.zip"),
+                             stac_feature("swissbuildings3d_3_0_fullcoverage", "2025-05-01T00:00:00Z", "all.zip"),
+                             stac_feature("swissbuildings3d_3_0_2025_1091-14", "2025-05-01T00:00:00Z", "n14.zip",
+                                          variant="fullcoverage")],
+                "links": [{"rel": "next", "href": "https://stac.example/page2"}]}
+    page_two = {"features": [stac_feature("swissbuildings3d_3_0_2025_1091-41", "2025-05-01T00:00:00Z", "new.zip")],
+                "links": []}
+    stac = FakeStac([page_one, page_two])
+    monkeypatch.setattr(RS.requests, "get", stac.get)
+
+    items = RS.stac_items([8.48, 47.33, 8.59, 47.39])
+
+    assert [item["id"] for item in items] == ["swissbuildings3d_3_0_2025_1091-41"]
+    assert items[0]["href"] == "new.zip" and items[0]["sha256"] == SHA
+    assert items[0]["datetime"] == "2025-05-01T00:00:00Z"
+    assert stac.urls[1] == "https://stac.example/page2"
+
+
+def test_Build_WritesSidecarFromCachedZip(tmp_path, monkeypatch):
+    cache, tiles = tmp_path / "cache", tmp_path / "tiles"
+    cache.mkdir(), tiles.mkdir()
+    with zipfile.ZipFile(cache / f"{SHA}.zip", "w") as archive:
+        archive.writestr("1091-41.gml", "\n".join(GML))
+    (tiles / "0_0.json").write_text(json.dumps(
+        {"buildings": [{"id": 7, "ring": [[0, 0], [10, 0], [10, -5], [0, -5]]}]}))
+    meta = tmp_path / "meta.json"
+    meta.write_text(json.dumps({"bbox": {"lonlat": [8.48, 47.33, 8.59, 47.39]}, "origin": {"E": 0, "N": 0}}))
+    page = {"features": [stac_feature("swissbuildings3d_3_0_2025_1091-41", "2025-05-01T00:00:00Z", "new.zip")],
+            "links": []}
+    stac = FakeStac([page])
+    monkeypatch.setattr(RS.requests, "get", stac.get)
+    out = tmp_path / "roof_shapes.json"
+
+    RS.build(tiles, meta, cache, out)
+
+    written = json.loads(out.read_text())
+    assert written["roofs"] == {"7": ["gable", 3.0, "eggg"]}
+    assert written["stats"] == {"buildings": 1, "listed": 1, "gable": 1}
+    assert [item["sha256"] for item in written["source"]["items"]] == [SHA]
+    assert "new.zip" not in stac.urls                      # the cached zip is used, nothing is downloaded
