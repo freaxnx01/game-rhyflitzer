@@ -315,13 +315,18 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
   // the carriageway's profile 23.6 m there), and pinning the deck to the bank road bent each end down 2-3 m. A deck end standing
   // more than DECK_LIFT.min over its bank roads keeps its measured height (lift); each bank road's profile ramps from it
   // to its own over DECK_LIFT.ramp m, and along that ramp its patches take its fit in full (RAMPED), so the ground under it becomes the embankment.
-  const DECK_LIFT = { min: 1, ramp: 40 };
+  // A single measured deck lifts too, but only by up to DECK_LIFT.single m: its end was pinned to the bank road's DEM profile,
+  // which follows the river bank down -- the Sissle bridge at the Smile roundabout started 1.5 m under its measured 12.21 m, so the
+  // 11 m from the roundabout fell 2.1 m into a dip and the deck climbed out of it. Bigger gaps are overpasses on embankments,
+  // where a 40 m ramp would be too steep; they keep their seats.
+  const DECK_LIFT = { min: 1, ramp: 40, single: 3 };
   function liftBankProfiles() {
-    for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || !b.tlmSamples || b.approach || !DECK_TWINS.has(b.r)) continue;
+    for (const b of OSM_BRIDGES) { if (b.kind !== 'generic' || !b.tlmSamples || b.approach) continue;
+      const twin = DECK_TWINS.has(b.r);
       const p = b.r.pts; b.lift = [0, 1].map((k) => { const end = k ? p[p.length - 1] : p[0], y = b.tlmSamples[k ? b.tlmSamples.length - 1 : 0][1];
         const banks = roadsFrom(end, new Set()).filter(({ r }) => r.zp); if (!banks.length) return false;
         const up = banks.map(({ r, pts }) => ({ r, atStart: pts === r.pts, off: y - roadProfileH(r, pts === r.pts ? 0 : polylineLength(r.pts)) }));
-        if (!up.some((u) => u.off > DECK_LIFT.min)) return false;
+        if (!up.some((u) => u.off > DECK_LIFT.min) || (!twin && up.some((u) => u.off > DECK_LIFT.single))) return false;
         for (const u of up) if (u.off > 0) { rampProfileEnd(u.r, u.atStart, y); RAMPED.set(u.r, [...(RAMPED.get(u.r) ?? []), u.atStart]); }
         return true; }); if (b.lift.some(Boolean)) LIFTED_DECKS.push(b); }
   }
