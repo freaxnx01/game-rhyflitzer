@@ -11,6 +11,13 @@ of the frame (data/meta.json).
 """
 from __future__ import annotations
 
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from stations_osm import to_world
+
 MATERIALS = ("asphalt", "sett", "paving", "gravel", "grass", "soil")
 
 # The spec's table (#2439 A): every OSM `surface` value per material id; values outside it (wood, metal) get no id.
@@ -72,3 +79,81 @@ def surface_records(ways: list[dict]) -> dict:
             if _ring_area(ring) >= MIN_AREA_M2:
                 out["areas"].append({"sf": sf, "ring": [[round(x, 1), round(z, 1)] for x, z in ring]})
     return out
+
+
+def read_ways(pbf: Path, meta: dict) -> list[dict]:
+    """The `surface`-tagged ways of the extract, `{id, pts, closed, tags}` with the points in world metres."""
+    import osmium
+    from pyproj import Transformer
+
+    transformer = Transformer.from_crs("EPSG:4326", "EPSG:2056", always_xy=True)
+    origin = meta["origin"]
+    ways = []
+    processor = osmium.FileProcessor(str(pbf)).with_locations().with_filter(osmium.filter.KeyFilter("surface"))
+    for obj in processor:
+        if not obj.is_way():
+            continue
+        pts = [to_world(n.location.lon, n.location.lat, origin, transformer) if n.location.valid() else None
+               for n in obj.nodes]
+        if None in pts:
+            continue
+        ways.append({"id": obj.id, "pts": pts, "closed": obj.is_closed(), "tags": dict(obj.tags)})
+    return ways
+
+
+def patch_tiles(tiles_dir: Path, ways: dict) -> dict:
+    """`sf` (1-5) onto the tile roads by `origId` (as strings); absent or asphalt removes a stale `sf`.
+
+    A tile whose roads keep their `sf` state is left as it was. Returns {"roads", "tagged", "non_asphalt"}.
+    """
+    counts = {"roads": 0, "tagged": 0, "non_asphalt": 0}
+    for path in sorted(tiles_dir.glob("*.json")):
+        tile = json.loads(path.read_text(encoding="utf-8"))
+        changed = False
+        for road in tile.get("roads") or []:
+            counts["roads"] += 1
+            if "origId" not in road:
+                continue
+            sf = ways.get(str(road["origId"]))
+            if sf is None:                         # the way carries no surface now: a stale sf goes
+                if "sf" in road:
+                    del road["sf"]
+                    changed = True
+                continue
+            counts["tagged"] += 1
+            if not sf:                            # asphalt: absent means asphalt
+                if "sf" in road:
+                    del road["sf"]
+                    changed = True
+                continue
+            counts["non_asphalt"] += 1
+            if road.get("sf") != sf:
+                road["sf"] = sf
+                changed = True
+        if changed:
+            path.write_text(json.dumps(tile, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return counts
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--pbf", required=True, type=Path)
+    parser.add_argument("--meta", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--tiles", type=Path)
+    args = parser.parse_args(argv)
+    records = surface_records(read_ways(args.pbf, json.loads(args.meta.read_text(encoding="utf-8"))))
+    areas = records["areas"]
+    args.out.write_text(json.dumps({"format": "SFC1", "materials": MATERIALS, "areas": areas},
+                                   ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(areas)} surfaced areas -> {args.out}", file=sys.stderr)
+    if args.tiles:
+        counts = patch_tiles(args.tiles, records["ways"])
+        share = counts["tagged"] / counts["roads"] if counts["roads"] else 0
+        print(f"{counts['tagged']} of {counts['roads']} tile roads carry a surface ({share:.0%}), "
+              f"{counts['non_asphalt']} of them non-asphalt -> {args.tiles}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

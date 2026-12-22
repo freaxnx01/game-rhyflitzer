@@ -3,6 +3,8 @@
 Plain dicts, no pbf: `surface_records` itself is the contract (ways with points in world metres); `read_ways` only
 feeds it the extract. The ids land as `sf` on the tile road records (parts 4 and 5 of #2439 draw them).
 """
+import json
+
 import pytest
 
 import surface_osm as S
@@ -40,3 +42,27 @@ def test_surfaceRecords_tinyOrUnmappedArea_dropped():
                              way(2, SQUARE, closed=True, amenity="parking", surface="wood"),
                              way(3, SQUARE, closed=True, building="yes", surface="concrete")])
     assert out["areas"] == []
+
+
+def test_patchTiles_setsSfOnlyWhenNotAsphalt_andRemovesStale(tmp_path):
+    tile = {"id": "0_0", "roads": [{"id": "a", "origId": 7, "cls": "residential"},      # sett
+                                   {"id": "b", "origId": "8", "cls": "tertiary"},       # asphalt
+                                   {"id": "c", "origId": 9, "cls": "footway", "sf": 3}], # untagged now
+            "buildings": [{"id": "x"}]}
+    (tmp_path / "0_0.json").write_text(json.dumps(tile))
+    counts = S.patch_tiles(tmp_path, {"7": 1, "8": 0})
+    tile_after = json.loads((tmp_path / "0_0.json").read_text()); roads = tile_after["roads"]
+    assert roads[0]["sf"] == 1 and "sf" not in roads[1] and "sf" not in roads[2] and tile_after["buildings"] == [{"id": "x"}]
+    assert counts == {"roads": 3, "tagged": 2, "non_asphalt": 1}
+
+
+def test_main_writesSfc1AndPatchesTiles(tmp_path, monkeypatch):
+    monkeypatch.setattr(S, "read_ways", lambda pbf, meta: [
+        {"id": 7, "pts": [(0, 0), (5, 0)], "closed": False, "tags": {"highway": "residential", "surface": "sett"}}])
+    meta = tmp_path / "meta.json"; meta.write_text(json.dumps({"origin": {"E": 0, "N": 0}}))
+    tiles = tmp_path / "tiles"; tiles.mkdir()
+    (tiles / "0_0.json").write_text(json.dumps({"roads": [{"origId": 7}]}))
+    out = tmp_path / "surfaces.json"
+    assert S.main(["--pbf", "x.pbf", "--meta", str(meta), "--out", str(out), "--tiles", str(tiles)]) == 0
+    assert json.loads(out.read_text())["format"] == "SFC1"
+    assert json.loads((tiles / "0_0.json").read_text())["roads"][0]["sf"] == 1
