@@ -19,6 +19,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 11:49` Die **Sprüche** beim Fliegen kommen nur noch **einmal pro Flug**: „Sprich mit mir, Goose!“ meldet sich nicht mehr bei jedem Nachbrenner, und der Startspruch kommt erst nach der nächsten Landung wieder.
+  - en: The **sayings** while flying now come only **once per flight**: "Talk to me, Goose!" no longer pipes up on every afterburner, and the take-off saying waits for the next landing.
 - `2026-12-22 11:11` Im **Intro** kommt eine Szene, deren Modell beim ersten Mal noch geladen hat, gleich als **nächste Szene**, sobald es da ist. Bisher wartete sie eine ganze Runde, so kam das **Coupé** oft erst nach etwa 2 Minuten.
   - en: An **Intro** scene whose model was still loading the first time now comes **next** as soon as it is in, instead of waiting a whole loop, so the **coupé** no longer turns up only after about 2 minutes.
 - `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
