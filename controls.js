@@ -86,7 +86,7 @@ export function actionFor(context, code) {
   return hit ? hit.action : null;
 }
 
-const CONTEXT_LABELS = { enter: 'barEnter', leave: 'barLeave', lift: 'barLift', up: 'barHopUp', down: 'barHopDown', board: 'barBoard', timetable: 'barTimetable', advent: 'barAdvent' };   // #553, #801, #1422
+const CONTEXT_LABELS = { enter: 'barEnter', leave: 'barLeave', lift: 'barLift', up: 'barHopUp', down: 'barHopDown', board: 'barBoard', timetable: 'barTimetable', advent: 'barAdvent', computer: 'barComputer' };   // #553, #801, #1422, #2129
 export const contextLabel = (action) => CONTEXT_LABELS[action] ?? null;
 
 export function barEntries(context, contextAction = null) {
@@ -125,13 +125,14 @@ export function conflicts() {
 
 // E on foot: the lift (inside, at the lift gap) wins over leaving, leaving over a hop (#701: up / down the Plattform) over a glowing door
 // over a parked depot vehicle (#553) over a stop's timetable board (#801)
-export function contextKeyAction({ liftPrompt, indoors, doorPrompt, hop = null, boardPrompt, stopPrompt = false }) {
+export function contextKeyAction({ liftPrompt, indoors, doorPrompt, hop = null, boardPrompt, stopPrompt = false, computerPrompt = false }) {
   if (liftPrompt) return 'lift';
   if (indoors) return 'leave';
   if (hop) return hop;
   if (doorPrompt) return 'enter';
   if (boardPrompt) return 'board';
   if (stopPrompt) return 'timetable';
+  if (computerPrompt) return 'computer';   // #2129: the SisselnOS box at the info boards, after the stop's board
   return null;
 }
 

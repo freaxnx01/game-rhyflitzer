@@ -515,6 +515,7 @@ const en = {
   barBoard: 'get in',   // #553
   barTimetable: 'timetable',   // #801
   barAdvent: 'Advent calendar',   // #1422
+  barComputer: 'Computer',   // #2129
   barLeave: 'go out',
   barLift: 'lift',
   barHopUp: 'up to the deck',   // #701
@@ -1683,6 +1684,7 @@ const de = {
   barBoard: 'einsteigen',   // #553
   barTimetable: 'Fahrplan',   // #801
   barAdvent: 'Adventskalender',   // #1422
+  barComputer: 'Computer',   // #2129
   barLeave: 'hinaus',
   barLift: 'Lift',
   barHopUp: 'hinauf',   // #701
