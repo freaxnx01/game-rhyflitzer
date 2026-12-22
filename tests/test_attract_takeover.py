@@ -251,7 +251,8 @@ def test_dip_takeover_uses_the_placed_scene_and_ignores_the_rest(server):
           state: window.__mm.pause().state })""")
 
         page.evaluate(SHOW_TAB)                          # the scheduler places the scene and holds the dip
-        page.wait_for_function("() => window.__mm.attract().scene === 'sisseln-car'", timeout=30000)
+        page.wait_for_function("() => window.__mm.attract().scene === 'sisseln-car' && window.__mm.attract().vehicles > 0",
+                               timeout=30000)               # placed = the tour car stands: a slow runner sets the scene well before
         double_click(page, band_point(page))
         page.wait_for_function("() => document.getElementById('overlay').hidden", timeout=10000)
         placed = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
