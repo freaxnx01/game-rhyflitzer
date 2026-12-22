@@ -10595,7 +10595,7 @@ const BORDER_SOURCES = [
   ['Blick', 'https://www.blick.ch/politik/das-steckt-hinter-dem-strich-auf-der-bruecke-deutschland-waechst-um-8-2-meter-auf-kosten-der-schweiz-id22143603.html'],
   ['swisstopo', 'https://www.swisstopo.admin.ch/de/einheitlicher-vertrag-soll-verlauf-und-unterhalt-der-staatsgrenze-mit-deutschland-regeln']];
 function borderPick(cx, cy) { BEAM.ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); BEAM.ray.setFromCamera(BEAM.ndc, camera); BEAM.ray.far = 4000; return pickedBorder(BEAM.ray.intersectObjects(BORDER_LINES.map(b => b.pick), false), BORDER_LINES); }
-function borderOrBeam(cx, cy) { if (!beamAllowed()) return; const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
+function borderOrBeam(cx, cy) { if (!beamAllowed() || performance.now() - BEAM.t < 500) return;   /* #2499: the take-over gesture's trailing dblclick lands on #gl once the menu hides -- the window that blocks the beam blocks the border dialog with it */ const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
 function renderBorderInfo() {
   const row = (kind, color, colorKey, detail) => `<div class="bline${kind === BORDERINFO.line ? ' sel' : ''}" data-kind="${kind}"><i style="background:${color}"></i><em>${tr(colorKey)}</em><div>${tr(kind === 'new' ? 'borderNew' : 'borderOld')}${detail.map(k => `<small>${tr(k)}</small>`).join('')}</div></div>`;
   $('borderinfotitle').textContent = tr('borderTitle'); $('borderinfox').setAttribute('aria-label', tr('borderClose')); $('borderinfox').title = tr('borderClose');
