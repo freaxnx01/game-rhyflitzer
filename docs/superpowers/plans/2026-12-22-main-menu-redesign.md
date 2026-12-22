@@ -6,7 +6,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-22-main-menu-redesign-design.md` (approved, do not reopen).
 
 ## Global Constraints
-- Start from `main` (584087f5; line numbers are from it), branch `fix/menu-drop-tags`, one PR.
+- Start from `main` (line numbers are from main on 2026-12-22; re-grep if they drifted), one PR.
 - TDD: node test first for pure logic; browser tests only in affected files, foreground, never SwiftShader.
 - Strings de + en in `strings.js`; delete keys left unused (grep first; `reloadBtn` stays, `#pausereload` uses it).
 - Keep the ids of moved buttons (`startbtn`, `blitzbtn`, `huntbtn`, `viewbtn`, `deliverybtn`, `erabtn`, `futurebtn`, `tutorialbtn`, `cruisebtn`, `mpbtn`): ~150 tests click them.
@@ -71,14 +71,10 @@
 - `#carbtn` clicks: `page.evaluate("() => window.__mm.openCarSel()")`; carselect:86-87, 155, 282-285 follow the new order and focus.
 - `#worldbtn` becomes `#editionbtn` (region:116 drops `#stylebtn2`). `#musicbtn` tests use `#settingsbtn` then `#setmusic` (attract:650 drops music). `#reloadbtn` checks use `#pausereload` (pwa.test.mjs 37-41). keyboard_hint:58 uses `#overlay .tiles button`.
 - Grep `tests/` and `scripts/` once more for `#timegroup`, `.bar .row`, `.secondary`, `#sources`.
-
-### Task 7: Verification
-**Files:** none (verification only)
-
-- `node --test tests/menugroups.test.mjs tests/startscreen.test.mjs tests/newlabel.test.mjs tests/pwa.test.mjs`
+- Verify: `node --test tests/menugroups.test.mjs tests/startscreen.test.mjs tests/newlabel.test.mjs tests/pwa.test.mjs`
 - GPU browser, foreground: `test_start_screen.py`, `test_i18n.py`, `test_new_label.py`, `test_carselect.py`, `test_switches.py`, `test_pwa.py`, `test_region.py`, `test_world.py`, plus `test_blitz.py`, `test_future_mode.py`, `test_era_toggle.py`, `test_delivery.py`. Not the full suite.
 
-### Task 8: CHANGELOG
+### Task 7: CHANGELOG
 **Files:** `CHANGELOG.md`
 
 Under `## [Unreleased]`, newest first, timestamp from `TZ=Europe/Zurich date '+%F %H:%M'`:
