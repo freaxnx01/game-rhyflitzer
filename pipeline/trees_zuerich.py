@@ -220,6 +220,13 @@ def tile_rows(records: list, tile: dict) -> dict:
             for tile_id, bucket in buckets.items()}
 
 
+def with_empty_tiles(rows_by_tile: dict, tile_ids) -> dict:
+    """`rows_by_tile` plus an empty row list for every id in `tile_ids` without trees: every tile gets a
+    sidecar, so the page never asks for a missing file (a 404 is a console error, and the page tests
+    fail on any)."""
+    return {**{tile_id: [] for tile_id in tile_ids}, **rows_by_tile}
+
+
 def _load_features(path: Path) -> list:
     return json.loads(path.read_text(encoding="utf-8")).get("features") or []
 
@@ -329,7 +336,8 @@ def main(argv=None) -> int:
 
     records = join_trees(inventar, kataster, meta["origin"])
     kept = drop_blocked(records, roads, buildings, forests)
-    rows_by_tile = tile_rows(kept, index["tile"])
+    populated = tile_rows(kept, index["tile"])
+    rows_by_tile = with_empty_tiles(populated, [path.stem for path in (args.data / "tiles").glob("*.json")])
 
     out = args.data / "trees"
     out.mkdir(parents=True, exist_ok=True)
@@ -338,11 +346,11 @@ def main(argv=None) -> int:
             json.dumps({"format": "TRE1", "trees": rows}, separators=(",", ":")) + "\n", encoding="utf-8")
     fetched = datetime.fromtimestamp((args.build / INVENTAR_FILE).stat().st_mtime).astimezone().isoformat(timespec="seconds")
     counts = {"inventar": len(inventar), "kataster": len(kataster), "trees": len(kept),
-              "dropped": len(records) - len(kept), "tiles": len(rows_by_tile)}
+              "dropped": len(records) - len(kept), "tiles": len(populated)}
     (out / "meta.json").write_text(
         json.dumps({"format": "TRE1", "sources": list(SOURCES), "fetched": fetched, "counts": counts}, indent=1) + "\n",
         encoding="utf-8")
-    log(f"trees: {len(kept)} of {len(records)} trees -> {len(rows_by_tile)} sidecars in {out}")
+    log(f"trees: {len(kept)} of {len(records)} trees -> {len(rows_by_tile)} sidecars ({len(populated)} with trees) in {out}")
     return 0
 
 

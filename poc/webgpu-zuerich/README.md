@@ -323,7 +323,8 @@ width within 1 m; a kataster point with no inventory tree within 2 m is a newer 
 are told by their genus (7% of them), the rest are broadleaf trees with the game's own crowns (`treegeo.js`: the lumpy deciduous
 ball, the tiered spruce cone) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
 road ribbons, within 1 m of a house and inside OSM forests are dropped at bake time. The rows come as **baked sidecars
-`data/trees/<i>_<j>.json`** (format `TRE1`: `[[x, z, height, crown, kind], ...]`, x/z world metres at 0.1 m), one per tile,
+`data/trees/<i>_<j>.json`** (format `TRE1`: `[[x, z, height, crown, kind], ...]`, x/z world metres at 0.1 m), one per tile (a tile without trees gets an empty one: a missing
+file is a 404 console error, which the page tests fail on),
 ordered surveyed-first in a fixed hash order — so **no re-tile is needed** and a tile draws at most `TILE_STREET_TREE_BUDGET`
 (500) of them as a prefix of that order (`js/zuerich-street-trees.js`, `js/zuerich-trees.js`,
 `pipeline/trees_zuerich.py`, `pipeline/tests/test_trees_zuerich.py`). OSM park trees give way where a drawn register tree

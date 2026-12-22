@@ -332,7 +332,7 @@ def test_main_buildsTheSidecarsAndMeta(tmp_path) -> None:
     assert meta["fetched"]
 
 
-def test_main_withoutATreeForATile_writesNoFile(tmp_path) -> None:
+def test_main_withoutATreeForATile_writesAnEmptySidecar(tmp_path) -> None:
     build = tmp_path / "build"
     build.mkdir()
     (build / "bauminventar.geojson").write_text(json.dumps(_geojson([inv(2683375.0, 1247375.0, 12.0)])), encoding="utf-8")
@@ -341,11 +341,16 @@ def test_main_withoutATreeForATile_writesNoFile(tmp_path) -> None:
     (data / "tiles").mkdir(parents=True)
     (data / "meta.json").write_text(json.dumps({"origin": ORIGIN}), encoding="utf-8")
     (data / "index.json").write_text(json.dumps({"tile": TILE}), encoding="utf-8")
-    # the only tree stands on its tile's road: no sidecar for it (a 404 there means no trees)
+    # the only tree stands on its tile's road: its sidecar is empty (a missing file would be a 404 console error)
     (data / "tiles" / "8_5.json").write_text(json.dumps(
         {"roads": [road([(-3.0, 0.0), (3.0, 0.0)], w=6)], "buildings": [], "forests": []}), encoding="utf-8")
 
     assert T.main(["--build", str(build), "--data", str(data)]) == 0
-    assert not (data / "trees" / "8_5.json").exists()
+    assert json.loads((data / "trees" / "8_5.json").read_text(encoding="utf-8")) == {"format": "TRE1", "trees": []}
     meta = json.loads((data / "trees" / "meta.json").read_text(encoding="utf-8"))
     assert meta["counts"]["tiles"] == 0
+
+
+def test_withEmptyTiles_everyTileGetsASidecar() -> None:
+    rows = {"1_1": [[1.0, 2.0, 12.0, 6.0, 0]]}
+    assert T.with_empty_tiles(rows, ["0_0", "1_1"]) == {"0_0": [], "1_1": [[1.0, 2.0, 12.0, 6.0, 0]]}
