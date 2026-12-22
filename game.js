@@ -10397,6 +10397,7 @@ $('icmenuclose').addEventListener('click', closeInfoComputer);
 $('ic-close').addEventListener('click', closeInfoComputer);
 $('ic-send').addEventListener('click', infoPcSend);
 $('ic-reset').addEventListener('click', infoPcReset);
+$('icpane').addEventListener('submit', (e) => { e.preventDefault(); infoPcSend(); });   // Enter in a line sends, never reloads the page
 $('icstartbtn').addEventListener('click', () => { INFOPC.startMenu = !INFOPC.startMenu; renderInfoPc(); $('icstartbtn').focus(); });
 $('sisselnos').addEventListener('click', (e) => { if (e.target === $('sisselnos')) closeInfoComputer(); });   // the backdrop, not the box
 addEventListener('gg-langchange', () => { if (INFOPC.open) renderInfoPc(); });   // the desktop's texts follow the language
