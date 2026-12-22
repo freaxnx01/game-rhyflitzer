@@ -186,6 +186,10 @@ def render_scene(page, scene: dict, fps: int, warmup: float, out: Path, crf: int
         ffmpeg.stdin.close()
     except BrokenPipeError:
         raise RuntimeError(f"{scene['id']}: ffmpeg closed the pipe early (exit {ffmpeg.wait()}); no clip was written")
+    except Exception as err:
+        ffmpeg.kill()
+        ffmpeg.wait()
+        raise RuntimeError(f"{scene['id']}: capture failed ({err}); ffmpeg was stopped, no clip was written") from err
     if ffmpeg.wait() != 0:
         raise RuntimeError(f"{scene['id']}: ffmpeg failed with exit code {ffmpeg.returncode}; no clip was written")
     print(f"{scene['id']}: {frames} frames -> {out.name}", flush=True)

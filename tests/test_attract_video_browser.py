@@ -70,6 +70,42 @@ def test_attract_capture_null_restores_default_fov_and_the_band(server):
             b.close()
 
 
+def test_attract_capture_shiftx_survives_a_cockpit_cut(server):
+    """#2460: venom-valley hard-cuts to a cockpit shot mid-scene (#2399). stepAttractScene's cockpit branch used to
+    call clearAttractBand() unconditionally, which reset the camera's view offset to centered the moment the cut
+    happened, discarding attractCapture's shiftX for the rest of that shot -- reached only once a capture starts
+    mid-tour, after the normal loop has already set ATTRACT.band at least once."""
+    fps = 60
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, viewport=(640, 360))
+        try:
+            loaded(page)
+            page.wait_for_function("() => window.__mm.attract().on", timeout=120000)
+            page.evaluate("() => window.__mm.stepped(true)")
+            page.evaluate("() => window.__mm.attractGo('venom-valley')")
+            for _ in range(300):   # MAX_PLACE_TICKS, as attract_video.py's goto_scene uses
+                state = page.evaluate("(dt) => { window.__mm.tick(dt); return window.__mm.attract(); }", 1 / fps)
+                if state["scene"] == "venom-valley" and state["phase"] == "play":
+                    break
+            else:
+                pytest.fail("venom-valley never reached play")
+            assert not state["cockpit"], "the scene must start on its fly-by shot, not already in the cockpit"
+            page.evaluate("() => window.__mm.attractCapture({ fov: 80, shiftX: 0.1 })")
+            for _ in range(900):   # the scene is 10 s; three shots, generous budget to reach the cockpit one
+                state = page.evaluate("(dt) => { window.__mm.tick(dt); return window.__mm.attract(); }", 1 / fps)
+                if state["cockpit"]:
+                    break
+            else:
+                pytest.fail("venom-valley never cut to its cockpit shot")
+            cam = page.evaluate("() => window.__mm.cam()")
+            assert cam["fov"] == 80
+            assert cam["viewOffset"] == {"x": 64, "y": 0}, "the capture's shiftX, not the menu band cleared to centered"
+            assert not errors
+        finally:
+            page.evaluate("() => { window.__mm.attractCapture(null); window.__mm.stepped(false); }")
+            b.close()
+
+
 def test_real_time_play_is_untouched_when_capture_is_never_called(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server, viewport=(640, 360))

@@ -11737,7 +11737,7 @@ function applyAttractBand(now) {
 }
 function clearAttractBand() { if (ATTRACT.band) camera.clearViewOffset(); ATTRACT.band = null; }
 function stepAttractScene(dt) {
-  if (ATTRACT.cockpit) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put
+  if (ATTRACT.cockpit && !ATTRACT.capture) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put; #2460: during a capture, route through applyAttractBand so its fov/shiftX still apply to the cockpit shot instead of a stale band getting cleared to centered
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
