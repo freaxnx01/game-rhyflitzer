@@ -31,6 +31,11 @@ export function gapLine(s) {
   return `gap near ${s.near.toFixed(2)} m · mean ${s.mean.toFixed(2)} · max ${s.max.toFixed(2)} · n ${s.n}`;
 }
 
+/** The F3 window's road-edge line, German like its other lines: the gap at the car, mean and max within the radius. */
+export function roadGapLine(stats) {
+  return stats.n ? `Fahrbahnrand ${gapLine(stats)}` : 'Fahrbahnrand: keiner in der Nähe';
+}
+
 // m outside the edge the ground is sampled, along the ribbon's cross direction -- patrol checkRoad's convention: what the page
 // draws beside the road decides whether the edge floats (#1535)
 const EDGE_OUT = 0.5;

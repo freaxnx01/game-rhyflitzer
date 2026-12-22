@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GAP_OK, GAP_WARN, gapColor, gapStats, gapLine, roadEdgeSamples, stiltTransforms,
-  loadGrid, saveGrid, createRoadGapPosts
+  loadGrid, saveGrid, createRoadGapPosts, roadGapLine
 } from '../poc/webgpu-zuerich/js/zuerich-road-gap.js';
 
 test('gapColor_byGap_blueWhenTheGroundStandsOverTheRoad', () => {
@@ -251,4 +251,12 @@ test('roadGapPosts_noRoads_countZeroAndStatsEmpty', () => {
   assert.equal(posts.count, 0);
   assert.deepEqual(posts.stats(), { n: 0, mean: null, max: null, near: null });
   assert.deepEqual(posts.colours(), []);
+});
+
+test('roadGapLine_prefix_withValues', () => {
+  assert.equal(roadGapLine({ n: 84, mean: 0.05, max: 0.31, near: 0.12 }), 'Fahrbahnrand gap near 0.12 m · mean 0.05 · max 0.31 · n 84');
+});
+
+test('roadGapLine_emptyStats_keinerInDerNaehe', () => {
+  assert.equal(roadGapLine({ n: 0, mean: null, max: null, near: null }), 'Fahrbahnrand: keiner in der Nähe');
 });

@@ -522,7 +522,9 @@ async function initApp() {
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
-    onGrid: setMetreGrid
+    onGrid: setMetreGrid,
+    // #2472: the road-edge line's numbers -- null with the grid off, so the window shows no line
+    roadGap: () => (gridOn ? posts.stats() : null)
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
