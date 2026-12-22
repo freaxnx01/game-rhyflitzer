@@ -230,9 +230,9 @@ def log(msg) -> None:
 
 # ---------------------------------------------------------------- the WFS and the bake
 
-WFS = "https://ogd.stadt-zuerich.ch/wfs"
-INVENTAR_TYPENAME = "ms:bauminventar"                   # geo_bauminventar
-KATASTER_TYPENAME = "ms:baumkataster_baumstandorte"     # geo_baumkataster
+WFS = "https://www.ogd.stadt-zuerich.ch/wfs/geoportal/"   # + the service; ogd. without www. does not resolve
+INVENTAR_TYPENAME = "Bauminventar:bauminventar"                   # geo_bauminventar
+KATASTER_TYPENAME = "Baumkataster:baumkataster_baumstandorte"     # geo_baumkataster
 INVENTAR_FILE = "bauminventar.geojson"
 KATASTER_FILE = "baumkataster.geojson"
 SOURCES = (
@@ -246,7 +246,8 @@ PAGE = 10000    # features asked per WFS page
 
 def wfs_url(typename: str, hits: bool = False, start: int = 0, count: int = PAGE) -> str:
     """A GetFeature URL for the frame in EPSG:2056, one page of `count` features (or just the count)."""
-    q = {"SERVICE": "WFS", "VERSION": "1.1.0", "REQUEST": "GetFeature", "TYPENAME": typename,
+    service, layer = typename.split(":")
+    q = {"SERVICE": "WFS", "VERSION": "1.1.0", "REQUEST": "GetFeature", "TYPENAME": layer,
          "outputFormat": "GeoJSON", "srsName": "EPSG:2056",
          "BBOX": "%s,%s,%s,%s,urn:ogc:def:crs:EPSG::2056" % FRAME}
     if hits:
@@ -254,7 +255,7 @@ def wfs_url(typename: str, hits: bool = False, start: int = 0, count: int = PAGE
     else:
         q["MAXFEATURES"] = str(count)
         q["STARTINDEX"] = str(start)
-    return WFS + "?" + urlencode(q, safe=":,")
+    return WFS + service + "?" + urlencode(q, safe=":,")
 
 
 def _hit_count(session, typename: str) -> int | None:
@@ -334,7 +335,7 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     for tile_id, rows in sorted(rows_by_tile.items()):
         (out / f"{tile_id}.json").write_text(
-            json.dumps({"format": "TRE1", "trees": rows}, indent=1) + "\n", encoding="utf-8")
+            json.dumps({"format": "TRE1", "trees": rows}, separators=(",", ":")) + "\n", encoding="utf-8")
     fetched = datetime.fromtimestamp((args.build / INVENTAR_FILE).stat().st_mtime).astimezone().isoformat(timespec="seconds")
     counts = {"inventar": len(inventar), "kataster": len(kataster), "trees": len(kept),
               "dropped": len(records) - len(kept), "tiles": len(rows_by_tile)}
@@ -343,3 +344,7 @@ def main(argv=None) -> int:
         encoding="utf-8")
     log(f"trees: {len(kept)} of {len(records)} trees -> {len(rows_by_tile)} sidecars in {out}")
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
