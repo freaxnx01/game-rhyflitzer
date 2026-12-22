@@ -107,7 +107,7 @@ def test_keyboard_navigation_and_main_menu_asks_first(server):
         page.keyboard.press("Escape")
         page.wait_for_function("() => window.__mm.pause().on", timeout=T)
         seen = [pause(page)["focus"]]
-        for k in ["ArrowDown"] * 6 + ["ArrowUp", "Tab", "Tab", "Shift+Tab"]:   # #509/#535/#773/#842: seven buttons (the key bar switch moved to Settings) — wraps Tab back to Resume, Shift+Tab to Main menu
+        for k in ["ArrowDown"] * 7 + ["ArrowUp", "Tab", "Tab", "Shift+Tab"]:   # #509/#535/#773/#842/#2074: eight buttons (the key bar switch moved to Settings, the video studio joined) — wraps Tab back to Resume, Shift+Tab to Main menu
             page.keyboard.press(k)
             seen.append(pause(page)["focus"])
         before = pause(page)
@@ -134,7 +134,7 @@ def test_keyboard_navigation_and_main_menu_asks_first(server):
         start_text = page.text_content("#startbtn")
         gone = not page.is_visible("#pause") and not page.is_visible("#abandon")
         b.close()
-    assert seen == ["pauseresume", "pausevehicle", "pausestyle", "pauseabout", "pausesettings", "pauserestart", "pausemenu", "pauserestart", "pausemenu", "pauseresume", "pausemenu"]   # #509: About sits after Change vehicle; #842: Settings after About; #773: the style switch after it
+    assert seen == ["pauseresume", "pausevehicle", "pausestyle", "pauseabout", "pausesettings", "pausestudio", "pauserestart", "pausemenu", "pauserestart", "pausemenu", "pauseresume", "pausemenu"]   # #509: About sits after Change vehicle; #842: Settings after About; #773: the style switch after it
     assert q_shown and role == "alertdialog" and q_text == ["Abandon this run?", "Keep driving", "Abandon run"]
     assert (q["on"], q["confirm"], q["focus"], q["t"], q["state"]) == (True, True, "abandoncancel", before["t"], "racing")
     assert (still["on"], still["confirm"]) == (True, True)
@@ -256,6 +256,24 @@ def test_phone_pause_button_and_menu_fit(server):
     assert [x["text"] for x in fit["buttons"]] == ["Weiter", "Fahrzeug wechseln", "Über", "Einstellungen", "Rennen neu starten", "Hauptmenü"]   # #509: About after Change vehicle; #842: Settings after it (textContent is the raw string)
     assert all(x["inside"] and not x["clipped"] for x in fit["buttons"])
     assert fit["pageWidth"] <= 360 and fit["nav"] == "none" and fit["label"] == "Pause"
+    assert errors == []
+
+
+def test_phone_tap_beside_the_menu_resumes_but_a_tap_on_the_panel_does_not(server):
+    """#2428: a tap on the dimmed backdrop around the pause panel closes the menu like Resume; the panel itself keeps it open."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server, phone=True)
+        page.tap("#pausebtn")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        page.tap("#pausetitle")   # on the panel, not on a button
+        page.wait_for_timeout(300)
+        after_panel = pause(page)["on"]
+        page.tap("#pause", position={"x": 8, "y": 8})   # the backdrop's top-left corner, outside the centred panel
+        page.wait_for_function("() => !window.__mm.pause().on", timeout=T)
+        hidden = page.evaluate("() => document.getElementById('pause').hidden")
+        b.close()
+    assert after_panel is True
+    assert hidden is True
     assert errors == []
 
 

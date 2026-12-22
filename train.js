@@ -93,7 +93,8 @@ export function divergingApproaches(g, back, cfg = TRAIN_CFG) {
   return out;
 }
 
-export const trainInput = (keys) => ({ throttle: keys.KeyW || keys.ArrowUp || keys.KeyN ? 1 : 0, brake: keys.KeyS || keys.ArrowDown ? 1 : 0, nitro: keys.KeyN ? 1 : 0 });
+// #1091: ▲ (touch.g) steams, ▼ (touch.b) brakes and, held at rest, reverses -- the same speedStep rules as W / S; missing touch fields count as 0
+export const trainInput = (keys, touch = {}) => ({ throttle: keys.KeyW || keys.ArrowUp || keys.KeyN || touch.g ? 1 : 0, brake: keys.KeyS || keys.ArrowDown || touch.b ? 1 : 0, nitro: keys.KeyN ? 1 : 0 });
 
 // heavy and slow: steam up to top, a long coast, the brake stops and (held at rest) reverses up to reverseMax; throttle while reversing brakes first;
 // N (#499) steams up to topNitro at accelNitro -- and above the top (N let go) the loco coasts back down instead of snapping to it

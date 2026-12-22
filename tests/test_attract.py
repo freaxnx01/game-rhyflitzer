@@ -655,6 +655,23 @@ def test_dip_stays_behind_the_whole_menu(server):
     assert errors == []
 
 
+def test_tour_hides_the_race_markers(server):
+    """The yellow checkpoint pillars and the finish gate are built visible and only a run sets them per mode, so the
+    tour behind the menu used to show them in its shots. The tour hides them; a run that needs them brings them back."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=60000)
+        touring = page.evaluate("() => window.__mm.attract().markers")
+        page.click("#startbtn")
+        page.wait_for_function("() => !window.__mm.attract().on", timeout=60000)
+        racing = page.evaluate("() => window.__mm.attract().markers")
+        b.close()
+    assert touring is False, "no checkpoint pillar or finish gate in the tour"
+    assert racing is True, "the time trial shows its checkpoints again"
+    assert errors == []
+
+
 def test_back_to_menu_restarts_tour(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server)

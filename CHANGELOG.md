@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-22 11:59` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
+  - en: On a phone you can now fly the **helicopter** (stick to fly and turn, ▲ climb, ▼ sink) and drive the **steam loco** (▲ steam, ▼ brake and reverse).
 - `2026-12-21 19:23` Im **Debug-Panel** zeigt der neue Knopf **Bodengitter**, wo der Boden unter den Fahrbahnrändern liegt: ein Drahtgitter auf dem Boden im Umkreis von 40 m und an jedem Fahrbahnrand ein farbiger Pfosten (grün bis 10 cm Abstand, gelb bis 30 cm, rot darüber), dazu die Zeile **Fahrbahnrand** mit dem Abstand beim Auto, im Mittel und am höchsten.
   - en: In the **debug panel** the new **Ground grid** button shows where the ground lies under the road edges: a wire lattice on the ground within 40 m and a coloured post at every road edge (green up to 10 cm gap, yellow up to 30 cm, red beyond), plus a **road edge** line with the gap at the car, the mean and the highest.
 - `2026-12-21 16:43` Im **Venom-Cockpit** zeigt ein grünes **HUD** die Flugwerte: laufende Bänder für Geschwindigkeit, Höhe (m ü. M.) und Kurs, dazu **g-Kraft**, Steigrate und Gas als grüne Zahlen — und kein Wert steht doppelt. Ausserhalb des Cockpits und in der Super Cub verteilen sich die **Flugwerte** in kleinen Zellen am Bildrand: Kurs und Wind oben mittig, Höhe über Grund und Steigrate links, g-Kraft und Gas rechts.
@@ -19,6 +21,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 13:39` Auf dem **Handy** schliesst ein Tipp **neben das Pausenmenü** das Menü und das Spiel läuft weiter, wie mit **Weiter**.
+  - en: On a **phone**, a tap **beside the pause menu** closes it and the game carries on, like **Resume**.
+- `2026-12-22 11:49` Die **Sprüche** beim Fliegen kommen nur noch **einmal pro Flug**: „Sprich mit mir, Goose!“ meldet sich nicht mehr bei jedem Nachbrenner, und der Startspruch kommt erst nach der nächsten Landung wieder.
+  - en: The **sayings** while flying now come only **once per flight**: "Talk to me, Goose!" no longer pipes up on every afterburner, and the take-off saying waits for the next landing.
+- `2026-12-22 11:11` Im **Intro** kommt eine Szene, deren Modell beim ersten Mal noch geladen hat, gleich als **nächste Szene**, sobald es da ist. Bisher wartete sie eine ganze Runde, so kam das **Coupé** oft erst nach etwa 2 Minuten.
+  - en: An **Intro** scene whose model was still loading the first time now comes **next** as soon as it is in, instead of waiting a whole loop, so the **coupé** no longer turns up only after about 2 minutes.
 - `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
   - en: Every entry in the **☰ touch menu** now carries a small **icon** before the label (horn 📯, camera 🎥, land 🛬, reset ↺ …) in a fixed column, and the list looks a little fresher: more space between rows, a subtle row background and a pressed state. It reads at a glance on a tablet.
 - `2026-12-21 19:41` Eine **Rolle** lässt sich jetzt wie der **Looping** abbrechen: Mit <kbd>↑</kbd> oder <kbd>↓</kbd> während der Rolle geht die Nase sofort nach unten oder oben, und die Flügel richten sich auf. Erst nach dem Loslassen der Seitentaste rollt das Flugzeug wieder. Gilt für Super Cub und Venom.
@@ -101,6 +109,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 11:42` Die **Strassen schweben** nicht mehr: Der Boden neben einer Strasse liegt jetzt auf der Höhe der Fahrbahn statt bis zu 1 m darunter, vor allem an Steigungen und in Kurven wie auf der **Hauptstrasse Sisseln** und am **Smiley-Kreisel**. Wer über den Fahrbahnrand fährt, kippt nicht mehr eine Stufe hinunter.
+  - en: **Roads** no longer **float**: the ground beside a road now lies level with the carriageway instead of up to 1 m below it, mostly on grades and in bends such as the **Sisseln Hauptstrasse** and the **Smiley roundabout**. Driving over the road edge no longer tips the car down a step.
+- `2026-12-22 10:45` Im **Intro** stehen keine gelben **Checkpoint-Säulen** und kein Zieltor mehr in den Szenen.
+  - en: The **Intro** scenes no longer show the yellow **checkpoint pillars** or the finish gate.
 - `2026-12-22 10:33` Auf dem **Handy** passt der Knopf **‹ Zurück** in den Einstellungen, bei „Über Rhyflitzer“ und bei den Welten auf den Bildschirm: Er bleibt einzeilig und rutscht unter den Titel, statt umzubrechen und rechts abgeschnitten zu werden.
   - en: On a **phone**, the **‹ Back** button in Settings, About and Worlds fits the screen: it stays on one line and drops below the title instead of wrapping and being cut off at the right edge.
 - `2026-12-22 09:47` Im **Intro** bleibt das Menü bei der **Abblende** zwischen zwei Szenen ganz sichtbar: Nur die Szene dahinter wird schwarz. Bisher verschwanden die Buttons kurz, und nur der **Musik-Schalter** blieb stehen.

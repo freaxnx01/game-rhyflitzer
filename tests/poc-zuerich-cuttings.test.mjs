@@ -44,10 +44,75 @@ test('buildCuttings_roadInSevenMetreTrench_cuttingOnBothSides', () => {
     assert.equal(cutting.hw, HW);
     assert.equal(cutting.id, `1:${cutting.side}:0`);
     assert.deepEqual(spanOf(cutting), [0, 100]);
-    for (const [x, , floor, top] of cutting.pts.slice(1, -1)) {
+    // the road ends are dead ends (nothing runs on past them), so both cuttings keep the plain top: the ground at the
+    // wall on their end samples, full elsewhere
+    for (const [k, [x, , floor, top]] of cutting.pts.entries()) {
       assert.ok(Math.abs(floor - 0) < 0.05, `floor ${floor} at x ${x}`);
-      assert.ok(Math.abs(top - 7) < 0.05, `top ${top} at x ${x}`);
+      const want = k === 0 || k === cutting.pts.length - 1 ? 0 : 7;
+      assert.ok(Math.abs(top - want) < 0.05, `top ${top} at x ${x}, want ${want}`);
     }
+  }
+});
+
+// #2404: the run-in applies to every FREE end (the road runs on past it on the ground); the listed cuttings' dead ends
+// fade as well (PR#2387), a skip-listed id stays plain, and a dead end that stops against something bakes as before.
+// A one-sided 7 m bank between `from` and `to` of a 200 m road: one cutting, on side 1, its ends free unless a tunnel
+// stub drops the samples past `stub`.
+const LONG = [[0, 0], [200, 0]];
+const BANK = (from, to) => (x, z) => (z <= 6 || x < from || x > to ? 0 : 7);
+const STUB = { at: (x) => (x >= 74 ? { floor: 0 } : null), portals: [] };
+const bankOver = (heightAt, lists = {}) => buildCuttings({ roads: [ROAD(1, LONG)], buildings: [], heightAt, ...lists });
+const theCutting = (cuttings) => cuttings.find((c) => c.side === 1);
+
+test('buildCuttings_runIn_freeEndsFadeIn_deadEndsStayPlain', () => {
+  const heightAt = BANK(44, 74);
+  const faded = theCutting(bankOver(heightAt));
+  const plain = theCutting(bankOver(heightAt, { runInSkip: ['1:1:0'] }));
+  assert.deepEqual(faded.free, [true, true], 'the road runs on past both ends');
+  assert.deepEqual([...CUTTING.runInSkip], [], 'nothing is skipped yet');
+  // the fade holds every top between the ground at its wall foot and the plain bake, and reaches full D m in
+  const D = Math.min(CUTTING.runIn, ((faded.pts.length - 1) * CUTTING.sample) / 2);
+  for (let i = 0; i < faded.pts.length; i++) {
+    const [x, , floor, top] = faded.pts[i];
+    const [wx, wz] = wallPoint(faded, i);
+    assert.ok(top <= plain.pts[i][3] + 1e-9 && top >= Math.max(floor, heightAt(wx, wz)) - 1e-9,
+      `x ${x}: faded ${top}, plain ${plain.pts[i][3]}, ground ${heightAt(wx, wz).toFixed(2)}`);
+    if (Math.min(i, faded.pts.length - 1 - i) * CUTTING.sample >= D) {
+      assert.equal(top, plain.pts[i][3], `x ${x}: past the fade the top is the plain bake's`);
+    }
+  }
+  // a tunnel stub past the run's end: that end stops dead against it and bakes plain
+  const stubbed = theCutting(bankOver(heightAt, { tunnels: STUB }));
+  const stubbedPlain = theCutting(bankOver(heightAt, { tunnels: STUB, runInSkip: ['1:1:0'] }));
+  assert.deepEqual(stubbed.free, [true, false]);
+  for (let i = stubbed.pts.length - 4; i < stubbed.pts.length; i++) {
+    assert.equal(stubbed.pts[i][3], stubbedPlain.pts[i][3], `sample ${i} near the dead end bakes plain`);
+  }
+  // a listed id fades its dead ends too (PR#2387's ramps, D = CUTTING.runIn)
+  const listed = theCutting(bankOver(heightAt, { tunnels: STUB, runInCuttings: ['1:1:0'] }));
+  const last = listed.pts.length - 1;
+  assert.equal(listed.pts[last][3], stubbedPlain.pts[last][3], 'the dead end itself stays on the ground');
+  for (let i = last - 2; i < last; i++) {
+    assert.ok(listed.pts[i][3] < stubbedPlain.pts[i][3], `sample ${i} fades in from the dead end`);
+  }
+});
+
+test('buildCuttings_shortTwoFreeEndedCutting_fadesOverHalfItsLength', () => {
+  // a 16 m cutting (a 12 m run plus its two free extensions) fades over half its length: the top reaches full only
+  // at its middle sample and never dips under the floor
+  const heightAt = BANK(44, 60);
+  const cutting = theCutting(bankOver(heightAt));
+  const plain = theCutting(bankOver(heightAt, { runInSkip: ['1:1:0'] }));
+  assert.deepEqual(cutting.free, [true, true]);
+  const n = cutting.pts.length;
+  const length = (n - 1) * CUTTING.sample;
+  assert.ok(length < 24 && length >= CUTTING.minLength, `a short cutting: ${length} m`);
+  assert.equal(cutting.pts[(n - 1) / 2][3], plain.pts[(n - 1) / 2][3], 'the middle reaches full');
+  for (const i of [(n - 1) / 2 - 1, (n - 1) / 2 + 1]) {
+    assert.ok(cutting.pts[i][3] < plain.pts[i][3], `sample ${i} is still on the ramp`);
+  }
+  for (const [x, , floor, top] of cutting.pts) {
+    assert.ok(top >= floor - 1e-9, `top ${top} under the floor ${floor} at x ${x}`);
   }
 });
 
@@ -132,6 +197,17 @@ test('buildCuttings_ends_fallToTheGround', () => {
   }
 });
 
+// #2123: the ground at a run's end can read below the road's floor there (a dip, a culvert), and the run-in fades towards that
+// ground -- the faded top has to hold the floor like every top here does, or the wall renders an inverted quad where it does not.
+test('buildCuttings_groundBelowTheFloorAtARunsEnd_topHoldsTheFloor', () => {
+  const culvert = (x, z) => (Math.abs(z) <= 6 ? (x <= 8 && Math.abs(z) >= 5 ? -2 : 0) : 7);
+  for (const cutting of cuttingsOf({ heightAt: culvert })) {
+    for (const [x, , floor, top] of cutting.pts) {
+      assert.ok(top >= floor, `top ${top} under the floor ${floor} at x ${x}`);
+    }
+  }
+});
+
 test('buildCuttings_tunnelSamples_skipped', () => {
   // #1940 owns the ground in a tube and in a hill portal's cutting
   const tunnels = { at: (x) => (x >= 40 && x <= 60 ? { floor: 0 } : null), portals: [] };
@@ -179,6 +255,19 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
   assert.ok(near(TRENCH_INDEX.liftAt(50, 10, 3), 7), TRENCH_INDEX.liftAt(50, 10, 3));
   assert.equal(TRENCH_INDEX.liftAt(50, 13, 3), 3);                                     // past hw + probe = 12
   assert.equal(TRENCH_INDEX.liftAt(50, 10, 9), 9);                                     // the ground there already stands higher
+});
+
+// #2123: the run-in -- the lift behind a cutting's wall fades in from the ground at a run's first and last sample to full at
+// CUTTING.runIn m, never steeper than 0.7 m per m: at the mouth of a cutting the bench used to jump out of the ground within one
+// sample, and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
+  const index = createCuttingIndex(cuttingsOf({ runInCuttings: ['1:-1:0', '1:1:0'] }));
+  for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {
+    const lift = index.liftAt(x, 2, 0);
+    assert.ok(lift <= bound + 0.01, `the lift ${lift.toFixed(2)} m at ${x} m from the run's end is steeper than 0.7 m per m`);
+  }
+  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 2, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 2, 0)})`);
+  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 2, 0), 7), 'the last sample fades out the same way');
 });
 
 test('createCuttingIndex_groundAt_isTheFloorInTheCorridorAndTheTopOnTheBench', () => {

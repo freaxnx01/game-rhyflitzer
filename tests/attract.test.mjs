@@ -128,6 +128,23 @@ test('attractStep_SkippedScene_TriedAgainInTheNextLoop', () => {
   assert.equal(seen.filter((s) => s === 'skip:planes-rhine').length, 1, seen);
 });
 
+test('attractStep_SkippedSceneTurnsRunnable_PlaysNextThenTheLoopGoesOn', () => {
+  // the coupé opens the tour, but its glTF is often still loading then: skipped, it used to wait a whole loop (~2 min)
+  let loading = true;
+  const ctx = { ready: true, runnable: (scene) => scene.id !== 'coupe-drift' || !loading };
+  let state = attractInit(ATTRACT_SCENES);
+  const plays = [];
+  while (plays.length < 5) {
+    const got = nextAction(state, ctx);
+    state = got.state;
+    if (got.action.type === 'play') plays.push(got.action.scene.id);
+    if (got.action.type === 'play' && got.action.scene.id === 'postauto-thanks') loading = false;   // the model lands during scene 3
+  }
+  const order = state.order.map((s) => s.id);
+  assert.deepEqual(plays, [order[1], order[2], 'coupe-drift', order[3], order[4]]);
+  assert.ok(!state.skipped.has('coupe-drift'), 'played, so no longer owed');
+});
+
 test('attractStep_SceneOver_WrapsToTheFirstSceneOfTheOrder', () => {
   const ctx = ctxOf(true);
   let state = attractInit(ATTRACT_SCENES);

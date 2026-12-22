@@ -82,8 +82,9 @@ export function bakeHeightAt(data = DATA) {
   return gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? []));
 }
 
-/** The cuttings of the committed frame under `data`: what the JSON holds, built from index.json, tiles/* and tunnels.json. */
-export function rebuildCuttings(data = DATA) {
+/** The cuttings of the committed frame under `data`: what the JSON holds, built from index.json, tiles/* and tunnels.json.
+ * `options` reaches buildCuttings (runInCuttings, runInSkip) for tests that bake against other lists. */
+export function rebuildCuttings(data = DATA, options = {}) {
   const index = JSON.parse(readFileSync(join(data, 'index.json'), 'utf8'));
   const tunnels = JSON.parse(readFileSync(join(data, 'tunnels.json'), 'utf8')).tunnels;
   const portals = JSON.parse(readFileSync(join(data, 'portals.json'), 'utf8')).portals;
@@ -100,7 +101,8 @@ export function rebuildCuttings(data = DATA) {
       roads: joinedRoads(tiles),
       buildings: joinedBuildings(tiles),
       heightAt: bakeHeightAt(data),
-      tunnels: createTunnelIndex(tunnels, portals)
+      tunnels: createTunnelIndex(tunnels, portals),
+      ...options
     })
   };
 }

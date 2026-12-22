@@ -1,5 +1,7 @@
 # Zürich roof colours from SWISSIMAGE Implementation Plan
 
+> **Superseded 2026-12-22** for data access, sampling and the plan by `docs/superpowers/specs/2026-12-22-zuerich-aerial-ground-roofs-design.md` and `docs/superpowers/plans/2026-12-22-zuerich-roof-photo-shared-bake.md` (shared bake with #2439). The page rules of the spec still hold.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every Zürich PoC building gets its real roof colour (and, for flat roofs, a material class) sampled from the SWISSIMAGE 10 cm orthophoto, and the page uses it instead of the palette.

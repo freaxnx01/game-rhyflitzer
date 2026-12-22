@@ -1,9 +1,11 @@
 // PoC Zürich (#1902): the colours of the road markings, as sRGB hex. White for lane lines and bike lanes (#2378); the
-// Swiss Fussgängerstreifen are yellow (SSV Art. 77, VSS norm), not white as in most of Europe. Pure: no three.js, so
-// node --test can check the colours; zuerich-materials.js makes the materials from them.
+// Swiss Fussgängerstreifen are yellow (SSV Art. 77, VSS norm), not white as in most of Europe; the tram rails are dark
+// steel (#2412). Pure: no three.js, so node --test can check the colours; zuerich-materials.js makes the materials
+// from them.
 export const MARKING_COLOURS = Object.freeze({
   line: 0xe9e7e0,     // worn off-white
-  crossing: 0xf2b600  // traffic yellow
+  crossing: 0xf2b600,  // traffic yellow
+  tramRail: 0x25272b  // dark steel
 });
 
 // #1902: how the yellow paint answers the light, measured on the page. The colour above is right, the image was not:

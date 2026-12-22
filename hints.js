@@ -9,7 +9,7 @@ export const HINTS_KEY = 'mm.hints', HINTS_ON_KEY = 'mm.hintsOn', PLAY_TIME_KEY 
 //       'place' (the player is at the spot: ctx.near holds the id) | 'wink' (the one hideout nudge) |
 //       'mp' (#1280: only in a shared drive, where no other kind shows)
 // keys: what the card shows as a cap; empty = a statement, nothing to press. tap: false for a key that must be held.
-// touch: false while the action has no touch route at all (heli flight, loco, nitro, full map -- #1091).
+// touch: false while the action has no touch route at all (nitro, full map -- #1091).
 // touchSel: the on-screen button a tap clicks instead of pressing the key. region / hideout: where the spot is.
 // text / touchText: strings.js keys; the touch text names the buttons instead of the keys.
 const entry = (kind, id, keys, o) => ({
@@ -27,7 +27,7 @@ const entry = (kind, id, keys, o) => ({
 const place = (id, keys, o) => entry('place', id, keys, { region: 'hochrhein', ...o });
 
 export const HINTS = [
-  entry('time', 'heli', ['KeyF'], { touch: false, icon: '🚁' }),
+  entry('time', 'heli', ['KeyF'], { icon: '🚁' }),   // #1091: the heli flies on touch again -- a tap on the card presses F
   entry('time', 'jumpTo', ['KeyJ'], { icon: '📍' }),
   entry('time', 'autopilot', ['KeyO'], { icon: '🧭' }),
   entry('time', 'radio', ['Digit5', 'Digit0'], { touchSel: '#radiobtn', icon: '📻' }),
@@ -37,7 +37,7 @@ export const HINTS = [
   entry('time', 'photo', ['KeyX'], { icon: '📷' }),
   entry('mode', 'modes', ['Escape'], { icon: '🏁' }),
   entry('event', 'foot', ['Space'], { tap: false, event: 'footOut', touchText: 'hintFootTouch', icon: '🚶' }),
-  place('loco', ['KeyZ'], { touch: false, icon: '🚂' }),
+  place('loco', ['KeyZ'], { icon: '🚂' }),   // #1091: the loco drives on touch again -- a tap on the card presses Z
   place('postauto', ['KeyE'], { touchSel: '#tE', icon: '🚌' }),
   place('depot', ['KeyE'], { touchSel: '#tE', icon: '🅿️' }),
   place('advent', ['KeyE'], { touchSel: '#tE', icon: '🎄' }),   // #1422: only while the Advent tree stands
