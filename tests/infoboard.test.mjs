@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, LED_COLORS, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
 
 const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
 const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
@@ -109,6 +109,51 @@ test('STELE_AND_SCREEN_MatchTheRealBoard', () => {
 
 // #2126: the maintainer measured both boards on 2026-12-18 (WGS84 -> LV95 -> game frame); the measured spot wins
 const MEASURED = { west: { x: 1343.0, z: -146.6 }, east: { x: 2058.1, z: -310.6 } };
+// #2129: the custom page from the SisselnOS "Infotafel" app -- a child's text rides first in the rotation until
+// it is reset, on both boards at once, in one of the four LED colours
+const CUSTOM = { lines: ['Klasse 4', 'war hier!'], color: '#39ff6a' };
+
+test('pagesFor_CustomPage_FirstInTheRotation', () => {
+  const pages = pagesFor(SUMMER, CUSTOM);
+  assert.equal(pages.length, PAGES.length + 1);
+  assert.equal(pages[0].kind, 'custom');
+  assert.deepEqual(pages.slice(1), PAGES);
+  assert.equal(pagesFor(SUMMER).length, PAGES.length);   // no custom: exactly as before
+});
+
+test('pageLines_CustomPage_ExactCopy', () => {
+  assert.deepEqual(pageLines(0, SUMMER, CUSTOM), CUSTOM.lines);
+  assert.deepEqual(pageLines(1, SUMMER, CUSTOM), pageLines(0, SUMMER));   // the base pages shift by one
+});
+
+test('pageIndex_CustomPage_StartsAtZeroAndWraps', () => {
+  assert.equal(pageIndex(0, SUMMER, CUSTOM), 0);
+  assert.equal(pageIndex(BOARD.page - 0.01, SUMMER, CUSTOM), 0);
+  assert.equal(pageIndex(BOARD.page * (PAGES.length + 1), SUMMER, CUSTOM), 0);   // wraps after every page
+  assert.equal(pageIndex(0, SUMMER), 0);   // no custom: unchanged
+});
+
+test('boardKey_CustomPage_DiffersForTextAndColour_EqualForEqualInput', () => {
+  assert.equal(boardKey(0, SUMMER, CUSTOM), boardKey(0, SUMMER, { ...CUSTOM }));
+  assert.notEqual(boardKey(0, SUMMER, CUSTOM), boardKey(0, SUMMER, { ...CUSTOM, lines: ['Klasse 5', 'war hier!'] }));
+  assert.notEqual(boardKey(0, SUMMER, CUSTOM), boardKey(0, SUMMER, { ...CUSTOM, color: '#ffb000' }));
+  assert.notEqual(boardKey(0, SUMMER, CUSTOM), boardKey(1, SUMMER, CUSTOM));
+  assert.notEqual(boardKey(0, SUMMER, CUSTOM), boardKey(0, SUMMER));   // with and without a custom page differ
+  assert.equal(boardKey(0, D), '5:0');   // no custom: the existing keys are unchanged
+});
+
+test('pageColors_CustomPage_OwnColour', () => {
+  assert.deepEqual(pageColors('custom', CUSTOM), { bg: '#050607', fg: '#39ff6a' });
+  assert.deepEqual(pageColors('welcome', CUSTOM), { bg: '#050607', fg: '#ffb000' });   // other kinds ignore it
+  assert.deepEqual(pageColors('clock'), { bg: '#050607', fg: '#f2f2f2' });   // no custom: unchanged
+});
+
+// #2129: the four LED colours the app offers, with the amber the municipal pages use first
+test('LED_COLORS_FourColours_AmberFirst', () => {
+  assert.deepEqual(LED_COLORS.map((c) => c.id), ['amber', 'green', 'red', 'cyan']);
+  assert.equal(LED_COLORS[0].hex, '#ffb000');
+});
+
 test('INFO_BOARDS_StandAtTheMaintainerMeasurements_2026_12_18', () => {
   for (const b of INFO_BOARDS) {
     const m = MEASURED[b.id];
