@@ -12,6 +12,9 @@ from test_attract import PLATTFORM_TOWER, TOURING, boot, go, loaded
 SEED_OWN_CAR = "(() => { try { localStorage.setItem('mm.car', JSON.stringify({ id: 'mclaren' })); } catch (e) {} })()"
 ENABLED = "() => !document.getElementById('cruisebtn').disabled"
 HIDE_TAB = "() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); }"
+# the loading still covers the tour until it has faded (spec: the gesture is ignored while stillsCover()): a test
+# that double-clicks right after go() on the full world would hit the still, not the band
+STILLS_GONE = "() => !['holding', 'fading'].includes(window.__mm.stills().state)"
 SHOW_TAB = "() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); }"
 
 
@@ -38,23 +41,31 @@ def band_point(page):
 
 def double_click(page, pt):
     """The gesture itself: two real clicks within the 350 ms / 40 px window of TAKEOVER_TAP."""
-    page.mouse.click(pt["x"], pt["y"])
-    page.wait_for_timeout(60)
-    page.mouse.click(pt["x"], pt["y"])
+    for _ in range(3):                                  # the remote browser's round trip can stretch one pair past the window
+        page.mouse.click(pt["x"], pt["y"])
+        page.mouse.click(pt["x"], pt["y"])
+        if page.evaluate("() => document.getElementById('overlay').hidden"):
+            return
+        page.wait_for_timeout(600)                      # let the half-open gesture lapse, then a clean pair
 
 
 def take_over(page, scene, full_world=False, seed=None, timeout=10000):
     """Forces one tour scene, waits until the menu could start a run, double-clicks the band and waits for the run."""
     go(page, scene)
     page.wait_for_function(ENABLED, timeout=60000)
-    double_click(page, band_point(page))
+    page.wait_for_function(STILLS_GONE, timeout=60000)
+    pt = band_point(page)
+    pose = page.evaluate("() => window.__mm.attract().poses[0] ?? null")   # the tour vehicle, read right before the gesture
+    double_click(page, pt)
     page.wait_for_function("() => document.getElementById('overlay').hidden", timeout=timeout)
-    return page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
+    taken = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
       state: window.__mm.pause().state, speed: window.__mm.pause().speed,
       attract: window.__mm.attract().on, scene: window.__mm.attract().scene,
       car: window.__mm.car(), vehicle: (window.__mm.vehicle().gltf || {}).id ?? null, pick: window.__mm.carsel().id,
       stored: localStorage.getItem('mm.car'), takeover: window.__mm.takeover(),
       border: document.getElementById('borderinfo').hidden })""")
+    taken["pose"] = pose
+    return taken
 
 
 def test_car_scene_takeover_starts_cruise_with_the_tour_car(server):
@@ -65,7 +76,6 @@ def test_car_scene_takeover_starts_cruise_with_the_tour_car(server):
         b, page, errors, _ = boot(p, server, init_script=SEED_OWN_CAR)
         loaded(page)
         before = page.evaluate("() => ({ pick: window.__mm.carsel().id, stored: localStorage.getItem('mm.car') })")
-        pose = page.evaluate("() => window.__mm.attract().poses[0]")
         taken = take_over(page, "sisseln-car")
         page.wait_for_timeout(700)                       # past the gesture's 500 ms beam window
         moved = page.evaluate("""() => ({ x: window.__mm.car().x, z: window.__mm.car().z,
@@ -79,6 +89,8 @@ def test_car_scene_takeover_starts_cruise_with_the_tour_car(server):
     assert taken["overlay"] and taken["state"] == "armed", taken
     assert taken["attract"] is False, "the tour is gone, the run owns the world"
     assert taken["vehicle"] == "hatchback" and taken["pick"] == "hatchback", taken
+    pose = taken["pose"]
+    assert pose, "the tour's vehicle was read before the gesture"
     d = math.hypot(taken["car"]["x"] - pose["x"], taken["car"]["z"] - pose["z"])
     assert d < 15, f"the car starts at the tour vehicle's pose: {d:.1f} m off {pose}"
     assert taken["speed"] > 3, f"the tour's own speed carries over: {taken['speed']}"
@@ -259,10 +271,14 @@ def test_touch_double_tap_starts_the_run_without_zooming(server):
         loaded(page)
         go(page, "sisseln-car")
         page.wait_for_function(ENABLED, timeout=60000)
+        page.wait_for_function(STILLS_GONE, timeout=60000)
         pt = band_point(page)
-        page.touchscreen.tap(pt["x"], pt["y"])
-        page.wait_for_timeout(120)
-        page.touchscreen.tap(pt["x"], pt["y"])
+        for _ in range(3):                              # the remote browser's round trip can stretch one pair past the window
+            page.touchscreen.tap(pt["x"], pt["y"])
+            page.touchscreen.tap(pt["x"], pt["y"])
+            if page.evaluate("() => document.getElementById('overlay').hidden"):
+                break
+            page.wait_for_timeout(600)                  # let the half-open gesture lapse, then a clean pair
         page.wait_for_function("() => document.getElementById('overlay').hidden", timeout=10000)
         page.wait_for_timeout(600)                      # past the gesture's 500 ms beam window
         state = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
