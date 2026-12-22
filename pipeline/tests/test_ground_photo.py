@@ -62,3 +62,71 @@ def test_ColourMap_NeighbourTiles_ShareEdgeTexels():
     left = G.colour_map(field[:, :, :W], _all(), _all(), MARGIN_PX)
     right = G.colour_map(field[:, :, span - W:], _all(), _all(), MARGIN_PX)
     assert np.array_equal(left[:, :, G.MAP_PX - 1], right[:, :, 0])
+
+
+# ---------- material map (#2444 task 2) ----------
+
+BOX = {"x0": 0.0, "x1": 500.0, "z0": 0.0, "z1": 500.0}
+
+
+def _texel(x, z, box=BOX):
+    """The (row, col) of the texel whose centre sits on the world point (x, z)."""
+    pitch = (box["x1"] - box["x0"]) / (G.MAP_PX - 1)
+    return round((z - box["z0"]) / pitch), round((x - box["x0"]) / pitch)
+
+
+def _square(x0, z0, x1, z1):
+    return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]
+
+
+def test_PriorMap_SettRoadOverPark_RoadWins_BuildingIsNone():
+    tile = {
+        "forests": [{"ring": _square(0, 0, 500, 500)}],                       # the whole box is forest
+        "parks": [{"ground": "grass", "ring": _square(100, 100, 400, 400)}],  # a grass park inside it
+        "roads": [{"pts": [[100, 250], [400, 250]], "w": 10, "sf": 1}],       # a sett road across the park
+        "buildings": [{"ring": _square(120, 120, 160, 160)}],
+    }
+    areas = [{"sf": 3, "ring": _square(200, 200, 300, 300)}]                   # a gravel area under the road
+    prior = G.prior_map(tile, areas, BOX)
+    assert prior.shape == (G.MAP_PX, G.MAP_PX)
+    assert prior[_texel(50, 50)] == 5                                          # forest only: soil
+    assert prior[_texel(350, 350)] == 4                                        # park over the forest: grass
+    assert prior[_texel(250, 290)] == 3                                        # area over the park: gravel
+    assert prior[_texel(250, 250)] == 1                                        # road over the area: sett
+    assert prior[_texel(140, 140)] == G.NONE                                   # the building, painted last
+
+
+def test_PhotoRule_GreenInTwoYears_Grass_GreenInOne_NotGrass():
+    rgb = np.full((3, 1, 2), 90, np.float32)
+    assert G.photo_rule(rgb, np.array([[2, 1]])).tolist() == [[4, 0]]
+
+
+def test_PhotoRule_WarmLight_Gravel_BrightGrey_Paving_DarkGrey_Asphalt():
+    rgb = np.zeros((3, 1, 3), np.float32)
+    rgb[:, 0, 0] = (170, 150, 120)
+    rgb[:, 0, 1] = (170, 170, 168)
+    rgb[:, 0, 2] = (90, 90, 92)
+    assert G.photo_rule(rgb, np.zeros((1, 3), int)).tolist() == [[3, 2, 0]]
+
+
+def test_MaterialMap_SpeckleRemoved_PriorKept():
+    prior = np.full((G.MAP_PX, G.MAP_PX), G.NONE, np.uint8)
+    prior[:, :256] = 4                                                         # OSM says grass on the west half
+    photo = np.zeros((G.MAP_PX, G.MAP_PX), np.uint8)                           # the photo says asphalt everywhere
+    photo[300, 300] = 3                                                        # one gravel texel in the east half
+    buildings = np.zeros((G.MAP_PX, G.MAP_PX), bool)
+    buildings[10:20, 10:20] = True
+    out = G.material_map(prior, photo, buildings)
+    assert out[300, 300] == 0                                                  # the speckle is filtered away
+    assert out[300, 100] == 4 and out[300, 400] == 0                           # prior west, photo east
+    assert out[15, 15] == G.NONE                                               # buildings stay NONE
+
+
+def test_Agreement_CountsOnlyPriorPixels():
+    prior = np.full((4, 4), G.NONE, np.uint8)
+    prior[0, :], prior[1, :] = 0, 4
+    photo = np.zeros((4, 4), np.uint8)
+    photo[1, :2] = 4
+    got = G.agreement(prior, photo)
+    assert got["pixels"] == 8 and got["agree"] == 6
+    assert got["matrix"][0][0] == 4 and got["matrix"][4][4] == 2 and got["matrix"][4][0] == 2

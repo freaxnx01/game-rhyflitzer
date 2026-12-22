@@ -4,7 +4,10 @@
 The window is the tile's 500 m box grown by 8 m, at 0.4 m (`aerial.read_years` at 0.2 m, reduced 2x by the driver).
 `composite` folds every survey year into one ground colour with shadow and vegetation masked out, `drop_outliers`
 takes the cars and the paint off it, and `colour_map` resamples what is left to the 512 x 512 texels the page will
-read. No HTTP, no files, no CLI: `pipeline/aerial.py` reads the photo, `pipeline/aerial_bake.py` drives the run.
+read. `prior_map` says what OSM knows about the same texels, `photo_rule` what the photo alone makes of them, and
+`material_map` puts the two together; `agreement` is the quality number of a bake.
+
+No HTTP, no files, no CLI: `pipeline/aerial.py` reads the photo, `pipeline/aerial_bake.py` drives the run.
 
 Licences (attribution required in the game credits):
     SWISSIMAGE: (c) swisstopo
@@ -12,9 +15,13 @@ Licences (attribution required in the game credits):
 from __future__ import annotations
 
 import numpy as np
+import rasterio.features as features
+from affine import Affine
 from scipy import ndimage
+from shapely.geometry import LineString, Polygon
 
 import aerial
+from surface_osm import MATERIALS
 
 OUTLIER_LUMA = 22                                # luma off the local median that makes a pixel an outlier
 OUTLIER_WINDOW = 9                               # px = 3.6 m: the window that local median is taken over
@@ -22,7 +29,21 @@ YELLOW_HUE = (40, 65)                            # degrees: road paint
 YELLOW_SAT = 0.35
 WEAK_WEIGHT = 0.25                               # the weight of a pixel no year shows in the light
 BOX = 5                                          # px = 2 m: the colour map's box filter
+BUILDING_GROW = 1.0                              # m a footprint is grown by before it counts as a building
 MAP_PX = 512                                     # texels per tile edge
+MAJORITY = 3                                     # px on the 512 map: the material map's majority filter
+NONE = 255                                       # material id of a texel the maps say nothing about (a building)
+
+ASPHALT = MATERIALS.index("asphalt")             # the ids the page and the pipeline share (surface_osm.MATERIALS)
+PAVING = MATERIALS.index("paving")
+GRAVEL = MATERIALS.index("gravel")
+GRASS = MATERIALS.index("grass")
+SOIL = MATERIALS.index("soil")
+
+PARK_GROUND = {"grass": GRASS, "gravel": GRAVEL, "paved": PAVING}    # the tile parks' `ground` as a material id
+GREEN_YEARS = 2                                  # years a texel has to come up green in before it counts as grass
+GRAVEL_SAT, GRAVEL_LUMA, GRAVEL_WARM = 0.12, 110, 12                 # warm and light: gravel
+PAVING_LUMA, PAVING_SAT = 150, 0.10                                  # bright grey: paving
 
 
 def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
@@ -93,6 +114,104 @@ def sample_texels(field: np.ndarray, margin_px: int) -> np.ndarray:
     rows, cols = np.meshgrid(_centres(plane.shape[1], margin_px), _centres(plane.shape[2], margin_px), indexing="ij")
     out = np.stack([ndimage.map_coordinates(band, (rows, cols), order=1, mode="nearest") for band in plane])
     return out if field.ndim == 3 else out[0]
+
+
+def texel_transform(box: dict) -> Affine:
+    """The affine of the MAP_PX grid in world metres: the (0, 0) texel centre sits on the box corner (x0, z0).
+
+    World z runs south, as the raster's rows do, so the y part of the affine is positive.
+    """
+    pitch = (box["x1"] - box["x0"]) / (MAP_PX - 1)
+    return Affine(pitch, 0.0, box["x0"] - pitch / 2, 0.0, pitch, box["z0"] - pitch / 2)
+
+
+def ground_mask(tile: dict, shape: tuple[int, int], transform: Affine) -> np.ndarray:
+    """True where no building footprint of the tile, grown by BUILDING_GROW, covers the pixel."""
+    rings = [b["ring"] for b in tile.get("buildings", []) if len(b.get("ring", [])) >= 3]
+    if not rings:
+        return np.ones(shape, bool)
+    grown = [(Polygon(ring).buffer(BUILDING_GROW), 1) for ring in rings]
+    return features.rasterize(grown, out_shape=shape, transform=transform, fill=0, dtype="uint8") == 0
+
+
+def prior_map(tile: dict, areas: list, box: dict) -> np.ndarray:
+    """What OSM knows about the tile's ground as material ids on the MAP_PX grid, NONE where it is silent.
+
+    Painted in this order, so the later layer wins: forests (soil), parks by their `ground`, the `surfaces.json`
+    areas, the road ribbons (`pts` buffered by half their width, `sf` or asphalt) and the buildings last.
+    """
+    shape, transform = (MAP_PX, MAP_PX), texel_transform(box)
+    layers = [(Polygon(f["ring"]), SOIL) for f in tile.get("forests", []) if len(f.get("ring", [])) >= 3]
+    for park in tile.get("parks", []):
+        material = PARK_GROUND.get(park.get("ground"))
+        if material is not None and len(park.get("ring", [])) >= 3:
+            layers.append((Polygon(park["ring"]), material))
+    for area in areas:
+        if len(area.get("ring", [])) >= 3 and _touches_box(area["ring"], box):
+            layers.append((Polygon(area["ring"]), area["sf"]))
+    for road in tile.get("roads", []):
+        if len(road.get("pts", [])) >= 2 and road.get("w", 0) > 0:
+            layers.append((LineString(road["pts"]).buffer(road["w"] / 2), road.get("sf", ASPHALT)))
+    prior = np.full(shape, NONE, np.uint8)
+    if layers:
+        prior = features.rasterize(layers, out_shape=shape, transform=transform, fill=NONE, dtype="uint8")
+    prior[~ground_mask(tile, shape, transform)] = NONE
+    return prior
+
+
+def photo_rule(rgb: np.ndarray, green_years) -> np.ndarray:
+    """What the photo alone makes of every texel: a material id, asphalt where no rule catches.
+
+    Green in at least GREEN_YEARS surveys is grass (a crown and a lawn both are, and both are soft ground);
+    warm and light is gravel; bright and grey is paving. Sett cannot be told from asphalt at this resolution,
+    so it only ever comes out of the OSM prior.
+    """
+    light = aerial.luma(rgb)
+    high, low = rgb.max(axis=0), rgb.min(axis=0)
+    saturation = np.divide(high - low, high, out=np.zeros_like(high), where=high > 0)
+    out = np.full(light.shape, ASPHALT, np.uint8)
+    out[(light > PAVING_LUMA) & (saturation < PAVING_SAT)] = PAVING
+    out[(saturation > GRAVEL_SAT) & (light > GRAVEL_LUMA) & (rgb[0] > rgb[2] + GRAVEL_WARM)] = GRAVEL
+    out[np.asarray(green_years) >= GREEN_YEARS] = GRASS
+    return out
+
+
+def material_map(prior: np.ndarray, photo: np.ndarray, buildings) -> np.ndarray:
+    """The shipped material map: the OSM prior where it has one, the photo rule elsewhere, speckles filtered away.
+
+    Buildings stay NONE -- nothing of the ground is visible under a roof, and the page has its own facades there.
+    """
+    out = np.where(prior == NONE, photo, prior).astype(np.uint8)
+    out = _majority(out)
+    out[np.asarray(buildings, bool)] = NONE
+    return out
+
+
+def agreement(prior: np.ndarray, photo: np.ndarray) -> dict:
+    """How often the photo rule and the OSM prior say the same thing, over the texels the prior is set on.
+
+    `{"pixels", "agree", "matrix"}`: the matrix counts prior id (row) against photo id (column), so a bake can be
+    read as "the photo calls the OSM gravel paths grass" and the thresholds tuned from it.
+    """
+    known = np.asarray(prior) != NONE
+    said, saw = np.asarray(prior)[known].astype(np.intp), np.asarray(photo)[known].astype(np.intp)
+    count = len(MATERIALS)
+    matrix = np.bincount(said * count + saw, minlength=count * count).reshape(count, count)
+    return {"pixels": int(known.sum()), "agree": int((said == saw).sum()), "matrix": matrix.tolist()}
+
+
+def _majority(ids: np.ndarray) -> np.ndarray:
+    """The material ids again, every texel set to the id most of its MAJORITY px window carries."""
+    shares = np.stack([ndimage.uniform_filter((ids == sf).astype(np.float32), MAJORITY, mode="nearest")
+                       for sf in range(len(MATERIALS))])
+    return np.argmax(shares, axis=0).astype(np.uint8)
+
+
+def _touches_box(ring: list, box: dict) -> bool:
+    """Whether the ring's bounding box reaches into the tile box at all."""
+    xs = [x for x, _ in ring]
+    zs = [z for _, z in ring]
+    return min(xs) <= box["x1"] and max(xs) >= box["x0"] and min(zs) <= box["z1"] and max(zs) >= box["z0"]
 
 
 def _centres(size: int, margin_px: int) -> np.ndarray:
