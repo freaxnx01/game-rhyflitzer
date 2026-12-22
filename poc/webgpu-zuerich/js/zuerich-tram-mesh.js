@@ -1,7 +1,7 @@
 // PoC Zürich (#2412): the tram rails of one tile -- laid onto the road surface as the roads stage drew it (#1902's
 // ribbon laying, shared), flush with the asphalt: 0.06 m over the ribbon's plane, 2 cm over the paint, so a rail
 // crossing a zebra never z-fights with it; cut at the road's edge, never on an overhead deck. A quad whose centre no
-// drawn road holds (the track's own right of way, off the street) lies on the ground instead, the same rails. One
+// drawn road holds (the track's own right of way, off the street) lies on the ground instead, the same rails. Each rail quad is cut into pieces of at most 4 m first, so every piece is judged on its own and follows the ground. One
 // `tram` group per tile with one `tram-rails` mesh on the dark steel tram material. three.js is not installed in node:
 // the node tests inject fakes through `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
@@ -11,8 +11,6 @@ import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
-
-const RAIL_VERTICES = 4;
 
 // A quad's centre on the road: the midpoint of its diagonal.
 const centreOf = (quad) => [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
@@ -30,9 +28,26 @@ function railCells(quads) {
   return cells;
 }
 
-// Without a ribbon to lie on (a tile built without its roads stage): one rail as one quad (two triangles), its four
-// corners on the ground plus the ribbon's lift and the tram's, wound as tramRailStrips winds them: facing up. Returns
-// the vertices added.
+// A rail quad is cut along its length into pieces of at most this: the terrain is a 4 m grid, so a long quad over open
+// ground would bury itself in a bump or float over a dip, and a piece is either over the drawn road or it is not --
+// not a long quad that grazes a road with one corner and is dropped or laid whole on that account.
+const PIECE_LENGTH = 4;
+const RAIL_VERTICES = 4;
+
+const lerpPoint = ([ax, az], [bx, bz], t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+
+// The quad (corners c0 c1 c2 c3: c0 -> c3 and c1 -> c2 are its two edges along the way) as consecutive pieces of at
+// most PIECE_LENGTH, wound the same way.
+function cutQuad([c0, c1, c2, c3]) {
+  const count = Math.max(1, Math.ceil(Math.hypot(c3[0] - c0[0], c3[1] - c0[1]) / PIECE_LENGTH));
+  return Array.from({ length: count }, (_, k) => [
+    lerpPoint(c0, c3, k / count), lerpPoint(c1, c2, k / count), lerpPoint(c1, c2, (k + 1) / count), lerpPoint(c0, c3, (k + 1) / count)
+  ]);
+}
+
+// Without a ribbon to lie on (open ground beside the drawn road, or a tile built without its roads stage): one rail
+// piece as one quad (two triangles), its four corners on the ground plus the ribbon's lift and the tram's, wound as
+// tramRailStrips winds them: facing up. Returns the vertices added.
 function addRail(out, corners, groundAt) {
   const base = out.positions.length / 3;
   for (const [x, z] of corners) out.positions.push(x, groundAt(x, z) + ROAD_LIFT + TRAM.lift, z);
@@ -43,7 +58,7 @@ function addRail(out, corners, groundAt) {
 /**
  * The tram rails of one tile as a Group named `tram`: one `tram-rails` mesh on the dark steel tram material, set into
  * the road surface as drawn (#1902's laying, shared). `pieces` the tile's part of each tram way (view.tram.inBox,
- * data/tram.json TRM1): tramRailStrips turns each into two rails per segment, a quad of four corners. A quad over
+ * data/tram.json TRM1): tramRailStrips turns each into two rails per segment, a quad of four corners, cut into pieces of at most PIECE_LENGTH. A quad over
  * drawn road lies TRAM.lift over the ribbon's plane, cut at the road's edge, never on an overhead deck -- where the
  * ribbon hides it (the street under a deck) the quad is left out, and only a quad whose centre no ribbon triangle
  * holds lies on `groundAt` (the ground the roads stage hands its ribbon) plus the ribbon's lift and the tram's --
@@ -54,7 +69,7 @@ export function* tramTileSteps(pieces, groundAt, materials, cell, lib = threeLib
   startStep();
   const perPiece = [];
   for (const pts of pieces || []) {
-    const rails = tramRailStrips(pts);
+    const rails = tramRailStrips(pts).flatMap(cutQuad);
     if (spend('point', (pts ?? []).length)) yield;   // the rails: the way's points offset along their normals, twice
     if (rails.length > 0) perPiece.push(rails);
   }

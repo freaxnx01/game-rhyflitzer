@@ -72,7 +72,7 @@ test('tramTileSteps_railsOverARibbon_lieTramLiftOverItsPlane', () => {
   assert.equal(cell.count, mesh.geometry.getAttribute('position').count);
   assert.ok(cell.array.every((value) => value === 7));
   const verts = vertices(mesh);
-  assert.equal(verts.length, 2 * 4, 'two rails, one quad each');
+  assert.equal(verts.length, 2 * 3 * 4, 'two rails, a 10 m way cut into three pieces of at most 4 m each');
   for (const [x, y, z] of verts) {
     assert.ok(Math.abs(y - (3.25 + TRAM.lift)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not ${TRAM.lift} m over the drawn ribbon`);
   }
@@ -99,6 +99,36 @@ test('tramTileSteps_railBesideTheRoad_liesOnTheGround', () => {
     assert.ok(Math.abs(y - (groundAt(x, z) + ROAD_LIFT + TRAM.lift)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not on the ground`);
     assert.ok(Math.abs(y - (3.25 + TRAM.lift)) > 1e-6, `a corner at (${x}, ${z}) lies on a ribbon that is not drawn there`);
   }
+});
+
+// a long way's quad over open ground is cut every few metres: the terrain is a 4 m grid, so one 80 m quad would bury
+// itself in a bump or float over a dip between its corners
+test('tramTileSteps_longRailBesideTheRoad_followsABumpyGround', () => {
+  const bumpy = (x, z) => 3 + 0.8 * Math.sin(x * 0.7) + z * 0.001;
+  const pieces = [[[5, 8], [85, 8]]];
+  const mesh = finish(tramTileSteps(pieces, bumpy, stubCache(), 7, fakeLib, sheet(3.25, { x0: 0, x1: 90, z0: -10, z1: 5 }))).children[0];
+  const verts = vertices(mesh);
+  assert.ok(verts.length >= 2 * 4 * 20, `${verts.length} vertices for two 80 m rails: not cut to the ground`);
+  for (const [x, y, z] of verts) {
+    assert.ok(Math.abs(y - (bumpy(x, z) + ROAD_LIFT + TRAM.lift)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not on the ground`);
+  }
+  const xs = [...new Set(verts.map(([x]) => Math.round(x * 1000) / 1000))].sort((a, b) => a - b);
+  for (let k = 1; k < xs.length; k++) assert.ok(xs[k] - xs[k - 1] <= 4 + 1e-6, `a ${xs[k] - xs[k - 1]} m gap between corners`);
+});
+
+// a long quad running across the road's edge at a slant: the part over the road lies on the ribbon, the rest of it
+// (where only a corner of the quad touched the ribbon) is drawn on the ground, not dropped with the quad's centre
+test('tramTileSteps_longRailLeavingTheRoad_continuesOnTheGround', () => {
+  const group = build([[[5, -4], [85, 12]]], sheet(3.25, { x0: 0, x1: 90, z0: -10, z1: 5 }));
+  const verts = vertices(group.children[0]);
+  assert.ok(Math.max(...verts.map(([x]) => x)) > 83, 'the rail stops where it leaves the road');
+  assert.ok(Math.min(...verts.map(([x]) => x)) < 7, 'the rail is missing where it starts on the road');
+  for (const [x, y, z] of verts) {
+    const onRibbon = Math.abs(y - (3.25 + TRAM.lift)) < 1e-6;
+    const onGround = Math.abs(y - (groundAt(x, z) + ROAD_LIFT + TRAM.lift)) < 1e-6;
+    assert.ok(onRibbon || onGround, `a corner at (${x}, ${z}) lies at ${y}, neither on the ribbon nor on the ground`);
+  }
+  assert.ok(verts.some(([, y, z]) => z > 6 && Math.abs(y - (3.25 + TRAM.lift)) > 1e-6), 'nothing lies on the ground beyond the edge');
 });
 
 // a deck 5 m over the street the rails run in: they stay on the street below, never on the deck
