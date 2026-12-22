@@ -1,0 +1,91 @@
+// PoC Zürich (#2412): the tram rails of one tile -- laid onto the road surface as the roads stage drew it (#1902's
+// ribbon laying, shared), flush with the asphalt: 0.06 m over the ribbon's plane, 2 cm over the paint, so a rail
+// crossing a zebra never z-fights with it; cut at the road's edge, never on an overhead deck. A quad whose centre no
+// drawn road holds (the track's own right of way, off the street) lies on the ground instead, the same rails. One
+// `tram` group per tile with one `tram-rails` mesh on the dark steel tram material. three.js is not installed in node:
+// the node tests inject fakes through `lib`.
+import { threeLib, nullInNode } from './zuerich-tile-fade.js';
+import { TRAM, tramRailStrips } from './zuerich-tram-marks.js';
+import { ribbonCellSteps, addBarOnRibbon, ribbonHasTriangleAt, CELL, ROAD_LIFT } from './zuerich-crossing-mesh.js';
+import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
+import { startStep, spend } from './zuerich-step-work.js';
+
+const city = await import('./zuerich-materials.js').catch(nullInNode);
+
+const RAIL_VERTICES = 4;
+
+// A quad's centre on the road: the midpoint of its diagonal.
+const centreOf = (quad) => [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
+
+// The grid cells the quads' boxes reach -- all the triangles a rail can be cut to.
+function railCells(quads) {
+  const cells = new Set();
+  for (const quad of quads) {
+    const xs = quad.map(([x]) => x);
+    const zs = quad.map(([, z]) => z);
+    for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
+      for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) cells.add(`${i},${j}`);
+    }
+  }
+  return cells;
+}
+
+// Without a ribbon to lie on (a tile built without its roads stage): one rail as one quad (two triangles), its four
+// corners on the ground plus the ribbon's lift and the tram's, wound as tramRailStrips winds them: facing up. Returns
+// the vertices added.
+function addRail(out, corners, groundAt) {
+  const base = out.positions.length / 3;
+  for (const [x, z] of corners) out.positions.push(x, groundAt(x, z) + ROAD_LIFT + TRAM.lift, z);
+  out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  return RAIL_VERTICES;
+}
+
+/**
+ * The tram rails of one tile as a Group named `tram`: one `tram-rails` mesh on the dark steel tram material, set into
+ * the road surface as drawn (#1902's laying, shared). `pieces` the tile's part of each tram way (view.tram.inBox,
+ * data/tram.json TRM1): tramRailStrips turns each into two rails per segment, a quad of four corners. A quad over
+ * drawn road lies TRAM.lift over the ribbon's plane, cut at the road's edge, never on an overhead deck -- where the
+ * ribbon hides it (the street under a deck) the quad is left out, and only a quad whose centre no ribbon triangle
+ * holds lies on `groundAt` (the ground the roads stage hands its ribbon) plus the ribbon's lift and the tram's --
+ * without a ribbon (a tile built without its roads stage) every quad lies there. `cell` stamps the geometry for the
+ * tile fade. Null where no rail is left. A generator that yields between bounded steps and returns the group.
+ */
+export function* tramTileSteps(pieces, groundAt, materials, cell, lib = threeLib, ribbon = null) {
+  startStep();
+  const perPiece = [];
+  for (const pts of pieces || []) {
+    const rails = tramRailStrips(pts);
+    if (spend('point', (pts ?? []).length)) yield;   // the rails: the way's points offset along their normals, twice
+    if (rails.length > 0) perPiece.push(rails);
+  }
+  if (perPiece.length === 0) return null;
+  const cells = ribbon ? yield* ribbonCellSteps(ribbon, railCells(perPiece.flat())) : null;
+  const surface = emptySurface();
+  const onGround = (x, z) => groundAt(x, z) + ROAD_LIFT;
+  for (const rails of perPiece) {
+    let added = 0;
+    for (const quad of rails) {
+      const [mx, mz] = centreOf(quad);
+      if (!ribbon) {
+        added += addRail(surface, quad, groundAt);
+        continue;
+      }
+      const laid = addBarOnRibbon(surface, quad, ribbon, cells, onGround(mx, mz), onGround, TRAM.lift);
+      added += laid;
+      // a drawn surface holds the quad -- the street under a deck included: its hidden pieces stay out; the ground
+      // lay is only for a way beside the drawn road
+      if (laid === 0 && !ribbonHasTriangleAt(ribbon, cells, mx, mz)) added += addRail(surface, quad, groundAt);
+    }
+    if (spend('vertex', added)) yield;
+  }
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
+  if (!geometry) return null;   // every rail was clipped away
+  const group = new lib.THREE.Group();
+  group.name = 'tram';
+  const mesh = new lib.THREE.Mesh(geometry, materials.get('tram', 'detail', () => city.createTramRailMaterial()));
+  mesh.name = 'tram-rails';
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;   // flat rails take the shadows, they do not cast any
+  group.add(mesh);
+  return group;
+}

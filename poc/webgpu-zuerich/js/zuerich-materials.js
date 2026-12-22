@@ -257,6 +257,11 @@ function createCrossingMaterial() {
   return mat;
 }
 
+/** #2412: the tram rails set into the pavement -- dark steel, matte (a Rillenschiene's head seen from the street). */
+function createTramRailMaterial() {
+  return createPaintMaterial(MARKING_COLOURS.tramRail);
+}
+
 // Camera-independent wall frame: resolve the dominant axis in the vertex shader and keep it flat across the face.
 const wallNormal = varying(normalize(modelNormalMatrix.mul(normalLocal)), 'vWallNormal');
 
@@ -497,6 +502,7 @@ export {
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
   createCrossingMaterial,
+  createTramRailMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,
