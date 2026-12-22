@@ -265,14 +265,11 @@ def test_connect_otherBrowserTypes_stayLocal():
     assert _launch_with(["http://b:2"], up=set(), calls=[])(firefox) == "local browser"
 
 
-# ---------- no SwiftShader without an explicit opt-out ----------
-# A local Chromium renders WebGL in software (SwiftShader): slow, unrealistic. Only PW_ALLOW_SOFTWARE_GL=1 lets it start.
+# ---------- no SwiftShader, no opt-out ----------
+# A local Chromium renders WebGL in software (SwiftShader): slow, unrealistic. It never starts.
 
-def test_software_allowed_OnlyWithTheExplicitOptOut():
-    assert gpu_browser.software_allowed({}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": ""}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "0"}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "1"}) is True
+def test_software_opt_out_IsGone():
+    assert not hasattr(gpu_browser, "software_allowed") and not hasattr(gpu_browser, "ALLOW_SOFTWARE_ENV")
 
 
 def test_blocked_launch_Chromium_RaisesNamingTheWayOut():
@@ -281,7 +278,7 @@ def test_blocked_launch_Chromium_RaisesNamingTheWayOut():
         launch(_FakeBrowserType("chromium"), args=["--use-angle=swiftshader"])
     message = str(caught.value)
     assert "PW_CDP_ENDPOINT is not set" in message
-    assert "PW_CDP_ENDPOINT" in message and "PW_ALLOW_SOFTWARE_GL=1" in message
+    assert "PW_CDP_ENDPOINT" in message and "PW_ALLOW_SOFTWARE_GL" not in message
 
 
 def test_blocked_launch_OtherBrowserTypes_KeepTheOriginal():

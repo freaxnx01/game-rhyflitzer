@@ -3,8 +3,8 @@ heading in one named tab (`rhyflitzer-streetview`); Ctrl+G, a held G and a G typ
 and the button follows the language toggle.
 
 Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect to
-the GPU browser (#304); without it the page runs under local SwiftShader, which PW_ALLOW_SOFTWARE_GL=1 allows knowingly
-(a software renderer is refused otherwise, as in tests/test_poc_webgpu_zuerich.py).
+the GPU browser (#304); without it a local SwiftShader launch is blocked
+(a software renderer is always refused, as in tests/test_poc_webgpu_zuerich.py).
 """
 import os
 

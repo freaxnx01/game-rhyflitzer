@@ -6,8 +6,7 @@ spot and pass into --out, plus one contact sheet per spot (the pair side by side
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/cutting_ends_shots.py --out <dir> --before <file>
 
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local Chromium would render the page in
-SwiftShader, whose shots would say nothing about the real look -- the script refuses, whatever PW_ALLOW_SOFTWARE_GL
-says. --out must be a fresh mktemp -d directory. ffmpeg must be on the PATH. Run it in the foreground.
+SwiftShader, whose shots would say nothing about the real look -- the script refuses, always. --out must be a fresh mktemp -d directory. ffmpeg must be on the PATH. Run it in the foreground.
 """
 import argparse
 import json
