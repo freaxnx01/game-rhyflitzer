@@ -3,6 +3,7 @@ import http.server
 import socket
 import threading
 
+import fixture_server
 import gpu_browser
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -18,7 +19,7 @@ def _serve(status):
         def log_message(self, *args):
             pass
 
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = fixture_server.FixtureHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{httpd.server_address[1]}", httpd.shutdown
 
