@@ -2,7 +2,7 @@
 // iOS / low-memory default, in that order.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickProfile, profileSettings, GFX_STORE } from '../gfxprofile.js';
+import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from '../gfxprofile.js';
 
 const DESK = { query: '', stored: null, loadingLeft: false, ua: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64', maxTouchPoints: 0, deviceMemory: 8 };
 const IPAD = { ...DESK, ua: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 5 };
@@ -18,3 +18,13 @@ test('pickProfile_junkStored_ignored', () => assert.equal(pickProfile({ ...DESK,
 test('profileSettings_light', () => assert.deepEqual(profileSettings('light'), { fitN: 2, fieldRefine: false, shadows: false, shadowMap: 1024, pixelRatio: 1, view: 0.6, treeCull: 1000, treeKeep: 0.5, propKeep: 0.5, fogCull: true, tiles: true }));
 test('profileSettings_full', () => assert.deepEqual(profileSettings('full'), { fitN: 4, fieldRefine: true, shadows: true, shadowMap: 2048, pixelRatio: null, view: 1, treeCull: Infinity, treeKeep: 1, propKeep: 1, fogCull: false, tiles: false }));
 test('GFX_STORE_keys', () => assert.deepEqual({ ...GFX_STORE }, { choice: 'mm.gfx', loading: 'mm.worldLoading' }));
+
+test('pixelOverride_query_isTheRenderPixelRatio', () => {
+  assert.equal(pixelOverride('?gfx=light&px=0.75'), 0.75);
+  assert.equal(pixelOverride('?px=0.5&debug'), 0.5);
+});
+test('pixelOverride_outOfRangeOrMissing_null', () => {
+  assert.equal(pixelOverride('?px=0.1'), null);
+  assert.equal(pixelOverride('?px=abc'), null);
+  assert.equal(pixelOverride('?gfx=light'), null);
+});
