@@ -6,7 +6,7 @@ A new tour scene `venom-valley` (10 s, three hard-cut shots): the Venom J-1648 l
 to Eiken. Shot 1 a roadside fly-by, shot 2 a **cut to the cockpit with the green HUD** through the bend, shot 3 a chase out
 of the valley. `venom-action` (the loop over the Rhine) stays as it is.
 
-**Status: framing awaiting maintainer approval** (B1). Scout sheet: `docs/ai-notes/2026-12-22-venom-valley-scout.webp`.
+**Status: framing approved by the maintainer** (B1, 2026-12-22). Scout sheet: `docs/ai-notes/2026-12-22-venom-valley-scout.webp`.
 
 ## Design
 
@@ -89,10 +89,10 @@ scene without reordering others.
 - **A16** [med] The HUD canvas stays under the menu overlay's tint (the z-order the player's HUD has); the sheet's row 2 shows it that way.
   Rejected: raising `#jethud` above the overlay, which would put the HUD over the black dip between scenes if a shot were ever placed at a scene's edge.
 - **A17** [med] Browser tests are written but not run in the pipeline (no GPU browser there, `AGENT-NOTES.md:109-117`); the PR's `Tests` run does it, as for #2393.
-- **B1** ⛔ [awaiting maintainer approval] Framing: the positions, heights, shot lengths, the cockpit view and the ghosted menu in
+- **B1** [confirmed] Framing, approved by the maintainer on 2026-12-22: "Abnehmen + dispatchen" -- framing, shot lengths 3/4/3, cockpit view, and the menu ghosted to 15 % during the cockpit shot, as shown in
   `docs/ai-notes/2026-12-22-venom-valley-scout.webp` (3 frames per shot; shot 2 is the boarded Venom posed on the scene's own points with the real cabin and HUD,
-  composited with the real menu chrome; the jet in shots 1 and 3 is small in the free band, as for the other scenes). The issue is **not dispatched** before the
-  maintainer approves the sheet or asks for changes; then the entry file is regenerated if needed and `needs-human` is removed.
+  composited with the real menu chrome; the jet in shots 1 and 3 is small in the free band, as for the other scenes).
+  The maintainer approved the sheet as shown, no changes; the entry file is used as is.
 
 ## Consequences
 

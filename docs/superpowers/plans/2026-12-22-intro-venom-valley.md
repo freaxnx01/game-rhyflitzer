@@ -52,7 +52,7 @@
 
 - [ ] `test_venom_valley_cuts_to_the_cockpit_with_the_hud` (write, do not run, see Global Constraints): `go(page, "venom-valley")`; `attractDraw` at t = 1.5 (cockpit false, `__mm.jetHud().drawn` false), 4 and 6 (cockpit true, `drawn` true, green pixels on `#jethud` as `GREEN_PIXELS` in `tests/test_venom_hud.py`, `hud.speed` 190-250, the heading differs by more than 30 degrees between the two, `#overlay` has class `cockpit`), 8.5 (cockpit false again, class off); the jet stays 20 m and the camera 1 m over `terrainAt` at every 0.25 s; `#cruisebtn` clicked during t = 5 leaves `jetHud().drawn` false, the cabin off and the class off; no page errors.
 - [ ] `CHANGELOG.md` `[Unreleased]`, newest first, timestamp from `TZ=Europe/Zurich date '+%F %H:%M'`: `- `<ts>` The **Intro** has a new scene: the **Venom** flies low through the Eikerstrasse valley from Schupfart to Eiken, and cuts to its **cockpit** with the green HUD.`
-- [ ] Commit, push, open the draft PR with `Closes #2399`; the body says browser tests run in the PR's GPU `Tests` run and the framing was approved from the scout sheet (B1 in the spec; do not start before that approval).
+- [ ] Commit, push, open the draft PR with `Closes #2399`; the body says browser tests run in the PR's GPU `Tests` run and the framing was approved from the scout sheet (B1 in the spec: confirmed "Abnehmen + dispatchen").
 
 ### Task 6: Hand-off (verification only)
 
