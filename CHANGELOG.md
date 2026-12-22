@@ -12,8 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
-- `2026-12-22 18:08` Das **Debug-Panel** zeigt in der neuen Zeile **Zeit**, wohin die Millisekunden eines Bildes gehen: in die Schritte des Spiels (sim), in den Zeichenaufruf (draw) und in den Rest.
-  - en: The **debug panel**'s new **time** line shows where a frame's milliseconds go: the game's own steps (sim), the render call (draw) and the rest.
+- `2026-12-22 18:08` Das **Debug-Panel** zeigt in der Zeile **Bild** nun auch, wohin die Millisekunden eines Bildes gehen: in die Schritte des Spiels (sim), in den Zeichenaufruf (draw) und in den Rest.
+  - en: The **debug panel**'s **frame** line now also shows where a frame's milliseconds go: the game's own steps (sim), the render call (draw) and the rest.
 - `2026-12-22 17:20` Das **Intro** hat eine neue Szene: Der **Venom** fliegt tief durchs Tal der **Eikerstrasse** von Schupfart nach Eiken und schneidet dabei für 4 Sekunden ins **Cockpit** mit dem grünen **HUD**, das die eigenen Flugwerte des Jets zeigt.
   - en: The **Intro** has a new scene: the **Venom** flies low through the Eikerstrasse valley from Schupfart to Eiken, and cuts to its **cockpit** with the green HUD.
 - `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.

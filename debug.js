@@ -81,8 +81,8 @@ export function mapLines(widthM, depthM) {
 // #1069: frame rate, renderer.info counts and JS heap, for debugging on phones
 export function fpsLine(fps, ms) { return `fps ${Math.round(fps)} · ${ms.toFixed(1)} ms`; }
 // #2200: where a frame's time goes -- the game's steps (sim), the render call (draw), and what is left of the frame (rest:
-// waiting on the GPU, the browser, garbage collection); mean ms over the last frames
-export function frameSplitLine(sim, draw, frame) { return `cpu sim ${Math.round(sim)} · draw ${Math.round(draw)} · rest ${Math.max(0, Math.round(frame - sim - draw))} ms`; }
+// waiting on the GPU, the browser, garbage collection); mean ms over the last frames, appended to the frame line
+export function frameSplitLine(sim, draw, frame) { return `sim ${Math.round(sim)} · draw ${Math.round(draw)} · rest ${Math.max(0, Math.round(frame - sim - draw))} ms`; }
 const count = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : `${n}`;
 export function gpuLine(info) { return `gpu ${info.render.calls} calls · ${count(info.render.triangles)} tris · ${info.memory.geometries} geo · ${info.memory.textures} tex`; }
 export function memLine(mem) {
@@ -145,7 +145,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['cpu ', 'dbgLabCpu'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad'], ['build ', 'dbgLabBuild'], ['gap ', 'dbgLabGap']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad'], ['build ', 'dbgLabBuild'], ['gap ', 'dbgLabGap']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;

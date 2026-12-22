@@ -266,11 +266,11 @@ test('buildLine: version and deploy time in local time, a dash while unknown', (
 });
 
 test('frameSplitLine_splitsTheFrameIntoSimDrawAndTheRest', () => {
-  assert.equal(frameSplitLine(31.4, 18.2, 66.7), 'cpu sim 31 · draw 18 · rest 17 ms');
+  assert.equal(frameSplitLine(31.4, 18.2, 66.7), 'sim 31 · draw 18 · rest 17 ms');
 });
 test('frameSplitLine_restNeverNegative', () => {
-  assert.equal(frameSplitLine(10, 10, 15), 'cpu sim 10 · draw 10 · rest 0 ms');
+  assert.equal(frameSplitLine(10, 10, 15), 'sim 10 · draw 10 · rest 0 ms');
 });
-test('frameSplitLine_hasItsLabel', () => {
-  assert.equal(lineLabelKey('cpu sim 1 · draw 1 · rest 1 ms'), 'dbgLabCpu');
+test('frameSplitLine_onTheFrameLine_keepsTheFrameLabel', () => {
+  assert.equal(lineLabelKey(`${fpsLine(15, 66.7)} · ${frameSplitLine(31, 18, 66.7)}`), 'dbgLabFps');
 });
