@@ -22,8 +22,11 @@ def test_attract_order_is_modern_then_future_then_1952(server):
         try:
             loaded(page)
             order = page.evaluate("() => window.__mm.attractOrder()")
-            assert order[-2:] == NON_MODERN_TAIL, order
-            assert len(order) == len(set(order)), "every scene exactly once"
+            ids = [s["id"] for s in order]
+            assert ids[-2:] == NON_MODERN_TAIL, ids
+            assert len(ids) == len(set(ids)), "every scene exactly once"
+            assert order[-2]["layer"] == "future" and order[-1]["layer"] == "1952"
+            assert all(s["layer"] == "modern" for s in order[:-2])
             assert not errors
         finally:
             b.close()

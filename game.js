@@ -11783,8 +11783,9 @@ window.__mm.attractGo = (id) => {
   return { scene: id, index };
 };
 // #2460: the tour's own playback order (modern, then future, then 1952), read-only -- attract_video.py renders in
-// this order so a scene appended to ATTRACT_SCENES is picked up without a script change
-window.__mm.attractOrder = () => attractOrder(ATTRACT_SCENES).map((s) => s.id);
+// this order so a scene appended to ATTRACT_SCENES is picked up without a script change; the layer rides along so
+// the renderer knows which scenes need a warm-up pass (A11) without a second, hand-kept copy of ATTRACT_SCENES
+window.__mm.attractOrder = () => attractOrder(ATTRACT_SCENES).map((s) => ({ id: s.id, layer: s.layer }));
 // #2460: a video capture has no menu band to dodge and needs a wider horizontal field for portrait Reels -- opts =
 // { fov, shiftX? } (shiftX a fraction of the width, via setViewOffset), applied on the next tick's applyAttractBand;
 // null clears it and puts the camera's own 62 fov (game.js:3457) and the menu band back

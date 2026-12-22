@@ -70,6 +70,14 @@ def test_load_reel_manifest_defaults_and_lists_missing(tmp_path):
     assert missing == ["duck-1952"]
 
 
+def test_select_scenes_keeps_tour_order_and_rejects_unknown():
+    scenes = [{"id": "a", "layer": "modern"}, {"id": "b", "layer": "modern"}, {"id": "c", "layer": "1952"}]
+    assert av.select_scenes(scenes, None) == scenes
+    assert [s["id"] for s in av.select_scenes(scenes, ["c", "a"])] == ["a", "c"]
+    with pytest.raises(ValueError, match="zzz"):
+        av.select_scenes(scenes, ["a", "zzz"])
+
+
 def test_fade_and_dip_mirror_attract_js():
     """FADE/DIP are not hand-copied numbers: they are parsed out of ATTRACT_TIMING, so a change there fails this test."""
     text = (av.ROOT / "attract.js").read_text(encoding="utf-8")
