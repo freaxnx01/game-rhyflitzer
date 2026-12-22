@@ -11,6 +11,11 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-22 14:31` <kbd>X</kbd> meldet eine **Anomalie**: der Schnappschuss und ein Faktenblatt (Position, LV95/WGS84, Richtung, Tageszeit, Wetter, Kachel, Versionen) gehen an den **Meldedienst** im Homelab — ausserhalb des LANs werden sie als Download gespeichert, die Meldung geht nie verloren. Jede Meldung trägt einen **Repro-Link** (`?at=…`), der Positur und Blick auf jeder Zürich-Seite wiederherstellt.
+  - en: <kbd>X</kbd> reports an **anomaly**: the snapshot and a fact sheet (position, LV95/WGS84, heading, time of day, weather, tile, versions) go to the **report service** in the homelab — outside the LAN they are saved as downloads instead, the report is never lost. Every report carries a **repro link** (`?at=…`) that restores the pose and look on any Zürich page.
+
 ### Fixed
 
 - `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
