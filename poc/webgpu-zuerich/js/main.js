@@ -36,7 +36,8 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
-import { poseFromSearch } from './zuerich-anomaly.js';
+import { poseFromSearch, reportStem, buildReport, serviceUrl } from './zuerich-anomaly.js';
+import { sendAnomaly } from './zuerich-anomaly-save.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -585,6 +586,64 @@ async function initApp() {
   }
   // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
+
+  // #2419: key X reports an anomaly (a canvas snapshot and the fact sheet of zuerich-anomaly.js) to the receiver in the
+  // homelab -- or, when it cannot be reached, as the two downloads the report set is made of. The service URL and the token
+  // live in localStorage; a `?reportservice=` query is remembered once accepted. The token is asked for once on a 401 and
+  // never written to the repo, the URL or the page source.
+  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
+  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
+  const storedValue = (key) => {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  };
+  let anomalyPending = false;
+  function reportService() {
+    const queried = new URLSearchParams(location.search).get('reportservice');
+    const url = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY));
+    if (queried && url === queried) {
+      try { window.localStorage.setItem(SERVICE_STORAGE_KEY, queried); } catch { /* private mode: not remembered */ }
+    }
+    return url;
+  }
+  function fileAnomaly() {
+    const date = new Date();
+    const stem = reportStem(date);
+    const report = buildReport({
+      date,
+      origin: meta.origin ?? index.origin,
+      pose: { x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, th: car.heading },
+      camera: {
+        label: car.cameraLabel,
+        position: camera.position.toArray(),
+        direction: camera.getWorldDirection(new THREE.Vector3()).toArray()
+      },
+      look: { time: look.time, wet: look.wet, facade: look.facade },
+      tile: { id: meta.id, pipelineVersion: meta.pipelineVersion, built: meta.built },
+      build: {
+        gameVersion: window.GAME_VERSION ?? null,
+        poc: 'webgpu-zuerich',
+        backend: renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2',
+        userAgent: navigator.userAgent
+      },
+      base: location.origin + location.pathname
+    });
+    renderPipeline.render();   // the canvas is only readable in the task that drew it -- draw it once more, here
+    sendAnomaly(renderer.domElement, stem, report, {
+      url: reportService(),
+      token: storedValue(TOKEN_STORAGE_KEY),
+      ask: () => {
+        const entered = window.prompt('Token für den Meldedienst:');
+        if (entered) {
+          try { window.localStorage.setItem(TOKEN_STORAGE_KEY, entered); } catch { /* private mode: not kept */ }
+        }
+        return entered;
+      }
+    }).then((how) => showSpotLabel(
+      how === 'sent'
+        ? `Anomalie gemeldet: ${stem}`
+        : `Meldedienst nicht erreichbar, als Download gespeichert: ${stem}`
+    ));
+  }
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off.
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
@@ -667,6 +726,10 @@ async function initApp() {
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
+    else if (event.code === 'KeyX') {   // #2419: the snapshot needs the canvas of this frame's render, taken in the loop
+      anomalyPending = true;
+      return;
+    }
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
@@ -1123,6 +1186,10 @@ async function initApp() {
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
     renderedFrames++;
+    if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
+      anomalyPending = false;
+      fileAnomaly();
+    }
 
     if (!warmedUp) {
       warmedUp = true;

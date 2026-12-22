@@ -34,6 +34,16 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
   format mp4/H.264 else webm, 60 fps, the bitrate by size, stop after 10 minutes). A red REC light with the time shows top left; `§` again
   stops and downloads `rhyflitzer-zuerich-YYYYMMDD-hhmmss.<mp4|webm>`. Only the canvas is recorded: the HUD is DOM, and the PoC's engine sound is not
   (#1537). `__poc.state().recording`, `.recordMime`, `.recordingsSaved`; `__poc.record(true|false)`.
+- `X` reports an anomaly (#2419): the canvas snapshot and a JSON fact sheet (position in world metres, LV95 and WGS84,
+  heading, camera, time of day, weather, tile, versions and user agent) go to the report service in the homelab, default
+  `https://anomaly.home.freaxnx01.ch` — `?reportservice=<url>` overrides it for this and later loads (https, or http on
+  localhost; `javascript:` and other plain-http URLs are ignored) and is kept in `localStorage`. The label answers
+  `Anomalie gemeldet: anomalie-zuerich-YYYYMMDD-HHMMSS`. When the service asks for a token (401), the page prompts for it
+  once and keeps it in `localStorage` — never in the repo, the URL or the page source. Outside the LAN (network error,
+  timeout, 5xx, a second 401) the same press downloads the pair `<stem>.png` and `<stem>.json` instead, and the label says
+  `Meldedienst nicht erreichbar, als Download gespeichert`. The receiver (dev only, never exposed past the LAN) lives in
+  `tools/anomaly-receiver/`. Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` appended to any Zürich
+  page URL: it puts the car at that pose with that look (broken values are ignored).
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
