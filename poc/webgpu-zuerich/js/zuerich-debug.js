@@ -24,7 +24,7 @@ export function tileLine(info) {
  * `tileInfo()` { id, loaded, queued, buildMs, vertices } what the streamer holds. #1783: `districts()` gives the prepared Kreise and
  * Quartiere (null until loaded), `loadDistricts()` starts loading them, `landmarks` is [{ name, x, y, z }] the labels hang on.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [] }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {} }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -115,6 +115,13 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     openMap(button.dataset.map);
     button.blur();
   });
+  // #2418: the metre grid's switch follows the panel's lead: a click on the row (label or checkbox) must not copy the
+  // lines above -- the listener sits on the LABEL, the checkbox's clicks bubble through it -- and the checkbox state is
+  // main.js's to own: onGrid carries it there (and back via setGrid when K toggles the grid)
+  const gridRow = panel.querySelector('.debug-grid');
+  const gridBox = document.getElementById('debug-grid');
+  gridRow.addEventListener('click', (event) => event.stopPropagation());
+  gridBox.addEventListener('change', () => onGrid(gridBox.checked));
 
   function set(value) {
     on = value;
@@ -133,6 +140,8 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
       return on;
     },
     toggle: () => set(!on),
+    /** #2418: the metre grid's checkbox -- K's toggles arrive here, so the switch follows the key. */
+    setGrid: (on) => { if (gridBox) gridBox.checked = Boolean(on); },
     /** The building the window describes and marks: its id, whether the outline is drawn, and the label's text. */
     get building() {
       return { id: mark.id, outline: mark.visible, label: mark.label };

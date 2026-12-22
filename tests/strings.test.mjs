@@ -461,3 +461,11 @@ test('#1700: the look-around help row exists in both languages and index.html ca
   assert.ok(html.includes('data-i18n="keyLookAroundKbd"'), 'index.html has the kbd half of the row');
   assert.ok(html.includes('data-i18n="keyLookAround"'), 'index.html has the span half of the row');
 });
+
+test('holzToast_TheMenuStickersJoke_CarriesTheBridgeToastInBothLanguages', () => {
+  // the Hochrhein sticker left the main menu: its line now greets the player on the Holzbrücke itself
+  assert.match(STRINGS.de.holzToast, /Die Brücke ist für Fussgänger\. Wissen wir\. Wir fahren trotzdem drüber\./);
+  assert.match(STRINGS.en.holzToast, /The bridge is for pedestrians\. We know\. We drive over it anyway\./);
+  assert.equal(STRINGS.de.stickerHochrhein, undefined);
+  assert.equal(STRINGS.en.stickerHochrhein, undefined);
+});

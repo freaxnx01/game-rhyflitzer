@@ -7,15 +7,16 @@ export const STILL_SECONDS = 4;     // how long one still is on screen, crossfad
 export const STILL_FADE = 1;        // the crossfade into the next one, at the end of those seconds
 export const STILL_GRACE = 2;       // #2306: extra time to wait for a slow transitionend before moving on without it
 
-// from -> to is the Ken Burns move: x/y in per cent of the picture, scale as a factor. Each picture drifts its own way,
-// so the sequence never looks like one long zoom.
+// from -> to is the Ken Burns move: x/y in per cent of the picture, scale as a factor. All six zoom in and drift
+// down (#2308, #2326): scaling about the centre pushes a lower-third subject away from the load box, and x moves at
+// most 1 %, so a portrait phone's central slice keeps the subject.
 export const ATTRACT_STILLS = [
   { src: 'assets/attract/plane-rhine.webp', from: { x: 0, y: 0, scale: 1.06 }, to: { x: 0, y: 1, scale: 1.14 } },
-  { src: 'assets/attract/heli-holzbruecke.webp', from: { x: 2, y: -1, scale: 1.16 }, to: { x: -2, y: 1, scale: 1.06 } },
-  { src: 'assets/attract/train.webp', from: { x: 0, y: 1, scale: 1.06 }, to: { x: 0, y: -2, scale: 1.18 } },
-  { src: 'assets/attract/postauto-sisseln.webp', from: { x: 3, y: 0, scale: 1.14 }, to: { x: -3, y: 0, scale: 1.08 } },
-  { src: 'assets/attract/ente-1952.webp', from: { x: -1, y: -1, scale: 1.05 }, to: { x: 2, y: 2, scale: 1.17 } },
-  { src: 'assets/attract/cablecar-future.webp', from: { x: 0, y: -2, scale: 1.18 }, to: { x: 1, y: 1, scale: 1.06 } },
+  { src: 'assets/attract/heli-holzbruecke.webp', from: { x: -1, y: 0, scale: 1.05 }, to: { x: 1, y: 1, scale: 1.13 } },
+  { src: 'assets/attract/train.webp', from: { x: 1, y: 0, scale: 1.06 }, to: { x: -1, y: 1, scale: 1.15 } },
+  { src: 'assets/attract/postauto-sisseln.webp', from: { x: 0, y: 0, scale: 1.05 }, to: { x: 0, y: 1, scale: 1.12 } },
+  { src: 'assets/attract/ente-1952.webp', from: { x: 1, y: 0, scale: 1.04 }, to: { x: -1, y: 1, scale: 1.10 } },
+  { src: 'assets/attract/cablecar-future.webp', from: { x: 0, y: 0, scale: 1.05 }, to: { x: 0, y: 1, scale: 1.10 } },
 ];
 
 // The stills are Hochrhein pictures, so they show only while the Hochrhein world is the one being built. The light

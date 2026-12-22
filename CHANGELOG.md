@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
+  - en: Rhyflitzer is on **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) shows news and **reels** about Rhyflitzer and the other games. The link is in the **press kit** and the **FAQ**.
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.
   - en: A grey **box** stands beside both **info boards** in Sisseln: <kbd>E</kbd> (on a tablet: the **Computer** button) opens the **SisselnOS** desktop with its **Infotafel** app — three short lines in four LED colours, and **Send** puts the text onto both boards at once, until **Reset the board** or a reload clears it.
 - `2026-12-22 11:59` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
@@ -23,6 +25,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.
+  - en: While **loading**, the **Intro pictures** (helicopter, train, Deux Chevaux, Postauto, cable car) are no longer hidden behind the load box: all subjects are re-shot and sit in the lower third.
+- `2026-12-22 14:25` Der Spruch **«Die Brücke ist für Fussgänger. Wissen wir. Wir fahren trotzdem drüber.»** steht nicht mehr als Sticker im Hauptmenü, sondern erscheint im Spiel, wenn Du über die **Holzbrücke** fährst.
+  - en: The line **"The bridge is for pedestrians. We know. We drive over it anyway."** left the main menu sticker and now shows in the game when you drive over the **Holzbrücke**.
 - `2026-12-22 14:06` Auf **schwachen Geräten** (Grafik «leicht») läuft das Spiel **flüssiger**: Was ganz im Nebel liegt, wird nicht mehr gezeichnet. An der Hauptstrasse Sisseln sind das rund zwei Drittel der Zeichenaufrufe; sichtbar ändert sich nichts.
   - en: On **slow devices** (graphics "light") the game runs **more smoothly**: what lies wholly in the fog is no longer drawn. At the Sisseln Hauptstrasse that is about two thirds of the draw calls; nothing visible changes.
 - `2026-12-22 13:39` Auf dem **Handy** schliesst ein Tipp **neben das Pausenmenü** das Menü und das Spiel läuft weiter, wie mit **Weiter**.
@@ -115,6 +121,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-22 14:57` Vom **Smiley-Kreisel** auf die **Sissle-Brücke** fällt die Strasse nicht mehr in eine **Senke**: Die Brücke beginnt auf ihrer gemessenen Höhe, und die kurze Zufahrt läuft gleichmässig vom Kreisel hinunter. Dasselbe gilt für weitere Brücken, deren Ende bis zu 3 m zu tief sass.
   - en: From the **Smile roundabout** onto the **Sissle bridge** the road no longer drops into a **dip**: the bridge starts at its measured height and the short approach runs evenly down from the roundabout. The same goes for other bridges whose end sat up to 3 m too low.
+- `2026-12-22 14:51` Fährst Du **rückwärts**, zeigt das Feld **Gang** neben dem Tacho jetzt **R** statt 1.
+  - en: When you drive **in reverse**, the **gear** plate next to the speedometer now shows **R** instead of 1.
 - `2026-12-22 11:42` Die **Strassen schweben** nicht mehr: Der Boden neben einer Strasse liegt jetzt auf der Höhe der Fahrbahn statt bis zu 1 m darunter, vor allem an Steigungen und in Kurven wie auf der **Hauptstrasse Sisseln** und am **Smiley-Kreisel**. Wer über den Fahrbahnrand fährt, kippt nicht mehr eine Stufe hinunter.
   - en: **Roads** no longer **float**: the ground beside a road now lies level with the carriageway instead of up to 1 m below it, mostly on grades and in bends such as the **Sisseln Hauptstrasse** and the **Smiley roundabout**. Driving over the road edge no longer tips the car down a step.
 - `2026-12-22 10:45` Im **Intro** stehen keine gelben **Checkpoint-Säulen** und kein Zieltor mehr in den Szenen.

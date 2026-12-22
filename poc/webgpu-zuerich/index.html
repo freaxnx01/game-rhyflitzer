@@ -100,7 +100,7 @@
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> Reset</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
       <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> ·
-      <span class="hint" id="hint-streetview"><kbd>G</kbd> <span>Street View</span></span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
+      <span class="hint" id="hint-streetview"><kbd>G</kbd> <span>Street View</span></span> · <span class="hint" id="hint-grid"><kbd>K</kbd> <span></span></span> · <span class="hint"><kbd>H</kbd> Anzeige</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>
 
@@ -119,6 +119,8 @@
       <button type="button" data-map="maps" title="In Google Maps öffnen (neuer Tab)">Maps</button>
       <button type="button" data-map="street" title="In Google Street View öffnen (neuer Tab)">Street View</button>
     </div>
+    <!-- #2418: the metre grid's switch; the label's text comes from gridStrings in main.js -->
+    <label class="debug-grid"><input type="checkbox" id="debug-grid"> <span id="debug-grid-label"></span></label>
     <div id="debugnote"></div>
   </div>
 
