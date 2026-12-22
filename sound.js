@@ -22,6 +22,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // gear index (0 = 1st) from the speed bands; the last band is open-ended
 export function gearAt(kmh, gears) { let gi = 0; while (gi < gears.length - 2 && kmh > gears[gi + 1]) gi++; return gi; }
+// the HUD's gear plate: N at a standstill, R while the car rolls backwards (forward speed vf in m/s), else the gear number
+export function gearLabel(kmh, vf, gears) { if (kmh < 2) return 'N'; if (vf < 0) return 'R'; return String(gearAt(kmh, gears) + 1); }
 
 // the rpm the engine heads for: tied to road speed in the current gear (the top gear runs up to engine.topKmh), free-revving in the air
 export function targetRpm(input, gears, engine) {
