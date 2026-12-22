@@ -27,6 +27,7 @@ GRID = "() => window.__poc.grid"
 SPOT_LABEL = "() => document.getElementById('spot-label').textContent"
 NOTES = {"de": {"on": "Raster an", "off": "Raster aus"}, "en": {"on": "Grid on", "off": "Grid off"}}
 HINTS = {"de": "Raster", "en": "Grid"}
+LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
 LABELS = {"de": "Raster 1 m / 10 m (K)", "en": "Grid 1 m / 10 m (K)"}
 
 
@@ -35,6 +36,10 @@ def grid_page(request, server):
     backend = request.param
     if backend == "webgpu" and not os.environ.get("PW_CDP_ENDPOINT"):
         pytest.skip("the WebGPU path needs the GPU browser (set PW_CDP_ENDPOINT)")
+    if backend == "webgpu" and os.environ.get(LOCAL_GPU_CHECKS) != "1":
+        # #1551 I3, as in test_poc_webgpu_zuerich.py: the WebGPU page never gets ready in the CI runners' browsers (setup times out
+        # at 180 s on gpu-cirrus and gpu-odroid), so the WebGPU run is a local GPU-browser check; the WebGL2 run covers CI.
+        pytest.skip(f"the WebGPU path is a hardware-bound check: runs only with {LOCAL_GPU_CHECKS}=1 (local GPU browser), not on CI runners")
     with sync_playwright() as p:
         browser = p.chromium.launch(args=ARGS)
         context = browser.new_context(viewport={"width": 1024, "height": 640})
