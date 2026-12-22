@@ -119,6 +119,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 14:57` Vom **Smiley-Kreisel** auf die **Sissle-Brücke** fällt die Strasse nicht mehr in eine **Senke**: Die Brücke beginnt auf ihrer gemessenen Höhe, und die kurze Zufahrt läuft gleichmässig vom Kreisel hinunter. Dasselbe gilt für weitere Brücken, deren Ende bis zu 3 m zu tief sass.
+  - en: From the **Smile roundabout** onto the **Sissle bridge** the road no longer drops into a **dip**: the bridge starts at its measured height and the short approach runs evenly down from the roundabout. The same goes for other bridges whose end sat up to 3 m too low.
 - `2026-12-22 14:51` Fährst Du **rückwärts**, zeigt das Feld **Gang** neben dem Tacho jetzt **R** statt 1.
   - en: When you drive **in reverse**, the **gear** plate next to the speedometer now shows **R** instead of 1.
 - `2026-12-22 11:42` Die **Strassen schweben** nicht mehr: Der Boden neben einer Strasse liegt jetzt auf der Höhe der Fahrbahn statt bis zu 1 m darunter, vor allem an Steigungen und in Kurven wie auf der **Hauptstrasse Sisseln** und am **Smiley-Kreisel**. Wer über den Fahrbahnrand fährt, kippt nicht mehr eine Stufe hinunter.
