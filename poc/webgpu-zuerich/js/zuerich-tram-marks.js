@@ -1,13 +1,13 @@
 // PoC Zürich (#2412): the tram rails of one way and the index over the baked tram ways (data/tram.json TRM1). Zürich's
-// trams are metre gauge: two steel strips 1.07 m centre to centre, 0.12 m wide, set into the pavement (the mesh lays
+// trams are metre gauge: two steel strips 1.07 m centre to centre, 0.08 m wide, set into the pavement (the mesh lays
 // them onto the road ribbon, zuerich-tram-mesh.js). Pure: no three.js, no DOM, so node --test can load it.
 import { ribbonNormals } from './zuerich-geom.js';
 
 /**
  * The rails as they lie in the street: metre gauge (1000 mm between the heads plus half a head, centre to centre
- * 1.07 m), a 0.12 m strip per rail, 0.06 m over the road so a rail crossing a zebra never z-fights with the paint.
+ * 1.07 m), a 0.08 m strip per rail, 0.06 m over the road so a rail crossing a zebra never z-fights with the paint.
  */
-export const TRAM = Object.freeze({ halfGauge: 0.535, railWidth: 0.12, lift: 0.06 });
+export const TRAM = Object.freeze({ halfGauge: 0.535, railWidth: 0.08, lift: 0.06 });
 
 // The polyline with consecutive repeats dropped.
 function withoutRepeats(pts) {

@@ -81,11 +81,11 @@ test('tramTileSteps_railsOverARibbon_lieTramLiftOverItsPlane', () => {
 // the stripes are drawn only where the road is: a rail over the road's edge ends on it, none of it runs onto the
 // pavement or drops to the ground under the edge
 test('tramTileSteps_railCrossingTheRoadEdge_endsThere', () => {
-  // the road ends at z 0.5, through the +z rail (z 0.475 .. 0.595): that rail is cut at the edge
+  // the road ends at z 0.5, through the +z rail (z 0.495 .. 0.575): that rail is cut at the edge
   const mesh = build([[[5, 0], [15, 0]]], sheet(3.25, { x0: 0, x1: 40, z0: -10, z1: 0.5 })).children[0];
   const zs = vertices(mesh).map(([, , z]) => z);
   assert.ok(Math.max(...zs) <= 0.5 + 1e-9, 'a rail runs past the road edge at z 0.5');
-  assert.ok(Math.max(...zs) > 0.47, 'the rail over the edge is dropped entirely');
+  assert.ok(Math.max(...zs) > 0.49, 'the rail over the edge is dropped entirely');
   for (const [x, y, z] of vertices(mesh)) {
     assert.ok(Math.abs(y - (3.25 + TRAM.lift)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not on the road`);
     assert.ok(Math.abs(y - (groundAt(x, z) + ROAD_LIFT + TRAM.lift)) > 1e-6, `a corner at (${x}, ${z}) lies on the ground`);

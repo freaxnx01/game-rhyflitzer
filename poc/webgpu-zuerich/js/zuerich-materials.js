@@ -259,7 +259,7 @@ function createCrossingMaterial() {
 
 /**
  * #2412: the tram rails set into the pavement -- dark steel (a Rillenschiene's head seen from the street). Fully rough:
- * the paint's 0.75 let the sky's specular wash a 12 cm strip out to pale blue-grey at a low camera.
+ * the paint's 0.75 let the sky's specular wash a thin strip out to pale blue-grey at a low camera.
  */
 function createTramRailMaterial() {
   const mat = createPaintMaterial(MARKING_COLOURS.tramRail);

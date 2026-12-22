@@ -1,5 +1,5 @@
 // PoC Zürich (#2412): the tram rails of one way and the index over the baked tram ways (data/tram.json TRM1) -- pure
-// geometry, no three.js, no DOM. Zürich's trams are metre gauge: two steel strips 1.07 m centre to centre, 0.12 m wide,
+// geometry, no three.js, no DOM. Zürich's trams are metre gauge: two steel strips 1.07 m centre to centre, 0.08 m wide,
 // mitred at the joints so consecutive quads share their corner at a bend, wound facing up as crossingStripes winds
 // its bars. The index clips each way to a tile's half-open box: two touching tiles never draw the same metre.
 import { test } from 'node:test';
@@ -18,7 +18,7 @@ const upArea = (polygon) => {
 };
 
 test('TRAM_metreGaugeRails', () => {
-  assert.deepEqual(TRAM, { halfGauge: 0.535, railWidth: 0.12, lift: 0.06 });
+  assert.deepEqual(TRAM, { halfGauge: 0.535, railWidth: 0.08, lift: 0.06 });
 });
 
 test('tramRailStrips_straightWayAlongX_railsAtHalfGauge', () => {
