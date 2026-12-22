@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { checkCuttingEnd } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -152,10 +153,52 @@ test('cuttings_atTheDeepestTunnelstrasseCutting_giveTheCarTheFloorAndTheBench', 
   assert.ok(ground(...at(wall + 3)) >= floor + 4, `3 m behind the wall the ground is ${ground(...at(wall + 3))}, the floor ${floor}`);
 });
 
-// #2123: the run-in applies to the Wasserwerkstrasse cutting only; the end of 4687956:1:0 near (123, -605) bakes as before (the top
-// stands at the full 28.7-30.4 m from the second sample on, not faded in from the 20.15 m ground).
-test('cuttingsData_runIn_onlyTheWasserwerkstrasseCuttingFadesIn', () => {
-  assert.deepEqual([...CUTTING.runInCuttings], ['25956729:-1:0']);
+// #2404: the run-in applies to every free end; 4687956:1:0 (a road end against a tunnel, no free end) bakes as before:
+// the top stands at the full 28.7-30.4 m from the second sample on, not faded in from the 20.15 m ground.
+test('cuttingsData_deadEndedStub_keepsItsPlainBake', () => {
   const cutting = committed.cuttings.find((c) => c.id === '4687956:1:0');
+  assert.deepEqual(cutting.free, [false, false]);
   assert.deepEqual(cutting.pts.map((p) => p[3]), [20.15, 28.74, 29.22, 29.7, 30.13, 30.41, 21.11]);
+});
+
+// #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake.
+test('cuttingsData_everyCuttingEnd_givesNoFinding', () => {
+  const ground = bakeHeightAt();
+  const findings = [];
+  for (const cutting of committed.cuttings) {
+    for (const end of [0, 1]) {
+      const finding = checkCuttingEnd(cutting, end, ground);
+      if (finding) findings.push(`${cutting.id}/${end}: ${finding.value.toFixed(2)} m/m, ${finding.text}`);
+    }
+  }
+  assert.deepEqual(findings, []);
+});
+
+// The listed Wasserwerkstrasse cutting's ends, as PR#2387 baked them (before #2404 widened the run-in): its both ends
+// are dead, the fade is the same formula with D = 12, so the widening must not move a byte of it.
+const WASSERWERKSTRASSE_ENDS = [
+  [-451.99, -1464.47, 33.19, 35.24], [-450.31, -1463.38, 34.04, 36.59], [-448.64, -1462.29, 34.75, 37.75],
+  [-446.96, -1461.2, 35.21, 38.62], [-445.28, -1460.11, 35.43, 38.71], [-443.61, -1459.02, 35.46, 38.6],
+  [-441.93, -1457.93, 35.34, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.39],
+  [-330.24, -1370.69, 28.22, 33.13], [-328.77, -1369.33, 28, 32.98], [-327.31, -1367.96, 27.83, 33.04],
+  [-325.85, -1366.6, 27.71, 32.36], [-324.39, -1365.23, 27.77, 32.56]
+];
+
+test('cuttingsData_wasserwerkstrasseCutting_keepsItsPR2387Bake', () => {
+  const cutting = committed.cuttings.find((c) => c.id === '25956729:-1:0');
+  assert.deepEqual(cutting.free, [false, false]);
+  assert.deepEqual([...cutting.pts.slice(0, 7), ...cutting.pts.slice(-7)], WASSERWERKSTRASSE_ENDS);
+});
+
+// #2404: a cutting whose both ends are dead stays as on main: byte-equal to a plain build, except the listed ones (the
+// frame holds 42 dead-ended cuttings, one of them the Wasserwerkstrasse cutting on CUTTING.runInCuttings, whose fade
+// PR#2387 owns and the test above pins).
+test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
+  const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
+  const listed = new Set(CUTTING.runInCuttings);
+  const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
+  assert.equal(dead.length, 41, 'the frame holds 41 unlisted cuttings without a free end');
+  for (const cutting of dead) {
+    assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
+  }
 });
