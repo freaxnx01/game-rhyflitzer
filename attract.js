@@ -102,8 +102,13 @@ export function attractStep(state, dt, ctx) {
   const t = state.t + dt;
   if (state.phase === 'play' || state.phase === 'out') {
     if (t < scene.seconds) return { state: { ...state, t, phase: t >= scene.seconds - ATTRACT_TIMING.fadeOut ? 'out' : 'play' }, action: null };
-    const next = (state.index + 1) % state.order.length;
-    return { state: { ...advance(state, next), phase: 'dip', t: 0, placed: false }, action: null };
+    const next = state.resume ?? (state.index + 1) % state.order.length;
+    const owed = state.order.findIndex((s) => state.skipped.has(s.id) && ctx.runnable(s));
+    if (owed !== -1) {   // a skipped scene that can run now (its glTF has landed) comes next, then the loop goes on where it was
+      const skipped = new Set([...state.skipped].filter((id) => id !== state.order[owed].id));
+      return { state: { ...state, index: owed, resume: next, skipped, phase: 'dip', t: 0, placed: false }, action: null };
+    }
+    return { state: { ...advance(state, next), resume: undefined, phase: 'dip', t: 0, placed: false }, action: null };
   }
   if (!state.placed) {
     if (!ctx.runnable(scene)) {

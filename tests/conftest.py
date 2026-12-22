@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import Browser, BrowserType
 
 import context_loss
+import fixture_server
 import gpu_browser
 import hermetic_api
 import mute_audio
@@ -148,7 +149,7 @@ def server():
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
     handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
-    httpd = http.server.ThreadingHTTPServer((bind, port), handler)
+    httpd = fixture_server.FixtureHTTPServer((bind, port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}"
     httpd.shutdown()
@@ -173,7 +174,7 @@ def world_host(tmp_path_factory):
     root = tmp_path_factory.mktemp("worldhost")
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
-    httpd = http.server.ThreadingHTTPServer((bind, port), partial(_CorsHandler, directory=str(root)))
+    httpd = fixture_server.FixtureHTTPServer((bind, port), partial(_CorsHandler, directory=str(root)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}", root
     httpd.shutdown()

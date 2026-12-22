@@ -29,12 +29,13 @@ export const SAYINGS = {
 };
 
 // coolS: the minimum gap between two sayings of one occasion. solo: not in a multiplayer session or a video-studio run.
+// perFlight: at most once per flight -- from the stand or a touchdown to the next touchdown (game.js keeps the said set).
 export const SAYING_RULES = {
   water: { coolS: 0, solo: false },
   cubLanding: { coolS: 0, solo: true },
-  cubTakeoff: { coolS: 45, solo: true },
-  venomTakeoff: { coolS: 45, solo: true },
-  venomBurner: { coolS: 45, solo: true },
+  cubTakeoff: { coolS: 45, solo: true, perFlight: true },
+  venomTakeoff: { coolS: 45, solo: true, perFlight: true },
+  venomBurner: { coolS: 45, solo: true, perFlight: true },
   heliTakeoff: { coolS: 45, solo: true },
   locoDeparture: { coolS: 45, solo: true },
 };
@@ -48,3 +49,6 @@ export function pickSaying(occasion, lang, rand, avoid) {
 }
 
 export const sayingDue = (rules, lastAtMs, nowMs) => lastAtMs === null || nowMs - lastAtMs >= rules.coolS * 1000;
+
+// a perFlight occasion already said in this flight stays quiet, whatever its cooldown says
+export const sayingOpen = (occasion, rules, said) => !rules.perFlight || !said.has(occasion);
