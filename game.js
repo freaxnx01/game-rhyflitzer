@@ -2536,6 +2536,10 @@ function nearestRoadFor(x, z) {
 }
 // #750, #2126: the two info steles at the village entrance and exit, on one shared LED canvas -- both show the same page
 let INFOBOARDS = null;
+// #2129: the grey switch boxes at the steles' feet, and the reach in which E opens SisselnOS (the game's computer)
+const INFOCOMPUTER = { reach: 3, box: { w: 0.6, h: 0.9, d: 0.35 }, boxes: [] };
+const computerNear = () => !ERA.on && !NET.session && !FLY.on && !TRAIN.on && !PLANE.on   /* like adventNear: not from the air, the train or a session */
+  && INFOCOMPUTER.boxes.some((b) => Math.hypot(P.x - b.x, P.z - b.z) <= INFOCOMPUTER.reach);
 function infoBoardsBuild() {
   console.info('Sisseln info boards: building the two steles at the measured feet.');
   const canvas = document.createElement('canvas'); canvas.width = BOARD.tex.w; canvas.height = BOARD.tex.h;
@@ -2547,6 +2551,8 @@ function infoBoardsBuild() {
   const ledMat = new THREE.MeshBasicMaterial({ map: tex });           // unlit: the LEDs make their own light
   const screenMats = [metal, metal, metal, metal, ledMat, metal];     // only the road-facing side is a screen
   const screenY = STELE.plinthH + STELE.h - SCREEN.topDrop - SCREEN.h / 2;
+  const boxMat = new THREE.MeshLambertMaterial({ color: 0x7d8593 });   // #2129: the grey switch box at each stele
+  INFOCOMPUTER.boxes.length = 0;   // #2129: a world rebuild re-collects the boxes it built
   const boards = INFO_BOARDS.map((b) => {
     const placed = placeBoard(b, nearestRoadFor(b.x, b.z));
     const g = new THREE.Group();
@@ -2560,6 +2566,12 @@ function infoBoardsBuild() {
     g.position.set(placed.foot.x, terrainH(placed.foot.x, placed.foot.z), placed.foot.z); g.rotation.y = placed.yaw;
     (ERA_COLLECT ? ERA.group : signs).add(g);                        // #1240: not there in 1952
     addPropSolid({ x: placed.foot.x, z: placed.foot.z, hw: STELE.w / 2 + STELE.plinthPad, hd: STELE.d / 2 + STELE.plinthPad, c: Math.cos(-placed.yaw), s: Math.sin(-placed.yaw), h: g.position.y + STELE.plinthH + STELE.h });   // the plinth's footprint is solid; rotation.y turns local x to (cos, -sin)
+    const boxOff = -placed.screenSide * (STELE.w / 2 + STELE.plinthPad + INFOCOMPUTER.box.w / 2);   // #2129: away from the road, flush with the plinth's edge
+    const box = new THREE.Mesh(new THREE.BoxGeometry(INFOCOMPUTER.box.w, INFOCOMPUTER.box.h, INFOCOMPUTER.box.d), boxMat);
+    box.position.set(boxOff, INFOCOMPUTER.box.h / 2, 0); box.castShadow = true; g.add(box);
+    const boxX = placed.foot.x + Math.cos(placed.yaw) * boxOff, boxZ = placed.foot.z - Math.sin(placed.yaw) * boxOff;
+    addPropSolid({ x: boxX, z: boxZ, hw: INFOCOMPUTER.box.w / 2, hd: INFOCOMPUTER.box.d / 2, c: Math.cos(-placed.yaw), s: Math.sin(-placed.yaw), h: g.position.y + INFOCOMPUTER.box.h });
+    INFOCOMPUTER.boxes.push({ x: boxX, z: boxZ });
     if (placed.shift) console.info(`Sisseln info boards: the ${b.id} stele moved ${placed.shift.toFixed(2)} m off the asphalt.`);
     return { id: b.id, x: placed.foot.x, z: placed.foot.z, yaw: placed.yaw, group: g, foot: placed.foot, screenSide: placed.screenSide, screenEnd: placed.screenEnd };
   });
@@ -6025,16 +6037,17 @@ const platOnDeck = () => FOOT.on && !FOOT.hover && PLAT ? plattformOnDeck(PLAT.f
 const openVerein = () => window.open(ABOUT_LINKS.plattform, '_blank', 'noopener');   // #914: V on the deck
 function platHopGo(dir) { const l = plattformHopLanding(PLAT.frame, PLAT.base, dir); P.x = l.x; P.z = l.z; P.th = l.th; P.y = l.y; P.vx = P.vz = P.vy = 0; FOOT.vy = 0; FOOT.eye = null; FOOT.mv = FOOT.view = null; restShadow(); }   // #895: a hop teleports -- no eased speeds, the view snaps
 // #535: E is the one context key on foot -- lift (at the lift gap) > leave (inside) > hop (#701) > enter (at a glowing door)
-// > a parked depot vehicle (#553) > a stop's timetable board (#801); in the car E is the depot's board action or that board
+// > a parked depot vehicle (#553) > a stop's timetable board (#801) > the SisselnOS box at the info boards (#2129);
+// in the car E is the depot's board action, that board or the box
 function contextAction() {
   if (PLANE.on) return null;   // #1430: nothing to board, read or open from the air -- E (and the touch E) only gets out
   if (FLY.on) return null;   // #762: E is strafe right in the air -- no boarding, timetable or calendar from the sky
-  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear() || jetNear(), stopPrompt: !!stopNear() });   // #581: the waiting cabin boards like a depot vehicle
-  return depotNear() || planeNear() || jetNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : null;
+  if (FOOT.on) return contextKeyAction({ liftPrompt: INT.indoors && !!INT.prompt, indoors: INT.indoors, doorPrompt: !!HUD.enter, hop: platHop(), boardPrompt: !!depotNear() || cableNear() || planeNear() || jetNear(), stopPrompt: !!stopNear(), computerPrompt: !!computerNear() });   // #581: the waiting cabin boards like a depot vehicle
+  return depotNear() || planeNear() || jetNear() ? 'board' : stopNear() ? 'timetable' : adventNear() ? 'advent' : computerNear() ? 'computer' : null;
 }
 function runContextKey() { if (cableRiding()) return;   // #581: nothing to enter, leave or board from a travelling cabin
   if (pressRide()) return;   // #516: E boards the wheel / gets out -- one more enterable thing, before the doors
-  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); else if (jetNear()) boardPlane('venom'); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); }
+  const a = contextAction(); if (a === 'lift') INT.lift.call(INT.floor); else if (a === 'leave') leaveBuilding(); else if (a === 'up' || a === 'down') platHopGo(a); else if (a === 'enter') pressEnter(); else if (a === 'board') { if (cableNear()) boardCable(); else if (depotNear()) boardDepot(depotNear()); else if (planeNear()) boardPlane(); else if (jetNear()) boardPlane('venom'); } else if (a === 'timetable') openTimetable('world', stopNear()); else if (a === 'advent') openAdvent(); else if (a === 'computer') openInfoComputer(); }
 function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ? 'indoors' : 'foot'; if (TRAIN.on) return 'train'; if (PLANE.on) return 'plane'; if (FLY.on) return 'heli'; return 'car'; }
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
@@ -6157,6 +6170,7 @@ function stepEnter() {
     else if (planeNear()) { $('prompt').textContent = tr('planePrompt'); HUD.enterShown = true; }   // #1430: the Super Cub on its stand
     else if (jetNear()) { $('prompt').textContent = tr('jetPrompt'); HUD.enterShown = true; }   // #1946: the Venom on its display mount
     else if (stopNear()) { $('prompt').textContent = tr('ttPrompt'); HUD.enterShown = true; }   // #801: last of all -- the board of the PostAuto stop in reach
+    else if (computerNear()) { $('prompt').textContent = tr('computerPrompt'); HUD.enterShown = true; }   // #2129: the grey SisselnOS box beside the info steles
     else if (HUD.enterShown) { $('prompt').textContent = ''; HUD.enterShown = false; } }
 }
 function pressZ() { if (RIDE.s.phase !== 'idle' || cableRiding()) return;   // #516: Z does nothing while the wheel carries the walker

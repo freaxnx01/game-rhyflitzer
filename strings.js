@@ -380,6 +380,7 @@ const en = {
   depotIn: (n) => `Now driving: ${n}`,   // #553
   // ---- the PostAuto timetable (#801) ----
   ttPrompt: 'E: timetable',
+  computerPrompt: 'E: Computer',   // #2129
   ttPauseBtn: 'Timetable',
   ttDepartures: 'Departures',
   ttLine: (n) => `Line ${n}`,
@@ -399,6 +400,7 @@ const en = {
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
+  keyComputer: 'at the grey box beside the Sisseln info boards: the computer that writes on them (on foot or in the car)',   // #2129
   // ---- the lift of an enterable building (#411) ----
   liftCall: 'E · call the lift',
   liftPadTitle: 'Lift',
@@ -1551,6 +1553,7 @@ const de = {
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
   // ---- der Postauto-Fahrplan (#801) ----
   ttPrompt: 'E: Fahrplan',
+  computerPrompt: 'E: Computer',   // #2129
   ttPauseBtn: 'Fahrplan',
   ttDepartures: 'Abfahrten',
   ttLine: (n) => `Linie ${n}`,
@@ -1570,6 +1573,7 @@ const de = {
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
+  keyComputer: 'an der grauen Box neben den Sisseln Infotafeln: der Computer, der auf die Tafeln schreibt (zu Fuss oder im Auto)',   // #2129
   // ---- der Lift eines begehbaren Gebäudes (#411) ----
   liftCall: 'E · Lift rufen',
   liftPadTitle: 'Lift',
