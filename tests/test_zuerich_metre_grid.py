@@ -142,3 +142,68 @@ def test_grid_strings_follow_the_language_toggle(grid_page):
     page.keyboard.press("KeyK")
     assert page.evaluate(SPOT_LABEL) == NOTES[other]["off"]
     page.evaluate("(lang) => window.ggSetLang(lang)", "en" if other == "de" else "de")   # back for the next run
+
+
+# TEMP #2420 diagnostics (Windows WebGPU): remove before merge
+DIAG_READBACK = """async () => {
+  await new Promise((r) => requestAnimationFrame(() => r()));
+  const c = document.querySelector('#canvas-container canvas');
+  const t = document.createElement('canvas');
+  t.width = c.width; t.height = c.height;
+  try { t.getContext('2d').drawImage(c, 0, 0); return t.toDataURL('image/png'); } catch (e) { return 'ERR ' + e; }
+}"""
+
+
+def diag_stats(png):
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    pixels = list(image.getdata())
+    mean = tuple(round(sum(p[i] for p in pixels) / len(pixels)) for i in range(3))
+    return {"size": image.size, "unique": len(set(pixels)), "mean": mean, "grid": grid_colours(png)}
+
+
+def diag_readback(page):
+    import base64
+    url = page.evaluate(DIAG_READBACK)
+    if not url.startswith("data:"):
+        return url, None
+    png = base64.b64decode(url.split(",", 1)[1])
+    return diag_stats(png), png
+
+
+def test_zz_diag(grid_page, tmp_path):
+    page = grid_page
+    logs = []
+    page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"[:300]))
+    info = {
+        "adapter": poc_backends.adapter_info(page),
+        "backend": poc_backends.page_backend(page),
+        "ua": page.evaluate("navigator.userAgent"),
+        "vis": page.evaluate("[document.visibilityState, document.hasFocus(), devicePixelRatio, innerWidth, innerHeight]"),
+        "canvas": page.evaluate("(() => { const c = document.querySelector('#canvas-container canvas'); return [c.width, c.height, c.getContext('webgpu') ? 'webgpu-ctx' : 'no-webgpu-ctx']; })()") if page.backend == "webgpu" else None,
+        "spot": page.evaluate("() => window.__poc.state().spot"),
+        "grid0": page.evaluate(GRID),
+    }
+    page.evaluate("() => window.__poc.waitTiles()")
+    wait_frames(page, 2)
+    page.add_style_tag(content=HIDE_HUD)
+    box = page.locator("#canvas-container canvas").bounding_box()
+    clip = {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
+    f0 = page.evaluate("window.__poc.frames")
+    off = page.screenshot(clip=clip)
+    off_rb, off_rb_png = diag_readback(page)
+    page.keyboard.press("KeyK")
+    wait_frames(page, 3)
+    on = page.screenshot(clip=clip)
+    on_rb, on_rb_png = diag_readback(page)
+    info.update({
+        "frames": [f0, page.evaluate("window.__poc.frames")], "grid1": page.evaluate(GRID),
+        "shot_off": diag_stats(off), "shot_on": diag_stats(on), "shot_same": on == off,
+        "rb_off": off_rb, "rb_on": on_rb, "rb_same": off_rb_png == on_rb_png,
+        "logs": logs[:20],
+    })
+    for name, data in (("shot-off", off), ("shot-on", on), ("rb-off", off_rb_png), ("rb-on", on_rb_png)):
+        if data:
+            (tmp_path / f"{name}-{page.backend}.png").write_bytes(data)
+    page.keyboard.press("KeyK")
+    print(f"\nDIAG {page.backend}: {info}")
+    assert False, f"DIAG {page.backend}: {info}"
