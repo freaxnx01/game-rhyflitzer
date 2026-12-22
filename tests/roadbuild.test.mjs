@@ -34,7 +34,7 @@ test('roadbuild: Node road surfaces give the fingerprint\'s roadTopH at every pr
 
 // #2239: the road topology (ROAD_SURF, marking keys/runs, end and junction discs) comes from L.roads/L.junctions alone,
 // not the terrain fit lattice -- fitN 4 (full) and fitN 2 (light) give the same counts, measured against the first run
-const ROAD_COUNTS = { roadSurfSize: 3667, keysLength: 3, runsModern: 29, runsPlain: 1044, sumPos: 1119924, endsLength: 7192, junctionsLength: 3118 };
+const ROAD_COUNTS = { roadSurfSize: 3667, keysLength: 3, runsModern: 29, runsPlain: 1044, sumPos: 1119924, endsLength: 7192, junctionsLength: 3116 };
 
 // #2240 (Task 1): stripData is ribbonData's own last loop (quad expansion from left/right/hl/hr/dist), pulled out so
 // the pipeline bake can share it. Round-trip: read left/right/hl/hr back out of a real marking run's own pos (A =
@@ -135,3 +135,36 @@ for (const fitN of [4, 2]) {
     }
   });
 }
+
+// Fridolinsbruecke: a junction node where only bridge ways meet (the stone chain's piece joints) has no land road to
+// size or seat a disc -- it fell back to r 4.8 and stood as a grey disc on the water under the 7-15 m deck
+test('junctionDiscs: no disc at a node touched by bridge ways only (Fridolinsbruecke piece joints)', async () => {
+  const { HDATA, RB } = await loadHochrheinNode({ fitN: 2, baked: true, roads: true });
+  const roads = HDATA.layout.roads, discs = RB.junctionDiscs();
+  const near = (d, r) => r.pts.some((p, i) => i < r.pts.length - 1 && segDistXZ(d.x, d.z, ...p, ...r.pts[i + 1]) <= 0.5);
+  for (const [x, z] of [[-1337.2, 502.4], [-1272.3, 524.1]]) {
+    assert.equal(discs.some((d) => Math.hypot(d.x - x, d.z - z) < 0.5), false, `bridge-only joint (${x}, ${z}) has a disc`);
+  }
+  const bridgeOnly = discs.filter((d) => !roads.some((r) => !r.bridge && near(d, r)));
+  assert.deepEqual(bridgeOnly.map((d) => [d.x, d.z]), [], 'every junction disc touches at least one land road');
+});
+function segDistXZ(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0; return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+
+// Fridolinsbruecke: the street-name decal of a bridge way was laid at terrainH + 0.09 -- on the riverbed under the deck,
+// seen from above as a mirrored name on the water beside the pier. On an OSM deck it lies on the deck surface.
+test('nameDecalY: the street name of a bridge way lies on the deck, not on the riverbed (Fridolinsbruecke)', async () => {
+  const { HDATA, HW, RB } = await loadHochrheinNode({ fitN: 2, baked: true, roads: true });
+  const ways = HDATA.layout.roads.filter((r) => r.bridge && r.n === 'Fridolinsbrücke');
+  assert.ok(ways.length >= 3, `Fridolinsbruecke ways: ${ways.length}`);
+  let checked = 0;
+  for (const r of ways) for (let i = 0; i < r.pts.length - 1; i++) {
+    const [x0, z0] = r.pts[i], [x1, z1] = r.pts[i + 1];
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, ob = HW.bridges.onBridge(x, z, 1e4);
+    if (!ob || !ob.osm) continue;
+    assert.ok(RB.nameDecalY(r, x, z) >= HW.terrain.terrainH(x, z) + 5, `decal at (${x.toFixed(1)}, ${z.toFixed(1)}) is on the riverbed`);
+    checked++;
+  }
+  assert.ok(checked >= 3, `checked ${checked} segments`);
+  const land = HDATA.layout.roads.find((r) => !r.bridge && r.pts.length > 1), [lx, lz] = land.pts[0];
+  assert.equal(RB.nameDecalY(land, lx, lz), HW.terrain.terrainH(lx, lz) + 0.09, 'a land road keeps terrainH + 0.09');
+});
