@@ -70,3 +70,63 @@ landmarks:
       roof_max: 315.5
       tolerance_m: 1.0
     mode: block
+
+  # Gemeindehaus, Schulhausstrasse 7: Punkt = Mittelpunkt des OSM-Grundrisses way 171822808 (2026-12-22)
+  # replaces OSM ways: 171822808
+  - id: gemeindehaus-sisseln
+    name: Gemeindehaus Sisseln
+    select:
+      point: [2641488.89, 1267212.26]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 586433, measuredHeight 10.72 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 314.11
+      tolerance_m: 1.0
+    mode: block
+
+  # Schulhaus: Punkt = Mittelpunkt des OSM-Grundrisses way 171822721 (2026-12-22)
+  # replaces OSM ways: 171822721, 199616274
+  - id: schulhaus-sisseln
+    name: Schulhaus Sisseln
+    select:
+      point: [2641423.04, 1267196.24]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 586434, measuredHeight 13.18 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 316.22
+      tolerance_m: 1.0
+    mode: block
+
+  # neues Schulhaus: Punkt = Mittelpunkt des OSM-Grundrisses way 282842878 (2026-12-22)
+  # replaces OSM ways: 282842878
+  - id: neues-schulhaus-sisseln
+    name: Neues Schulhaus Sisseln
+    select:
+      point: [2641429.09, 1267161.53]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263014132, measuredHeight 8.88 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 313.49
+      tolerance_m: 1.0
+    mode: block
+
+  # Mehrzweckhalle (Turnhalle): Punkt = Mittelpunkt des OSM-Grundrisses way 171822870 (2026-12-22)
+  # replaces OSM ways: 171822870
+  - id: turnhalle-sisseln
+    name: Turnhalle Sisseln
+    select:
+      point: [2641468.76, 1267181.01]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263012647, measuredHeight 9.39 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 313.65
+      tolerance_m: 1.0
+    mode: block
+
+  # neuer Kindergarten: Punkt = Mittelpunkt des OSM-Grundrisses way 282842923 (2026-12-22)
+  # replaces OSM ways: 282842923
+  - id: kindergarten-sisseln
+    name: Kindergarten Sisseln
+    select:
+      point: [2641496.39, 1267150.02]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263014131, measuredHeight 5.64 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 309.89
+      tolerance_m: 1.0
+    mode: block
