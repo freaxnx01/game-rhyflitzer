@@ -829,8 +829,10 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     if (count()) yield flush('rail');
   }
   yield flush('rail');
-  // #1870: the tile's lamp posts against every drivable ground road near them, not only the one they were placed for
-  for (const spot of lampSpots(lampRoads(data.roads, view.bridges), LAMP_SPACING)) {
+  // #1870: the tile's lamp posts against every drivable ground road near them, not only the one they were placed for.
+  // #2057: the scan lists exactly the lamps that are placed -- the same nearRoads blockers the roads stage passes
+  // (lampSpots drops a spot that would stand on a ribbon before it is listed here).
+  for (const spot of lampSpots(lampRoads(data.roads, view.bridges), LAMP_SPACING, (x, z) => view.roadsNear(x, z, 12))) {
     entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))] });
     if (count()) yield flush('lamps');
   }
