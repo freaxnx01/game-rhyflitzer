@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.
+  - en: The **main menu** is now four tiles so the **Intro** behind it stays visible; car, style and music live in the pause menu and Settings.
 - `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
   - en: Rhyflitzer is on **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) shows news and **reels** about Rhyflitzer and the other games. The link is in the **press kit** and the **FAQ**.
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.
