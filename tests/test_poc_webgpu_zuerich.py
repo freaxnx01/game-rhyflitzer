@@ -586,18 +586,25 @@ def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
     assert errors == []
 
 
+# #2419: a repro pose the car stands on: the Niederdorfstrasse spot of data/index.json, rounded as reproLink rounds it
+# (x and z one decimal, th two -- 106.4,-446.7,-1.59 round-trips through poseFromSearch). An arbitrary point can lie
+# inside a building footprint (100,200 is inside 36916418); a road point nothing pushes the car off stays where ?at= put it.
+AT_LINK_POSE = {"x": 106.4, "z": -446.7, "th": -1.59}
+
+
 @fresh_page
 def test_at_link_restores_pose_and_look(poc_page):
     """#2419: ?at=<x>,<z>,<th> puts the car at that pose with its heading, and &time / &wet go with it -- the repro link
     every anomaly report carries."""
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&at=100,200,1.5&time=midnight&wet=1")
+    pose = AT_LINK_POSE
+    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&wet=1")
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     require_hardware_gl(poc_page)
     state = poc_page.evaluate("window.__poc.state()")
     position = state["position"]
-    assert abs(position["x"] - 100) < 2 and abs(position["z"] - 200) < 2, position
-    assert abs(state["heading"] - 1.5) < 0.1, state["heading"]
+    assert abs(position["x"] - pose["x"]) < 2 and abs(position["z"] - pose["z"]) < 2, position
+    assert abs(state["heading"] - pose["th"]) < 0.1, state["heading"]
     assert state["time"] == "midnight" and state["wet"] is True
     assert errors == []
 
@@ -913,7 +920,9 @@ def test_record_key_records_the_canvas_and_downloads_a_file(poc_page):
 # answer it, nothing real is called. A dev receiver on this machine: http on localhost is a service URL the page accepts.
 ANOMALY_SERVICE = "http://localhost:8788"
 ANOMALY_STEM = r"anomalie-zuerich-\d{8}-\d{6}"
-ANOMALY_LABEL = "() => document.querySelector('#spot-label').textContent"
+# the label as a plain expression: the waits below wrap it in ONE arrow (`() => (...)`). With a function value here the
+# wait would be `() => () => ...`, which wait_for_function CALLS and -- the inner arrow being truthy -- returns at once.
+ANOMALY_LABEL = "document.querySelector('#spot-label').textContent"
 
 
 @fresh_page
@@ -933,7 +942,7 @@ def test_anomaly_key_posts_to_service(poc_page):
     open_rendered_page(poc_page)
     poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
     poc_page.keyboard.press("KeyX")
-    poc_page.wait_for_function(f"() => {ANOMALY_LABEL}.includes('Anomalie gemeldet')", timeout=60000)
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
     assert len(posted) == 1, len(posted)
     request = posted[0]
     assert request.url == f"{ANOMALY_SERVICE}/report", request.url
@@ -965,7 +974,7 @@ def test_anomaly_key_unreachable_falls_back_to_download(poc_page):
     open_rendered_page(poc_page)
     poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
     poc_page.keyboard.press("KeyX")
-    poc_page.wait_for_function(f"() => {ANOMALY_LABEL}.includes('nicht erreichbar')", timeout=60000)
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('nicht erreichbar')", timeout=60000)
     assert len(downloads) == 2, downloads
     names = [n for n in downloads if n.endswith(".png")], [n for n in downloads if n.endswith(".json")]
     assert len(names[0]) == 1 and len(names[1]) == 1, downloads
@@ -973,7 +982,7 @@ def test_anomaly_key_unreachable_falls_back_to_download(poc_page):
     assert names[1][0][: -len(".json")] == names[0][0][: -len(".png")], downloads   # one set, two files
     label = poc_page.evaluate(ANOMALY_LABEL)
     assert "Meldedienst nicht erreichbar, als Download gespeichert: " in label, label
-    assert errors == []
+    assert [e for e in errors if "net::ERR_FAILED" not in e] == [], errors   # the aborted POST is the premise
 
 
 @fresh_page
@@ -992,13 +1001,13 @@ def test_anomaly_key_401_asks_token_once(poc_page):
     open_rendered_page(poc_page)
     poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
     poc_page.keyboard.press("KeyX")
-    poc_page.wait_for_function(f"() => {ANOMALY_LABEL}.includes('Anomalie gemeldet')", timeout=60000)
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
     assert len(posted) == 2, len(posted)   # the one retry, not a loop
     assert "authorization" not in posted[0].headers   # the first press had no token
     assert posted[1].headers["authorization"] == "Bearer secret"
     assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
     assert re.search(rf"Anomalie gemeldet: {ANOMALY_STEM}$", poc_page.evaluate(ANOMALY_LABEL))
-    assert errors == []
+    assert [e for e in errors if "401 (Unauthorized)" not in e] == [], errors   # the asking 401 is the premise
 
 
 def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
