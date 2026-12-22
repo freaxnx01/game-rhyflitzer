@@ -127,6 +127,14 @@ def test_RoofRecord_Names_Flat_Uncovered():
     assert RS.roof_record(BOX, slab(0, 0, 8, 12, lambda x, y: 10 + x * 0.5)) == ["gable", 4.0, "ggge"]
 
 
+def test_RoofRecord_StackedTriangles_DoNotInflateCoverage():
+    """The same 42 % of the footprint under a dormer: 64 m2 of triangle over 40 m2 of footprint is still 42 %."""
+    covered = slab(0, 0, 8, 5, lambda x, y: 10 + y)
+    dormer = slab(0, 0, 8, 3, lambda x, y: 14 + y * 0.5)
+    assert sum(overlap for _, overlap in covered + dormer) > RS.MIN_COVER * BOX.area
+    assert RS.roof_record(BOX, covered + dormer) is None
+
+
 # ---------------------------------------------------------------- assignment and the sidecar
 
 def test_TileRings_GameToLv95_KeepsVertexOrder(tmp_path):
@@ -212,6 +220,16 @@ def test_StacItems_NewestTiledGmlPerSheet_FollowsNext(monkeypatch):
     assert items[0]["href"] == "new.zip" and items[0]["sha256"] == SHA
     assert items[0]["datetime"] == "2025-05-01T00:00:00Z"
     assert stac.urls[1] == "https://stac.example/page2"
+
+
+def test_StacItems_ChecksumNotSha256_Raises(monkeypatch):
+    """Without the sha2-256 every item would cache under the same `None.zip` and reuse the first tile's roofs."""
+    for multihash in ("1340" + "ab" * 64, None):                 # sha2-512, then no checksum at all
+        feature = stac_feature("swissbuildings3d_3_0_2025_1091-41", "2025-05-01T00:00:00Z", "new.zip")
+        feature["assets"]["gml"]["checksum:multihash"] = multihash
+        monkeypatch.setattr(RS.requests, "get", FakeStac([{"features": [feature], "links": []}]).get)
+        with pytest.raises(ValueError):
+            RS.stac_items([8.48, 47.33, 8.59, 47.39])
 
 
 def test_Build_WritesSidecarFromCachedZip(tmp_path, monkeypatch):

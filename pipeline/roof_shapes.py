@@ -181,7 +181,7 @@ def roof_record(ring: shapely.Polygon, faces: list[tuple[RoofFace, float]]) -> l
     or a pitched roof came out without a single eaves edge."""
     if len(_ring_corners(ring)) > MAX_RING:
         return None
-    if sum(overlap for _, overlap in faces) < MIN_COVER * ring.area:
+    if _covered_area(ring, faces) < MIN_COVER * ring.area:
         return None
 
     measured = profile(faces)
@@ -196,8 +196,19 @@ def roof_record(ring: shapely.Polygon, faces: list[tuple[RoofFace, float]]) -> l
     return record
 
 
+def _covered_area(ring: shapely.Polygon, faces: list[tuple[RoofFace, float]]) -> float:
+    """How much of the footprint the roof triangles really cover, in m2 -- the union of their plan outlines, not the
+    sum of the overlaps. A dormer sits in plan on the roof it is cut into, and swisstopo's triangulation overlaps
+    itself here and there, so the sum runs over the footprint area and would let a half-measured roof pass MIN_COVER."""
+    return shapely.union_all([face.poly for face, _ in faces]).intersection(ring).area
+
+
 def _name(kind: str, roles: str) -> str:
-    """The OSM `roof:shape` word for a profile and its edge roles: a gable side makes a gable, all eaves a hip."""
+    """The OSM `roof:shape` word for a profile and its edge roles: a gable side makes a gable, all eaves a hip.
+
+    `gambrel` and `mansard` are measured here and kept in the record even though today's client collapses them into
+    `gable` and `hipped` (`world_buildings.ROOF_KIND`, #1316): part 2 of #1661 bakes a two-stage roof mesh from the
+    name and the `rb` break height, so a name collapsed here would have to be guessed back there."""
     if "g" in roles:
         return "gambrel" if kind == "mansard" else "gable"
     return "mansard" if kind == "mansard" else "hipped"
@@ -387,10 +398,13 @@ def _tiled_gml(feature: dict):
     return None
 
 
-def _sha256_of(multihash: str | None) -> str | None:
-    """The SHA-256 inside a STAC `checksum:multihash`, whose `1220` prefix says sha2-256, 32 bytes."""
+def _sha256_of(multihash: str | None) -> str:
+    """The SHA-256 inside a STAC `checksum:multihash`, whose `1220` prefix says sha2-256, 32 bytes.
+
+    Raises when the asset carries no sha2-256: the cache path is the hash, so without it every tile of the run would
+    share one file name and later sheets would be measured off the first sheet's roofs."""
     if not multihash or not multihash.startswith("1220"):
-        return None
+        raise ValueError(f"asset has no sha2-256 checksum:multihash to cache it under: {multihash!r}")
     return multihash[4:]
 
 
