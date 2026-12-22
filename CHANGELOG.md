@@ -109,6 +109,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 11:42` Die **Strassen schweben** nicht mehr: Der Boden neben einer Strasse liegt jetzt auf der Höhe der Fahrbahn statt bis zu 1 m darunter, vor allem an Steigungen und in Kurven wie auf der **Hauptstrasse Sisseln** und am **Smiley-Kreisel**. Wer über den Fahrbahnrand fährt, kippt nicht mehr eine Stufe hinunter.
+  - en: **Roads** no longer **float**: the ground beside a road now lies level with the carriageway instead of up to 1 m below it, mostly on grades and in bends such as the **Sisseln Hauptstrasse** and the **Smiley roundabout**. Driving over the road edge no longer tips the car down a step.
 - `2026-12-22 10:45` Im **Intro** stehen keine gelben **Checkpoint-Säulen** und kein Zieltor mehr in den Szenen.
   - en: The **Intro** scenes no longer show the yellow **checkpoint pillars** or the finish gate.
 - `2026-12-22 10:33` Auf dem **Handy** passt der Knopf **‹ Zurück** in den Einstellungen, bei „Über Rhyflitzer“ und bei den Welten auf den Bildschirm: Er bleibt einzeilig und rutscht unter den Titel, statt umzubrechen und rechts abgeschnitten zu werden.

@@ -116,6 +116,9 @@ export function terrainPatches(inputs) {
     const t0 = performance.now(), G = TGRID, W = FIT_N + 1, seen = new Set(), sx = G.dx / FIT_N, sz = G.dz / FIT_N;
     yieldCells();
     const EXCESS_N = 8, fitted = new Map(), excess = new Map(), lowered = new Map();   // test points 1 m apart
+    // full's band lies at the profile itself, so an 8 m triangle over a bend or a crown stands a few cm over it almost
+    // everywhere; up to LIGHT_POKE is left standing (ribbonLift lifts the strip over it, as full's own pokes)
+    const LIGHT_POKE = 0.1;
     const nodeXZ = (I, J) => [G.x0 + I * sx, G.z0 + J * sz];
     // full's fit at a node, as buildFit computes it for a vertex (w: profileWeight is 1 wherever buildFit's `free` holds)
     const fitAtNode = (I, J) => { const key = I + ',' + J; let y = fitted.get(key); if (y !== undefined) return y;
@@ -138,7 +141,7 @@ export function terrainPatches(inputs) {
           e = Math.max(e, patchH(q, 1, u, v) - y); } }
       excess.set(key, e); return e; };
     const nodeH = (I, J) => { const key = I + ',' + J; let y = lowered.get(key); if (y !== undefined) return y;
-      y = fitAtNode(I, J) - Math.max(squareExcess(I - 1, J - 1), squareExcess(I, J - 1), squareExcess(I - 1, J), squareExcess(I, J)); lowered.set(key, y); return y; };
+      y = fitAtNode(I, J) - Math.max(0, Math.max(squareExcess(I - 1, J - 1), squareExcess(I, J - 1), squareExcess(I - 1, J), squareExcess(I, J)) - LIGHT_POKE); lowered.set(key, y); return y; };
     for (const f of FIT_ROADS) for (const [i, j] of gradeCells(f, G)) {
       const key = i + ',' + j; if (seen.has(key) || YIELD_CELLS.has(key)) continue; seen.add(key);
       if (!gridQuery(FIT_GRID, G.x0 + (i + 0.5) * G.dx, G.z0 + (j + 0.5) * G.dz, Math.hypot(G.dx, G.dz) / 2 + 0.5).size) continue;
