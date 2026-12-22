@@ -141,6 +141,8 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   font: inherit;
   cursor: pointer;
 }
+/* #2418: the metre grid's switch row -- the panel copies on click, the switch must not */
+.debug-grid { display: block; margin-top: 6px; cursor: default; }
 /* #1511: the label over the building the debug window describes; it never takes clicks */
 .debug-mark-label {
   position: fixed;

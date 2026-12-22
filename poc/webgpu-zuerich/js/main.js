@@ -28,6 +28,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -519,8 +520,28 @@ async function initApp() {
     origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera,
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
-    landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
+    landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
+    onGrid: setMetreGrid
   });
+  // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
+  // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
+  // switch and the note follow. Default off at every load; resetCar and __poc.reset leave it alone.
+  let gridOn = false;
+  function setMetreGrid(on) {
+    gridOn = Boolean(on);
+    cityUniforms.uMetreGrid.value = gridOn ? 1 : 0;
+    debug.setGrid(gridOn);
+    showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
+  }
+  const gridHint = document.getElementById('hint-grid');
+  const gridLabel = document.getElementById('debug-grid-label');
+  function applyGridStrings() {
+    const strings = gridStrings(currentLang());
+    if (gridHint) gridHint.querySelector('span').textContent = strings.hint;
+    if (gridLabel) gridLabel.textContent = strings.label;
+  }
+  applyGridStrings();
+  window.addEventListener('gg-langchange', applyGridStrings);
   // #2162: the Street View link -- the button and G open the panorama at the car's (while flying, the camera's) position and
   // heading in one named tab: a second press updates that tab instead of opening another one
   const streetViewBtn = document.getElementById('streetview-btn');
@@ -631,7 +652,8 @@ async function initApp() {
     else if (event.code === 'KeyJ') {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
-    } else if (event.code === 'KeyM') return maps.toggle();
+    } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
     else if (event.code === 'KeyV') {
@@ -942,6 +964,9 @@ async function initApp() {
     },
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
     record: (on) => (on ? recorder.start() : recorder.stop()),
+    /** #2418: the debug metre grid -- K or the debug window's switch; starts off at every load. */
+    get grid() { return gridOn; },
+    set grid(on) { setMetreGrid(on); },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
