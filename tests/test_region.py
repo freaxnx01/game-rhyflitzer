@@ -115,7 +115,7 @@ def test_start_screen_buttons_are_not_covered_by_the_game_nav(server):
         b, page = boot(p, server)
         got = page.evaluate("""() => ['#editionbtn', '#gg-lang-toggle'].map(sel => {
             const el = document.querySelector(sel), r = el.getBoundingClientRect();
-            return [sel, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el];
+            return [sel, el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];   // #2492: the Edition plate's centre is its own label span
         })""")
         b.close()
     assert got == [["#editionbtn", True], ["#gg-lang-toggle", True]]

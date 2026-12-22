@@ -85,8 +85,8 @@ def test_choose_car_opens_the_screen_with_the_hatchback(server):
         b, page, errors = open_page(p, server, query="?mode=trial")   # #551: cruise is the default now; this test stays a trial's
         assert page.evaluate("() => [...document.querySelectorAll('#overlay .tiles > button')].map(b => b.id)") == ["cruisebtn", "challengesbtn", "timebtn", "mpbtn"]   # #2492: four tiles; Choose car left the start screen for the pause menu
         assert page.evaluate("() => [...document.querySelectorAll('#overlay .links > button')].map(b => b.id)") == ["tutorialbtn", "aboutbtn", "settingsbtn"]
+        wait_for_the_start_car(page)   # #2492: opened through the hook, so wait for the start car first -- csrace is disabled, and cannot take the focus, until it is ready
         open_carsel(page)
-        wait_for_the_start_car(page)
         wait_frames(page)
         got = carsel(page)
         shown = page.evaluate("""() => ({

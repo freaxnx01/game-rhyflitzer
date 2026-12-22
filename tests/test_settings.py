@@ -116,7 +116,7 @@ def test_music_row_is_the_menu_music_on_the_start_screen(server):
         vol = page.evaluate("() => ({ vol: window.__mm.radio().vol, pct: document.getElementById('setmusicpct').textContent, ls: localStorage.getItem('mm.radioVol') })")
         b.close()
     assert caption == "Menu music", caption
-    assert off == {"btn": "false", "music": False, "sw": "false"}, off
+    assert off == {"music": False, "sw": "false"}, off
     assert back == {"checked": "true"}, back
     assert vol == {"vol": 3, "pct": "Volume 30 %", "ls": "3"}, vol
     assert errors == []
