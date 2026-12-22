@@ -25,3 +25,10 @@ export function pickProfile({ query, stored, loadingLeft, ua, platform, maxTouch
   if (isIos({ ua, platform, maxTouchPoints }) || deviceMemory < 4) return { profile: 'light', reason: 'device' };
   return { profile: 'full', reason: 'default' };
 }
+
+// #2200: ?px=0.75 renders at that pixel ratio instead of the profile's -- a measurement switch for the Tab A8, to tell a
+// fill-rate bound frame from the rest; 0.25..2, anything else is ignored
+export function pixelOverride(query) {
+  const m = /[?&]px=([0-9.]+)\b/.exec(query || ''), v = m ? Number(m[1]) : NaN;
+  return v >= 0.25 && v <= 2 ? v : null;
+}

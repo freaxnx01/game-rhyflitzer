@@ -14,6 +14,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-22 18:08` Das **Debug-Panel** zeigt in der neuen Zeile **Zeit**, wohin die Millisekunden eines Bildes gehen: in die Schritte des Spiels (sim), in den Zeichenaufruf (draw) und in den Rest.
   - en: The **debug panel**'s new **time** line shows where a frame's milliseconds go: the game's own steps (sim), the render call (draw) and the rest.
+- `2026-12-22 17:20` Das **Intro** hat eine neue Szene: Der **Venom** fliegt tief durchs Tal der **Eikerstrasse** von Schupfart nach Eiken und schneidet dabei für 4 Sekunden ins **Cockpit** mit dem grünen **HUD**, das die eigenen Flugwerte des Jets zeigt.
+  - en: The **Intro** has a new scene: the **Venom** flies low through the Eikerstrasse valley from Schupfart to Eiken, and cuts to its **cockpit** with the green HUD.
 - `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
   - en: Rhyflitzer is on **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) shows news and **reels** about Rhyflitzer and the other games. The link is in the **press kit** and the **FAQ**.
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.

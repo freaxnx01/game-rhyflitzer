@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -46,6 +46,19 @@ test('ATTRACT_SCENES_HarvesterField_ModernSevenSeconds', () => {
   const scene = ATTRACT_SCENES.find((s) => s.id === 'harvester-field');
   assert.ok(scene, 'no harvester-field scene');
   assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['harvester', 'modern', 7]);
+});
+
+// #2399: the Venom's second scene -- the low pass down the Eikerstrasse valley, with the cockpit cut
+test('ATTRACT_SCENES_VenomValley_ModernTenSecondsAfterHarvester', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'venom-valley');
+  assert.ok(scene, 'no venom-valley scene');
+  assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['venom', 'modern', 10]);
+  assert.equal(scene.hook, undefined);
+  assert.equal(ATTRACT_SCENES.indexOf(scene), ATTRACT_SCENES.length - 1, 'appended at the end of the list');   // A4: after harvester-field, not next to venom-action
+  assert.equal(ATTRACT_SCENES[ATTRACT_SCENES.length - 2].id, 'harvester-field');
+  assert.ok(ATTRACT_SCENES.findIndex((s) => s.id === 'venom-action') < ATTRACT_SCENES.indexOf(scene), 'after venom-action');
+  assert.equal(attractOrder(ATTRACT_SCENES).filter((s) => s.layer === 'modern').at(-1).id, 'venom-valley', 'it plays last in the modern group, before the loop changes layers');
+  assert.ok(!ATTRACT_ON_ROAD.has('venom'), 'the jet keeps its authored pose, it is not snapped to the road');
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
@@ -326,7 +339,8 @@ import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
-const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+// #2399: a camera may also be the cockpit view -- { "cockpit": true } is no path of its own, like a follow rule
+const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow && !p.cockpit);
 // #2393: an entry with `shots` plays its hard-cut shots one after another -- each shot is a little scene of its own
 // (its own vehicle path, camera and seconds). The track tests read an entry shot by shot; an entry without shots is
 // its own one shot.
@@ -491,11 +505,44 @@ test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
   }
 });
 
+// ---------- the Venom's valley pass, three hard-cut shots (#2399) ----------
+
+const VENOM_VALLEY = () => TRACKS.scenes['venom-valley'];
+
+test('attractTracks_VenomValley_ThreeShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'venom-valley');
+  const shots = VENOM_VALLEY().shots;
+  assert.equal(shots.length, 3, 'the roadside fly-by, the cockpit and the chase out of the valley');
+  assert.deepEqual(shots.map((s) => s.seconds), [3, 4, 3]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  assert.deepEqual(shots[1].camera, { cockpit: true }, 'shot 2 is the cockpit view, no path of its own');
+  for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof shots[2].camera.follow[key], 'number', `shot 3 chases on the follow rule's ${key}`);
+  shots.forEach((shot, i) => {
+    const track = buildTrack(parseCamPath(shot.vehicle).path);
+    assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+    const metres = track.segs.reduce((sum, s) => sum + s.len, 0), speed = metres / track.duration;
+    assert.ok(speed >= 40 && speed <= 120, `shot ${i + 1}: ${speed.toFixed(1)} m/s is no low pass`);
+  });
+});
+
+test('attractTracks_VenomValley_JetIsContinuousAcrossTheCuts', () => {
+  const shots = VENOM_VALLEY().shots;
+  for (let i = 0; i < shots.length - 1; i++) {
+    const a = buildTrack(parseCamPath(shots[i].vehicle).path), b = buildTrack(parseCamPath(shots[i + 1].vehicle).path);
+    const end = sampleTrack(a, a.duration), start = sampleTrack(b, 0);
+    assert.ok(Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <= 3, `the cut after shot ${i + 1} moves the jet ${Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z).toFixed(2)} m`);
+    const rollGap = Math.abs((shots[i].roll.at(-1) ?? [0, 0])[1] - (shots[i + 1].roll?.[0] ?? [0, (shots[i].roll.at(-1) ?? [0, 0])[1]])[1]);
+    assert.ok(rollGap <= 6, `the wings jump ${rollGap.toFixed(1)} degrees at the cut after shot ${i + 1}`);
+  }
+  for (const [i, shot] of shots.entries()) for (const [t, deg] of shot.roll ?? [])
+    assert.ok(Math.abs(deg) <= 65, `shot ${i + 1} banks to ${deg.toFixed(1)} degrees at ${t} s, past the 65 the track allows`);
+});
+
 test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
   for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
   assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
   assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
-  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 4);   // #2399: the second Venom scene makes four aircraft scenes
 });
 
 // ---------- the Plattform Sisslerfeld orbit (#2316) ----------
